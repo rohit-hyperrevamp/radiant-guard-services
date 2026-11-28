@@ -374,8 +374,12 @@ export async function resolveSheetPersonForUnit(opts: {
 // Import replacement: only the dates the file actually covers are replaced.
 // ---------------------------------------------------------------------------
 
-/** One attendance line cell exactly as an import wrote it. */
+/** One attendance line cell exactly as an import wrote it. `id` is the saved
+ * row's id: the database attendance rules may re-classify a just-written row
+ * (reliever flag, designation) in place, so the id — not the line key — is what
+ * proves the import wrote it. */
 export type ImportedCell = {
+  id?: string;
   candidate_id: string;
   designation_id: string | null;
   shift_hours: number | null;
@@ -399,9 +403,10 @@ export function staleEntryIdsAfterImport(
   coveredDates: Map<string, Set<string>>,
 ): string[] {
   const writtenKeys = new Set(written.map(importLineKey));
+  const writtenIds = new Set(written.map((w) => w.id).filter(Boolean));
   return stored
     .filter((e) => coveredDates.get(e.candidate_id)?.has(e.entry_date))
-    .filter((e) => !writtenKeys.has(importLineKey(e)))
+    .filter((e) => !writtenIds.has(e.id) && !writtenKeys.has(importLineKey(e)))
     .map((e) => e.id);
 }
 

@@ -65,6 +65,15 @@ describe("staleEntryIdsAfterImport", () => {
     expect(staleEntryIdsAfterImport(stored, [cell({})], covered)).toEqual(["r"]);
   });
 
+  it("keeps a just-written row the attendance rules re-classified in place", () => {
+    const covered = new Map<string, Set<string>>();
+    addCoveredDates(covered, "c1", ["2026-11-01"]);
+    // Written as a regular line; the database rule then flipped it to a
+    // reliever line with no designation. Same row id — it must survive.
+    const stored = [cell({ id: "w1", is_reliever: true, designation_id: null })];
+    expect(staleEntryIdsAfterImport(stored, [cell({ id: "w1" })], covered)).toEqual([]);
+  });
+
   it("leaves people who are not in the file alone", () => {
     const covered = new Map<string, Set<string>>();
     addCoveredDates(covered, "c1", ["2026-11-01"]);

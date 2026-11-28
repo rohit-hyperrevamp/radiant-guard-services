@@ -2515,11 +2515,14 @@ function MusterRollPage() {
       if (error) throw error;
       return (data ?? []) as unknown as EntryRow[];
     });
-    // Imports collect exactly which line cells were written, so replacement
-    // removes only stale lines on the dates the file covered.
+    const savedByKey = new Map(savedRows.map((row) => [attendanceEntryLineKey(row), row]));
+    // Imports collect exactly which line cells were written (with the saved
+    // row ids), so replacement removes only stale lines on the dates the file
+    // covered — never a just-written row the attendance rules re-classified.
     for (const w of live) {
       w.written?.push(
         ...w.payload.map((r) => ({
+          id: (savedByKey.get(attendanceEntryLineKey(r)) as { id?: string } | undefined)?.id,
           candidate_id: r.candidate_id,
           designation_id: r.designation_id,
           shift_hours: r.shift_hours,
@@ -2528,7 +2531,6 @@ function MusterRollPage() {
         })),
       );
     }
-    const savedByKey = new Map(savedRows.map((row) => [attendanceEntryLineKey(row), row]));
     let mismatched = 0;
     for (const w of live) {
       const lineOf = w.payload[0]!;
