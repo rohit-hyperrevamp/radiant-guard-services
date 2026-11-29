@@ -43,6 +43,7 @@ import { Route as AdminDashboardRouteImport } from './routes/admin.dashboard'
 import { Route as AdminDeductionTypeManagerRouteImport } from './routes/admin.deduction-type-manager'
 import { Route as AdminDeductionsRouteImport } from './routes/admin.deductions'
 import { Route as AdminDepartmentManagerRouteImport } from './routes/admin.department-manager'
+import { Route as AdminDesignSystemRouteImport } from './routes/admin.design-system'
 import { Route as AdminDesignationManagerRouteImport } from './routes/admin.designation-manager'
 import { Route as AdminDutyManagerRouteImport } from './routes/admin.duty-manager'
 import { Route as AdminEmployeeDashboardRouteImport } from './routes/admin.employee-dashboard'
@@ -332,6 +333,11 @@ const AdminDeductionsRoute = AdminDeductionsRouteImport.update({
 const AdminDepartmentManagerRoute = AdminDepartmentManagerRouteImport.update({
   id: '/department-manager',
   path: '/department-manager',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminDesignSystemRoute = AdminDesignSystemRouteImport.update({
+  id: '/design-system',
+  path: '/design-system',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminDesignationManagerRoute = AdminDesignationManagerRouteImport.update({
@@ -969,6 +975,7 @@ export interface FileRoutesByFullPath {
   '/admin/deduction-type-manager': typeof AdminDeductionTypeManagerRoute
   '/admin/deductions': typeof AdminDeductionsRoute
   '/admin/department-manager': typeof AdminDepartmentManagerRoute
+  '/admin/design-system': typeof AdminDesignSystemRoute
   '/admin/designation-manager': typeof AdminDesignationManagerRoute
   '/admin/duty-manager': typeof AdminDutyManagerRoute
   '/admin/employee-dashboard': typeof AdminEmployeeDashboardRoute
@@ -1116,6 +1123,7 @@ export interface FileRoutesByTo {
   '/admin/deduction-type-manager': typeof AdminDeductionTypeManagerRoute
   '/admin/deductions': typeof AdminDeductionsRoute
   '/admin/department-manager': typeof AdminDepartmentManagerRoute
+  '/admin/design-system': typeof AdminDesignSystemRoute
   '/admin/designation-manager': typeof AdminDesignationManagerRoute
   '/admin/duty-manager': typeof AdminDutyManagerRoute
   '/admin/employee-dashboard': typeof AdminEmployeeDashboardRoute
@@ -1263,6 +1271,7 @@ export interface FileRoutesById {
   '/admin/deduction-type-manager': typeof AdminDeductionTypeManagerRoute
   '/admin/deductions': typeof AdminDeductionsRoute
   '/admin/department-manager': typeof AdminDepartmentManagerRoute
+  '/admin/design-system': typeof AdminDesignSystemRoute
   '/admin/designation-manager': typeof AdminDesignationManagerRoute
   '/admin/duty-manager': typeof AdminDutyManagerRoute
   '/admin/employee-dashboard': typeof AdminEmployeeDashboardRoute
@@ -1414,6 +1423,7 @@ export interface FileRouteTypes {
     | '/admin/deduction-type-manager'
     | '/admin/deductions'
     | '/admin/department-manager'
+    | '/admin/design-system'
     | '/admin/designation-manager'
     | '/admin/duty-manager'
     | '/admin/employee-dashboard'
@@ -1561,6 +1571,7 @@ export interface FileRouteTypes {
     | '/admin/deduction-type-manager'
     | '/admin/deductions'
     | '/admin/department-manager'
+    | '/admin/design-system'
     | '/admin/designation-manager'
     | '/admin/duty-manager'
     | '/admin/employee-dashboard'
@@ -1707,6 +1718,7 @@ export interface FileRouteTypes {
     | '/admin/deduction-type-manager'
     | '/admin/deductions'
     | '/admin/department-manager'
+    | '/admin/design-system'
     | '/admin/designation-manager'
     | '/admin/duty-manager'
     | '/admin/employee-dashboard'
@@ -2079,6 +2091,13 @@ declare module '@tanstack/react-router' {
       path: '/department-manager'
       fullPath: '/admin/department-manager'
       preLoaderRoute: typeof AdminDepartmentManagerRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/design-system': {
+      id: '/admin/design-system'
+      path: '/design-system'
+      fullPath: '/admin/design-system'
+      preLoaderRoute: typeof AdminDesignSystemRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/designation-manager': {
@@ -3096,6 +3115,7 @@ interface AdminRouteChildren {
   AdminDeductionTypeManagerRoute: typeof AdminDeductionTypeManagerRoute
   AdminDeductionsRoute: typeof AdminDeductionsRoute
   AdminDepartmentManagerRoute: typeof AdminDepartmentManagerRoute
+  AdminDesignSystemRoute: typeof AdminDesignSystemRoute
   AdminDesignationManagerRoute: typeof AdminDesignationManagerRoute
   AdminDutyManagerRoute: typeof AdminDutyManagerRoute
   AdminEmployeeDashboardRoute: typeof AdminEmployeeDashboardRoute
@@ -3179,6 +3199,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminDeductionTypeManagerRoute: AdminDeductionTypeManagerRoute,
   AdminDeductionsRoute: AdminDeductionsRoute,
   AdminDepartmentManagerRoute: AdminDepartmentManagerRoute,
+  AdminDesignSystemRoute: AdminDesignSystemRoute,
   AdminDesignationManagerRoute: AdminDesignationManagerRoute,
   AdminDutyManagerRoute: AdminDutyManagerRoute,
   AdminEmployeeDashboardRoute: AdminEmployeeDashboardRoute,

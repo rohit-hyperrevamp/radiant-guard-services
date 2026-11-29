@@ -27,17 +27,19 @@ export const ACCENTS: Accent[] = [
   "indigo",
 ];
 
-/** Tile surfaces — noticeably richer than plain pastels, still corporate. */
+/** Tile surfaces — frosted glass with a soft accent wash in the top-left corner,
+ *  so the accent still signals meaning (rose = flagged, emerald = fine) without
+ *  flat pastel blocks. */
 export const ACCENT_TILE_BG: Record<Accent, string> = {
-  rose: "bg-rose-200/60 dark:bg-rose-500/20",
-  cyan: "bg-cyan-200/60 dark:bg-cyan-500/20",
-  lime: "bg-lime-200/70 dark:bg-lime-500/20",
-  violet: "bg-violet-200/60 dark:bg-violet-500/20",
-  amber: "bg-amber-200/70 dark:bg-amber-500/20",
-  emerald: "bg-emerald-200/60 dark:bg-emerald-500/20",
+  rose: "bg-gradient-to-br from-rose-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-rose-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
+  cyan: "bg-gradient-to-br from-cyan-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-cyan-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
+  lime: "bg-gradient-to-br from-lime-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-lime-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
+  violet: "bg-gradient-to-br from-violet-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-violet-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
+  amber: "bg-gradient-to-br from-amber-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-amber-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
+  emerald: "bg-gradient-to-br from-emerald-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-emerald-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
   /* Brand blue — the Radiant identity colour, used for headline tiles. */
-  sky: "bg-brand/12 dark:bg-brand/25",
-  indigo: "bg-indigo-200/60 dark:bg-indigo-500/20",
+  sky: "bg-gradient-to-br from-brand/25 via-white/55 to-white/45 backdrop-blur-xl dark:from-brand/35 dark:via-white/[0.05] dark:to-white/[0.03]",
+  indigo: "bg-gradient-to-br from-indigo-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-indigo-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
 };
 
 /** Icon chips — solid accent discs with white glyphs for real contrast. */

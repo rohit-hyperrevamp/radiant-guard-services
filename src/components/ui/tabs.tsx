@@ -13,7 +13,7 @@ const TabsList = React.forwardRef<
     ref={ref}
     data-slot="tabs-list"
     className={cn(
-      "flex min-h-10 max-w-full flex-wrap items-center gap-1 rounded-full bg-secondary p-1 text-muted-foreground",
+      "flex min-h-11 max-w-full flex-wrap items-center gap-1 rounded-full bg-[rgb(var(--surface)/0.6)] p-1 text-muted-foreground ring-1 ring-border backdrop-blur-md",
       className,
     )}
     {...props}
@@ -29,7 +29,7 @@ const TabsTrigger = React.forwardRef<
     ref={ref}
     data-slot="tabs-trigger"
     className={cn(
-      "inline-flex min-h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/15 disabled:pointer-events-none disabled:opacity-50 hover:text-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:px-3.5 sm:text-sm",
+      "inline-flex min-h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/15 disabled:pointer-events-none disabled:opacity-50 hover:text-foreground data-[state=active]:bg-ink data-[state=active]:text-ink-foreground data-[state=active]:shadow-[0_6px_16px_-8px_rgba(15,23,42,0.5)] sm:px-3.5 sm:text-sm",
       className,
     )}
     {...props}

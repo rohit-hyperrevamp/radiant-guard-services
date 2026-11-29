@@ -51,12 +51,13 @@ export function PageHeader({
     <div
       className={cn("relative mb-2 pt-[env(safe-area-inset-top,0px)] sm:mb-5 sm:pt-0", className)}
     >
-      <div className="mobile-glass-surface relative overflow-hidden border-b border-border/50 bg-card/55 px-2 pb-2 pt-1 sm:rounded-xl sm:border sm:bg-card sm:p-5">
+      {/* Mobile: compact glass bar. Desktop: large title straight on the canvas (no box), pill actions on the right. */}
+      <div className="mobile-glass-surface relative overflow-hidden border-b border-border/50 bg-card/55 px-2 pb-2 pt-1 sm:overflow-visible sm:border-0 sm:bg-transparent sm:px-1 sm:pb-1 sm:pt-1">
         <div className="relative flex min-w-0 flex-col gap-2.5 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-4">
           <div className="flex min-w-0 items-center gap-2.5 sm:items-start sm:gap-3">
             {Icon && (
               <div className="mt-0.5 shrink-0">
-                <div className="grid h-8 w-8 place-items-center rounded-lg bg-accent/10 text-accent sm:h-11 sm:w-11 sm:rounded-xl sm:ring-1 sm:ring-inset sm:ring-accent/20">
+                <div className="grid h-8 w-8 place-items-center rounded-full bg-accent/10 text-accent sm:h-12 sm:w-12 sm:bg-[rgb(var(--surface)/0.8)] sm:text-foreground sm:shadow-[0_0_0_1px_var(--border)] sm:backdrop-blur-md">
                   <Icon className="h-4.5 w-4.5 sm:h-[19px] sm:w-[19px]" />
                 </div>
               </div>
@@ -67,7 +68,7 @@ export function PageHeader({
                   {eyebrow}
                 </div>
               )}
-              <h1 className="font-display text-[20px] font-semibold leading-tight text-foreground sm:truncate sm:text-[24px]">
+              <h1 className="font-display text-[20px] font-medium leading-tight tracking-[-0.025em] text-foreground sm:truncate sm:text-[34px] sm:leading-[1.1]">
                 {title}
               </h1>
               {description && (
@@ -78,7 +79,7 @@ export function PageHeader({
             </div>
           </div>
           {actions && (
-            <div className="page-header-actions flex min-w-0 flex-wrap items-center gap-2 self-start sm:justify-end [&>*]:h-9 [&>*]:shrink-0">
+            <div className="page-header-actions flex min-w-0 flex-wrap items-center gap-2 self-start sm:justify-end [&>*]:h-10 [&>*]:shrink-0">
               {actions}
             </div>
           )}

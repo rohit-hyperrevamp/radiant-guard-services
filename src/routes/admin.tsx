@@ -659,8 +659,9 @@ function AdminLayout() {
       return pathname === p || pathname.startsWith(p + "/");
     });
 
-  const sidebarWidth = collapsed ? "lg:w-[72px]" : "lg:w-[244px]";
-  const mainOffset = nativeShell ? "" : collapsed ? "lg:ml-[72px]" : "lg:ml-[244px]";
+  const sidebarWidth = collapsed ? "lg:w-[72px]" : "lg:w-[248px]";
+  // Floating glass sidebar sits 12px from the edge; main clears it plus a 12px gutter.
+  const mainOffset = nativeShell ? "" : collapsed ? "lg:ml-[96px]" : "lg:ml-[272px]";
 
   return (
     <TooltipProvider delayDuration={150} skipDelayDuration={100}>
@@ -680,7 +681,7 @@ function AdminLayout() {
       {/* Desktop vertical sidebar — glass / iPadOS */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden flex-col rounded-none border-r border-white/10 bg-black text-white transition-[width] duration-300 lg:flex animate-slide-in-left",
+          "glass fixed inset-y-3 left-3 z-30 hidden flex-col !rounded-[28px] text-foreground transition-[width] duration-300 lg:flex animate-slide-in-left",
           nativeShell && "lg:hidden",
           sidebarWidth,
         )}
@@ -691,13 +692,13 @@ function AdminLayout() {
             <Link
               to={dashboardHref}
               aria-label="Dashboard"
-              className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-white p-1.5 shadow-[0_10px_28px_-10px_rgba(0,0,0,0.65)]"
+              className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-white p-1.5 shadow-[0_0_0_1px_var(--border),0_8px_20px_-10px_rgba(15,23,42,0.35)]"
             >
               <img src={brandLogo} alt="Radiant" className="h-full w-full object-contain" />
             </Link>
           ) : (
             <Link to={dashboardHref} className="flex min-w-0 items-center">
-              <BrandMark className="[&_.font-display]:text-white [&_.tracking-\[0\.2em\]]:text-white/50" />
+              <BrandMark />
             </Link>
           )}
         </div>
@@ -726,7 +727,7 @@ function AdminLayout() {
                   return (
                     <div key={s.label} className="space-y-[3px]">
                       {!collapsed && s.label && (
-                        <div className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.22em] text-white/40">
+                        <div className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground/80">
                           {s.label}
                         </div>
                       )}
@@ -742,7 +743,7 @@ function AdminLayout() {
                   return (
                     <div className="space-y-[3px]">
                       {!collapsed && (
-                        <div className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.22em] text-white/40">More</div>
+                        <div className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground/80">More</div>
                       )}
                       {rest.map((g) => (
                         <SidebarGroup key={g.key} group={g} collapsed={collapsed} isActive={isActive} groupActive={isGroupActive(g)} />
@@ -756,19 +757,19 @@ function AdminLayout() {
         </nav>
 
         {/* Footer: user + collapse */}
-        <div className="border-t border-white/10 p-3">
+        <div className="border-t border-border p-3">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 className={cn(
-                  "flex w-full items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.06] p-2 text-sm font-semibold text-white transition hover:bg-white/10",
-                  collapsed && "mx-auto h-11 w-11 justify-center rounded-full border-0 bg-transparent p-0 hover:bg-white/10",
+                  "flex w-full items-center gap-2.5 rounded-2xl bg-foreground/[0.04] p-2 text-sm font-semibold text-foreground ring-1 ring-border transition hover:bg-foreground/[0.07]",
+                  collapsed && "mx-auto h-11 w-11 justify-center rounded-full bg-transparent p-0 ring-0 hover:bg-foreground/[0.06]",
                 )}
               >
                 <span className={cn(
-                  "relative grid shrink-0 place-items-center overflow-hidden bg-white text-black text-[11px] font-bold",
-                  collapsed ? "h-11 w-11 rounded-full ring-1 ring-white/15" : "h-9 w-9 rounded-xl",
+                  "relative grid shrink-0 place-items-center overflow-hidden bg-brand-soft text-accent text-[11px] font-bold",
+                  collapsed ? "h-11 w-11 rounded-full ring-1 ring-border" : "h-9 w-9 rounded-full",
                 )}>
                   {me.photoUrl ? (
                     <img src={me.photoUrl} alt="" className="absolute inset-0 h-full w-full object-cover object-center" />
@@ -783,7 +784,7 @@ function AdminLayout() {
                         {me.fullName || (user?.phone ? maskPhone(user.phone) : "Account")}
                       </span>
                       {me.designation && (
-                        <span className="block truncate text-[11px] font-medium capitalize text-white/50">
+                        <span className="block truncate text-[11px] font-medium capitalize text-muted-foreground">
                           {me.designation}
                         </span>
                       )}
@@ -841,14 +842,14 @@ function AdminLayout() {
 
           <div
             className={cn(
-              "mt-2 flex w-full items-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-2 py-1.5",
+              "mt-2 flex w-full items-center gap-2 rounded-2xl bg-foreground/[0.04] px-2 py-1.5 ring-1 ring-border",
               collapsed && "mt-1.5 justify-center border-0 bg-transparent p-0",
             )}
           >
-            {(isSuperAdmin || roleKey === "leadership") && !collapsed && <ViewAsUserButton className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/70 hover:bg-white/[0.08] hover:text-white" />}
-            <NotificationBell triggerClassName="relative inline-flex h-11 w-11 shrink-0 aspect-square items-center justify-center rounded-full text-white/70 outline-none transition-colors focus-visible:outline-none hover:bg-white/[0.08] hover:text-white" />
+            {(isSuperAdmin || roleKey === "leadership") && !collapsed && <ViewAsUserButton className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground" />}
+            <NotificationBell triggerClassName="relative inline-flex h-11 w-11 shrink-0 aspect-square items-center justify-center rounded-full text-muted-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring hover:bg-foreground/[0.06] hover:text-foreground" />
             {!collapsed && (
-              <span className="flex-1 truncate text-[12px] font-semibold text-white">
+              <span className="flex-1 truncate text-[12px] font-semibold text-foreground">
                 Notifications
               </span>
             )}
@@ -859,7 +860,7 @@ function AdminLayout() {
             variant="ghost"
             onClick={() => setCollapsed((v) => !v)}
             className={cn(
-              "mx-auto mt-2 flex h-8 w-fit min-h-8 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-dock-foreground/70 hover:bg-dock-foreground/10 hover:text-dock-foreground",
+              "mx-auto mt-2 flex h-8 w-fit min-h-8 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
               collapsed && "mt-1.5 h-8 w-8 min-w-8 p-0",
             )}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -1036,21 +1037,21 @@ function SidebarGroup({
 
   const itemBase =
     "group relative flex w-full items-center gap-2.5 rounded-2xl px-2.5 py-2 text-[13px] font-medium transition-all";
-  const itemIdle = "text-white/60 hover:bg-white/[0.07] hover:text-white";
+  const itemIdle = "text-foreground/65 hover:bg-foreground/[0.05] hover:text-foreground";
   const itemActive =
-    "bg-white text-black shadow-[0_10px_28px_-14px_rgba(0,0,0,0.6)]";
+    "bg-ink text-ink-foreground shadow-[0_10px_24px_-12px_rgba(15,23,42,0.55)]";
 
   const iconSpanBase = "grid h-7 w-7 shrink-0 place-items-center rounded-full transition-colors";
-  const iconSpanActive = "bg-black/10 text-black";
-  const iconSpanIdle = "text-white/55 group-hover:text-white";
+  const iconSpanActive = "bg-white/15 text-ink-foreground";
+  const iconSpanIdle = "text-foreground/55 group-hover:text-foreground";
   // Collapsed rail: item is a perfect circle, active state is a solid white circle
   const collapsedItem = "h-11 w-11 mx-auto justify-center rounded-full p-0";
   const collapsedIcon =
     "grid h-11 w-11 place-items-center rounded-full transition-all duration-200";
   const collapsedIconActive =
-    "bg-white text-black shadow-[0_10px_28px_-10px_rgba(0,0,0,0.65)]";
+    "bg-ink text-ink-foreground shadow-[0_10px_24px_-10px_rgba(15,23,42,0.55)]";
   const collapsedIconIdle =
-    "text-white/55 hover:bg-white/[0.08] hover:text-white";
+    "text-foreground/60 hover:bg-foreground/[0.06] hover:text-foreground";
 
   if (!group.children || group.children.length === 0) {
     const link = (
@@ -1123,7 +1124,7 @@ function SidebarGroup({
             type="button"
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((v) => !v); }}
             aria-label={open ? "Collapse" : "Expand"}
-            className="grid h-6 w-6 place-items-center rounded-md hover:bg-white/10"
+            className="grid h-6 w-6 place-items-center rounded-md hover:bg-foreground/10"
           >
             <ChevronDown className={cn("h-3.5 w-3.5 opacity-60 transition-transform", open ? "rotate-0" : "-rotate-90")} />
           </button>
@@ -1142,7 +1143,7 @@ function SidebarGroup({
         </button>
       )}
       {open && (
-        <div className="mt-0.5 ml-[22px] space-y-0.5 border-l border-white/10 pl-3">
+        <div className="mt-0.5 ml-[22px] space-y-0.5 border-l border-border pl-3">
           {group.children.map((c) => {
             const a = isActive(c.to);
             return (
@@ -1153,8 +1154,8 @@ function SidebarGroup({
                 className={cn(
                   "relative flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors",
                   a
-                    ? "bg-white text-black font-semibold"
-                    : "text-white/55 hover:bg-white/[0.06] hover:text-white",
+                    ? "bg-foreground/[0.07] text-foreground font-semibold"
+                    : "text-foreground/60 hover:bg-foreground/[0.05] hover:text-foreground",
                 )}
               >
                 <c.icon className="h-3.5 w-3.5 opacity-70" />
@@ -1321,8 +1322,8 @@ function CollapsedGroupPopover({
           className={cn(
             "mx-auto grid h-11 w-11 place-items-center rounded-full transition-all duration-200",
             groupActive
-              ? "bg-white text-black shadow-[0_10px_28px_-10px_rgba(0,0,0,0.65)]"
-              : "text-white/55 hover:bg-white/[0.08] hover:text-white",
+              ? "bg-ink text-ink-foreground shadow-[0_10px_24px_-10px_rgba(15,23,42,0.55)]"
+              : "text-foreground/60 hover:bg-foreground/[0.06] hover:text-foreground",
           )}
         >
           <Icon className="h-[18px] w-[18px]" />

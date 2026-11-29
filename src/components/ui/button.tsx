@@ -9,19 +9,21 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-accent text-accent-foreground shadow-sm hover:bg-accent/90",
+        default:
+          "bg-accent text-accent-foreground shadow-[0_8px_20px_-10px_color-mix(in_oklab,var(--accent)_70%,transparent)] hover:bg-accent/90",
+        ink: "bg-ink text-ink-foreground shadow-[0_8px_20px_-10px_rgba(15,23,42,0.5)] hover:bg-ink/90",
         destructive: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
         outline:
-          "border border-input bg-card shadow-none hover:border-accent/40 hover:bg-accent/5 hover:text-foreground",
-        secondary: "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
-        ghost: "hover:bg-accent/10 hover:text-accent",
+          "border border-input bg-[rgb(var(--surface)/0.75)] shadow-none backdrop-blur-md hover:border-foreground/20 hover:bg-[rgb(var(--surface)/0.95)] hover:text-foreground",
+        secondary: "bg-foreground/[0.06] text-secondary-foreground hover:bg-foreground/[0.1]",
+        ghost: "hover:bg-foreground/[0.06] hover:text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-9 px-3 py-1.5 sm:px-4",
+        default: "h-10 px-4 py-2 sm:px-5",
         sm: "h-8 px-2.5 text-xs sm:px-3",
         lg: "h-11 px-5 sm:h-10 sm:px-6",
-        icon: "h-9 w-9 p-0",
+        icon: "h-10 w-10 p-0",
       },
     },
     defaultVariants: {

@@ -5,9 +5,10 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Radiant Guard Services design tokens.
- * High-contrast brutalist palette: white + black + navy blue + yellow accent.
- * All colors in oklch.
+ * Radiant Glass design system (v3).
+ * Light frosted-glass panels on a softly lit canvas, ink pills for active state,
+ * Radiant blue (#1877F2) as the one accent, big calm numerals, pill controls.
+ * Reference: docs/design-system/MASTER.md and /admin/design-system.
  */
 
 @theme inline {
@@ -66,64 +67,77 @@
   --color-rate-present-foreground: var(--rate-present-foreground);
   --color-rate-revised: var(--rate-revised);
   --color-rate-revised-foreground: var(--rate-revised-foreground);
-  --font-sans: 'Manrope', ui-sans-serif, system-ui, sans-serif;
-  --font-heading: 'Sora', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Sora', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
 }
 
 :root {
-  --radius: 0.75rem;
+  --radius: 1rem;
   --mobile-edge: 0.5rem;
   --mobile-dock-clearance: calc(4.75rem + env(safe-area-inset-bottom, 0px));
-  /* surfaces — soft neutral canvas, pure white cards (reference design language) */
-  --background: oklch(0.958 0.004 170);
-  --foreground: oklch(0.19 0.015 168);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.19 0.015 168);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.19 0.015 168);
-  /* deep ink primary — the dark pill used for active nav / primary buttons */
-  --primary: oklch(0.22 0.022 168);
+  /* Canvas: cool light grey, lit by soft colour washes (see .app-canvas) */
+  --background: oklch(0.955 0.006 255);
+  --foreground: oklch(0.18 0.012 260);
+  /* Glass panels: translucent white, frosted by backdrop blur */
+  --card: oklch(1 0 0 / 0.72);
+  --card-foreground: oklch(0.18 0.012 260);
+  --popover: oklch(1 0 0 / 0.94);
+  --popover-foreground: oklch(0.18 0.012 260);
+  /* Ink: active nav pill, primary emphasis, dark hero panels */
+  --ink: oklch(0.17 0.01 260);
+  --ink-foreground: oklch(0.99 0 0);
+  --primary: oklch(0.17 0.01 260);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.945 0.006 170);
-  --secondary-foreground: oklch(0.22 0.02 168);
-  --muted: oklch(0.948 0.005 170);
-  --muted-foreground: oklch(0.52 0.012 170);
-  /* vivid blue accent — echoes the Radiant brand blue inside the app */
+  --secondary: oklch(0.2 0.01 260 / 0.05);
+  --secondary-foreground: oklch(0.2 0.012 260);
+  --muted: oklch(0.2 0.01 260 / 0.045);
+  --muted-foreground: oklch(0.5 0.012 260);
+  /* Radiant blue: the single accent (buttons, links, focus, highlights) */
   --accent: oklch(0.585 0.197 259);
   --accent-foreground: oklch(0.99 0 0);
-  --accent-secondary: oklch(0.22 0.022 168);
-  --destructive: oklch(0.62 0.16 20);
+  --accent-secondary: oklch(0.32 0.14 262);
+  --brand-soft: oklch(0.94 0.035 255);
+  --success: oklch(0.6 0.16 150);
+  --warning: oklch(0.7 0.15 70);
+  --destructive: oklch(0.6 0.2 25);
   --priority-critical: oklch(0.5 0.2 25); --priority-critical-foreground: oklch(0.99 0 0); --priority-high: oklch(0.58 0.2 25); --priority-medium: oklch(0.62 0.14 65); --priority-low: oklch(0.55 0.14 150);
   --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(0.905 0.005 170);
-  --input: oklch(0.905 0.005 170);
+  --border: oklch(0.2 0.01 260 / 0.08);
+  --input: oklch(0.2 0.01 260 / 0.12);
 
   --ring: oklch(0.585 0.197 259);
+  /* Charts: blue, navy, ink, sky, green — matches the reference bars */
   --chart-1: oklch(0.585 0.197 259);
-  --chart-2: oklch(0.72 0.15 160);
-  --chart-3: oklch(0.75 0.15 85);
-  --chart-4: oklch(0.62 0.19 300);
-  --chart-5: oklch(0.65 0.2 25);
-  --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.22 0.02 168);
-  --sidebar-primary: oklch(0.20 0.022 168);
+  --chart-2: oklch(0.32 0.14 262);
+  --chart-3: oklch(0.25 0.01 260);
+  --chart-4: oklch(0.8 0.08 250);
+  --chart-5: oklch(0.68 0.16 150);
+  --sidebar: oklch(1 0 0 / 0.62);
+  --sidebar-foreground: oklch(0.2 0.012 260);
+  --sidebar-primary: oklch(0.17 0.01 260);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.955 0.005 170);
-  --sidebar-accent-foreground: oklch(0.22 0.02 168);
-  --sidebar-border: oklch(0.925 0.005 170);
-  --sidebar-ring: oklch(0.60 0.075 192);
-  --dock: oklch(0.12 0.006 168);
-  --dock-foreground: oklch(0.98 0 0);
+  --sidebar-accent: oklch(0.2 0.01 260 / 0.05);
+  --sidebar-accent-foreground: oklch(0.2 0.012 260);
+  --sidebar-border: oklch(1 0 0 / 0.7);
+  --sidebar-ring: oklch(0.585 0.197 259);
+  --dock: oklch(0.17 0.01 260);
+  --dock-foreground: oklch(0.99 0 0);
 
-  /* Theme-aware surfaces used by .glass, .tile, admin shell, etc. */
-  --surface: 255 255 255;                 /* rgb triplet for translucent backgrounds */
+  /* Glass surface recipe used by .glass, .tile, .bg-card */
+  --surface: 255 255 255;
   --surface-strong: 255 255 255;
-  --surface-hairline: 226 231 229;        /* hairline edge */
-  --surface-shadow: 17 34 30;             /* rgb for shadow ink */
-  --surface-glass-alpha: 0.96;
-  --surface-glass-strong-alpha: 1;
-  --surface-border-alpha: 0.9;
+  --surface-hairline: 255 255 255;
+  --surface-shadow: 15 23 42;
+  --surface-glass-alpha: 0.66;
+  --surface-glass-strong-alpha: 0.84;
+  --surface-border-alpha: 0.75;
+  --glass-blur: 22px;
 
   /* Pastel tint palette taken from the reference dashboard cards:
      soft lime, mint/teal, blush pink plus quiet neutrals. */
@@ -194,55 +208,60 @@
 
 
 .dark {
-  --background: oklch(0.19 0.012 168);
-  --foreground: oklch(0.98 0 0);
-  --card: oklch(0.235 0.014 168);
-  --card-foreground: oklch(0.98 0 0);
-  --popover: oklch(0.235 0.014 168);
-  --popover-foreground: oklch(0.98 0 0);
-  --primary: oklch(0.86 0.06 178);
-  --primary-foreground: oklch(0.18 0.02 168);
-  --secondary: oklch(0.29 0.014 168);
-  --secondary-foreground: oklch(0.98 0 0);
-  --muted: oklch(0.29 0.014 168);
-  --muted-foreground: oklch(0.8 0.01 168);
-  --accent: oklch(0.8 0.09 190);
-  --accent-foreground: oklch(0.16 0.02 168);
-  --accent-secondary: oklch(0.66 0.08 190);
+  --background: oklch(0.14 0.008 260);
+  --foreground: oklch(0.97 0.003 260);
+  --card: oklch(0.26 0.01 260 / 0.55);
+  --card-foreground: oklch(0.97 0.003 260);
+  --popover: oklch(0.22 0.01 260 / 0.95);
+  --popover-foreground: oklch(0.97 0.003 260);
+  --ink: oklch(0.98 0 0);
+  --ink-foreground: oklch(0.17 0.01 260);
+  --primary: oklch(0.98 0 0);
+  --primary-foreground: oklch(0.17 0.01 260);
+  --secondary: oklch(1 0 0 / 0.07);
+  --secondary-foreground: oklch(0.97 0.003 260);
+  --muted: oklch(1 0 0 / 0.06);
+  --muted-foreground: oklch(0.74 0.01 260);
+  --accent: oklch(0.68 0.17 258);
+  --accent-foreground: oklch(0.14 0.01 260);
+  --accent-secondary: oklch(0.55 0.15 262);
+  --brand-soft: oklch(0.3 0.07 258);
+  --success: oklch(0.72 0.16 150);
+  --warning: oklch(0.8 0.14 75);
   --destructive: oklch(0.7 0.18 22);
   --priority-critical: oklch(0.6 0.2 25); --priority-critical-foreground: oklch(0.99 0 0); --priority-high: oklch(0.72 0.18 25); --priority-medium: oklch(0.8 0.15 75); --priority-low: oklch(0.75 0.15 150);
   --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(1 0 0 / 16%);
-  --input: oklch(1 0 0 / 20%);
-  --ring: oklch(0.8 0.09 190);
-  --chart-1: oklch(0.82 0.1 168);
-  --chart-2: oklch(0.86 0.13 120);
-  --chart-3: oklch(0.82 0.09 15);
-  --chart-4: oklch(0.7 0.06 190);
-  --chart-5: oklch(0.75 0.05 240);
-  --sidebar: oklch(0.22 0.014 168);
-  --sidebar-foreground: oklch(0.98 0 0);
-  --sidebar-primary: oklch(0.86 0.06 178);
-  --sidebar-primary-foreground: oklch(0.18 0.02 168);
-  --sidebar-accent: oklch(0.3 0.014 168);
-  --sidebar-accent-foreground: oklch(0.98 0 0);
-  --sidebar-border: oklch(1 0 0 / 14%);
-  --sidebar-ring: oklch(0.8 0.09 190);
-  --dock: oklch(0.12 0.006 168);
+  --border: oklch(1 0 0 / 0.09);
+  --input: oklch(1 0 0 / 0.14);
+  --ring: oklch(0.68 0.17 258);
+  --chart-1: oklch(0.68 0.17 258);
+  --chart-2: oklch(0.5 0.15 262);
+  --chart-3: oklch(0.92 0 0);
+  --chart-4: oklch(0.82 0.07 250);
+  --chart-5: oklch(0.74 0.16 150);
+  --sidebar: oklch(0.22 0.01 260 / 0.6);
+  --sidebar-foreground: oklch(0.97 0.003 260);
+  --sidebar-primary: oklch(0.98 0 0);
+  --sidebar-primary-foreground: oklch(0.17 0.01 260);
+  --sidebar-accent: oklch(1 0 0 / 0.07);
+  --sidebar-accent-foreground: oklch(0.97 0.003 260);
+  --sidebar-border: oklch(1 0 0 / 0.08);
+  --sidebar-ring: oklch(0.68 0.17 258);
+  --dock: oklch(0.1 0.006 260);
   --dock-foreground: oklch(0.98 0 0);
   --rate-present: #92d050;
   --rate-present-foreground: #1c3a10;
   --rate-revised: #ffff00;
   --rate-revised-foreground: #3a3300;
 
-  /* Dark theme surfaces — deep ink, lifted for readability */
-  --surface: 40 50 48;
-  --surface-strong: 52 63 60;
+  /* Dark glass: smoked panels over a deep canvas */
+  --surface: 34 38 46;
+  --surface-strong: 40 44 54;
   --surface-hairline: 255 255 255;
   --surface-shadow: 0 0 0;
-  --surface-glass-alpha: 0.9;
-  --surface-glass-strong-alpha: 1;
-  --surface-border-alpha: 0.18;
+  --surface-glass-alpha: 0.58;
+  --surface-glass-strong-alpha: 0.82;
+  --surface-border-alpha: 0.09;
 }
 
 
@@ -267,7 +286,7 @@
 
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-heading);
-    letter-spacing: 0;
+    letter-spacing: -0.02em;
     font-weight: 500;
   }
 
@@ -297,7 +316,7 @@
    accidental oversize display headings from creeping in.
    ========================================================= */
 @layer base {
-  h1 { font-size: clamp(1.25rem, 1.05rem + 0.9vw, 1.5rem); line-height: 1.15; }
+  h1 { font-size: clamp(1.5rem, 1.1rem + 1.4vw, 2.25rem); line-height: 1.1; letter-spacing: -0.025em; }
   h2 { font-size: clamp(1.125rem, 1rem + 0.5vw, 1.25rem); line-height: 1.2; }
   h3 { font-size: 1.0625rem; line-height: 1.25; }
   h4, h5, h6 { font-size: 0.9375rem; line-height: 1.3; }
@@ -323,19 +342,66 @@
   .font-display { font-family: var(--font-display); }
 
   /* ============ Glassmorphism system (theme-aware) ============ */
+  /* Frosted panel: translucent surface + backdrop blur + bright top edge. */
   .glass {
     background: rgb(var(--surface) / var(--surface-glass-alpha));
-    backdrop-filter: blur(10px);
+    backdrop-filter: blur(var(--glass-blur, 22px)) saturate(170%);
+    -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(170%);
     border: 0;
-    border-radius: 24px;
-    box-shadow: 0 1px 2px rgb(var(--surface-shadow) / 0.04), 0 10px 28px -22px rgb(var(--surface-shadow) / 0.18);
+    border-radius: 28px;
+    box-shadow: inset 0 1px 0 0 rgb(var(--surface-hairline) / var(--surface-border-alpha)), 0 0 0 1px rgb(var(--surface-hairline) / calc(var(--surface-border-alpha) * 0.6)), 0 1px 2px rgb(var(--surface-shadow) / 0.04), 0 18px 40px -24px rgb(var(--surface-shadow) / 0.22);
   }
   .glass-strong {
     background: rgb(var(--surface-strong) / var(--surface-glass-strong-alpha));
-    backdrop-filter: blur(12px);
+    backdrop-filter: blur(var(--glass-blur, 22px)) saturate(170%);
+    -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(170%);
     border: 0;
-    border-radius: 24px;
-    box-shadow: 0 1px 2px rgb(var(--surface-shadow) / 0.05), 0 16px 36px -26px rgb(var(--surface-shadow) / 0.22);
+    border-radius: 28px;
+    box-shadow: inset 0 1px 0 0 rgb(var(--surface-hairline) / var(--surface-border-alpha)), 0 0 0 1px rgb(var(--surface-hairline) / calc(var(--surface-border-alpha) * 0.6)), 0 1px 2px rgb(var(--surface-shadow) / 0.04), 0 18px 40px -24px rgb(var(--surface-shadow) / 0.22);
+  }
+  /* Ink hero panel (the black "Financial Report" card of the reference). */
+  .glass-ink {
+    background: radial-gradient(120% 90% at 100% 0%, oklch(0.32 0.02 260) 0%, oklch(0.15 0.01 260) 55%);
+    color: oklch(0.99 0 0);
+    border-radius: 28px;
+    box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.08), 0 20px 44px -24px rgb(0 0 0 / 0.55);
+  }
+  /* Brand hero panel (the blue promo card of the reference). */
+  .glass-brand {
+    background: radial-gradient(120% 100% at 0% 0%, oklch(0.7 0.16 255) 0%, oklch(0.56 0.2 259) 45%, oklch(0.42 0.18 262) 100%);
+    color: oklch(0.99 0 0);
+    border-radius: 28px;
+    box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.25), 0 22px 46px -24px oklch(0.45 0.2 259 / 0.6);
+  }
+  /* Diagonal stripes for bars / progress fills: add on top of a bg colour. */
+  .stripes {
+    background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.28) 0 2px, transparent 2px 7px);
+  }
+  /* Round bordered icon button (settings / bell / arrow chips in the reference). */
+  .icon-chip {
+    display: inline-grid; place-items: center;
+    height: 2.5rem; width: 2.5rem; border-radius: 9999px;
+    background: rgb(var(--surface) / 0.85);
+    box-shadow: 0 0 0 1px var(--border);
+    color: var(--foreground);
+    transition: background-color .18s ease, box-shadow .18s ease;
+  }
+  .icon-chip:hover { background: rgb(var(--surface)); box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 18%, transparent); }
+  /* Segmented pill group (Dashboard | Analytics | Invoice …). */
+  .pill-group {
+    display: inline-flex; align-items: center; gap: 4px; padding: 4px;
+    border-radius: 9999px;
+    background: rgb(var(--surface) / 0.6);
+    box-shadow: 0 0 0 1px var(--border);
+    backdrop-filter: blur(16px);
+  }
+  /* Big calm numerals for KPIs. */
+  .display-num {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
   }
   .glass-dark {
     background: color-mix(in oklab, oklch(0.18 0.03 260) 70%, transparent);
@@ -350,7 +416,8 @@
   @media (hover: none), (prefers-reduced-transparency: reduce) {
     .glass, .glass-strong {
       backdrop-filter: none;
-      background: rgb(var(--surface));
+      -webkit-backdrop-filter: none;
+      background: rgb(var(--surface) / 0.94);
     }
     .glass-dark {
       backdrop-filter: none;
@@ -400,18 +467,19 @@
     height: 100%;
     min-height: var(--tile-min-h, 120px);
     padding: var(--tile-pad, 1rem);
-    border-radius: 24px;
+    border-radius: 28px;
     background: rgb(var(--surface) / var(--surface-glass-alpha));
+    backdrop-filter: blur(var(--glass-blur, 22px)) saturate(170%);
+    -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(170%);
     border: 0;
-    box-shadow: 0 1px 2px rgb(var(--surface-shadow) / 0.04), 0 12px 30px -24px rgb(var(--surface-shadow) / 0.2);
-    transition: transform .2s ease, border-color .2s ease;
+    box-shadow: inset 0 1px 0 0 rgb(var(--surface-hairline) / var(--surface-border-alpha)), 0 0 0 1px rgb(var(--surface-hairline) / calc(var(--surface-border-alpha) * 0.6)), 0 1px 2px rgb(var(--surface-shadow) / 0.04), 0 18px 40px -24px rgb(var(--surface-shadow) / 0.22);
+    transition: transform .2s ease, box-shadow .2s ease;
     color: var(--foreground);
   }
 
   .tile-interactive:hover {
     transform: translateY(-2px);
-    border-color: color-mix(in oklab, var(--foreground) 16%, transparent);
-    box-shadow: 0 18px 38px -26px rgb(var(--surface-shadow) / 0.32);
+    box-shadow: inset 0 1px 0 0 rgb(var(--surface-hairline) / var(--surface-border-alpha)), 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent), 0 26px 48px -26px rgb(var(--surface-shadow) / 0.32);
   }
   /* Reference icon style: soft circular chip, quiet neutral fill, ink glyph. */
   .tile-icon {
@@ -1012,13 +1080,21 @@
     }
   }
 
-  /* Flat neutral canvas — the reference uses one quiet grey field behind
-     pure-white rounded cards, with no coloured washes. */
+  /* Softly lit canvas: glass needs colour behind it to read as glass. */
   .app-canvas {
-    background: var(--background);
+    background:
+      radial-gradient(42% 38% at 8% 4%, oklch(0.86 0.08 255 / 0.75) 0%, transparent 70%),
+      radial-gradient(36% 34% at 96% 10%, oklch(0.9 0.06 200 / 0.7) 0%, transparent 70%),
+      radial-gradient(40% 40% at 88% 96%, oklch(0.92 0.06 50 / 0.6) 0%, transparent 70%),
+      radial-gradient(38% 36% at 18% 92%, oklch(0.9 0.05 290 / 0.45) 0%, transparent 70%),
+      var(--background);
   }
   .dark .app-canvas {
-    background: var(--background);
+    background:
+      radial-gradient(42% 38% at 8% 4%, oklch(0.35 0.12 258 / 0.55) 0%, transparent 70%),
+      radial-gradient(36% 34% at 96% 10%, oklch(0.32 0.08 210 / 0.45) 0%, transparent 70%),
+      radial-gradient(40% 40% at 88% 96%, oklch(0.3 0.08 40 / 0.35) 0%, transparent 70%),
+      var(--background);
   }
 
 
@@ -1026,18 +1102,27 @@
   /* Grid removed — kept as no-op so existing usages stay safe */
   .app-canvas-grid { background-image: none; }
 
-  /* Every base card: pure white, generously rounded, whisper-soft shadow. */
+  /* Every base card is a glass panel. */
   .bg-card {
     background-image: none;
     border-radius: 24px;
-    box-shadow: 0 1px 2px rgb(var(--surface-shadow) / 0.035), 0 12px 30px -24px rgb(var(--surface-shadow) / 0.18);
+    backdrop-filter: blur(var(--glass-blur, 22px)) saturate(170%);
+    -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(170%);
+    box-shadow: inset 0 1px 0 0 rgb(var(--surface-hairline) / var(--surface-border-alpha)), 0 0 0 1px rgb(var(--surface-hairline) / calc(var(--surface-border-alpha) * 0.6)), 0 1px 2px rgb(var(--surface-shadow) / 0.04), 0 18px 40px -24px rgb(var(--surface-shadow) / 0.22);
   }
-  .dark .bg-card {
-    background-image: none;
-    box-shadow:
-      0 1px 0 0 color-mix(in oklab, white 5%, transparent) inset,
-      0 1px 2px rgb(0 0 0 / 0.35),
-      0 18px 40px -22px rgb(0 0 0 / 0.55);
+  /* Glass inside glass: no second blur layer (cheaper, and avoids muddy stacking). */
+  .bg-card .bg-card, .glass .bg-card, .tile .bg-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  /* Menus, popovers, dialogs: near-opaque frosted glass. */
+  .bg-popover {
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+  }
+  /* Form controls and buttons that use bg-card stay flat: no blur, no panel shadow. */
+  :where(input, textarea, select, button, a, [role="combobox"], [role="tab"]).bg-card {
+    backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;
+  }
+  @media (hover: none), (prefers-reduced-transparency: reduce) {
+    .bg-card, .tile { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: rgb(var(--surface) / 0.94); }
   }
 
   /* Flat pastel tile variants — solid soft fills, no gradient, matching the
@@ -1078,7 +1163,10 @@
     table-layout: auto;
   }
   .ios-table thead th {
-    background: var(--card);
+    /* near-opaque so sticky headers stay readable over scrolled rows */
+    background: rgb(var(--surface) / 0.9);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     font-size: 10.5px;
     font-weight: 500;
     letter-spacing: 0.11em;
@@ -2290,8 +2378,9 @@ nav[data-bottom-nav] li > * > div > span:last-child {
   height: 144px;
   min-height: 144px;
   padding: 14px;
-  border-radius: var(--radius);
+  border-radius: 24px;
   gap: 8px;
+  box-shadow: inset 0 1px 0 0 rgb(var(--surface-hairline) / var(--surface-border-alpha)), 0 1px 2px rgb(var(--surface-shadow) / 0.04), 0 18px 40px -24px rgb(var(--surface-shadow) / 0.22);
 }
 .dashboard-summary-tile .dashboard-tile-title {
   font-family: var(--font-display);
