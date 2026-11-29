@@ -100,16 +100,38 @@ export function AttendanceComplianceBox({
     enabled: session,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc(
-        "attendance_compliance_people" as never,
-        {
-          _month: month,
-          _window: windowKey || "all",
-          _min: 0,
-        } as never,
+      // The API caps every response at 1,000 rows and a month has several thousand
+      // people, so read the list in 1,000-row pages, five pages at a time (the RPC
+      // has a total order: duties, name, candidate id). Duplicates are dropped by id.
+      const PAGE = 1000;
+      const BATCH = 5;
+      const fetchPage = async (from: number) => {
+        const { data, error } = await supabase
+          .rpc(
+            "attendance_compliance_people" as never,
+            {
+              _month: month,
+              _window: windowKey || "all",
+              _min: 0,
+            } as never,
+          )
+          .range(from, from + PAGE - 1);
+        if (error) throw error;
+        return (data ?? []) as PersonRow[];
+      };
+      const byId = new Map<string, PersonRow>();
+      for (let start = 0; ; start += PAGE * BATCH) {
+        const pages = await Promise.all(
+          Array.from({ length: BATCH }, (_, i) => fetchPage(start + i * PAGE)),
+        );
+        for (const rows of pages) for (const r of rows) byId.set(r.candidate_id, r);
+        if (pages[BATCH - 1].length < PAGE) break;
+      }
+      return [...byId.values()].sort(
+        (x, y) =>
+          Number(y.duties) - Number(x.duties) ||
+          (x.full_name ?? "").localeCompare(y.full_name ?? ""),
       );
-      if (error) throw error;
-      return (data ?? []) as PersonRow[];
     },
   });
 
