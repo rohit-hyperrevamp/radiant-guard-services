@@ -28,3 +28,16 @@ describe("compiled search", () => {
     expect(compileSearch("harsh")!(hay)).toBe(false);
   });
 });
+
+describe("doubled-letter spelling variants", () => {
+  it("finds names spelled with or without double letters", () => {
+    expect(matchesSearch("saddam", ["Sadam", "44240"])).toBe(true);
+    expect(matchesSearch("Sadam", ["Saddam Hussain"])).toBe(true);
+    expect(matchesSearch("husain", ["Saddam Hussain"])).toBe(true);
+    expect(compileSearch("saddam")!(buildSearchHay(["Sadam", "44240"]))).toBe(true);
+    expect(compileSearch("saddam")!({ text: "sadam", digits: "" })).toBe(true);
+  });
+  it("still requires every word", () => {
+    expect(matchesSearch("saddam ali", ["Sadam"])).toBe(false);
+  });
+});

@@ -3,6 +3,8 @@
  * - case-insensitive, ignores dots/extra spaces
  * - every word must appear somewhere, any order ("singh tarun" finds "Tarun Kumar Singh")
  * - digit-only words also match phone numbers written with +91 / spaces / dashes
+ * - doubled letters are forgiven both ways ("saddam" finds "Sadam", "husain" finds "Hussain"),
+ *   because transliterated names are spelled with and without double letters
  */
 export function searchTokens(query: string): string[] {
   return query
@@ -14,6 +16,10 @@ export function searchTokens(query: string): string[] {
 }
 
 const digitsOnly = (s: string) => s.replace(/\D/g, "");
+/** Collapse runs of the same letter: "saddam" → "sadam", "hussain" → "husain". */
+const squeeze = (s: string) => s.replace(/([a-z])\1+/g, "$1");
+const tokenIn = (t: string, hay: string, squeezedHay: string) =>
+  hay.includes(t) || squeezedHay.includes(squeeze(t));
 
 export function matchesSearch(query: string, fields: Array<string | null | undefined>): boolean {
   const tokens = searchTokens(query);
@@ -25,7 +31,8 @@ export function matchesSearch(query: string, fields: Array<string | null | undef
     const q = phoneQuery.length > 10 && phoneQuery.startsWith("91") ? phoneQuery.slice(-10) : phoneQuery;
     if (hayDigits.includes(q)) return true;
   }
-  return tokens.every((t) => hay.includes(t));
+  const squeezedHay = squeeze(hay);
+  return tokens.every((t) => tokenIn(t, hay, squeezedHay));
 }
 
 /** Sort rank: active first, expired last. */
@@ -43,11 +50,13 @@ export function serverSearchWords(query: string): string[] {
 }
 
 /** Pre-built search text for one row — build once per list, reuse on every keystroke. */
-export type SearchHay = { text: string; digits: string };
+export type SearchHay = { text: string; digits: string; squeezed?: string };
 export function buildSearchHay(fields: Array<string | null | undefined>): SearchHay {
+  const text = fields.filter(Boolean).join(" ").toLowerCase().replace(/[.,]/g, " ").replace(/\s+/g, " ");
   return {
-    text: fields.filter(Boolean).join(" ").toLowerCase().replace(/[.,]/g, " ").replace(/\s+/g, " "),
+    text,
     digits: fields.map((f) => digitsOnly(f ?? "")).join(" "),
+    squeezed: squeeze(text),
   };
 }
 
@@ -60,5 +69,9 @@ export function compileSearch(query: string): ((hay: SearchHay) => boolean) | nu
     phoneQuery.length >= 4 && /^[\d\s+()-]+$/.test(query.trim())
       ? phoneQuery.length > 10 && phoneQuery.startsWith("91") ? phoneQuery.slice(-10) : phoneQuery
       : null;
-  return (hay) => (phone !== null && hay.digits.includes(phone)) || tokens.every((t) => hay.text.includes(t));
+  return (hay) => {
+    if (phone !== null && hay.digits.includes(phone)) return true;
+    const squeezedHay = hay.squeezed ?? squeeze(hay.text);
+    return tokens.every((t) => tokenIn(t, hay.text, squeezedHay));
+  };
 }
