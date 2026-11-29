@@ -90,7 +90,8 @@ export function AttendanceComplianceBox({
   const [q, setQ] = useState("");
   const deferredQ = useDeferredValue(q);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [view, setView] = useState<"non" | "all">("non");
+  // Opens on every employee of the month (non-compliant first, in red); "Non-compliant" filters.
+  const [view, setView] = useState<"non" | "all">("all");
 
   const peopleQ = useQuery({
     // Everyone with at least one duty in the month: the tile shows total / non-compliant and the
@@ -249,8 +250,8 @@ export function AttendanceComplianceBox({
                 <div className="flex flex-wrap gap-2">
                   {(
                     [
-                      ["non", `Non-compliant (${count.toLocaleString("en-IN")})`],
                       ["all", `All employees (${total.toLocaleString("en-IN")})`],
+                      ["non", `Non-compliant (${count.toLocaleString("en-IN")})`],
                     ] as const
                   ).map(([key, label]) => (
                     <button
