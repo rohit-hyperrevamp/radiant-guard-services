@@ -28,6 +28,7 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
+  ChevronRight,
   Sparkles,
   MapPin,
   Radio,
@@ -1425,35 +1426,31 @@ function DashboardPage() {
           </>
         }
       >
-        {/* Month hero — restrained slate panel */}
-        <div className="mobile-glass-surface relative overflow-hidden rounded-2xl border border-border/70 bg-card/72 p-3 shadow-sm sm:p-6">
-          <div className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-foreground/80" />
-
-          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-                <Sparkles className="h-3 w-3" /> Snapshot
-              </div>
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <span className="font-display text-2xl font-bold leading-none tracking-tight text-foreground sm:text-[26px]">
-                  {MONTH_NAMES[month]} {year}
+        {/* Overview header (reference: "Welcome back" title on the canvas, pill controls on the right) */}
+        <div className="flex flex-col gap-4 px-1 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="font-display text-[26px] font-medium leading-[1.05] tracking-[-0.03em] text-foreground sm:text-[40px]">
+              Welcome back{meProfile.fullName ? `, ${meProfile.fullName.split(" ")[0]}` : ""}!
+            </h1>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span>Overview</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+              <span className="text-foreground">{MONTH_NAMES[month]} {year}</span>
+              {isCurrent && (
+                <span className="rounded-full bg-ink px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink-foreground">
+                  Current
                 </span>
-                {isCurrent && (
-                  <span className="inline-flex items-center rounded-full bg-foreground px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-background">
-                    Current
-                  </span>
-                )}
-              </div>
+              )}
             </div>
-
-            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 pb-0.5">
+          </div>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               <PayrollWindowPeriodPicker
                 options={periodSelection.options}
                 selectedKey={periodSelection.selectedKey}
                 onWindowChange={periodSelection.selectWindow}
               />
               <MonthYearPicker
-                className="border-primary/40 bg-primary/5 ring-1 ring-primary/15 dark:border-primary/50 dark:bg-primary/10"
+                className="rounded-full"
                 value={`${year}-${String(month + 1).padStart(2, "0")}`}
                 onChange={(ym) => {
                   const [nextYear, nextMonth] = ym.split("-").map(Number);
@@ -1462,7 +1459,6 @@ function DashboardPage() {
                   periodSelection.setPeriod(nextYear, nextMonth - 1);
                 }}
               />
-            </div>
           </div>
         </div>
 
@@ -1486,19 +1482,20 @@ function DashboardPage() {
             ? Array.from({ length: 8 }).map((_, i) => (
                 <div
                   key={i}
-                  className="h-[124px] animate-pulse rounded-2xl border border-border/60 bg-card sm:h-[172px] sm:rounded-[26px]"
+                  className="tile h-[124px] animate-pulse sm:h-[172px]"
                 />
               ))
             : tiles.map((t, i) => (
+                <TileToneContext.Provider key={t.key} value={i === 0 ? "ink" : i === 1 ? "brand" : "glass"}>
                 <motion.div
-                  key={t.key}
-                  className="h-full"
+                  className={i === 0 ? "col-span-2 h-full md:col-span-1 xl:col-span-2" : "h-full"}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.42, delay: i * 0.045, ease: [0.22, 1, 0.36, 1] }}
                 >
                   {t.node}
                 </motion.div>
+                </TileToneContext.Provider>
               ))}
           {/* document_followup_summary is the slowest read on the page: start it
               only after the count tiles have painted. */}
@@ -1716,16 +1713,18 @@ const ACCENT_BAR: Record<Accent, string> = {
   indigo: "bg-indigo-500",
 };
 
-const ACCENT_TILE_BG: Record<Accent, string> = {
-  rose: "bg-rose-100/80 dark:bg-rose-500/15",
-  cyan: "bg-cyan-100/80 dark:bg-cyan-500/15",
-  lime: "bg-lime-100/80 dark:bg-lime-500/15",
-  violet: "bg-violet-100/80 dark:bg-violet-500/15",
-  amber: "bg-amber-100/80 dark:bg-amber-500/15",
-  emerald: "bg-emerald-100/80 dark:bg-emerald-500/15",
-  sky: "bg-sky-100/80 dark:bg-sky-500/15",
-  indigo: "bg-indigo-100/80 dark:bg-indigo-500/15",
-};
+
+/** Hero tone for the lead tiles (reference: one ink panel, one Radiant-blue panel). */
+type TileTone = "glass" | "ink" | "brand";
+const TileToneContext = React.createContext<TileTone>("glass");
+
+/** Re-theme everything inside a hero tile by overriding the semantic colour variables. */
+const HERO_VARS = {
+  "--foreground": "oklch(0.99 0 0)",
+  "--muted-foreground": "oklch(1 0 0 / 0.68)",
+  "--card": "oklch(1 0 0 / 0.14)",
+  "--border": "oklch(1 0 0 / 0.18)",
+} as React.CSSProperties;
 
 function Shell({
   children,
@@ -1740,11 +1739,16 @@ function Shell({
 }) {
   const scope = useManagerFieldOfficerScope();
   const scopedSearch = scope.isScoped && !search?.dashboard ? { ...(search ?? {}), mine: 1 } : search;
+  const tone = React.useContext(TileToneContext);
+  void accent;
+  const surface =
+    tone === "ink" ? "glass-ink" : tone === "brand" ? "glass-brand" : "tile";
   return (
     <Link
       to={to}
       search={scopedSearch as never}
-      className={`dashboard-summary-tile group relative flex h-[124px] min-w-0 flex-col overflow-hidden rounded-2xl border border-border/40 ${ACCENT_TILE_BG[accent]} p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:h-[172px] sm:rounded-[26px] sm:p-5`}
+      style={tone === "glass" ? undefined : HERO_VARS}
+      className={`dashboard-summary-tile group relative flex h-[124px] min-w-0 flex-col overflow-hidden ${surface} p-3 transition-all duration-200 hover:-translate-y-0.5 sm:h-[172px] sm:p-5`}
     >
       {children}
     </Link>
@@ -1783,7 +1787,7 @@ function TileHeader({
           </div>
         )}
       </div>
-      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-card text-foreground shadow-sm ring-1 ring-border/60 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 sm:h-9 sm:w-9">
+      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-card text-foreground ring-1 ring-border transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 sm:h-10 sm:w-10">
         <ArrowUpRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
       </span>
     </div>
@@ -1823,7 +1827,7 @@ function MetricTile({
     <Shell to={to} search={search} accent={accent}>
       <TileHeader accent={accent} label={label} sub={sub} />
       <div className="relative mt-auto flex flex-wrap items-end justify-between gap-2">
-        <TileNumber className="min-w-0 whitespace-nowrap font-display text-[26px] font-medium leading-none tabular-nums text-foreground sm:text-[34px] xl:text-[36px]">
+        <TileNumber className="min-w-0 whitespace-nowrap display-num text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
           {display}
         </TileNumber>
         <span
@@ -1860,7 +1864,7 @@ function DualTile({
     <Shell to={to} accent={accent}>
       <TileHeader accent={accent} label={label} sub={primaryLabel} />
       <div className="relative mt-auto grid min-w-0 grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] items-end gap-2">
-        <TileNumber className="min-w-0 whitespace-nowrap font-display text-[26px] font-medium leading-none tabular-nums text-foreground sm:text-[34px] xl:text-[36px]">
+        <TileNumber className="min-w-0 whitespace-nowrap display-num text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
           {display}
         </TileNumber>
         <div className="dashboard-tile-secondary min-w-0 flex flex-col items-end text-right">
@@ -1999,7 +2003,7 @@ function ContractsTile({
     <Shell to="/admin/contracts/client-contracts" accent="amber">
       <TileHeader accent="amber" label="Contracts" sub="Active client contracts" />
       <div className="relative mt-auto flex items-end justify-between gap-3">
-        <TileNumber className="min-w-0 whitespace-nowrap font-display text-[26px] font-medium leading-none tabular-nums text-foreground sm:text-[34px] xl:text-[36px]">
+        <TileNumber className="min-w-0 whitespace-nowrap display-num text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
           {display}
         </TileNumber>
         <div
@@ -2094,7 +2098,7 @@ function TransportFleetAssetsTiles() {
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
-            className="h-[124px] animate-pulse rounded-2xl border border-border/60 bg-card sm:h-[172px] sm:rounded-[26px]"
+            className="tile h-[124px] animate-pulse sm:h-[172px]"
           />
         ))}
       </div>
