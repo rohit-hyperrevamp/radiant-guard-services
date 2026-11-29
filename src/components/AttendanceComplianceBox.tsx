@@ -90,9 +90,12 @@ export function AttendanceComplianceBox({
   const [q, setQ] = useState("");
   const deferredQ = useDeferredValue(q);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [view, setView] = useState<"non" | "all">("non");
 
   const peopleQ = useQuery({
-    queryKey: ["attendance-compliance-people", month, windowKey, COMPLIANCE_DUTY_LIMIT],
+    // Everyone with at least one duty in the month: the tile shows total / non-compliant and the
+    // dialog can look up any employee, not only those above the limit.
+    queryKey: ["attendance-compliance-people", month, windowKey, 0],
     enabled: session,
     staleTime: 60_000,
     queryFn: async () => {
@@ -101,7 +104,7 @@ export function AttendanceComplianceBox({
         {
           _month: month,
           _window: windowKey || "all",
-          _min: COMPLIANCE_DUTY_LIMIT,
+          _min: 0,
         } as never,
       );
       if (error) throw error;
@@ -110,15 +113,34 @@ export function AttendanceComplianceBox({
   });
 
   const people = useMemo(() => peopleQ.data ?? [], [peopleQ.data]);
+  const nonCompliant = useMemo(
+    () => people.filter((p) => Number(p.duties) > COMPLIANCE_DUTY_LIMIT),
+    [people],
+  );
+  // A search always looks across every employee of the month; without one the chosen view shows.
+  const searching = deferredQ.trim().length > 0;
   const filtered = useMemo(
-    () => people.filter((p) => matchesSearch(deferredQ, [p.full_name, p.employee_code])),
-    [people, deferredQ],
+    () =>
+      (searching || view === "all" ? people : nonCompliant).filter((p) =>
+        matchesSearch(deferredQ, [p.full_name, p.employee_code]),
+      ),
+    [people, nonCompliant, view, searching, deferredQ],
   );
   const monthLabel = new Date(year, monthIdx, 1).toLocaleDateString("en-GB", {
     month: "long",
     year: "numeric",
   });
-  const count = people.length;
+  const total = people.length;
+  const count = nonCompliant.length;
+  const loadedValue = (
+    <>
+      {total.toLocaleString("en-IN")}
+      <span className="text-muted-foreground"> / </span>
+      <span className={count > 0 ? "text-destructive" : undefined}>
+        {count.toLocaleString("en-IN")}
+      </span>
+    </>
+  );
 
   return (
     <>
@@ -136,7 +158,7 @@ export function AttendanceComplianceBox({
                 Compliance
               </div>
               <div className="mt-0.5 hidden truncate text-[11px] text-muted-foreground sm:block">
-                more than {COMPLIANCE_DUTY_LIMIT} duties in the period
+                all people / more than {COMPLIANCE_DUTY_LIMIT} duties
               </div>
             </div>
             <span
@@ -146,17 +168,17 @@ export function AttendanceComplianceBox({
             </span>
           </div>
           <div className="mt-auto flex items-end justify-between gap-2">
-            <span className="font-display text-[26px] font-medium leading-none tabular-nums text-foreground sm:text-[40px]">
+            <span className="font-display text-[22px] font-medium leading-none tabular-nums text-foreground sm:text-[32px]">
               {peopleQ.isLoading ? (
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
               ) : peopleQ.isError ? (
                 "—"
               ) : (
-                count
+                loadedValue
               )}
             </span>
             <span className="flex items-center gap-0.5 text-[11px] font-medium text-muted-foreground">
-              people <ChevronRight className="h-3.5 w-3.5" />
+              look up <ChevronRight className="h-3.5 w-3.5" />
             </span>
           </div>
         </button>
@@ -181,7 +203,7 @@ export function AttendanceComplianceBox({
               Compliance
             </span>
             <span className="block text-sm text-foreground">
-              People with more than {COMPLIANCE_DUTY_LIMIT} duties · {monthLabel} · {windowLabel}
+              All people / more than {COMPLIANCE_DUTY_LIMIT} duties · {monthLabel} · {windowLabel}
             </span>
           </span>
           <span className="font-display text-2xl font-bold tabular-nums text-foreground">
@@ -190,7 +212,7 @@ export function AttendanceComplianceBox({
             ) : peopleQ.isError ? (
               "—"
             ) : (
-              count
+              loadedValue
             )}
           </span>
           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -200,11 +222,15 @@ export function AttendanceComplianceBox({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] max-w-4xl overflow-hidden p-0">
           <DialogHeader className="border-b border-border/60 px-5 py-4">
-            <DialogTitle>Compliance · more than {COMPLIANCE_DUTY_LIMIT} duties</DialogTitle>
+            <DialogTitle>
+              Compliance · {total.toLocaleString("en-IN")} people / {count.toLocaleString("en-IN")}{" "}
+              above {COMPLIANCE_DUTY_LIMIT} duties
+            </DialogTitle>
             <DialogDescription>
               {monthLabel} · {windowLabel}. Duties = Present + Extra Duty across every site, each
-              site on its own attendance period. Click a person to see where and as what they
-              worked.
+              site on its own attendance period. Non-compliant = more than {COMPLIANCE_DUTY_LIMIT}{" "}
+              duties. Search finds any employee who worked this month; click a person to see where
+              and as what they worked.
             </DialogDescription>
           </DialogHeader>
           <div
@@ -220,20 +246,43 @@ export function AttendanceComplianceBox({
               </p>
             ) : (
               <>
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      ["non", `Non-compliant (${count.toLocaleString("en-IN")})`],
+                      ["all", `All employees (${total.toLocaleString("en-IN")})`],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setView(key)}
+                      className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                        view === key && !searching
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-card text-muted-foreground hover:bg-secondary/40"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
-                    placeholder={`Search ${count} people by name or employee ID`}
+                    placeholder={`Search all ${total.toLocaleString("en-IN")} employees by name or employee ID`}
                     className="pl-9"
                   />
                 </div>
                 {filtered.length === 0 ? (
                   <p className="py-8 text-center text-sm text-muted-foreground">
-                    {count === 0
-                      ? `No one has more than ${COMPLIANCE_DUTY_LIMIT} duties in this period.`
-                      : "No match."}
+                    {searching
+                      ? "No employee with attendance this month matches."
+                      : view === "non"
+                        ? `No one has more than ${COMPLIANCE_DUTY_LIMIT} duties in this period.`
+                        : "No attendance in this period."}
                   </p>
                 ) : (
                   <div className="divide-y divide-border/60 rounded-xl border border-border/60">
@@ -328,7 +377,11 @@ function PersonItem({
             </span>
           </span>
         </span>
-        <span className="text-right text-sm font-bold tabular-nums text-destructive">
+        <span
+          className={`text-right text-sm font-bold tabular-nums ${
+            Number(person.duties) > COMPLIANCE_DUTY_LIMIT ? "text-destructive" : "text-foreground"
+          }`}
+        >
           {fmt(person.duties)}
         </span>
         <span className="hidden text-right text-sm tabular-nums sm:block">
