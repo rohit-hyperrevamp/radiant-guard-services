@@ -1531,7 +1531,14 @@ function DashboardPage() {
             : tiles.map((t, i) => (
                 <TileToneContext.Provider key={t.key} value={heroTone(t.key, i, opsFocus)}>
                 <motion.div
-                  className={heroTone(t.key, i, opsFocus) === "ink" ? "col-span-2 h-full md:col-span-1 xl:col-span-2" : "h-full"}
+                  className={
+                    heroTone(t.key, i, opsFocus) === "ink"
+                      ? "col-span-2 h-full md:col-span-1 xl:col-span-2"
+                      : // Close a 3-of-4 last row on wide screens so the grid never ends with a hole.
+                        i === tiles.length - 1 && (tiles.length + (tiles.some((x, j) => heroTone(x.key, j, opsFocus) === "ink") ? 1 : 0)) % 4 === 3
+                        ? "h-full xl:col-span-2"
+                        : "h-full"
+                  }
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.42, delay: i * 0.045, ease: [0.22, 1, 0.36, 1] }}
@@ -2019,7 +2026,7 @@ function ContractsTile({
         <TileNumber className="display-num min-w-0 whitespace-nowrap text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
           {display}
         </TileNumber>
-        <span className={`mb-1 text-right text-[10px] font-medium leading-tight ${hasExpiring ? "text-warning" : "text-success"}`}>{alertText}</span>
+        <span className={`mb-1 whitespace-nowrap text-right text-[11px] font-medium leading-tight ${hasExpiring ? "text-warning" : "text-success"}`}>{alertText}</span>
       </div>
     </Shell>
   );
