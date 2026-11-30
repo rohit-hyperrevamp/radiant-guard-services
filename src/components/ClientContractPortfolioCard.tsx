@@ -1,3 +1,4 @@
+import { MiniSegBar } from "@/components/charts/MiniViz";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -79,22 +80,24 @@ function ContractTile({
       to={to}
       search={search}
       className={cn(
-        "block rounded-2xl border p-3 transition-colors hover:border-primary/50 hover:bg-muted/40",
-        tone === "accent" && "border-primary/30 bg-primary/5",
-        tone === "warning" && "border-amber-500/30 bg-amber-500/5",
-        tone === "destructive" && "border-destructive/30 bg-destructive/5",
-        tone === "neutral" && "border-border bg-background/60",
+        "block min-w-0 rounded-2xl px-4 py-3 transition-colors hover:bg-secondary",
       )}
     >
-      <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="flex items-center gap-2 truncate text-[13px] text-muted-foreground">
+        <span
+          className={cn(
+            "h-2 w-2 shrink-0 rounded-full",
+            tone === "accent" && "bg-accent",
+            tone === "warning" && "bg-warning",
+            tone === "destructive" && "bg-destructive",
+            tone === "neutral" && "bg-muted-foreground/50",
+          )}
+        />
         {label}
       </div>
       <div
         className={cn(
-          "mt-1 text-xl font-semibold tabular-nums",
-          tone === "accent" && "text-primary",
-          tone === "warning" && "text-amber-600",
-          tone === "destructive" && "text-destructive",
+          "display-num mt-2 text-[28px] leading-none text-foreground",
         )}
       >
         {value}
@@ -138,28 +141,33 @@ export function ClientContractPortfolioCard() {
   const to = "/admin/contracts/client-contracts";
 
   return (
-    <div className="mb-4 rounded-2xl border border-border bg-card p-4">
+    <div className="rounded-[22px] bg-card p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Commercial
-          </div>
-          <h2 className="text-base font-semibold">Client Contracts</h2>
-          <p className="text-xs text-muted-foreground">
-            Portfolio health across client contracts. Tap any tile to
-            open the contract register pre-filtered.
+          <h2 className="text-xl font-medium tracking-[-0.01em] text-foreground">Client Contracts</h2>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
+            Portfolio health. Tap a figure to open the register filtered.
           </p>
         </div>
         <Link
           to={to}
           search={{}}
-          className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+          className="inline-flex h-10 items-center rounded-full px-4 text-[13px] font-medium text-foreground ring-1 ring-border transition hover:bg-secondary"
         >
           Open contracts
         </Link>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
+      <MiniSegBar
+        className="mt-5 h-3"
+        parts={[
+          { value: counts.active, tone: "blue", label: "Active" },
+          { value: counts.pending_approval, tone: "navy", label: "Pending approval" },
+          { value: counts.inactive, tone: "amber", label: "Inactive" },
+          { value: counts.expired, tone: "red", label: "Expired" },
+        ]}
+      />
+      <div className="mt-3 grid grid-cols-2 gap-y-2 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-border">
         <ContractTile label="Active" value={counts.active} tone="accent" to={to} search={{ status: "active", tab: "client" }} />
         <ContractTile label="Renewal ≤ 6m" value={counts.renewals} tone="warning" to={to} search={{ renewals: true }} />
         <ContractTile label="Inactive" value={counts.inactive} tone="warning" to={to} search={{ status: "inactive" }} />
