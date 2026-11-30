@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, ChevronDown, FileText, Printer, Users } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ChevronDown, FileText, Printer, Users } from "lucide-react";
 
 import { fmtMoneyCompact } from "@/lib/contract-finance";
 import { cn } from "@/lib/utils";
@@ -167,6 +167,16 @@ function BreakdownCard({
             </div>
           ))
         )}
+        {rows.length > 0 && (
+          <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-3 pt-1" aria-hidden>
+            <span />
+            <div className="grid grid-cols-7 gap-2 text-center text-[11px] text-muted-foreground">
+              {[14, 29, 43, 57, 71, 86, 100].map((p) => (
+                <span key={p}>{p}%</span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -184,12 +194,27 @@ function BarsCard({
 }) {
   const bars = finance
     ? [
-        { label: "Committed payroll", v: finance.committedPayroll, tone: "bg-chart-3" },
-        { label: "Actual payroll", v: finance.actualPayroll, tone: "bg-accent-secondary" },
+        { label: "Committed payroll", v: finance.committedPayroll, tone: "bg-chart-3", up: true },
+        {
+          label: "Actual payroll",
+          v: finance.actualPayroll,
+          tone: "bg-accent-secondary",
+          up: finance.actualPayroll >= finance.committedPayroll,
+        },
         ...(showInvoice
           ? [
-              { label: "Committed invoice", v: finance.committedInvoice, tone: "bg-accent" },
-              { label: "Actual invoice", v: finance.actualInvoice, tone: "bg-sky" },
+              {
+                label: "Committed invoice",
+                v: finance.committedInvoice,
+                tone: "bg-accent",
+                up: true,
+              },
+              {
+                label: "Actual invoice",
+                v: finance.actualInvoice,
+                tone: "bg-sky",
+                up: finance.actualInvoice >= finance.committedInvoice,
+              },
             ]
           : []),
       ]
@@ -219,7 +244,7 @@ function BarsCard({
             <br />
             this month
           </div>
-          <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-4 text-[11px] text-muted-foreground">
+          <div className="mt-auto grid grid-cols-2 gap-x-4 gap-y-1.5 pt-4 text-[11px] text-muted-foreground">
             {bars.map((b) => (
               <span key={b.label} className="inline-flex items-center gap-1.5">
                 <span className={cn("h-2.5 w-2.5 rounded-full", b.tone)} />
@@ -241,7 +266,12 @@ function BarsCard({
               ? bars.map((b) => (
                   <div key={b.label} className="relative flex h-full flex-1 flex-col justify-end">
                     {(b.v / max) * 100 < 30 && (
-                      <span className="mx-auto mb-1.5 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-ink shadow-sm ring-1 ring-border">
+                      <span className="mx-auto mb-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-ink shadow-sm ring-1 ring-border">
+                        {b.up ? (
+                          <ArrowUpRight className="h-3 w-3" />
+                        ) : (
+                          <ArrowDownLeft className="h-3 w-3" />
+                        )}
                         {fmtMoneyCompact(b.v)}
                       </span>
                     )}
@@ -251,7 +281,12 @@ function BarsCard({
                       title={`${b.label}: ${fmtMoneyCompact(b.v)}`}
                     >
                       {(b.v / max) * 100 >= 30 && (
-                        <span className="absolute left-1/2 top-2 -translate-x-1/2 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-ink shadow-sm">
+                        <span className="absolute left-1/2 top-2 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-ink shadow-sm">
+                          {b.up ? (
+                            <ArrowUpRight className="h-3 w-3" />
+                          ) : (
+                            <ArrowDownLeft className="h-3 w-3" />
+                          )}
                           {fmtMoneyCompact(b.v)}
                         </span>
                       )}
@@ -434,13 +469,23 @@ export function DashboardBento({
             <div className="display-num mt-auto text-[30px] text-foreground">
               {employees == null ? "—" : employees.toLocaleString("en-IN")}
             </div>
-            <Link to="/admin/employees" className="mt-1 text-xs text-accent hover:underline">
-              Open employees
-            </Link>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-sm text-muted-foreground">Active &amp; enabled</span>
+              <Link
+                to="/admin/employees"
+                aria-label="Open employees"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-foreground ring-1 ring-border transition hover:bg-secondary"
+              >
+                <ArrowUpRight className="h-4 w-4" />
+              </Link>
+            </div>
           </div>
           {/* Ink report card (reference: "Financial Report") */}
           <Link to="/admin/payroll" className="glass-ink flex h-full min-h-[150px] flex-col p-5">
-            <div className="flex justify-end gap-2">
+            <div className="flex items-center gap-2">
+              <span className="mr-auto grid h-9 w-9 place-items-center rounded-full text-white ring-1 ring-white/40">
+                <Printer className="h-4 w-4" />
+              </span>
               <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-ink">
                 <FileText className="h-4 w-4" />
               </span>
@@ -449,7 +494,7 @@ export function DashboardBento({
               </span>
             </div>
             <span className="mt-auto inline-flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-white/80">
-              <Printer className="h-3 w-3" /> Track and print
+              Track and print
             </span>
             <span className="mt-2 text-[20px] font-medium leading-tight text-white">
               Payroll Register
