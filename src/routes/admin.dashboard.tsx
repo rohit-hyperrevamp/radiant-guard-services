@@ -45,6 +45,7 @@ import { HrExecutiveDashboard } from "@/components/HrExecutiveDashboard";
 import { DocumentFollowupPanel } from "@/components/recruitment/DocumentFollowupPanel";
 import { UnitAttendanceCoverage } from "@/components/UnitAttendanceCoverage";
 import { DashboardShell } from "@/components/LiveFeed";
+import { DashboardBento } from "@/components/DashboardBento";
 import {
   MyUpcomingInterviewsCard as InterviewsOnlyCard,
   usePendingOnboardingCount,
@@ -633,7 +634,8 @@ function DashboardPage() {
 
   // Read small, versioned period aggregates once the section nears the screen.
   // Client coverage comes from the register roster, not the refreshed subset.
-  const [financeInView, setFinanceInView] = useState(false);
+  // The hero bento shows payroll / invoice / margin at the top, so finance loads with the page.
+  const [financeInView, setFinanceInView] = useState(true);
   const financeAvailable =
     !showInventoryDashboard &&
     !showTransportDashboard &&
@@ -1278,6 +1280,20 @@ function DashboardPage() {
   // site" list from their dashboards.
   const hideDeployments = roleKey === ROLE_KEYS.SUPER_ADMIN || roleKey === ROLE_KEYS.LEADERSHIP;
   const charterByUnitId = new Map(dashboardUnits.map((u) => [u.id, u]));
+  const bentoFinance = pnlQuery.data
+    ? (data?.pnlRows ?? [])
+        .filter((r) => r.totals_status === "ready" && !r.internal)
+        .reduce(
+          (t, r) => ({
+            committedPayroll: t.committedPayroll + Number(r.committed_payroll ?? 0),
+            actualPayroll: t.actualPayroll + Number(r.payroll_cost ?? 0),
+            committedInvoice: t.committedInvoice + (canSeeCommercial ? Number(r.contract_value ?? 0) : 0),
+            actualInvoice: t.actualInvoice + (canSeeCommercial ? Number(r.invoice_amount ?? 0) : 0),
+            employer: t.employer + Number(r.employer_contribution ?? 0),
+          }),
+          { committedPayroll: 0, actualPayroll: 0, committedInvoice: 0, actualInvoice: 0, employer: 0 },
+        )
+    : null;
   const financeRows: UnitFinanceRow[] = (data?.pnlRows ?? []).map((r) => ({
     unit_id: r.unit_id,
     unit_code: r.unit_code,
@@ -1304,6 +1320,58 @@ function DashboardPage() {
     <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
       <div className="mb-4 empty:hidden">
         <MyUpcomingInterviewsCard />
+      </div>
+      <div className="mb-6 space-y-5">
+          {/* Overview header (reference: "Welcome back" title on the canvas, pill controls on the right) */}
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-1">
+            <div className="min-w-0 shrink-0">
+              <h1 className="whitespace-nowrap font-display text-[26px] font-medium leading-[1.1] tracking-[-0.02em] text-foreground sm:text-[30px]">
+                Operations Overview
+              </h1>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
+                <span>Overview</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+                <span className="text-foreground">{MONTH_NAMES[month]} {year}</span>
+                {isCurrent && (
+                  <span className="rounded-full bg-ink px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink-foreground">
+                    Current
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
+                <PayrollWindowPeriodPicker
+                  options={periodSelection.options}
+                  selectedKey={periodSelection.selectedKey}
+                  onWindowChange={periodSelection.selectWindow}
+                />
+                <MonthYearPicker
+                  className="rounded-full"
+                  value={`${year}-${String(month + 1).padStart(2, "0")}`}
+                  onChange={(ym) => {
+                    const [nextYear, nextMonth] = ym.split("-").map(Number);
+                    setYear(nextYear);
+                    setMonth(nextMonth - 1);
+                    periodSelection.setPeriod(nextYear, nextMonth - 1);
+                  }}
+                />
+            </div>
+          </div>
+
+          {!opsFocus && (
+            <DashboardBento
+              monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}
+              sheet={can("attendance") && data ? data.sheetCounts : null}
+              run={can("payroll") && data ? data.runCounts : null}
+              invoice={can("invoice") && data ? data.invoiceCounts : null}
+              employees={data?.employees ?? null}
+              contractsActive={data?.contractsActive ?? null}
+              renewals={data ? data.contractsExpiring.length : null}
+              finance={bentoFinance}
+              showInvoice={canSeeCommercial}
+              showFinance={financeAvailable && (can("payroll") || can("invoice"))}
+            />
+          )}
       </div>
       <DashboardShell
         rightExtras={
@@ -1426,42 +1494,6 @@ function DashboardPage() {
           </>
         }
       >
-        {/* Overview header (reference: "Welcome back" title on the canvas, pill controls on the right) */}
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-1">
-          <div className="min-w-0 shrink-0">
-            <h1 className="whitespace-nowrap font-display text-[26px] font-medium leading-[1.1] tracking-[-0.02em] text-foreground sm:text-[30px]">
-              Operations Overview
-            </h1>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
-              <span>Overview</span>
-              <ChevronRight className="h-3.5 w-3.5" />
-              <span className="text-foreground">{MONTH_NAMES[month]} {year}</span>
-              {isCurrent && (
-                <span className="rounded-full bg-ink px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink-foreground">
-                  Current
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
-              <PayrollWindowPeriodPicker
-                options={periodSelection.options}
-                selectedKey={periodSelection.selectedKey}
-                onWindowChange={periodSelection.selectWindow}
-              />
-              <MonthYearPicker
-                className="rounded-full"
-                value={`${year}-${String(month + 1).padStart(2, "0")}`}
-                onChange={(ym) => {
-                  const [nextYear, nextMonth] = ym.split("-").map(Number);
-                  setYear(nextYear);
-                  setMonth(nextMonth - 1);
-                  periodSelection.setPeriod(nextYear, nextMonth - 1);
-                }}
-              />
-          </div>
-        </div>
-
         {opsFocus &&
           !isLoading &&
           data &&

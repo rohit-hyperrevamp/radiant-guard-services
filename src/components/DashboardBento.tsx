@@ -1,0 +1,360 @@
+import { Link } from "@tanstack/react-router";
+import { ArrowUpRight, ChevronDown, FileText, Printer, Users } from "lucide-react";
+
+import { fmtMoneyCompact } from "@/lib/contract-finance";
+import { cn } from "@/lib/utils";
+
+/**
+ * Dashboard hero in the reference ("Fingoals") layout: a dot-grid breakdown card,
+ * an ink promo card, two small stat cards, a striped bar chart card and a
+ * segmented half-gauge. Every figure comes from data the dashboard already loads.
+ */
+type StatusCounts = { approved: number; pending: number; draft: number; rejected: number; open: number; processed: number };
+
+export type BentoFinance = {
+  committedPayroll: number;
+  actualPayroll: number;
+  committedInvoice: number;
+  actualInvoice: number;
+  employer: number;
+};
+
+const card = "rounded-[22px] bg-card p-5 sm:p-6";
+
+function ArrowChip({ to, dark = false, label }: { to: string; dark?: boolean; label: string }) {
+  return (
+    <Link
+      to={to}
+      aria-label={label}
+      className={cn(
+        "grid h-10 w-10 shrink-0 place-items-center rounded-full transition-transform hover:-translate-y-0.5",
+        dark ? "bg-white text-ink" : "bg-card text-foreground ring-1 ring-border",
+      )}
+    >
+      <ArrowUpRight className="h-4 w-4" />
+    </Link>
+  );
+}
+
+/* ---------- Dot-grid breakdown (reference: "Expense Breakdown") ---------- */
+const DOTS = 7;
+type DotTone = "ink" | "navy" | "blue" | "empty";
+const DOT_CLASS: Record<DotTone, string> = {
+  ink: "bg-chart-3",
+  navy: "bg-accent-secondary",
+  blue: "stripes bg-accent",
+  empty: "bg-secondary",
+};
+
+function dotRow(done: number, waiting: number, open: number, total: number): DotTone[] {
+  if (total <= 0) return Array(DOTS).fill("empty");
+  const n = (v: number) => Math.round((v / total) * DOTS);
+  const a = n(done);
+  const b = Math.min(DOTS - a, n(waiting));
+  const c = Math.min(DOTS - a - b, n(open));
+  return [
+    ...Array(a).fill("ink"),
+    ...Array(b).fill("navy"),
+    ...Array(c).fill("blue"),
+    ...Array(Math.max(0, DOTS - a - b - c)).fill("empty"),
+  ] as DotTone[];
+}
+
+function BreakdownCard({
+  monthLabel,
+  sheet,
+  run,
+  invoice,
+}: {
+  monthLabel: string;
+  sheet: StatusCounts | null;
+  run: StatusCounts | null;
+  invoice: StatusCounts | null;
+}) {
+  const sum = (c: StatusCounts) => c.approved + c.pending + c.open + c.draft + c.processed;
+  const rows = [
+    sheet && { label: "Attendance", done: sheet.approved + sheet.processed, waiting: sheet.pending, open: sheet.open, total: sum(sheet) },
+    run && { label: "Payroll", done: run.approved + run.processed, waiting: run.pending, open: run.open, total: sum(run) },
+    invoice && { label: "Invoicing", done: invoice.approved + invoice.processed, waiting: invoice.pending, open: invoice.open, total: sum(invoice) },
+  ].filter(Boolean) as Array<{ label: string; done: number; waiting: number; open: number; total: number }>;
+  const sites = Math.max(0, ...rows.map((r) => r.total));
+  return (
+    <div className={cn(card, "flex min-h-[300px] flex-col")}>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-lg font-normal text-foreground">Workflow Breakdown</h2>
+        <div className="flex items-center gap-2">
+          <span className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm text-foreground ring-1 ring-border">
+            {monthLabel} <ChevronDown className="h-4 w-4" />
+          </span>
+          <ArrowChip to="/admin/attendance" label="Open attendance" />
+        </div>
+      </div>
+      <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
+        <div className="display-num text-[32px] text-foreground">
+          {sites.toLocaleString("en-IN")} <span className="text-base font-normal text-muted-foreground">sites</span>
+        </div>
+        <div className="grid grid-cols-2 gap-x-5 gap-y-1 text-[11px] text-muted-foreground">
+          {(
+            [
+              ["ink", "Approved / processed"],
+              ["navy", "Submitted / ready"],
+              ["blue", "Open"],
+              ["empty", "Not started"],
+            ] as Array<[DotTone, string]>
+          ).map(([t, l]) => (
+            <span key={l} className="inline-flex items-center gap-1.5">
+              <span className={cn("h-2.5 w-2.5 rounded-full", DOT_CLASS[t])} />
+              {l}
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className="mt-auto space-y-3 pt-6">
+        {rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No workflow data for this period yet.</p>
+        ) : (
+          rows.map((r) => (
+            <div key={r.label} className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-3">
+              <span className="text-sm text-muted-foreground">{r.label}</span>
+              <div className="grid grid-cols-7 gap-2" title={`${r.label}: ${r.done} done · ${r.waiting} waiting · ${r.open} open of ${r.total}`}>
+                {dotRow(r.done, r.waiting, r.open, r.total).map((t, i) => (
+                  <span key={i} className={cn("aspect-square w-full max-w-[44px] rounded-full", DOT_CLASS[t])} />
+                ))}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Striped bars (reference: "Income Sources") ---------- */
+function BarsCard({ finance, showInvoice, monthLabel }: { finance: BentoFinance | null; showInvoice: boolean; monthLabel: string }) {
+  const bars = finance
+    ? [
+        { label: "Committed payroll", v: finance.committedPayroll, tone: "bg-chart-3" },
+        { label: "Actual payroll", v: finance.actualPayroll, tone: "bg-accent-secondary" },
+        ...(showInvoice
+          ? [
+              { label: "Committed invoice", v: finance.committedInvoice, tone: "bg-accent" },
+              { label: "Actual invoice", v: finance.actualInvoice, tone: "bg-sky" },
+            ]
+          : []),
+      ]
+    : [];
+  const max = Math.max(1, ...bars.map((b) => b.v));
+  const headline = showInvoice ? finance?.actualInvoice : finance?.actualPayroll;
+  const committed = showInvoice ? finance?.committedInvoice : finance?.committedPayroll;
+  const pct = finance && committed ? (100 * (headline ?? 0)) / committed : null;
+  return (
+    <div className={cn(card, "flex min-h-[300px] flex-col")}>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-lg font-normal text-foreground">{showInvoice ? "Billing vs Payroll" : "Payroll"}</h2>
+        <ArrowChip to={showInvoice ? "/admin/invoice" : "/admin/payroll"} label="Open register" />
+      </div>
+      <div className="mt-4 grid flex-1 gap-6 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.6fr)]">
+        <div className="flex flex-col">
+          <span className="w-fit rounded-full bg-ink px-3.5 py-1.5 text-xs text-ink-foreground">{monthLabel}</span>
+          <div className="display-num mt-5 text-[32px] text-foreground">{finance ? fmtMoneyCompact(headline ?? 0) : "—"}</div>
+          <div className="mt-2 text-sm text-muted-foreground">
+            {showInvoice ? "Invoice earned so far" : "Payroll earned so far"}
+            <br />
+            this month
+          </div>
+          <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-4 text-[11px] text-muted-foreground">
+            {bars.map((b) => (
+              <span key={b.label} className="inline-flex items-center gap-1.5">
+                <span className={cn("h-2.5 w-2.5 rounded-full", b.tone)} />
+                {b.label}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col">
+          <div className="flex items-baseline gap-2">
+            <span className="display-num text-[28px] text-accent">{pct == null ? "—" : `${pct.toFixed(1)}%`}</span>
+          </div>
+          <span className="text-xs text-muted-foreground">of the full-month commitment</span>
+          <div className="mt-4 flex min-h-[150px] flex-1 items-end gap-3">
+            {finance
+              ? bars.map((b) => (
+                  <div key={b.label} className="relative flex h-full flex-1 flex-col justify-end">
+                    <div
+                      className={cn("stripes relative rounded-2xl", b.tone)}
+                      style={{ height: `${Math.max(14, (b.v / max) * 100)}%` }}
+                      title={`${b.label}: ${fmtMoneyCompact(b.v)}`}
+                    >
+                      <span className="absolute left-1/2 top-2 -translate-x-1/2 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-ink shadow-sm">
+                        {fmtMoneyCompact(b.v)}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              : Array.from({ length: showInvoice ? 4 : 2 }).map((_, i) => (
+                  <div key={i} className="h-1/2 flex-1 animate-pulse rounded-2xl bg-secondary" />
+                ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Segmented half gauge (reference: "Financial Balance") ---------- */
+function GaugeCard({ finance, showInvoice }: { finance: BentoFinance | null; showInvoice: boolean }) {
+  const SEG = 24;
+  const profit = finance ? finance.actualInvoice - finance.actualPayroll - finance.employer : 0;
+  const value = finance
+    ? showInvoice
+      ? finance.actualInvoice > 0
+        ? (100 * profit) / finance.actualInvoice
+        : 0
+      : finance.committedPayroll > 0
+        ? (100 * finance.actualPayroll) / finance.committedPayroll
+        : 0
+    : null;
+  // Margin reads on a 0–20% scale (a typical contract margin range); completion on 0–100%.
+  const scale = showInvoice ? 20 : 100;
+  const filled = value == null ? 0 : Math.max(0, Math.min(SEG, Math.round((value / scale) * SEG)));
+  const cx = 110;
+  const cy = 108;
+  return (
+    <div className={cn(card, "flex min-h-[300px] flex-col")}>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-lg font-normal text-foreground">{showInvoice ? "Profit Margin" : "Payroll Completion"}</h2>
+        <ArrowChip to={showInvoice ? "/admin/invoice" : "/admin/payroll"} label="Open details" />
+      </div>
+      <div className="mt-3 flex gap-5 text-[11px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-sky" />Scale</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-accent" />This month</span>
+      </div>
+      <div className="relative mx-auto mt-2 w-full max-w-[240px]">
+        <svg viewBox="0 0 220 120" className="w-full" role="img" aria-label={value == null ? "Loading" : `${value.toFixed(1)}%`}>
+          {Array.from({ length: SEG }).map((_, i) => {
+            const a = Math.PI - (i + 0.5) * (Math.PI / SEG);
+            const r1 = 72;
+            const r2 = 100;
+            return (
+              <line
+                key={i}
+                x1={cx + r1 * Math.cos(a)}
+                y1={cy - r1 * Math.sin(a)}
+                x2={cx + r2 * Math.cos(a)}
+                y2={cy - r2 * Math.sin(a)}
+                strokeWidth={9}
+                strokeLinecap="round"
+                className={i < filled ? "stroke-accent" : "stroke-sky"}
+                style={i < filled ? undefined : { opacity: 0.55 }}
+              />
+            );
+          })}
+        </svg>
+        <div className="absolute inset-x-0 bottom-1 text-center">
+          <div className="display-num text-[28px] text-foreground">{value == null ? "—" : `${value.toFixed(1)}%`}</div>
+          <div className="text-xs text-muted-foreground">{showInvoice ? "profit ÷ invoice" : "of committed payroll"}</div>
+        </div>
+      </div>
+      <div className="mt-auto flex items-center justify-between gap-2 rounded-full px-4 py-2 text-xs text-muted-foreground ring-1 ring-border">
+        <span>
+          {showInvoice ? "Profit this month" : "Earned so far"}{" "}
+          <span className="font-medium text-foreground">{finance ? fmtMoneyCompact(showInvoice ? profit : finance.actualPayroll) : "—"}</span>
+        </span>
+        <span className="rounded-full bg-brand-soft px-2 py-0.5 text-accent">{showInvoice ? `scale 0–${scale}%` : "MTD"}</span>
+      </div>
+    </div>
+  );
+}
+
+export function DashboardBento({
+  monthLabel,
+  sheet,
+  run,
+  invoice,
+  employees,
+  contractsActive,
+  renewals,
+  finance,
+  showInvoice,
+  showFinance,
+}: {
+  monthLabel: string;
+  sheet: StatusCounts | null;
+  run: StatusCounts | null;
+  invoice: StatusCounts | null;
+  employees: number | null;
+  contractsActive: number | null;
+  renewals: number | null;
+  finance: BentoFinance | null;
+  showInvoice: boolean;
+  showFinance: boolean;
+}) {
+  return (
+    <div className="grid gap-4 lg:grid-cols-12">
+      <div className="lg:col-span-7">
+        <BreakdownCard monthLabel={monthLabel} sheet={sheet} run={run} invoice={invoice} />
+      </div>
+      <div className="grid gap-4 lg:col-span-5">
+        {/* Ink promo card (reference: "Join Our Financial Class") */}
+        <div className="glass-ink relative flex min-h-[140px] flex-col justify-between overflow-hidden p-5 sm:p-6">
+          <div className="pointer-events-none absolute -right-10 -top-12 h-48 w-48 rounded-full bg-gradient-to-br from-white/25 via-white/5 to-transparent blur-[2px]" />
+          <div className="pointer-events-none absolute right-6 top-10 h-28 w-28 rotate-12 rounded-[28px] bg-gradient-to-br from-white/20 to-white/[0.02]" />
+          <div className="relative text-[22px] leading-tight">
+            <span className="font-normal text-white/80">Contract </span>
+            <span className="font-medium">Renewals</span>
+            <br />
+            <span className="font-normal text-white/80">due in </span>
+            <span className="font-medium">60 days</span>
+          </div>
+          <div className="relative mt-4 flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2 text-sm text-white/80">
+              <span className="rounded-full bg-emerald-400/20 px-2 py-0.5 text-xs font-medium text-emerald-300">
+                {renewals == null ? "—" : renewals.toLocaleString("en-IN")}
+              </span>
+              of {contractsActive == null ? "—" : contractsActive.toLocaleString("en-IN")} active
+            </span>
+            <Link
+              to="/admin/contracts/client-contracts"
+              className="inline-flex items-center gap-2 rounded-full bg-accent py-1.5 pl-4 pr-1.5 text-sm text-white"
+            >
+              Review renewals
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20"><ArrowUpRight className="h-4 w-4" /></span>
+            </Link>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          {/* White stat (reference: "Today Received") */}
+          <div className={cn(card, "flex min-h-[150px] flex-col")}>
+            <div className="flex items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1 ring-border"><Users className="h-4 w-4" /></span>
+              <span className="text-sm leading-tight text-muted-foreground">Active<br />employees</span>
+            </div>
+            <div className="display-num mt-auto text-[30px] text-foreground">{employees == null ? "—" : employees.toLocaleString("en-IN")}</div>
+            <Link to="/admin/employees" className="mt-1 text-xs text-accent hover:underline">Open employees</Link>
+          </div>
+          {/* Ink report card (reference: "Financial Report") */}
+          <Link to="/admin/payroll" className="glass-ink flex min-h-[150px] flex-col p-5">
+            <div className="flex justify-end gap-2">
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-ink"><FileText className="h-4 w-4" /></span>
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-ink"><ArrowUpRight className="h-4 w-4" /></span>
+            </div>
+            <span className="mt-auto inline-flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-white/80">
+              <Printer className="h-3 w-3" /> Track and print
+            </span>
+            <span className="mt-2 text-[20px] font-medium leading-tight text-white">Payroll Register</span>
+          </Link>
+        </div>
+      </div>
+      {showFinance && (
+        <>
+          <div className="lg:col-span-8">
+            <BarsCard finance={finance} showInvoice={showInvoice} monthLabel={monthLabel} />
+          </div>
+          <div className="lg:col-span-4">
+            <GaugeCard finance={finance} showInvoice={showInvoice} />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
