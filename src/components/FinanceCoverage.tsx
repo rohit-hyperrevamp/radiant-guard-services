@@ -1009,7 +1009,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
         ref={tableRef}
         className="pnl-table mt-4 scroll-mt-4 overflow-x-auto rounded-[20px] border border-border"
       >
-        <table className="w-full min-w-[900px] text-sm">
+        <table className="w-full min-w-[820px] text-sm">
           <thead>
             <tr className="text-[12px] text-muted-foreground">
               <th className="px-5 py-3.5 text-left font-medium">Client</th>
@@ -1064,12 +1064,12 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
                     </span>
                     <div className="min-w-0">
                       <div
-                        className="max-w-[420px] truncate font-medium text-foreground"
+                        className="max-w-[260px] xl:max-w-[340px] 2xl:max-w-[440px] truncate font-medium text-foreground"
                         title={r.unit_name}
                       >
                         {r.unit_name}
                       </div>
-                      <div className="truncate text-[12px] text-muted-foreground">
+                      <div className="max-w-[260px] truncate text-[12px] text-muted-foreground xl:max-w-[340px] 2xl:max-w-[440px]">
                         {r.unit_code} · {r.customer_name}
                         {r.internal ? " · Internal" : ""}
                       </div>
