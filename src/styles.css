@@ -2927,7 +2927,7 @@ main .rounded-full.bg-primary:is([class*="h-1"], [class*="h-2"], [class*="h-3"])
 }
 
 /* Translucent card variants (bg-card/70, /80 …) used by section cards: same flat card. */
-:is(div, section, article, aside, form, li)[class*="bg-card/"] {
+:is(div, section, article, aside, form, li)[class*="bg-card/"]:not(.mobile-glass-surface) {
   background-color: var(--card);
   border-color: transparent;
   box-shadow: none;
@@ -2969,3 +2969,8 @@ main .rounded-full.bg-primary:is([class*="h-1"], [class*="h-2"], [class*="h-3"])
   color: var(--accent-foreground) !important;
 }
 [data-slot="tabs-trigger"][data-state="active"] * { color: inherit; }
+
+/* Page-header bars are transparent on desktop (title sits on the grey panel). */
+@media (min-width: 640px) {
+  .mobile-glass-surface { background-color: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+}
