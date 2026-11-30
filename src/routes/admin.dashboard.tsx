@@ -1519,9 +1519,10 @@ function DashboardPage() {
             />
           )}
         {/* Tiles */}
-        <div
-          className={`grid auto-rows-[124px] grid-cols-2 items-stretch gap-2 sm:auto-rows-[172px] sm:gap-4 md:grid-cols-3 lg:grid-cols-3 ${opsFocus ? "xl:grid-cols-4" : "xl:grid-cols-4"}`}
-        >
+        {/* Columns follow the tile area's own width (container query), not the
+            screen: the sidebar and right rail can leave little room on laptops. */}
+        <div className="@container">
+        <div className="grid auto-rows-[124px] grid-cols-2 items-stretch gap-2 sm:auto-rows-[172px] sm:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4">
           {isLoading
             ? Array.from({ length: 8 }).map((_, i) => (
                 <div
@@ -1534,10 +1535,10 @@ function DashboardPage() {
                 <motion.div
                   className={
                     heroTone(t.key, i, opsFocus) === "ink"
-                      ? "col-span-2 h-full md:col-span-1 xl:col-span-2"
+                      ? "col-span-2 h-full @xl:col-span-1 @3xl:col-span-2"
                       : // Close a 3-of-4 last row on wide screens so the grid never ends with a hole.
                         i === tiles.length - 1 && (tiles.length + (tiles.some((x, j) => heroTone(x.key, j, opsFocus) === "ink") ? 1 : 0)) % 4 === 3
-                        ? "h-full xl:col-span-2"
+                        ? "h-full @3xl:col-span-2"
                         : "h-full"
                   }
                   initial={{ opacity: 0, y: 10 }}
@@ -1555,6 +1556,7 @@ function DashboardPage() {
               <DocumentFollowupPanel tile />
             </DeferredMount>
           )}
+        </div>
         </div>
 
         {/* P&L renders full-width below the shell via fullWidthBelow */}
@@ -2027,7 +2029,7 @@ function ContractsTile({
         <TileNumber className="display-num min-w-0 whitespace-nowrap text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
           {display}
         </TileNumber>
-        <span className={`mb-1 whitespace-nowrap text-right text-[11px] font-medium leading-tight ${hasExpiring ? "text-warning" : "text-success"}`}>{alertText}</span>
+        <span className={`mb-1 min-w-0 max-w-[50%] text-right text-[11px] font-medium leading-tight ${hasExpiring ? "text-warning" : "text-success"}`}>{alertText}</span>
       </div>
     </Shell>
   );

@@ -251,15 +251,20 @@ export function DashboardShell({
   // Render the rail once — desktop column OR stacked mobile copy. Mounting
   // both (one hidden by CSS) ran every rail card's queries and realtime
   // subscriptions twice.
-  const desktop = useMediaQuery("(min-width: 1024px)");
+  // The rail sits beside the content only on wide screens (≥1280px). Between
+  // 768 and 1279px it moves under the tiles as a two-column row, so the tile
+  // grid is never squeezed by a 320px rail plus the sidebar; phones keep the
+  // feed above the tiles.
+  const desktop = useMediaQuery("(min-width: 1280px)");
+  const tablet = useMediaQuery("(min-width: 768px)");
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-4">
-          {desktop === false && <div className="lg:hidden space-y-3"><LiveFeed className="max-h-[320px]" /></div>}
+          {desktop === false && tablet === false && <div className="space-y-3"><LiveFeed className="max-h-[320px]" /></div>}
           {children}
         </div>
-        {desktop && <div className="hidden lg:block">
+        {desktop && <div className="hidden xl:block">
           <div className={cn(
             "flex flex-col gap-3 overflow-y-auto pr-1",
             fixedRightRail
@@ -270,7 +275,13 @@ export function DashboardShell({
             {rightExtras}
           </div>
         </div>}
-        {desktop === false && rightExtras && <div className="lg:hidden space-y-3">{rightExtras}</div>}
+        {desktop === false && tablet && (
+          <div className="grid items-start gap-4 md:grid-cols-2">
+            <LiveFeed />
+            {rightExtras && <div className="flex min-w-0 flex-col gap-4">{rightExtras}</div>}
+          </div>
+        )}
+        {desktop === false && tablet === false && rightExtras && <div className="space-y-3">{rightExtras}</div>}
       </div>
       {fullWidthBelow && <div className="space-y-4">{fullWidthBelow}</div>}
     </div>

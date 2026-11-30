@@ -848,8 +848,8 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
       </div>
 
       {/* Overview: where the invoice goes (donut, margin in the centre) beside the four totals. */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-        <div className="flex flex-col items-center gap-6 rounded-[20px] bg-muted p-5 sm:flex-row">
+      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <div className="flex flex-col items-center gap-5 rounded-[20px] bg-muted p-5 sm:flex-row xl:flex-col 2xl:flex-row">
           <InvoiceDonut
             ready={totals.ready > 0}
             margin={totals.margin}
