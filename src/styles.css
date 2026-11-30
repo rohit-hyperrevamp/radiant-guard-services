@@ -2925,3 +2925,26 @@ main .rounded-full.bg-accent:is([class*="h-1"], [class*="h-2"], [class*="h-3"]),
 main .rounded-full.bg-primary:is([class*="h-1"], [class*="h-2"], [class*="h-3"]) {
   background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.25) 0 3px, transparent 3px 8px);
 }
+
+/* Translucent card variants (bg-card/70, /80 …) used by section cards: same flat card. */
+:is(div, section, article, aside, form, li)[class*="bg-card/"] {
+  background-color: var(--card);
+  border-color: transparent;
+  box-shadow: none;
+  border-radius: 22px;
+}
+/* Bordered / tinted blocks inside a card → the reference's soft grey inner block.
+   Colour stays in the numbers and labels, not in boxes and borders. */
+:is(div, section, article, aside, li):is(.bg-card, [class*="bg-card/"]) :is(div, a, button).border[class*="rounded"]:not([class*="rounded-full"]):not([role="combobox"]):not([role="tab"]):not(.icon-chip-outline) {
+  border-color: transparent;
+  background-color: var(--muted);
+  background-image: none;
+  box-shadow: none;
+}
+
+/* Every dashboard / module KPI tile: flat white card (hero tiles keep their ink / blue). */
+.dashboard-summary-tile:not(.glass-ink):not(.glass-brand) {
+  background: var(--card) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}

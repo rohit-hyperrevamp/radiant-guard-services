@@ -1427,9 +1427,9 @@ function DashboardPage() {
         }
       >
         {/* Overview header (reference: "Welcome back" title on the canvas, pill controls on the right) */}
-        <div className="flex flex-col gap-4 px-1 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="font-display text-[26px] font-medium leading-[1.1] tracking-[-0.02em] text-foreground sm:text-[30px]">
+        <div className="flex flex-col gap-4 px-1 xl:flex-row xl:items-center xl:justify-between">
+          <div className="min-w-0 shrink-0">
+            <h1 className="whitespace-nowrap font-display text-[26px] font-medium leading-[1.1] tracking-[-0.02em] text-foreground sm:text-[30px]">
               Operations Overview
             </h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
@@ -1443,7 +1443,7 @@ function DashboardPage() {
               )}
             </div>
           </div>
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 xl:flex-nowrap xl:justify-end">
               <PayrollWindowPeriodPicker
                 options={periodSelection.options}
                 selectedKey={periodSelection.selectedKey}
@@ -1687,20 +1687,6 @@ function LivePeopleCard({
 
 type Accent = "rose" | "cyan" | "lime" | "violet" | "amber" | "emerald" | "sky" | "indigo";
 
-const ACCENT_CHIP: Record<Accent, string> = {
-  rose: "bg-rose-50 text-rose-700 ring-rose-200/70 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-400/20",
-  cyan: "bg-cyan-50 text-cyan-700 ring-cyan-200/70 dark:bg-cyan-500/10 dark:text-cyan-300 dark:ring-cyan-400/20",
-  lime: "bg-lime-50 text-lime-700 ring-lime-200/70 dark:bg-lime-500/10 dark:text-lime-300 dark:ring-lime-400/20",
-  violet:
-    "bg-violet-50 text-violet-700 ring-violet-200/70 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-400/20",
-  amber:
-    "bg-amber-50 text-amber-700 ring-amber-200/70 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/20",
-  emerald:
-    "bg-emerald-50 text-emerald-700 ring-emerald-200/70 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-400/20",
-  sky: "bg-sky-50 text-sky-700 ring-sky-200/70 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-400/20",
-  indigo:
-    "bg-indigo-50 text-indigo-700 ring-indigo-200/70 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-400/20",
-};
 
 const ACCENT_BAR: Record<Accent, string> = {
   rose: "bg-rose-500",
@@ -1724,6 +1710,9 @@ const HERO_VARS = {
   "--muted-foreground": "oklch(1 0 0 / 0.68)",
   "--card": "oklch(1 0 0 / 0.14)",
   "--border": "oklch(1 0 0 / 0.18)",
+  // Round arrow button on hero cards is solid white (reference "Join Class" / report card).
+  "--chip-bg": "#ffffff",
+  "--chip-fg": "#111111",
 } as React.CSSProperties;
 
 function Shell({
@@ -1787,7 +1776,7 @@ function TileHeader({
           </div>
         )}
       </div>
-      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-card text-foreground ring-1 ring-border transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 sm:h-10 sm:w-10">
+      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--chip-bg,var(--card))] text-[var(--chip-fg,var(--foreground))] ring-1 ring-border transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 sm:h-10 sm:w-10">
         <ArrowUpRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
       </span>
     </div>
@@ -1822,7 +1811,7 @@ function MetricTile({
 }) {
   const counted = useCountUp(value ?? 0);
   const display = value == null ? "—" : counted;
-  const I = icon;
+  void icon;
   return (
     <Shell to={to} search={search} accent={accent}>
       <TileHeader accent={accent} label={label} sub={sub} />
@@ -1830,11 +1819,6 @@ function MetricTile({
         <TileNumber className="min-w-0 whitespace-nowrap display-num text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
           {display}
         </TileNumber>
-        <span
-          className={`grid h-7 w-7 shrink-0 place-items-center rounded-full bg-card/80 ring-1 ring-inset sm:h-9 sm:w-9 ${ACCENT_CHIP[accent]}`}
-        >
-          <I className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-        </span>
       </div>
     </Shell>
   );

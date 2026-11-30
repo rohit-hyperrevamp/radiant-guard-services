@@ -1026,11 +1026,19 @@ function TopModulePills({
 }) {
   const t = useT();
   const active = groups.find(isGroupActive);
+  // Module with pages → its pages as pills. Single-page entries (Dashboard, Tasks …) →
+  // the personal "Menu" set as pills, like the reference's Dashboard · Analytics · Invoice row.
+  const MENU_KEYS = ["dashboard", "tasks", "my-attendance", "my-inventory", "training"];
+  const menuPills = groups
+    .filter((g) => MENU_KEYS.includes(g.key) && g.to && !g.children?.length)
+    .map((g) => ({ to: g.to as string, label: g.label }));
   const items: Array<{ to: string; label: string; search?: Record<string, unknown> }> = active?.children?.length
     ? active.children.map((c) => ({ to: c.to, label: c.label, search: c.search }))
-    : active?.to
-      ? [{ to: active.to, label: active.label }]
-      : [];
+    : active && MENU_KEYS.includes(active.key)
+      ? menuPills
+      : active?.to
+        ? [{ to: active.to, label: active.label }]
+        : [];
   if (items.length === 0) return <div className="min-w-0 flex-1" />;
   // Longest matching path wins so "/admin/attendance" does not also light up on a child page.
   const current = [...items].sort((a, b) => b.to.length - a.to.length).find((i) => isActive(i.to));
