@@ -1427,7 +1427,7 @@ function DashboardPage() {
         }
       >
         {/* Overview header (reference: "Welcome back" title on the canvas, pill controls on the right) */}
-        <div className="flex flex-col gap-4 px-1 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-1">
           <div className="min-w-0 shrink-0">
             <h1 className="whitespace-nowrap font-display text-[26px] font-medium leading-[1.1] tracking-[-0.02em] text-foreground sm:text-[30px]">
               Operations Overview
@@ -1443,7 +1443,7 @@ function DashboardPage() {
               )}
             </div>
           </div>
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 xl:flex-nowrap xl:justify-end">
+          <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
               <PayrollWindowPeriodPicker
                 options={periodSelection.options}
                 selectedKey={periodSelection.selectedKey}
