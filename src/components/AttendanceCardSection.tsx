@@ -17,7 +17,7 @@ const MAX_BYTES = 20 * 1024 * 1024;
 function mimeFor(name: string) {
   const ext = name.split(".").pop()?.toLowerCase();
   if (ext === "png") return "image/png";
-  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "jpg" || ext === "jpeg" || ext === "jfif") return "image/jpeg";
   if (ext === "xlsx" || ext === "xlsm")
     return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
   if (ext === "xls") return "application/vnd.ms-excel";
