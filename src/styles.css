@@ -2948,3 +2948,24 @@ main .rounded-full.bg-primary:is([class*="h-1"], [class*="h-2"], [class*="h-3"])
   border-color: transparent !important;
   box-shadow: none !important;
 }
+
+/* Tabs everywhere follow the reference pills, even where a page overrides the trigger
+   classes: grey pill, active = blue pill. */
+[data-slot="tabs-list"] {
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  gap: 6px;
+}
+[data-slot="tabs-trigger"] {
+  border-radius: 9999px !important;
+  background: var(--secondary) !important;
+  color: var(--foreground) !important;
+  box-shadow: none !important;
+  padding-inline: 1rem;
+}
+[data-slot="tabs-trigger"][data-state="active"] {
+  background: var(--accent) !important;
+  color: var(--accent-foreground) !important;
+}
+[data-slot="tabs-trigger"][data-state="active"] * { color: inherit; }

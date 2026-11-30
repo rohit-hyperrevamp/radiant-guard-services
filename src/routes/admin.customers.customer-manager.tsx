@@ -483,7 +483,7 @@ function CustomerUnitsDialog({
               onClick={() => setView("list")}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold",
-                view === "list" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground",
+                view === "list" ? "bg-accent text-accent-foreground rounded-full" : "text-muted-foreground",
               )}
             >
               <ListIcon className="h-3.5 w-3.5" /> List
@@ -493,7 +493,7 @@ function CustomerUnitsDialog({
               onClick={() => setView("tree")}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold",
-                view === "tree" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground",
+                view === "tree" ? "bg-accent text-accent-foreground rounded-full" : "text-muted-foreground",
               )}
             >
               <Network className="h-3.5 w-3.5" /> Tree

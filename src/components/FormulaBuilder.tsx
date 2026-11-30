@@ -153,7 +153,7 @@ export function FormulaBuilder({ value, onChange, availableBases }: Props) {
         <div className="inline-flex rounded-lg bg-secondary p-1">
           <button
             type="button"
-            className={`rounded-md px-3 py-1 text-xs font-medium transition ${mode === "preset" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+            className={`rounded-md px-3 py-1 text-xs font-medium transition ${mode === "preset" ? "bg-accent text-accent-foreground rounded-full" : "text-muted-foreground hover:text-foreground"}`}
             onClick={() => setMode("preset")}
           >Preset</button>
           <button

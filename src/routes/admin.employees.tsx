@@ -5307,7 +5307,7 @@ function EmployeesPage() {
                 className={cn(
                   "flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors sm:flex-none sm:px-4",
                   empStatusTab === "active"
-                    ? "bg-card text-foreground shadow-sm"
+                    ? "bg-accent text-accent-foreground rounded-full"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -5319,7 +5319,7 @@ function EmployeesPage() {
                 className={cn(
                   "flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors sm:flex-none sm:px-4",
                   empStatusTab === "inactive"
-                    ? "bg-card text-foreground shadow-sm"
+                    ? "bg-accent text-accent-foreground rounded-full"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >

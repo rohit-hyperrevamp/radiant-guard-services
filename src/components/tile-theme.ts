@@ -39,20 +39,17 @@ export const ACCENT_TILE_BG: Record<Accent, string> = {
   indigo: "bg-card",
 };
 
-/** Icon chips — solid accent discs with white glyphs for real contrast. */
+/** Icon chips — reference style: white circle, hairline ring, ink glyph (no colour discs). */
+const NEUTRAL_CHIP = "bg-card text-foreground ring-1 ring-border dark:bg-card dark:text-foreground dark:ring-border";
 export const ACCENT_CHIP: Record<Accent, string> = {
-  rose: "bg-rose-500 text-white ring-rose-600/30 dark:bg-rose-400 dark:text-rose-950 dark:ring-rose-300/30",
-  cyan: "bg-cyan-600 text-white ring-cyan-700/30 dark:bg-cyan-400 dark:text-cyan-950 dark:ring-cyan-300/30",
-  lime: "bg-lime-600 text-white ring-lime-700/30 dark:bg-lime-400 dark:text-lime-950 dark:ring-lime-300/30",
-  violet:
-    "bg-violet-500 text-white ring-violet-600/30 dark:bg-violet-400 dark:text-violet-950 dark:ring-violet-300/30",
-  amber:
-    "bg-amber-500 text-white ring-amber-600/30 dark:bg-amber-400 dark:text-amber-950 dark:ring-amber-300/30",
-  emerald:
-    "bg-emerald-600 text-white ring-emerald-700/30 dark:bg-emerald-400 dark:text-emerald-950 dark:ring-emerald-300/30",
-  sky: "bg-brand text-white ring-brand/30 dark:bg-brand dark:text-white dark:ring-brand/40",
-  indigo:
-    "bg-indigo-500 text-white ring-indigo-600/30 dark:bg-indigo-400 dark:text-indigo-950 dark:ring-indigo-300/30",
+  rose: NEUTRAL_CHIP,
+  cyan: NEUTRAL_CHIP,
+  lime: NEUTRAL_CHIP,
+  violet: NEUTRAL_CHIP,
+  amber: NEUTRAL_CHIP,
+  emerald: NEUTRAL_CHIP,
+  sky: NEUTRAL_CHIP,
+  indigo: NEUTRAL_CHIP,
 };
 
 /** Stable accent derived from a tile label, so colours stay consistent per page. */

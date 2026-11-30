@@ -235,7 +235,6 @@ function AttendanceUnitsPage() {
             onWindowChange={periodSelection.selectWindow}
           />
           <MonthYearPicker
-            className="border-primary/40 bg-primary/5 ring-1 ring-primary/15 dark:border-primary/50 dark:bg-primary/10"
             value={`${year}-${String(monthIdx + 1).padStart(2, "0")}`}
             onChange={(ym) => {
               const [y, m] = ym.split("-").map(Number);
@@ -245,12 +244,12 @@ function AttendanceUnitsPage() {
         </div>
         <Button
           asChild
-          size="icon"
           variant="outline"
-          className="h-10 w-10 shrink-0 rounded-lg sm:h-8 sm:w-auto sm:gap-1.5 sm:rounded-full sm:px-3 sm:text-xs"
+          className="shrink-0"
         >
-          <Link to="/admin/attendance/employee">
-            <Search className="h-4 w-4" /> <span className="hidden sm:inline">Employee lookup</span>
+          <Link to="/admin/attendance/employee" aria-label="Employee lookup">
+            <Search className="h-4 w-4" />
+            <span className="hidden sm:inline">Employee lookup</span>
           </Link>
         </Button>
       </div>
