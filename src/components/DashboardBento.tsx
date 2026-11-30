@@ -194,9 +194,16 @@ function BarsCard({
 }) {
   const bars = finance
     ? [
-        { label: "Committed payroll", v: finance.committedPayroll, tone: "bg-chart-3", up: true },
+        {
+          label: "Committed payroll",
+          short: "Payroll plan",
+          v: finance.committedPayroll,
+          tone: "bg-chart-3",
+          up: true,
+        },
         {
           label: "Actual payroll",
+          short: "Payroll actual",
           v: finance.actualPayroll,
           tone: "bg-accent-secondary",
           up: finance.actualPayroll >= finance.committedPayroll,
@@ -205,12 +212,14 @@ function BarsCard({
           ? [
               {
                 label: "Committed invoice",
+                short: "Invoice plan",
                 v: finance.committedInvoice,
                 tone: "bg-accent",
                 up: true,
               },
               {
                 label: "Actual invoice",
+                short: "Invoice actual",
                 v: finance.actualInvoice,
                 tone: "bg-sky",
                 up: finance.actualInvoice >= finance.committedInvoice,
@@ -246,9 +255,13 @@ function BarsCard({
           </div>
           <div className="mt-auto grid grid-cols-2 gap-x-4 gap-y-1.5 pt-4 text-[11px] text-muted-foreground">
             {bars.map((b) => (
-              <span key={b.label} className="inline-flex items-center gap-1.5">
+              <span
+                key={b.label}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap"
+                title={b.label}
+              >
                 <span className={cn("h-2.5 w-2.5 rounded-full", b.tone)} />
-                {b.label}
+                {b.short}
               </span>
             ))}
           </div>
