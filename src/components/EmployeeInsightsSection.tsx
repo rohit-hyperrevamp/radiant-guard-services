@@ -36,28 +36,24 @@ function Stat({
 }) {
   const toneCls =
     tone === "accent"
-      ? "bg-accent/15 text-accent ring-accent/20"
+      ? "text-accent"
       : tone === "amber"
-        ? "bg-amber-500/15 text-amber-700 ring-amber-500/25 dark:text-amber-300"
-        : "bg-muted text-muted-foreground ring-border";
+        ? "text-amber-600 dark:text-amber-300"
+        : "text-muted-foreground";
   const body = (
     <>
-      <div className="flex items-center gap-2.5">
-        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ring-1 ring-inset ${toneCls}`}>
-          <Icon className="h-3.5 w-3.5" />
-        </span>
-        <div className="min-w-0">
-          <div className="truncate text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">{label}</div>
-          <div className="font-display text-xl font-bold leading-tight text-foreground num">
-            {loading ? "—" : value.toLocaleString("en-IN")}
-          </div>
-        </div>
+      <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+        <Icon className={`h-4 w-4 shrink-0 ${toneCls}`} />
+        <span className="truncate">{label}</span>
       </div>
-      {hint && <div className="mt-2 truncate text-[11px] text-muted-foreground">{hint}</div>}
+      <div className="display-num mt-2 text-[28px] leading-none text-foreground">
+        {loading ? "—" : value.toLocaleString("en-IN")}
+      </div>
+      {hint && <div className="mt-2 truncate text-[12px] text-muted-foreground">{hint}</div>}
     </>
   );
-  const cls = `block w-full rounded-2xl border p-3.5 text-left backdrop-blur-xl transition sm:p-4 ${
-    active ? "border-accent/50 bg-accent/5 shadow-sm" : "border-border/60 bg-card/80 hover:border-accent/40 hover:bg-accent/5"
+  const cls = `block w-full min-w-0 rounded-2xl px-4 py-3 text-left transition-colors ${
+    active ? "bg-brand-soft" : "hover:bg-secondary"
   }`;
   if (onClick) {
     return (
@@ -137,15 +133,15 @@ export function EmployeeInsightsSection({ showRecruitment = false }: { showRecru
   const [view, setView] = React.useState("employees");
 
   return (
-    <section className="w-full overflow-hidden rounded-[24px] border border-border/60 bg-card/70 p-4 backdrop-blur-2xl shadow-[0_1px_0_0_rgba(255,255,255,0.85)_inset,0_24px_60px_-30px_rgba(15,23,42,0.22)] sm:p-5">
+    <section className="w-full overflow-hidden rounded-[22px] bg-card p-4 sm:p-6">
       <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">Workforce</div>
-          <h2 className="font-display text-lg font-bold tracking-tight text-foreground">People</h2>
+          <h2 className="text-xl font-medium tracking-[-0.01em] text-foreground">People</h2>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">Workforce, joiners and exits at a glance</p>
         </div>
         <Link
           to="/admin/employees"
-          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-[11px] font-semibold text-foreground transition hover:bg-accent/10"
+          className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium text-foreground ring-1 ring-border transition hover:bg-secondary"
         >
           Open employees <ArrowRight className="h-3 w-3" />
         </Link>
@@ -154,7 +150,7 @@ export function EmployeeInsightsSection({ showRecruitment = false }: { showRecru
       <Tabs value={view} onValueChange={setView} className="space-y-3">
         <TabsList><TabsTrigger value="employees">Employees</TabsTrigger>{showRecruitment && <TabsTrigger value="recruitment">Recruitment</TabsTrigger>}</TabsList>
         <TabsContent value="employees" className="mt-0 space-y-3">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-y-2 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-border">
         <Stat icon={Users} label="Employees" value={counts.data?.employees ?? 0} hint="Active & enabled" loading={counts.isLoading} tone="accent" to="/admin/employees" search={{ tab: "employee" }} />
         <Stat icon={UserPlus} label="Candidates" value={counts.data?.candidates ?? 0} hint={`${counts.data?.pendingApproval ?? 0} awaiting approval`} loading={counts.isLoading} to="/admin/employees" search={{ tab: "candidate" }} />
         <Stat
@@ -177,7 +173,7 @@ export function EmployeeInsightsSection({ showRecruitment = false }: { showRecru
         </div>
       )}
 
-      <div className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-2">
+      <div className="mt-2 grid grid-cols-1 items-start gap-4 xl:grid-cols-2 [&>section]:bg-muted">
         <PeopleInsightsCard kind="birthdays" items={insights.birthdays} isLoading={insights.isLoading} />
         <PeopleInsightsCard kind="anniversaries" items={insights.anniversaries} isLoading={insights.isLoading} />
       </div>

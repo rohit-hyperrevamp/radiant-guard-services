@@ -7,12 +7,14 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ArrowUpRight,
   Banknote,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
   Gauge,
+  Info,
   PiggyBank,
   Receipt,
   Search,
@@ -111,6 +113,7 @@ function Tile({
   sub,
   icon: Icon,
   tone,
+  exact,
   onClick,
   pressed,
   actionLabel,
@@ -120,6 +123,8 @@ function Tile({
   sub?: string;
   icon: typeof Users;
   tone?: "accent" | "success" | "warning" | "destructive";
+  /** Exact amount shown on hover when the value is abbreviated. */
+  exact?: string;
   /** Makes the whole tile a button (e.g. to sort the list below by this figure). */
   onClick?: () => void;
   pressed?: boolean;
@@ -134,51 +139,39 @@ function Tile({
             onClick,
             "aria-pressed": pressed,
             "aria-label": actionLabel,
-            title: actionLabel,
             "data-panel": true,
           }
         : {})}
+      title={exact ?? actionLabel}
       className={cn(
-        "dashboard-summary-tile flex min-w-0 flex-col rounded-2xl border p-3 bg-gradient-to-br",
+        "dashboard-summary-tile flex min-w-0 flex-col rounded-2xl p-4",
         onClick &&
-          "cursor-pointer text-left transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        pressed && "ring-2 ring-emerald-500/50",
-        tone === "success"
-          ? "border-emerald-500/40 from-emerald-500/15 to-emerald-500/5"
-          : tone === "warning"
-            ? "border-amber-500/40 from-amber-500/15 to-amber-500/5"
-            : tone === "destructive"
-              ? "border-destructive/40 from-destructive/15 to-destructive/5"
-              : tone === "accent"
-                ? "border-primary/30 from-primary/10 to-primary/5"
-                : "border-border from-background/80 to-background/40",
+          "cursor-pointer text-left transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        pressed && "ring-2 ring-accent/40",
       )}
     >
-      <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
         <Icon
           className={cn(
-            "h-3.5 w-3.5",
-            tone === "accent" && "text-primary",
-            tone === "success" && "text-emerald-600",
-            tone === "warning" && "text-amber-500",
+            "h-4 w-4 shrink-0",
+            tone === "success" && "text-success",
+            tone === "warning" && "text-warning",
             tone === "destructive" && "text-destructive",
           )}
         />
-        <TileNumber variant="label" className="dashboard-tile-title">
-          {label}
-        </TileNumber>
+        <span className="truncate">{label}</span>
       </div>
-      {sub && <div className="text-[11px] text-muted-foreground">{sub}</div>}
-      <TileNumber
+      <div
         className={cn(
-          "mt-auto min-w-0 text-base font-semibold tabular-nums xl:text-lg",
-          tone === "success" && "text-emerald-600",
-          tone === "warning" && "text-amber-600",
+          "display-num mt-3 whitespace-nowrap text-[26px] leading-none text-foreground",
+          tone === "success" && "text-success",
+          tone === "warning" && "text-warning",
           tone === "destructive" && "text-destructive",
         )}
       >
         {value}
-      </TileNumber>
+      </div>
+      {sub && <div className="mt-2 truncate text-[12px] text-muted-foreground">{sub}</div>}
     </Root>
   );
 }
@@ -205,9 +198,23 @@ function VarianceChip({ diff, money }: { diff: number; money?: boolean }) {
 
 type Money = { committed: number; actual: number };
 
+/** ₹15.07 Cr / ₹88.19 L / ₹4,520 — summary figures read at a glance; exact value in the tooltip. */
+export function fmtINRCompact(value: number): string {
+  const sign = value < 0 ? "−" : "";
+  const n = Math.abs(value);
+  if (n >= 1e7) return `${sign}₹${(n / 1e7).toFixed(2)} Cr`;
+  if (n >= 1e5) return `${sign}₹${(n / 1e5).toFixed(2)} L`;
+  return `${sign}₹${Math.round(n).toLocaleString("en-IN")}`;
+}
+
 function summaryMoney(value: number, readyCount: number): string {
   const amount = financeSummaryAmount(value, readyCount);
-  return amount === null ? "—" : fmtINR(amount);
+  return amount === null ? "—" : fmtINRCompact(amount);
+}
+
+function summaryExact(value: number, readyCount: number): string | undefined {
+  const amount = financeSummaryAmount(value, readyCount);
+  return amount === null ? undefined : fmtINR(amount);
 }
 
 function CoverageCard({
@@ -220,7 +227,9 @@ function CoverageCard({
   labels,
   icons,
   strengthOf,
+  series = "ink",
 }: {
+  series?: "ink" | "blue";
   eyebrow: string;
   title: string;
   description: string;
@@ -258,66 +267,72 @@ function CoverageCard({
   const toneTile = totals.tone === "ok" ? undefined : totals.tone;
 
   return (
-    <div className="mb-4 rounded-2xl border border-border bg-card p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            {eyebrow}
-          </div>
-          <h2 className="text-base font-semibold">{title}</h2>
-          <p className="text-xs text-muted-foreground">{description}</p>
+    <div className="flex h-full flex-col rounded-[22px] bg-card p-5 sm:p-6" title={eyebrow}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-medium leading-tight text-foreground">{title}</h2>
+          <p className="mt-1 line-clamp-2 text-[13px] text-muted-foreground">{description}</p>
         </div>
-        <Button variant="outline" className="h-9 rounded-lg" onClick={() => setOpen(true)}>
-          {buttonLabel}
+        <Button variant="outline" size="sm" className="shrink-0" onClick={() => setOpen(true)} aria-label={buttonLabel} title={buttonLabel}>
+          Charter <ArrowUpRight className="h-3.5 w-3.5" />
         </Button>
       </div>
 
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile
-          label={labels.committed}
-          value={summaryMoney(totals.committed, totals.ready)}
-          sub={
-            strengthOf
-              ? `${totals.strength.committed} committed strength · full month`
-              : "Full month"
-          }
-          icon={icons.committed}
-          tone="accent"
-        />
-        <Tile
-          label={labels.actual}
-          value={summaryMoney(totals.actual, totals.ready)}
-          sub={`${rows.length} clients · ${rows.filter(r => r.totals_pending).length} pending`}
-          icon={icons.actual}
-          tone={toneTile}
-        />
-        <Tile
-          label="Remaining to full month"
-          value={totals.ready > 0 ? `${totals.remaining < 0 ? "+" : ""}${fmtINR(Math.abs(Math.round(totals.remaining)))}` : "—"}
-          sub={totals.ready === 0 ? "Awaiting updated totals" : totals.remaining >= 0 ? "Contract value not yet earned" : "Earned above commitment"}
-          icon={TrendingDown}
-          tone={toneTile}
-        />
-        <Tile
-          label="MTD completion"
-          value={totals.ready > 0 ? `${totals.coverage}%` : "—"}
-          sub="Actual ÷ full-month committed"
-          icon={Gauge}
-          tone={toneTile}
-        />
+      <div className="mt-6 grid flex-1 gap-6 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <div className="flex flex-col">
+          <div className={cn("display-num text-[56px] leading-none", totals.ready > 0 && totals.tone !== "ok" && totals.tone === "destructive" ? "text-foreground" : "text-foreground")}>
+            {totals.ready > 0 ? `${totals.coverage}%` : "—"}
+          </div>
+          <div className="mt-2 text-[13px] text-muted-foreground">of the full-month commitment earned so far</div>
+          <div className="mt-auto pt-5">
+            <div className="h-3 w-full overflow-hidden rounded-full bg-secondary" role="img" aria-label={`Month-to-date completion ${totals.coverage}%`}>
+              <div
+                className={cn("stripes h-full rounded-full", series === "blue" ? "bg-accent" : "bg-ink")}
+                style={{ width: `${Math.min(100, Math.max(totals.ready > 0 && totals.coverage > 0 ? 3 : 0, totals.coverage))}%` }}
+              />
+            </div>
+          </div>
+        </div>
+        <dl className="divide-y divide-border">
+          {[
+            {
+              label: labels.committed,
+              hint: strengthOf ? `${totals.strength.committed.toLocaleString("en-IN")} committed strength` : "Full month",
+              value: summaryMoney(totals.committed, totals.ready),
+              exact: summaryExact(totals.committed, totals.ready),
+              cls: "text-foreground",
+            },
+            {
+              label: labels.actual,
+              hint: `${rows.length.toLocaleString("en-IN")} clients · ${rows.filter((r) => r.totals_pending).length} pending`,
+              value: summaryMoney(totals.actual, totals.ready),
+              exact: summaryExact(totals.actual, totals.ready),
+              cls: series === "blue" ? "text-accent" : "text-foreground",
+            },
+            {
+              label: totals.remaining >= 0 ? "Still to earn" : "Earned above commitment",
+              hint: totals.ready === 0 ? "Awaiting updated totals" : "Rest of the month",
+              value: totals.ready > 0 ? fmtINRCompact(Math.abs(Math.round(totals.remaining))) : "—",
+              exact: totals.ready > 0 ? fmtINR(Math.abs(Math.round(totals.remaining))) : undefined,
+              cls: "text-muted-foreground",
+            },
+          ].map((m) => (
+            <div key={m.label} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0" title={m.exact}>
+              <div className="min-w-0">
+                <dt className="truncate text-[13px] text-foreground">{m.label}</dt>
+                <div className="truncate text-[12px] text-muted-foreground">{m.hint}</div>
+              </div>
+              <dd className={cn("display-num shrink-0 whitespace-nowrap text-[20px]", m.cls)}>{m.value}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
 
-      <StripedProgress
-        className="mt-4 rounded-2xl bg-muted p-4"
-        label="Month-to-date completion"
-        value={totals.ready > 0 ? totals.coverage : null}
-        caption="Actual earned so far against the full-month commitment"
-      />
-
-      <p className="mt-2 text-xs text-muted-foreground">
-        Actual MTD is calculated from attendance duties and each contract resource&apos;s
-        payroll-day base. Completion is actual divided by the full-month commitment; no calendar-day
-        projection or static target is applied.
+      <p
+        className="mt-5 inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"
+        title="Actual MTD is calculated from attendance duties and each contract resource's payroll-day base. Completion is actual divided by the full-month commitment; no calendar-day projection or static target is applied."
+      >
+        <Info className="h-3.5 w-3.5" /> How this is calculated
       </p>
 
       <CharterDialog
@@ -537,7 +552,7 @@ export function PayrollCoverageCard({ rows }: { rows: UnitFinanceRow[] }) {
     <CoverageCard
       eyebrow="Payroll"
       title="Committed vs Actual Payroll"
-      description="Full-month contracted payroll cost across active contracts against payroll actually earned month-till-date."
+      description="Contracted payroll cost against payroll earned so far this month."
       rows={billable}
       pick={(r) => ({ committed: r.committed_payroll, actual: r.actual_payroll })}
       buttonLabel="View full payroll charter"
@@ -555,10 +570,11 @@ export function InvoiceCoverageCard({ rows }: { rows: UnitFinanceRow[] }) {
     <CoverageCard
       eyebrow="Invoice"
       title="Committed vs Actual Invoice"
-      description="Contracted billable value across active client contracts against invoice value earned month-till-date."
+      description="Contracted billing value against invoice earned so far this month."
       rows={billable}
       pick={(r) => ({ committed: r.committed_invoice, actual: r.actual_invoice })}
       buttonLabel="View full invoice charter"
+      series="blue"
       labels={{ committed: "Committed invoice", actual: "Actual invoice MTD" }}
       icons={{ committed: Receipt, actual: Banknote }}
       strengthOf={(r) => ({ committed: r.committed_strength, actual: r.actual_strength })}
@@ -705,27 +721,25 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
     );
 
   return (
-    <div className="mb-4 rounded-2xl border border-border bg-card p-4">
+    <div className="rounded-[22px] bg-card p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            P&amp;L
-          </div>
-          <h2 className="text-base font-semibold">Client Profitability</h2>
-          <p className="text-xs text-muted-foreground">
+          <h2 className="text-lg font-medium leading-tight text-foreground">Client Profitability</h2>
+          <p className="mt-1 text-[13px] text-muted-foreground">
             {scopedRows.length} clients · {totals.ready} ready · {totals.open} awaiting updated totals
           </p>
         </div>
-        <Button variant="outline" className="h-9 rounded-lg" onClick={exportCsv}>
+        <Button variant="outline" size="sm" onClick={exportCsv}>
           <Download className="mr-1.5 h-4 w-4" />
           Export
         </Button>
       </div>
 
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mt-5 grid gap-x-2 gap-y-3 sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-border">
         <Tile
           label="Invoice"
           value={summaryMoney(totals.invoice, totals.ready)}
+          exact={summaryExact(totals.invoice, totals.ready)}
           sub={`${totals.ready} site${totals.ready === 1 ? "" : "s"} ready`}
           icon={Receipt}
           tone="accent"
@@ -733,6 +747,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
         <Tile
           label="Earned gross"
           value={summaryMoney(totals.earnedGross, totals.ready)}
+          exact={summaryExact(totals.earnedGross, totals.ready)}
           sub="Gross earned from attendance"
           icon={Wallet}
           tone="accent"
@@ -740,6 +755,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
         <Tile
           label="Employer contribution"
           value={summaryMoney(totals.employerContribution, totals.ready)}
+          exact={summaryExact(totals.employerContribution, totals.ready)}
           sub="Employer-side cost"
           icon={Banknote}
           tone="accent"
@@ -747,6 +763,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
         <Tile
           label="Profitability"
           value={summaryMoney(totals.profit, totals.ready)}
+          exact={summaryExact(totals.profit, totals.ready)}
           sub={totals.ready > 0 ? `${totals.margin.toFixed(1)}% margin` : "Awaiting updated totals"}
           icon={PiggyBank}
           tone={totals.profit < 0 ? "destructive" : "success"}
@@ -827,7 +844,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
         className="mt-3 scroll-mt-4 overflow-x-auto rounded-xl border border-border"
       >
         <table className="w-full min-w-[900px] text-sm">
-          <thead className="bg-muted/50 text-[11px] uppercase tracking-wide text-muted-foreground">
+          <thead className="text-[12px] text-muted-foreground">
             <tr>
               <th className="px-3 py-2 text-left font-semibold">Client</th>
               <th className="px-3 py-2 text-right font-semibold">Invoice</th>

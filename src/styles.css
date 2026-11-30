@@ -2935,7 +2935,7 @@ main .rounded-full.bg-primary:is([class*="h-1"], [class*="h-2"], [class*="h-3"])
 }
 /* Bordered / tinted blocks inside a card → the reference's soft grey inner block.
    Colour stays in the numbers and labels, not in boxes and borders. */
-:is(div, section, article, aside, li):is(.bg-card, [class*="bg-card/"]) :is(div, a, button).border[class*="rounded"]:not([class*="rounded-full"]):not([role="combobox"]):not([role="tab"]):not(.icon-chip-outline):not([class~="bg-accent"]):not([class~="bg-primary"]):not([class~="bg-ink"]):not([class~="bg-destructive"]):not([class~="bg-brand"]):not([class~="bg-foreground"]) {
+:is(div, section, article, aside, li):is(.bg-card, [class*="bg-card/"]) :is(div, a, button).border[class*="rounded"]:not([class*="rounded-full"]):not([role="combobox"]):not([role="tab"]):not(.icon-chip-outline):not([class~="bg-accent"]):not([class~="bg-primary"]):not([class~="bg-ink"]):not([class~="bg-destructive"]):not([class~="bg-brand"]):not([class~="bg-foreground"]):not(:has(> table)) {
   border-color: transparent;
   background-color: var(--muted);
   background-image: none;

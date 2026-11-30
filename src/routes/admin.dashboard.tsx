@@ -1485,15 +1485,16 @@ function DashboardPage() {
                           onRefresh={() => void pnlQuery.refetch()}
                         />
                       )}
-                    {pnlQuery.data && can("payroll") && canWidget("payroll_coverage") && (
-                      <PayrollCoverageCard rows={financeRows} />
-                    )}
-                    {pnlQuery.data && can("invoice") && canWidget("invoice_coverage") && (
-                      <InvoiceCoverageCard rows={financeRows} />
-                    )}
+                    {pnlQuery.data &&
+                      ((can("payroll") && canWidget("payroll_coverage")) ||
+                        (can("invoice") && canWidget("invoice_coverage"))) && (
+                        <div className="grid gap-4 xl:grid-cols-2">
+                          {can("payroll") && canWidget("payroll_coverage") && <PayrollCoverageCard rows={financeRows} />}
+                          {can("invoice") && canWidget("invoice_coverage") && <InvoiceCoverageCard rows={financeRows} />}
+                        </div>
+                      )}
                     {pnlQuery.data && can("invoice") && canWidget("profitability") && (
                       <>
-                        {(pnlQuery.data.pending ?? 0) > 0 && <p className="mb-3 text-sm text-muted-foreground">{pnlQuery.data.pending} client periods awaiting updated totals</p>}
                         <ProfitabilityCard rows={financeRows} />
                       </>
                     )}
