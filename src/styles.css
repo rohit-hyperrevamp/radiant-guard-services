@@ -2983,3 +2983,10 @@ main .rounded-full.bg-primary:is([class*="h-1"], [class*="h-2"], [class*="h-3"])
   border-color: transparent !important;
   border-radius: 22px !important;
 }
+
+/* Client profitability table: white, hairline rows, soft hover (no zebra). */
+.pnl-table { background: var(--card) !important; }
+.pnl-table thead tr { background: var(--card); border-bottom: 1px solid var(--border); }
+.pnl-table tbody tr > td { background: transparent !important; border-top: 1px solid var(--border); }
+.pnl-table tbody tr:first-child > td { border-top: 0; }
+.pnl-table tbody tr:hover > td { background: color-mix(in oklab, var(--secondary) 70%, transparent) !important; }

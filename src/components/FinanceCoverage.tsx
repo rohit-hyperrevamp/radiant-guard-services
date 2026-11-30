@@ -32,7 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { LabeledMultiSelectFilter } from "@/components/MultiSelectFilter";
+import { MultiSelectFilter } from "@/components/MultiSelectFilter";
 import { downloadCsv } from "@/lib/csv-export";
 import { fmtINR } from "@/lib/payroll-calc";
 import { cn } from "@/lib/utils";
@@ -80,8 +80,17 @@ export type UnitFinanceRow = {
  * Site profit: invoice − earned gross − actual employer costs.
  * Commercial fees and reliever charges are already in invoice revenue.
  */
-export function unitProfit(r: Pick<UnitFinanceRow, "actual_invoice" | "actual_payroll" | "actual_employer_contribution" | "actual_management_fee">): number {
-  return financeProfit({ invoice: r.actual_invoice, gross: r.actual_payroll, employer: r.actual_employer_contribution });
+export function unitProfit(
+  r: Pick<
+    UnitFinanceRow,
+    "actual_invoice" | "actual_payroll" | "actual_employer_contribution" | "actual_management_fee"
+  >,
+): number {
+  return financeProfit({
+    invoice: r.actual_invoice,
+    gross: r.actual_payroll,
+    employer: r.actual_employer_contribution,
+  });
 }
 
 export type Tone = "success" | "ok" | "warning" | "destructive";
@@ -243,7 +252,7 @@ function CoverageCard({
   const [open, setOpen] = useState(false);
 
   const totals = useMemo(() => {
-    const ready = rows.filter(r => !r.totals_pending);
+    const ready = rows.filter((r) => !r.totals_pending);
     const committed = ready.reduce((s, r) => s + pick(r).committed, 0);
     const actual = ready.reduce((s, r) => s + pick(r).actual, 0);
     const strength = rows.reduce(
@@ -273,22 +282,47 @@ function CoverageCard({
           <h2 className="text-lg font-medium leading-tight text-foreground">{title}</h2>
           <p className="mt-1 line-clamp-2 text-[13px] text-muted-foreground">{description}</p>
         </div>
-        <Button variant="outline" size="sm" className="shrink-0" onClick={() => setOpen(true)} aria-label={buttonLabel} title={buttonLabel}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          onClick={() => setOpen(true)}
+          aria-label={buttonLabel}
+          title={buttonLabel}
+        >
           Charter <ArrowUpRight className="h-3.5 w-3.5" />
         </Button>
       </div>
 
       <div className="mt-6 grid flex-1 gap-6 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <div className="flex flex-col">
-          <div className={cn("display-num text-[56px] leading-none", totals.ready > 0 && totals.tone !== "ok" && totals.tone === "destructive" ? "text-foreground" : "text-foreground")}>
+          <div
+            className={cn(
+              "display-num text-[56px] leading-none",
+              totals.ready > 0 && totals.tone !== "ok" && totals.tone === "destructive"
+                ? "text-foreground"
+                : "text-foreground",
+            )}
+          >
             {totals.ready > 0 ? `${totals.coverage}%` : "—"}
           </div>
-          <div className="mt-2 text-[13px] text-muted-foreground">of the full-month commitment earned so far</div>
+          <div className="mt-2 text-[13px] text-muted-foreground">
+            of the full-month commitment earned so far
+          </div>
           <div className="mt-auto pt-5">
-            <div className="h-3 w-full overflow-hidden rounded-full bg-secondary" role="img" aria-label={`Month-to-date completion ${totals.coverage}%`}>
+            <div
+              className="h-3 w-full overflow-hidden rounded-full bg-secondary"
+              role="img"
+              aria-label={`Month-to-date completion ${totals.coverage}%`}
+            >
               <div
-                className={cn("stripes h-full rounded-full", series === "blue" ? "bg-accent" : "bg-ink")}
-                style={{ width: `${Math.min(100, Math.max(totals.ready > 0 && totals.coverage > 0 ? 3 : 0, totals.coverage))}%` }}
+                className={cn(
+                  "stripes h-full rounded-full",
+                  series === "blue" ? "bg-accent" : "bg-ink",
+                )}
+                style={{
+                  width: `${Math.min(100, Math.max(totals.ready > 0 && totals.coverage > 0 ? 3 : 0, totals.coverage))}%`,
+                }}
               />
             </div>
           </div>
@@ -297,7 +331,9 @@ function CoverageCard({
           {[
             {
               label: labels.committed,
-              hint: strengthOf ? `${totals.strength.committed.toLocaleString("en-IN")} committed strength` : "Full month",
+              hint: strengthOf
+                ? `${totals.strength.committed.toLocaleString("en-IN")} committed strength`
+                : "Full month",
               value: summaryMoney(totals.committed, totals.ready),
               exact: summaryExact(totals.committed, totals.ready),
               cls: "text-foreground",
@@ -317,12 +353,18 @@ function CoverageCard({
               cls: "text-muted-foreground",
             },
           ].map((m) => (
-            <div key={m.label} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0" title={m.exact}>
+            <div
+              key={m.label}
+              className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+              title={m.exact}
+            >
               <div className="min-w-0">
                 <dt className="truncate text-[13px] text-foreground">{m.label}</dt>
                 <div className="truncate text-[12px] text-muted-foreground">{m.hint}</div>
               </div>
-              <dd className={cn("display-num shrink-0 whitespace-nowrap text-[20px]", m.cls)}>{m.value}</dd>
+              <dd className={cn("display-num shrink-0 whitespace-nowrap text-[20px]", m.cls)}>
+                {m.value}
+              </dd>
             </div>
           ))}
         </dl>
@@ -374,9 +416,7 @@ function CharterDialog({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter((r) =>
-      matchesSearch(q, [r.unit_name, r.customer_name, r.unit_code]),
-    );
+    return rows.filter((r) => matchesSearch(q, [r.unit_name, r.customer_name, r.unit_code]));
   }, [query, rows]);
 
   const paged = usePaged(filtered, `${query}|${rows.length}`);
@@ -493,7 +533,11 @@ function CharterDialog({
                               moneyTone(m.committed, m.actual) === "warning" && "text-amber-600",
                             )}
                           >
-                            {r.totals_pending ? (r.totals_error ? "Source unavailable" : "Pending") : fmtINR(m.actual)}
+                            {r.totals_pending
+                              ? r.totals_error
+                                ? "Source unavailable"
+                                : "Pending"
+                              : fmtINR(m.actual)}
                           </div>
                         </div>
                         {!r.totals_pending && <VarianceChip diff={m.actual - m.committed} money />}
@@ -579,6 +623,73 @@ export function InvoiceCoverageCard({ rows }: { rows: UnitFinanceRow[] }) {
       icons={{ committed: Receipt, actual: Banknote }}
       strengthOf={(r) => ({ committed: r.committed_strength, actual: r.actual_strength })}
     />
+  );
+}
+
+function initialsOf(name: string): string {
+  const words = name
+    .replace(/[^A-Za-z0-9 ]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? "")).toUpperCase() || "—";
+}
+
+/** Donut of where the invoice goes; the margin sits in the centre. */
+function InvoiceDonut({
+  parts,
+  margin,
+  ready,
+}: {
+  parts: Array<{ label: string; value: number; color: string }>;
+  margin: number;
+  ready: boolean;
+}) {
+  const total = parts.reduce((t, p) => t + Math.max(0, p.value), 0);
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  const gap = total > 0 ? 3 : 0;
+  let offset = 0;
+  return (
+    <div
+      className="relative h-[148px] w-[148px] shrink-0"
+      role="img"
+      aria-label={parts
+        .map((p) => `${p.label} ${Math.round(total ? (p.value / total) * 100 : 0)}%`)
+        .join(", ")}
+    >
+      <svg viewBox="0 0 128 128" className="h-full w-full -rotate-90">
+        <circle cx="64" cy="64" r={r} fill="none" stroke="var(--card)" strokeWidth="16" />
+        {ready &&
+          total > 0 &&
+          parts.map((p) => {
+            const len = Math.max(0, (p.value / total) * c - gap);
+            const el = (
+              <circle
+                key={p.label}
+                cx="64"
+                cy="64"
+                r={r}
+                fill="none"
+                stroke={p.color}
+                strokeWidth="16"
+                strokeLinecap="round"
+                strokeDasharray={`${len} ${c - len}`}
+                strokeDashoffset={-offset}
+              />
+            );
+            offset += (p.value / total) * c;
+            return el;
+          })}
+      </svg>
+      <div className="absolute inset-0 grid place-items-center text-center">
+        <div>
+          <div className="display-num text-[26px] leading-none text-foreground">
+            {ready ? `${margin.toFixed(1)}%` : "—"}
+          </div>
+          <div className="mt-1 text-[11px] text-muted-foreground">margin</div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -709,13 +820,11 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
         "Employer Contribution": r.totals_pending
           ? "Pending"
           : r.actual_employer_contribution.toFixed(2),
-        Profitability: r.totals_pending
-          ? "Pending"
-          : unitProfit(r).toFixed(2),
+        Profitability: r.totals_pending ? "Pending" : unitProfit(r).toFixed(2),
         Margin:
           r.totals_pending || r.actual_invoice <= 0
             ? "—"
-            : `${(((unitProfit(r)) / r.actual_invoice) * 100).toFixed(1)}%`,
+            : `${((unitProfit(r) / r.actual_invoice) * 100).toFixed(1)}%`,
         Status: r.totals_pending ? "Awaiting updated totals" : "Included",
       })),
     );
@@ -724,9 +833,12 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
     <div className="rounded-[22px] bg-card p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-medium leading-tight text-foreground">Client Profitability</h2>
+          <h2 className="text-lg font-medium leading-tight text-foreground">
+            Client Profitability
+          </h2>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            {scopedRows.length} clients · {totals.ready} ready · {totals.open} awaiting updated totals
+            {scopedRows.length} clients · {totals.ready} ready · {totals.open} awaiting updated
+            totals
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={exportCsv}>
@@ -735,83 +847,145 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
         </Button>
       </div>
 
-      <div className="mt-5 grid gap-x-2 gap-y-3 sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-border">
-        <Tile
-          label="Invoice"
-          value={summaryMoney(totals.invoice, totals.ready)}
-          exact={summaryExact(totals.invoice, totals.ready)}
-          sub={`${totals.ready} site${totals.ready === 1 ? "" : "s"} ready`}
-          icon={Receipt}
-          tone="accent"
-        />
-        <Tile
-          label="Earned gross"
-          value={summaryMoney(totals.earnedGross, totals.ready)}
-          exact={summaryExact(totals.earnedGross, totals.ready)}
-          sub="Gross earned from attendance"
-          icon={Wallet}
-          tone="accent"
-        />
-        <Tile
-          label="Employer contribution"
-          value={summaryMoney(totals.employerContribution, totals.ready)}
-          exact={summaryExact(totals.employerContribution, totals.ready)}
-          sub="Employer-side cost"
-          icon={Banknote}
-          tone="accent"
-        />
-        <Tile
-          label="Profitability"
-          value={summaryMoney(totals.profit, totals.ready)}
-          exact={summaryExact(totals.profit, totals.ready)}
-          sub={totals.ready > 0 ? `${totals.margin.toFixed(1)}% margin` : "Awaiting updated totals"}
-          icon={PiggyBank}
-          tone={totals.profit < 0 ? "destructive" : "success"}
-        />
-        <Tile
-          label="Margin"
-          value={totals.ready > 0 ? `${totals.margin.toFixed(1)}%` : "—"}
-          sub={
-            marginSort === "desc"
-              ? "List: highest margin first · tap for lowest"
-              : marginSort === "asc"
-                ? "List: lowest margin first · tap for highest"
-                : `${totals.open} client${totals.open === 1 ? "" : "s"} awaiting totals · tap to sort`
-          }
-          icon={Gauge}
-          tone={totals.margin < 0 ? "destructive" : "success"}
-          onClick={() => toggleMarginSort(true)}
-          pressed={marginSort !== null}
-          actionLabel={marginSortLabel}
-        />
-      </div>
-
-      {totals.ready > 0 && (
-        <div className="mt-4 rounded-2xl bg-muted p-4">
-          <div className="mb-3 text-sm font-medium text-foreground">Where the invoice goes</div>
-          <StripedSplitBar
-            format={(n) => fmtINR(Math.round(n))}
+      {/* Overview: where the invoice goes (donut, margin in the centre) beside the four totals. */}
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+        <div className="flex flex-col items-center gap-6 rounded-[20px] bg-muted p-5 sm:flex-row">
+          <InvoiceDonut
+            ready={totals.ready > 0}
+            margin={totals.margin}
             parts={[
-              { label: "Earned gross", value: totals.earnedGross, tone: "navy" },
-              { label: "Employer contribution", value: totals.employerContribution, tone: "sky" },
-              { label: totals.profit >= 0 ? "Profit" : "Loss", value: Math.abs(totals.profit), tone: totals.profit >= 0 ? "blue" : "red" },
+              {
+                label: "Earned gross",
+                value: totals.earnedGross,
+                color: "var(--accent-secondary)",
+              },
+              {
+                label: "Employer contribution",
+                value: totals.employerContribution,
+                color: "var(--sky)",
+              },
+              {
+                label: totals.profit >= 0 ? "Profit" : "Loss",
+                value: Math.abs(totals.profit),
+                color: totals.profit >= 0 ? "var(--accent)" : "var(--destructive)",
+              },
             ]}
           />
+          <div className="w-full min-w-0 flex-1">
+            <div className="text-[13px] font-medium text-foreground">Where the invoice goes</div>
+            <ul className="mt-3 space-y-3">
+              {[
+                { label: "Earned gross", value: totals.earnedGross, dot: "bg-accent-secondary" },
+                {
+                  label: "Employer contribution",
+                  value: totals.employerContribution,
+                  dot: "bg-sky",
+                },
+                {
+                  label: totals.profit >= 0 ? "Profit" : "Loss",
+                  value: totals.profit,
+                  dot: totals.profit >= 0 ? "bg-accent" : "bg-destructive",
+                },
+              ].map((p) => (
+                <li
+                  key={p.label}
+                  className="flex items-center justify-between gap-3"
+                  title={fmtINR(p.value)}
+                >
+                  <span className="flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground">
+                    <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", p.dot)} />
+                    <span className="truncate">{p.label}</span>
+                  </span>
+                  <span className="flex shrink-0 items-baseline gap-2">
+                    <span className="display-num text-[15px] text-foreground">
+                      {totals.ready > 0 ? fmtINRCompact(p.value) : "—"}
+                    </span>
+                    <span className="w-10 text-right text-[12px] tabular-nums text-muted-foreground">
+                      {totals.invoice > 0
+                        ? `${Math.round((Math.abs(p.value) / totals.invoice) * 100)}%`
+                        : ""}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
-      )}
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            {
+              label: "Invoice",
+              value: totals.invoice,
+              sub: `${totals.ready.toLocaleString("en-IN")} sites ready`,
+              icon: Receipt,
+              cls: "text-foreground",
+            },
+            {
+              label: "Profit",
+              value: totals.profit,
+              sub: `${totals.margin.toFixed(1)}% margin`,
+              icon: PiggyBank,
+              cls: totals.profit < 0 ? "text-destructive" : "text-success",
+            },
+            {
+              label: "Earned gross",
+              value: totals.earnedGross,
+              sub: "From attendance",
+              icon: Wallet,
+              cls: "text-foreground",
+            },
+            {
+              label: "Employer contribution",
+              value: totals.employerContribution,
+              sub: "Employer-side cost",
+              icon: Banknote,
+              cls: "text-foreground",
+            },
+          ].map((k) => (
+            <div
+              key={k.label}
+              className="flex min-w-0 flex-col rounded-[20px] p-4 ring-1 ring-border"
+              title={summaryExact(k.value, totals.ready)}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-[13px] text-muted-foreground">{k.label}</span>
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-secondary text-foreground">
+                  <k.icon className="h-3.5 w-3.5" />
+                </span>
+              </div>
+              <div
+                className={cn("display-num mt-3 whitespace-nowrap text-[26px] leading-none", k.cls)}
+              >
+                {summaryMoney(k.value, totals.ready)}
+              </div>
+              <div className="mt-1.5 truncate text-[12px] text-muted-foreground">{k.sub}</div>
+            </div>
+          ))}
+        </div>
+      </div>
 
-      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <LabeledMultiSelectFilter
-          label="Organization"
+      {/* Toolbar: search + filters in one row. */}
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search client or organisation…"
+            className="pl-10"
+            aria-label="Search clients"
+          />
+        </div>
+        <MultiSelectFilter
           selected={orgFilter}
           onChange={(v) => {
             setOrgFilter(v);
             // Drop selected states the newly chosen orgs don't operate in.
             setStateFilter((prev) =>
-              prev.filter((s) =>
+              prev.filter((st) =>
                 rows.some(
                   (r) =>
-                    (r.client_state || r.billing_state) === s &&
+                    (r.client_state || r.billing_state) === st &&
                     (v.length === 0 || v.includes(r.customer_id || r.customer_name)),
                 ),
               ),
@@ -820,39 +994,31 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
           options={orgOptions}
           allLabel={`All organizations (${orgOptions.length})`}
         />
-        <LabeledMultiSelectFilter
-          label="State"
+        <MultiSelectFilter
           selected={stateFilter}
           onChange={setStateFilter}
           options={stateOptions}
           allLabel={`All states (${stateOptions.length})`}
         />
-      </div>
-
-      <div className="relative mt-3 max-w-sm">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search client or organisation…"
-          className="h-9 rounded-lg pl-9"
-        />
+        <span className="ml-auto text-[13px] text-muted-foreground">
+          {filtered.length.toLocaleString("en-IN")} client{filtered.length === 1 ? "" : "s"}
+        </span>
       </div>
 
       <div
         ref={tableRef}
-        className="mt-3 scroll-mt-4 overflow-x-auto rounded-xl border border-border"
+        className="pnl-table mt-4 scroll-mt-4 overflow-x-auto rounded-[20px] border border-border"
       >
         <table className="w-full min-w-[900px] text-sm">
-          <thead className="text-[12px] text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2 text-left font-semibold">Client</th>
-              <th className="px-3 py-2 text-right font-semibold">Invoice</th>
-              <th className="px-3 py-2 text-right font-semibold">Earned Gross</th>
-              <th className="px-3 py-2 text-right font-semibold">Employer Contribution</th>
-              <th className="px-3 py-2 text-right font-semibold">Profitability</th>
+          <thead>
+            <tr className="text-[12px] text-muted-foreground">
+              <th className="px-5 py-3.5 text-left font-medium">Client</th>
+              <th className="px-4 py-3.5 text-right font-medium">Invoice</th>
+              <th className="px-4 py-3.5 text-right font-medium">Earned gross</th>
+              <th className="px-4 py-3.5 text-right font-medium">Employer contribution</th>
+              <th className="px-4 py-3.5 text-right font-medium">Profit</th>
               <th
-                className="px-3 py-2 text-right font-semibold"
+                className="px-5 py-3.5 text-right font-medium"
                 aria-sort={
                   marginSort === "desc" ? "descending" : marginSort === "asc" ? "ascending" : "none"
                 }
@@ -863,8 +1029,8 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
                   title={marginSortLabel}
                   aria-label={marginSortLabel}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded uppercase tracking-wide hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    marginSort && "text-foreground",
+                    "inline-flex items-center gap-1 rounded-full px-2 py-1 hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    marginSort && "bg-secondary text-foreground",
                   )}
                 >
                   Margin
@@ -882,7 +1048,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
           <tbody>
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-3 py-8 text-center text-muted-foreground">
+                <td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">
                   No units to report for this cycle.
                 </td>
               </tr>
@@ -890,58 +1056,100 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
             {paged.pageRows.map((r) => {
               const profit = unitProfit(r);
               const margin = r.actual_invoice > 0 ? (profit / r.actual_invoice) * 100 : 0;
+              const client = (
+                <td className="px-5 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-medium text-accent">
+                      {initialsOf(r.customer_name || r.unit_name)}
+                    </span>
+                    <div className="min-w-0">
+                      <div
+                        className="max-w-[420px] truncate font-medium text-foreground"
+                        title={r.unit_name}
+                      >
+                        {r.unit_name}
+                      </div>
+                      <div className="truncate text-[12px] text-muted-foreground">
+                        {r.unit_code} · {r.customer_name}
+                        {r.internal ? " · Internal" : ""}
+                      </div>
+                    </div>
+                  </div>
+                </td>
+              );
               if (r.totals_pending) {
                 return (
-                  <tr key={r.unit_id} className="border-t border-border/70">
-                    <td className="px-3 py-2">
-                      <div className="font-medium">{r.unit_name}</div>
-                      <div className="text-[11px] text-muted-foreground">{r.unit_code} · {r.customer_name}</div>
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">—</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">—</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">—</td>
-                    <td colSpan={2} className="px-3 py-2 text-right">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {r.totals_error ? "Source unavailable · not in totals" : "Awaiting updated totals"}
+                  <tr key={r.unit_id}>
+                    {client}
+                    <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">—</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">—</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">—</td>
+                    <td colSpan={2} className="px-5 py-3 text-right">
+                      <span className="inline-flex rounded-full bg-secondary px-2.5 py-1 text-[12px] text-muted-foreground">
+                        {r.totals_error
+                          ? "Source unavailable · not in totals"
+                          : "Awaiting updated totals"}
                       </span>
                     </td>
                   </tr>
                 );
               }
               return (
-                <tr key={r.unit_id} className="border-t border-border/70">
-                  <td className="px-3 py-2">
-                    <div className="font-medium">{r.unit_name}</div>
-                    <div className="text-[11px] text-muted-foreground">
-                      {r.unit_code} · {r.customer_name}
-                      {r.internal ? " · Internal" : ""}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                <tr key={r.unit_id}>
+                  {client}
+                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-foreground">
                     {fmtINR(r.actual_invoice)}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-muted-foreground">
                     {fmtINR(r.actual_payroll)}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-muted-foreground">
                     {fmtINR(r.actual_employer_contribution)}
                   </td>
-                  <td
-                    className={cn(
-                      "whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums",
-                      profit < 0 ? "text-destructive" : "text-emerald-600",
+                  <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <span
+                      className={cn(
+                        "inline-flex rounded-full px-2.5 py-1 text-[13px] font-medium tabular-nums",
+                        profit < 0
+                          ? "bg-destructive/10 text-destructive"
+                          : "bg-success/10 text-success",
+                      )}
+                    >
+                      {fmtINR(profit)}
+                    </span>
+                    {profit < 0 && (
+                      <div className="ml-auto mt-1 max-w-72 whitespace-normal text-xs font-normal text-destructive">
+                        {financeLossReason({
+                          invoice: r.actual_invoice,
+                          gross: r.actual_payroll,
+                          employer: r.actual_employer_contribution,
+                        })}
+                      </div>
                     )}
-                  >
-                    {fmtINR(profit)}
-                    {profit < 0 && <div className="mt-1 max-w-72 whitespace-normal text-xs font-normal text-destructive">{financeLossReason({ invoice: r.actual_invoice, gross: r.actual_payroll, employer: r.actual_employer_contribution })}</div>}
                   </td>
-                  <td
-                    className={cn(
-                      "whitespace-nowrap px-3 py-2 text-right tabular-nums",
-                      margin < 0 ? "text-destructive" : "text-muted-foreground",
-                    )}
-                  >
-                    {margin.toFixed(1)}%
+                  <td className="whitespace-nowrap px-5 py-3">
+                    <div className="flex items-center justify-end gap-2.5">
+                      <span
+                        className="h-1.5 w-16 overflow-hidden rounded-full bg-secondary"
+                        aria-hidden
+                      >
+                        <span
+                          className={cn(
+                            "block h-full rounded-full",
+                            margin < 0 ? "bg-destructive" : "bg-accent",
+                          )}
+                          style={{ width: `${Math.min(100, (Math.abs(margin) / 30) * 100)}%` }}
+                        />
+                      </span>
+                      <span
+                        className={cn(
+                          "w-12 text-right text-[13px] tabular-nums",
+                          margin < 0 ? "text-destructive" : "text-foreground",
+                        )}
+                      >
+                        {margin.toFixed(1)}%
+                      </span>
+                    </div>
                   </td>
                 </tr>
               );
