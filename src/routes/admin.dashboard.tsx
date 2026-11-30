@@ -1994,14 +1994,14 @@ function ContractsTile({
   return (
     <Shell to="/admin/contracts/client-contracts" accent="amber">
       <TileHeader accent="amber" label="Contracts" sub="Active client contracts" />
+      <div className="relative mt-3 flex flex-col gap-1.5" title={hasExpiring && soonest?.end_date ? `Soonest: ${soonest.end_date}` : alertText}>
+        <MiniDotMatrix filled={expiring.length} total={Math.max(active, expiring.length)} cols={14} rows={2} tone="amber" label={alertText} />
+      </div>
       <div className="relative mt-auto flex items-end justify-between gap-3">
         <TileNumber className="display-num min-w-0 whitespace-nowrap text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
           {display}
         </TileNumber>
-        <div className="flex shrink-0 flex-col items-end gap-1.5" title={hasExpiring && soonest?.end_date ? `Soonest: ${soonest.end_date}` : alertText}>
-          <MiniDotMatrix filled={expiring.length} total={Math.max(active, expiring.length)} cols={10} rows={2} tone="amber" label={alertText} />
-          <span className={`text-[10px] font-medium ${hasExpiring ? "text-warning" : "text-success"}`}>{alertText}</span>
-        </div>
+        <span className={`mb-1 text-right text-[10px] font-medium leading-tight ${hasExpiring ? "text-warning" : "text-success"}`}>{alertText}</span>
       </div>
     </Shell>
   );

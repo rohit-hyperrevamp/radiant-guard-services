@@ -116,19 +116,21 @@ export function UanFollowUp({
             {overdue ? `${overdue} overdue` : "Seven-day follow-up"}
           </TileNumber>
         </div>
-        <div className="mt-auto flex min-w-0 items-end justify-between gap-3">
-          <TileNumber className="font-display font-medium text-foreground">
-            {q.isLoading ? "—" : rows.length}
-          </TileNumber>
-          <MiniDotMatrix
+        <div className="mt-3">
+              <MiniDotMatrix
             filled={overdue}
             total={Math.max(rows.length, overdue)}
-            cols={10}
+            cols={14}
             rows={2}
             tone="red"
             label={`${overdue} overdue of ${rows.length}`}
           />
-        </div>
+            </div>
+        <div className="mt-auto flex min-w-0 items-end justify-between gap-3">
+              <TileNumber className="display-num text-[28px] sm:text-[38px] xl:text-[42px] text-foreground">
+            {q.isLoading ? "—" : rows.length}
+          </TileNumber>
+            </div>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
