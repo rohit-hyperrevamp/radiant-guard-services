@@ -2974,3 +2974,12 @@ main .rounded-full.bg-primary:is([class*="h-1"], [class*="h-2"], [class*="h-3"])
 @media (min-width: 640px) {
   .mobile-glass-surface { background-color: transparent !important; border-color: transparent !important; box-shadow: none !important; }
 }
+
+/* Forms (reference): the form canvas is the grey panel; each section is a white card.
+   The wrapper was a square white box behind rounded grey sections (white corner wedges). */
+.modern-business-form { background: transparent !important; box-shadow: none !important; }
+.modern-business-form :is(div, section, fieldset).border[class*="rounded"]:not([role="combobox"]) {
+  background: var(--card) !important;
+  border-color: transparent !important;
+  border-radius: 22px !important;
+}

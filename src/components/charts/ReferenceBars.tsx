@@ -24,7 +24,7 @@ export function StripedProgress({
         <span className="display-num text-base text-foreground">{value == null ? "—" : `${Math.round(value)}%`}</span>
       </div>
       <div
-        className="h-3.5 w-full overflow-hidden rounded-full bg-secondary"
+        className="h-3.5 w-full overflow-hidden rounded-full bg-card"
         role="progressbar"
         aria-label={label}
         aria-valuemin={0}
@@ -61,7 +61,7 @@ export function StripedSplitBar({
   const total = parts.reduce((s, p) => s + Math.max(0, p.value), 0);
   return (
     <div className={cn("space-y-3", className)}>
-      <div className="flex h-3.5 w-full gap-1 overflow-hidden rounded-full bg-secondary">
+      <div className="flex h-3.5 w-full gap-1 overflow-hidden rounded-full bg-card">
         {total > 0 &&
           parts.map((p) =>
             p.value > 0 ? (
