@@ -1998,7 +1998,7 @@ function ContractsTile({
         <TileNumber className="display-num min-w-0 whitespace-nowrap text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
           {display}
         </TileNumber>
-        <div className="flex w-[46%] flex-col items-end gap-1.5" title={hasExpiring && soonest?.end_date ? `Soonest: ${soonest.end_date}` : alertText}>
+        <div className="flex shrink-0 flex-col items-end gap-1.5" title={hasExpiring && soonest?.end_date ? `Soonest: ${soonest.end_date}` : alertText}>
           <MiniDotMatrix filled={expiring.length} total={Math.max(active, expiring.length)} cols={10} rows={2} tone="amber" label={alertText} />
           <span className={`text-[10px] font-medium ${hasExpiring ? "text-warning" : "text-success"}`}>{alertText}</span>
         </div>

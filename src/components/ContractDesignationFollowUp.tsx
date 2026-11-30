@@ -203,7 +203,6 @@ export function ContractDesignationFollowUp({
             {total == null ? "—" : total}
           </TileNumber>
           <MiniDotMatrix
-            className="w-[46%]"
             filled={overdue}
             total={Math.max(total ?? 0, overdue)}
             cols={10}

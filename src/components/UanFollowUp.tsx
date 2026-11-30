@@ -121,7 +121,6 @@ export function UanFollowUp({
             {q.isLoading ? "—" : rows.length}
           </TileNumber>
           <MiniDotMatrix
-            className="w-[46%]"
             filled={overdue}
             total={Math.max(rows.length, overdue)}
             cols={10}

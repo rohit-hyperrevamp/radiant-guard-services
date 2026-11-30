@@ -1,3 +1,4 @@
+import { MiniDotMatrix } from "@/components/charts/MiniViz";
 import { useDeferredValue, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -57,11 +58,11 @@ export function DocumentFollowupPanel({ compact = false, tile = false, initialTy
   }
   const exitCount=q.data?.exits??0;
   const exitLink = <Button asChild variant="ghost" size="sm" className="h-auto justify-between gap-3 whitespace-normal text-left text-destructive"><Link to="/admin/hr/recruitment/documents" search={{type:"all",overdue:false,status:"exits"}}><span>Pending exit documents & details</span><span className="flex shrink-0 items-center gap-2 font-semibold tabular-nums">{q.isLoading||q.error?"—":exitCount.toLocaleString("en-IN")}<ArrowRight className="h-4 w-4"/></span></Link></Button>;
-  if (tile) return <div className="flex h-full min-w-0 flex-col gap-1"><Button asChild variant="ghost" data-panel className="group h-full w-full min-w-0 items-stretch justify-start overflow-hidden rounded-2xl border border-border/60 bg-card p-3 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/5 sm:p-5">
+  if (tile) return <div className="flex h-full min-w-0 flex-col gap-1"><Button asChild variant="ghost" data-panel className="dashboard-summary-tile group h-full w-full min-w-0 items-stretch justify-start overflow-hidden rounded-[22px] bg-card p-3 text-left shadow-none transition-transform hover:-translate-y-0.5 hover:bg-card sm:p-5">
     <Link to="/admin/hr/recruitment/documents" search={{type:"all",overdue:false}} aria-label="Employee documents — view pending files">
       <span className="flex h-full w-full min-w-0 flex-col">
-        <span className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-2 text-xs font-semibold sm:text-sm"><FileClock className="h-4 w-4 shrink-0 text-primary"/><span className="whitespace-normal">Employee documents</span></span><ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground"/></span>
-        <strong className="mt-auto block text-2xl tabular-nums text-primary sm:text-3xl">{q.isLoading||q.error ? "—" : peopleCount.toLocaleString("en-IN")}</strong>
+        <span className="flex items-start justify-between gap-2"><span className="dashboard-tile-title min-w-0 whitespace-normal font-display text-[13px] font-medium text-foreground sm:text-[15px]">Employee documents</span><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-card text-foreground ring-1 ring-border sm:h-10 sm:w-10"><ArrowRight className="h-3.5 w-3.5 -rotate-45 sm:h-4 sm:w-4"/></span></span>
+        <span className="mt-auto flex items-end justify-between gap-2"><strong className="display-num block text-[28px] text-foreground sm:text-[38px]">{q.isLoading||q.error ? "—" : peopleCount.toLocaleString("en-IN")}</strong>{!q.isLoading&&!q.error&&<MiniDotMatrix filled={overdueCount} total={Math.max(peopleCount,overdueCount)} cols={10} rows={2} tone="red" label={`${overdueCount} overdue of ${peopleCount}`}/>}</span>
         <span className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 whitespace-normal text-[11px] sm:text-xs"><span className="text-muted-foreground">{q.isLoading?"Loading…":q.error?"Overview unavailable":"Active people with pending items"}</span>{!q.isLoading&&!q.error&&<span className={overdueCount>0?"font-semibold text-destructive":"text-muted-foreground"}>{overdueCount.toLocaleString("en-IN")} overdue</span>}</span>
       </span>
     </Link>

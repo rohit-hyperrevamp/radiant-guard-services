@@ -32,12 +32,13 @@ export function MiniSegBar({ parts, className }: { parts: Array<{ value: number;
   );
 }
 
-/** Dot matrix: `filled` of `total`, drawn as rows × cols dots (alternating solid/striped like the reference). */
+/** Dot matrix: `filled` of `total`, drawn as rows × cols fixed-size dots (alternating solid/striped like the reference). */
 export function MiniDotMatrix({
   filled,
   total,
   cols = 10,
   rows = 2,
+  size = 9,
   tone = "blue",
   className,
   label,
@@ -46,6 +47,8 @@ export function MiniDotMatrix({
   total: number;
   cols?: number;
   rows?: number;
+  /** Dot diameter in px. */
+  size?: number;
   tone?: MiniTone;
   className?: string;
   label: string;
@@ -53,11 +56,17 @@ export function MiniDotMatrix({
   const n = cols * rows;
   const on = total > 0 ? Math.min(n, Math.max(filled > 0 ? 1 : 0, Math.round((filled / total) * n))) : 0;
   return (
-    <div className={cn("grid gap-1", className)} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }} role="img" aria-label={label}>
+    <div
+      className={cn("inline-grid shrink-0 gap-[4px]", className)}
+      style={{ gridTemplateColumns: `repeat(${cols}, ${size}px)` }}
+      role="img"
+      aria-label={label}
+    >
       {Array.from({ length: n }).map((_, i) => (
         <span
           key={i}
-          className={cn("aspect-square w-full max-w-[14px] rounded-full", i < on ? cn(TONE[tone], i % 2 === 1 && "stripes") : TONE.empty)}
+          style={{ width: size, height: size }}
+          className={cn("rounded-full", i < on ? cn(TONE[tone], i % 2 === 1 && "stripes") : TONE.empty)}
         />
       ))}
     </div>
