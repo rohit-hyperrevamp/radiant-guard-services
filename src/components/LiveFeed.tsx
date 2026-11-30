@@ -56,21 +56,21 @@ export function LiveFeed({ className }: { className?: string }) {
     <aside
 
       className={cn(
-        "flex h-fit max-h-[460px] flex-col overflow-hidden rounded-[24px] border border-border/60 bg-card/70 backdrop-blur-2xl shadow-[0_1px_0_0_rgba(255,255,255,0.85)_inset,0_24px_60px_-30px_rgba(15,23,42,0.22)]",
+        "flex h-fit max-h-[520px] flex-col overflow-hidden rounded-[22px] bg-card",
         className,
       )}
     >
-      <div className="flex items-center justify-between border-b border-border/50 bg-card px-4 py-3">
+      <div className="flex items-center justify-between px-5 pb-2 pt-5">
         <div className="min-w-0 flex items-center gap-2">
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-accent/15 text-accent ring-1 ring-inset ring-accent/20">
+          <span className="hidden">
             <Bell className="h-3.5 w-3.5" />
           </span>
           <div className="min-w-0">
-            <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-muted-foreground leading-none">
+            <div className="hidden">
               Live feed
             </div>
             <div className="mt-0.5 flex items-center gap-1.5">
-              <h3 className="font-display text-[13px] font-bold text-foreground leading-tight">Activity</h3>
+              <h3 className="text-lg font-normal leading-tight text-foreground">Activity</h3>
               {unread > 0 && (
                 <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold text-destructive-foreground">
                   {unread > 9 ? "9+" : unread}
@@ -84,7 +84,7 @@ export function LiveFeed({ className }: { className?: string }) {
             type="button"
             onClick={() => refetch()}
             aria-label="Refresh"
-            className="grid h-7 w-7 place-items-center rounded-full border border-border/70 bg-card/80 text-muted-foreground transition hover:text-foreground"
+            className="grid h-9 w-9 place-items-center rounded-full text-muted-foreground ring-1 ring-border transition hover:text-foreground"
           >
             <RotateCw className={cn("h-3 w-3", isFetching && "animate-spin")} />
           </button>
@@ -96,7 +96,7 @@ export function LiveFeed({ className }: { className?: string }) {
               qc.invalidateQueries({ queryKey: NQK });
             }}
             aria-label="Mark all read"
-            className="grid h-7 w-7 place-items-center rounded-full border border-border/70 bg-card/80 text-muted-foreground transition hover:text-foreground disabled:opacity-40"
+            className="grid h-9 w-9 place-items-center rounded-full text-muted-foreground ring-1 ring-border transition hover:text-foreground disabled:opacity-40"
           >
             <CheckCheck className="h-3 w-3" />
           </button>
@@ -122,18 +122,13 @@ export function LiveFeed({ className }: { className?: string }) {
             data-no-pill
             onClick={() => handleOpen(featured)}
             className={cn(
-              "group relative m-3 mb-2 flex items-start gap-3 rounded-2xl border p-3 text-left transition-all",
-              !featured.readAt
-                ? "border-accent bg-accent text-accent-foreground shadow-md hover:shadow-lg"
-                : "border-border/60 bg-card hover:bg-secondary/40",
+              "group relative mx-3 mb-1 mt-1 flex items-start gap-3 rounded-2xl bg-secondary p-3 text-left text-foreground transition-colors hover:bg-secondary/70",
             )}
           >
             <span
               className={cn(
-                "grid h-10 w-10 shrink-0 place-items-center rounded-xl",
-                !featured.readAt
-                  ? "bg-accent-foreground/25 text-accent-foreground"
-                  : "bg-secondary text-muted-foreground ring-1 ring-inset ring-border",
+                "grid h-10 w-10 shrink-0 place-items-center rounded-full",
+                !featured.readAt ? "bg-ink text-ink-foreground" : "bg-card text-muted-foreground",
               )}
             >
               <Bell className="h-4 w-4" />
@@ -141,28 +136,25 @@ export function LiveFeed({ className }: { className?: string }) {
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-2">
                 <div className={cn(
-                  "text-[10px] font-bold uppercase tracking-[0.18em]",
-                  !featured.readAt ? "text-accent-foreground/85" : "text-accent",
+                  "rounded-full px-2 py-0.5 text-[10px] font-medium",
+                  !featured.readAt ? "bg-accent text-accent-foreground" : "bg-card text-muted-foreground",
                 )}>
                   {featured.readAt ? "Latest" : "New"}
                 </div>
                 <div className={cn(
-                  "shrink-0 text-[10px] font-medium",
-                  !featured.readAt ? "text-accent-foreground/80" : "text-muted-foreground",
+                  "shrink-0 text-[11px] text-muted-foreground",
                 )}>
                   {formatDistanceToNow(new Date(featured.createdAt), { addSuffix: true })}
                 </div>
               </div>
               <div className={cn(
-                "mt-0.5 line-clamp-2 text-[13.5px] font-bold leading-snug",
-                !featured.readAt ? "text-accent-foreground" : "text-foreground",
+                "mt-1.5 line-clamp-2 text-[14px] font-medium leading-snug text-foreground",
               )}>
                 {featured.title}
               </div>
               {featured.message && (
                 <div className={cn(
-                  "mt-1 line-clamp-2 text-[11.5px] leading-snug",
-                  !featured.readAt ? "text-accent-foreground/85" : "text-muted-foreground",
+                  "mt-1 line-clamp-2 text-[12px] leading-snug text-muted-foreground",
                 )}>
                   {featured.message}
                 </div>
@@ -173,10 +165,10 @@ export function LiveFeed({ className }: { className?: string }) {
           {/* Compact remainder */}
           {rest.length > 0 && (
             <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
-              <div className="px-1 pb-1.5 pt-0.5 text-[9px] font-bold uppercase tracking-[0.22em] text-muted-foreground/80">
+              <div className="px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground/75">
                 Earlier
               </div>
-              <ol className="space-y-0.5">
+              <ol className="divide-y divide-border">
                 {rest.map((n) => {
                   const time = formatDistanceToNow(new Date(n.createdAt), { addSuffix: true });
                   return (
@@ -187,25 +179,22 @@ export function LiveFeed({ className }: { className?: string }) {
             data-no-pill
                         onClick={() => handleOpen(n)}
                         className={cn(
-                          "group flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-card",
-                          !n.readAt && "bg-accent/[0.06]",
+                          "group flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors hover:bg-secondary",
                         )}
                       >
                         <span
                           className={cn(
-                            "grid h-6 w-6 shrink-0 place-items-center rounded-lg ring-1 ring-inset",
-                            !n.readAt
-                              ? "bg-accent/15 text-accent ring-accent/25"
-                              : "bg-secondary/70 text-muted-foreground ring-border",
+                            "grid h-9 w-9 shrink-0 place-items-center rounded-full",
+                            !n.readAt ? "bg-brand-soft text-accent" : "bg-secondary text-muted-foreground",
                           )}
                         >
                           <Bell className="h-3 w-3" />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-[12px] font-semibold text-foreground leading-tight">
+                          <div className="truncate text-[13px] font-medium leading-tight text-foreground">
                             {n.title}
                           </div>
-                          <div className="mt-0.5 truncate text-[10px] text-muted-foreground">
+                          <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
                             {time}
                           </div>
                         </div>
@@ -222,12 +211,12 @@ export function LiveFeed({ className }: { className?: string }) {
         </>
       )}
 
-      <div className="border-t border-border/50 bg-card/50 px-3 py-2 text-center">
+      <div className="px-5 pb-5 pt-2">
         <Link
           to="/admin/notifications"
-          className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground transition hover:text-foreground"
+          className="flex h-10 w-full items-center justify-center rounded-full bg-secondary text-[13px] font-medium text-foreground transition hover:bg-secondary/70"
         >
-          Open Notification Center →
+          Open notification center
         </Link>
       </div>
     </aside>
@@ -264,9 +253,9 @@ export function DashboardShell({
   // subscriptions twice.
   const desktop = useMediaQuery("(min-width: 1024px)");
   return (
-    <div className="space-y-6">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 space-y-6">
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-4">
           {desktop === false && <div className="lg:hidden space-y-3"><LiveFeed className="max-h-[320px]" /></div>}
           {children}
         </div>
@@ -283,7 +272,7 @@ export function DashboardShell({
         </div>}
         {desktop === false && rightExtras && <div className="lg:hidden space-y-3">{rightExtras}</div>}
       </div>
-      {fullWidthBelow}
+      {fullWidthBelow && <div className="space-y-4">{fullWidthBelow}</div>}
     </div>
   );
 }

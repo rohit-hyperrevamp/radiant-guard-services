@@ -1051,6 +1051,25 @@ function DashboardPage() {
           node: <CasesSummaryTile summary={caseSummary.data ?? null} />,
         });
     }
+    if (!opsFocus && data) {
+      // Read order a manager scans in: this period's pipeline first, then the
+      // follow-ups that are overdue, then the directory counts.
+      t.push({
+        key: "docs",
+        module: "employees" as never,
+        node: (
+          <DeferredMount ready delayMs={SLOW_TILE_DELAY_MS} fallback={<TileSkeleton />}>
+            <DocumentFollowupPanel tile />
+          </DeferredMount>
+        ),
+      });
+      const ORDER = ["att", "pay", "inv2", "tasks", "contracts", "contract-designations", "uan", "docs", "emp", "units", "orgs", "cases", "onb", "veh", "inv"];
+      const rank = (k: string) => {
+        const i = ORDER.indexOf(k);
+        return i < 0 ? ORDER.length : i;
+      };
+      t.sort((a, b) => rank(a.key) - rank(b.key));
+    }
     const widgetOf = (k: string) =>
       ["fo", "fo-live", "sites-today", "most-visited", "least-visited"].includes(k)
         ? "fo"
@@ -1322,7 +1341,7 @@ function DashboardPage() {
       <div className="mb-4 empty:hidden">
         <MyUpcomingInterviewsCard />
       </div>
-      <div className="mb-6 space-y-5">
+      <div className="mb-4 space-y-4">
           {/* Overview header (reference: "Welcome back" title on the canvas, pill controls on the right) */}
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-1">
             <div className="min-w-0 shrink-0">
@@ -1373,6 +1392,8 @@ function DashboardPage() {
               showFinance={financeAvailable && (can("payroll") || can("invoice"))}
             />
           )}
+          {/* What is happening today comes straight after the month overview. */}
+          {!opsFocus && <AttendanceTodayCard />}
       </div>
       <DashboardShell
         rightExtras={
@@ -1396,7 +1417,7 @@ function DashboardPage() {
             {/* Below the fold: each card mounts (and fetches) only as it
                 scrolls near the viewport. */}
             <LazyMount minHeight={120}><DepartmentTeamCard /></LazyMount>
-            <LazyMount minHeight={120}><AttendanceTodayCard /></LazyMount>
+            {opsFocus && <LazyMount minHeight={120}><AttendanceTodayCard /></LazyMount>}
             {canWidget("team_clients") && <LazyMount minHeight={240}><TeamClientsCard /></LazyMount>}
             {opsFocus ? (
               <>
@@ -1417,17 +1438,6 @@ function DashboardPage() {
                   teamRadarScope.isScoped &&
                   teamRadarScope.fieldOfficerIds.size > 0 && <LazyMount minHeight={360}><OperationsRadarSummary /></LazyMount>}
                 {!hideDeployments && canExplicit("dashboard", "w_fo_mapping") && <LazyMount minHeight={240}><OperationsDeployments teamOnly /></LazyMount>}
-                {!isLoading &&
-                  data &&
-                  lifecycleCounts &&
-                  canWidget("readiness") &&
-                  (can("attendance") || can("payroll") || can("invoice")) && (
-                    <ReadinessCard
-                      sheet={can("attendance") ? data.sheetCounts : null}
-                      run={can("payroll") ? data.runCounts : null}
-                      invoice={can("invoice") ? data.invoiceCounts : null}
-                    />
-                  )}
                 {!isLoading && data && (
                   <>
                     {can("employees") && canWidget("employee_insights") && (
@@ -1519,9 +1529,9 @@ function DashboardPage() {
                 />
               ))
             : tiles.map((t, i) => (
-                <TileToneContext.Provider key={t.key} value={i === 0 ? "ink" : i === 1 ? "brand" : "glass"}>
+                <TileToneContext.Provider key={t.key} value={heroTone(t.key, i, opsFocus)}>
                 <motion.div
-                  className={i === 0 ? "col-span-2 h-full md:col-span-1 xl:col-span-2" : "h-full"}
+                  className={heroTone(t.key, i, opsFocus) === "ink" ? "col-span-2 h-full md:col-span-1 xl:col-span-2" : "h-full"}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.42, delay: i * 0.045, ease: [0.22, 1, 0.36, 1] }}
@@ -1530,17 +1540,25 @@ function DashboardPage() {
                 </motion.div>
                 </TileToneContext.Provider>
               ))}
-          {/* document_followup_summary is the slowest read on the page: start it
-              only after the count tiles have painted. */}
-          <DeferredMount ready={!isLoading} delayMs={SLOW_TILE_DELAY_MS} fallback={<TileSkeleton />}>
-            <DocumentFollowupPanel tile />
-          </DeferredMount>
+          {/* document_followup_summary is the slowest read on the page; on the
+              main dashboard it is a deferred tile inside the ordered list. */}
+          {opsFocus && (
+            <DeferredMount ready={!isLoading} delayMs={SLOW_TILE_DELAY_MS} fallback={<TileSkeleton />}>
+              <DocumentFollowupPanel tile />
+            </DeferredMount>
+          )}
         </div>
 
         {/* P&L renders full-width below the shell via fullWidthBelow */}
       </DashboardShell>
     </div>
   );
+}
+
+/** Hero tones: Employees (ink) and Clients (blue) on the main dashboard; the first two tiles on the ops view. */
+function heroTone(key: string, index: number, ops: boolean): "ink" | "brand" | "glass" {
+  if (ops) return index === 0 ? "ink" : index === 1 ? "brand" : "glass";
+  return key === "emp" ? "ink" : key === "units" ? "brand" : "glass";
 }
 
 /* -------------------- Readiness & live people -------------------- */

@@ -77,11 +77,11 @@ export function LiveFieldOfficersCard() {
   const rows = q.data ?? [];
 
   return (
-    <section className="rounded-2xl border border-border/60 bg-card/90 shadow-sm backdrop-blur-xl sm:rounded-3xl">
-      <header className="flex items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
+    <section className="overflow-hidden rounded-[22px] bg-card">
+      <header className="flex items-center justify-between gap-3 px-5 pb-2 pt-5">
         <div className="min-w-0">
-          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">Live now</div>
-          <h3 className="mt-0.5 font-display text-base font-bold tracking-tight text-foreground">
+          <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground/75">Live now</div>
+          <h3 className="mt-0.5 text-lg font-normal leading-tight text-foreground">
             Field officers on duty
           </h3>
         </div>
@@ -94,7 +94,7 @@ export function LiveFieldOfficersCard() {
         </span>
       </header>
 
-      <ul className="divide-y divide-border/50">
+      <ul className="mx-3 mb-3 divide-y divide-border">
         {q.isLoading && (
           <li className="px-4 py-6 text-center text-xs text-muted-foreground">Loading live status…</li>
         )}
@@ -117,10 +117,10 @@ export function LiveFieldOfficersCard() {
           const net = r.network_type;
           const NetIcon = net === "WiFi" ? Wifi : net === "5G" || net === "4G" ? Signal : Radio;
           return (
-            <li key={r.id} className="px-4 py-3">
+            <li key={r.id} className="rounded-xl px-2 py-3 transition-colors hover:bg-secondary">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="truncate font-semibold text-foreground">
+                  <div className="truncate text-[14px] font-medium text-foreground">
                     {r.candidate?.full_name ?? "Field officer"}
                   </div>
                   <div className="mt-0.5 text-[11px] text-muted-foreground">
@@ -132,7 +132,7 @@ export function LiveFieldOfficersCard() {
                     href={url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-primary px-2 py-1 text-[11px] font-bold text-primary-foreground shadow-sm hover:bg-primary/90"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-[11px] font-medium text-ink-foreground hover:bg-ink/90"
                   >
                     <MapPin className="h-3 w-3" />
                     Live

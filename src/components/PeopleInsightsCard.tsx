@@ -55,16 +55,16 @@ export function PeopleInsightsCard(props: Variant & { isLoading?: boolean }) {
         : { title: "Employees 60+", subtitle: "Sorted by age", Icon: ShieldAlert, empty: "No employees aged 60 or above." };
 
   return (
-    <section className="overflow-hidden rounded-[24px] border border-border/60 bg-card/70 backdrop-blur-2xl shadow-[0_1px_0_0_rgba(255,255,255,0.85)_inset,0_24px_60px_-30px_rgba(15,23,42,0.22)]">
-      <header className="flex items-center gap-3 border-b border-border/50 bg-card px-5 py-3.5">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent ring-1 ring-inset ring-accent/20">
+    <section className="overflow-hidden rounded-[22px] bg-card">
+      <header className="flex items-center gap-3 px-5 pb-2 pt-5">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-foreground ring-1 ring-border">
           <meta.Icon className="h-3.5 w-3.5" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">
+          <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground/75">
             {meta.subtitle}
           </div>
-          <div className="font-display text-[15px] font-bold text-foreground leading-tight">{meta.title}</div>
+          <div className="text-lg font-normal leading-tight text-foreground">{meta.title}</div>
         </div>
         {props.items.length > 0 && (
           <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent/15 px-1.5 text-[10px] font-bold text-accent ring-1 ring-inset ring-accent/20">
@@ -73,7 +73,7 @@ export function PeopleInsightsCard(props: Variant & { isLoading?: boolean }) {
         )}
       </header>
 
-      <ul className="max-h-[280px] divide-y divide-border/60 overflow-y-auto">
+      <ul className="mx-3 mb-3 max-h-[300px] divide-y divide-border overflow-y-auto">
         {isLoading ? (
           <li className="px-4 py-6 text-center text-xs text-muted-foreground">Loading…</li>
         ) : props.items.length === 0 ? (
@@ -99,11 +99,11 @@ export function PeopleInsightsCard(props: Variant & { isLoading?: boolean }) {
                 <Link
                   to="/admin/candidates/$id/details"
                   params={{ id: item.id }}
-                  className={`flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-accent/5 ${isToday ? "bg-accent/8" : ""}`}
+                  className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-secondary"
                 >
                   <Avatar src={item.photo_url} name={item.full_name} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 truncate text-[13px] font-semibold text-foreground">
+                    <div className="flex items-center gap-1.5 truncate text-[13px] font-medium text-foreground">
                       <span className="truncate">{item.full_name}</span>
                       {isToday && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-inset ring-emerald-500/25 dark:text-emerald-300">
