@@ -13,7 +13,7 @@ export function PayrollTabs() {
   const location = useLocation();
 
   return (
-    <div className="scrollbar-hide flex w-full items-center gap-1 overflow-x-auto rounded-xl bg-secondary/55 p-1 sm:rounded-2xl">
+    <div className="scrollbar-hide flex w-full items-center gap-1.5 overflow-x-auto">
       {tabs.map((tab) => {
         const Icon = tab.icon;
         const active = location.pathname === tab.to || location.pathname.startsWith(tab.to + "/");
@@ -22,10 +22,9 @@ export function PayrollTabs() {
             key={tab.to}
             to={tab.to}
             className={cn(
-              "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-all sm:h-10 sm:gap-2 sm:rounded-xl sm:px-4 sm:text-sm",
-              active
-                ? "bg-gradient-to-br from-white to-accent/[0.08] text-foreground ring-1 ring-inset ring-accent/25 shadow-[0_1px_0_0_rgba(255,255,255,0.9)_inset,0_6px_16px_-10px_color-mix(in_oklab,var(--accent)_45%,transparent)]"
-                : "text-muted-foreground hover:text-foreground",
+              // Reference pills: grey inactive, blue active.
+              "inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-xs font-medium transition-colors sm:h-11 sm:px-5 sm:text-sm",
+              active ? "bg-accent text-accent-foreground" : "bg-secondary text-foreground hover:bg-secondary/70",
             )}
           >
             <Icon className="h-4 w-4" />

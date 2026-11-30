@@ -12,7 +12,7 @@ export function PayrollWindowPeriodPicker({
 }) {
   return (
     <Select value={selectedKey || "all"} onValueChange={onWindowChange}>
-      <SelectTrigger className="h-10 min-w-0 flex-1 rounded-xl sm:w-[220px] sm:flex-none">
+      <SelectTrigger className="h-11 min-w-0 flex-1 rounded-full border-0 bg-card sm:w-[220px] sm:flex-none">
         <SelectValue placeholder="All payroll windows" />
       </SelectTrigger>
       <SelectContent>

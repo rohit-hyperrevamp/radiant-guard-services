@@ -52,7 +52,7 @@ export function MonthYearPicker({
   return (
     <div
       className={cn(
-        "grid h-10 w-[218px] shrink-0 grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] items-center gap-0.5 rounded-lg border border-input bg-card px-1 shadow-sm sm:inline-flex sm:w-auto sm:gap-1 sm:px-1.5",
+        "grid h-11 w-[218px] shrink-0 grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] items-center gap-0.5 rounded-full bg-card px-1.5 sm:inline-flex sm:w-auto sm:gap-1 sm:px-2",
         className,
       )}
     >
@@ -60,7 +60,7 @@ export function MonthYearPicker({
         type="button"
         aria-label="Previous month"
         onClick={() => emit(year, monthIdx - 1)}
-        className="grid h-8 w-8 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
@@ -99,7 +99,7 @@ export function MonthYearPicker({
         type="button"
         aria-label="Next month"
         onClick={() => emit(year, monthIdx + 1)}
-        className="grid h-8 w-8 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
         <ChevronRight className="h-4 w-4" />
       </button>

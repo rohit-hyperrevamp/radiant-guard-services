@@ -120,8 +120,7 @@ function InvoiceUnitsPage() {
       <div className="scrollbar-hide flex items-center gap-2 overflow-x-auto pb-0.5">
         <PayrollWindowPeriodPicker options={periodSelection.options} selectedKey={selectedKey} onWindowChange={periodSelection.selectWindow} />
         <MonthYearPicker
-          className="border-primary/40 bg-primary/5 ring-1 ring-primary/15 dark:border-primary/50 dark:bg-primary/10"
-          value={`${year}-${String(monthIdx + 1).padStart(2, "0")}`}
+                    value={`${year}-${String(monthIdx + 1).padStart(2, "0")}`}
           onChange={(ym) => {
             const [y, m] = ym.split("-").map(Number);
             periodSelection.setPeriod(y, m - 1);
