@@ -42,7 +42,7 @@ type DotTone = "ink" | "navy" | "blue" | "empty";
 const DOT_CLASS: Record<DotTone, string> = {
   ink: "bg-chart-3",
   navy: "bg-accent-secondary",
-  blue: "stripes bg-accent",
+  blue: "bg-accent",
   empty: "bg-secondary",
 };
 
@@ -118,7 +118,11 @@ function BreakdownCard({
               <span className="text-sm text-muted-foreground">{r.label}</span>
               <div className="grid grid-cols-7 gap-2" title={`${r.label}: ${r.done} done · ${r.waiting} waiting · ${r.open} open of ${r.total}`}>
                 {dotRow(r.done, r.waiting, r.open, r.total).map((t, i) => (
-                  <span key={i} className={cn("aspect-square w-full max-w-[44px] rounded-full", DOT_CLASS[t])} />
+                  // Same colour, alternating solid / striped texture, as in the reference grid.
+                  <span
+                    key={i}
+                    className={cn("mx-auto aspect-square w-full max-w-[34px] rounded-full", DOT_CLASS[t], t !== "empty" && i % 2 === 1 && "stripes")}
+                  />
                 ))}
               </div>
             </div>
@@ -172,22 +176,30 @@ function BarsCard({ finance, showInvoice, monthLabel }: { finance: BentoFinance 
           </div>
         </div>
         <div className="flex flex-col">
-          <div className="flex items-baseline gap-2">
+          <div className="flex items-center gap-3">
             <span className="display-num text-[28px] text-accent">{pct == null ? "—" : `${pct.toFixed(1)}%`}</span>
+            <span className="h-px flex-1 border-t border-dashed border-accent/50" aria-hidden />
           </div>
           <span className="text-xs text-muted-foreground">of the full-month commitment</span>
           <div className="mt-4 flex min-h-[150px] flex-1 items-end gap-3">
             {finance
               ? bars.map((b) => (
                   <div key={b.label} className="relative flex h-full flex-1 flex-col justify-end">
-                    <div
-                      className={cn("stripes relative rounded-2xl", b.tone)}
-                      style={{ height: `${Math.max(14, (b.v / max) * 100)}%` }}
-                      title={`${b.label}: ${fmtMoneyCompact(b.v)}`}
-                    >
-                      <span className="absolute left-1/2 top-2 -translate-x-1/2 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-ink shadow-sm">
+                    {(b.v / max) * 100 < 30 && (
+                      <span className="mx-auto mb-1.5 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-ink shadow-sm ring-1 ring-border">
                         {fmtMoneyCompact(b.v)}
                       </span>
+                    )}
+                    <div
+                      className={cn("stripes relative rounded-2xl", b.tone)}
+                      style={{ height: `${Math.max(10, (b.v / max) * 100)}%` }}
+                      title={`${b.label}: ${fmtMoneyCompact(b.v)}`}
+                    >
+                      {(b.v / max) * 100 >= 30 && (
+                        <span className="absolute left-1/2 top-2 -translate-x-1/2 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-ink shadow-sm">
+                          {fmtMoneyCompact(b.v)}
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))
