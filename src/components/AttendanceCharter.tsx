@@ -188,14 +188,40 @@ export function AttendanceCharter({
   const allStatusQ = registerPeriods.statusesQ;
   // Sites whose contract does not cover this window have nothing to fill.
   const outsideContract = registerPeriods.outsideContract;
+  // Which sites already have marks in their window — the same signal the row badge
+  // uses for "In progress" vs "Not filled". Loaded only when a status filter needs it.
+  const needsFilled = statusFilter === "in_progress" || statusFilter === "open";
+  const filledPeriodKey = [...allPeriodsByUnit].map(([id, p]) => `${id}:${p.start}:${p.end}`).join("|");
+  const filledQ = useQuery({
+    queryKey: ["attendance-filled-units", filledPeriodKey],
+    enabled: needsFilled && allPeriodsByUnit.size > 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const periods = [...allPeriodsByUnit].map(([unit_id, p]) => ({ unit_id, start: p.start, end: p.end }));
+      const filled = new Set<string>();
+      for (let i = 0; i < periods.length; i += 500) {
+        const { data, error } = await supabase.rpc("attendance_filled_units" as never, { p_periods: periods.slice(i, i + 500) } as never);
+        if (error) throw error;
+        for (const row of (data ?? []) as Array<string | { attendance_filled_units: string }>) {
+          filled.add(typeof row === "string" ? row : row.attendance_filled_units);
+        }
+      }
+      return filled;
+    },
+  });
+  const filledSet = filledQ.data;
   const filteredUnits = useMemo(
     () =>
       matchedUnits.filter(
         (unit) =>
           !outsideContract.has(unit.id) &&
-          matchesAttendanceStatus(allStatusQ.data?.get(unit.id), statusFilter),
+          matchesAttendanceStatus(
+            allStatusQ.data?.get(unit.id),
+            statusFilter,
+            filledSet ? filledSet.has(unit.id) : undefined,
+          ),
       ),
-    [allStatusQ.data, matchedUnits, statusFilter, outsideContract],
+    [allStatusQ.data, matchedUnits, statusFilter, outsideContract, filledSet],
   );
   const statusCounts = useMemo(
     () =>

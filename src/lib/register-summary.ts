@@ -20,11 +20,17 @@ export function summarizeRegisterStatuses(ids: string[], statuses: Map<string, P
   return { attendance, payroll, invoice };
 }
 
-export function matchesAttendanceStatus(status: PeriodStatus | undefined, filter: string) {
+/**
+ * `filled` (when known) is whether the sheet has any marked day in its window: the
+ * row badge shows "In progress" for open+filled and "Not filled" for open+empty, so
+ * the filters must split on it too. Unknown (undefined) keeps the status-only rule.
+ */
+export function matchesAttendanceStatus(status: PeriodStatus | undefined, filter: string, filled?: boolean) {
   if (filter === "all") return true;
   if (!status) return false;
-  if (filter === "open") return !["approved", "submitted"].includes(status.attendance);
-  if (filter === "in_progress") return status.attendance === "draft" || status.attendance === "rejected";
+  const isOpen = !["approved", "submitted"].includes(status.attendance);
+  if (filter === "open") return isOpen && filled !== true;
+  if (filter === "in_progress") return isOpen && filled !== false && (filled === true || status.attendance === "draft" || status.attendance === "rejected");
   return status.attendance === filter;
 }
 
