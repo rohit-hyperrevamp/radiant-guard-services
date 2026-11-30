@@ -1,3 +1,4 @@
+import { MiniDotMatrix } from "@/components/charts/MiniViz";
 import { TileNumber } from "@/components/TileNumber";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -119,9 +120,15 @@ export function UanFollowUp({
           <TileNumber className="font-display font-medium text-foreground">
             {q.isLoading ? "—" : rows.length}
           </TileNumber>
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-card text-primary ring-1 ring-border sm:h-9 sm:w-9">
-            <CalendarClock className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-          </span>
+          <MiniDotMatrix
+            className="w-[46%]"
+            filled={overdue}
+            total={Math.max(rows.length, overdue)}
+            cols={10}
+            rows={2}
+            tone="red"
+            label={`${overdue} overdue of ${rows.length}`}
+          />
         </div>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>

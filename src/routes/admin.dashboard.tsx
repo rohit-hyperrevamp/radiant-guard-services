@@ -46,6 +46,7 @@ import { DocumentFollowupPanel } from "@/components/recruitment/DocumentFollowup
 import { UnitAttendanceCoverage } from "@/components/UnitAttendanceCoverage";
 import { DashboardShell } from "@/components/LiveFeed";
 import { DashboardBento } from "@/components/DashboardBento";
+import { MiniDotMatrix, MiniSegBar } from "@/components/charts/MiniViz";
 import {
   MyUpcomingInterviewsCard as InterviewsOnlyCard,
   usePendingOnboardingCount,
@@ -1771,6 +1772,13 @@ function Shell({
       style={tone === "glass" ? undefined : HERO_VARS}
       className={`dashboard-summary-tile group relative flex h-[124px] min-w-0 flex-col overflow-hidden ${surface} p-3 transition-all duration-200 hover:-translate-y-0.5 sm:h-[172px] sm:p-5`}
     >
+      {tone !== "glass" && (
+        // Soft 3D shapes, as on the reference's dark and blue cards.
+        <span aria-hidden className="pointer-events-none absolute inset-0">
+          <span className="absolute -right-12 -top-14 h-44 w-44 rounded-full bg-gradient-to-br from-white/25 via-white/5 to-transparent" />
+          <span className="absolute right-10 top-12 h-24 w-24 rotate-12 rounded-[26px] bg-gradient-to-br from-white/20 to-white/[0.03]" />
+        </span>
+      )}
       {children}
     </Link>
   );
@@ -1935,65 +1943,33 @@ function StatusTile({
   return (
     <Shell to={to} search={search} accent={accent}>
       <TileHeader accent={accent} label={label} />
-      <div
-        className={`dashboard-tile-breakdown relative mt-auto grid min-w-0 items-end gap-1 ${cols === 4 ? "grid-cols-4" : cols === 3 ? "grid-cols-3" : "grid-cols-2"}`}
-      >
-        <div className="min-w-0">
-          <TileNumber variant="label" className="mb-1 text-[9px] text-muted-foreground">
-            {approvedLabel}
-          </TileNumber>
-          <TileNumber
-            className={cn(
-              "whitespace-nowrap font-display font-medium tabular-nums leading-none text-foreground",
-              cols === 4 ? "text-[18px] sm:text-[20px]" : "text-[22px] sm:text-[24px]",
-            )}
-          >
-            {unavailable ? "—" : approved}
-          </TileNumber>
+      <div className="relative mt-auto space-y-2.5">
+        <MiniSegBar
+          parts={[
+            { value: unavailable ? 0 : approved, tone: "ink", label: approvedLabel },
+            ...(middle ? [{ value: unavailable ? 0 : middle.value, tone: "navy" as const, label: middle.label }] : []),
+            { value: unavailable ? 0 : pending, tone: middle ? "blue" : "navy", label: pendingLabel },
+            ...(open != null ? [{ value: unavailable ? 0 : open, tone: "sky" as const, label: openLabel }] : []),
+          ]}
+        />
+        <div className={`dashboard-tile-breakdown grid min-w-0 gap-1 ${cols === 4 ? "grid-cols-4" : cols === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+          {[
+            { l: approvedLabel, v: approved, t: "bg-chart-3" },
+            ...(middle ? [{ l: middle.label, v: middle.value, t: "bg-accent-secondary" }] : []),
+            { l: pendingLabel, v: pending, t: middle ? "bg-accent" : "bg-accent-secondary" },
+            ...(open != null ? [{ l: openLabel, v: open, t: "bg-sky" }] : []),
+          ].map((x) => (
+            <div key={x.l} className="min-w-0">
+              <div className="flex items-center gap-1 text-[9px] text-muted-foreground sm:text-[10px]">
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${x.t}`} />
+                <span className="truncate">{x.l}</span>
+              </div>
+              <TileNumber className="display-num whitespace-nowrap text-[17px] text-foreground sm:text-[20px]">
+                {unavailable ? "—" : x.v}
+              </TileNumber>
+            </div>
+          ))}
         </div>
-        <div className="min-w-0">
-          <TileNumber variant="label" className="mb-1 text-[9px] text-muted-foreground">
-            {pendingLabel}
-          </TileNumber>
-          <TileNumber
-            className={cn(
-              "whitespace-nowrap font-display font-medium tabular-nums leading-none text-foreground",
-              cols === 4 ? "text-[18px] sm:text-[20px]" : "text-[22px] sm:text-[24px]",
-            )}
-          >
-            {unavailable ? "—" : pending}
-          </TileNumber>
-        </div>
-        {middle && (
-          <div className="min-w-0">
-            <TileNumber variant="label" className="mb-1 text-[9px] text-muted-foreground">
-              {middle.label}
-            </TileNumber>
-            <TileNumber
-              className={cn(
-                "whitespace-nowrap font-display font-medium tabular-nums leading-none text-foreground",
-                cols === 4 ? "text-[18px] sm:text-[20px]" : "text-[22px] sm:text-[24px]",
-              )}
-            >
-              {unavailable ? "—" : middle.value}
-            </TileNumber>
-          </div>
-        )}
-        {open != null && (
-          <div className="min-w-0">
-            <TileNumber variant="label" className="mb-1 text-[9px] text-muted-foreground">
-              {openLabel}
-            </TileNumber>
-            <TileNumber
-              className={cn(
-                "whitespace-nowrap font-display font-medium tabular-nums leading-none text-foreground",
-                cols === 4 ? "text-[18px] sm:text-[20px]" : "text-[22px] sm:text-[24px]",
-              )}
-            >
-              {unavailable ? "—" : open}
-            </TileNumber>
-          </div>
-        )}
       </div>
     </Shell>
   );
@@ -2019,19 +1995,12 @@ function ContractsTile({
     <Shell to="/admin/contracts/client-contracts" accent="amber">
       <TileHeader accent="amber" label="Contracts" sub="Active client contracts" />
       <div className="relative mt-auto flex items-end justify-between gap-3">
-        <TileNumber className="min-w-0 whitespace-nowrap display-num text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
+        <TileNumber className="display-num min-w-0 whitespace-nowrap text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
           {display}
         </TileNumber>
-        <div
-          className={`flex max-w-full items-center gap-1.5 rounded-full border px-2 py-1 text-[10px] font-semibold ${alertTone}`}
-        >
-          <AlertTriangle className="h-3 w-3 shrink-0" />
-          <span
-            className="leading-tight"
-            title={hasExpiring && soonest?.end_date ? `Soonest: ${soonest.end_date}` : alertText}
-          >
-            {alertText}
-          </span>
+        <div className="flex w-[46%] flex-col items-end gap-1.5" title={hasExpiring && soonest?.end_date ? `Soonest: ${soonest.end_date}` : alertText}>
+          <MiniDotMatrix filled={expiring.length} total={Math.max(active, expiring.length)} cols={10} rows={2} tone="amber" label={alertText} />
+          <span className={`text-[10px] font-medium ${hasExpiring ? "text-warning" : "text-success"}`}>{alertText}</span>
         </div>
       </div>
     </Shell>
