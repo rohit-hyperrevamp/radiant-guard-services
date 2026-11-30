@@ -1,3 +1,4 @@
+import { StripedProgress, StripedSplitBar } from "@/components/charts/ReferenceBars";
 import { financeProfit, financeLossReason, financeSummaryAmount } from "@/lib/finance-totals";
 import { matchesSearch } from "@/lib/search-match";
 import { TileNumber } from "@/components/TileNumber";
@@ -305,6 +306,13 @@ function CoverageCard({
           tone={toneTile}
         />
       </div>
+
+      <StripedProgress
+        className="mt-4 rounded-2xl bg-muted p-4"
+        label="Month-to-date completion"
+        value={totals.ready > 0 ? totals.coverage : null}
+        caption="Actual earned so far against the full-month commitment"
+      />
 
       <p className="mt-2 text-xs text-muted-foreground">
         Actual MTD is calculated from attendance duties and each contract resource&apos;s
@@ -760,6 +768,20 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
           actionLabel={marginSortLabel}
         />
       </div>
+
+      {totals.ready > 0 && (
+        <div className="mt-4 rounded-2xl bg-muted p-4">
+          <div className="mb-3 text-sm font-medium text-foreground">Where the invoice goes</div>
+          <StripedSplitBar
+            format={(n) => fmtINR(Math.round(n))}
+            parts={[
+              { label: "Earned gross", value: totals.earnedGross, tone: "navy" },
+              { label: "Employer contribution", value: totals.employerContribution, tone: "sky" },
+              { label: totals.profit >= 0 ? "Profit" : "Loss", value: Math.abs(totals.profit), tone: totals.profit >= 0 ? "blue" : "red" },
+            ]}
+          />
+        </div>
+      )}
 
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
         <LabeledMultiSelectFilter
