@@ -27,19 +27,16 @@ export const ACCENTS: Accent[] = [
   "indigo",
 ];
 
-/** Tile surfaces — frosted glass with a soft accent wash in the top-left corner,
- *  so the accent still signals meaning (rose = flagged, emerald = fine) without
- *  flat pastel blocks. */
+/** Tile surfaces — flat white cards as in the reference; the accent lives in the icon chip. */
 export const ACCENT_TILE_BG: Record<Accent, string> = {
-  rose: "bg-gradient-to-br from-rose-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-rose-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
-  cyan: "bg-gradient-to-br from-cyan-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-cyan-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
-  lime: "bg-gradient-to-br from-lime-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-lime-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
-  violet: "bg-gradient-to-br from-violet-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-violet-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
-  amber: "bg-gradient-to-br from-amber-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-amber-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
-  emerald: "bg-gradient-to-br from-emerald-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-emerald-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
-  /* Brand blue — the Radiant identity colour, used for headline tiles. */
-  sky: "bg-gradient-to-br from-brand/25 via-white/55 to-white/45 backdrop-blur-xl dark:from-brand/35 dark:via-white/[0.05] dark:to-white/[0.03]",
-  indigo: "bg-gradient-to-br from-indigo-200/70 via-white/55 to-white/45 backdrop-blur-xl dark:from-indigo-500/25 dark:via-white/[0.05] dark:to-white/[0.03]",
+  rose: "bg-card",
+  cyan: "bg-card",
+  lime: "bg-card",
+  violet: "bg-card",
+  amber: "bg-card",
+  emerald: "bg-card",
+  sky: "bg-card",
+  indigo: "bg-card",
 };
 
 /** Icon chips — solid accent discs with white glyphs for real contrast. */

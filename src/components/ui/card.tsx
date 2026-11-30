@@ -7,8 +7,8 @@ const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElemen
     <div
       ref={ref}
       className={cn(
-        // Glass panel: surface, blur and edge come from the .bg-card recipe in styles.css.
-        "relative rounded-3xl bg-card text-card-foreground",
+        // Flat white card, 22px radius, no shadow (reference design).
+        "relative rounded-[22px] bg-card text-card-foreground",
         className,
       )}
       {...props}

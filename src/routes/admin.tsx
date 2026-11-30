@@ -659,9 +659,9 @@ function AdminLayout() {
       return pathname === p || pathname.startsWith(p + "/");
     });
 
-  const sidebarWidth = collapsed ? "lg:w-[72px]" : "lg:w-[248px]";
-  // Floating glass sidebar sits 12px from the edge; main clears it plus a 12px gutter.
-  const mainOffset = nativeShell ? "" : collapsed ? "lg:ml-[96px]" : "lg:ml-[272px]";
+  const sidebarWidth = collapsed ? "lg:w-[84px]" : "lg:w-[260px]";
+  // Content panel sits right of the sidebar and under the 84px top bar.
+  const mainOffset = nativeShell ? "" : collapsed ? "lg:ml-[84px]" : "lg:ml-[260px]";
 
   return (
     <TooltipProvider delayDuration={150} skipDelayDuration={100}>
@@ -678,22 +678,16 @@ function AdminLayout() {
 
 
 
-      {/* Desktop vertical sidebar — glass / iPadOS */}
-      <aside
+      {/* Desktop top bar — reference layout: logo | module pills | icons + profile */}
+      <header
         className={cn(
-          "glass fixed inset-y-3 left-3 z-30 hidden flex-col !rounded-[28px] text-foreground transition-[width] duration-300 lg:flex animate-slide-in-left",
+          "fixed inset-x-0 top-0 z-30 hidden h-[84px] items-center gap-4 bg-frame pr-6 lg:flex",
           nativeShell && "lg:hidden",
-          sidebarWidth,
         )}
       >
-        {/* Brand */}
-        <div className={cn("flex items-center px-4 pt-5 pb-4", collapsed && "justify-center px-2")}>
+        <div className={cn("flex shrink-0 items-center", collapsed ? "w-[84px] justify-center" : "w-[260px] pl-7")}>
           {collapsed ? (
-            <Link
-              to={dashboardHref}
-              aria-label="Dashboard"
-              className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-white p-1.5 shadow-[0_0_0_1px_var(--border),0_8px_20px_-10px_rgba(15,23,42,0.35)]"
-            >
+            <Link to={dashboardHref} aria-label="Dashboard" className="grid h-11 w-11 place-items-center">
               <img src={brandLogo} alt="Radiant" className="h-full w-full object-contain" />
             </Link>
           ) : (
@@ -702,9 +696,112 @@ function AdminLayout() {
             </Link>
           )}
         </div>
+        <TopModulePills groups={visibleGroups} isActive={isActive} isGroupActive={isGroupActive} />
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {(isSuperAdmin || roleKey === "leadership") && (
+            <ViewAsUserButton className="relative inline-grid h-11 w-11 shrink-0 place-items-center rounded-full bg-secondary text-foreground transition hover:bg-secondary/70" />
+          )}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={themeMounted && theme === "dark" ? "Light mode" : "Dark mode"}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-secondary text-foreground transition hover:bg-secondary/70"
+          >
+            {themeMounted && theme === "dark" ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+          </button>
+          <NotificationBell triggerClassName="relative inline-grid h-11 w-11 shrink-0 aspect-square place-items-center rounded-full bg-secondary text-foreground outline-none transition hover:bg-secondary/70 focus-visible:ring-2 focus-visible:ring-ring" />
+          <div className="ml-2">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="flex items-center gap-3 rounded-full py-1 pl-1 pr-2 text-left outline-none transition hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-sky text-[12px] font-semibold text-accent-secondary">
+                      {me.photoUrl ? (
+                        <img src={me.photoUrl} alt="" className="absolute inset-0 h-full w-full object-cover object-center" />
+                      ) : (
+                        me.initials
+                      )}
+                    </span>
+                    <span className="hidden min-w-0 xl:block">
+                      <span className="block max-w-[180px] truncate text-[14px] font-medium leading-tight text-foreground">
+                        {me.fullName || (user?.phone ? maskPhone(user.phone) : "Account")}
+                      </span>
+                      <span className="block max-w-[180px] truncate text-[12px] capitalize leading-tight text-muted-foreground">
+                        {me.designation || user?.role?.replace("_", " ")}
+                      </span>
+                    </span>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" side="bottom" sideOffset={8} className="w-60 rounded-2xl">
+                  <DropdownMenuLabel>
+                    <div className="text-sm font-semibold">
+                      {me.fullName || (user?.phone ? maskPhone(user.phone) : "Account")}
+                    </div>
+                    <div className="text-xs text-muted-foreground capitalize">
+                      {me.designation || user?.role?.replace("_", " ")}
+                    </div>
+                    {user?.phone && (
+                      <div className="mt-0.5 font-mono text-[11px] text-muted-foreground/80">
+                        {maskPhone(user.phone)}
+                      </div>
+                    )}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link to="/admin/profile" className="flex items-center gap-2">
+                      <Users className="h-4 w-4" /> My Profile
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link to="/admin/my-attendance" className="flex items-center gap-2">
+                      <Clock className="h-4 w-4" /> My Attendance
+                    </Link>
+                  </DropdownMenuItem>
 
-        {/* Nav — grouped like the reference portal (Menu / Operations / Finance / Admin) */}
-        <nav className={cn("scrollbar-hide flex-1 overflow-y-auto pb-3", collapsed ? "px-2" : "px-2.5")}>
+                  <DropdownMenuItem asChild>
+                    <Link to="/admin/notifications" className="flex items-center gap-2">
+                      <Bell className="h-4 w-4" /> Notifications
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={toggleTheme} className="gap-2">
+                    {themeMounted && theme === "dark" ? (
+                      <Sun className="h-4 w-4" />
+                    ) : (
+                      <Moon className="h-4 w-4" />
+                    )}
+                    {themeMounted && theme === "dark" ? "Light mode" : "Dark mode"}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
+                    <LogOut className="mr-2 h-4 w-4" /> Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+          </div>
+        </div>
+      </header>
+
+      {/* Desktop sidebar — white frame column under the top bar (reference) */}
+      <aside
+        className={cn(
+          "fixed bottom-0 left-0 top-[84px] z-20 hidden flex-col bg-frame text-foreground transition-[width] duration-300 lg:flex",
+          nativeShell && "lg:hidden",
+          sidebarWidth,
+        )}
+      >
+        {!collapsed && (
+          <div className="px-7 pb-5 pt-4">
+            <div className="font-display text-[28px] font-medium leading-[1.12] tracking-[-0.02em] text-foreground">
+              Welcome Back,
+              <br />
+              {(me.fullName || "there").split(" ")[0]}!
+            </div>
+            <div className="mt-2 text-[13px] text-muted-foreground">Your operations at a glance</div>
+          </div>
+        )}
+        <nav className={cn("scrollbar-hide flex-1 overflow-y-auto pb-3", collapsed ? "px-3" : "px-5")}>
           {(() => {
             const sections: Array<{ label: string; keys: string[] }> = [
               { label: "Menu", keys: ["dashboard", "tasks", "my-attendance", "my-inventory", "training"] },
@@ -727,7 +824,7 @@ function AdminLayout() {
                   return (
                     <div key={s.label} className="space-y-[3px]">
                       {!collapsed && s.label && (
-                        <div className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground/80">
+                        <div className="px-2.5 pt-1 pb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground/75">
                           {s.label}
                         </div>
                       )}
@@ -743,7 +840,7 @@ function AdminLayout() {
                   return (
                     <div className="space-y-[3px]">
                       {!collapsed && (
-                        <div className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground/80">More</div>
+                        <div className="px-2.5 pt-1 pb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground/75">More</div>
                       )}
                       {rest.map((g) => (
                         <SidebarGroup key={g.key} group={g} collapsed={collapsed} isActive={isActive} groupActive={isGroupActive(g)} />
@@ -756,105 +853,7 @@ function AdminLayout() {
           })()}
         </nav>
 
-        {/* Footer: user + collapse */}
-        <div className="border-t border-border p-3">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-2xl bg-foreground/[0.04] p-2 text-sm font-semibold text-foreground ring-1 ring-border transition hover:bg-foreground/[0.07]",
-                  collapsed && "mx-auto h-11 w-11 justify-center rounded-full bg-transparent p-0 ring-0 hover:bg-foreground/[0.06]",
-                )}
-              >
-                <span className={cn(
-                  "relative grid shrink-0 place-items-center overflow-hidden bg-brand-soft text-accent text-[11px] font-bold",
-                  collapsed ? "h-11 w-11 rounded-full ring-1 ring-border" : "h-9 w-9 rounded-full",
-                )}>
-                  {me.photoUrl ? (
-                    <img src={me.photoUrl} alt="" className="absolute inset-0 h-full w-full object-cover object-center" />
-                  ) : (
-                    me.initials
-                  )}
-                </span>
-                {!collapsed && (
-                  <>
-                    <span className="min-w-0 flex-1 text-left">
-                      <span className="block truncate text-[13px] font-semibold leading-tight">
-                        {me.fullName || (user?.phone ? maskPhone(user.phone) : "Account")}
-                      </span>
-                      {me.designation && (
-                        <span className="block truncate text-[11px] font-medium capitalize text-muted-foreground">
-                          {me.designation}
-                        </span>
-                      )}
-                    </span>
-                    <ChevronDown className="h-3.5 w-3.5 opacity-60" />
-                  </>
-                )}
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="right" sideOffset={10} className="w-60 rounded-2xl">
-              <DropdownMenuLabel>
-                <div className="text-sm font-semibold">
-                  {me.fullName || (user?.phone ? maskPhone(user.phone) : "Account")}
-                </div>
-                <div className="text-xs text-muted-foreground capitalize">
-                  {me.designation || user?.role?.replace("_", " ")}
-                </div>
-                {user?.phone && (
-                  <div className="mt-0.5 font-mono text-[11px] text-muted-foreground/80">
-                    {maskPhone(user.phone)}
-                  </div>
-                )}
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link to="/admin/profile" className="flex items-center gap-2">
-                  <Users className="h-4 w-4" /> My Profile
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link to="/admin/my-attendance" className="flex items-center gap-2">
-                  <Clock className="h-4 w-4" /> My Attendance
-                </Link>
-              </DropdownMenuItem>
-
-              <DropdownMenuItem asChild>
-                <Link to="/admin/notifications" className="flex items-center gap-2">
-                  <Bell className="h-4 w-4" /> Notifications
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={toggleTheme} className="gap-2">
-                {themeMounted && theme === "dark" ? (
-                  <Sun className="h-4 w-4" />
-                ) : (
-                  <Moon className="h-4 w-4" />
-                )}
-                {themeMounted && theme === "dark" ? "Light mode" : "Dark mode"}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
-                <LogOut className="mr-2 h-4 w-4" /> Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <div
-            className={cn(
-              "mt-2 flex w-full items-center gap-2 rounded-2xl bg-foreground/[0.04] px-2 py-1.5 ring-1 ring-border",
-              collapsed && "mt-1.5 justify-center border-0 bg-transparent p-0",
-            )}
-          >
-            {(isSuperAdmin || roleKey === "leadership") && !collapsed && <ViewAsUserButton className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground" />}
-            <NotificationBell triggerClassName="relative inline-flex h-11 w-11 shrink-0 aspect-square items-center justify-center rounded-full text-muted-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring hover:bg-foreground/[0.06] hover:text-foreground" />
-            {!collapsed && (
-              <span className="flex-1 truncate text-[12px] font-semibold text-foreground">
-                Notifications
-              </span>
-            )}
-          </div>
-
+        <div className="p-4">
           <Button
             type="button"
             variant="ghost"
@@ -867,7 +866,6 @@ function AdminLayout() {
           >
             {collapsed ? <ChevronsRight className="h-[18px] w-[18px]" /> : <><ChevronsLeft className="h-4 w-4" /> Collapse</>}
           </Button>
-
         </div>
       </aside>
 
@@ -909,7 +907,7 @@ function AdminLayout() {
 
 
       {/* Main */}
-      <main data-admin-scroll className={cn("relative z-10 min-h-0 min-w-0 flex-1 overflow-y-visible safe-x py-2 !pb-[calc(82px+env(safe-area-inset-bottom))] transition-[margin] duration-300 sm:px-6 sm:py-6 lg:min-h-[calc(100dvh-3.5rem)] lg:py-8 lg:pr-6 lg:!pb-8", mainOffset)}>
+      <main data-admin-scroll className={cn("relative z-10 min-h-0 min-w-0 flex-1 overflow-y-visible safe-x bg-background py-2 !pb-[calc(82px+env(safe-area-inset-bottom))] transition-[margin] duration-300 sm:px-6 sm:py-6 lg:min-h-[calc(100dvh-3.5rem)] lg:py-8 lg:pr-6 lg:!pb-8", !nativeShell && "lg:mb-5 lg:mr-5 lg:mt-[84px] lg:min-h-[calc(100dvh-104px)] lg:rounded-[32px] lg:px-7 lg:py-7 lg:!pb-7", mainOffset)}>
 
 
         <div className="mx-auto min-w-0 max-w-none">
@@ -1016,6 +1014,49 @@ function AdminLayout() {
   );
 }
 
+/** Reference top bar: the active module's pages as pills (blue = current page). */
+function TopModulePills({
+  groups,
+  isActive,
+  isGroupActive,
+}: {
+  groups: GroupItem[];
+  isActive: (path: string) => boolean;
+  isGroupActive: (g: GroupItem) => boolean;
+}) {
+  const t = useT();
+  const active = groups.find(isGroupActive);
+  const items: Array<{ to: string; label: string; search?: Record<string, unknown> }> = active?.children?.length
+    ? active.children.map((c) => ({ to: c.to, label: c.label, search: c.search }))
+    : active?.to
+      ? [{ to: active.to, label: active.label }]
+      : [];
+  if (items.length === 0) return <div className="min-w-0 flex-1" />;
+  // Longest matching path wins so "/admin/attendance" does not also light up on a child page.
+  const current = [...items].sort((a, b) => b.to.length - a.to.length).find((i) => isActive(i.to));
+  return (
+    <nav aria-label={active ? t(active.label) : "Module"} className="scrollbar-hide flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+      {items.map((i) => {
+        const on = current?.to === i.to;
+        return (
+          <Link
+            key={i.to}
+            to={i.to}
+            search={i.search as never}
+            aria-current={on ? "page" : undefined}
+            className={cn(
+              "shrink-0 whitespace-nowrap rounded-full px-5 py-3 text-[14px] font-medium leading-none transition-colors",
+              on ? "bg-accent text-accent-foreground" : "bg-secondary text-foreground hover:bg-secondary/70",
+            )}
+          >
+            {t(i.label)}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 function SidebarGroup({
   group,
   collapsed,
@@ -1036,13 +1077,12 @@ function SidebarGroup({
   }, [groupActive]);
 
   const itemBase =
-    "group relative flex w-full items-center gap-2.5 rounded-2xl px-2.5 py-2 text-[13px] font-medium transition-all";
-  const itemIdle = "text-foreground/65 hover:bg-foreground/[0.05] hover:text-foreground";
-  const itemActive =
-    "bg-ink text-ink-foreground shadow-[0_10px_24px_-12px_rgba(15,23,42,0.55)]";
+    "group relative flex w-full items-center gap-3 rounded-full px-4 py-[11px] text-[14px] font-normal transition-colors";
+  const itemIdle = "text-foreground/80 hover:bg-secondary hover:text-foreground";
+  const itemActive = "bg-ink text-ink-foreground";
 
-  const iconSpanBase = "grid h-7 w-7 shrink-0 place-items-center rounded-full transition-colors";
-  const iconSpanActive = "bg-white/15 text-ink-foreground";
+  const iconSpanBase = "grid h-6 w-6 shrink-0 place-items-center transition-colors";
+  const iconSpanActive = "text-ink-foreground";
   const iconSpanIdle = "text-foreground/55 group-hover:text-foreground";
   // Collapsed rail: item is a perfect circle, active state is a solid white circle
   const collapsedItem = "h-11 w-11 mx-auto justify-center rounded-full p-0";

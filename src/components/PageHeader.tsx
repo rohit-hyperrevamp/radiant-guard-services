@@ -34,11 +34,12 @@ export function PageHeader({
   icon: Icon,
   eyebrow,
   kpis,
+  crumbs,
   className,
 }: {
   title: string;
   description?: string;
-  /** Kept for call-site compatibility; breadcrumb navigation is intentionally hidden. */
+  /** Breadcrumb trail shown under the title on desktop ("Overview › All Reports"). */
   crumbs?: Crumb[];
   actions?: React.ReactNode;
   icon?: LucideIcon;
@@ -57,7 +58,7 @@ export function PageHeader({
           <div className="flex min-w-0 items-center gap-2.5 sm:items-start sm:gap-3">
             {Icon && (
               <div className="mt-0.5 shrink-0">
-                <div className="grid h-8 w-8 place-items-center rounded-full bg-accent/10 text-accent sm:h-12 sm:w-12 sm:bg-[rgb(var(--surface)/0.8)] sm:text-foreground sm:shadow-[0_0_0_1px_var(--border)] sm:backdrop-blur-md">
+                <div className="grid h-8 w-8 place-items-center rounded-full bg-accent/10 text-accent sm:h-12 sm:w-12 sm:bg-card sm:text-foreground">
                   <Icon className="h-4.5 w-4.5 sm:h-[19px] sm:w-[19px]" />
                 </div>
               </div>
@@ -68,9 +69,23 @@ export function PageHeader({
                   {eyebrow}
                 </div>
               )}
-              <h1 className="font-display text-[20px] font-medium leading-tight tracking-[-0.025em] text-foreground sm:truncate sm:text-[34px] sm:leading-[1.1]">
+              <h1 className="font-display text-[20px] font-medium leading-tight tracking-[-0.025em] text-foreground sm:truncate sm:text-[30px] sm:leading-[1.1]">
                 {title}
               </h1>
+              {crumbs && crumbs.length > 0 && (
+                <nav aria-label="Breadcrumb" className="mt-1.5 hidden items-center gap-1.5 text-[13px] text-muted-foreground sm:flex">
+                  {[...crumbs, { label: title }].map((c, i, all) => (
+                    <span key={`${c.label}-${i}`} className="flex items-center gap-1.5">
+                      {c.to ? (
+                        <a href={c.to} className="hover:text-foreground">{c.label}</a>
+                      ) : (
+                        <span className={i === all.length - 1 ? "text-foreground/70" : undefined}>{c.label}</span>
+                      )}
+                      {i < all.length - 1 && <span aria-hidden>›</span>}
+                    </span>
+                  ))}
+                </nav>
+              )}
               {description && (
                 <p className="mt-1 hidden max-w-2xl text-[14px] leading-snug text-muted-foreground sm:block">
                   {description}

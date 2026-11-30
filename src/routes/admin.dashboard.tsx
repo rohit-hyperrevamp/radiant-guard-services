@@ -1429,10 +1429,10 @@ function DashboardPage() {
         {/* Overview header (reference: "Welcome back" title on the canvas, pill controls on the right) */}
         <div className="flex flex-col gap-4 px-1 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h1 className="font-display text-[26px] font-medium leading-[1.05] tracking-[-0.03em] text-foreground sm:text-[40px]">
-              Welcome back{meProfile.fullName ? `, ${meProfile.fullName.split(" ")[0]}` : ""}!
+            <h1 className="font-display text-[26px] font-medium leading-[1.1] tracking-[-0.02em] text-foreground sm:text-[30px]">
+              Operations Overview
             </h1>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
               <span>Overview</span>
               <ChevronRight className="h-3.5 w-3.5" />
               <span className="text-foreground">{MONTH_NAMES[month]} {year}</span>

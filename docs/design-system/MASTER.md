@@ -1,54 +1,48 @@
-# Radiant Glass — design system (v3)
+# Radiant design system (v4) — matched to the "Fingoals" reference
 
-Source of truth for the portal's look. Tokens live in `src/styles.css` (`:root` / `.dark`);
-the live reference page is **/admin/design-system**. Built from the four reference
-dashboards supplied on 30-Nov-2026 (Fingoals, Zentra, Automatic Payment, Salesforce Invoices).
+Source of truth for the portal's look. Tokens: `src/styles.css` (`:root` / `.dark`).
+Live reference page: **/admin/design-system**. Colours were sampled from the reference image.
 
-## Principles
-1. **Glass on light.** Every panel is frosted translucent white over a softly lit canvas.
-   Colour sits *behind* the glass (canvas washes) and in small accents, never in big flat blocks.
-2. **One accent.** Radiant blue `#1877F2` (`--accent`) for primary actions, links, focus and
-   highlight data. Ink (`--ink`) carries emphasis: active nav pill, active tab, one dark hero.
-3. **Big calm numbers.** KPIs are large, medium weight, tight tracking (`.display-num`).
-4. **Pills and circles.** Buttons, tabs, filters and selects are pills; icon actions are 40px circles.
-5. **One hero per screen.** At most one `.glass-ink` or `.glass-brand` panel per view.
+## Layout
+- **App frame** (`--frame`, white): top bar (84px) + left sidebar (260px, 84px collapsed).
+- **Top bar:** logo left · the active module's pages as pills (grey `--secondary`, active = blue `--accent`)
+  · round grey icon buttons (view-as, theme, notifications) · avatar + name + designation.
+- **Sidebar:** "Welcome Back, {first name}!" (28px) + caption; section labels 11px uppercase grey;
+  items 14px with plain icons; active item = full-width ink pill (`--ink` #191919).
+- **Content panel:** grey `--background` (#F1F1F1), 32px radius, inset 20px from the right/bottom edge.
+- **Page header:** title 30px medium on the grey panel + breadcrumb 13px grey; actions as pills on the right.
 
-## Tokens
-| Role | Token | Light | Dark |
-|---|---|---|---|
-| Canvas | `--background` | cool grey `oklch(0.955 0.006 255)` + washes | `oklch(0.14 0.008 260)` |
-| Glass panel | `--card` | white 72% + blur 22px | smoke 55% + blur |
-| Popover / dialog | `--popover` | white 94% + blur 28px | `oklch(0.22 …/0.95)` |
-| Text | `--foreground` | `oklch(0.18 0.012 260)` | `oklch(0.97 …)` |
-| Muted text | `--muted-foreground` | `oklch(0.5 …)` (≥4.5:1 on glass) | `oklch(0.74 …)` |
-| Ink | `--ink` / `--primary` | near-black | white (inverted) |
-| Accent | `--accent` | Radiant blue | lighter blue |
-| Navy | `--accent-secondary` | `oklch(0.32 0.14 262)` | |
-| Status | `--success` `--warning` `--destructive` | green / amber / red | |
-| Hairline | `--border` | ink 8% | white 9% |
-| Charts | `--chart-1…5` | blue, navy, ink, sky, green | |
+## Colour (sampled)
+| Role | Token | Value |
+|---|---|---|
+| Frame | `--frame` | #FFFFFF |
+| Content panel | `--background` | #F1F1F1 |
+| Card | `--card` | #FFFFFF (flat, no shadow, 22px radius) |
+| Text | `--foreground` | #111111 |
+| Muted text | `--muted-foreground` | #767676 (4.5:1 on white) |
+| Grey pill / chip | `--secondary` | #EFEFEF |
+| Ink | `--ink` | #191919 (dark hero card #1D1D1D) |
+| Blue | `--accent` | #1677F2 |
+| Navy | `--accent-secondary` | #123474 |
+| Light blue | `--sky` | #B3D6FF |
+| Hairline | `--border` | #EBEBEB |
+| Charts | `--chart-1…5` | blue, navy, ink #292929, light blue, green |
 
-Radius: panels 24–28px, controls 16px (inputs) or full pill, chips full circle.
-Glass recipe (`.glass`, `.tile`, `.bg-card`): `rgb(var(--surface)/α)` + `backdrop-filter: blur(22px) saturate(170%)`
-+ bright inset top edge + 1px white ring + soft long shadow. Nested glass drops its own blur.
-Touch devices and `prefers-reduced-transparency` get an opaque 94% surface (no live blur).
+Dark mode is a neutral charcoal version of the same system.
 
 ## Type
-Geist (Google Fonts, variable 300–700). Display/page title 34px medium −0.025em; card title 18–20px;
-body 15px (16px on mobile inputs); caption 13px; section label 10px uppercase +0.2em tracking.
-Numbers always `tabular-nums`. Weight cap: 500–600; no bold blocks.
+Geist, medium (500) for titles and numbers, regular body. Page title 30px; card title 16–18px;
+big numbers 28–42px (`.display-num`, tabular); body 14–15px; caption 13px.
 
 ## Components
-- **Shell:** floating glass sidebar (12px inset, 28px radius); ink pill marks the active module.
-- **Page header:** large title directly on the canvas, no box; actions as pills on the right.
-- **Buttons:** `default` blue, `ink`, `outline` (glass), `secondary`, `ghost`, `destructive`; 40px tall.
-- **Tabs:** glass pill track, active tab = ink pill.
-- **Inputs:** 44px, 16px radius, glass fill, blue focus ring.
-- **Tables:** glass container, near-opaque sticky header, hairline rows.
-- **KPI tiles:** glass with a soft accent wash top-left (meaning kept: rose = flagged, emerald = fine).
-- **Charts:** striped bars (`.stripes`) in ink / blue / navy / sky; label values on the bars.
-- **Utilities:** `.glass-ink`, `.glass-brand`, `.icon-chip`, `.pill-group`, `.display-num`, `.stripes`.
+- **Cards:** white, 22px radius, no border or shadow; card title top-left, round outlined arrow
+  button (`.icon-chip-outline`) top-right, optional "Weekly ⌄" pill.
+- **Hero cards:** at most one ink (`.glass-ink`) and one blue (`.glass-brand`) per screen.
+- **Buttons:** pills. `default` blue, `ink`, `outline` (white with hairline), `secondary` grey, `ghost`.
+- **Tabs:** grey pills, active = blue pill (same as the top-bar module pills).
+- **Inputs:** 44px pill, white, hairline border, blue focus ring.
+- **Charts:** striped bars (`.stripes`) in ink / blue / navy / light blue; dot grids in the same set.
+- **Popovers / dialogs:** white with a soft lift shadow (the only shadows in the system).
 
-## Accessibility guardrails
-Text ≥4.5:1 on glass (muted text is tuned for this); visible focus ring (`--ring`, blue);
-44px touch targets; icon-only buttons need `aria-label`; motion respects `prefers-reduced-motion`.
+## Accessibility
+Text ≥4.5:1; visible blue focus ring; 44px targets; icon-only buttons need `aria-label`.
