@@ -1009,13 +1009,13 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
         ref={tableRef}
         className="pnl-table mt-4 scroll-mt-4 overflow-x-auto rounded-[20px] border border-border"
       >
-        <table className="w-full min-w-[820px] text-sm">
+        <table className="w-full min-w-[760px] text-sm">
           <thead>
             <tr className="text-[12px] text-muted-foreground">
               <th className="px-5 py-3.5 text-left font-medium">Client</th>
               <th className="px-4 py-3.5 text-right font-medium">Invoice</th>
               <th className="px-4 py-3.5 text-right font-medium">Earned gross</th>
-              <th className="px-4 py-3.5 text-right font-medium">Employer contribution</th>
+              <th className="px-4 py-3.5 text-right font-medium">Employer cost</th>
               <th className="px-4 py-3.5 text-right font-medium">Profit</th>
               <th
                 className="px-5 py-3.5 text-right font-medium"
@@ -1064,7 +1064,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
                     </span>
                     <div className="min-w-0">
                       <div
-                        className="max-w-[260px] xl:max-w-[340px] 2xl:max-w-[440px] truncate font-medium text-foreground"
+                        className="max-w-[220px] xl:max-w-[300px] 2xl:max-w-[440px] truncate font-medium text-foreground"
                         title={r.unit_name}
                       >
                         {r.unit_name}
@@ -1130,7 +1130,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
                   <td className="whitespace-nowrap px-5 py-3">
                     <div className="flex items-center justify-end gap-2.5">
                       <span
-                        className="h-1.5 w-16 overflow-hidden rounded-full bg-secondary"
+                        className="h-1.5 w-10 overflow-hidden rounded-full bg-secondary"
                         aria-hidden
                       >
                         <span
