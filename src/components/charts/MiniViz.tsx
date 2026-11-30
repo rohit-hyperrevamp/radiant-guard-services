@@ -55,18 +55,20 @@ export function MiniDotMatrix({
 }) {
   const n = cols * rows;
   const on = total > 0 ? Math.min(n, Math.max(filled > 0 ? 1 : 0, Math.round((filled / total) * n))) : 0;
+  // Dots scale with the card: columns share the width, each dot capped at `size`,
+  // so a narrow tile never pushes the matrix past its edge.
   return (
     <div
-      className={cn("inline-grid shrink-0 gap-[4px]", className)}
-      style={{ gridTemplateColumns: `repeat(${cols}, ${size}px)` }}
+      className={cn("grid w-full min-w-0 gap-[4px]", className)}
+      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, ${size}px))` }}
       role="img"
       aria-label={label}
     >
       {Array.from({ length: n }).map((_, i) => (
         <span
           key={i}
-          style={{ width: size, height: size }}
-          className={cn("rounded-full", i < on ? cn(TONE[tone], i % 2 === 1 && "stripes") : TONE.empty)}
+          style={{ maxWidth: size }}
+          className={cn("aspect-square w-full rounded-full", i < on ? cn(TONE[tone], i % 2 === 1 && "stripes") : TONE.empty)}
         />
       ))}
     </div>
