@@ -3,14 +3,11 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSessionState } from "@/lib/use-session-state";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { Search, X } from "lucide-react";
+import { ChevronRight, Search, X } from "lucide-react";
 
-import { HeroTile } from "@/components/HeroTile";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { LabeledMultiSelectFilter } from "@/components/MultiSelectFilter";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
-import { ListSkeleton } from "@/components/Skeletons";
 import { AttendanceCharter } from "@/components/AttendanceCharter";
 import { PayrollWindowPeriodPicker } from "@/components/PayrollWindowPeriodPicker";
 import { MonthYearPicker } from "@/components/MonthYearPicker";
@@ -152,7 +149,7 @@ function AttendanceUnitsPage() {
 
   const foScope = useOperationalUnitScope();
   const { canSwitch } = useCurrentPermissions();
-  const rawUnits = data?.units ?? [];
+  const rawUnits = useMemo(() => data?.units ?? [], [data?.units]);
   const units = useMemo(
     () => (foScope.isScoped ? rawUnits.filter((u) => foScope.unitIds.has(u.id)) : rawUnits),
     [rawUnits, foScope.isScoped, foScope.unitIds],
@@ -218,178 +215,186 @@ function AttendanceUnitsPage() {
     statusFilter !== "all" ||
     q.trim().length > 0;
 
-  return (
-    <div className="space-y-4 sm:space-y-6">
-      <HeroTile
-        eyebrow="Attendance"
-        title="Attendance"
-        subtitle="Contract payroll periods"
-        description="Open a client’s attendance for this exact contract period."
-      />
+  const MONTHS = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+  ];
 
-      <div className="flex items-center justify-between gap-2">
-        <div className="scrollbar-hide flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pb-0.5">
+  return (
+    <div className="w-full min-w-0 space-y-4 px-0 py-1 sm:p-6">
+      {/* Page header (dashboard language: title on the canvas, pill controls right) */}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-1">
+        <div className="min-w-0 shrink-0">
+          <h1 className="whitespace-nowrap font-display text-[26px] font-medium leading-[1.1] tracking-[-0.02em] text-foreground sm:text-[30px]">
+            Attendance
+          </h1>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
+            <span>Attendance charter</span>
+            <ChevronRight className="h-3.5 w-3.5" />
+            <span className="text-foreground">
+              {MONTHS[monthIdx]} {year}
+            </span>
+          </div>
+        </div>
+        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
           <PayrollWindowPeriodPicker
             options={periodSelection.options}
             selectedKey={selectedKey}
             onWindowChange={periodSelection.selectWindow}
           />
           <MonthYearPicker
+            className="rounded-full"
             value={`${year}-${String(monthIdx + 1).padStart(2, "0")}`}
             onChange={(ym) => {
               const [y, m] = ym.split("-").map(Number);
               periodSelection.setPeriod(y, m - 1);
             }}
           />
+          <Button asChild variant="outline" className="h-10 shrink-0 rounded-full">
+            <Link to="/admin/attendance/employee" aria-label="Employee lookup">
+              <Search className="h-4 w-4" />
+              <span className="hidden sm:inline">Employee lookup</span>
+            </Link>
+          </Button>
         </div>
-        <Button
-          asChild
-          variant="outline"
-          className="shrink-0"
-        >
-          <Link to="/admin/attendance/employee" aria-label="Employee lookup">
-            <Search className="h-4 w-4" />
-            <span className="hidden sm:inline">Employee lookup</span>
-          </Link>
-        </Button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm sm:rounded-3xl">
-        <div className="border-b border-border/60 px-3 py-2.5 sm:space-y-3 sm:px-5 sm:py-5">
-          <div className="flex flex-col gap-1">
-            <h2 className="font-display text-base font-bold tracking-tight text-foreground sm:text-lg">
-              Attendance charter
-            </h2>
-            <p className="hidden text-sm leading-relaxed text-muted-foreground sm:block">
-              Committed vs actual deployment with period-to-date attendance. Open any unit for its
-              full muster roll.
-            </p>
-          </div>
-        </div>
-
-        <div className="px-3 py-3 sm:px-5 sm:py-5">
-          {isLoading ? (
-            <ListSkeleton rows={5} />
-          ) : error ? (
-            <div className="px-5 py-12 text-center text-sm text-destructive">
-              {error instanceof Error
-                ? error.message
-                : "Could not load attendance units right now."}
+      <div>
+        {isLoading ? (
+          <div className="space-y-4" aria-busy="true" aria-label="Loading attendance">
+            <div className="grid gap-4 lg:grid-cols-12">
+              <div className="h-[220px] animate-pulse rounded-[22px] bg-card lg:col-span-7" />
+              <div className="h-[220px] animate-pulse rounded-[22px] bg-card lg:col-span-5" />
             </div>
-          ) : (
-            <AttendanceCharter
-              units={filtered}
-              monthIdx={monthIdx}
-              year={year}
-              query={q}
-              onQueryChange={setQ}
-              organizationCount={summary.organizations}
-              windowsByUnit={windowsByUnit}
-              statusFilter={statusFilter}
-              onStatusFilterChange={setStatusFilter}
-              extraTiles={
-                canSwitch("attendance", "compliance") ? (
-                  <AttendanceComplianceBox
-                    variant="tile"
-                    year={year}
-                    monthIdx={monthIdx}
-                    windowKey={selectedKey}
-                    windowLabel={
-                      selectedKey === "all"
-                        ? "All windows"
-                        : (periodSelection.selectedWindow?.label ?? selectedKey)
-                    }
-                  />
-                ) : undefined
-              }
-              filters={
-                <div className="space-y-2">
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <LabeledMultiSelectFilter
-                      label="Organization"
-                      selected={orgFilter}
-                      onChange={(v) => {
-                        setOrgFilter(v);
-                        setUnitFilter((prev) =>
-                          prev.filter((id) => {
-                            const u = windowUnits.find((x) => x.id === id);
-                            return (
-                              !u || v.length === 0 || v.includes(u.customer_id || u.customer_name)
-                            );
-                          }),
-                        );
-                        setStateFilter((prev) =>
-                          prev.filter((s) =>
-                            windowUnits.some(
-                              (u) =>
-                                stOf(u) === s &&
-                                (v.length === 0 || v.includes(u.customer_id || u.customer_name)),
-                            ),
+            <div className="h-[420px] animate-pulse rounded-[22px] bg-card" />
+          </div>
+        ) : error ? (
+          <div className="rounded-[22px] bg-card px-5 py-12 text-center text-sm text-destructive">
+            {error instanceof Error ? error.message : "Could not load attendance units right now."}
+          </div>
+        ) : (
+          <AttendanceCharter
+            units={filtered}
+            monthIdx={monthIdx}
+            year={year}
+            query={q}
+            onQueryChange={setQ}
+            organizationCount={summary.organizations}
+            windowsByUnit={windowsByUnit}
+            statusFilter={statusFilter}
+            onStatusFilterChange={setStatusFilter}
+            extraTiles={
+              canSwitch("attendance", "compliance") ? (
+                <AttendanceComplianceBox
+                  variant="tile"
+                  year={year}
+                  monthIdx={monthIdx}
+                  windowKey={selectedKey}
+                  windowLabel={
+                    selectedKey === "all"
+                      ? "All windows"
+                      : (periodSelection.selectedWindow?.label ?? selectedKey)
+                  }
+                />
+              ) : undefined
+            }
+            filters={
+              <div className="space-y-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <LabeledMultiSelectFilter
+                    label="Organization"
+                    selected={orgFilter}
+                    onChange={(v) => {
+                      setOrgFilter(v);
+                      setUnitFilter((prev) =>
+                        prev.filter((id) => {
+                          const u = windowUnits.find((x) => x.id === id);
+                          return (
+                            !u || v.length === 0 || v.includes(u.customer_id || u.customer_name)
+                          );
+                        }),
+                      );
+                      setStateFilter((prev) =>
+                        prev.filter((s) =>
+                          windowUnits.some(
+                            (u) =>
+                              stOf(u) === s &&
+                              (v.length === 0 || v.includes(u.customer_id || u.customer_name)),
                           ),
-                        );
-                      }}
-                      options={organizations.map((o) => ({
-                        value: o.id,
-                        label: o.code ? `${o.code} · ${o.name}` : o.name,
+                        ),
+                      );
+                    }}
+                    options={organizations.map((o) => ({
+                      value: o.id,
+                      label: o.code ? `${o.code} · ${o.name}` : o.name,
+                    }))}
+                    allLabel={`All organizations (${organizations.length})`}
+                  />
+                  <LabeledMultiSelectFilter
+                    label="State"
+                    selected={stateFilter}
+                    onChange={(v) => {
+                      setStateFilter(v);
+                      setUnitFilter((prev) =>
+                        prev.filter((id) => {
+                          const u = windowUnits.find((x) => x.id === id);
+                          return !u || v.length === 0 || v.includes(stOf(u));
+                        }),
+                      );
+                    }}
+                    options={stateOptions.map((s) => ({ value: s, label: s }))}
+                    allLabel={`All states (${stateOptions.length})`}
+                  />
+                  <LabeledMultiSelectFilter
+                    label="Unit"
+                    selected={unitFilter}
+                    onChange={setUnitFilter}
+                    options={unitOptions
+                      .filter((u) => stateFilter.length === 0 || stateFilter.includes(stOf(u)))
+                      .map((u) => ({
+                        value: u.id,
+                        label: `${u.name || u.code}${u.customer_name ? ` · ${u.customer_name}` : ""}`,
                       }))}
-                      allLabel={`All organizations (${organizations.length})`}
-                    />
-                    <LabeledMultiSelectFilter
-                      label="State"
-                      selected={stateFilter}
-                      onChange={(v) => {
-                        setStateFilter(v);
-                        setUnitFilter((prev) =>
-                          prev.filter((id) => {
-                            const u = windowUnits.find((x) => x.id === id);
-                            return !u || v.length === 0 || v.includes(stOf(u));
-                          }),
-                        );
-                      }}
-                      options={stateOptions.map((s) => ({ value: s, label: s }))}
-                      allLabel={`All states (${stateOptions.length})`}
-                    />
-                    <LabeledMultiSelectFilter
-                      label="Unit"
-                      selected={unitFilter}
-                      onChange={setUnitFilter}
-                      options={unitOptions
-                        .filter((u) => stateFilter.length === 0 || stateFilter.includes(stOf(u)))
-                        .map((u) => ({
-                          value: u.id,
-                          label: `${u.name || u.code}${u.customer_name ? ` · ${u.customer_name}` : ""}`,
-                        }))}
-                      allLabel={`All units (${unitOptions.length})`}
-                    />
-                  </div>
-                  {anyFilter && (
-                    <div className="flex items-center justify-between rounded-xl bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
-                      <span>
-                        Filtered to{" "}
-                        <span className="font-bold text-foreground">{filtered.length}</span> of{" "}
-                        {windowUnits.length} units
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 gap-1.5 text-xs"
-                        onClick={() => {
-                          setQ("");
-                          setOrgFilter([]);
-                          setUnitFilter([]);
-                          setStateFilter([]);
-                          setStatusFilter("all");
-                        }}
-                      >
-                        <X className="h-3.5 w-3.5" /> Clear
-                      </Button>
-                    </div>
-                  )}
+                    allLabel={`All units (${unitOptions.length})`}
+                  />
                 </div>
-              }
-            />
-          )}
-        </div>
+                {anyFilter && (
+                  <div className="flex items-center justify-between rounded-full bg-secondary px-4 py-1.5 text-xs text-muted-foreground">
+                    <span>
+                      Filtered to{" "}
+                      <span className="font-bold text-foreground">{filtered.length}</span> of{" "}
+                      {windowUnits.length} units
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 gap-1.5 text-xs"
+                      onClick={() => {
+                        setQ("");
+                        setOrgFilter([]);
+                        setUnitFilter([]);
+                        setStateFilter([]);
+                        setStatusFilter("all");
+                      }}
+                    >
+                      <X className="h-3.5 w-3.5" /> Clear
+                    </Button>
+                  </div>
+                )}
+              </div>
+            }
+          />
+        )}
       </div>
     </div>
   );

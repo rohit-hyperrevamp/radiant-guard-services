@@ -4,8 +4,8 @@ import { matchesSearch } from "@/lib/search-match";
 import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Building2, ChevronDown, ClipboardList, Download, MapPinned, Search } from "lucide-react";
-import { CharterTile, CharterTileGrid } from "@/components/CharterTiles";
+import { ArrowUpRight, Building2, ChevronDown, Download, MapPinned, Search } from "lucide-react";
+import { MiniSegBar } from "@/components/charts/MiniViz";
 import { CharterPagination } from "@/components/CharterPagination";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -46,6 +46,22 @@ import { AttendanceStatusBadge } from "@/components/PeriodStatusBadge";
 import { payrollPeriodForMonth, type PayrollWindow } from "@/lib/payroll-period";
 import { SCAN_JOBS_QK, fetchRunningScanJobs, formatRemaining } from "@/lib/attendance-scan-jobs";
 import { filterCharterUnitsBySearch } from "@/lib/charter-units";
+
+/** Sites (by id) that already have any attendance marked inside their window. */
+async function fetchFilledUnits(periods: Array<{ unit_id: string; start: string; end: string }>) {
+  const filled = new Set<string>();
+  for (let i = 0; i < periods.length; i += 500) {
+    const { data, error } = await supabase.rpc(
+      "attendance_filled_units" as never,
+      { p_periods: periods.slice(i, i + 500) } as never,
+    );
+    if (error) throw error;
+    for (const row of (data ?? []) as Array<string | { attendance_filled_units: string }>) {
+      filled.add(typeof row === "string" ? row : row.attendance_filled_units);
+    }
+  }
+  return filled;
+}
 
 /** Poll fast only while a sheet read is running; otherwise once a minute. */
 const SCAN_POLL_ACTIVE_MS = 5000;
@@ -191,23 +207,17 @@ export function AttendanceCharter({
   // Which sites already have marks in their window — the same signal the row badge
   // uses for "In progress" vs "Not filled". Loaded only when a status filter needs it.
   const needsFilled = statusFilter === "in_progress" || statusFilter === "open";
-  const filledPeriodKey = [...allPeriodsByUnit].map(([id, p]) => `${id}:${p.start}:${p.end}`).join("|");
+  const filledPeriodKey = [...allPeriodsByUnit]
+    .map(([id, p]) => `${id}:${p.start}:${p.end}`)
+    .join("|");
   const filledQ = useQuery({
     queryKey: ["attendance-filled-units", filledPeriodKey],
     enabled: needsFilled && allPeriodsByUnit.size > 0,
     staleTime: 60_000,
-    queryFn: async () => {
-      const periods = [...allPeriodsByUnit].map(([unit_id, p]) => ({ unit_id, start: p.start, end: p.end }));
-      const filled = new Set<string>();
-      for (let i = 0; i < periods.length; i += 500) {
-        const { data, error } = await supabase.rpc("attendance_filled_units" as never, { p_periods: periods.slice(i, i + 500) } as never);
-        if (error) throw error;
-        for (const row of (data ?? []) as Array<string | { attendance_filled_units: string }>) {
-          filled.add(typeof row === "string" ? row : row.attendance_filled_units);
-        }
-      }
-      return filled;
-    },
+    queryFn: () =>
+      fetchFilledUnits(
+        [...allPeriodsByUnit].map(([unit_id, p]) => ({ unit_id, start: p.start, end: p.end })),
+      ),
   });
   const filledSet = filledQ.data;
   const filteredUnits = useMemo(
@@ -258,6 +268,33 @@ export function AttendanceCharter({
     [periodsByUnit],
   );
 
+  // "In progress" vs "Not filled" for the rows on screen: one cheap existence
+  // check for the page instead of downloading every site's attendance rows.
+  const pageFilledQ = useQuery({
+    queryKey: ["attendance-filled-units", "page", periodKey],
+    enabled: unitIds.length > 0 && registerPeriods.periodsReady && !filledSet,
+    staleTime: 30_000,
+    queryFn: () =>
+      fetchFilledUnits(
+        Array.from(periodsByUnit, ([unit_id, p]) => ({ unit_id, start: p.start, end: p.end })),
+      ),
+  });
+  const pageFilled = filledSet ?? pageFilledQ.data;
+
+  // Per-employee period-to-date figures are only shown inside an expanded row,
+  // so attendance rows are fetched for expanded sites only — never for the list.
+  const expandedIds = useMemo(() => unitIds.filter((id) => expanded[id]), [unitIds, expanded]);
+  const expandedPeriodKey = useMemo(
+    () =>
+      expandedIds
+        .map((id) => {
+          const p = periodsByUnit.get(id);
+          return p ? `${id}:${p.start}:${p.mtdEnd}` : "";
+        })
+        .join("|"),
+    [expandedIds, periodsByUnit],
+  );
+
   // Sheet reads that are still running in the background (dialog may be closed).
   const scanJobsQ = useQuery({
     queryKey: [SCAN_JOBS_QK, unitIds.join(",")],
@@ -268,12 +305,12 @@ export function AttendanceCharter({
   });
 
   // Coverage for the visible page only (not every contract in the company).
-  const { data: coverage = [] } = useWorkforceCoverage(unitIds);
+  const coverageQ = useWorkforceCoverage(unitIds);
   const coverageByUnit = useMemo(() => {
     const m = new Map<string, UnitCoverage>();
-    for (const c of coverage) m.set(c.unitId, c);
+    for (const c of coverageQ.data ?? []) m.set(c.unitId, c);
     return m;
-  }, [coverage]);
+  }, [coverageQ.data]);
 
   const codesQ = useQuery({
     queryKey: ["attendance-codes-charter"],
@@ -292,13 +329,16 @@ export function AttendanceCharter({
   });
 
   const entriesQ = useQuery({
-    queryKey: ["attendance-charter-entries", periodKey],
+    queryKey: ["attendance-charter-entries", expandedPeriodKey],
     // Wait for each site's saved sheet dates, or this loads twice (expected, then saved period).
-    enabled: unitIds.length > 0 && registerPeriods.periodsReady,
-    staleTime: 0,
+    enabled: expandedIds.length > 0 && registerPeriods.periodsReady,
+    staleTime: 30_000,
+    placeholderData: (prev) => prev,
     queryFn: async () => {
       const groups = new Map<string, { start: string; end: string; unitIds: string[] }>();
-      for (const [unitId, period] of periodsByUnit) {
+      for (const unitId of expandedIds) {
+        const period = periodsByUnit.get(unitId);
+        if (!period) continue;
         const key = `${period.start}|${period.mtdEnd}`;
         const group = groups.get(key) ?? { start: period.start, end: period.mtdEnd, unitIds: [] };
         group.unitIds.push(unitId);
@@ -511,7 +551,11 @@ export function AttendanceCharter({
     }
   };
 
-  const loading = registerPeriods.isLoading || entriesQ.isLoading || shiftQ.isLoading;
+  // The list paints as soon as sheet statuses are known; shift, coverage and the
+  // per-employee breakdown fill in as their (page-scoped) reads land.
+  const loading = registerPeriods.isLoading;
+  const shiftReady = shiftQ.data !== undefined;
+  const coverageReady = coverageQ.data !== undefined;
 
   // Attendance sheets for the selected payroll period, across every matching
   // site (not just the current page), so the tile matches the real charter.
@@ -526,112 +570,451 @@ export function AttendanceCharter({
       </div>
     );
 
+  const total = sheets.total;
+  const inWork = Math.max(0, total - sheets.approved - sheets.submitted - sheets.open);
+  const statusTabs: Array<{ value: AttendanceStatusFilter; label: string; count?: number }> = [
+    { value: "all", label: "All", count: total },
+    { value: "in_progress", label: "In progress" },
+    { value: "submitted", label: "Submitted", count: sheets.submitted },
+    { value: "approved", label: "Approved", count: sheets.approved },
+    { value: "open", label: "Not filled" },
+  ];
+  const countsLoading = allStatusQ.isLoading;
+  const fmt = (n: number) => n.toLocaleString("en-IN");
+
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <CharterTileGrid>
-        <CharterTile
-          label="Organizations"
-          sub="clients on this charter"
-          countTo={organizationCount ?? new Set(units.map((u) => u.customer_name)).size}
-          icon={Building2}
-          accent="violet"
-        />
-        <CharterTile
-          label="Clients"
-          sub="sites being marked"
-          countTo={units.length}
-          icon={MapPinned}
-          accent="cyan"
-        />
-        <CharterTile
-          label="Attendance"
-          sub="sites in this payroll window"
-          countTo={sheets.total}
-          icon={ClipboardList}
-          accent="lime"
-          segments={[
-            { label: "Open", value: sheets.open, tone: "open" },
-            { label: "Submitted", value: sheets.submitted, tone: "ready" },
-            { label: "Approved", value: sheets.approved, tone: "done" },
-          ]}
-        />
-        {extraTiles}
-      </CharterTileGrid>
-
-      {filters}
-
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap">
-        <div className="relative min-w-0 sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-            placeholder="Search…"
-            className="h-9 rounded-xl pl-9"
+    <div className="space-y-4">
+      {/* Overview bento (dashboard design language) */}
+      <div className="grid gap-4 lg:grid-cols-12">
+        <div className="flex min-h-[220px] flex-col rounded-[22px] bg-card p-5 sm:p-6 lg:col-span-7">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-normal text-foreground">Sheet status</h2>
+              <p className="mt-0.5 text-[13px] text-muted-foreground">
+                Sites in this payroll window
+              </p>
+            </div>
+          </div>
+          <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
+            <div className="display-num text-[42px] text-foreground">
+              {countsLoading ? "—" : fmt(total)}{" "}
+              <span className="text-base font-normal tracking-normal text-muted-foreground">
+                sites
+              </span>
+            </div>
+            <div className="text-right text-[13px] text-muted-foreground">
+              {total > 0 && !countsLoading && (
+                <>
+                  <span className="display-num text-[22px] text-foreground">
+                    {Math.round((sheets.approved / total) * 100)}%
+                  </span>{" "}
+                  approved
+                </>
+              )}
+            </div>
+          </div>
+          <MiniSegBar
+            className="mt-auto h-3"
+            parts={[
+              { value: sheets.approved, tone: "green", label: "Approved" },
+              { value: sheets.submitted, tone: "navy", label: "Submitted" },
+              { value: inWork, tone: "blue", label: "Other" },
+              { value: sheets.open, tone: "red", label: "Open" },
+            ]}
           />
+          <div className="mt-4 flex flex-wrap gap-2">
+            {(
+              [
+                ["approved", "Approved", sheets.approved, "bg-success"],
+                ["submitted", "Submitted", sheets.submitted, "bg-accent-secondary"],
+                ["open", "Open", sheets.open, "bg-destructive"],
+              ] as Array<[AttendanceStatusFilter, string, number, string]>
+            ).map(([value, label, n, dot]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => onStatusFilterChange?.(value)}
+                className={cn(
+                  "inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-[13px] ring-1 ring-border transition hover:bg-secondary",
+                  statusFilter === value && "bg-secondary",
+                )}
+              >
+                <span className={cn("h-2.5 w-2.5 rounded-full", dot)} />
+                <span className="tabular-nums font-medium text-foreground">
+                  {countsLoading ? "…" : fmt(n)}
+                </span>
+                <span className="text-muted-foreground">{label}</span>
+              </button>
+            ))}
+          </div>
         </div>
+
+        <div className="grid gap-4 lg:col-span-5 lg:grid-rows-[minmax(0,1fr)_auto]">
+          <div className="glass-ink relative flex min-h-[150px] flex-col justify-between overflow-hidden p-5 sm:p-6">
+            <div className="pointer-events-none absolute -right-10 -top-12 h-48 w-48 rounded-full bg-gradient-to-br from-white/25 via-white/5 to-transparent blur-[2px]" />
+            <div className="relative flex items-start justify-between gap-3">
+              <div className="text-[20px] leading-tight">
+                <span className="font-normal text-white/75">Sheets still </span>
+                <span className="font-medium">open</span>
+              </div>
+              <span className="display-num text-[38px] text-white">
+                {countsLoading ? "—" : fmt(sheets.open)}
+              </span>
+            </div>
+            <div className="relative mt-4 flex items-center justify-between gap-3">
+              <span className="text-sm text-white/70">
+                {countsLoading ? "Loading…" : `${fmt(sheets.submitted)} waiting for approval`}
+              </span>
+              <button
+                type="button"
+                onClick={() => onStatusFilterChange?.("open")}
+                className="inline-flex items-center gap-2 rounded-full bg-accent py-1.5 pl-4 pr-1.5 text-sm text-white"
+              >
+                Show open
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20">
+                  <ArrowUpRight className="h-4 w-4" />
+                </span>
+              </button>
+            </div>
+          </div>
+          <div className={cn("grid gap-4", extraTiles ? "grid-cols-2" : "grid-cols-1")}>
+            <div className="flex min-h-[150px] flex-col rounded-[22px] bg-card p-5">
+              <div className="flex items-start gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1 ring-border">
+                  <Building2 className="h-4 w-4" />
+                </span>
+                <span className="text-sm leading-tight text-muted-foreground">
+                  Organizations
+                  <br />
+                  on this charter
+                </span>
+              </div>
+              <div className="display-num mt-auto text-[30px] text-foreground">
+                {fmt(organizationCount ?? new Set(units.map((u) => u.customer_name)).size)}
+              </div>
+              <div className="mt-1 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
+                <MapPinned className="h-3.5 w-3.5" /> {fmt(units.length)} sites
+              </div>
+            </div>
+            {extraTiles}
+          </div>
+        </div>
+      </div>
+
+      {/* Site list */}
+      <div className="rounded-[22px] bg-card p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-lg font-normal text-foreground">Sites</h2>
+            <span className="text-[13px] tabular-nums text-muted-foreground">
+              {loading ? "" : `${fmt(filteredUnits.length)} shown`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="relative w-full min-w-0 sm:w-72">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => onQueryChange(e.target.value)}
+                placeholder="Search site, client or guard…"
+                className="h-10 rounded-full pl-10"
+              />
+            </div>
+            <Button
+              variant="outline"
+              className="h-10 shrink-0 rounded-full"
+              onClick={openExportPicker}
+            >
+              <Download className="h-4 w-4" />
+              <span className="hidden sm:inline">Export</span>
+            </Button>
+          </div>
+        </div>
+
         {onStatusFilterChange && (
-          <Select
-            value={statusFilter}
-            onValueChange={(value) => onStatusFilterChange(value as AttendanceStatusFilter)}
+          <div
+            className="scrollbar-hide -mx-1 mt-4 flex gap-1.5 overflow-x-auto px-1"
+            role="tablist"
+            aria-label="Attendance status"
           >
-            <SelectTrigger
-              className="h-9 w-[142px] rounded-lg sm:w-52 sm:rounded-xl"
-              aria-label="Attendance status"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All attendance</SelectItem>
-              <SelectItem value="in_progress">In progress</SelectItem>
-              <SelectItem value="submitted">Submitted</SelectItem>
-              <SelectItem value="approved">Approved</SelectItem>
-              <SelectItem value="open">Open (not filled)</SelectItem>
-            </SelectContent>
-          </Select>
-        )}
-        {onStatusFilterChange && (
-          <div className="col-span-2 flex items-center gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => onStatusFilterChange("approved")}
-              className="rounded-full border border-border px-2.5 py-1 hover:bg-muted"
-            >
-              <span className="font-semibold text-emerald-600">
-                {allStatusQ.isLoading ? "…" : statusCounts.approved}
-              </span>{" "}
-              approved
-            </button>
-            <button
-              type="button"
-              onClick={() => onStatusFilterChange("submitted")}
-              className="rounded-full border border-border px-2.5 py-1 hover:bg-muted"
-            >
-              <span className="font-semibold text-sky-600">
-                {allStatusQ.isLoading ? "…" : statusCounts.submitted}
-              </span>{" "}
-              submitted
-            </button>
-            <button
-              type="button"
-              onClick={() => onStatusFilterChange("open")}
-              className="rounded-full border border-border px-2.5 py-1 hover:bg-muted"
-            >
-              <span className="font-semibold text-destructive">
-                {allStatusQ.isLoading ? "…" : statusCounts.open}
-              </span>{" "}
-              open
-            </button>
+            {statusTabs.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === t.value}
+                onClick={() => onStatusFilterChange(t.value)}
+                className={cn(
+                  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] transition-colors",
+                  statusFilter === t.value
+                    ? "bg-accent text-white"
+                    : "bg-secondary text-foreground hover:bg-secondary/70",
+                )}
+              >
+                {t.label}
+                {t.count != null && !countsLoading && (
+                  <span
+                    className={cn(
+                      "tabular-nums",
+                      statusFilter === t.value ? "text-white/80" : "text-muted-foreground",
+                    )}
+                  >
+                    {fmt(t.count)}
+                  </span>
+                )}
+              </button>
+            ))}
           </div>
         )}
-        <div className="hidden flex-1 sm:block" />
-        <Button
-          variant="outline"
-          className="col-span-2 h-9 w-fit rounded-lg sm:rounded-xl"
-          onClick={openExportPicker}
-        >
-          <Download className="mr-1.5 h-4 w-4" /> Export
-        </Button>
+
+        {filters && <div className="mt-4">{filters}</div>}
+
+        <div className="mt-5">
+          <div className="hidden grid-cols-[minmax(0,1fr)_110px_64px_120px_170px_40px] items-center gap-4 border-b border-border px-3 pb-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:grid">
+            <span>Site</span>
+            <span>Contract</span>
+            <span className="text-center">Shift</span>
+            <span>Deployed</span>
+            <span className="text-center">Status</span>
+            <span />
+          </div>
+
+          {loading ? (
+            <div className="divide-y divide-border" aria-busy="true" aria-label="Loading sites">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-3 py-4 sm:grid-cols-[minmax(0,1fr)_110px_64px_120px_170px_40px]"
+                >
+                  <div className="space-y-2">
+                    <div className="h-3.5 w-3/5 animate-pulse rounded-full bg-secondary" />
+                    <div className="h-3 w-2/5 animate-pulse rounded-full bg-secondary/70" />
+                  </div>
+                  <div className="hidden h-3.5 w-20 animate-pulse rounded-full bg-secondary sm:block" />
+                  <div className="mx-auto hidden h-6 w-10 animate-pulse rounded-full bg-secondary sm:block" />
+                  <div className="hidden h-3.5 w-16 animate-pulse rounded-full bg-secondary sm:block" />
+                  <div className="mx-auto h-6 w-28 animate-pulse rounded-full bg-secondary" />
+                  <div className="hidden sm:block" />
+                </div>
+              ))}
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="py-14 text-center text-sm text-muted-foreground">
+              No sites match these filters.
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {rows.map((r) => {
+                const isOpen = !!expanded[r.unit.id];
+                const scan = scanJobsQ.data?.get(r.unit.id);
+                const filled = pageFilled ? pageFilled.has(r.unit.id) : undefined;
+                const deployPct =
+                  r.committed > 0 ? Math.min(100, Math.round((r.actual / r.committed) * 100)) : 0;
+                const peopleLoading = isOpen && entriesQ.isFetching && r.people.length === 0;
+                return (
+                  <div key={r.unit.id} className={cn("group", isOpen && "bg-secondary/40")}>
+                    <div className="flex items-stretch rounded-2xl transition-colors hover:bg-secondary/50">
+                      <Link
+                        to="/admin/attendance/$unitId"
+                        params={{ unitId: r.unit.id }}
+                        search={{ month: monthIdx, year, start: r.period.start, end: r.period.end }}
+                        preload="intent"
+                        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-3 py-3.5 sm:grid-cols-[minmax(0,1fr)_110px_64px_120px_170px]"
+                      >
+                        <div className="min-w-0">
+                          <span className="block truncate text-[15px] font-medium text-foreground">
+                            {r.unit.name || r.unit.code}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">
+                            {r.unit.code}
+                            {r.unit.customer_name ? ` · ${r.unit.customer_name}` : ""}
+                            <span className="sm:hidden">
+                              {" · "}
+                              {r.contractCode} · {shiftReady ? `${r.unitShift}h` : "—"} · {r.actual}
+                              /{coverageReady ? r.committed : "…"}
+                            </span>
+                          </span>
+                          {scan && (
+                            <div className="mt-1.5 flex items-center gap-2">
+                              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-medium text-accent">
+                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
+                                Reading {Math.round(Number(scan.progress) || 0)}% ·{" "}
+                                {formatRemaining(scan.eta_seconds)}
+                              </span>
+                              <div className="h-1 w-full max-w-[200px] overflow-hidden rounded-full bg-secondary">
+                                <div
+                                  className="h-full rounded-full bg-accent transition-[width] duration-700"
+                                  style={{
+                                    width: `${Math.max(2, Math.min(100, Number(scan.progress) || 0))}%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                        <span className="hidden truncate text-[13px] tabular-nums text-foreground sm:block">
+                          {r.contractCode || "—"}
+                        </span>
+                        <span className="hidden justify-center sm:flex">
+                          <span className="rounded-full bg-secondary px-2.5 py-1 text-[11px] font-medium tabular-nums text-muted-foreground">
+                            {shiftReady ? `${r.unitShift}h` : "—"}
+                          </span>
+                        </span>
+                        <div className="hidden sm:block">
+                          <div className="text-[13px] tabular-nums">
+                            <span className="font-medium text-foreground">{r.actual}</span>
+                            <span className="text-muted-foreground">
+                              /{coverageReady ? r.committed : "…"}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+                            {coverageReady && r.committed > 0 && (
+                              <div
+                                className={cn(
+                                  "stripes h-full rounded-full",
+                                  r.actual >= r.committed
+                                    ? "bg-success"
+                                    : deployPct >= 85
+                                      ? "bg-warning"
+                                      : "bg-destructive",
+                                )}
+                                style={{ width: `${Math.max(4, deployPct)}%` }}
+                              />
+                            )}
+                          </div>
+                        </div>
+                        <span className="flex justify-end sm:justify-center">
+                          <AttendanceStatusBadge status={r.status.attendance} filled={filled} />
+                        </span>
+                      </Link>
+                      <button
+                        type="button"
+                        aria-label={isOpen ? "Hide breakdown" : "Show breakdown"}
+                        aria-expanded={isOpen}
+                        onClick={() => setExpanded((p) => ({ ...p, [r.unit.id]: !p[r.unit.id] }))}
+                        className="my-auto mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition hover:bg-card hover:text-foreground"
+                      >
+                        <ChevronDown
+                          className={cn("h-4 w-4 transition-transform", isOpen && "rotate-180")}
+                        />
+                      </button>
+                    </div>
+
+                    {isOpen && (
+                      <div className="space-y-4 px-3 pb-4 pt-1">
+                        {r.lines.length > 0 && (
+                          <div>
+                            <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                              Role-wise commitment
+                            </div>
+                            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                              {r.lines.map((l) => (
+                                <div
+                                  key={l.role}
+                                  className="flex items-center justify-between gap-2 rounded-2xl bg-card px-3.5 py-2.5"
+                                >
+                                  <span className="truncate text-[13px] text-foreground">
+                                    {l.role}
+                                  </span>
+                                  <span className="flex items-center gap-2 text-[13px] tabular-nums">
+                                    <span className="font-medium">
+                                      {l.actual}
+                                      <span className="text-muted-foreground">/{l.committed}</span>
+                                    </span>
+                                    <VarianceChip committed={l.committed} actual={l.actual} />
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        <div>
+                          <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                            Period-to-date per employee
+                          </div>
+                          {peopleLoading ? (
+                            <div className="space-y-2 rounded-2xl bg-card p-4">
+                              {Array.from({ length: 3 }).map((_, i) => (
+                                <div
+                                  key={i}
+                                  className="h-3.5 animate-pulse rounded-full bg-secondary"
+                                  style={{ width: `${70 - i * 15}%` }}
+                                />
+                              ))}
+                            </div>
+                          ) : r.people.length === 0 ? (
+                            <p className="rounded-2xl bg-card px-3 py-5 text-center text-[13px] text-muted-foreground">
+                              No attendance marked for this site yet this period.
+                            </p>
+                          ) : (
+                            <div className="overflow-x-auto rounded-2xl bg-card">
+                              <table className="w-full text-[13px]">
+                                <thead>
+                                  <tr className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                                    <th className="sticky left-0 z-10 bg-card px-3.5 py-2.5 text-left font-medium">
+                                      Employee
+                                    </th>
+                                    <th className="px-2 py-2.5 text-right font-medium">Shift</th>
+                                    <th className="px-2 py-2.5 text-right font-medium">Days</th>
+                                    <th className="px-2 py-2.5 text-right font-medium">ED hrs</th>
+                                    <th className="px-2 py-2.5 text-right font-medium">Actual</th>
+                                    <th className="px-2 py-2.5 text-right font-medium">
+                                      Projected
+                                    </th>
+                                    <th className="px-3.5 py-2.5 text-right font-medium">Period</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {r.people.map((p) => (
+                                    <tr key={p.id} className="border-t border-border">
+                                      <td className="sticky left-0 z-10 bg-card px-3.5 py-2 font-medium">
+                                        {p.name}
+                                      </td>
+                                      <td className="px-2 py-2 text-right tabular-nums text-muted-foreground">
+                                        {p.shiftHours}h
+                                      </td>
+                                      <td className="px-2 py-2 text-right tabular-nums">
+                                        {p.presentDays}
+                                      </td>
+                                      <td className="px-2 py-2 text-right tabular-nums">
+                                        {Math.round(p.otDays * p.shiftHours)}
+                                      </td>
+                                      <td className="px-2 py-2 text-right tabular-nums">
+                                        {fmtHours(p.actualHours)}
+                                      </td>
+                                      <td className="px-2 py-2 text-right tabular-nums text-muted-foreground">
+                                        {fmtHours(p.projectedHours)}
+                                      </td>
+                                      <td className="px-3.5 py-2 text-right">
+                                        <CoverageChip
+                                          value={pct(p.actualHours, p.projectedHours)}
+                                        />
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4">
+          <CharterPagination
+            page={safePage}
+            pageCount={pageCount}
+            total={filteredUnits.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPage}
+          />
+        </div>
       </div>
 
       <Dialog open={exportOpen} onOpenChange={(o) => !exporting && setExportOpen(o)}>
@@ -653,7 +1036,10 @@ export function AttendanceCharter({
               checked={allChecked}
               onCheckedChange={(v) => {
                 const next = new Set(exportSel);
-                for (const u of exportList) v ? next.add(u.id) : next.delete(u.id);
+                for (const u of exportList) {
+                  if (v) next.add(u.id);
+                  else next.delete(u.id);
+                }
                 setExportSel(next);
               }}
             />
@@ -670,7 +1056,8 @@ export function AttendanceCharter({
                   checked={exportSel.has(u.id)}
                   onCheckedChange={(v) => {
                     const next = new Set(exportSel);
-                    v ? next.add(u.id) : next.delete(u.id);
+                    if (v) next.add(u.id);
+                    else next.delete(u.id);
                     setExportSel(next);
                   }}
                 />
@@ -693,215 +1080,6 @@ export function AttendanceCharter({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {loading ? (
-        <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-          Loading period-to-date attendance…
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-          No units match this search.
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <div className="hidden items-center gap-5 px-4 pb-1 pr-[3.75rem] text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:flex">
-            <span className="min-w-0 flex-1">Site</span>
-            <span className="w-24 shrink-0 text-center">Contract ID</span>
-            <span className="w-16 shrink-0 text-center">Shift</span>
-            <span className="w-16 shrink-0 text-right">Deployed</span>
-            <span className="w-[150px] shrink-0 text-center">Status</span>
-          </div>
-          {rows.map((r) => {
-            const isOpen = !!expanded[r.unit.id];
-            const scan = scanJobsQ.data?.get(r.unit.id);
-            return (
-              <div
-                key={r.unit.id}
-                className={cn(
-                  "group overflow-hidden rounded-2xl border border-border/70 bg-card transition-all",
-                  "hover:border-primary/40 hover:shadow-[0_8px_24px_-16px_rgba(0,0,0,0.45)]",
-                  isOpen && "border-primary/40",
-                )}
-              >
-                <div className="flex items-stretch">
-                  {/* Whole row opens the muster roll. */}
-                  <Link
-                    to="/admin/attendance/$unitId"
-                    params={{ unitId: r.unit.id }}
-                    search={{ month: monthIdx, year, start: r.period.start, end: r.period.end }}
-                    className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2.5 sm:gap-3 sm:px-4 sm:py-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold group-hover:text-primary">
-                        {r.unit.name || r.unit.code}
-                      </span>
-                      {scan && (
-                        <div className="mt-1.5 flex items-center gap-2">
-                          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
-                            Reading {Math.round(Number(scan.progress) || 0)}% ·{" "}
-                            {formatRemaining(scan.eta_seconds)}
-                          </span>
-                          <div className="h-1 w-full max-w-[220px] overflow-hidden rounded-full bg-muted">
-                            <div
-                              className="h-full rounded-full bg-primary transition-[width] duration-700"
-                              style={{
-                                width: `${Math.max(2, Math.min(100, Number(scan.progress) || 0))}%`,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      )}
-                      <div className="mt-1 flex items-center gap-2 text-[11px] tabular-nums text-muted-foreground sm:hidden">
-                        <span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase">
-                          {r.unitShift}h shift
-                        </span>
-                        <span>
-                          {r.actual}/{r.committed} deployed
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="hidden shrink-0 items-center gap-5 pr-1 text-sm tabular-nums sm:flex">
-                      <div className="w-24 shrink-0 truncate text-center font-semibold">
-                        {r.contractCode || "—"}
-                      </div>
-                      <span className="flex w-16 shrink-0 justify-center">
-                        <span className="rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">
-                          {r.unitShift}h
-                        </span>
-                      </span>
-                      <div className="w-16 shrink-0 text-right font-semibold">
-                        {r.actual}
-                        <span className="text-muted-foreground">/{r.committed}</span>
-                      </div>
-                      <div className="flex w-[150px] shrink-0 justify-center">
-                        <AttendanceStatusBadge
-                          status={r.status.attendance}
-                          filled={loading ? undefined : r.people.length > 0}
-                        />
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center pr-1 sm:hidden">
-                      <AttendanceStatusBadge
-                        status={r.status.attendance}
-                        filled={loading ? undefined : r.people.length > 0}
-                      />
-                    </div>
-                  </Link>
-
-                  <button
-                    type="button"
-                    aria-label={isOpen ? "Hide breakdown" : "Show breakdown"}
-                    onClick={() => setExpanded((p) => ({ ...p, [r.unit.id]: !p[r.unit.id] }))}
-                    className="flex w-11 shrink-0 items-center justify-center border-l border-border/60 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  >
-                    <ChevronDown
-                      className={cn("h-4 w-4 transition-transform", isOpen && "rotate-180")}
-                    />
-                  </button>
-                </div>
-
-                {isOpen && (
-                  <div className="space-y-3 border-t border-border/60 bg-muted/25 px-2.5 py-2.5 sm:space-y-4 sm:px-4 sm:py-3">
-                    {r.lines.length > 0 && (
-                      <div>
-                        <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                          Role-wise commitment
-                        </div>
-                        <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
-                          {r.lines.map((l) => (
-                            <div
-                              key={l.role}
-                              className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/70 px-3 py-2"
-                            >
-                              <span className="truncate text-xs font-medium">{l.role}</span>
-                              <span className="flex items-center gap-2 text-xs tabular-nums">
-                                <span className="font-semibold">
-                                  {l.actual}
-                                  <span className="text-muted-foreground">/{l.committed}</span>
-                                </span>
-                                <VarianceChip committed={l.committed} actual={l.actual} />
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    <div>
-                      <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                        Period-to-date per employee
-                      </div>
-                      {r.people.length === 0 ? (
-                        <p className="rounded-xl border border-dashed border-border/60 bg-background/60 px-3 py-4 text-center text-xs text-muted-foreground">
-                          No attendance marked for this unit yet this period.
-                        </p>
-                      ) : (
-                        <div className="overflow-x-auto rounded-xl border border-border/60 bg-background/70">
-                          <table className="w-full text-sm">
-                            <thead>
-                              <tr className="border-b border-border/60 text-[10px] uppercase tracking-wide text-muted-foreground">
-                                <th className="sticky left-0 z-10 bg-background px-3 py-2 text-left font-medium">
-                                  Employee
-                                </th>
-                                <th className="px-2 py-2 text-right font-medium">Shift</th>
-                                <th className="px-2 py-2 text-right font-medium">Days</th>
-                                <th className="px-2 py-2 text-right font-medium">ED hrs</th>
-                                <th className="px-2 py-2 text-right font-medium">Actual</th>
-                                <th className="px-2 py-2 text-right font-medium">Projected</th>
-                                <th className="px-3 py-2 text-right font-medium">Period</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {r.people.map((p) => (
-                                <tr
-                                  key={p.id}
-                                  className="border-t border-border/50 hover:bg-muted/40"
-                                >
-                                  <td className="sticky left-0 z-10 bg-background px-3 py-1.5 font-medium">
-                                    {p.name}
-                                  </td>
-                                  <td className="px-2 py-1.5 text-right tabular-nums text-muted-foreground">
-                                    {p.shiftHours}h
-                                  </td>
-                                  <td className="px-2 py-1.5 text-right tabular-nums">
-                                    {p.presentDays}
-                                  </td>
-                                  <td className="px-2 py-1.5 text-right tabular-nums">
-                                    {Math.round(p.otDays * p.shiftHours)}
-                                  </td>
-                                  <td className="px-2 py-1.5 text-right tabular-nums">
-                                    {fmtHours(p.actualHours)}
-                                  </td>
-                                  <td className="px-2 py-1.5 text-right tabular-nums text-muted-foreground">
-                                    {fmtHours(p.projectedHours)}
-                                  </td>
-                                  <td className="px-3 py-1.5 text-right">
-                                    <CoverageChip value={pct(p.actualHours, p.projectedHours)} />
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      <CharterPagination
-        page={safePage}
-        pageCount={pageCount}
-        total={filteredUnits.length}
-        pageSize={PAGE_SIZE}
-        onPageChange={setPage}
-      />
     </div>
   );
 }
