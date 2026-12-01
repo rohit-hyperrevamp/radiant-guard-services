@@ -2215,6 +2215,11 @@ function MusterRollPage() {
               (e.designation_id ?? null) === (lineDesig ?? null) &&
               (shiftNum === 0 || savedShift(e) === shiftNum),
           );
+          // Closed period: a posting line with no saved days only renders as a
+          // row of absents when the person's attendance sits on another line
+          // (e.g. a different designation). Hide it; open periods keep it so
+          // the day can still be marked.
+          if (!sameShape.length && savedLines.length && periodEnd < todayStr) continue;
           const preferred =
             sameShape.find((e) => !!e.is_reliever === !!l.is_reliever) ?? sameShape[0];
           const variant = preferred
@@ -2300,7 +2305,7 @@ function MusterRollPage() {
           a.i - b.i,
       )
       .map((x) => x.r);
-  }, [employees, entries, extraRows, contractDesignations, periodStart, periodEnd, allDesigNames]);
+  }, [employees, entries, extraRows, contractDesignations, periodStart, periodEnd, allDesigNames, todayStr]);
 
   // Client-side filter: name / employee_code / designation substring match.
   const visibleMusterRows = useMemo(() => {
