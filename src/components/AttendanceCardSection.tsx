@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ClipboardList, Eye, Upload } from "lucide-react";
+import { CheckCircle2, ClipboardList, Eye, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { toast } from "sonner";
@@ -52,6 +52,8 @@ export function AttendanceCardSection({
   const canUpload = isSuperAdmin || canAction("attendance", "upload", "edit");
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const qk = ["attendance-card-copies", unitId, periodStart, periodEnd];
   const q = useQuery({
     queryKey: qk,
@@ -105,6 +107,27 @@ export function AttendanceCardSection({
       setUploading(false);
     }
   };
+  const remove = async (r: Row) => {
+    setRemovingId(r.id);
+    try {
+      const del = await db.from("attendance_card_copies").delete().eq("id", r.id).select("id");
+      if (del.error) throw del.error;
+      if (!del.data?.length) throw new Error("You don't have permission to remove this file");
+      // The same file may back another site's card (split scans); keep it if still referenced.
+      const { count } = await db
+        .from("attendance_card_copies")
+        .select("id", { count: "exact", head: true })
+        .eq("storage_path", r.storage_path);
+      if (!count) await supabase.storage.from(BUCKET).remove([r.storage_path]);
+      toast.success("Attendance file removed");
+      await qc.invalidateQueries({ queryKey: qk });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not remove the attendance file");
+    } finally {
+      setRemovingId(null);
+      setConfirmId(null);
+    }
+  };
   const uploadButton = canUpload ? (
     <>
       <input
@@ -151,31 +174,51 @@ export function AttendanceCardSection({
       ) : (
         <div className="space-y-2">
           {rows.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => void view(r)}
-              className="flex w-full items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5 text-left hover:bg-muted"
-            >
-              {r.check_status === "match" ? (
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-              ) : (
-                <ClipboardList className="h-5 w-5 shrink-0 text-primary" />
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{r.file_name}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {r.check_status === "match"
-                    ? `Matches this sheet${r.check_summary?.people ? ` · ${r.check_summary.people} people` : ""}${r.check_summary?.duties != null ? ` · ${r.check_summary.duties} duties` : ""}`
-                    : r.sources?.length
-                      ? r.sources.map((s) => s.label).join(" · ")
-                      : "Attendance card"}
+            <div key={r.id} className="flex items-stretch gap-2">
+              <button
+                type="button"
+                onClick={() => void view(r)}
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5 text-left hover:bg-muted"
+              >
+                {r.check_status === "match" ? (
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                ) : (
+                  <ClipboardList className="h-5 w-5 shrink-0 text-primary" />
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{r.file_name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {r.check_status === "match"
+                      ? `Matches this sheet${r.check_summary?.people ? ` · ${r.check_summary.people} people` : ""}${r.check_summary?.duties != null ? ` · ${r.check_summary.duties} duties` : ""}`
+                      : r.sources?.length
+                        ? r.sources.map((s) => s.label).join(" · ")
+                        : "Attendance card"}
+                  </span>
                 </span>
-              </span>
-              <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
-                <Eye className="h-4 w-4" /> View attendance
-              </span>
-            </button>
+                <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
+                  <Eye className="h-4 w-4" /> View attendance
+                </span>
+              </button>
+              {canUpload ? (
+                <Button
+                  type="button"
+                  variant={confirmId === r.id ? "destructive" : "outline"}
+                  size="sm"
+                  className="h-auto shrink-0"
+                  disabled={removingId === r.id}
+                  onClick={() => (confirmId === r.id ? void remove(r) : setConfirmId(r.id))}
+                  onBlur={() => setConfirmId((c) => (c === r.id ? null : c))}
+                  aria-label={`Remove ${r.file_name}`}
+                >
+                  <Trash2 className="mr-1.5 h-4 w-4" />
+                  {removingId === r.id
+                    ? "Removing…"
+                    : confirmId === r.id
+                      ? "Confirm remove"
+                      : "Remove"}
+                </Button>
+              ) : null}
+            </div>
           ))}
           {uploadButton ? <div className="flex justify-end">{uploadButton}</div> : null}
         </div>
