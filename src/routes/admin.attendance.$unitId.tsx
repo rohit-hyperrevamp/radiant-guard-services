@@ -4345,9 +4345,9 @@ function MusterRollPage() {
       const { rowKey } = splitCellKey(first);
       const row = findRow(rowKey);
       const storedDays = entryMap.get(first)?.ot_hours ?? 0;
-      const shift = row
-        ? shiftHoursFor(shiftMap, unitId, row.designationId ?? null, row.candidateId || null)
-        : 8;
+      // Same duty length the save uses (the row's own 8h/12h line), so the
+      // hours typed read back exactly.
+      const shift = row ? rowShiftHours(row.key) : 8;
       const hours = Math.round(storedDays * shift * 100) / 100;
       if (hours > 0) {
         const h = Math.floor(hours);
@@ -5903,7 +5903,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                       mr.emp.doj || null,
                     );
                     const selected = mobileSelectedRows.has(mr.key);
-                    const rowShift = shiftHoursFor(shiftMap, unitId, mr.designationId ?? null, mr.candidateId || null);
+                    const rowShift = rowShiftHours(mr.key);
                     const rowEntries = periodCells.map((cell) => entryMap.get(`${mr.key}|${cell.date}`));
                     return (
                       <MobileMusterRow
@@ -6423,7 +6423,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         const beforeDoj = Boolean(mr.emp.doj) && date < mr.emp.doj;
                         const isBlocked = isFuture || beforeDoj || Boolean(mr.vacant);
                         const entry = entryMap.get(`${mr.key}|${date}`);
-                        const rowShift = shiftHoursFor(shiftMap, unitId, mr.designationId ?? null, mr.candidateId || null);
+                        const rowShift = rowShiftHours(mr.key);
                         const otDaysCell = Number(entry?.ot_hours) || 0;
                         // Stored value is ED *days*; the grid shows clock hours
                         // to 2 decimals so 1h 35m reads 1.58, never snapped.
@@ -6532,7 +6532,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                       <td className={cn(cellBase, "p-1 font-semibold")}>
                         {Math.round(
                           totals.otDays *
-                            shiftHoursFor(shiftMap, unitId, mr.designationId ?? null, mr.candidateId || null) *
+                            rowShiftHours(mr.key) *
                             100,
                         ) / 100}
                       </td>
