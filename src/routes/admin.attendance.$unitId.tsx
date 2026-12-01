@@ -2663,7 +2663,13 @@ function MusterRollPage() {
       q = mr.designationId ? q.eq("designation_id", mr.designationId) : q.is("designation_id", null);
       const { error } = await q;
       if (error) throw error;
-      if (mr.lineId) {
+      // Another visible line for the same person (e.g. a different duty length or
+      // designation saved at this site) still needs the posting: removing it would
+      // drop the person from the roster and silently hide that line's attendance.
+      const hasSiblingLine = musterRows.some(
+        (r) => !r.vacant && r.candidateId === mr.candidateId && r.key !== mr.key,
+      );
+      if (mr.lineId && !hasSiblingLine) {
         // A posting belongs to this exact muster line. Removing its row by id
         // leaves the same person's regular/reliever sibling posting untouched.
         const { error: unlinkError } = await supabase
@@ -2679,10 +2685,7 @@ function MusterRollPage() {
       });
       // If that was the person's last line here, drop them from this sheet
       // entirely instead of falling back to their master designation.
-      const otherLines = musterRows.some(
-        (r) => !r.vacant && r.candidateId === mr.candidateId && r.key !== mr.key,
-      );
-      if (!otherLines) {
+      if (!hasSiblingLine) {
         setManualRosterIds((prev) => {
           const next = new Set(prev);
           next.delete(mr.candidateId);
