@@ -13,7 +13,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   buildInvoiceNumber,
   fiscalYearLabel,
@@ -25,8 +31,18 @@ import { FINAL_INVOICE_QK, generateFinalInvoice } from "@/lib/final-invoice";
 import { fmtMoney } from "@/lib/contract-finance";
 import { logActivity } from "@/lib/activity-log";
 import { loadPeriodGstOptions } from "@/lib/contract-gst";
-import { finalInvoiceGrandTotal, finalInvoiceTax, invoiceCompanyState, istDateISO, isIntraStateSupply } from "@/lib/gst-tax";
-import { loadGstBillingBranches, resolveGstBillingBranch } from "@/lib/gst-billing";
+import {
+  finalInvoiceGrandTotal,
+  finalInvoiceTax,
+  invoiceCompanyState,
+  istDateISO,
+  isIntraStateSupply,
+} from "@/lib/gst-tax";
+import {
+  loadGstBillingBranches,
+  resolveGstBillingBranch,
+  useGstBillingBranches,
+} from "@/lib/gst-billing";
 import { useOrgSettings } from "@/lib/org-settings";
 
 // ---------------------------------------------------------------------------
@@ -99,13 +115,22 @@ export function FinalInvoiceDialog({
   const seriesQ = useInvoiceNumberSeries(fy);
   const tokensQ = useInvoiceNumberTokens();
 
+  const gstBranchesQ = useGstBillingBranches();
   const resolveSeries = (state: string | null) => {
     const list = (seriesQ.data ?? []).filter((s) => s.enabled);
-    // A site in a state with no series must NOT borrow the Maharashtra series
-    // (wrong state's numbering next to that state's GSTIN). Only a site with no
-    // billing state at all uses the head-office (MH) series.
+    // Only a site with no billing state at all uses the head-office (MH) series.
     if (!String(state ?? "").trim()) return list.find((s) => s.state_code === "MH") ?? null;
-    return list.find((s) => norm(s.state_name) === norm(state)) ?? null;
+    const own = list.find((s) => norm(s.state_name) === norm(state));
+    if (own) return own;
+    // No series of the client's own state: the number follows the Radiant GST
+    // registration that issues the invoice (same supplier rule as the tax split),
+    // e.g. a Rajasthan client is invoiced under the Maharashtra GSTIN, so it takes
+    // the Maharashtra series. A state where Radiant itself is registered but has
+    // no series still stops here, so one state's numbering never sits beside
+    // another state's GSTIN.
+    const supplier = resolveGstBillingBranch(gstBranchesQ.data ?? [], state, orgQ.data ?? null);
+    if (!supplier || norm(supplier.stateName) === norm(state)) return null;
+    return list.find((s) => norm(s.state_name) === norm(supplier.stateName)) ?? null;
   };
 
   // Hard stop: a selection spanning states can never become one invoice.
@@ -141,16 +166,30 @@ export function FinalInvoiceDialog({
     setBusy(true);
     const issued: string[] = [];
     try {
-      if (mixedStates) throw new Error("Invoices cannot span multiple states. Select sites from one state only.");
-      const [gstOptions, gstBranches] = await Promise.all([loadPeriodGstOptions(targets), loadGstBillingBranches()]);
+      if (mixedStates)
+        throw new Error("Invoices cannot span multiple states. Select sites from one state only.");
+      const [gstOptions, gstBranches] = await Promise.all([
+        loadPeriodGstOptions(targets),
+        loadGstBillingBranches(),
+      ]);
       for (const g of groups) {
         const series = resolveSeries(g.billingState);
-        if (!series) throw new Error(`No invoice number series set up for ${g.billingState ?? "this state"}`);
+        if (!series)
+          throw new Error(`No invoice number series set up for ${g.billingState ?? "this state"}`);
         const taxable = Math.round(g.taxableValue * 100) / 100;
         // Same supplier-state rule as the invoice detail page (branch, else org_settings.company_state).
         const supplier = resolveGstBillingBranch(gstBranches, g.billingState, orgQ.data ?? null);
-        const intraState = isIntraStateSupply(g.billingState, invoiceCompanyState(supplier?.stateName, orgQ.data?.company_state));
-        const tax = finalInvoiceTax(g.targets.map((t) => ({ taxableValue: t.taxableValue, gstOption: gstOptions.get(t.unitId) })), intraState);
+        const intraState = isIntraStateSupply(
+          g.billingState,
+          invoiceCompanyState(supplier?.stateName, orgQ.data?.company_state),
+        );
+        const tax = finalInvoiceTax(
+          g.targets.map((t) => ({
+            taxableValue: t.taxableValue,
+            gstOption: gstOptions.get(t.unitId),
+          })),
+          intraState,
+        );
         const result = await generateFinalInvoice({
           unitIds: g.targets.map((t) => t.unitId),
           periodStart: g.periodStart,
@@ -188,7 +227,9 @@ export function FinalInvoiceDialog({
       await qc.invalidateQueries({ queryKey: ["invoice-number-registry"] });
       await qc.invalidateQueries({ queryKey: ["period-status-v1"] });
       toast.success(
-        issued.length === 1 ? `Final invoice ${issued[0]} generated` : `${issued.length} final invoices generated`,
+        issued.length === 1
+          ? `Final invoice ${issued[0]} generated`
+          : `${issued.length} final invoices generated`,
       );
       onOpenChange(false);
       onDone?.();
@@ -207,16 +248,16 @@ export function FinalInvoiceDialog({
             <FileCheck2 className="h-5 w-5 text-primary" /> Generate final invoice
           </DialogTitle>
           <DialogDescription>
-            An invoice number is taken from the billing state's series for the invoice date. Once issued it can never be
-            released or reused.
+            An invoice number is taken from the billing state's series for the invoice date. Once
+            issued it can never be released or reused.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           {mixedStates && (
             <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-[12px] font-medium text-destructive">
-              The selected sites belong to more than one state. An invoice number is state-specific, so one invoice cannot
-              cover multiple states — select sites from a single state.
+              The selected sites belong to more than one state. An invoice number is state-specific,
+              so one invoice cannot cover multiple states — select sites from a single state.
             </div>
           )}
           <div className="grid gap-1.5 sm:max-w-[220px]">
@@ -228,7 +269,10 @@ export function FinalInvoiceDialog({
               onChange={(e) => setInvoiceDate(e.target.value)}
               className="h-10 rounded-xl"
             />
-            <span className="text-[11px] text-muted-foreground">Series month {mc}{fy}</span>
+            <span className="text-[11px] text-muted-foreground">
+              Series month {mc}
+              {fy}
+            </span>
           </div>
 
           <div className="space-y-2">
@@ -258,15 +302,21 @@ export function FinalInvoiceDialog({
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Taxable</div>
-                      <div className="text-sm font-semibold tabular-nums">{fmtMoney(g.taxableValue)}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                        Taxable
+                      </div>
+                      <div className="text-sm font-semibold tabular-nums">
+                        {fmtMoney(g.taxableValue)}
+                      </div>
                     </div>
                   </div>
 
                   <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,200px)_minmax(0,1fr)] sm:items-center">
                     <Select
                       value={tokens[g.key] || "none"}
-                      onValueChange={(v) => setTokens((p) => ({ ...p, [g.key]: v === "none" ? "" : v }))}
+                      onValueChange={(v) =>
+                        setTokens((p) => ({ ...p, [g.key]: v === "none" ? "" : v }))
+                      }
                     >
                       <SelectTrigger className="h-9 rounded-lg" aria-label="Client code">
                         <SelectValue placeholder="No client code" />
@@ -299,9 +349,25 @@ export function FinalInvoiceDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={() => void submit()} disabled={busy || mixedStates || groups.length === 0 || seriesQ.isLoading || orgQ.isLoading}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
-            {busy ? "Generating…" : `Generate ${groups.length > 1 ? `${groups.length} invoices` : "invoice"}`}
+          <Button
+            onClick={() => void submit()}
+            disabled={
+              busy ||
+              mixedStates ||
+              groups.length === 0 ||
+              seriesQ.isLoading ||
+              orgQ.isLoading ||
+              gstBranchesQ.isLoading
+            }
+          >
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <FileCheck2 className="h-4 w-4" />
+            )}
+            {busy
+              ? "Generating…"
+              : `Generate ${groups.length > 1 ? `${groups.length} invoices` : "invoice"}`}
           </Button>
         </DialogFooter>
       </DialogContent>
