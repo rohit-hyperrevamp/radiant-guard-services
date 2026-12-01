@@ -4044,6 +4044,10 @@ function EmployeesPage() {
     onEnableRehire={rehireByCandidate.get(c.id)?.isFinal && rehireByCandidate.get(c.id)?.canAct ? () => { const request = rehireByCandidate.get(c.id)?.request; if (request) setEnableRehireTarget(request); } : undefined}
     onPostings={() => setPostingsFor(c.id)}
     onSign={docType => setSignTarget({ id: c.id, docType })}
+    employeeCode={c.employee_code}
+    employeeName={c.full_name}
+    canChangeId={canAction("employees", "employee_id", "edit")}
+    onIdChanged={() => void qc.invalidateQueries({ queryKey: QK })}
     statusLabel={c.is_enabled && c.status !== "inactive" ? "Start offboarding" : "Reactivate employee"}
     statusActive={c.is_enabled && c.status !== "inactive"}
     statusDisabled={(!c.is_enabled && c.no_hire) || c.offboarding_details?.collection_status === "pending" || offboardMut.isPending || toggleEnabledMut.isPending}

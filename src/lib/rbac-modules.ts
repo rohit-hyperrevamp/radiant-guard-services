@@ -123,6 +123,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "offboard",  label: "Offboard employees (Edit)",        path: "/admin/employees#offboard",  icon: LogOut },
       { key: "approvals", label: "Approve onboarding (Approve)",     path: "/admin/employees#approvals", icon: BadgeCheck },
       { key: "mapping",   label: "Manage unit / designation / manager mapping (Edit)", path: "/admin/employees#mapping", icon: Users },
+      { key: "employee_id", label: "Change Employee ID (Edit)",       path: "/admin/employees#employee-id", icon: Users },
     ],
   },
   {
