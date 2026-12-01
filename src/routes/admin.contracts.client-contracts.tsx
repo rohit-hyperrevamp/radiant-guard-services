@@ -4468,7 +4468,12 @@ function ContractFormDialog({
                 </label>
               ))}
             </div>}
-            <label className="mt-4 flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm">
+          </Section>
+          </div>
+
+          {/* Resources */}
+          <div className={stepKey === "resources" ? "block" : "hidden"}>
+            <label className="mb-4 flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm">
               <input
                 type="checkbox"
                 checked={woAsPresent}
@@ -4482,11 +4487,6 @@ function ContractFormDialog({
                 </span>
               </span>
             </label>
-          </Section>
-          </div>
-
-          {/* Resources */}
-          <div className={stepKey === "resources" ? "block" : "hidden"}>
           <ResourcesSection
             resources={resources}
             payrollWindow={selectedWindow}
