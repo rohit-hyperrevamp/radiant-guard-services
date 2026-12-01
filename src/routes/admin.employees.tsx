@@ -1,5 +1,5 @@
 import { matchesSearch as matchesSearchText, buildSearchHay, compileSearch, type SearchHay } from "@/lib/search-match";
-import { ChangeEmployeeIdDialog, EmployeeRowActions } from "@/components/EmployeeRowActions";
+import { EmployeeRowActions } from "@/components/EmployeeRowActions";
 import { requestEmployeeStatusAction } from "@/lib/employee-status-action";
 import { hasEmployeeOffboarding } from "@/lib/employee-workspace";
 import { patchEmployeeSlice } from "@/lib/employee-list-cache";
@@ -6646,7 +6646,6 @@ function CandidateWizard({
   const isEmployeeMode = mode === "employee";
   const qc = useQueryClient();
   // Employee ID is changed through change_employee_code (Access Control employees::employee_id).
-  const [idDialogOpen, setIdDialogOpen] = useState(false);
   const [codeOverride, setCodeOverride] = useState<string | null>(null);
   useEffect(() => setCodeOverride(null), [editing?.id]);
   const rolesQuery = useRolesLite();
@@ -7402,7 +7401,22 @@ function CandidateWizard({
         !wizardCanAction("employees", "edit", "edit")) {
       throw new Error("You do not have permission to edit employee details");
     }
+    const nextEmployeeCode = String(form.employee_code ?? "").trim().toUpperCase();
+    const savedEmployeeCode = String(codeOverride ?? editing?.employee_code ?? "").trim().toUpperCase();
+    if (isEditingEmployeeProfile && editing && nextEmployeeCode !== savedEmployeeCode) {
+      if (!nextEmployeeCode) throw new Error("Employee ID cannot be empty");
+      const { error: codeError } = await supabase.rpc(
+        "change_employee_code" as never,
+        { _candidate_id: editing.id, _new_code: nextEmployeeCode } as never,
+      );
+      if (codeError) throw new Error(codeError.message);
+      setCodeOverride(nextEmployeeCode);
+    }
     const payload = buildPayload(status);
+    if (isEditingEmployeeProfile && editing) {
+      // The row update re-writes employee_code; keep it to the saved (validated) value.
+      (payload as { employee_code?: string }).employee_code = nextEmployeeCode || savedEmployeeCode;
+    }
     const normalizedAadhaar = String(
       (payload as { aadhaar_number?: unknown }).aadhaar_number ?? "",
     ).replace(/\D/g, "");
@@ -8083,15 +8097,6 @@ function CandidateWizard({
                       {codeOverride ?? (editing as { employee_code?: string }).employee_code}
                     </Badge>
                   )}
-                  {wizardCanAction("employees", "employee_id", "edit") && (
-                    <button
-                      type="button"
-                      onClick={() => setIdDialogOpen(true)}
-                      className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-accent ring-1 ring-accent/30 transition hover:bg-accent/10"
-                    >
-                      <Pencil className="h-3 w-3" /> Change ID
-                    </button>
-                  )}
                   {(() => {
                     const unitId = form.unit_id || editing.unit_id;
                     const unit = unitId ? units.find((u) => u.id === unitId) : null;
@@ -8194,29 +8199,6 @@ function CandidateWizard({
                     {codeOverride || editing?.employee_code || editing?.candidate_code}
                   </Badge>
                 )}
-                {idDialogOpen && editing && (
-                  <ChangeEmployeeIdDialog
-                    candidateId={editing.id}
-                    currentCode={codeOverride ?? editing.employee_code ?? ""}
-                    name={editing.full_name ?? ""}
-                    onClose={() => setIdDialogOpen(false)}
-                    onChanged={(code) => {
-                      setIdDialogOpen(false);
-                      setCodeOverride(code);
-                      void qc.invalidateQueries({ queryKey: QK });
-                    }}
-                  />
-                )}
-                {isEditingEmployeeProfile && wizardCanAction("employees", "employee_id", "edit") && (
-                  <button
-                    type="button"
-                    onClick={() => setIdDialogOpen(true)}
-                    aria-label="Change employee ID"
-                    className="grid h-7 w-7 place-items-center rounded-full text-accent ring-1 ring-accent/30"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                )}
               </div>
             </div>
             <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-secondary">
@@ -8314,15 +8296,6 @@ function CandidateWizard({
                       <p className="font-mono text-xs text-muted-foreground">
                         {codeOverride || editing?.employee_code || editing?.candidate_code}
                       </p>
-                      {isEditingEmployeeProfile && wizardCanAction("employees", "employee_id", "edit") && (
-                        <button
-                          type="button"
-                          onClick={() => setIdDialogOpen(true)}
-                          className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-accent ring-1 ring-accent/30 transition hover:bg-accent/10"
-                        >
-                          <Pencil className="h-3 w-3" /> Change ID
-                        </button>
-                      )}
                     </div>
                   )}
                 </div>
@@ -8615,6 +8588,24 @@ function CandidateWizard({
                   {at("basic") && (
                     <Section title="Personal details">
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        {isEditingEmployeeProfile && (
+                          <Field label="Employee ID" anchor="employee_code">
+                            <Input
+                              value={form.employee_code ?? ""}
+                              maxLength={20}
+                              className="font-mono uppercase"
+                              readOnly={!wizardCanAction("employees", "employee_id", "edit")}
+                              title={
+                                wizardCanAction("employees", "employee_id", "edit")
+                                  ? "Must be unique; saved with the form"
+                                  : "You do not have permission to change Employee IDs"
+                              }
+                              onChange={(e) =>
+                                set("employee_code", e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""))
+                              }
+                            />
+                          </Field>
+                        )}
                         <Field label="Full Name" required anchor="full_name">
                           <Input
                             value={form.full_name}
