@@ -4,8 +4,14 @@ import { matchesSearch } from "@/lib/search-match";
 import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Building2, ChevronDown, Download, MapPinned, Search } from "lucide-react";
-import { MiniSegBar } from "@/components/charts/MiniViz";
+import { ChevronDown, Download, Search } from "lucide-react";
+import {
+  DashStatusBreakdown,
+  DashTile,
+  DashTileGrid,
+  DashTileHeader,
+  DashTileNumber,
+} from "@/components/DashboardTiles";
 import { CharterPagination } from "@/components/CharterPagination";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -61,6 +67,15 @@ async function fetchFilledUnits(periods: Array<{ unit_id: string; start: string;
     }
   }
   return filled;
+}
+
+/** Two-letter badge for a client (same as the dashboard's Client Profitability rows). */
+function initialsOf(name: string): string {
+  const words = name
+    .replace(/[^A-Za-z0-9 ]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? "")).toUpperCase() || "—";
 }
 
 /** Poll fast only while a sheet read is running; otherwise once a minute. */
@@ -571,7 +586,6 @@ export function AttendanceCharter({
     );
 
   const total = sheets.total;
-  const inWork = Math.max(0, total - sheets.approved - sheets.submitted - sheets.open);
   const statusTabs: Array<{ value: AttendanceStatusFilter; label: string; count?: number }> = [
     { value: "all", label: "All", count: total },
     { value: "in_progress", label: "In progress" },
@@ -584,151 +598,59 @@ export function AttendanceCharter({
 
   return (
     <div className="space-y-4">
-      {/* Overview bento (dashboard design language) */}
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="flex min-h-[220px] flex-col rounded-[22px] bg-card p-5 sm:p-6 lg:col-span-7">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-normal text-foreground">Sheet status</h2>
-              <p className="mt-0.5 text-[13px] text-muted-foreground">
-                Sites in this payroll window
-              </p>
-            </div>
-          </div>
-          <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
-            <div className="display-num text-[42px] text-foreground">
-              {countsLoading ? "—" : fmt(total)}{" "}
-              <span className="text-base font-normal tracking-normal text-muted-foreground">
-                sites
-              </span>
-            </div>
-            <div className="text-right text-[13px] text-muted-foreground">
-              {total > 0 && !countsLoading && (
-                <>
-                  <span className="display-num text-[22px] text-foreground">
-                    {Math.round((sheets.approved / total) * 100)}%
-                  </span>{" "}
-                  approved
-                </>
-              )}
-            </div>
-          </div>
-          <MiniSegBar
-            className="mt-auto h-3"
+      {/* Overview: the dashboard's own KPI tiles (ink + blue hero, white tiles). */}
+      <DashTileGrid>
+        <DashTile tone="ink" to="/admin/customers/customer-manager">
+          <DashTileHeader label="Organizations" sub="clients on this charter" />
+          <DashTileNumber>
+            {fmt(organizationCount ?? new Set(units.map((u) => u.customer_name)).size)}
+          </DashTileNumber>
+        </DashTile>
+        <DashTile tone="brand" to="/admin/customers/unit-manager">
+          <DashTileHeader label="Clients" sub="sites being marked" />
+          <DashTileNumber>{fmt(units.length)}</DashTileNumber>
+        </DashTile>
+        <DashTile>
+          <DashTileHeader
+            label="Attendance"
+            sub={`${countsLoading ? "—" : fmt(total)} sites in this payroll window`}
+            arrow={false}
+          />
+          <DashStatusBreakdown
+            unavailable={countsLoading}
+            active={statusFilter}
+            onPick={
+              onStatusFilterChange
+                ? (k) => onStatusFilterChange(k as AttendanceStatusFilter)
+                : undefined
+            }
             parts={[
-              { value: sheets.approved, tone: "green", label: "Approved" },
-              { value: sheets.submitted, tone: "navy", label: "Submitted" },
-              { value: inWork, tone: "blue", label: "Other" },
-              { value: sheets.open, tone: "red", label: "Open" },
+              { key: "approved", label: "Approved", value: sheets.approved, tone: "ink" },
+              { key: "submitted", label: "Submitted", value: sheets.submitted, tone: "navy" },
+              { key: "open", label: "Open", value: sheets.open, tone: "sky" },
             ]}
           />
-          <div className="mt-4 flex flex-wrap gap-2">
-            {(
-              [
-                ["approved", "Approved", sheets.approved, "bg-success"],
-                ["submitted", "Submitted", sheets.submitted, "bg-accent-secondary"],
-                ["open", "Open", sheets.open, "bg-destructive"],
-              ] as Array<[AttendanceStatusFilter, string, number, string]>
-            ).map(([value, label, n, dot]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => onStatusFilterChange?.(value)}
-                className={cn(
-                  "inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-[13px] ring-1 ring-border transition hover:bg-secondary",
-                  statusFilter === value && "bg-secondary",
-                )}
-              >
-                <span className={cn("h-2.5 w-2.5 rounded-full", dot)} />
-                <span className="tabular-nums font-medium text-foreground">
-                  {countsLoading ? "…" : fmt(n)}
-                </span>
-                <span className="text-muted-foreground">{label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid gap-4 lg:col-span-5 lg:grid-rows-[minmax(0,1fr)_auto]">
-          <div className="glass-ink relative flex min-h-[150px] flex-col justify-between overflow-hidden p-5 sm:p-6">
-            <div className="pointer-events-none absolute -right-10 -top-12 h-48 w-48 rounded-full bg-gradient-to-br from-white/25 via-white/5 to-transparent blur-[2px]" />
-            <div className="relative flex items-start justify-between gap-3">
-              <div className="text-[20px] leading-tight">
-                <span className="font-normal text-white/75">Sheets still </span>
-                <span className="font-medium">open</span>
-              </div>
-              <span className="display-num text-[38px] text-white">
-                {countsLoading ? "—" : fmt(sheets.open)}
-              </span>
-            </div>
-            <div className="relative mt-4 flex items-center justify-between gap-3">
-              <span className="text-sm text-white/70">
-                {countsLoading ? "Loading…" : `${fmt(sheets.submitted)} waiting for approval`}
-              </span>
-              <button
-                type="button"
-                onClick={() => onStatusFilterChange?.("open")}
-                className="inline-flex items-center gap-2 rounded-full bg-accent py-1.5 pl-4 pr-1.5 text-sm text-white"
-              >
-                Show open
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20">
-                  <ArrowUpRight className="h-4 w-4" />
-                </span>
-              </button>
-            </div>
-          </div>
-          <div className={cn("grid gap-4", extraTiles ? "grid-cols-2" : "grid-cols-1")}>
-            <div className="flex min-h-[150px] flex-col rounded-[22px] bg-card p-5">
-              <div className="flex items-start gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1 ring-border">
-                  <Building2 className="h-4 w-4" />
-                </span>
-                <span className="text-sm leading-tight text-muted-foreground">
-                  Organizations
-                  <br />
-                  on this charter
-                </span>
-              </div>
-              <div className="display-num mt-auto text-[30px] text-foreground">
-                {fmt(organizationCount ?? new Set(units.map((u) => u.customer_name)).size)}
-              </div>
-              <div className="mt-1 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
-                <MapPinned className="h-3.5 w-3.5" /> {fmt(units.length)} sites
-              </div>
-            </div>
-            {extraTiles}
-          </div>
-        </div>
-      </div>
+        </DashTile>
+        {extraTiles}
+      </DashTileGrid>
 
       {/* Site list */}
-      <div className="rounded-[22px] bg-card p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-baseline gap-2">
-            <h2 className="text-lg font-normal text-foreground">Sites</h2>
-            <span className="text-[13px] tabular-nums text-muted-foreground">
-              {loading ? "" : `${fmt(filteredUnits.length)} shown`}
-            </span>
+      <div className="rounded-[22px] bg-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-medium leading-tight text-foreground">
+              Attendance Charter
+            </h2>
+            <p className="mt-1 text-[13px] text-muted-foreground">
+              {countsLoading
+                ? "Loading sites…"
+                : `${fmt(total)} sites · ${fmt(sheets.approved)} approved · ${fmt(sheets.submitted)} submitted · ${fmt(sheets.open)} open`}
+            </p>
           </div>
-          <div className="flex items-center gap-2">
-            <div className="relative w-full min-w-0 sm:w-72">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(e) => onQueryChange(e.target.value)}
-                placeholder="Search site, client or guard…"
-                className="h-10 rounded-full pl-10"
-              />
-            </div>
-            <Button
-              variant="outline"
-              className="h-10 shrink-0 rounded-full"
-              onClick={openExportPicker}
-            >
-              <Download className="h-4 w-4" />
-              <span className="hidden sm:inline">Export</span>
-            </Button>
-          </div>
+          <Button variant="outline" size="sm" onClick={openExportPicker}>
+            <Download className="mr-1.5 h-4 w-4" />
+            Export
+          </Button>
         </div>
 
         {onStatusFilterChange && (
@@ -769,8 +691,25 @@ export function AttendanceCharter({
 
         {filters && <div className="mt-4">{filters}</div>}
 
-        <div className="mt-5">
-          <div className="hidden grid-cols-[minmax(0,1fr)_110px_64px_120px_170px_40px] items-center gap-4 border-b border-border px-3 pb-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:grid">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <div className="relative w-full min-w-0 sm:w-80">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => onQueryChange(e.target.value)}
+              placeholder="Search site, client or guard…"
+              className="h-10 rounded-full pl-10"
+            />
+          </div>
+          <span className="ml-auto text-[13px] tabular-nums text-muted-foreground">
+            {loading
+              ? ""
+              : `${fmt(filteredUnits.length)} site${filteredUnits.length === 1 ? "" : "s"}`}
+          </span>
+        </div>
+
+        <div className="pnl-table mt-4 overflow-hidden rounded-[20px] border border-border">
+          <div className="hidden grid-cols-[minmax(0,1fr)_110px_64px_120px_170px_44px] items-center gap-4 border-b border-border px-5 py-3.5 text-[12px] font-medium text-muted-foreground sm:grid">
             <span>Site</span>
             <span>Contract</span>
             <span className="text-center">Shift</span>
@@ -784,7 +723,7 @@ export function AttendanceCharter({
               {Array.from({ length: 8 }).map((_, i) => (
                 <div
                   key={i}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-3 py-4 sm:grid-cols-[minmax(0,1fr)_110px_64px_120px_170px_40px]"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_110px_64px_120px_170px_44px]"
                 >
                   <div className="space-y-2">
                     <div className="h-3.5 w-3/5 animate-pulse rounded-full bg-secondary" />
@@ -799,11 +738,11 @@ export function AttendanceCharter({
               ))}
             </div>
           ) : rows.length === 0 ? (
-            <div className="py-14 text-center text-sm text-muted-foreground">
+            <div className="px-5 py-10 text-center text-sm text-muted-foreground">
               No sites match these filters.
             </div>
           ) : (
-            <div className="divide-y divide-border">
+            <div>
               {rows.map((r) => {
                 const isOpen = !!expanded[r.unit.id];
                 const scan = scanJobsQ.data?.get(r.unit.id);
@@ -812,47 +751,58 @@ export function AttendanceCharter({
                   r.committed > 0 ? Math.min(100, Math.round((r.actual / r.committed) * 100)) : 0;
                 const peopleLoading = isOpen && entriesQ.isFetching && r.people.length === 0;
                 return (
-                  <div key={r.unit.id} className={cn("group", isOpen && "bg-secondary/40")}>
-                    <div className="flex items-stretch rounded-2xl transition-colors hover:bg-secondary/50">
+                  <div
+                    key={r.unit.id}
+                    className={cn(
+                      "group border-t border-border first:border-t-0",
+                      isOpen && "bg-muted/60",
+                    )}
+                  >
+                    <div className="flex items-stretch transition-colors hover:bg-secondary/70">
                       <Link
                         to="/admin/attendance/$unitId"
                         params={{ unitId: r.unit.id }}
                         search={{ month: monthIdx, year, start: r.period.start, end: r.period.end }}
                         preload="intent"
-                        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-3 py-3.5 sm:grid-cols-[minmax(0,1fr)_110px_64px_120px_170px]"
+                        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3 pl-5 sm:grid-cols-[minmax(0,1fr)_110px_64px_120px_170px]"
                       >
-                        <div className="min-w-0">
-                          <span className="block truncate text-[15px] font-medium text-foreground">
-                            {r.unit.name || r.unit.code}
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-medium text-accent">
+                            {initialsOf(r.unit.customer_name || r.unit.name)}
                           </span>
-                          <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">
-                            {r.unit.code}
-                            {r.unit.customer_name ? ` · ${r.unit.customer_name}` : ""}
-                            <span className="sm:hidden">
-                              {" · "}
-                              {r.contractCode} · {shiftReady ? `${r.unitShift}h` : "—"} · {r.actual}
-                              /{coverageReady ? r.committed : "…"}
+                          <div className="min-w-0">
+                            <span className="block truncate text-sm font-medium text-foreground">
+                              {r.unit.name || r.unit.code}
                             </span>
-                          </span>
-                          {scan && (
-                            <div className="mt-1.5 flex items-center gap-2">
-                              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-medium text-accent">
-                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
-                                Reading {Math.round(Number(scan.progress) || 0)}% ·{" "}
-                                {formatRemaining(scan.eta_seconds)}
+                            <span className="block truncate text-[12px] text-muted-foreground">
+                              {r.unit.code}
+                              {r.unit.customer_name ? ` · ${r.unit.customer_name}` : ""}
+                              <span className="sm:hidden">
+                                {" · "}
+                                {r.contractCode} · {shiftReady ? `${r.unitShift}h` : "—"} ·{" "}
+                                {r.actual}/{coverageReady ? r.committed : "…"}
                               </span>
-                              <div className="h-1 w-full max-w-[200px] overflow-hidden rounded-full bg-secondary">
-                                <div
-                                  className="h-full rounded-full bg-accent transition-[width] duration-700"
-                                  style={{
-                                    width: `${Math.max(2, Math.min(100, Number(scan.progress) || 0))}%`,
-                                  }}
-                                />
+                            </span>
+                            {scan && (
+                              <div className="mt-1.5 flex items-center gap-2">
+                                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-medium text-accent">
+                                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
+                                  Reading {Math.round(Number(scan.progress) || 0)}% ·{" "}
+                                  {formatRemaining(scan.eta_seconds)}
+                                </span>
+                                <div className="h-1 w-full max-w-[200px] overflow-hidden rounded-full bg-secondary">
+                                  <div
+                                    className="h-full rounded-full bg-accent transition-[width] duration-700"
+                                    style={{
+                                      width: `${Math.max(2, Math.min(100, Number(scan.progress) || 0))}%`,
+                                    }}
+                                  />
+                                </div>
                               </div>
-                            </div>
-                          )}
+                            )}
+                          </div>
                         </div>
-                        <span className="hidden truncate text-[13px] tabular-nums text-foreground sm:block">
+                        <span className="hidden truncate text-sm tabular-nums text-foreground sm:block">
                           {r.contractCode || "—"}
                         </span>
                         <span className="hidden justify-center sm:flex">
@@ -873,9 +823,9 @@ export function AttendanceCharter({
                                 className={cn(
                                   "stripes h-full rounded-full",
                                   r.actual >= r.committed
-                                    ? "bg-success"
+                                    ? "bg-chart-3"
                                     : deployPct >= 85
-                                      ? "bg-warning"
+                                      ? "bg-accent"
                                       : "bg-destructive",
                                 )}
                                 style={{ width: `${Math.max(4, deployPct)}%` }}
@@ -892,7 +842,7 @@ export function AttendanceCharter({
                         aria-label={isOpen ? "Hide breakdown" : "Show breakdown"}
                         aria-expanded={isOpen}
                         onClick={() => setExpanded((p) => ({ ...p, [r.unit.id]: !p[r.unit.id] }))}
-                        className="my-auto mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition hover:bg-card hover:text-foreground"
+                        className="my-auto mr-2 grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition hover:bg-card hover:text-foreground"
                       >
                         <ChevronDown
                           className={cn("h-4 w-4 transition-transform", isOpen && "rotate-180")}
@@ -901,7 +851,7 @@ export function AttendanceCharter({
                     </div>
 
                     {isOpen && (
-                      <div className="space-y-4 px-3 pb-4 pt-1">
+                      <div className="space-y-4 px-5 pb-5 pt-1">
                         {r.lines.length > 0 && (
                           <div>
                             <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
