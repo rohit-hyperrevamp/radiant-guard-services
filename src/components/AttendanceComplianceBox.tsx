@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ChevronDown,
@@ -85,6 +85,7 @@ export function AttendanceComplianceBox({
   variant?: "row" | "tile";
 }) {
   const session = useHasSupabaseSession();
+  const queryClient = useQueryClient();
   const month = `${year}-${String(monthIdx + 1).padStart(2, "0")}-01`;
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -93,46 +94,65 @@ export function AttendanceComplianceBox({
   // Opens on every employee of the month (non-compliant first, in red); "Non-compliant" filters.
   const [view, setView] = useState<"non" | "all">("all");
 
-  const peopleQ = useQuery({
-    // Everyone with at least one duty in the month: the tile shows total / non-compliant and the
-    // dialog can look up any employee, not only those above the limit.
-    queryKey: ["attendance-compliance-people", month, windowKey, 0],
+  // The tile only needs two figures: one small aggregate call, not the whole list.
+  const countsQ = useQuery({
+    queryKey: ["attendance-compliance-counts", month, windowKey, COMPLIANCE_DUTY_LIMIT],
     enabled: session,
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
     queryFn: async () => {
-      // The API caps every response at 1,000 rows and a month has several thousand
-      // people, so read the list in 1,000-row pages, five pages at a time (the RPC
-      // has a total order: duties, name, candidate id). Duplicates are dropped by id.
-      const PAGE = 1000;
-      const BATCH = 5;
-      const fetchPage = async (from: number) => {
-        const { data, error } = await supabase
-          .rpc(
-            "attendance_compliance_people" as never,
-            {
-              _month: month,
-              _window: windowKey || "all",
-              _min: 0,
-            } as never,
-          )
-          .range(from, from + PAGE - 1);
-        if (error) throw error;
-        return (data ?? []) as PersonRow[];
-      };
-      const byId = new Map<string, PersonRow>();
-      for (let start = 0; ; start += PAGE * BATCH) {
-        const pages = await Promise.all(
-          Array.from({ length: BATCH }, (_, i) => fetchPage(start + i * PAGE)),
-        );
-        for (const rows of pages) for (const r of rows) byId.set(r.candidate_id, r);
-        if (pages[BATCH - 1].length < PAGE) break;
-      }
-      return [...byId.values()].sort(
-        (x, y) =>
-          Number(y.duties) - Number(x.duties) ||
-          (x.full_name ?? "").localeCompare(y.full_name ?? ""),
+      const { data, error } = await supabase.rpc(
+        "attendance_compliance_counts" as never,
+        { _month: month, _window: windowKey || "all", _limit: COMPLIANCE_DUTY_LIMIT } as never,
       );
+      if (error) throw error;
+      const row = (Array.isArray(data) ? data[0] : data) as
+        | { total: number; non_compliant: number }
+        | undefined;
+      return { total: Number(row?.total ?? 0), nonCompliant: Number(row?.non_compliant ?? 0) };
     },
+  });
+
+  const peopleQueryFn = async () => {
+    // The API caps every response at 1,000 rows and a month has several thousand
+    // people, so read the list in 1,000-row pages, five pages at a time (the RPC
+    // has a total order: duties, name, candidate id). Duplicates are dropped by id.
+    const PAGE = 1000;
+    const BATCH = 5;
+    const fetchPage = async (from: number) => {
+      const { data, error } = await supabase
+        .rpc(
+          "attendance_compliance_people" as never,
+          {
+            _month: month,
+            _window: windowKey || "all",
+            _min: 0,
+          } as never,
+        )
+        .range(from, from + PAGE - 1);
+      if (error) throw error;
+      return (data ?? []) as PersonRow[];
+    };
+    const byId = new Map<string, PersonRow>();
+    for (let start = 0; ; start += PAGE * BATCH) {
+      const pages = await Promise.all(
+        Array.from({ length: BATCH }, (_, i) => fetchPage(start + i * PAGE)),
+      );
+      for (const rows of pages) for (const r of rows) byId.set(r.candidate_id, r);
+      if (pages[BATCH - 1].length < PAGE) break;
+    }
+    return [...byId.values()].sort(
+      (x, y) =>
+        Number(y.duties) - Number(x.duties) || (x.full_name ?? "").localeCompare(y.full_name ?? ""),
+    );
+  };
+
+  const peopleQ = useQuery({
+    // Everyone with at least one duty in the month, so the dialog can look up any employee.
+    // Loaded only while the dialog is open (or warmed on hover), never for the tile.
+    queryKey: ["attendance-compliance-people", month, windowKey, 0],
+    enabled: session && open,
+    staleTime: 5 * 60_000,
+    queryFn: peopleQueryFn,
   });
 
   const people = useMemo(() => peopleQ.data ?? [], [peopleQ.data]);
@@ -153,8 +173,19 @@ export function AttendanceComplianceBox({
     month: "long",
     year: "numeric",
   });
-  const total = people.length;
-  const count = nonCompliant.length;
+  // The full list (when loaded) is authoritative; otherwise the tile's aggregate.
+  const total = peopleQ.data ? people.length : (countsQ.data?.total ?? 0);
+  const count = peopleQ.data ? nonCompliant.length : (countsQ.data?.nonCompliant ?? 0);
+  const tileLoading = !peopleQ.data && countsQ.isLoading;
+  const tileError = !peopleQ.data && countsQ.isError;
+  const warmList = () => {
+    if (session)
+      void queryClient.prefetchQuery({
+        queryKey: ["attendance-compliance-people", month, windowKey, 0],
+        queryFn: peopleQueryFn,
+        staleTime: 5 * 60_000,
+      });
+  };
   const loadedValue = (
     <>
       {total.toLocaleString("en-IN")}
@@ -171,7 +202,8 @@ export function AttendanceComplianceBox({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          disabled={peopleQ.isLoading}
+          onMouseEnter={warmList}
+          onFocus={warmList}
           data-panel="true"
           className={`dashboard-summary-tile group relative flex h-[124px] min-w-0 snap-start flex-col overflow-hidden rounded-2xl border border-border/40 p-3 text-left transition-colors sm:h-[172px] sm:rounded-[26px] sm:p-5 ${ACCENT_TILE_BG[count > 0 ? "rose" : "emerald"]}`}
         >
@@ -192,9 +224,9 @@ export function AttendanceComplianceBox({
           </div>
           <div className="mt-auto flex items-end justify-between gap-2">
             <span className="font-display text-[22px] font-medium leading-none tabular-nums text-foreground sm:text-[32px]">
-              {peopleQ.isLoading ? (
+              {tileLoading ? (
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              ) : peopleQ.isError ? (
+              ) : tileError ? (
                 "—"
               ) : (
                 loadedValue
@@ -209,7 +241,8 @@ export function AttendanceComplianceBox({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          disabled={peopleQ.isLoading}
+          onMouseEnter={warmList}
+          onFocus={warmList}
           className="flex w-full items-center gap-3 rounded-xl border border-border/70 bg-card px-4 py-3 text-left shadow-sm transition hover:border-primary/40 hover:bg-primary/5 sm:rounded-2xl"
         >
           <span
@@ -230,9 +263,9 @@ export function AttendanceComplianceBox({
             </span>
           </span>
           <span className="font-display text-2xl font-bold tabular-nums text-foreground">
-            {peopleQ.isLoading ? (
+            {tileLoading ? (
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-            ) : peopleQ.isError ? (
+            ) : tileError ? (
               "—"
             ) : (
               loadedValue
@@ -299,7 +332,11 @@ export function AttendanceComplianceBox({
                     className="pl-9"
                   />
                 </div>
-                {filtered.length === 0 ? (
+                {!peopleQ.data ? (
+                  <p className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Loading employees…
+                  </p>
+                ) : filtered.length === 0 ? (
                   <p className="py-8 text-center text-sm text-muted-foreground">
                     {searching
                       ? "No employee with attendance this month matches."
