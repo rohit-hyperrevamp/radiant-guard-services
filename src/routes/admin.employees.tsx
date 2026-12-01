@@ -1,5 +1,5 @@
 import { matchesSearch as matchesSearchText, buildSearchHay, compileSearch, type SearchHay } from "@/lib/search-match";
-import { EmployeeRowActions } from "@/components/EmployeeRowActions";
+import { ChangeEmployeeIdDialog, EmployeeRowActions } from "@/components/EmployeeRowActions";
 import { requestEmployeeStatusAction } from "@/lib/employee-status-action";
 import { hasEmployeeOffboarding } from "@/lib/employee-workspace";
 import { patchEmployeeSlice } from "@/lib/employee-list-cache";
@@ -71,6 +71,7 @@ import {
   Upload,
   UserPlus,
   X,
+  Pencil,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -4044,10 +4045,6 @@ function EmployeesPage() {
     onEnableRehire={rehireByCandidate.get(c.id)?.isFinal && rehireByCandidate.get(c.id)?.canAct ? () => { const request = rehireByCandidate.get(c.id)?.request; if (request) setEnableRehireTarget(request); } : undefined}
     onPostings={() => setPostingsFor(c.id)}
     onSign={docType => setSignTarget({ id: c.id, docType })}
-    employeeCode={c.employee_code}
-    employeeName={c.full_name}
-    canChangeId={canAction("employees", "employee_id", "edit")}
-    onIdChanged={() => void qc.invalidateQueries({ queryKey: QK })}
     statusLabel={c.is_enabled && c.status !== "inactive" ? "Start offboarding" : "Reactivate employee"}
     statusActive={c.is_enabled && c.status !== "inactive"}
     statusDisabled={(!c.is_enabled && c.no_hire) || c.offboarding_details?.collection_status === "pending" || offboardMut.isPending || toggleEnabledMut.isPending}
@@ -6648,6 +6645,10 @@ function CandidateWizard({
 }) {
   const isEmployeeMode = mode === "employee";
   const qc = useQueryClient();
+  // Employee ID is changed through change_employee_code (Access Control employees::employee_id).
+  const [idDialogOpen, setIdDialogOpen] = useState(false);
+  const [codeOverride, setCodeOverride] = useState<string | null>(null);
+  useEffect(() => setCodeOverride(null), [editing?.id]);
   const rolesQuery = useRolesLite();
   const rolesList = rolesQuery.data ?? [];
   const { branches } = useBranches();
@@ -8077,10 +8078,19 @@ function CandidateWizard({
                 editing.status === "inactive") && (
                 <div className="mt-3 hidden flex-wrap items-center gap-2 sm:flex">
                   <StatusBadge status={form.status || editing.status} />
-                  {(editing as { employee_code?: string }).employee_code && (
+                  {(codeOverride ?? (editing as { employee_code?: string }).employee_code) && (
                     <Badge className="border-0 bg-primary/10 font-mono text-[11px] font-semibold text-primary">
-                      {(editing as { employee_code?: string }).employee_code}
+                      {codeOverride ?? (editing as { employee_code?: string }).employee_code}
                     </Badge>
+                  )}
+                  {wizardCanAction("employees", "employee_id", "edit") && (
+                    <button
+                      type="button"
+                      onClick={() => setIdDialogOpen(true)}
+                      className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-accent ring-1 ring-accent/30 transition hover:bg-accent/10"
+                    >
+                      <Pencil className="h-3 w-3" /> Change ID
+                    </button>
                   )}
                   {(() => {
                     const unitId = form.unit_id || editing.unit_id;
@@ -8179,10 +8189,33 @@ function CandidateWizard({
                 <p className="truncate text-sm font-medium">{currentStep.label}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                {(editing?.employee_code || editing?.candidate_code) && (
+                {(codeOverride || editing?.employee_code || editing?.candidate_code) && (
                   <Badge className="border-0 bg-primary/10 font-mono text-[11px] font-semibold text-primary">
-                    {editing.employee_code || editing.candidate_code}
+                    {codeOverride || editing?.employee_code || editing?.candidate_code}
                   </Badge>
+                )}
+                {idDialogOpen && editing && (
+                  <ChangeEmployeeIdDialog
+                    candidateId={editing.id}
+                    currentCode={codeOverride ?? editing.employee_code ?? ""}
+                    name={editing.full_name ?? ""}
+                    onClose={() => setIdDialogOpen(false)}
+                    onChanged={(code) => {
+                      setIdDialogOpen(false);
+                      setCodeOverride(code);
+                      void qc.invalidateQueries({ queryKey: QK });
+                    }}
+                  />
+                )}
+                {isEditingEmployeeProfile && wizardCanAction("employees", "employee_id", "edit") && (
+                  <button
+                    type="button"
+                    onClick={() => setIdDialogOpen(true)}
+                    aria-label="Change employee ID"
+                    className="grid h-7 w-7 place-items-center rounded-full text-accent ring-1 ring-accent/30"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
                 )}
               </div>
             </div>
@@ -8276,10 +8309,21 @@ function CandidateWizard({
                   <h2 className="mt-1 text-xl font-semibold text-foreground">
                     {editing ? "Edit profile" : "New profile"}
                   </h2>
-                  {(editing?.employee_code || editing?.candidate_code) && (
-                    <p className="mt-2 font-mono text-xs text-muted-foreground">
-                      {editing.employee_code || editing.candidate_code}
-                    </p>
+                  {(codeOverride || editing?.employee_code || editing?.candidate_code) && (
+                    <div className="mt-2 flex items-center gap-2">
+                      <p className="font-mono text-xs text-muted-foreground">
+                        {codeOverride || editing?.employee_code || editing?.candidate_code}
+                      </p>
+                      {isEditingEmployeeProfile && wizardCanAction("employees", "employee_id", "edit") && (
+                        <button
+                          type="button"
+                          onClick={() => setIdDialogOpen(true)}
+                          className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-accent ring-1 ring-accent/30 transition hover:bg-accent/10"
+                        >
+                          <Pencil className="h-3 w-3" /> Change ID
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
                 <nav

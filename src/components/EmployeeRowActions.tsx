@@ -9,7 +9,6 @@ import {
   Network,
   MapPin,
   Loader2,
-  Hash,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -48,10 +47,6 @@ export function EmployeeRowActions({
   statusActive,
   statusDisabled,
   onEnableRehire,
-  employeeCode,
-  employeeName,
-  canChangeId,
-  onIdChanged,
 }: {
   id: string;
   canEdit: boolean;
@@ -67,14 +62,8 @@ export function EmployeeRowActions({
   statusActive: boolean;
   statusDisabled?: boolean;
   onEnableRehire?: () => void;
-  /** Current Employee ID; with `canChangeId` the menu offers "Change employee ID". */
-  employeeCode?: string | null;
-  employeeName?: string | null;
-  canChangeId?: boolean;
-  onIdChanged?: (newCode: string) => void;
 }) {
   const [letters, setLetters] = useState<string | null>(null);
-  const [idOpen, setIdOpen] = useState(false);
   return (
     <div className="flex flex-nowrap items-center justify-end gap-1.5">
       {canEdit && (
@@ -150,12 +139,6 @@ export function EmployeeRowActions({
               Client sites
             </DropdownMenuItem>
           )}
-          {canChangeId && (
-            <DropdownMenuItem onSelect={() => setIdOpen(true)}>
-              <Hash />
-              Change employee ID
-            </DropdownMenuItem>
-          )}
           {canEdit && (
             <>
               <DropdownMenuSeparator />
@@ -185,24 +168,12 @@ export function EmployeeRowActions({
           launcherHidden
         />
       )}
-      {idOpen && (
-        <ChangeEmployeeIdDialog
-          candidateId={id}
-          currentCode={employeeCode ?? ""}
-          name={employeeName ?? ""}
-          onClose={() => setIdOpen(false)}
-          onChanged={(code) => {
-            setIdOpen(false);
-            onIdChanged?.(code);
-          }}
-        />
-      )}
     </div>
   );
 }
 
 /** Change an employee's ID through the server-side check (permission, unique, format, audit log). */
-function ChangeEmployeeIdDialog({
+export function ChangeEmployeeIdDialog({
   candidateId,
   currentCode,
   name,
