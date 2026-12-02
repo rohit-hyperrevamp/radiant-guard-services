@@ -1,6 +1,7 @@
 import { useUnitDesignations } from "@/lib/unit-designations";
 import { roundDutyDays } from "@/lib/duty-days";
 import { mergeAttendanceHourRows } from "@/lib/attendance-excel-rows";
+import { importRowIdentityConflict } from "@/lib/attendance-import-identity";
 import { chunkByRowBudget, crossLaneDuplicates, runInLanes, sharedTokenLanes } from "@/lib/attendance-import-batch";
 import { mapPool } from "@/lib/supabase-batch";
 import { UnitDesignationSelect } from "@/components/UnitDesignationSelect";
@@ -3761,6 +3762,16 @@ function MusterRollPage() {
           break;
         }
       }
+      // Employee-name column (header "Name", "Employee Name", "Name of Workman"…),
+      // used to cross-check the ID on each row.
+      let nameCol = -1;
+      for (let c = 0; c < headerRow.length; c++) {
+        const h = norm(String(headerRow[c] ?? ""));
+        if (h.includes("name") && !h.includes("father") && !h.includes("unit") && !h.includes("branch") && !h.includes("site") && !h.includes("client")) {
+          nameCol = c;
+          break;
+        }
+      }
       const contractDesigByNorm = new Map(
         contractDesignations.map((d) => [norm(d.designationName), d]),
       );
@@ -3905,6 +3916,15 @@ function MusterRollPage() {
           // Several people on this muster share that name / ID: never guess.
           unmatchedNames.push(`${labelCell} (matches more than one employee)`);
           continue;
+        }
+        if (mr) {
+          // A mistyped ID can match a different person than the name on the same
+          // row (e.g. 44370 keyed as 44340): never post one guard's days to another.
+          const conflict = importRowIdentityConflict(row, mr, matchCell, nameCol, norm);
+          if (conflict) {
+            unmatchedNames.push(`${labelCell} (${conflict})`);
+            continue;
+          }
         }
         if (!mr) {
           // Not on the muster yet — keep the row and resolve the person below.
