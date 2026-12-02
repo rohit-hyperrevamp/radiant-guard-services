@@ -1,0 +1,41 @@
+-- Applied to production 02-Dec-2026 (owner: fix all attendance saved against employees not deployed at the site, per the signed cards).
+-- Card-verified fixes, one transaction per case; every touched row is in backup_undeployed_attendance_fix_20261202 (case_ref, action).
+-- Script: scratchpad apply.cjs (per case: TYPO = move days to the deployed employee on the card; DUPLICATE = drop copies already saved under the correct employee;
+-- GENUINE = add candidate_units posting; NO_DATA = delete all-absent rows). Unclear cases left untouched (see Downloads/Attendance_undeployed_STILL_TO_CHECK.csv).
+--   TYPO      CLI4109|2026-09|46679      -> 48679 pavan prakash aatapatakar: moved 29 days (29 worked), dropped 0 already-saved duplicates
+--   TYPO      CLI4109|2026-09|47352      -> 47953 Pavan Kumar Chaubey: moved 1 days (1 worked), dropped 0 already-saved duplicates
+--   TYPO      CLI4109|2026-09|47814      -> 47844 Pratik Avinash Khune: moved 2 days (2 worked), dropped 0 already-saved duplicates
+--   TYPO      CLI4109|2026-09|48158      -> 48159 Gopal Dnyaneshwar Rathod: moved 5 days (5 worked), dropped 0 already-saved duplicates
+--   TYPO      CLI4109|2026-09|48513      -> 48443 Abhishek Kumar Jha: moved 18 days (18 worked), dropped 0 already-saved duplicates
+--   TYPO      CLI4109|2026-09|49391      -> 49341 yogesh pandharinath thakare: moved 3 days (3 worked), dropped 0 already-saved duplicates
+--   TYPO      CLI4109|2026-09|49553      -> 46553 Man Singh: moved 7 days (7 worked), dropped 0 already-saved duplicates
+--   DUPLICATE CLI3435|2026-09|47527      -> 47591 Dhaval Sakariya: moved 0 days (0 worked), dropped 30 already-saved duplicates
+--   TYPO      CLI2977|2026-08|45179      -> 45174 Sohit Kumar Panday: moved 11 days (9 worked), dropped 0 already-saved duplicates
+--   TYPO      CLI2977|2026-09|45179      -> 45174 Sohit Kumar Panday: moved 20 days (17 worked), dropped 0 already-saved duplicates
+--   NO_DATA   CLI3672|2026-09|44736      deleted 9 rows with no work
+--   DUPLICATE CLI2368|2026-09|47511      -> 47514 Rajendra Onkar Dandage: moved 0 days (0 worked), dropped 21 already-saved duplicates
+--   TYPO      CLI2161|2026-09|40203      -> 49203 Gobinda Pegu: moved 14 days (14 worked), dropped 0 already-saved duplicates
+--   DUPLICATE CLI4497|2026-09|49402      -> 49702 Sukhram Saket: moved 0 days (0 worked), dropped 30 already-saved duplicates
+--   TYPO      CLI4497|2026-09|49644      -> 49677 Parmeshwar Ramrao Devhare: moved 30 days (2 worked), dropped 0 already-saved duplicates
+--   TYPO      CLI4158|2026-09|44689      -> 44680 Ajit Rampher Pandey: moved 2 days (2 worked), dropped 0 already-saved duplicates
+--   DUPLICATE CLI3785|2026-09|49488      -> 49483 Shiv Kumar: moved 0 days (0 worked), dropped 30 already-saved duplicates
+--   DUPLICATE CLI4413|2026-09|48807      -> 48897 Sachin Rajaram Koli: moved 0 days (0 worked), dropped 30 already-saved duplicates
+--   GENUINE   CLI3259|2026-09|48693      posting added (reliever); 14 worked days now visible
+--   GENUINE   CLI1021|2026-09|45619      posting added (reliever); 1 worked days now visible
+--   TYPO      CLI2742|2026-08|45407      -> 45464 Bajrangi Gupta: moved 1 days (1 worked), dropped 0 already-saved duplicates
+--   DUPLICATE CLI3558|2026-09|48780      -> 48740 Joginder Singh: moved 0 days (0 worked), dropped 30 already-saved duplicates
+--   TYPO      CLI2979|2026-08|47993      -> 47998 Pravinkumar Jamubhai Rathwa: moved 11 days (7 worked), dropped 0 already-saved duplicates
+--   TYPO      CLI2979|2026-09|47993      -> 47998 Pravinkumar Jamubhai Rathwa: moved 20 days (13 worked), dropped 0 already-saved duplicates
+--   DUPLICATE CLI2798|2026-08|44414      -> 44920 Devulapelly Ramesh: moved 0 days (0 worked), dropped 4 already-saved duplicates
+--   DUPLICATE CLI2798|2026-09|44414      -> 44920 Devulapelly Ramesh: moved 0 days (0 worked), dropped 8 already-saved duplicates
+--   GENUINE   CLI4786|2026-09|44736      posting added (reliever); 10 worked days now visible
+--   NO_DATA   CLI4786|2026-09|47376      deleted 14 rows with no work
+--   NO_DATA   CLI4786|2026-09|49195      deleted 14 rows with no work
+--   GENUINE   CLI3619|2026-09|49256      posting added (reliever); 6 worked days now visible
+--   GENUINE   CLI4790|2026-09|44736      posting added (reliever); 1 worked days now visible
+--   NO_DATA   CLI4790|2026-09|49256      deleted 21 rows with no work
+--   GENUINE   CLI4091|2026-09|34264      posting added (reliever); 7 worked days now visible
+--   GENUINE   CLI4091|2026-09|40934      posting added (regular); 18 worked days now visible
+--   GENUINE   CLI4091|2026-09|41047      posting added (regular); 19 worked days now visible
+--   GENUINE   CLI4091|2026-09|43010      posting added (regular); 19 worked days now visible
+--   GENUINE   CLI4091|2026-09|K3000      posting added (regular); 15 worked days now visible
