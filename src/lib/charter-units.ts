@@ -5,6 +5,7 @@ import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { fetchActiveClientIds } from "@/lib/active-clients";
 import { visibleClientRows } from "@/lib/client-visibility";
 import { buildSearchHay, compileSearch, type SearchHay } from "@/lib/search-match";
+import { payrollPeriodForMonth, type PayrollWindow } from "@/lib/payroll-period";
 
 /**
  * Shared unit roster used by the Attendance / Invoice / Payroll charters.
@@ -48,6 +49,8 @@ export type CharterUnitRow = {
   client_city?: string | null;
   contract_codes: string[];
   contract_end: string | null;
+  /** Start/end of the site's active and expired client contracts (null for sites without a contract). */
+  contract_ranges?: ContractRange[] | null;
   /** People deployed here (home unit or posting) — not scope assignments. */
   active_employee_count: number;
   /** Deployed + scope-assigned people (= full security_guards length); present from the fast RPC. */
@@ -307,4 +310,31 @@ export function filterCharterUnitsBySearch<T extends SearchableUnit>(units: read
   const test = compileSearch(query);
   if (!test) return units.slice();
   return units.filter((u) => test(unitHay(u)));
+}
+
+/** One client contract's validity, as returned in `contract_ranges` (ISO dates; `e` null = open-ended). */
+export type ContractRange = { s: string | null; e: string | null };
+
+/**
+ * True when a site should be listed for the payroll period [start, end]: some contract range overlaps it.
+ * Sites without any contract (non-billable home units) keep their previous behaviour and are always listed.
+ * A contract that ends and is not renewed therefore stays in the months it covered and drops out afterwards.
+ */
+export function unitCoversPeriod(unit: { contract_ranges?: ContractRange[] | null }, start: string, end: string): boolean {
+  const ranges = unit.contract_ranges;
+  if (!ranges || ranges.length === 0) return true;
+  return ranges.some((r) => (!r.s || r.s <= end) && (!r.e || r.e >= start));
+}
+
+/** Registers: keep only sites whose contract covers their own payroll period for the selected month. */
+export function unitsCoveringMonth<T extends { id: string; contract_ranges?: ContractRange[] | null }>(
+  units: T[],
+  year: number,
+  monthIdx: number,
+  windowsByUnit: Map<string, PayrollWindow>,
+): T[] {
+  return units.filter((u) => {
+    const p = payrollPeriodForMonth(year, monthIdx, windowsByUnit.get(u.id) ?? null);
+    return unitCoversPeriod(u, p.start, p.end);
+  });
 }

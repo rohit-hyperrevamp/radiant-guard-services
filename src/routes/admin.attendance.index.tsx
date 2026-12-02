@@ -18,6 +18,7 @@ import {
   fetchCharterUnitsLite,
   filterCharterUnitsBySearch,
   type CharterPageData,
+  unitsCoveringMonth,
 } from "@/lib/charter-units";
 import { usePayrollWindowSelection } from "@/lib/use-payroll-window-selection";
 import { AttendanceComplianceBox } from "@/components/AttendanceComplianceBox";
@@ -160,9 +161,10 @@ function AttendanceUnitsPage() {
     "attendance",
   );
   const { monthIdx, year, selectedKey, windowsByUnit, unitIdsForWindow } = periodSelection;
+  // A site is listed only for months its contract covers (expired, unrenewed contracts drop out afterwards).
   const windowUnits = useMemo(
-    () => units.filter((unit) => unitIdsForWindow.has(unit.id)),
-    [units, unitIdsForWindow],
+    () => unitsCoveringMonth(units.filter((unit) => unitIdsForWindow.has(unit.id)), year, monthIdx, windowsByUnit),
+    [units, unitIdsForWindow, year, monthIdx, windowsByUnit],
   );
   const unitOptions = useMemo(
     () =>

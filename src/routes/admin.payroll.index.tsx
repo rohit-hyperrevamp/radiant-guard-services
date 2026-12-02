@@ -13,7 +13,7 @@ import { ListSkeleton } from "@/components/Skeletons";
 import { FinanceCharter } from "@/components/FinanceCharter";
 import { PayrollWindowPeriodPicker } from "@/components/PayrollWindowPeriodPicker";
 import { MonthYearPicker } from "@/components/MonthYearPicker";
-import { CHARTER_UNITS_QK, fetchCharterUnits, useCharterActiveEmployees } from "@/lib/charter-units";
+import { CHARTER_UNITS_QK, fetchCharterUnits, useCharterActiveEmployees, unitsCoveringMonth } from "@/lib/charter-units";
 import { usePayrollWindowSelection } from "@/lib/use-payroll-window-selection";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
 import type { MoneyStatus } from "@/lib/period-status";
@@ -68,7 +68,11 @@ function PayrollUnitsPage() {
   );
   const periodSelection = usePayrollWindowSelection(units.map((unit) => unit.id), search, "payroll");
   const { monthIdx, year, selectedKey, windowsByUnit, unitIdsForWindow } = periodSelection;
-  const windowUnits = useMemo(() => units.filter((unit) => unitIdsForWindow.has(unit.id)), [units, unitIdsForWindow]);
+  // A site is listed only for months its contract covers (expired, unrenewed contracts drop out afterwards).
+  const windowUnits = useMemo(
+    () => unitsCoveringMonth(units.filter((unit) => unitIdsForWindow.has(unit.id)), year, monthIdx, windowsByUnit),
+    [units, unitIdsForWindow, year, monthIdx, windowsByUnit],
+  );
   const unitOptions = useMemo(
     () =>
       windowUnits.filter(
