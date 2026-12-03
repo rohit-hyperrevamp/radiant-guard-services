@@ -147,3 +147,16 @@ export async function generateFinalInvoice(args: GenerateFinalInvoiceArgs): Prom
   if (!row?.invoice_no) throw new Error("Invoice number could not be allocated");
   return row;
 }
+
+/**
+ * Super Admin only (checked in the database): unlock a finalised invoice so it recalculates and can be generated again.
+ * The invoice number stays reserved - generating the same sites/period/part again re-issues the original number.
+ */
+export async function reopenFinalInvoice(finalInvoiceId: string, reason: string): Promise<string> {
+  const { data, error } = await supabase.rpc("reopen_final_invoice" as never, {
+    _final_invoice_id: finalInvoiceId,
+    _reason: reason,
+  } as never);
+  if (error) throw error;
+  return String(data ?? "");
+}

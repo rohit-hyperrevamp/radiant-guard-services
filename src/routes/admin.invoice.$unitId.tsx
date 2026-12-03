@@ -6,7 +6,7 @@ import { fetchAttendedCandidateIds } from "@/lib/period-roster";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Download, Eye, FileCheck2, Loader2, Upload } from "lucide-react";
+import { ChevronLeft, Download, Eye, FileCheck2, Loader2, RotateCcw, Upload } from "lucide-react";
 import { z } from "zod";
 import { toast } from "sonner";
 
@@ -48,8 +48,10 @@ import { normalizeState, resolveGstBillingBranch, taxSplit, useGstBillingBranche
 import { logActivity } from "@/lib/activity-log";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { PERIOD_STATUS_QK } from "@/lib/period-status";
-import { useFinalInvoicesForUnits, unitPeriodKey } from "@/lib/final-invoice";
+import { FINAL_INVOICE_QK, reopenFinalInvoice, useFinalInvoicesForUnits, unitPeriodKey } from "@/lib/final-invoice";
 import { FinalInvoiceDialog, type FinalInvoiceTarget } from "@/components/FinalInvoiceDialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { DEFAULT_SPLIT, EXCLUDE, INVOICE_ITEMS, isSplit, loadOrgInvoiceSplit, totalsForPart } from "@/lib/invoice-split";
 import { contractMonthlyBilling, invoiceMonthlyRateLabel } from "@/lib/contract-rate-display";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
@@ -216,7 +218,7 @@ function PayrollUnitPage() {
   const queryClient = useQueryClient();
   const tallyInvoiceInputRef = useRef<HTMLInputElement>(null);
   const [uploadingTallyInvoice, setUploadingTallyInvoice] = useState(false);
-  const { canAction } = useCurrentPermissions();
+  const { canAction, isSuperAdmin } = useCurrentPermissions();
   const canUploadTallyInvoice = canAction("invoice", "upload_tally", "edit");
   const canFinaliseInvoice = canAction("invoice", "finalise", "edit");
   // Invoice numbers only exist once the invoice has been finalised.
@@ -225,6 +227,27 @@ function PayrollUnitPage() {
   const [activePart, setActivePart] = useState<string>("main");
   const finalInvoice = finalInvoicesQ.data?.get(unitPeriodKey(unitId, start, end, activePart)) ?? null;
   const [finalDialogOpen, setFinalDialogOpen] = useState(false);
+  // Reopening a finalised invoice is a Super-Admin-only action (also enforced in reopen_final_invoice).
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
+  const [reopening, setReopening] = useState(false);
+  const submitReopen = async () => {
+    if (!finalInvoice || reopening) return;
+    if (!reopenReason.trim()) { toast.error("Enter a reason for reopening this invoice"); return; }
+    setReopening(true);
+    try {
+      const no = await reopenFinalInvoice(finalInvoice.id, reopenReason.trim());
+      await queryClient.invalidateQueries({ queryKey: [FINAL_INVOICE_QK] });
+      await queryClient.invalidateQueries({ queryKey: [PERIOD_STATUS_QK] });
+      setReopenOpen(false);
+      setReopenReason("");
+      toast.success(`Invoice ${no} reopened. Generate it again when ready; it keeps number ${no}.`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not reopen the invoice");
+    } finally {
+      setReopening(false);
+    }
+  };
 
   const periodDates = useMemo(() => buildDates(start, end), [start, end]);
 
@@ -1001,6 +1024,11 @@ function PayrollUnitPage() {
               Upload Tally invoice
             </Button>
           )}
+          {isSuperAdmin && finalInvoice && (
+            <Button variant="outline" size="sm" onClick={() => setReopenOpen(true)} title="Super Admin: unlock this finalised invoice">
+              <RotateCcw className="mr-1.5 h-4 w-4" /> Reopen invoice
+            </Button>
+          )}
           {canFinaliseInvoice && !finalInvoice && (
             <Button size="sm" disabled={sheet?.status !== "approved" || !!error || !data} onClick={() => setFinalDialogOpen(true)}>
               <FileCheck2 className="mr-1.5 h-4 w-4" /> Generate final invoice
@@ -1201,6 +1229,35 @@ function PayrollUnitPage() {
       />
 
       {invoiceSheetData && !error && <TaxInvoiceSheet data={invoiceSheetData} />}
+
+      <Dialog open={reopenOpen} onOpenChange={(o) => { if (!reopening) setReopenOpen(o); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reopen invoice {finalInvoice?.invoice_no}?</DialogTitle>
+            <DialogDescription>
+              The invoice is unlocked and recalculates from current attendance and rates, and every site on it shows as not
+              finalised again. Its number <span className="font-semibold tabular-nums">{finalInvoice?.invoice_no}</span> stays
+              reserved: when you click Generate final invoice again, it is re-issued with the same number.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <label htmlFor="reopen-reason" className="text-sm font-medium">Reason (required)</label>
+            <Textarea
+              id="reopen-reason"
+              value={reopenReason}
+              onChange={(e) => setReopenReason(e.target.value)}
+              placeholder="e.g. Attendance corrected after client review"
+              rows={3}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={reopening} onClick={() => setReopenOpen(false)}>Cancel</Button>
+            <Button disabled={reopening || !reopenReason.trim()} onClick={() => void submitReopen()}>
+              {reopening && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Reopen invoice
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <FinalInvoiceDialog
         open={finalDialogOpen}
