@@ -1,0 +1,8 @@
+-- Applied 03-Dec-2026 (owner: wherever a contract copy is an Excel file, replace it with a screenshot of the source sheet; start with CLI4823).
+-- CLI4823 L&T Finance HD Kote, contract CON16365: its two Excel copies replaced with screenshots of the sheets the contract uses,
+-- taken from the Excel as it renders (WTH Revised L&T Finance Salary Structure Pan India.xlsx):
+--   "Exi GL SG Other State" (Un-Armed Guard 12 hrs - Karnataka Semi-skilled Zone IV, gross 25869.64) and
+--   "GL Armed Guard L&T Rate" (Armed Guard - Karnataka, gross 35112.16).
+-- contract_copies rows updated in place (storage_path -> rate-cards/shot-<sha1>.jpeg, file_name, sources incl. replaced_excel);
+-- the Excel objects stay in storage because other contracts still point at them. Done by script (cc/replace4823.mjs).
+-- Backup of the previous rows: backup_contract_copies_xlsx_to_image_20261203.
