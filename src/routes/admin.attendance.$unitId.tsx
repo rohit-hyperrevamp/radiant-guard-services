@@ -53,6 +53,7 @@ interface SpeechRecognitionLike {
 }
 import { z } from "zod";
 import * as XLSX from "xlsx";
+import { downloadCsv } from "@/lib/csv-export";
 import { supabase } from "@/integrations/supabase/client";
 import { getReference } from "@/lib/reference-data";
 import { logActivity } from "@/lib/activity-log";
@@ -4681,6 +4682,79 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     ? `Payroll window: ${payrollWindow.label}`
     : "Payroll window: full calendar month";
 
+  // Export the muster exactly as shown (codes per day, ED hours row, totals) through the shared
+  // Excel/PDF chooser; downloadCsv honours the attendance::export permission.
+  const handleExportAttendance = () => {
+    const rows: Array<Record<string, unknown>> = [];
+    let sl = 0;
+    for (const mr of musterRows) {
+      if (mr.vacant) continue;
+      sl += 1;
+      const edOnlyLine = Boolean(mr.otOnly);
+      const totals = computeTotalsForRow(
+        mr.key,
+        edOnlyLine || Boolean(mr.reliever) || phExcluded.has(String(mr.emp.id)),
+        mr.emp.doj || null,
+      );
+      const base = {
+        sl,
+        emp_id: mr.emp.employee_code || "",
+        name: mr.emp.full_name || "",
+        designation: mr.designationName || "",
+        line: mr.reliever ? "Reliever" : "Regular",
+        doj: mr.emp.doj ? new Date(mr.emp.doj).toLocaleDateString("en-GB") : "",
+      };
+      const att: Record<string, unknown> = { ...base, row: "Attendance" };
+      const ed: Record<string, unknown> = { ...base, sl: "", row: "ED hrs" };
+      const rowShift = rowShiftHours(mr.key);
+      let hasEd = false;
+      for (const cell of periodCells) {
+        const entry = entryMap.get(`${mr.key}|${cell.date}`);
+        const isFuture = cell.date > todayStr;
+        const beforeDoj = Boolean(mr.emp.doj) && cell.date < mr.emp.doj;
+        att[`d_${cell.date}`] = edOnlyLine ? "" : entry?.code ? entry.code : !isFuture && !beforeDoj ? "A" : "";
+        const hrs = Math.round((Number(entry?.ot_hours) || 0) * rowShift * 100) / 100;
+        if (hrs > 0) hasEd = true;
+        ed[`d_${cell.date}`] = hrs > 0 ? hrs : "";
+      }
+      Object.assign(att, {
+        p_days: totals.pDays,
+        wo_days: totals.woDays,
+        ed_days: totals.otDays,
+        ed_hrs: totals.otHours,
+        ph_days: totals.phDays,
+        total_paid: totals.tDays,
+      });
+      rows.push(att);
+      if (hasEd) rows.push(ed);
+    }
+    if (rows.length === 0) {
+      toast.error("No employees on this sheet to export");
+      return;
+    }
+    const columns = [
+      { key: "sl", header: "Sl. No." },
+      { key: "emp_id", header: "Emp ID" },
+      { key: "name", header: "Employee Name" },
+      { key: "designation", header: "Designation" },
+      { key: "line", header: "Line" },
+      { key: "doj", header: "DOJ" },
+      { key: "row", header: "Row" },
+      ...periodCells.map((cell) => ({
+        key: `d_${cell.date}`,
+        header: `${cell.dayNum} ${MONTH_NAMES[cell.monthIdx]?.slice(0, 3) ?? ""}`,
+      })),
+      { key: "p_days", header: "P Days" },
+      { key: "wo_days", header: "WO Days" },
+      { key: "ed_days", header: "ED Days" },
+      { key: "ed_hrs", header: "ED Hrs" },
+      { key: "ph_days", header: "PH Days" },
+      { key: "total_paid", header: "Total Paid Days" },
+    ];
+    const code = unit?.code || "site";
+    downloadCsv(`Attendance_${code}_${MONTH_NAMES[monthIdx]}_${year}`, rows, columns);
+  };
+
   // "Add line item" UI state
   const [addCand, setAddCand] = useState<string>("");
   const [addDesig, setAddDesig] = useState<string>("");
@@ -4948,12 +5022,13 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           </Button>
           <Button
             variant="outline"
-            size="icon"
-            disabled
-            title="Export (coming soon)"
-            className="hidden h-10 w-10 shrink-0 rounded-xl sm:inline-flex"
+            onClick={handleExportAttendance}
+            disabled={isLoading || musterRows.length === 0}
+            title="Export this attendance sheet (Excel or PDF)"
+            className="h-10 shrink-0 rounded-xl"
           >
-            <Download className="h-4 w-4" />
+            <Download className="mr-2 h-4 w-4 shrink-0" />
+            <span className="truncate">Export attendance</span>
           </Button>
           <Button
             variant="outline"
