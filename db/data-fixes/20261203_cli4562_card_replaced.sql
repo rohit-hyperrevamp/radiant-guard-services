@@ -1,0 +1,5 @@
+-- Applied 03-Dec-2026 (owner asked to find the CLI4565 / CLI4562 attendance sheets). CLI4562 Bajaj Electricals Karnataka (8 HRS),
+-- sheet 26-Aug..25-Sep-2026: the attached "card" CLI4562.pdf was the Karnataka minimum-wage RATE CARD (bulk-uploaded 29-Nov-2026).
+-- Replaced with the client-signed September muster set from Drive "bajaj electrical sep-mail.pdf" (CLI2128 Shivajinagar,
+-- CLI2162 Kasaba Hubli, CLI1400 pages; 8-hr shift from 1-Sep = the guards on CLI4562). Uploaded to attendance-cards
+-- cards/2026-09/CLI4562-<sha1>.pdf; card row updated in place (script bel/attach.mjs). Backup: backup_cli4562_card_20261203.
