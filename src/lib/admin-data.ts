@@ -1017,6 +1017,23 @@ export function useUnits() {
     onSuccess: invalidate,
   });
 
+  // Status-only change (Clients list quick switch): writes nothing but units.status,
+  // so a one-click activate/deactivate can never resave other client fields.
+  const statusMut = useMutation({
+    mutationFn: async ({ id, status, label }: { id: string; status: CustomerStatus; label: string }) => {
+      const { data: updated, error } = await supabase
+        .from("units")
+        .update({ status } as never)
+        .eq("id", id)
+        .select("id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!updated) throw new Error("The client was not updated. Please check your access and try again.");
+      void logActivity({ module: "Clients", action: status === "active" ? "activate" : "deactivate", entityType: "units", entityId: id, entityLabel: label, details: { status } });
+    },
+    onSuccess: invalidate,
+  });
+
   const deleteMut = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("units").delete().eq("id", id);
@@ -1044,6 +1061,15 @@ export function useUnits() {
     }
   };
 
+  const setUnitStatus = async (id: string, status: CustomerStatus, label: string): Promise<Result> => {
+    try {
+      await statusMut.mutateAsync({ id, status, label });
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: friendlyDbError(e, "unit") };
+    }
+  };
+
   const deleteUnit = async (id: string) => {
     try {
       await deleteMut.mutateAsync(id);
@@ -1052,5 +1078,5 @@ export function useUnits() {
     }
   };
 
-  return { units, addUnit, updateUnit, deleteUnit };
+  return { units, addUnit, updateUnit, setUnitStatus, deleteUnit };
 }

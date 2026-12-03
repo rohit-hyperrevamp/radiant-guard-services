@@ -183,7 +183,7 @@ function emptyUnit(code: string): Omit<Unit, "id"> {
 
 function UnitManagerPage() {
   const { client } = Route.useSearch();
-  const { units, addUnit, updateUnit, deleteUnit } = useUnits();
+  const { units, addUnit, updateUnit, setUnitStatus, deleteUnit } = useUnits();
   const { branches } = useBranches();
   const { customers } = useCustomers();
   const { states } = useStates();
@@ -211,6 +211,8 @@ function UnitManagerPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Unit | null>(null);
   const [deleting, setDeleting] = useState<Unit | null>(null);
+  const [statusChange, setStatusChange] = useState<{ unit: Unit; next: "active" | "inactive" } | null>(null);
+  const [statusSaving, setStatusSaving] = useState(false);
 
   useEffect(() => {
     if (client) setQuery(client);
@@ -583,7 +585,15 @@ function UnitManagerPage() {
                     <ScrollingText text={u.branchLabel} className="text-xs text-muted-foreground" />
                   </td>
                   <td data-label="Status" className="px-5 py-3">
-                    <StatusBadge active={u.status === "active"} />
+                    {canEditClients ? (
+                      <StatusSwitch
+                        active={u.status === "active"}
+                        label={u.code}
+                        onRequest={(next) => setStatusChange({ unit: u, next })}
+                      />
+                    ) : (
+                      <StatusBadge active={u.status === "active"} />
+                    )}
                   </td>
                   <td data-label="Actions" className="px-5 py-3 text-right" data-col="actions">
                     <div className="inline-flex gap-1">
@@ -652,6 +662,42 @@ function UnitManagerPage() {
         }}
       />
 
+      <AlertDialog open={!!statusChange} onOpenChange={(o) => { if (!o && !statusSaving) setStatusChange(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{statusChange?.next === "active" ? "Activate client?" : "Make client inactive?"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              <span className="font-mono font-semibold text-foreground">{statusChange?.unit.code}</span>
+              {statusChange?.unit.name ? <> – {statusChange.unit.name}</> : null}
+              {statusChange?.next === "active"
+                ? " will move to the Active list and appear again on attendance, payroll and invoices for the months its client contract covers."
+                : " will move to the Inactive list and stop appearing on attendance, payroll and invoices. Saved records are kept, and you can activate it again at any time."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={statusSaving}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={statusSaving}
+              className={statusChange?.next === "inactive" ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : undefined}
+              onClick={async (e) => {
+                e.preventDefault();
+                if (!statusChange || statusSaving) return;
+                if (!canEditClients) { toast.error("You do not have permission to change clients"); return; }
+                setStatusSaving(true);
+                const { unit, next } = statusChange;
+                const r = await setUnitStatus(unit.id, next, unit.code || unit.name);
+                setStatusSaving(false);
+                if (!r.ok) { toast.error(r.error); return; }
+                setStatusChange(null);
+                toast.success(`${unit.code} is now ${next === "active" ? "active" : "inactive"}`);
+              }}
+            >
+              {statusSaving ? "Saving…" : statusChange?.next === "active" ? "Activate" : "Make inactive"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -685,6 +731,30 @@ function UnitManagerPage() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+/** One-click Active / Inactive switch for the Clients list (asks for confirmation before saving). */
+function StatusSwitch({ active, label, onRequest }: { active: boolean; label: string; onRequest: (next: "active" | "inactive") => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={active}
+      aria-label={`${label}: ${active ? "active, click to make inactive" : "inactive, click to activate"}`}
+      title={active ? "Click to make this client inactive" : "Click to activate this client"}
+      onClick={() => onRequest(active ? "inactive" : "active")}
+      className={cn(
+        "group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full py-1 pl-1 pr-3 text-[11px] font-semibold uppercase tracking-wider transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        active ? "bg-accent/15 text-accent hover:bg-accent/25" : "bg-rose-500/15 text-rose-700 hover:bg-rose-500/25",
+      )}
+    >
+      <span className={cn("relative inline-flex h-4 w-7 items-center rounded-full transition-colors", active ? "bg-accent" : "bg-rose-400/70")}>
+        <span className={cn("absolute h-3 w-3 rounded-full bg-white shadow transition-transform", active ? "translate-x-3.5" : "translate-x-0.5")} />
+      </span>
+      {active ? "active" : "inactive"}
+    </button>
   );
 }
 
@@ -1171,6 +1241,32 @@ function UnitFormDialog({
         <GuidedForm closeGuardRef={closeGuard.ref} title={editing ? "Edit client" : "New client"} steps={steps} stepKey={stepKey} onStepChange={requestStep} isStepComplete={isStepComplete} onCancel={() => onOpenChange(false)} onDiscard={editing ? undefined : draft.clear} entityLabel="client" onSaveDraft={editing ? undefined : () => { draft.save(); toast.success("Draft saved"); }} onSubmit={() => void saveUnit()} saving={isSaving} submitLabel={editing ? "Save changes" : "Create client"}>
           {draft.hasDraft && !editing && stepKey === "organization" && <div className="mb-4 flex items-center justify-between rounded-xl border border-accent/25 bg-accent/5 px-4 py-3 text-sm"><span className="text-muted-foreground">You have a saved draft</span><Button type="button" size="sm" variant="outline" onClick={() => { draft.restore(); toast.success("Draft restored"); }}>Restore</Button></div>}
         <div className="modern-business-form">
+          {/* Client status sits above every step so it is never buried inside Client details. */}
+          <div
+            className={cn(
+              "mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3",
+              form.status === "active" ? "border-accent/30 bg-accent/5" : "border-rose-500/30 bg-rose-500/5",
+            )}
+          >
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-foreground">
+                Client status: <span className={form.status === "active" ? "text-accent" : "text-rose-700"}>{form.status === "active" ? "Active" : "Inactive"}</span>
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {form.status === "active"
+                  ? "Listed on attendance, payroll and invoices for months its client contract covers."
+                  : "Hidden from attendance, payroll and invoices. Saved records are kept."}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-foreground">{form.status === "active" ? "Active" : "Inactive"}</span>
+              <Switch
+                aria-label="Client status"
+                checked={form.status === "active"}
+                onCheckedChange={(v) => set("status", v ? "active" : "inactive")}
+              />
+            </div>
+          </div>
           <div className={stepKey === "organization" ? "block" : "hidden"}>
           {/* ORG & BRANCH (first) */}
           <Section title="Organisation & branch">
@@ -1255,17 +1351,6 @@ function UnitFormDialog({
               </Field>
               <Field label="Branch SAP code">
                 <Input value={form.branchSapCode} onChange={(e) => set("branchSapCode", e.target.value)} placeholder="Optional" />
-              </Field>
-              <Field label="Status">
-                <div className="modern-form-toggle">
-                  <span className="text-sm font-medium text-foreground">
-                    {form.status === "active" ? "Active" : "Inactive"}
-                  </span>
-                  <Switch
-                    checked={form.status === "active"}
-                    onCheckedChange={(v) => set("status", v ? "active" : "inactive")}
-                  />
-                </div>
               </Field>
               <Field label="Billable">
                 <div className="modern-form-toggle">
