@@ -1,0 +1,11 @@
+-- Applied 04-Dec-2026 (owner: check Cogeme against its sheet and fix it; where a guard is on both sheets keep both -
+-- one site regular, the other reliever).
+-- CLI294 Cogeme, 26-Aug..25-Sep-2026: the stored days had the right counts but on the wrong dates (weekly offs moved to the
+--   end of the period, absences entered as present, Nivrutti Khanake 0 days). Rebuilt every person's period rows from
+--   "Cogeme Sep 2026.xlsx" sheet "Sept 2026" (19 people, 372 duties incl. Vinayak's 8h OT on 20 Sep). Card ID 47987 for
+--   Nivrutti Khanake corrected to 47848 (his profile, home CLI294); Shyam Kumar Shah / Ganesh Patil / Aman Varma (no ID on
+--   the card) entered under their existing profiles 46604 / 40726 / 47560 (Bajaj guards), not the empty duplicates 64210-64212.
+--   Previous rows: backup_cli294_sep_20261204. Script: scratchpad c294/fix.cjs.
+-- CLI3018 Bajaj Chakan: the 10 days held back earlier (Sunita 28835: 4,5,17,18,19 Sep; Meena 45408: 7,11,16 Sep;
+--   Omkar 48177: 19,20 Sep) added. apply_guard_attendance_rules then made Cogeme the regular site for Sunita/Meena and
+--   Vertiv (CLI2098) for Omkar, so their Bajaj days are reliever (Extra Duty). CLI3018 now 762.5 = card.
