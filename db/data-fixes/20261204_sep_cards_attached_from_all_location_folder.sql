@@ -1,0 +1,6 @@
+-- Applied 04-Dec-2026 (owner: for September sheets not yet submitted and without a card, attach the sheets found in
+-- "Attendnace sheets Sep-2026 for All location 2"). Of 70 such sites, 8 had a September sheet in the folder; attached via
+-- attendance_card_copies (script sepmiss/attach.mjs, files in attendance-cards cards/2026-09/):
+--   CLI2976 (Rest Mantri.pdf p1), CLI9938 (p2), CLI4149 (pp 4-5), CLI2988 (Jumbotail Aslali.pdf), CLI3110 (ANZ Admin + ANZ Escort xlsx),
+--   CLI3818 (AWL Gota Garden Sep 2026.pdf), CLI4738 (Trinity Circle Zonal Ofc pdf, same sheet as CLI1231), CLI3296 (Alfa Laval ICC Sep 2026.pdf).
+-- CLI1325 was a false match (no page for "IT Park Unit 3"). No attendance entries were changed.
