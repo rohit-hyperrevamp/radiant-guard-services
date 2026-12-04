@@ -1,0 +1,8 @@
+-- Applied 05-Dec-2026 (owner, explicit: "use this rate structure and update this CLI ID contract CLI 1473" - client rate card image).
+-- CLI1473 Fulham (India), contract CON14297 (Security Guard x1, Lady Bouncer x2). Most heads already matched the card; changed:
+--   both lines: Gratuity = (Basic + DA) x 4.81% (646.945, was fixed 646.95); ESI on Extra Duty on (ER 3.25%, EE 0.75% of ED pay) as
+--     the card's OT column (guard OT 13,450 + 437.13; lady 17,550 + 570.38).
+--   Lady Bouncer: Service Charge = 9% of CTC (was fixed 2,078.88); "Additional Working Hrs" 4,100 counts in OT (card OT 17,550);
+--     PT 200 (card take-home deducts 200; was 0).
+-- Verified with contractMonthlyBilling: Guard 20,563.49 (card 20,563.48, card truncates the paisa) = 790.90/day;
+--   Lady Bouncer 25,177.73 (card 25,177.72) = 968.37/day. Backup: backup_cli1473_rate_20261205.
