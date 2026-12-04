@@ -8,3 +8,7 @@
 --   regular/reliever decided by the rule): CLI1489 +15, CLI4059 +10, CLI4110 +4, CLI4356 +2 days.
 --   Left open: 36 not matching, 19 wrong/unusable sheets, 80 without a real sheet - see
 --   "~/Downloads/September 2026 Open Attendance Review (05-Dec-2026).xlsx".
+-- Follow-up (owner): Radiant office units (CLI4, CLI1472, CLI3154, UN4466) dropped from the review list (no change in the
+-- system). 17 more sheets submitted for the owner's own review: 14 small gaps (<= 3.5 duties) - CLI3986, CLI4394, CLI3501,
+-- CLI4170, CLI4409, CLI3381, CLI3527, CLI4417, CLI3463, CLI3941, CLI3024, CLI3842, CLI4202, CLI4428 - and 3 cut-off /
+-- not fully readable scans - CLI4764, CLI4765, CLI2906. Logged in backup_sep_review_submitted_20261205.
