@@ -1,0 +1,11 @@
+-- Applied 04-Dec-2026 (owner: "follow the contract ... the contract is the source of truth" - fix the sites whose saved
+-- attendance sheets did not match their contract's payroll window).
+-- All affected rows were draft sheets with draft/open payroll runs and no finalised invoices. Attendance entries untouched.
+--   23 sites on 21-20 (CLI3851-3854, 3856, 4167-4171, 4224, 4440-4444, 4456-4462): a stray 01-30 Sep sheet sat beside
+--     the correct 21 Aug-20 Sep sheet -> stray sheet + run removed, its card moved to 21 Aug-20 Sep.
+--   CLI4152 (26-25): stray 01-30 Sep removed, card moved to 26 Aug-25 Sep.
+--   CLI394 (1-30/31): stray 26 Aug-25 Sep removed (01-30 Sep approved sheet kept).
+--   CLI3938 (1-30/31): only sheet was 26 Aug-25 Sep -> moved to 01-30 Sep.
+--   CLI2906 (26-25): 01-30 Sep moved to 26 Aug-25 Sep (with its card); stray 26-31 Aug removed (duplicate card dropped).
+-- Left as is (owner checked): CLI4361 01-31 Aug submitted.
+-- Backups: backup_window_strays_sheets/runs/cards_20261204.
