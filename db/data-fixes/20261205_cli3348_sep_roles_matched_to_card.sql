@@ -1,0 +1,7 @@
+-- Applied 05-Dec-2026 (owner: confirm CLI3348 AWL Kadi Refinery's attached September sheet is the real one and why it did not match).
+-- Real sheet: "AWL Kadi Sep 2026.xlsx" tab "Refinery" (26 Aug-25 Sep, 15 people, 396); identical to the Drive copy
+-- "AWL Kadi Sep 2026 Completed.xlsx". Every person's day marks already matched the system (396 = 396).
+-- Mismatch was the role: Sonu Kumar 42705, Balbir Singh 45264, Shivam Bhadoriya 64213 are "C/Opr" (sheet summary: COMPUTER
+-- OPERATOR 71) but were on the CCTV Operator line (different billing day base: 30.40 vs 26). Moved their 71 duties to
+-- Computer Operator (as in October). Role totals now = sheet summary: Supervisor 62, Computer Operator 71,
+-- Civil Security Guard 236, Lady 27 = 396. Backup: backup_cli3348_sep_roles_20261205.
