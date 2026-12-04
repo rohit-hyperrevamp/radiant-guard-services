@@ -1,0 +1,8 @@
+-- Applied 04-Dec-2026 (owner: confirm the attendance matches the attached sheet and correct it where it does not).
+-- CLI2285 AWL Bundi, 26-Aug..25-Sep-2026, checked cell by cell against AWL Bundi Sep 2026.xlsm sheet BUNDI (37 employees).
+-- Sheet total present 892; system counted 881 because the site has holiday credit off, so PH marks count 0:
+--   13 cells the sheet marks "H" (half day, 0.5 in the sheet's own total) were stored as PH (12) or WO (1)  -> now HD
+--     32822 30-Aug,14-Sep; 32852 28-Aug,21-Sep; 32872 27-Aug; 32902 31-Aug; 41862 07-Sep,14-Sep; 42487 02-Sep; 42744 01-Sep;
+--     47496 29-Aug,09-Sep; 47677 28-Aug
+--   3 cells the sheet marks "PH" and counts as 1.5 days (46380 31-Aug, 01-Sep; 41864 23-Sep) were stored as PH -> now P + 0.5 Extra Duty
+-- System duty total after the change: 892. Previous rows: backup_cli2285_sep_20261204. Script: scratchpad c2285/fix.cjs.
