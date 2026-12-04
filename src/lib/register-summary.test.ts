@@ -20,7 +20,8 @@ describe("Dashboard/register agreement", () => {
   it("open means none, draft and rejected both in the count and filter", () => {
     const statuses = [row("a", "none"), row("b", "draft"), row("c", "rejected"), row("d", "submitted"), row("e", "approved")];
     const summary = summarizeRegisterStatuses(statuses.map(s => s.unitId), new Map(statuses.map(s => [s.unitId, s])));
-    expect(summary.attendance).toEqual({ approved: 1, submitted: 1, open: 3, inProgress: 2 });
+    expect(summary.attendance).toEqual({ approved: 1, submitted: 1, open: 3, inProgress: 2, rejected: 1 });
+    expect(statuses.filter(s => matchesAttendanceStatus(s, "rejected")).length).toBe(1);
     expect(statuses.filter(s => matchesAttendanceStatus(s, "open")).length).toBe(3);
   });
   it("uses processed/ready/approved statuses shared with payroll and invoice pages", () => {
