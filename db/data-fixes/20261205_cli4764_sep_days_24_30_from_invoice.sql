@@ -1,0 +1,11 @@
+-- CLI4764 IDBI Bank - IDBI Apartments Pune, Sep 2026 (01-09 to 30-09). Applied 05-Dec-2026.
+-- The only scan of the paper register (portal card, both Downloads folders, and the copy attached
+-- to the tax invoice) is cut off after day 23, so days 24-30 were never entered (system 72 duties).
+-- Tax invoice SEP26-27IDMH3429 bills 48 duties for 01-16 Sep and 42 for 17-30 Sep (= 90).
+-- 01-16 already matched (48). Added days 24-30 for the three regular guards, weekly off as on the sheet:
+--   40743 Nilakanth Gadade  P 24-27, 29, 30; WO 28
+--   44469 Santosh Nagargoje P 24-28, 30;     WO 29
+--   42236 Anuj Kumar        P 24-29;         WO 30
+-- Result: 48 + 42 = 90, matches invoice. Relievers 49467 (9 ED) and 44595 (3 ED) unchanged.
+-- Backup of the period's entries before the change: backup_cli4764_sep_fill_20261205.
+-- Card check_summary.note records the source.
