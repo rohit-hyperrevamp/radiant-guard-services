@@ -1,0 +1,6 @@
+-- Applied 04-Dec-2026 (owner: Compare must list people in the same sequence as the real attendance sheet).
+-- attendance_card_copies.check_summary.order = employee IDs in card order (read by AttendanceCompareDialog), for September
+-- cards of multi-person sites: 26 from hand transcriptions (order_source "transcribed"), 428 read from the card with on-device
+-- text recognition using each ID's (page, line) position (order_source "read from card", saved only when >= 60% of the
+-- site's people were found). Cards without a saved order fall back to sheet order and can be fixed with "Arrange like card".
+-- Previous check_summary values: backup_card_order_20261204.
