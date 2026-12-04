@@ -4688,6 +4688,49 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
   // Export the muster exactly as shown (codes per day, ED hours row, totals) through the shared
   // Excel/PDF chooser; downloadCsv honours the attendance::export permission.
+  // Side-by-side review with the attached card: the muster exactly as this page shows it (codes, ED, totals).
+  const compareSheet = useMemo(() => {
+    const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const dates = periodCells.map((c) => {
+      const d = new Date(`${c.date}T00:00:00`);
+      return { date: c.date, day: d.getDate(), weekday: WD[d.getDay()] };
+    });
+    const rows = musterRows
+      .filter((mr) => !mr.vacant)
+      .map((mr) => {
+        const edOnlyLine = Boolean(mr.otOnly);
+        const t = computeTotalsForRow(
+          mr.key,
+          edOnlyLine || Boolean(mr.reliever) || phExcluded.has(String(mr.emp.id)),
+          mr.emp.doj || null,
+        );
+        const codes: Record<string, string> = {};
+        const ed: Record<string, number> = {};
+        for (const c of periodCells) {
+          const e = entryMap.get(`${mr.key}|${c.date}`);
+          if (!e) continue;
+          if (!edOnlyLine && e.code) codes[c.date] = e.code;
+          const o = Number(e.ot_hours) || 0;
+          if (o) ed[c.date] = o;
+        }
+        return {
+          key: mr.key,
+          empCode: mr.emp.employee_code || "",
+          name: mr.emp.full_name || "",
+          designation: mr.designationName || "",
+          reliever: Boolean(mr.reliever),
+          codes,
+          ed,
+          present: t.pDays,
+          edDays: t.otDays,
+          phDays: t.phDays,
+          total: t.tDays,
+        };
+      });
+    return { dates, rows };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [musterRows, periodCells, entryMap, phExcluded]);
+
   const handleExportAttendance = () => {
     const rows: Array<Record<string, unknown>> = [];
     let sl = 0;
@@ -5555,7 +5598,12 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
       {/* Attendance card: the client card this sheet was checked against */}
       {unitId ? (
-        <AttendanceCardSection unitId={unitId} periodStart={periodStart} periodEnd={periodEnd} />
+        <AttendanceCardSection
+          unitId={unitId}
+          periodStart={periodStart}
+          periodEnd={periodEnd}
+          compareSheet={compareSheet}
+        />
       ) : null}
 
       {/* Version history + change log */}

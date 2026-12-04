@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ClipboardList, Eye, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, ClipboardList, Columns2, Eye, Trash2, Upload } from "lucide-react";
+import { AttendanceCompareDialog, type CompareSheet } from "@/components/AttendanceCompareDialog";
 import { Button } from "@/components/ui/button";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { toast } from "sonner";
@@ -40,10 +41,13 @@ export function AttendanceCardSection({
   unitId,
   periodStart,
   periodEnd,
+  compareSheet,
 }: {
   unitId: string;
   periodStart: string;
   periodEnd: string;
+  /** The attendance as entered on this page; enables the side-by-side Compare view. */
+  compareSheet?: CompareSheet | null;
 }) {
   const session = useHasSupabaseSession();
   const viewFile = useFileViewer();
@@ -54,6 +58,11 @@ export function AttendanceCardSection({
   const [uploading, setUploading] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [compare, setCompare] = useState<{
+    url: string;
+    name: string;
+    kind: "image" | "pdf" | "other";
+  } | null>(null);
   const qk = ["attendance-card-copies", unitId, periodStart, periodEnd];
   const q = useQuery({
     queryKey: qk,
@@ -76,6 +85,18 @@ export function AttendanceCardSection({
       .createSignedUrl(r.storage_path, SIGN_TTL);
     if (error || !data) return toast.error("Could not open the attendance card");
     viewFile({ url: data.signedUrl, name: r.file_name, mime: mimeFor(r.storage_path) });
+  };
+  const openCompare = async (r: Row) => {
+    const { data, error } = await supabase.storage
+      .from(BUCKET)
+      .createSignedUrl(r.storage_path, SIGN_TTL);
+    if (error || !data) return toast.error("Could not open the attendance card");
+    const mime = mimeFor(r.storage_path);
+    setCompare({
+      url: data.signedUrl,
+      name: r.file_name,
+      kind: mime.startsWith("image/") ? "image" : mime === "application/pdf" ? "pdf" : "other",
+    });
   };
   const upload = async (file: File) => {
     if (file.size > MAX_BYTES) return toast.error("File is larger than 20 MB");
@@ -156,6 +177,13 @@ export function AttendanceCardSection({
   const rows = q.data ?? [];
   return (
     <div className="rounded-xl border border-border/60 bg-card p-2.5 print:hidden sm:p-3">
+      <AttendanceCompareDialog
+        open={!!compare}
+        onOpenChange={(o) => !o && setCompare(null)}
+        card={compare}
+        sheet={compareSheet ?? null}
+        title={compare?.name ?? ""}
+      />
       <div className="mb-2 flex items-center gap-2">
         <ClipboardList className="h-4 w-4 text-muted-foreground" />
         <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
@@ -199,6 +227,18 @@ export function AttendanceCardSection({
                   <Eye className="h-4 w-4" /> View attendance
                 </span>
               </button>
+              {compareSheet ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-auto shrink-0"
+                  onClick={() => void openCompare(r)}
+                  title="Show this card and the entered attendance side by side"
+                >
+                  <Columns2 className="mr-1.5 h-4 w-4" /> Compare
+                </Button>
+              ) : null}
               {canUpload ? (
                 <Button
                   type="button"
