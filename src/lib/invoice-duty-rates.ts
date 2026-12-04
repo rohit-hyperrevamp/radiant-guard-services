@@ -45,6 +45,16 @@ export function invoiceExtraDutyRate(
       ? r2(monthly / 26 * 2)
       : null;
   }
+  // CLI1473 Fulham rate card: OT rate per duty = (OT wage + ER ESIC 3.25%) / 26, no other heads and no service charge.
+  // OT wage = the role's OT components (Guard: Basic + Spl. Allowance 13,450 -> 534.12; Lady Bouncer: + Additional
+  // Working Hrs 4,100 = 17,550 -> 696.94). Payroll ED pay comes from the same OT components, so both agree.
+  if (contract?.unitCode?.trim().toUpperCase() === "CLI1473") {
+    const otWage = components.reduce(
+      (sum, c) => ((c as { includeInOt?: unknown }).includeInOt === false ? sum : sum + (Number(c.amount) || 0)),
+      0,
+    );
+    return otWage > 0 ? r2((otWage + r2(otWage * 0.0325)) / 26) : null;
+  }
   if (unitId !== CLI4096_UNIT_ID) return null;
   const base = components.reduce((sum, component) => {
     const name = String(component.name ?? "").toLowerCase().replace(/[^a-z]/g, "");
