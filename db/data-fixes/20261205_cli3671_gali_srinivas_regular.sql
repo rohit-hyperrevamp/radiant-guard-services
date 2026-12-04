@@ -1,0 +1,11 @@
+-- CLI3671 Sree Laxmi Pharma, Sep 2026 (01-09 to 30-09). Applied 05-Dec-2026.
+-- Card (Form XVI muster, Cipla stamp, "134 days") lists 6 people: 5 regular x 26 days + Biplab 4 days.
+-- 49262 Gali Srinivas worked only at CLI3671 in September (26 days; home unit UN1) but all 26 days were
+-- entered as reliever Extra Duty, so the sheet showed 4 regular guards instead of 5.
+-- Under the automatic rule (most working days = regular) he is regular here:
+--   candidate_units(49262, CLI3671).is_reliever -> false
+--   26 ED entries -> P on the regular line; 4 WO days (05, 12, 19, 26) moved to the regular line
+--   apply_guard_attendance_rules(49262, 2026-09-01, 2026-09-30) re-run: keeps CLI3671 regular.
+-- 41931 Biplab Namasudra stays reliever (4 ED here, 24 P at his home CLI4565).
+-- Card order set to all 6 IDs as on the card (was missing 43489, 41931).
+-- Backups: backup_cli3671_gali_regular_20261205 (entries), backup_cli3671_gali_posting_20261205 (postings).
