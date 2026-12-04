@@ -152,7 +152,9 @@ export function computeAttendanceTotals(
     // employee worked (P + PH) or not (A + PH). Only the multiplier matters.
     // A holiday that falls before the employee joined earns no credit.
     const joinedByThisDate = !joiningDate || date >= joiningDate;
-    if (joinedByThisDate && phDatesSet.size > 0 && phUnitMultiplier > 0 && phDatesSet.has(date)) {
+    // A day already marked PH is the holiday itself: it counts once through the PH code below and
+    // must never also earn this automatic credit (same rule as the attendance sheet total).
+    if (e.code !== "PH" && joinedByThisDate && phDatesSet.size > 0 && phUnitMultiplier > 0 && phDatesSet.has(date)) {
       unitPhDays += phUnitMultiplier;
     }
     if (e.code === "PH") {
