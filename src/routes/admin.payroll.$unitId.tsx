@@ -10,8 +10,9 @@ import { mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-n
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { usePeriodInvoiceLock } from "@/lib/final-invoice";
 import { UnappliedDeductionsBanner } from "@/components/UnappliedDeductionsBanner";
-import { ChevronLeft, Download, CheckCircle2, XCircle, Send, ChevronDown, ChevronUp, Banknote, PauseCircle, PlayCircle, FileText, Loader2, RotateCcw } from "lucide-react";
+import { ChevronLeft, Download, CheckCircle2, XCircle, Send, ChevronDown, ChevronUp, Banknote, PauseCircle, PlayCircle, FileText, Loader2, RotateCcw, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -388,6 +389,8 @@ function PayrollUnitPage() {
   });
   const runStatus: RunStatus = run?.status ?? "draft";
   const isProcessed = run?.payroll_status === "processed";
+  // Finalised invoice for this period: payroll cannot be reopened until the invoice is reopened.
+  const { data: invoiceLock } = usePeriodInvoiceLock(unitId, start, end);
 
   // Employees excluded from processing for this run.
   const holdsQK = ["payroll-holds", run?.id ?? "none"];
@@ -1463,7 +1466,15 @@ function PayrollUnitPage() {
           {runStatus === "submitted" && !canApprove && (
             <span className="text-xs text-muted-foreground">Awaiting payroll approver</span>
           )}
-          {runStatus === "approved" && !isProcessed && canReopenPayroll && (
+          {runStatus !== "draft" && invoiceLock && (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900"
+              title="Reopen the invoice first (Invoice page > Reopen invoice), then reopen this payroll."
+            >
+              <Lock className="h-3.5 w-3.5" /> Locked by invoice {invoiceLock}
+            </span>
+          )}
+          {runStatus === "approved" && !isProcessed && canReopenPayroll && !invoiceLock && (
             <Button size="sm" variant="outline" onClick={() => transitionRun.mutate({ status: "draft" })} disabled={transitionRun.isPending}>
               <RotateCcw className="mr-1.5 h-4 w-4" /> Reopen
             </Button>

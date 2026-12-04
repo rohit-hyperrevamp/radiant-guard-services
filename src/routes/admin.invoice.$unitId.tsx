@@ -868,7 +868,7 @@ function PayrollUnitPage() {
   const uploadTallyInvoice = async (file: File) => {
     if (!sheet?.id || !canUploadTallyInvoice) return;
     if (file.size > 20 * 1024 * 1024) {
-      toast.error("The Tally invoice must be 20 MB or smaller");
+      toast.error("The invoice file must be 20 MB or smaller");
       return;
     }
     const allowedTypes = new Set([
@@ -883,7 +883,7 @@ function PayrollUnitPage() {
       toast.error("Upload a PDF, image, XLS, or XLSX file");
       return;
     }
-    if (!window.confirm(sheet.tally_invoice_path ? "Replace the uploaded Tally invoice?" : "Upload this Tally invoice?")) return;
+    if (!window.confirm(sheet.tally_invoice_path ? "Replace the uploaded invoice with this file?" : "Upload this file as the real invoice for this period?")) return;
 
     setUploadingTallyInvoice(true);
     const oldPath = sheet.tally_invoice_path;
@@ -924,9 +924,9 @@ function PayrollUnitPage() {
       });
       await queryClient.invalidateQueries({ queryKey: ["payroll-sheet", unitId, start, end] });
       await queryClient.invalidateQueries({ queryKey: [PERIOD_STATUS_QK] });
-      toast.success(oldPath ? "Tally invoice replaced" : "Tally invoice uploaded — invoice processed");
+      toast.success(oldPath ? "Uploaded invoice replaced" : "Real invoice uploaded — invoice marked processed");
     } catch (uploadError) {
-      toast.error(uploadError instanceof Error ? uploadError.message : "Could not upload Tally invoice");
+      toast.error(uploadError instanceof Error ? uploadError.message : "Could not upload the invoice");
     } finally {
       setUploadingTallyInvoice(false);
       if (tallyInvoiceInputRef.current) tallyInvoiceInputRef.current.value = "";
@@ -942,7 +942,7 @@ function PayrollUnitPage() {
       .createSignedUrl(sheet.tally_invoice_path, 300);
     if (signedError || !signed?.signedUrl) {
       invoiceWindow?.close();
-      toast.error("Could not open the Tally invoice");
+      toast.error("Could not open the uploaded invoice");
       return;
     }
     if (invoiceWindow) invoiceWindow.location.href = signed.signedUrl;
@@ -1010,10 +1010,10 @@ function PayrollUnitPage() {
           />
           {sheet?.tally_invoice_path && (
             <Button variant="outline" size="sm" onClick={() => void viewTallyInvoice()}>
-              <Eye className="mr-1.5 h-4 w-4" /> View Tally invoice
+              <Eye className="mr-1.5 h-4 w-4" /> View uploaded invoice
             </Button>
           )}
-          {canUploadTallyInvoice && !sheet?.tally_invoice_path && (
+          {canUploadTallyInvoice && sheet?.id && (
             <Button
               variant="outline"
               size="sm"
@@ -1021,7 +1021,7 @@ function PayrollUnitPage() {
               onClick={() => tallyInvoiceInputRef.current?.click()}
             >
               {uploadingTallyInvoice ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />}
-              Upload Tally invoice
+              {sheet?.tally_invoice_path ? "Replace uploaded invoice" : "Upload real invoice"}
             </Button>
           )}
           {isSuperAdmin && finalInvoice && (

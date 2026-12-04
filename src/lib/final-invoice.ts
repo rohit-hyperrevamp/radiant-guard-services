@@ -160,3 +160,26 @@ export async function reopenFinalInvoice(finalInvoiceId: string, reason: string)
   if (error) throw error;
   return String(data ?? "");
 }
+
+/**
+ * Invoice lock: the finalised invoice number covering this site and period, or null. While it is set the database refuses to
+ * reopen/amend the attendance sheet or reopen the payroll run (period_invoice_lock + a1_*_invoice_lock triggers) -
+ * the invoice has to be reopened first. Keyed under FINAL_INVOICE_QK so finalising/reopening an invoice refreshes it.
+ */
+export function usePeriodInvoiceLock(unitId: string | undefined, periodStart: string, periodEnd: string) {
+  return useQuery({
+    queryKey: [FINAL_INVOICE_QK, "period-lock", unitId, periodStart, periodEnd],
+    enabled: Boolean(unitId && periodStart && periodEnd),
+    refetchOnWindowFocus: true,
+    staleTime: 0,
+    queryFn: async (): Promise<string | null> => {
+      const { data, error } = await supabase.rpc("period_invoice_lock" as never, {
+        _unit_id: unitId,
+        _period_start: periodStart,
+        _period_end: periodEnd,
+      } as never);
+      if (error) throw error;
+      return (data as unknown as string | null) || null;
+    },
+  });
+}

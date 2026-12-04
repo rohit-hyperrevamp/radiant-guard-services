@@ -10,6 +10,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { usePeriodInvoiceLock } from "@/lib/final-invoice";
 import { usePublicHolidays, useClientHolidays, holidayMapForDates } from "@/lib/public-holidays";
 import {
   CalendarDays,
@@ -35,6 +36,7 @@ import {
   Pencil,
   Mic,
   Square,
+  Lock,
 } from "lucide-react";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { toast } from "sonner";
@@ -1063,6 +1065,8 @@ function MusterRollPage() {
   });
   const sentToPayroll = ["submitted", "approved"].includes(payrollRun?.status ?? "");
   const payrollProcessed = payrollRun?.payroll_status === "processed";
+  // Finalised invoice for this period: attendance cannot be reopened or amended until the invoice is reopened.
+  const { data: invoiceLock } = usePeriodInvoiceLock(unitId, periodStart, periodEnd);
 
   // Frozen versions of this muster roll (v1 = the sheet that payroll paid).
   const versionsQK = ["attendance-versions", unitId, periodStart, periodEnd];
@@ -5423,8 +5427,17 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           {status === "submitted" && !canApprove && (
             <span className="text-xs text-muted-foreground">Awaiting approver action</span>
           )}
+          {status === "approved" && invoiceLock && !amendmentActive && (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900"
+              title="Reopen the invoice first (Invoice page > Reopen invoice), then reopen this attendance."
+            >
+              <Lock className="h-3.5 w-3.5" /> Locked by invoice {invoiceLock}
+            </span>
+          )}
           {status === "approved" &&
             canReopen &&
+            !invoiceLock &&
             !payrollProcessed &&
             !amendmentActive &&
             !sentToPayroll && (
@@ -5444,6 +5457,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             )}
           {status === "approved" &&
             canReopen &&
+            !invoiceLock &&
             !payrollProcessed &&
             !amendmentActive &&
             sentToPayroll && (
@@ -5463,7 +5477,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             )}
 
           {/* Payroll already paid this period — amend instead of reopen. */}
-          {status === "approved" && payrollProcessed && !amendmentActive && canAmend && (
+          {status === "approved" && payrollProcessed && !amendmentActive && canAmend && !invoiceLock && (
             <Button size="sm" variant="outline" onClick={() => setAmendOpen(true)}>
               <GitCompare className="mr-1.5 h-4 w-4" /> Amend attendance (v{currentVersion + 1})
             </Button>
@@ -5512,6 +5526,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           <span className="hidden sm:inline">
             {status === "submitted"
               ? "Reject it to allow further edits."
+              : invoiceLock
+                ? `Invoice ${invoiceLock} is finalised for this period — reopen the invoice first (Invoice page › Reopen invoice), then reopen this attendance.`
               : payrollProcessed
                 ? "Payroll for this period is processed — start an amendment to correct it; the paid sheet is kept as a version."
                 : "Reopen it to make changes."}
