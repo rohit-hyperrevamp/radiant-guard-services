@@ -1,0 +1,8 @@
+-- Applied 05-Dec-2026 (owner: review CLI3296 Alfa Laval ICC attendance).
+-- Card "Alfa Laval ICC Sep 2026.pdf" (2 pages, client-approved, total 412) is ICC's muster: its 21 people are CLI3296's team;
+-- the printed header "(Factory) CLI3210" is the reused template (CLI3210 Factory has its own 20-person card/entries, 472).
+-- CLI3296 had 402: the 9 days these people also have at CLI3210/CLI298 were held back, and Joicy Valvi's comp-off (COF,
+-- counted by the client in her 26) was entered as CL. Per owner rule (on two sheets: keep both, one regular, one reliever)
+-- added Divakar 44215 11/27/28 Sep, Chetan 43603 3/18/21, Sachin 49288 26, Nitish 40415 11, Chhotu 49245 29; Joicy 14 Sep
+-- CL -> P. CLI3296 September now 412 = sheet. Divakar stays regular at CLI3210 because of a Super Admin pin (30-Nov).
+-- Previous rows: backup_cli3296_sep_20261205.
