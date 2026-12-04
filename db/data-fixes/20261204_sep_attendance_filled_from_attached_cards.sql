@@ -16,3 +16,7 @@
 --     1 comp-off entered as CL), CLI9938 4 (49021 row held: card name "Sanjay Kurte" does not match ID 49021 Neelmani).
 --   Not filled (days already entered at the sister site or card belongs elsewhere): CLI3110, CLI3792, CLI2976, CLI2988,
 --     CLI4149, CLI4346, CLI4463, CLI4738; earlier-flagged double counts CLI4421/4426/4427; CLI279 (escort billing summary).
+-- CLI279 ANZ (SOC / CCTV): the attached "ANZ Escort Final" billing summary + ETV trip list were not its attendance. Its real
+--   attendance is "ANZ SOC Operator Sep 2026.xlsx" (sheet Attendance-Sep,26): 6 people, 151 working days (27,25,26,27,21,25;
+--   "M3" = worked at the M3 location, merged "Leave" 23-27 Sep for Anil = L). Filled with the same designations as October and
+--   the card replaced by a screenshot of that sheet (old card rows in backup_cards_excel_to_screenshot_20261204).
