@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { Download, ExternalLink, ZoomIn, ZoomOut } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Download, ExternalLink, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
@@ -123,8 +123,14 @@ function SpreadsheetPreview({ url }: { url: string }) {
 export function FileViewerProvider({ children }: { children: ReactNode }) {
   const [file, setFile] = useState<FileItem | null>(null);
   const [zoom, setZoom] = useState(1);
+  // Image rotation (quarter turns) - sideways phone photos of attendance cards can be turned upright, like the PDF viewer's rotate.
+  const [turns, setTurns] = useState(0);
+  const [imgBox, setImgBox] = useState<{ w: number; h: number; box: number } | null>(null);
+  const imgAreaRef = useRef<HTMLDivElement>(null);
   const open = useCallback((f: FileItem) => {
     setZoom(1);
+    setTurns(0);
+    setImgBox(null);
     setFile(f);
   }, []);
   const sheet = file ? isSpreadsheetFile(file) : false;
@@ -147,6 +153,25 @@ export function FileViewerProvider({ children }: { children: ReactNode }) {
               <div className="flex flex-wrap justify-end gap-1.5">
                 {img && (
                   <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      title="Rotate left"
+                      aria-label="Rotate left"
+                      onClick={() => setTurns((t) => (t + 3) % 4)}
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      title="Rotate right"
+                      aria-label="Rotate right"
+                      onClick={() => setTurns((t) => (t + 1) % 4)}
+                    >
+                      <RotateCw className="mr-1 h-4 w-4" />
+                      Rotate
+                    </Button>
                     <Button
                       size="sm"
                       variant="outline"
@@ -176,18 +201,53 @@ export function FileViewerProvider({ children }: { children: ReactNode }) {
                   </a>
                 </Button>
               </div>
-              <div className="max-h-[75vh] overflow-auto rounded-lg bg-muted/40">
+              <div ref={imgAreaRef} className="max-h-[75vh] overflow-auto rounded-lg bg-muted/40">
                 {sheet ? (
                   <SpreadsheetPreview url={file.url} />
                 ) : pdf ? (
                   <iframe src={file.url} title={file.name} className="h-[75vh] w-full" />
                 ) : img ? (
-                  <img
-                    src={file.url}
-                    alt={file.name}
-                    style={{ width: `${zoom * 100}%` }}
-                    className="mx-auto block max-w-none object-contain"
-                  />
+                  (() => {
+                    const onLoad = (e: React.SyntheticEvent<HTMLImageElement>) =>
+                      setImgBox({
+                        w: e.currentTarget.naturalWidth || 1,
+                        h: e.currentTarget.naturalHeight || 1,
+                        box: imgAreaRef.current?.clientWidth || e.currentTarget.clientWidth || 800,
+                      });
+                    if (!imgBox || turns === 0) {
+                      return (
+                        <img
+                          src={file.url}
+                          alt={file.name}
+                          onLoad={onLoad}
+                          style={{ width: `${zoom * 100}%` }}
+                          className="mx-auto block max-w-none object-contain"
+                        />
+                      );
+                    }
+                    // Rotated: size a wrapper to the turned picture so scrolling and zoom keep working.
+                    const sideways = turns % 2 === 1;
+                    const shownW = imgBox.box * zoom;
+                    const shownH = shownW * (sideways ? imgBox.w / imgBox.h : imgBox.h / imgBox.w);
+                    return (
+                      <div className="relative mx-auto" style={{ width: shownW, height: shownH }}>
+                        <img
+                          src={file.url}
+                          alt={file.name}
+                          onLoad={onLoad}
+                          style={{
+                            position: "absolute",
+                            top: "50%",
+                            left: "50%",
+                            width: sideways ? shownH : shownW,
+                            height: sideways ? shownW : shownH,
+                            maxWidth: "none",
+                            transform: `translate(-50%, -50%) rotate(${turns * 90}deg)`,
+                          }}
+                        />
+                      </div>
+                    );
+                  })()
                 ) : (
                   <div className="p-10 text-center text-sm text-muted-foreground">
                     This file type can't be previewed here. Use Download or New tab.
