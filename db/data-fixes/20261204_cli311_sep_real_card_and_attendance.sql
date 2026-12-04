@@ -1,0 +1,7 @@
+-- Applied 04-Dec-2026 (owner: CLI311 FEV India - the attached sheet mixes September and October; find the real one and match).
+-- The attached CLI311.pdf (uploaded 29-Nov) was September page 1 + OCTOBER page 1; September page 2 (Monil Yadav,
+-- Preetkaran Singh, Chirag Singh, Harishankar Tiwari) was missing, and the September entries had been keyed with the
+-- October weekly offs/leave. Real sheet: "01. All Unit Billing File Sep 2026/Attendance Sep 2026/Fev India Talegaon.pdf"
+-- (2 pages, client-stamped, S/SUP 59 + S/G 241.4 = 300.4). Card replaced with that PDF; September rebuilt from it:
+-- 12 people, 300.4 duties (19835 0.4 OT on 7 Sep, 42940 8h OT on 7 Sep, 43821 Harishankar 9 days + 8h OT on 26 Sep);
+-- 46151 Rishu Yadav (not on the sheet) removed from CLI311 September. Previous rows: backup_cli311_sep_20261204.
