@@ -1,5 +1,18 @@
-import { useMemo, useRef, useState } from "react";
-import { Columns2, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Columns2,
+  Expand,
+  ListOrdered,
+  Minimize,
+  RotateCcw,
+  RotateCw,
+  Rows2,
+  Save,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
@@ -30,10 +43,28 @@ type CardFile = { url: string; name: string; kind: "image" | "pdf" | "other" };
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
 const WORKED = new Set(["P", "HD"]);
 
+/** Rows in the card's own sequence (employee IDs as they appear on the card); unknown people go last. */
+function orderLikeCard(rows: CompareSheetRow[], order: string[] | null | undefined) {
+  if (!order?.length) return { rows, ordered: false };
+  const pos = new Map<string, number>();
+  order.forEach((code, i) => {
+    const k = String(code).trim().toUpperCase();
+    if (!pos.has(k)) pos.set(k, i);
+  });
+  const idx = (r: CompareSheetRow) =>
+    pos.get(r.empCode.trim().toUpperCase()) ?? Number.MAX_SAFE_INTEGER;
+  const sorted = rows
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => idx(a.r) - idx(b.r) || a.i - b.i)
+    .map((x) => x.r);
+  return { rows: sorted, ordered: true };
+}
+
 /**
- * Side-by-side review: the client's attendance card on the left, the attendance entered in the system on the
- * right, so a reviewer can tick through day by day. The card is shown as stored (image with zoom/rotate or PDF);
- * the right side is read-only and uses the page's own totals so both screens agree with the sheet below.
+ * Full-screen side-by-side review: the client's attendance card on the left, the attendance entered in the
+ * system on the right, with the system rows in the same sequence as the card. The card is shown as stored
+ * (image with zoom/rotate, or PDF); the right side is read-only and uses the page's own totals. People with
+ * Attendance upload rights can fix the sequence once and save it on the card for every later comparison.
  */
 export function AttendanceCompareDialog({
   open,
@@ -41,26 +72,59 @@ export function AttendanceCompareDialog({
   card,
   sheet,
   title,
+  cardOrder,
+  onSaveOrder,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   card: CardFile | null;
   sheet: CompareSheet | null;
   title: string;
+  /** Employee IDs in the order they appear on the card. */
+  cardOrder?: string[] | null;
+  /** Save a corrected sequence on the card (omit when the viewer may not edit). */
+  onSaveOrder?: (codes: string[]) => Promise<void>;
 }) {
   const [zoom, setZoom] = useState(1);
   const [turns, setTurns] = useState(0);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
-  const leftRef = useRef<HTMLDivElement>(null);
+  const [split, setSplit] = useState(50);
+  const [stacked, setStacked] = useState(false);
   const [filter, setFilter] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [isFull, setIsFull] = useState(false);
+  const leftRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [leftW, setLeftW] = useState(800);
 
+  useEffect(() => {
+    const el = leftRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setLeftW(el.clientWidth));
+    ro.observe(el);
+    setLeftW(el.clientWidth);
+    return () => ro.disconnect();
+  }, [open, stacked]);
+
+  useEffect(() => {
+    const onFs = () => setIsFull(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+
+  const order = draft ?? cardOrder ?? null;
+  const { rows: orderedRows, ordered } = useMemo(
+    () => orderLikeCard(sheet?.rows ?? [], order),
+    [sheet, order],
+  );
   const rows = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    if (!sheet) return [];
     return q
-      ? sheet.rows.filter((r) => `${r.empCode} ${r.name}`.toLowerCase().includes(q))
-      : sheet.rows;
-  }, [sheet, filter]);
+      ? orderedRows.filter((r) => `${r.empCode} ${r.name}`.toLowerCase().includes(q))
+      : orderedRows;
+  }, [orderedRows, filter]);
 
   const dayTotals = useMemo(() => {
     const m = new Map<string, number>();
@@ -83,26 +147,111 @@ export function AttendanceCompareDialog({
       setTurns(0);
       setBox(null);
       setFilter("");
+      setEditing(false);
+      setDraft(null);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     }
     onOpenChange(o);
   };
 
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else void document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+
+  // Reorder: move one person (all of their lines) up or down in the sequence.
+  const move = (code: string, dir: -1 | 1) => {
+    const seq: string[] = [];
+    for (const r of orderedRows) if (!seq.includes(r.empCode)) seq.push(r.empCode);
+    const i = seq.indexOf(code);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= seq.length) return;
+    [seq[i], seq[j]] = [seq[j], seq[i]];
+    setDraft(seq);
+  };
+  const save = async () => {
+    if (!onSaveOrder) return;
+    const seq: string[] = [];
+    for (const r of orderedRows) if (!seq.includes(r.empCode)) seq.push(r.empCode);
+    setSaving(true);
+    try {
+      await onSaveOrder(seq);
+      setEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Drag the divider to give either side more room.
+  const startDrag = useCallback(
+    (e: React.PointerEvent) => {
+      const body = bodyRef.current;
+      if (!body) return;
+      e.preventDefault();
+      const rect = body.getBoundingClientRect();
+      const onMove = (ev: PointerEvent) => {
+        const pct = stacked
+          ? ((ev.clientY - rect.top) / rect.height) * 100
+          : ((ev.clientX - rect.left) / rect.width) * 100;
+        setSplit(Math.min(80, Math.max(20, pct)));
+      };
+      const onUp = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    },
+    [stacked],
+  );
+
   const sideways = turns % 2 === 1;
-  const baseW = (leftRef.current?.clientWidth ?? 800) - 16;
-  const shownW = baseW * zoom;
+  const shownW = Math.max(200, leftW - 16) * zoom;
   const shownH = box ? shownW * (sideways ? box.w / box.h : box.h / box.w) : 0;
 
   return (
     <Dialog open={open} onOpenChange={reset}>
-      <DialogContent className="flex h-[96vh] w-[98vw] max-w-[98vw] flex-col gap-2 p-3 sm:max-w-[98vw]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 truncate pr-8 text-base">
-            <Columns2 className="h-4 w-4 shrink-0" /> Compare: {title}
+      <DialogContent className="attendance-compare-screen flex flex-col gap-2">
+        <DialogHeader className="pr-12">
+          <DialogTitle className="flex flex-wrap items-center gap-2 text-base">
+            <Columns2 className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 truncate">Compare: {title}</span>
+            <span className="ml-auto flex flex-wrap items-center gap-1.5 text-xs font-normal">
+              <span
+                className={`rounded-full px-2 py-0.5 ${ordered ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : "bg-muted text-muted-foreground"}`}
+              >
+                {ordered ? "Same order as the card" : "Sheet order (card order not saved yet)"}
+              </span>
+              <Button size="sm" variant="outline" onClick={() => setStacked((s) => !s)}>
+                {stacked ? (
+                  <Columns2 className="mr-1 h-4 w-4" />
+                ) : (
+                  <Rows2 className="mr-1 h-4 w-4" />
+                )}
+                {stacked ? "Side by side" : "Top / bottom"}
+              </Button>
+              <Button size="sm" variant="outline" onClick={toggleFull}>
+                {isFull ? (
+                  <Minimize className="mr-1 h-4 w-4" />
+                ) : (
+                  <Expand className="mr-1 h-4 w-4" />
+                )}
+                {isFull ? "Exit full screen" : "Full screen"}
+              </Button>
+            </span>
           </DialogTitle>
         </DialogHeader>
-        <div className="grid min-h-0 flex-1 grid-rows-2 gap-3 lg:grid-cols-2 lg:grid-rows-1">
-          {/* Left: the client's card exactly as stored */}
-          <section className="flex min-h-0 flex-col rounded-lg border border-border">
+
+        <div
+          ref={bodyRef}
+          className="flex min-h-0 flex-1"
+          style={{ flexDirection: stacked ? "column" : "row" }}
+        >
+          {/* Left / top: the client's card exactly as stored */}
+          <section
+            className="flex min-h-0 min-w-0 flex-col rounded-lg border border-border"
+            style={{ flexBasis: `${split}%` }}
+          >
             <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-border px-2 py-1.5">
               <span className="truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Attendance card · {card?.name}
@@ -133,6 +282,9 @@ export function AttendanceCompareDialog({
                   >
                     <ZoomOut className="h-4 w-4" />
                   </Button>
+                  <span className="grid min-w-[3rem] place-items-center text-xs">
+                    {Math.round(zoom * 100)}%
+                  </span>
                   <Button
                     size="sm"
                     variant="outline"
@@ -149,7 +301,7 @@ export function AttendanceCompareDialog({
                 <iframe
                   src={card.url}
                   title={card.name}
-                  className="h-full min-h-[60vh] w-full rounded bg-white"
+                  className="h-full w-full rounded bg-white"
                 />
               ) : card.kind === "image" ? (
                 turns === 0 || !box ? (
@@ -162,7 +314,7 @@ export function AttendanceCompareDialog({
                         h: e.currentTarget.naturalHeight || 1,
                       })
                     }
-                    style={{ width: `${zoom * 100}%` }}
+                    style={{ width: shownW }}
                     className="mx-auto block max-w-none"
                   />
                 ) : (
@@ -199,25 +351,60 @@ export function AttendanceCompareDialog({
             </div>
           </section>
 
-          {/* Right: attendance entered in the system */}
-          <section className="flex min-h-0 flex-col rounded-lg border border-border">
+          {/* Divider: drag to resize */}
+          <div
+            role="separator"
+            aria-orientation={stacked ? "horizontal" : "vertical"}
+            onPointerDown={startDrag}
+            onDoubleClick={() => setSplit(50)}
+            title="Drag to resize · double-click to reset"
+            className={`shrink-0 touch-none rounded bg-border hover:bg-primary/60 ${stacked ? "my-1 h-1.5 w-full cursor-row-resize" : "mx-1 w-1.5 cursor-col-resize"}`}
+          />
+
+          {/* Right / bottom: attendance entered in the system */}
+          <section className="flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border border-border">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 py-1.5">
               <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Entered in system · {sheet?.rows.length ?? 0} lines · {fmt(grand.t)} total days
               </span>
-              <input
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Find ID or name"
-                className="h-8 w-40 rounded-md border border-input bg-background px-2 text-xs"
-              />
+              <span className="flex flex-wrap items-center gap-1.5">
+                <input
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="Find ID or name"
+                  className="h-8 w-36 rounded-md border border-input bg-background px-2 text-xs"
+                />
+                {onSaveOrder ? (
+                  editing ? (
+                    <>
+                      <Button size="sm" onClick={() => void save()} disabled={saving}>
+                        <Save className="mr-1 h-4 w-4" /> {saving ? "Saving…" : "Save card order"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setEditing(false);
+                          setDraft(null);
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </>
+                  ) : (
+                    <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                      <ListOrdered className="mr-1 h-4 w-4" /> Arrange like card
+                    </Button>
+                  )
+                ) : null}
+              </span>
             </div>
             <div className="min-h-0 flex-1 overflow-auto">
               <table className="border-collapse text-[11px] leading-tight">
                 <thead className="sticky top-0 z-10 bg-card">
                   <tr>
-                    <th className="sticky left-0 z-20 min-w-[11rem] border border-border bg-card px-1.5 py-1 text-left">
-                      Employee
+                    <th className="sticky left-0 z-20 min-w-[12rem] border border-border bg-card px-1.5 py-1 text-left">
+                      # · Employee
                     </th>
                     {sheet?.dates.map((d) => (
                       <th
@@ -237,15 +424,42 @@ export function AttendanceCompareDialog({
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => (
+                  {rows.map((r, i) => (
                     <tr key={r.key} className="hover:bg-muted/50">
                       <td className="sticky left-0 z-[5] border border-border bg-card px-1.5 py-1">
-                        <div className="font-medium">
-                          {r.empCode} · {r.name}
-                        </div>
-                        <div className="text-muted-foreground">
-                          {r.designation}
-                          {r.reliever ? " · Reliever" : ""}
+                        <div className="flex items-start gap-1.5">
+                          <span className="w-5 shrink-0 text-right text-muted-foreground">
+                            {i + 1}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-medium">
+                              {r.empCode} · {r.name}
+                            </span>
+                            <span className="block text-muted-foreground">
+                              {r.designation}
+                              {r.reliever ? " · Reliever" : ""}
+                            </span>
+                          </span>
+                          {editing ? (
+                            <span className="flex shrink-0 flex-col">
+                              <button
+                                type="button"
+                                aria-label={`Move ${r.name} up`}
+                                className="rounded p-0.5 hover:bg-muted"
+                                onClick={() => move(r.empCode, -1)}
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Move ${r.name} down`}
+                                className="rounded p-0.5 hover:bg-muted"
+                                onClick={() => move(r.empCode, 1)}
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                            </span>
+                          ) : null}
                         </div>
                       </td>
                       {sheet?.dates.map((d) => {

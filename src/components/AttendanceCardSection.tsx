@@ -33,7 +33,7 @@ type Row = {
   file_name: string;
   sources: Source[] | null;
   check_status: string | null;
-  check_summary: { people?: number; duties?: number } | null;
+  check_summary: { people?: number; duties?: number; order?: string[] } | null;
 };
 
 /** The client attendance card this sheet was checked against (attendance_card_copies, private bucket). */
@@ -59,6 +59,7 @@ export function AttendanceCardSection({
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [compare, setCompare] = useState<{
+    id: string;
     url: string;
     name: string;
     kind: "image" | "pdf" | "other";
@@ -93,6 +94,7 @@ export function AttendanceCardSection({
     if (error || !data) return toast.error("Could not open the attendance card");
     const mime = mimeFor(r.storage_path);
     setCompare({
+      id: r.id,
       url: data.signedUrl,
       name: r.file_name,
       kind: mime.startsWith("image/") ? "image" : mime === "application/pdf" ? "pdf" : "other",
@@ -183,6 +185,27 @@ export function AttendanceCardSection({
         card={compare}
         sheet={compareSheet ?? null}
         title={compare?.name ?? ""}
+        cardOrder={rows.find((x) => x.id === compare?.id)?.check_summary?.order ?? null}
+        onSaveOrder={
+          canUpload && compare
+            ? async (codes) => {
+                const cur = rows.find((x) => x.id === compare.id)?.check_summary ?? {};
+                const res = await db
+                  .from("attendance_card_copies")
+                  .update({ check_summary: { ...cur, order: codes } })
+                  .eq("id", compare.id)
+                  .select("id");
+                if (res.error || !res.data?.length) {
+                  toast.error(
+                    res.error?.message ?? "You don't have permission to save the card order",
+                  );
+                  throw res.error ?? new Error("not saved");
+                }
+                toast.success("Card order saved");
+                await qc.invalidateQueries({ queryKey: qk });
+              }
+            : undefined
+        }
       />
       <div className="mb-2 flex items-center gap-2">
         <ClipboardList className="h-4 w-4 text-muted-foreground" />
