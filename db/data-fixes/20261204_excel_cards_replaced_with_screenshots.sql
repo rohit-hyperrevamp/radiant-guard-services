@@ -1,0 +1,10 @@
+-- Applied 04-Dec-2026 (owner: attendance cards must show the sheet as the client shared it; an Excel card is shown as a
+-- screenshot of the original Excel sheet, not as the portal's re-drawn table).
+-- attendance_card_copies rows repointed to JPEG screenshots (attendance-cards cards/2026-09/), previous rows saved in
+-- backup_cards_excel_to_screenshot_20261204; old files left in storage.
+--   CLI1996 (was a cropped print-to-PDF of the Excel) <- Units Attendance_Sep 2026/CLI1996_Ashtikala farm jk solution September 26.xlsx
+--   CLI2110, CLI2960, CLI530, CLI531, CLI535, CLI539, CLI540, CLI543 <- 05. ICICI Bank Billing For Sep 2026/Ashish/*.xlsx, sheet "Table 1"
+--     (sheet "Table 2" in those files is an older month's page and was not attached)
+--   CLI3110 ANZ Admin: sheets "ATTN-SEPTEMBER 2026" + "ACACIA" as two screenshots
+--   CLI3110 ANZ Escort: "Final" + "ETV" screenshots added; the Excel stays attached because its "ACACIA" sheet is a 2,784-row trip log.
+-- Script: scratchpad cc/xl/replace.mjs. No attendance entries changed.
