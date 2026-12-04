@@ -1,0 +1,10 @@
+-- Applied 04-Dec-2026 (owner: "Check if any client has attendance uploaded but it is not filled ... fill it properly according
+-- to the attached sheet. Make sure it match properly.")
+-- Sites with an attached September card and no attendance entries were transcribed and filled (script scratchpad fill/fill.cjs,
+-- which refuses any day the employee already worked at another site and checks each person's total against the card).
+-- Marks: P -> P; H -> HD (0.5); PH (counted 1.5 on the card) -> P + 0.5 Extra Duty; O/WO/W/O/WH -> WO; L -> L; A -> A.
+-- Every insert is logged in backup_sep_fill_from_cards_20261204 (unit_code, note); undo = delete the site's period rows.
+--   CLI2370 AWL Bundi External WH (AWL Bundi Sep 2026 WH.xlsm, 26-Aug..25-Sep): 12 people, 74 duties = card 74.
+--   CLI4150 AWL Alwar SSB W/H (AWL Alwar SSB W H Sep 2026.xlsx): 3 people, 39 duties = card 39.
+-- Not filled: CLI3110 ANZ Manyata - 5 of its 8 guards already have September days at CLI4091 (ANZ Support Services, Acacia)
+--   on the same dates; needs a decision on which site those days belong to.
