@@ -105,7 +105,7 @@ function guardCount(u: CharterUnit): number {
   return u.guard_count ?? u.security_guards.length;
 }
 
-export type AttendanceStatusFilter = "all" | "open" | "in_progress" | "submitted" | "approved";
+export type AttendanceStatusFilter = "all" | "open" | "in_progress" | "submitted" | "approved" | "rejected";
 
 type CodeRow = {
   code: string;
@@ -591,6 +591,7 @@ export function AttendanceCharter({
     { value: "in_progress", label: "In progress" },
     { value: "submitted", label: "Submitted", count: sheets.submitted },
     { value: "approved", label: "Approved", count: sheets.approved },
+    { value: "rejected", label: "Rejected", count: sheets.rejected },
     { value: "open", label: "Not filled" },
   ];
   const countsLoading = allStatusQ.isLoading;
@@ -644,7 +645,7 @@ export function AttendanceCharter({
             <p className="mt-1 text-[13px] text-muted-foreground">
               {countsLoading
                 ? "Loading sites…"
-                : `${fmt(total)} sites · ${fmt(sheets.approved)} approved · ${fmt(sheets.submitted)} submitted · ${fmt(sheets.open)} open`}
+                : `${fmt(total)} sites · ${fmt(sheets.approved)} approved · ${fmt(sheets.submitted)} submitted · ${fmt(sheets.open)} open${sheets.rejected ? ` (${fmt(sheets.rejected)} rejected)` : ""}`}
             </p>
           </div>
           <Button variant="outline" size="sm" onClick={openExportPicker}>

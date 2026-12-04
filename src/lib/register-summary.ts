@@ -1,7 +1,7 @@
 import type { PeriodStatus } from "@/lib/period-status";
 
 export function summarizeRegisterStatuses(ids: string[], statuses: Map<string, PeriodStatus>) {
-  const attendance = { approved: 0, submitted: 0, inProgress: 0, open: 0 };
+  const attendance = { approved: 0, submitted: 0, inProgress: 0, open: 0, rejected: 0 };
   const payroll = { approved: 0, ready: 0, processed: 0, open: 0 };
   const invoice = { approved: 0, ready: 0, processed: 0, open: 0 };
   for (const id of new Set(ids)) {
@@ -13,6 +13,7 @@ export function summarizeRegisterStatuses(ids: string[], statuses: Map<string, P
     else {
       attendance.open++;
       if (status.attendance === "draft" || status.attendance === "rejected") attendance.inProgress++;
+      if (status.attendance === "rejected") attendance.rejected++;
     }
     payroll[status.payroll]++;
     invoice[status.invoice]++;

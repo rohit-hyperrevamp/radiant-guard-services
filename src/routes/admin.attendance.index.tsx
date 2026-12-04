@@ -106,7 +106,7 @@ function AttendanceUnitsPage() {
   const [unitFilter, setUnitFilter] = useSessionState<string[]>("attendance:unitFilter", []);
   const [stateFilter, setStateFilter] = useSessionState<string[]>("attendance:stateFilter", []);
   const [statusFilter, setStatusFilter] = useSessionState<
-    "all" | "open" | "in_progress" | "submitted" | "approved"
+    "all" | "open" | "in_progress" | "submitted" | "approved" | "rejected"
   >("attendance:statusFilter", "all");
   useEffect(() => {
     if (!search.dashboard) return;
@@ -116,8 +116,8 @@ function AttendanceUnitsPage() {
     setStateFilter([]);
     const status = search.status ?? "all";
     setStatusFilter(
-      ["all", "open", "in_progress", "submitted", "approved"].includes(status)
-        ? (status as "all" | "open" | "in_progress" | "submitted" | "approved")
+      ["all", "open", "in_progress", "submitted", "approved", "rejected"].includes(status)
+        ? (status as "all" | "open" | "in_progress" | "submitted" | "approved" | "rejected")
         : "all",
     );
   }, [search.dashboard, search.month, search.year, search.window, search.status]);
