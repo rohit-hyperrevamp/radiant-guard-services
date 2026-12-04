@@ -1,0 +1,10 @@
+-- Applied 05-Dec-2026 (owner: review every open September sheet against its real attached sheet; submit (not approve) the
+-- ones that match; list the rest and the missing sheets in an Excel).
+-- 211 open September sheets reviewed. Each attached card was read (who, which site/period, per-person duties) and compared
+-- with the system per person; ID-only differences (wrong ID printed for the right person, same days) and OT hours the system
+-- already converts were treated as matching.
+--   75 sheets moved draft -> submitted (logged in backup_sep_review_submitted_20261205; undo = set status back to draft).
+--   Before that, 5 partly-filled sheets were completed with the double-site days held back earlier (owner rule: keep both,
+--   regular/reliever decided by the rule): CLI1489 +15, CLI4059 +10, CLI4110 +4, CLI4356 +2 days.
+--   Left open: 36 not matching, 19 wrong/unusable sheets, 80 without a real sheet - see
+--   "~/Downloads/September 2026 Open Attendance Review (05-Dec-2026).xlsx".
