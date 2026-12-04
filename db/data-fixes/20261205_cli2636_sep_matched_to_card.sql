@@ -1,0 +1,8 @@
+-- Applied 05-Dec-2026 (owner: fix CLI2636 Noverra Hospitality Central Avenue Dombivli September attendance to its attached sheet).
+-- Card "Lodha Palava 2 Crown Sep 2026.pdf": pages 1-4 are CLI2636 (Form XVI, handwritten), page 5 is another site's operator
+-- sheet. Sheet totals: Supervisor 59 + Security Guard 52 + Bouncer 43 = 154. Checked every row; 12 of 15 people already matched.
+-- Fixed 3 people (rows rebuilt per designation as on the sheet):
+--   48028 Aakash Pawar: Supervisor 3, 18 Sep + Guard 1,2,3,7,9,10,17,18,21,23,24,27 (was one line with 19 Sep instead of the 2nd 18 Sep duty)
+--   38689 Bajrang Pratap Singh: Supervisor 17 Sep + Guard 14 days (was all 15 days as Supervisor)
+--   46455 Mayur Gadhari: Guard 13,14 + Supervisor 15,16,17 Sep (was 5 days all as Supervisor)
+-- CLI2636 September now 154 = sheet. Previous rows: backup_cli2636_sep_20261205.
