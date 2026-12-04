@@ -1,0 +1,12 @@
+-- Applied 04-Dec-2026 (owner: attendance cards must be the real sheet as the client shared it - no re-drawn / printed tables;
+-- "If there is any other client which has similar type of problem, use real screenshots only").
+-- Found by scanning every card PDF for browser-generated files with no scanned image inside (re-drawn from Excel by our
+-- scripts, or Excel printed to PDF and uploaded on the portal). Each replaced by a screenshot of the original Excel sheet(s)
+-- (attendance-cards cards/2026-09/*.jpeg); previous rows in backup_cards_excel_to_screenshot_20261204, old files kept in storage.
+--   From "Attendnace sheets Sep-2026 for All location 2": CLI2093, CLI2157 (Sheet1 + Attendance), CLI2283, CLI2284, CLI2759, CLI303,
+--   CLI3283, CLI4384 (Fred india.xlsx), CLI294, CLI3347/CLI3348 (Refinery + Dal Besan), CLI3464, CLI3556 (GSD + IMFL), CLI3815,
+--   CLI4189 (2 sheets), CLI4194, CLI4375 (2 sheets), CLI4576, CLI887, CLI1616 (USL Alwar.xlsx), CLI2370 (AWL Bundi Sep 2026 WH.xlsm),
+--   CLI3024 (ITC Ranjangoan), CLI3814 (Kids PPS), CLI4150 (AWL Alwar SSB W H), CLI4577 (bob yavatmal peshwe plot), CLI4578 (bob akola main),
+--   CLI279 (ANZ Escort Final: "Final" + "ETV"; the 41-page trip-log print removed), CLI2528 (Units Attendance_Sep 2026/CLI2528_Kinhi...xlsx).
+-- Left as is: CLI1375 (print of a Google Sheet, no Excel original found); CLI3110 keeps the ANZ Escort Excel beside its screenshots.
+-- Script: scratchpad redraw/replace.mjs. No attendance entries changed.
