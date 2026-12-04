@@ -20,3 +20,9 @@
 --   attendance is "ANZ SOC Operator Sep 2026.xlsx" (sheet Attendance-Sep,26): 6 people, 151 working days (27,25,26,27,21,25;
 --   "M3" = worked at the M3 location, merged "Leave" 23-27 Sep for Anil = L). Filled with the same designations as October and
 --   the card replaced by a screenshot of that sheet (old card rows in backup_cards_excel_to_screenshot_20261204).
+-- 05-Dec-2026, CLI3110 ANZ Manyata (owner asked to verify and fix): its two attached screenshots are the two tabs of the same
+--   "ANZ Admin Sep 2026.xlsx" muster ("ATTN-SEPTEMBER 2026": Sundar Murthy (Sup), Bharath, Yamanurappa, Yashodaiah;
+--   "ACACIA": Umashankar (Sup), Shivanand, T J Kumar, Shankar) - both headed "ANZ MANYATA - SEPTEMBER 2026", 104 + 104.
+--   September had no entries; filled 8 people x 26 P + 4 WO = 208 (same people/pattern as October). The CLI4091 half-day
+--   rows for 5 of them are 4-hour escort trips (ANZ escort log), separate work - kept; the rule made CLI3110 their regular
+--   site, so those trips count as reliever Extra Duty (39 days).
