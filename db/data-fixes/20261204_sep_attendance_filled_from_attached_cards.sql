@@ -8,3 +8,11 @@
 --   CLI4150 AWL Alwar SSB W/H (AWL Alwar SSB W H Sep 2026.xlsx): 3 people, 39 duties = card 39.
 -- Not filled: CLI3110 ANZ Manyata - 5 of its 8 guards already have September days at CLI4091 (ANZ Support Services, Acacia)
 --   on the same dates; needs a decision on which site those days belong to.
+-- Second pass the same day (cards transcribed from the scans, each person's total checked against the card):
+--   Exact to the card: CLI1044 78, CLI1488 78, CLI3101 78, CLI1371 27, CLI1372 27, CLI3040 27, CLI3041 25, CLI3078 90, CLI3126 13,
+--     CLI3818 145, CLI4142 30, CLI4175 26, CLI4204 21, CLI4308 26, CLI4453 27 (incl. 1 extra duty), CLI4468 13.
+--   Filled, minus days the person already has at another site (not double counted): CLI1489 37/52, CLI3018 752.5/762.5,
+--     CLI3208 47/52, CLI4059 282/292, CLI4110 100/104, CLI4356 24/24(+2 days at CLI4312), CLI3296 402/412 (also Joicy Valvi
+--     1 comp-off entered as CL), CLI9938 4 (49021 row held: card name "Sanjay Kurte" does not match ID 49021 Neelmani).
+--   Not filled (days already entered at the sister site or card belongs elsewhere): CLI3110, CLI3792, CLI2976, CLI2988,
+--     CLI4149, CLI4346, CLI4463, CLI4738; earlier-flagged double counts CLI4421/4426/4427; CLI279 (escort billing summary).
