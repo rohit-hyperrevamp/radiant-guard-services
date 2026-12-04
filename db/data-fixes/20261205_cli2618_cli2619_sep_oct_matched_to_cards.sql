@@ -1,0 +1,11 @@
+-- Applied 05-Dec-2026 (owner: make CLI2618 Fountain Head-3 11th floor match its real attendance sheets).
+-- The card on CLI2618's September (21 Aug-20 Sep) was the OCTOBER sheet ("MONTH : 21st Sep. TO 20th Oct. 2026", 90 days).
+-- Real September sheet: "03. BFL Billing File Sep 2026/.../Fountain Head 1.pdf" page 1 - "Fountain Head-3 11th Floor",
+-- total 93, printed header says CLI2619 in error. Because of that header its 6 people had been entered on CLI2619 (12th floor).
+--   CLI2618 Sep rebuilt from page 1: 29741 19, 48361 18, 49004 26, 29327 15, 43280 2, 44225 13 = 93.
+--   CLI2618 Oct (21 Sep-20 Oct) rebuilt from the October sheet day by day (totals were right, weekly offs on wrong days):
+--     29327 26, 41098 25, 41963 25, 46470 4, 33989 10 = 90.
+--   CLI2619 Sep: removed the 11th-floor people's days (29327, 29741, 44225, 48361, 49004) and Sharukh 43280's 10 & 20 Sep;
+--     CLI2619 now = its own 12th-floor page (page 2), total 120. Its payroll run was submitted, not processed.
+--   Regular/reliever rule re-run for all affected guards. Cards: October sheet moved to 21 Sep-20 Oct; page 1 attached to Sep.
+-- Backups: backup_cli2618_sep_oct_20261205, backup_cli2619_sep_11th_floor_dupes_20261205, backup_cards_excel_to_screenshot_20261204.
