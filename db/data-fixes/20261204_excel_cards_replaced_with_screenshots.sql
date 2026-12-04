@@ -8,3 +8,5 @@
 --   CLI3110 ANZ Admin: sheets "ATTN-SEPTEMBER 2026" + "ACACIA" as two screenshots
 --   CLI3110 ANZ Escort: "Final" + "ETV" screenshots added; the Excel stays attached because its "ACACIA" sheet is a 2,784-row trip log.
 -- Script: scratchpad cc/xl/replace.mjs. No attendance entries changed.
+-- Later the same day: CLI2282 (AWL_Saoner Sep 2026.xlsx) and CLI2285 (AWL Bundi Sep 2026.xlsm, sheet BUNDI) - the attached card was a
+-- PDF re-drawn from the Excel; replaced with a screenshot of the original sheet (previous rows in the same backup table).
