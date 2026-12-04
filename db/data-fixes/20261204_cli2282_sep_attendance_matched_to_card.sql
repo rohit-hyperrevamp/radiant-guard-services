@@ -1,0 +1,10 @@
+-- Applied 04-Dec-2026 (owner: review CLI2282 AWL Saoner 26-Aug..25-Sep-2026 attendance against the attached sheet; must match exactly).
+-- Checked every cell of AWL_Saoner Sep 2026.xlsx against attendance_entries (script c2282/cmp.cjs): duty days matched for all
+-- 25 employees (641 = 641), but three people the sheet lists on two role lines had all days on one role:
+--   32908 Pritam Dolse  : sheet Security Supervisor 4 + Security Guard 26   (was Supervisor 30)
+--   32924 Sanat Tiwari  : sheet Computer Operator 14 + Security Guard 6     (was Security Guard 20)
+--   41533 Sonu Kumar    : sheet Computer Operator 19 + Security Guard 10    (was Security Guard 29)
+-- Their period rows were rewritten from the sheet per role line (script c2282/fix.cjs). All period rows were also moved from
+-- shift_hours 8 to 12, the contract's shift for every role (CON11329) and the shift used in October.
+-- Previous rows: backup_cli2282_sep_20261204 (755 rows). Card re-attached as a screenshot of the original Excel
+-- (previous record in backup_cards_excel_to_screenshot_20261204).
