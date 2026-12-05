@@ -1,0 +1,5 @@
+-- 05-Dec-2026, owner: "follow the contract only". CLI1956 Automech Khed Security Guard: the contract had Actual Days for salary AND
+-- billing; Claude's earlier Fixed-26 billing override (20261205_automech_mh_present_rate_per_day) is reverted to Actual Days and the line
+-- restated to the card's 30-day Present Rate (24487.60): Basic 16165.38, DA 2503.85, HRA 933.46, ER PF 2427.00, ESIC 637.09, LWF 6.92,
+-- Mgmt 8% 1813.90; employee PF 2240.31 / ESIC 147.02; PT 200. Fixes September salary (was 16989/30 = 566/day, now 653/day) and keeps
+-- billing 816.25/day. Backup: backup_cli1956_guard_30day_20261205.
