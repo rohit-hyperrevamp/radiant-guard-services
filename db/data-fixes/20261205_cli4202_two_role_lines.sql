@@ -1,0 +1,8 @@
+-- CLI4202 A2Z Business Bay, 26 Aug-25 Sep 2026: two people work two roles on the sheet (never both on one day). 05-Dec-2026.
+--   41713 Vijay Pawar: S/SUP 21 + S/GUARD 5 (31 Aug, 1, 2, 10, 11 Sep) - was 26 on one Security Guard reliever line.
+--   37455 Arif Shaikh: S/SUP 4 (15, 20, 21, 24 Sep) + S/GUARD 22 - was 26 on one Security Supervisor line.
+-- Rebuilt as two lines each (Security Supervisor / Security Guard), every P / WO / A on the sheet's date; postings added for the
+-- second designation; apply_guard_attendance_rules re-run (CLI4202 is the only site either worked in Sep -> regular).
+-- Site total unchanged 1309. Re-check: 0 day differences. Remaining by design: L/S/G rows stay Security Guard (contract has
+-- Receptionist / Security Supervisor / Security Guard only); 45751 / "Pavan Pawar" 9 days pending owner decision.
+-- Backups: backup_cli4202_split_roles_20261205, backup_cli4202_split_postings_20261205.
