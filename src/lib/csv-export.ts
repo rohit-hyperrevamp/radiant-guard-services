@@ -30,6 +30,18 @@ export type ExportRequestPayload = {
     title?: string;
     desc?: string;
   };
+  /** Page-specific choices shown in the same chooser (e.g. attendance + proof PDF, Print). */
+  extraOptions?: ExportExtraOption[];
+};
+
+export type ExportExtraOption = {
+  key: string;
+  title: string;
+  desc: string;
+  /** "start" shows the option before the standard formats. */
+  placement?: "start" | "end";
+  icon?: "pdf" | "print";
+  run: () => Promise<void> | void;
 };
 
 const EXPORT_EVENT = "radiant:export-request";
@@ -52,7 +64,10 @@ function cleanText(value: unknown): string {
   if (value instanceof Date) s = value.toLocaleString("en-IN");
   else if (typeof value === "object") s = JSON.stringify(value);
   else s = String(value);
-  return s.replace(/\s*[\r\n\t]+\s*/g, " ").replace(/[ ]{2,}/g, " ").trim();
+  return s
+    .replace(/\s*[\r\n\t]+\s*/g, " ")
+    .replace(/[ ]{2,}/g, " ")
+    .trim();
 }
 
 function formatPlainCell(value: unknown): string {
@@ -80,7 +95,8 @@ function stripExtension(name: string): string {
 // numeric codes) — never coerced to Number, which would produce scientific
 // notation like 1.23E+11 for account numbers / UAN / Aadhaar / phone, or
 // drop leading zeros.
-const TEXT_ID_RE = /account|a\/?c|ifsc|uan|\bpf\b|esi|esic|aadhaar|aadhar|\bpan\b|gst|phone|mobile|contact|whatsapp|pincode|pin\s*code|\bzip\b|employee\s*code|emp\s*code|\bcode\b|number|\bno\.?\b|\bid\b/i;
+const TEXT_ID_RE =
+  /account|a\/?c|ifsc|uan|\bpf\b|esi|esic|aadhaar|aadhar|\bpan\b|gst|phone|mobile|contact|whatsapp|pincode|pin\s*code|\bzip\b|employee\s*code|emp\s*code|\bcode\b|number|\bno\.?\b|\bid\b/i;
 
 function isTextIdentifierHeader(header: string): boolean {
   return TEXT_ID_RE.test(header);
@@ -261,17 +277,17 @@ export async function writeXlsx(payload: ExportRequestPayload) {
   XLSX.writeFile(wb, `${stripExtension(filename)}-${timestamp()}.xlsx`);
 }
 
-export async function writePdf(payload: ExportRequestPayload) {
+export async function writePdf(
+  payload: ExportRequestPayload,
+  opts?: { returnBytes?: boolean },
+): Promise<ArrayBuffer | void> {
   const filename = payload.pdfFilename ?? payload.filename;
   const columns = payload.pdfColumns ?? payload.columns;
   const rows = payload.pdfRows ?? payload.rows;
-  const [jspdfMod, autotableMod] = await Promise.all([
-    import("jspdf"),
-    import("jspdf-autotable"),
-  ]);
+  const [jspdfMod, autotableMod] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const jsPDF =
-    (jspdfMod as { jsPDF?: typeof import("jspdf").jsPDF; default?: typeof import("jspdf").jsPDF }).jsPDF ??
-    (jspdfMod as { default: typeof import("jspdf").jsPDF }).default;
+    (jspdfMod as { jsPDF?: typeof import("jspdf").jsPDF; default?: typeof import("jspdf").jsPDF })
+      .jsPDF ?? (jspdfMod as { default: typeof import("jspdf").jsPDF }).default;
   const autoTable =
     (autotableMod as { default?: (doc: unknown, opts: unknown) => void }).default ??
     (autotableMod as unknown as (doc: unknown, opts: unknown) => void);
@@ -394,7 +410,12 @@ export async function writePdf(payload: ExportRequestPayload) {
       valign: "middle",
       lineColor: [30, 41, 59],
       overflow: "linebreak",
-      cellPadding: { top: cellPadding + 1, bottom: cellPadding + 1, left: cellPadding, right: cellPadding },
+      cellPadding: {
+        top: cellPadding + 1,
+        bottom: cellPadding + 1,
+        left: cellPadding,
+        right: cellPadding,
+      },
     },
     bodyStyles: { halign: "left", valign: "middle" },
     alternateRowStyles: { fillColor: [248, 250, 252] },
@@ -402,7 +423,9 @@ export async function writePdf(payload: ExportRequestPayload) {
     showHead: "everyPage",
 
     didDrawPage: () => {
-      const page = (doc.internal as unknown as { getNumberOfPages: () => number }).getNumberOfPages();
+      const page = (
+        doc.internal as unknown as { getNumberOfPages: () => number }
+      ).getNumberOfPages();
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
       doc.setTextColor(120, 120, 120);
@@ -414,7 +437,17 @@ export async function writePdf(payload: ExportRequestPayload) {
   // Silence unused-var lint for numericCols (kept for future right-align).
   void numericCols;
 
+  if (opts?.returnBytes) return doc.output("arraybuffer") as ArrayBuffer;
   doc.save(`${stripExtension(filename)}-${timestamp()}.pdf`);
+}
+
+/** Save raw bytes as a download (used by composed exports such as attendance + proof PDF). */
+export function downloadBytes(bytes: ArrayBuffer | Uint8Array, filename: string, mime: string) {
+  triggerDownload(new Blob([bytes as BlobPart], { type: mime }), filename);
+}
+
+export function exportTimestamp() {
+  return timestamp();
 }
 
 function triggerDownload(blob: Blob, filename: string) {
@@ -440,9 +473,25 @@ export function setExportGuard(fn: (() => boolean) | null) {
 function exportBlocked(): boolean {
   if (!exportGuard || exportGuard()) return false;
   if (typeof window !== "undefined") {
-    void import("sonner").then(({ toast }) => toast.error("You don't have export access for this section."));
+    void import("sonner").then(({ toast }) =>
+      toast.error("You don't have export access for this section."),
+    );
   }
   return true;
+}
+
+/** Open the chooser with a fully built payload (columns, PDF overrides, extra page options). */
+export function requestExport(payload: ExportRequestPayload) {
+  if (exportBlocked()) return;
+  const w =
+    typeof window === "undefined"
+      ? null
+      : (window as unknown as { __radiantExportChooserMounted?: boolean });
+  if (!w || !w.__radiantExportChooserMounted) {
+    writeCsv(payload);
+    return;
+  }
+  window.dispatchEvent(new CustomEvent<ExportRequestPayload>(EXPORT_EVENT, { detail: payload }));
 }
 
 export function downloadCsv<T extends Record<string, unknown>>(
@@ -454,7 +503,10 @@ export function downloadCsv<T extends Record<string, unknown>>(
   const payload: ExportRequestPayload = {
     filename,
     rows: rows as Array<Record<string, unknown>>,
-    columns: resolveColumns(rows as Array<Record<string, unknown>>, columns as ExportColumn[] | undefined),
+    columns: resolveColumns(
+      rows as Array<Record<string, unknown>>,
+      columns as ExportColumn[] | undefined,
+    ),
   };
   if (typeof window === "undefined") {
     writeCsv(payload);
@@ -528,7 +580,12 @@ export function csvMapLink(
   latitude: number | string | null | undefined,
   longitude: number | string | null | undefined,
 ): string {
-  if (latitude === null || latitude === undefined || longitude === null || longitude === undefined) {
+  if (
+    latitude === null ||
+    latitude === undefined ||
+    longitude === null ||
+    longitude === undefined
+  ) {
     return "";
   }
   return `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;

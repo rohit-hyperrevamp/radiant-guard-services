@@ -15,7 +15,6 @@ import { usePublicHolidays, useClientHolidays, holidayMapForDates } from "@/lib/
 import {
   CalendarDays,
   ChevronLeft,
-  Printer,
   Download,
   CheckCircle2,
   XCircle,
@@ -56,7 +55,7 @@ interface SpeechRecognitionLike {
 }
 import { z } from "zod";
 import * as XLSX from "xlsx";
-import { downloadCsv } from "@/lib/csv-export";
+import { requestExport } from "@/lib/csv-export";
 import { supabase } from "@/integrations/supabase/client";
 import { getReference } from "@/lib/reference-data";
 import { logActivity } from "@/lib/activity-log";
@@ -143,6 +142,7 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import {
   AttendanceCardSection,
   attendanceCardQueryKey,
+  loadAttendanceProofFiles,
   replaceAttendanceCard,
 } from "@/components/AttendanceCardSection";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
@@ -4739,7 +4739,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     : "Payroll window: full calendar month";
 
   // Export the muster exactly as shown (codes per day, ED hours row, totals) through the shared
-  // Excel/PDF chooser; downloadCsv honours the attendance::export permission.
+  // export chooser; requestExport honours the attendance::export permission.
   // Side-by-side review with the attached card: the muster exactly as this page shows it (codes, ED, totals).
   const compareSheet = useMemo(() => {
     const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -4851,7 +4851,47 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       { key: "total_paid", header: "Total Paid Days" },
     ];
     const code = unit?.code || "site";
-    downloadCsv(`Attendance_${code}_${MONTH_NAMES[monthIdx]}_${year}`, rows, columns);
+    const filename = `Attendance_${code}_${MONTH_NAMES[monthIdx]}_${year}`;
+    // One Export button: the chooser offers attendance + proof PDF, attendance-only PDF, Excel and Print.
+    requestExport({
+      filename,
+      rows,
+      columns,
+      labels: {
+        xlsx: { title: "Excel (XLS)", desc: "Filled attendance as a spreadsheet" },
+        pdf: { title: "PDF — attendance only", desc: "Filled attendance, without the proof sheet" },
+      },
+      extraOptions: [
+        {
+          key: "pdf-proof",
+          title: "PDF — attendance + proof",
+          desc: "Filled attendance followed by the attached attendance sheet",
+          placement: "start",
+          icon: "pdf",
+          run: async () => {
+            const [{ downloadAttendanceWithProof }, proofs] = await Promise.all([
+              import("@/lib/attendance-proof-pdf"),
+              loadAttendanceProofFiles(unitId, periodStart, periodEnd),
+            ]);
+            await downloadAttendanceWithProof({
+              payload: { filename, rows, columns },
+              proofs,
+              filename: `${filename}_with_proof`,
+            });
+          },
+        },
+        {
+          key: "print",
+          title: "Print",
+          desc: "Print this muster page",
+          placement: "end",
+          icon: "print",
+          run: () => {
+            window.setTimeout(() => window.print(), 300);
+          },
+        },
+      ],
+    });
   };
 
   // "Add line item" UI state
@@ -5111,22 +5151,13 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           </Button>
           <Button
             variant="outline"
-            size="icon"
-            onClick={() => window.print()}
-            title="Print"
-            className="hidden h-10 w-10 shrink-0 rounded-xl sm:inline-flex"
-          >
-            <Printer className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="outline"
             onClick={handleExportAttendance}
             disabled={isLoading || musterRows.length === 0}
-            title="Export this attendance sheet (Excel or PDF)"
+            title="Export or print — PDF with the proof sheet, PDF, Excel or Print"
             className="h-10 shrink-0 rounded-xl"
           >
             <Download className="mr-2 h-4 w-4 shrink-0" />
-            <span className="truncate">Export attendance</span>
+            <span className="truncate">Export</span>
           </Button>
           <Button
             variant="outline"

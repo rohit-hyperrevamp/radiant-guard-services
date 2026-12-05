@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FileSpreadsheet, FileText, BarChart3, Loader2 } from "lucide-react";
+import { FileSpreadsheet, FileText, BarChart3, Loader2, Printer, Paperclip } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -19,7 +19,7 @@ import {
   type ExportRequestPayload,
 } from "@/lib/csv-export";
 
-type OptionKind = "xlsx" | "pdf" | "mis";
+type OptionKind = string;
 
 export function ExportChooser() {
   const [payload, setPayload] = useState<ExportRequestPayload | null>(null);
@@ -63,6 +63,8 @@ export function ExportChooser() {
         await writeXlsx(payload);
       } else if (kind === "pdf") {
         await writePdf(payload);
+      } else if (payload.extraOptions?.some((o) => o.key === kind)) {
+        await payload.extraOptions.find((o) => o.key === kind)!.run();
       } else if (kind === "mis" && payload.mis) {
         await writeXlsx({
           filename: payload.mis.filename,
@@ -82,6 +84,20 @@ export function ExportChooser() {
   const rowCount = payload?.rows.length ?? 0;
   const hasMis = !!payload?.mis;
 
+  const extra = (place: "start" | "end") =>
+    (payload?.extraOptions ?? [])
+      .filter((o) => (o.placement ?? "end") === place)
+      .map((o) => ({
+        kind: o.key,
+        title: o.title,
+        desc: o.desc,
+        icon: o.icon === "print" ? Printer : Paperclip,
+        iconWrap:
+          o.icon === "print"
+            ? "bg-slate-50 text-slate-600 ring-1 ring-slate-200"
+            : "bg-rose-50 text-rose-600 ring-1 ring-rose-100",
+        hover: "hover:border-primary/40 hover:shadow-md",
+      }));
   const options: {
     kind: OptionKind;
     title: string;
@@ -91,6 +107,7 @@ export function ExportChooser() {
     hover: string;
   }[] = payload
     ? [
+        ...extra("start"),
         {
           kind: "xlsx",
           title: payload.labels?.xlsx?.title ?? "Download XLS",
@@ -119,6 +136,7 @@ export function ExportChooser() {
               },
             ]
           : []),
+        ...extra("end"),
       ]
     : [];
 
@@ -132,7 +150,9 @@ export function ExportChooser() {
             {payload ? ` · ${rowCount} ${rowCount === 1 ? "row" : "rows"}` : ""}
           </DialogDescription>
         </DialogHeader>
-        <div className={`grid gap-3 p-6 ${hasMis ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+        <div
+          className={`grid gap-3 p-6 ${options.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}
+        >
           {options.map((opt) => {
             const Icon = opt.icon;
             const isBusy = busy === opt.kind;
@@ -144,7 +164,9 @@ export function ExportChooser() {
                 onClick={() => run(opt.kind)}
                 className={`group relative flex flex-col items-start gap-3 rounded-xl border bg-card p-4 text-left transition-all disabled:opacity-60 disabled:pointer-events-none ${opt.hover}`}
               >
-                <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${opt.iconWrap}`}>
+                <div
+                  className={`flex h-10 w-10 items-center justify-center rounded-lg ${opt.iconWrap}`}
+                >
                   {isBusy ? (
                     <Loader2 className="h-5 w-5 animate-spin" />
                   ) : (

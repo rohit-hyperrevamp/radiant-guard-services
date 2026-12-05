@@ -112,6 +112,44 @@ export async function replaceAttendanceCard(params: {
   }
 }
 
+/**
+ * Proof files for a period, as bytes, for exports: the attendance card(s), or — when a period has
+ * no card — files from the retired "Uploaded sheets" store.
+ */
+export async function loadAttendanceProofFiles(
+  unitId: string,
+  periodStart: string,
+  periodEnd: string,
+): Promise<{ name: string; mime: string; bytes: ArrayBuffer }[]> {
+  const out: { name: string; mime: string; bytes: ArrayBuffer }[] = [];
+  const grab = async (bucket: string, path: string, name: string, mime: string) => {
+    const { data, error } = await supabase.storage.from(bucket).download(path);
+    if (error || !data) throw new Error(`Could not load ${name}`);
+    out.push({ name, mime: data.type || mime, bytes: await data.arrayBuffer() });
+  };
+  const { data: cards, error } = await db
+    .from("attendance_card_copies")
+    .select("storage_path,file_name,created_at")
+    .eq("unit_id", unitId)
+    .eq("period_start", periodStart)
+    .eq("period_end", periodEnd)
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  for (const c of (cards ?? []) as { storage_path: string; file_name: string }[])
+    await grab(BUCKET, c.storage_path, c.file_name, mimeFor(c.storage_path));
+  if (out.length) return out;
+  const { data: legacy } = await db
+    .from("attendance_uploads")
+    .select("path,file_name,mime,created_at")
+    .eq("unit_id", unitId)
+    .eq("period_start", periodStart)
+    .order("created_at", { ascending: true })
+    .limit(20);
+  for (const r of (legacy ?? []) as { path: string; file_name: string; mime: string | null }[])
+    await grab(LEGACY_BUCKET, r.path, r.file_name, r.mime ?? mimeFor(r.path));
+  return out;
+}
+
 /** The client attendance card this sheet was checked against (attendance_card_copies, private bucket). */
 export function AttendanceCardSection({
   unitId,
@@ -211,6 +249,22 @@ export function AttendanceCardSection({
       return (data ?? []) as { id: string; path: string; file_name: string; mime: string | null }[];
     },
   });
+  const removeLegacy = async (r: { id: string; path: string }) => {
+    setRemovingId(r.id);
+    try {
+      const del = await db.from("attendance_uploads").delete().eq("id", r.id).select("id");
+      if (del.error) throw del.error;
+      if (!del.data?.length) throw new Error("You don't have permission to remove this file");
+      await supabase.storage.from(LEGACY_BUCKET).remove([r.path]);
+      toast.success("File removed");
+      await qc.invalidateQueries({ queryKey: ["attendance-uploads-legacy", unitId, periodStart] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not remove the file");
+    } finally {
+      setRemovingId(null);
+      setConfirmId(null);
+    }
+  };
   const viewLegacy = async (r: { path: string; file_name: string; mime: string | null }) => {
     const { data, error } = await supabase.storage
       .from(LEGACY_BUCKET)
@@ -264,17 +318,43 @@ export function AttendanceCardSection({
             kept here automatically.
           </span>
           {(legacyQ.data ?? []).map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => void viewLegacy(r)}
-              className="flex w-full items-center gap-3 rounded-lg border border-dashed border-border bg-background px-3 py-2 text-left hover:bg-muted"
-            >
-              <FileImage className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate text-sm">{r.file_name}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">Earlier upload</span>
-              <Eye className="h-4 w-4 shrink-0 text-primary" />
-            </button>
+            <div key={r.id} className="flex items-stretch gap-2">
+              <button
+                type="button"
+                onClick={() => void viewLegacy(r)}
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-dashed border-border bg-background px-3 py-2.5 text-left hover:bg-muted"
+              >
+                <FileImage className="h-5 w-5 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{r.file_name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    Earlier upload
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
+                  <Eye className="h-4 w-4" /> View attendance
+                </span>
+              </button>
+              {canUpload ? (
+                <Button
+                  type="button"
+                  variant={confirmId === r.id ? "destructive" : "outline"}
+                  size="sm"
+                  className="h-auto shrink-0"
+                  disabled={removingId === r.id}
+                  onClick={() => (confirmId === r.id ? void removeLegacy(r) : setConfirmId(r.id))}
+                  onBlur={() => setConfirmId((c) => (c === r.id ? null : c))}
+                  aria-label={`Remove ${r.file_name}`}
+                >
+                  <Trash2 className="mr-1.5 h-4 w-4" />
+                  {removingId === r.id
+                    ? "Removing…"
+                    : confirmId === r.id
+                      ? "Confirm remove"
+                      : "Remove"}
+                </Button>
+              ) : null}
+            </div>
           ))}
         </div>
       ) : (
