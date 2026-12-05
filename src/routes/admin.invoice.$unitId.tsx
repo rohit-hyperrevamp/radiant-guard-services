@@ -1342,11 +1342,22 @@ function PayrollUnitPage() {
       <div className="space-y-4">
 
 
-        {rows.filter((r) => !r.wages).length > 0 && (
-          <div className="rounded-xl border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-900">
-            {rows.filter((r) => !r.wages).length} employee(s) have no contract mapped for their designation and were excluded from the breakdown.
-          </div>
-        )}
+        {(() => {
+          // Only people who actually worked in the period are missing from the bill; posted staff with no
+          // attendance (e.g. a reliever under another designation) are not billable and need no warning.
+          const unmapped = rows.filter((r) => !r.wages && (r.totals.tDays ?? 0) > 0);
+          if (!unmapped.length) return null;
+          return (
+            <div className="rounded-xl border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-900">
+              {unmapped.length} employee(s) worked here but their designation is not on this site&apos;s contract,
+              so their duties are not billed:{" "}
+              {unmapped
+                .map((r) => `${r.employeeCode ? `${r.employeeCode} ` : ""}${r.name} (${r.designation || "no designation"}, ${r.totals.tDays ?? 0} duties)`)
+                .join("; ")}
+              . Add the designation to the contract, or correct the employee&apos;s designation on the attendance sheet.
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
