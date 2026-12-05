@@ -1,3 +1,4 @@
+import { computeAttendanceTotals, type AttendanceCodeLike, type AttendanceEntryLike } from "@/lib/payroll-calc";
 import { useUnitDesignations } from "@/lib/unit-designations";
 import { roundDutyDays } from "@/lib/duty-days";
 import { mergeAttendanceHourRows } from "@/lib/attendance-excel-rows";
@@ -4650,59 +4651,37 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
   // edOnlyLine = reliever / extra-designation line: it earns extra duty only and
   // must not receive a second public-holiday credit for the same employee/unit.
+  // One duty formula for the whole system: the sheet totals come from the same computeAttendanceTotals that
+  // payroll and invoices use, so the attendance sheet, payroll and the invoice can never count duties differently.
   const computeTotalsForRow = (rk: string, edOnlyLine = false, joiningDate?: string | null) => {
-    let pDays = 0;
-    let otDaysSum = 0;
-    let phCount = 0;
-    let unitPhDays = 0;
-    let otherPaidDays = 0;
+    const candidateId = rk.split("|")[0];
+    const lineEntries: AttendanceEntryLike[] = [];
     let woDays = 0;
     for (const cell of periodCells) {
       const e = entryMap.get(`${rk}|${cell.date}`);
       if (!e) continue;
-      otDaysSum += Number(e.ot_hours) || 0;
+      lineEntries.push({ candidate_id: candidateId, entry_date: cell.date, code: e.code, ot_hours: e.ot_hours } as AttendanceEntryLike);
       const c = codeMap.get(e.code);
-      if (!c) continue;
-      // Unit-level public holiday credit: granted on the listed holiday whether
-      // the employee worked (P + PH) or was absent (A + PH).
-      if (
-        phEnabled &&
-        !edOnlyLine &&
-        e.code !== "PH" &&
-        holidayByDate.has(cell.date) &&
-        !phDayOff.has(`${rk.split("|")[0]}|${cell.date}`) &&
-        (!joiningDate || cell.date >= joiningDate)
-      ) {
-        unitPhDays += phMultiplier;
-      }
-
-      if (e.code === "PH") {
-        // Unit setting first, else the PH day value from Attendance Code settings.
-        const phValue =
-          unitPhDayValue != null
-            ? unitPhDayValue
-            : c.day_value == null || Number.isNaN(Number(c.day_value))
-              ? 1
-              : Number(c.day_value);
-        phCount += phValue;
-        continue;
-      }
-      // Weekly off is paid only when the contract switch "Count WO as Present" is on.
-      if (e.code === "WO" || e.code === "W") {
+      if (c && (e.code === "WO" || e.code === "W")) {
         woDays += c.day_value == null || Number.isNaN(Number(c.day_value)) ? 1 : Number(c.day_value) || 1;
-        continue;
       }
-      const dayValue =
-        c.day_value == null || Number.isNaN(Number(c.day_value)) ? 1 : Number(c.day_value);
-      if (c.counts_as_present) pDays += dayValue;
-      else if (c.is_paid) otherPaidDays += dayValue;
     }
-    const phDays = Math.round((phCount + unitPhDays) * 100) / 100;
-    const otDays = roundDutyDays(otDaysSum);
-    // OT cell value is OT-days; expose under both names for display compat.
-    const otHours = otDays;
-    const tDays = roundDutyDays(pDays + (woAsPresent ? woDays : 0) + phDays + otDays);
-    return { pDays, woDays, otHours, otDays, phDays, tDays };
+    const holidayDates = phEnabled && !edOnlyLine
+      ? Array.from(holidayByDate.keys()).filter((d) => !phDayOff.has(`${candidateId}|${d}`))
+      : [];
+    const t = computeAttendanceTotals(
+      candidateId,
+      periodCells.map((cell) => cell.date),
+      lineEntries,
+      Array.from(codeMap.values()) as AttendanceCodeLike[],
+      holidayDates.length ? { dates: holidayDates, multiplier: phMultiplier } : null,
+      joiningDate ?? null,
+      unitPhDayValue,
+      woAsPresent,
+    );
+    // The shared total counts paid weekly offs inside Present; the sheet shows them in their own WO column.
+    const pDays = woAsPresent ? Math.round((t.pDays - woDays) * 100) / 100 : t.pDays;
+    return { pDays, woDays, otHours: t.otHours, otDays: t.otDays, phDays: t.phDays, tDays: t.tDays };
   };
 
   const principalEmployer = unit

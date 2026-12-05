@@ -421,6 +421,19 @@ function PayrollUnitPage() {
   }, [invoiceSplit, activePart]);
   const activePartLabel = invoiceSplit.parts.find((p) => p.key === activePart)?.label ?? null;
   const rows = useMemo(() => invoicePartRows(data?.rows ?? [], invoiceSplit, activePart, billingMode), [data, invoiceSplit, activePart, billingMode]);
+  // Attendance is the source of truth: every duty on the sheet must be on the invoice. A person who worked here but
+  // whose designation has no rate on this site's contract (no wages, or wages from elsewhere but no contract line)
+  // would bill 0 - list them and block finalising until the contract or the attendance designation is corrected.
+  const unbilledRows = useMemo(
+    () => (data?.rows ?? []).filter((r) => (!r.wages || !r.resource) && (r.totals.tDays ?? 0) > 0),
+    [data],
+  );
+  const dutyCheck = useMemo(() => {
+    const all = data?.rows ?? [];
+    const attendance = all.reduce((sum, r) => sum + Number((r as { payrollTotals?: { tDays?: number } }).payrollTotals?.tDays ?? r.totals.tDays ?? 0), 0);
+    const billed = all.filter((r) => r.wages && r.resource).reduce((sum, r) => sum + Number(r.totals.tDays ?? 0), 0);
+    return { attendance: Math.round(attendance * 1000) / 1000, billed: Math.round(billed * 1000) / 1000 };
+  }, [data]);
   const shiftHoursByDesignation = data?.shiftHoursByDesignation ?? new Map<string, number>();
   const billingDayBaseByDesignation =
     data?.billingDayBaseByDesignation ?? new Map<string, NonNullable<ContractResourceLike["payrollDayBase"]>>();
@@ -1063,7 +1076,12 @@ function PayrollUnitPage() {
             </Button>
           )}
           {canFinaliseInvoice && !finalInvoice && (
-            <Button size="sm" disabled={sheet?.status !== "approved" || !!error || !data} onClick={() => setFinalDialogOpen(true)}>
+            <Button
+              size="sm"
+              disabled={sheet?.status !== "approved" || !!error || !data || unbilledRows.length > 0}
+              title={unbilledRows.length > 0 ? "Some attendance duties have no contract rate and would not be billed - see the warning below" : undefined}
+              onClick={() => setFinalDialogOpen(true)}
+            >
               <FileCheck2 className="mr-1.5 h-4 w-4" /> Generate final invoice
             </Button>
           )}
@@ -1157,6 +1175,20 @@ function PayrollUnitPage() {
           <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-1 font-semibold uppercase tracking-wider text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200">
             Billing mode: {billingMode.replace("_", " ")}
           </span>
+          {data ? (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold tabular-nums",
+                Math.abs(dutyCheck.attendance - dutyCheck.billed) < 0.001
+                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200"
+                  : "bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-200",
+              )}
+              title="Total duties on the attendance sheet (present, holidays, weekly offs paid by contract, extra duty) against the duties priced on this invoice, all parts together."
+            >
+              Attendance {dutyCheck.attendance} duties · Invoice {dutyCheck.billed}
+              {Math.abs(dutyCheck.attendance - dutyCheck.billed) < 0.001 ? " ✓" : ` · ${Math.round((dutyCheck.attendance - dutyCheck.billed) * 1000) / 1000} not billed`}
+            </span>
+          ) : null}
           {contractId && (billingMode === "man_days" || billingMode === "man_hours") ? (
             <span
               className="inline-flex items-center gap-1 rounded-full border border-border bg-background p-0.5 pl-2.5 font-semibold uppercase tracking-wider text-muted-foreground"
@@ -1345,12 +1377,12 @@ function PayrollUnitPage() {
         {(() => {
           // Only people who actually worked in the period are missing from the bill; posted staff with no
           // attendance (e.g. a reliever under another designation) are not billable and need no warning.
-          const unmapped = rows.filter((r) => !r.wages && (r.totals.tDays ?? 0) > 0);
+          const unmapped = unbilledRows;
           if (!unmapped.length) return null;
           return (
-            <div className="rounded-xl border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-900">
-              {unmapped.length} employee(s) worked here but their designation is not on this site&apos;s contract,
-              so their duties are not billed:{" "}
+            <div className="rounded-xl border border-red-300/70 bg-red-50 p-3 text-xs text-red-900">
+              <span className="font-semibold">Invoice can&apos;t be finalised yet.</span> {unmapped.length} attendance line(s) have duties but
+              their designation has no rate on this site&apos;s contract, so they would bill 0:{" "}
               {unmapped
                 .map((r) => `${r.employeeCode ? `${r.employeeCode} ` : ""}${r.name} (${r.designation || "no designation"}, ${r.totals.tDays ?? 0} duties)`)
                 .join("; ")}

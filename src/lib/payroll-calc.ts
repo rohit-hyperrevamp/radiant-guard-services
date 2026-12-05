@@ -168,7 +168,8 @@ export function computeAttendanceTotals(
     // Fractional day contribution: HD = 0.5, full-day codes = 1, WO/A/etc = 0.
     // Default to 1 for legacy rows that don't have day_value populated.
     const dv = c.day_value == null || Number.isNaN(Number(c.day_value)) ? 1 : Number(c.day_value);
-    if (c.counts_as_present || (woAsPresent && e.code === "WO")) pDays += dv;
+    // "W" is the same Weekly Off as "WO" (the attendance sheet has always treated them alike).
+    if (c.counts_as_present || (woAsPresent && (e.code === "WO" || e.code === "W"))) pDays += dv;
     else if (c.is_paid) otherPaidDays += dv;
   }
 
