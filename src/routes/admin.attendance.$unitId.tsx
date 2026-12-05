@@ -4816,7 +4816,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           : entry?.code
             ? entry.code
             : Number(entry?.ot_hours) > 0
-              ? "ED"
+              ? ""
               : !isFuture && !beforeDoj
                 ? "A"
                 : "";
@@ -6542,8 +6542,9 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                             : entry?.code
                               ? entry.code
                               : Number(entry?.ot_hours) > 0
-                                ? // Worked day kept as extra duty (monthly cap / reliever) — not an absence.
-                                  "ED"
+                                ? // Extra-duty-only day (reliever / monthly cap): the hours show in the ED row; no
+                                  // invented code here — "ED" is not an attendance code and it is not an absence.
+                                  ""
                                 : !isFuture && !beforeDoj
                                   ? "A"
                                   : "";
@@ -7330,7 +7331,7 @@ const MobileMusterRow = memo(function MobileMusterRow(p: MobileMusterRowProps) {
           const entry = p.rowEntries[i];
           const displayCode = edOnly
             ? ""
-            : entry?.code || (Number(entry?.ot_hours) > 0 ? "ED" : !blocked ? "A" : "");
+            : entry?.code || (Number(entry?.ot_hours) > 0 ? "" : !blocked ? "A" : "");
           const codeMeta = displayCode ? codeMap.get(displayCode) : undefined;
           return (
             <td

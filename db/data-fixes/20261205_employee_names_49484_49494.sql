@@ -7,4 +7,4 @@
 -- so 49484's 26 days at CLI4584 (offs 6/12/20/26) are a duplicate. 49484 also has 24 reliever days at CLI4565 the same month.
 -- Follow-up (owner approved): CLI4584 Sep reopened, 49484's 30 duplicate entries (26 duties) deleted, sheet resubmitted - CLI4584 now
 -- 49494 Vijay Pal 26 = sheet. Backup: backup_cli4584_dup49484_20261205. CLI4584 payroll run was 'submitted' - re-run after approval.
--- Still open: 49484 Pankaj Bora keeps a posting at CLI4584 and CLI4584 as home unit (he works at CLI4565).
+-- Owner approved: 49484 Pankaj Bora posting at CLI4584 removed, home unit set to CLI4565. Backup backup_49484_postings_20261205.
