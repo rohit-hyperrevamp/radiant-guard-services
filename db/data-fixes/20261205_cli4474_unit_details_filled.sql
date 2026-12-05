@@ -1,0 +1,7 @@
+-- CLI4474 Fred India Additional New Stock Yard-02 (Phulgaon): unit master fields were blank (created 12-Sep-2026 without
+-- organisation), so the charter showed no initials and "CLI4474 · —". Filled 05-Dec-2026 from sibling CLI2759 (Fred India
+-- Additional, same Dynapac billing address): customer_id (Dynapac Road Construction Equipment (India) Pvt. Ltd), branch_id,
+-- esic_branch_id, gst_number 27AAGCD1573N2Z9, gst_type Regular, gst_payable true, enable_pt true, enable_lwf true,
+-- billing/shipping address (3/4 Nyati Unitree, Yerawada, Pune 411006, Maharashtra) with its own billing/shipping name,
+-- client address/state/city/pincode/district, location "Phulgaon, Pune". Backup: backup_cli4474_unit_20261205.
+-- payroll_manager_id left as it was (differs from siblings).
