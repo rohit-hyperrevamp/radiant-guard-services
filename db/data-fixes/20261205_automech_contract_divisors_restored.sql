@@ -1,0 +1,5 @@
+-- 05-Dec-2026, owner: "follow the contract - salary and billing day counts can differ (e.g. Fixed 26 and Actual Days)".
+-- Claude's Fixed-26 billing override (20261205_automech_mh_present_rate_per_day) reverted to each contract's own billing day setting on
+-- the lines it still applied to: CLI288 Security Guard -> Actual Days, CLI3917 Security Guard -> Fixed 30, CLI1956 Security Supervisor
+-- -> Actual Days. Amounts unchanged (card 26-day amounts). Lines the owner set himself (CLI287 both, CLI1956 guard on Actual Days with
+-- 30-day amounts) untouched. Source of the originals: backup_automech_billing_divisor_20261205.
