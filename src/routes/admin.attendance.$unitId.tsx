@@ -24,6 +24,7 @@ import {
   Plus,
   X,
   Upload,
+  ScanLine,
   Loader2,
   FileSpreadsheet,
   Image as ImageIcon,
@@ -138,9 +139,12 @@ import {
 import { resolvePayrollDayCount, type PayrollDayBaseLike } from "@/lib/payroll-days";
 
 import { cn } from "@/lib/utils";
-import { AttendanceUploadsButton, saveAttendanceUploads } from "@/components/AttendanceUploadsButton";
 import { useCurrentPermissions } from "@/lib/rbac";
-import { AttendanceCardSection } from "@/components/AttendanceCardSection";
+import {
+  AttendanceCardSection,
+  attendanceCardQueryKey,
+  replaceAttendanceCard,
+} from "@/components/AttendanceCardSection";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 
 const searchSchema = z.object({
@@ -2802,6 +2806,8 @@ function MusterRollPage() {
   // is on screen. Without this flag the hide would wipe the pages just captured.
   const skipUploadResetRef = useRef(false);
   const autoReadRef = useRef(false);
+  /** Files behind the current scan, kept as the attendance card once the sheet is read. */
+  const scanSourceRef = useRef<File[]>([]);
   const [useCleaned, setUseCleaned] = useState(true);
 
   // ---- Reading progress (keeps running after the dialog is closed) ----
@@ -2924,7 +2930,8 @@ function MusterRollPage() {
   };
 
   const onPickUploadFiles = async (picked: File[]) => {
-    if (picked.length) void saveAttendanceUploads(unitId, periodStart, periodEnd, picked).then(() => queryClient.invalidateQueries({ queryKey: ["attendance-uploads", unitId] }));
+    // The original files (PDF / photos / Excel) become the attendance card once the sheet is read.
+    scanSourceRef.current = picked;
     let files = picked;
     if (picked.some((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name))) {
       setPreparingScan(true);
@@ -3007,11 +3014,52 @@ function MusterRollPage() {
     setCameraOpen(true);
   };
 
+  /**
+   * Keep what was scanned as this period's attendance card (replacing the old card), so
+   * "View attendance" always shows the sheet the muster was filled from. Picked files are kept as
+   * they are; camera captures are kept as the cleaned scan pages.
+   */
+  const keepScanAsCard = async (opts?: { quiet?: boolean }) => {
+    try {
+      let files = scanSourceRef.current;
+      if (!files.length && uploadImages.length) {
+        files = await Promise.all(
+          uploadImages.map(async (p, i) => {
+            const blob = await (await fetch(useCleaned ? p.dataUrl : p.originalDataUrl)).blob();
+            const ext = blob.type === "image/png" ? "png" : "jpg";
+            return new File([blob], `${unit?.code ?? "attendance"} scan ${i + 1}.${ext}`, {
+              type: blob.type || "image/jpeg",
+            });
+          }),
+        );
+      }
+      if (!files.length) return false;
+      await replaceAttendanceCard({
+        unitId,
+        periodStart,
+        periodEnd,
+        files,
+        label: `Scanned ${new Date().toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}`,
+      });
+      await queryClient.invalidateQueries({
+        queryKey: attendanceCardQueryKey(unitId, periodStart, periodEnd),
+      });
+      if (!opts?.quiet) toast.success("Sheet saved as the attendance card");
+      return true;
+    } catch (e) {
+      toast.warning(
+        `The scanned sheet could not be saved as the attendance card: ${e instanceof Error ? e.message : "try again"}`,
+      );
+      return false;
+    }
+  };
+
   /** Accept pages captured with the live camera scanner. */
   const onCameraCapture = (
     captured: Array<{ name: string; dataUrl: string; scan: ScanResult }>,
   ) => {
     if (!captured.length) return;
+    scanSourceRef.current = [];
     const list: UploadPage[] = captured.map((c) => ({
       name: c.name,
       dataUrl: c.scan.dataUrl,
@@ -3317,6 +3365,7 @@ function MusterRollPage() {
         const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}`;
         setOcrSummary(autoSummary);
         setUploadReadyToContinue(true);
+        void keepScanAsCard({ quiet: true });
         toast.success(autoSummary);
         showVerify("photo", [
           ...(auto.created ? [{ title: `${auto.created} new employee${auto.created === 1 ? "" : "s"} created`, detail: "People on the sheet who were not in the system were added. Confirm the names and IDs." }] : []),
@@ -3500,6 +3549,7 @@ function MusterRollPage() {
         await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
         setOcrSummary(autoSummary);
         setUploadReadyToContinue(true);
+        void keepScanAsCard({ quiet: true });
         toast.success(autoSummary);
         showVerify("photo", [
           ...(auto.created ? [{ title: `${auto.created} new employee${auto.created === 1 ? "" : "s"} created`, detail: "People on the sheet who were not in the system were added. Confirm the names and IDs." }] : []),
@@ -3604,6 +3654,7 @@ function MusterRollPage() {
       const summary = `${confidentCount + auto.cells} cell${confidentCount + auto.cells === 1 ? "" : "s"} auto-filled · ${uncertainCount} flagged for review${totalsMismatchPairs.size ? ` · ${totalsMismatchPairs.size} row${totalsMismatchPairs.size === 1 ? "" : "s"} marked for totals review` : ""}${auto.mapped ? ` · mapped ${auto.mapped} employee${auto.mapped === 1 ? "" : "s"} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${stillUnmatched ? ` · ${stillUnmatched} unmatched row${stillUnmatched === 1 ? "" : "s"}` : ""}`;
       setOcrSummary(summary);
       setUploadReadyToContinue(true);
+      void keepScanAsCard({ quiet: true });
       toast.success(summary);
       {
         const issues: { title: string; detail: string }[] = [];
@@ -4210,6 +4261,7 @@ function MusterRollPage() {
       const summary = `${filled} cell${filled === 1 ? "" : "s"} imported from ${uploadFile.name}${autoMapped ? ` · mapped ${autoMapped} employee${autoMapped === 1 ? "" : "s"} to this unit` : ""}${autoCreated ? ` · created ${autoCreated} new employee${autoCreated === 1 ? "" : "s"}` : ""}${clearedStale ? ` · cleared ${clearedStale} stale entr${clearedStale === 1 ? "y" : "ies"}` : ""}${secondaryDesigRowCount ? ` · ${secondaryDesigRowCount} row${secondaryDesigRowCount === 1 ? "" : "s"} on secondary designation` : ""}${unmatchedNames.length ? ` · ${unmatchedNames.length} unmatched row${unmatchedNames.length === 1 ? "" : "s"}` : ""}${designationsNotOnContract.size ? ` · ${designationsNotOnContract.size} designation${designationsNotOnContract.size === 1 ? "" : "s"} not on contract` : ""}`;
       setOcrSummary(summary);
       setUploadReadyToContinue(true);
+      void keepScanAsCard({ quiet: true });
       toast.success(summary);
       {
         const issues: { title: string; detail: string }[] = [];
@@ -4990,13 +5042,12 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               setUploadOpen(true);
             }}
             disabled={!editable || !canUpload}
-            title={!canUpload ? "You do not have permission to upload attendance" : editable ? "Upload an attendance sheet image to auto-fill" : "Sheet locked"}
+            title={!canUpload ? "You do not have permission to upload attendance" : editable ? "Scan or upload the attendance sheet — it fills the muster and is kept as the attendance card" : "Sheet locked"}
             className="h-10 min-w-0 rounded-xl px-3 text-sm shadow-sm"
           >
-            <Upload className="mr-2 h-4 w-4 shrink-0" />
-            <span className="truncate">Upload attendance</span>
+            <ScanLine className="mr-2 h-4 w-4 shrink-0" />
+            <span className="truncate">Scan attendance</span>
           </Button>
-          <AttendanceUploadsButton unitId={unitId} periodStart={periodStart} />
           <Button
             variant={phEnabled ? "default" : "outline"}
             disabled={!canMark || phToggle.isPending}
@@ -5117,10 +5168,10 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       >
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Upload attendance sheet</DialogTitle>
+            <DialogTitle>Scan attendance sheet</DialogTitle>
             <DialogDescription>
               Photos (several at once), PDF, Excel or CSV. Unclear cells are left blank and marked in
-              red.
+              red. The sheet is kept as this period's attendance card — scanning again replaces it.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -5331,10 +5382,22 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               Codes: {codes.map((c) => c.code).join(", ") || "—"} · {periodStart} → {periodEnd}
             </p>
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
             <Button variant="ghost" onClick={() => setUploadOpen(false)}>
               Close
             </Button>
+            {uploadFile && !uploadReadyToContinue && !processingOcr && !preparingScan ? (
+              <Button
+                type="button"
+                variant="outline"
+                title="Keep this file as the attendance card without filling the muster"
+                onClick={async () => {
+                  if (await keepScanAsCard()) setUploadOpen(false);
+                }}
+              >
+                Attach as card only
+              </Button>
+            ) : null}
             <Button
               type="button"
               onClick={processUpload}

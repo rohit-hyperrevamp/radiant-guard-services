@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ClipboardList, Columns2, Eye, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, ClipboardList, Columns2, Eye, FileImage, Trash2 } from "lucide-react";
 import { AttendanceCompareDialog, type CompareSheet } from "@/components/AttendanceCompareDialog";
 import { Button } from "@/components/ui/button";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -12,8 +12,9 @@ import { useHasSupabaseSession } from "@/lib/supabase-ready";
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const BUCKET = "attendance-cards";
 const SIGN_TTL = 300; // short-lived link: the card carries employee attendance
-const ACCEPT = ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png";
 const MAX_BYTES = 20 * 1024 * 1024;
+/** Files kept by the older "Uploaded sheets" store; shown read-only when a period has no card. */
+const LEGACY_BUCKET = "attendance-uploads";
 
 function mimeFor(name: string) {
   const ext = name.split(".").pop()?.toLowerCase();
@@ -36,6 +37,81 @@ type Row = {
   check_summary: { people?: number; duties?: number; order?: string[] } | null;
 };
 
+export const attendanceCardQueryKey = (unitId: string, periodStart: string, periodEnd: string) => [
+  "attendance-card-copies",
+  unitId,
+  periodStart,
+  periodEnd,
+];
+
+/**
+ * Keep the scanned / uploaded sheet as this period's attendance card, replacing whatever card was
+ * there (a rescan swaps the file). New files are stored and linked first; the previous card rows are
+ * removed only after that succeeds, so a failure never leaves the period without its card.
+ */
+export async function replaceAttendanceCard(params: {
+  unitId: string;
+  periodStart: string;
+  periodEnd: string;
+  files: File[];
+  label: string;
+}) {
+  const { unitId, periodStart, periodEnd, label } = params;
+  const files = params.files.filter((f) => f.size > 0 && f.size <= MAX_BYTES);
+  if (!files.length) throw new Error("No file to keep (empty or larger than 20 MB)");
+  const { data: old, error: oldErr } = await db
+    .from("attendance_card_copies")
+    .select("id,storage_path")
+    .eq("unit_id", unitId)
+    .eq("period_start", periodStart)
+    .eq("period_end", periodEnd);
+  if (oldErr) throw oldErr;
+  const stamp = Date.now();
+  const stored: { path: string; name: string }[] = [];
+  try {
+    for (const [i, f] of files.entries()) {
+      const path = `uploads/${unitId}/${periodStart}_${periodEnd}/${stamp}-${i + 1}-${f.name.replace(/[^\w.-]+/g, "_")}`;
+      const up = await supabase.storage
+        .from(BUCKET)
+        .upload(path, f, { contentType: f.type || mimeFor(f.name) });
+      if (up.error) throw up.error;
+      stored.push({ path, name: f.name });
+    }
+    const ins = await db.from("attendance_card_copies").insert(
+      stored.map((s) => ({
+        unit_id: unitId,
+        period_start: periodStart,
+        period_end: periodEnd,
+        storage_path: s.path,
+        file_name: s.name,
+        sources: [{ file: s.name, label }],
+      })),
+    );
+    if (ins.error) throw ins.error;
+  } catch (e) {
+    if (stored.length) await supabase.storage.from(BUCKET).remove(stored.map((s) => s.path));
+    throw e;
+  }
+  const oldRows = (old ?? []) as { id: string; storage_path: string }[];
+  if (oldRows.length) {
+    await db
+      .from("attendance_card_copies")
+      .delete()
+      .in(
+        "id",
+        oldRows.map((r) => r.id),
+      );
+    for (const r of oldRows) {
+      // The same file may back another site's card (split scans); keep it while still referenced.
+      const { count } = await db
+        .from("attendance_card_copies")
+        .select("id", { count: "exact", head: true })
+        .eq("storage_path", r.storage_path);
+      if (!count) await supabase.storage.from(BUCKET).remove([r.storage_path]);
+    }
+  }
+}
+
 /** The client attendance card this sheet was checked against (attendance_card_copies, private bucket). */
 export function AttendanceCardSection({
   unitId,
@@ -54,8 +130,6 @@ export function AttendanceCardSection({
   const qc = useQueryClient();
   const { canAction, isSuperAdmin } = useCurrentPermissions();
   const canUpload = isSuperAdmin || canAction("attendance", "upload", "edit");
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [compare, setCompare] = useState<{
@@ -64,7 +138,7 @@ export function AttendanceCardSection({
     name: string;
     kind: "image" | "pdf" | "other";
   } | null>(null);
-  const qk = ["attendance-card-copies", unitId, periodStart, periodEnd];
+  const qk = attendanceCardQueryKey(unitId, periodStart, periodEnd);
   const q = useQuery({
     queryKey: qk,
     enabled: session && !!unitId && !!periodStart && !!periodEnd,
@@ -100,36 +174,6 @@ export function AttendanceCardSection({
       kind: mime.startsWith("image/") ? "image" : mime === "application/pdf" ? "pdf" : "other",
     });
   };
-  const upload = async (file: File) => {
-    if (file.size > MAX_BYTES) return toast.error("File is larger than 20 MB");
-    if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return toast.error("Upload a PDF, JPG or PNG");
-    setUploading(true);
-    try {
-      const path = `uploads/${unitId}/${periodStart}_${periodEnd}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
-      const up = await supabase.storage
-        .from(BUCKET)
-        .upload(path, file, { contentType: mimeFor(file.name) });
-      if (up.error) throw up.error;
-      const ins = await db.from("attendance_card_copies").insert({
-        unit_id: unitId,
-        period_start: periodStart,
-        period_end: periodEnd,
-        storage_path: path,
-        file_name: file.name,
-        sources: [{ file: file.name, label: "Uploaded card" }],
-      });
-      if (ins.error) {
-        await supabase.storage.from(BUCKET).remove([path]);
-        throw ins.error;
-      }
-      toast.success("Attendance card uploaded");
-      await qc.invalidateQueries({ queryKey: qk });
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not upload the attendance card");
-    } finally {
-      setUploading(false);
-    }
-  };
   const remove = async (r: Row) => {
     setRemovingId(r.id);
     try {
@@ -151,31 +195,29 @@ export function AttendanceCardSection({
       setConfirmId(null);
     }
   };
-  const uploadButton = canUpload ? (
-    <>
-      <input
-        ref={inputRef}
-        type="file"
-        accept={ACCEPT}
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = "";
-          if (f) void upload(f);
-        }}
-      />
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={uploading}
-        onClick={() => inputRef.current?.click()}
-      >
-        <Upload className="mr-2 h-4 w-4" />
-        {uploading ? "Uploading…" : "Upload attendance card"}
-      </Button>
-    </>
-  ) : null;
+  // Files from the retired "Uploaded sheets" store, shown only while a period has no card.
+  const legacyQ = useQuery({
+    queryKey: ["attendance-uploads-legacy", unitId, periodStart],
+    enabled: session && !!unitId && !!periodStart && q.isSuccess && !(q.data ?? []).length,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("attendance_uploads")
+        .select("id,path,file_name,mime,created_at")
+        .eq("unit_id", unitId)
+        .eq("period_start", periodStart)
+        .order("created_at", { ascending: false })
+        .limit(20);
+      if (error) return [];
+      return (data ?? []) as { id: string; path: string; file_name: string; mime: string | null }[];
+    },
+  });
+  const viewLegacy = async (r: { path: string; file_name: string; mime: string | null }) => {
+    const { data, error } = await supabase.storage
+      .from(LEGACY_BUCKET)
+      .createSignedUrl(r.path, SIGN_TTL);
+    if (error || !data) return toast.error("Could not open the file");
+    viewFile({ url: data.signedUrl, name: r.file_name, mime: r.mime ?? mimeFor(r.path) });
+  };
   const rows = q.data ?? [];
   return (
     <div className="rounded-xl border border-border/60 bg-card p-2.5 print:hidden sm:p-3">
@@ -216,11 +258,24 @@ export function AttendanceCardSection({
       {q.isLoading ? (
         <div className="text-sm text-muted-foreground">Loading…</div>
       ) : !rows.length ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm text-muted-foreground">
-            No attendance card attached for this period yet.
+        <div className="space-y-2">
+          <span className="block text-sm text-muted-foreground">
+            No attendance card for this period yet. Use Scan attendance above — the scanned sheet is
+            kept here automatically.
           </span>
-          {uploadButton}
+          {(legacyQ.data ?? []).map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => void viewLegacy(r)}
+              className="flex w-full items-center gap-3 rounded-lg border border-dashed border-border bg-background px-3 py-2 text-left hover:bg-muted"
+            >
+              <FileImage className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate text-sm">{r.file_name}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">Earlier upload</span>
+              <Eye className="h-4 w-4 shrink-0 text-primary" />
+            </button>
+          ))}
         </div>
       ) : (
         <div className="space-y-2">
@@ -283,7 +338,6 @@ export function AttendanceCardSection({
               ) : null}
             </div>
           ))}
-          {uploadButton ? <div className="flex justify-end">{uploadButton}</div> : null}
         </div>
       )}
     </div>
