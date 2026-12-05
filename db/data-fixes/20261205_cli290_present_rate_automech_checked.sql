@@ -1,0 +1,11 @@
+-- 05-Dec-2026, owner explicit: "use present rate" from the rate structure attached to each contract.
+-- CLI290 Bajaj Allianz House (CON15225): moved from "Revised Rate WEF 01.07.2026" to "Present Rate WEF 01.01.2026"
+--   (attached card Bajaj Allianz House_01-07-2026.xlsx). Only change on the card: VDA 4134 -> 3900; every %-of-(Basic+DA) line follows.
+--   Security Guard (30): HRA 2574.90, gross 22540.90; ER PF 2465.58, ESIC 557.89, Bonus 1716.60, Gratuity 686.64, Leave 1029.96,
+--     NFH 171.66, Uniform 686.64, Levy 514.98, LWF 12.50, fee 850 => 31233.35 / month (card 31233.35). Was 31606.
+--   Security Supervisor (2): HRA 2664.90, gross 24730.90; ER PF 2738.58, ESIC 577.40, Levy 532.98, Bonus 1776.60, Gratuity 710.64,
+--     NFH 177.66, Uniform 710.64, Leave 1065.96, LWF 12.50, fee 850 => 33883.86 (card 33883.86). Was 34256.50.
+--   Employee PF/ESIC deductions recomputed on the new DA. "Round off final billing rate" switched off so the paise match the card.
+--   Verified with contractMonthlyBilling. No finalised CLI290 invoices exist. Backup: backup_cli290_present_rate_20261205.
+-- Automech Maharashtra (CLI287 Chakan, CLI288 Waki, CLI1956 Khed, CLI3917 Plant V; all Automech sites are in Maharashtra):
+--   already on the card's "Present Rate WEF 01-01-2025" - Guard 21222.58 (card 21222.59), Supervisor 22553.51. No change made.
