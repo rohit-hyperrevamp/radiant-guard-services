@@ -1,0 +1,7 @@
+-- Employee names (owner request 05-Dec-2026). Backup: backup_candidate_names_20261205.
+--   49484: "Vijay pal" -> "Pankaj Bora" (Sep wage register: 49484 Pankaj Bora, Security Guard, CLI4565 Bajaj Electricals Telangana).
+--   49494: already "Vijay Pal" (wage register: Civil Armed Guard, CLI2829 / CLI4584 BOB Taleigao) - unchanged.
+-- Names are read from candidates everywhere (attendance, payroll, invoice, exports); no other stored copy keyed by candidate.
+-- Found, NOT changed (owner to decide): CLI4584 BOB Taleigao Sep (approved) has 26 days for BOTH 49494 Vijay Pal and 49484. The client
+-- sheet (headed CLI2829) has ONE armed guard "Vijay Pal" printed with ID 49484 (typo of 49494); its offs 6/13/20/27 match 49494's entries,
+-- so 49484's 26 days at CLI4584 (offs 6/12/20/26) are a duplicate. 49484 also has 24 reliever days at CLI4565 the same month.
