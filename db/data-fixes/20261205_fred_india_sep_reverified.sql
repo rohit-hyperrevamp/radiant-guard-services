@@ -1,0 +1,8 @@
+-- Fred India Sep 2026 re-verification (all 5 sites), cell by cell (P / W/O / L / blank) against their own page of
+-- "Attendances/CLI 303, CLI 2759, CLI 3283, CLI 4384, CLI4474_SEP 2026 ATTENDANCE FRED INDIA PVT. LTDDYNAPAC.pdf". 05-Dec-2026.
+--   CLI303  p1 367 = 367  (fixed) | CLI2759 p2 203 = 203 | CLI3283 p3 90 = 90 | CLI4474 p4 90 = 90 | CLI4384 p5 210 = 210
+-- CLI303: sheet approved -> reopened (draft), 27311 Avinash Gaikwad's Security Guard row (P on 1, 8, 15, 22, 29, 30 Sep) was entered
+--   as A on his Security Supervisor reliever line; replaced with 6 Security Guard reliever ED days (his regular site is CLI2759,
+--   12 days). Old payroll (wage register) paid him both rows at CLI303. Total 361 -> 367. Resubmitted.
+--   Backup backup_cli303_avinash_20261205. Payroll run for CLI303 Sep is 'submitted' and was not touched.
+-- CLI4384, CLI4474 (changed earlier today) moved draft -> submitted for owner verification. CLI2759, CLI3283 unchanged (approved).
