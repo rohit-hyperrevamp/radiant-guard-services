@@ -212,6 +212,25 @@ export function AttendanceCardSection({
       kind: mime.startsWith("image/") ? "image" : mime === "application/pdf" ? "pdf" : "other",
     });
   };
+  /** Earlier uploads can be compared side by side too (their card order isn't saved). */
+  const openCompareLegacy = async (r: {
+    id: string;
+    path: string;
+    file_name: string;
+    mime: string | null;
+  }) => {
+    const { data, error } = await supabase.storage
+      .from(LEGACY_BUCKET)
+      .createSignedUrl(r.path, SIGN_TTL);
+    if (error || !data) return toast.error("Could not open the file");
+    const mime = r.mime ?? mimeFor(r.path);
+    setCompare({
+      id: `legacy:${r.id}`,
+      url: data.signedUrl,
+      name: r.file_name,
+      kind: mime.startsWith("image/") ? "image" : /pdf/i.test(mime) ? "pdf" : "other",
+    });
+  };
   const remove = async (r: Row) => {
     setRemovingId(r.id);
     try {
@@ -283,7 +302,7 @@ export function AttendanceCardSection({
         title={compare?.name ?? ""}
         cardOrder={rows.find((x) => x.id === compare?.id)?.check_summary?.order ?? null}
         onSaveOrder={
-          canUpload && compare
+          canUpload && compare && !compare.id.startsWith("legacy:")
             ? async (codes) => {
                 const cur = rows.find((x) => x.id === compare.id)?.check_summary ?? {};
                 const res = await db
@@ -335,6 +354,18 @@ export function AttendanceCardSection({
                   <Eye className="h-4 w-4" /> View attendance
                 </span>
               </button>
+              {compareSheet ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-auto shrink-0"
+                  onClick={() => void openCompareLegacy(r)}
+                  title="Show this file and the entered attendance side by side"
+                >
+                  <Columns2 className="mr-1.5 h-4 w-4" /> Compare
+                </Button>
+              ) : null}
               {canUpload ? (
                 <Button
                   type="button"
