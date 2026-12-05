@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { MapPin } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ExternalLink, MapPin } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -109,8 +110,31 @@ export function EmployeeSitesPopover({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-xs font-semibold text-foreground">
-                        {r.unit_code ?? "—"}
-                        {here && <span className="ml-1 font-normal text-muted-foreground">(this sheet)</span>}
+                        {here ? (
+                          <>
+                            {r.unit_code ?? "—"}
+                            <span className="ml-1 font-normal text-muted-foreground">(this sheet)</span>
+                          </>
+                        ) : (
+                          // Opens that site's sheet on the SAME attendance window — the site's
+                          // default view is the current month, which looks blank for an old period.
+                          <Link
+                            to="/admin/attendance/$unitId"
+                            params={{ unitId: r.unit_id }}
+                            search={{
+                              month: Number(r.period_end.slice(5, 7)) - 1,
+                              year: Number(r.period_end.slice(0, 4)),
+                              start: r.period_start,
+                              end: r.period_end,
+                            }}
+                            onClick={() => setOpen(false)}
+                            className="inline-flex items-center gap-1 text-primary underline underline-offset-2"
+                            title={`Open ${r.unit_code ?? "this site"}'s sheet for ${fmtDate(r.period_start)}–${fmtDate(r.period_end)}`}
+                          >
+                            {r.unit_code ?? "—"}
+                            <ExternalLink className="h-3 w-3" />
+                          </Link>
+                        )}
                       </span>
                       <span
                         className={cn(
