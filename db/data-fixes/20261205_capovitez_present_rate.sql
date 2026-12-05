@@ -1,0 +1,9 @@
+-- 05-Dec-2026, owner explicit: use the "Present Rate W.e.f. 01-01-2026 (08 Hours - 26 Days)" column of the attached card
+-- "Capovitez Pvt Ltd_08Hrs_01-07-2026.xlsx" (sheet Pune GB 8 HRS) on CLI4375 and all Capovitez sites
+-- (active: CLI4375 Distillery, CLI4189 Bottling Unit, CLI3940 Kharadi guest house; CLI3153 is inactive/expired - not touched).
+-- Every line: Basic (13266 guard / 13866 supervisor), DA 3900, HRA 15%, Conveyance 1800, Washing 1000; employer PF 1950, ESIC 3.25%,
+-- Uniform 400, Bonus 8.33%, Leave 6%, NH 1%, LWF 12.50, Management Fee 8% of CTC. No reliever, gratuity or levy (card: 0).
+-- Guard / Lady Guard 30340.27 / month (card 30340.27), Supervisor 31205.87 (card 31205.87). Was the Revised column (38458.82 / 39662.78);
+-- CLI3940 was its own older card (31589.89). Employee PF 1800 / ESIC recomputed; PT 200. Billing day settings NOT changed (contract decides):
+-- CLI3940 Fixed 26 -> 1166.93/day (card); CLI4375/CLI4189 Fixed 30.42 -> 997.38 / 1025.83 per day; CLI4189 Lady Security Guard Actual Days.
+-- Verified with contractMonthlyBilling + September invoice engine. Backup: backup_capovitez_present_rate_20261205.
