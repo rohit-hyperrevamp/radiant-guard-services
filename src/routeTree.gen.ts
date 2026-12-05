@@ -154,6 +154,7 @@ import { Route as ApiPublicHooksAlertcheckinSyncRouteImport } from './routes/api
 import { Route as ApiPublicHooksDailyPeoplePingsRouteImport } from './routes/api/public/hooks/daily-people-pings'
 import { Route as ApiPublicHooksFinanceRefreshRouteImport } from './routes/api/public/hooks/finance-refresh'
 import { Route as ApiPublicHooksSohcmSyncRouteImport } from './routes/api/public/hooks/sohcm-sync'
+import { Route as ApiPublicHooksTeamTrackerRouteImport } from './routes/api/public/hooks/team-tracker'
 import { Route as ApiPublicNativePushRouteImport } from './routes/api/public/native/push'
 import { Route as AdminHrRecruitmentCandidatesIndexRouteImport } from './routes/admin.hr.recruitment.candidates.index'
 import { Route as AdminHrRecruitmentCandidatesRecIdRouteImport } from './routes/admin.hr.recruitment.candidates.$recId'
@@ -922,6 +923,12 @@ const ApiPublicHooksSohcmSyncRoute = ApiPublicHooksSohcmSyncRouteImport.update({
   path: '/api/public/hooks/sohcm-sync',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicHooksTeamTrackerRoute =
+  ApiPublicHooksTeamTrackerRouteImport.update({
+    id: '/api/public/hooks/team-tracker',
+    path: '/api/public/hooks/team-tracker',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicNativePushRoute = ApiPublicNativePushRouteImport.update({
   id: '/api/public/native/push',
   path: '/api/public/native/push',
@@ -1084,6 +1091,7 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/daily-people-pings': typeof ApiPublicHooksDailyPeoplePingsRoute
   '/api/public/hooks/finance-refresh': typeof ApiPublicHooksFinanceRefreshRoute
   '/api/public/hooks/sohcm-sync': typeof ApiPublicHooksSohcmSyncRoute
+  '/api/public/hooks/team-tracker': typeof ApiPublicHooksTeamTrackerRoute
   '/api/public/native/push': typeof ApiPublicNativePushRoute
   '/admin/hr/recruitment/': typeof AdminHrRecruitmentIndexRoute
   '/admin/sales/prospects/': typeof AdminSalesProspectsIndexRoute
@@ -1229,6 +1237,7 @@ export interface FileRoutesByTo {
   '/api/public/hooks/daily-people-pings': typeof ApiPublicHooksDailyPeoplePingsRoute
   '/api/public/hooks/finance-refresh': typeof ApiPublicHooksFinanceRefreshRoute
   '/api/public/hooks/sohcm-sync': typeof ApiPublicHooksSohcmSyncRoute
+  '/api/public/hooks/team-tracker': typeof ApiPublicHooksTeamTrackerRoute
   '/api/public/native/push': typeof ApiPublicNativePushRoute
   '/admin/hr/recruitment': typeof AdminHrRecruitmentIndexRoute
   '/admin/sales/prospects': typeof AdminSalesProspectsIndexRoute
@@ -1380,6 +1389,7 @@ export interface FileRoutesById {
   '/api/public/hooks/daily-people-pings': typeof ApiPublicHooksDailyPeoplePingsRoute
   '/api/public/hooks/finance-refresh': typeof ApiPublicHooksFinanceRefreshRoute
   '/api/public/hooks/sohcm-sync': typeof ApiPublicHooksSohcmSyncRoute
+  '/api/public/hooks/team-tracker': typeof ApiPublicHooksTeamTrackerRoute
   '/api/public/native/push': typeof ApiPublicNativePushRoute
   '/admin/hr/recruitment/': typeof AdminHrRecruitmentIndexRoute
   '/admin/sales/prospects/': typeof AdminSalesProspectsIndexRoute
@@ -1532,6 +1542,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/daily-people-pings'
     | '/api/public/hooks/finance-refresh'
     | '/api/public/hooks/sohcm-sync'
+    | '/api/public/hooks/team-tracker'
     | '/api/public/native/push'
     | '/admin/hr/recruitment/'
     | '/admin/sales/prospects/'
@@ -1677,6 +1688,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/daily-people-pings'
     | '/api/public/hooks/finance-refresh'
     | '/api/public/hooks/sohcm-sync'
+    | '/api/public/hooks/team-tracker'
     | '/api/public/native/push'
     | '/admin/hr/recruitment'
     | '/admin/sales/prospects'
@@ -1827,6 +1839,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/daily-people-pings'
     | '/api/public/hooks/finance-refresh'
     | '/api/public/hooks/sohcm-sync'
+    | '/api/public/hooks/team-tracker'
     | '/api/public/native/push'
     | '/admin/hr/recruitment/'
     | '/admin/sales/prospects/'
@@ -1850,6 +1863,7 @@ export interface RootRouteChildren {
   ApiPublicHooksDailyPeoplePingsRoute: typeof ApiPublicHooksDailyPeoplePingsRoute
   ApiPublicHooksFinanceRefreshRoute: typeof ApiPublicHooksFinanceRefreshRoute
   ApiPublicHooksSohcmSyncRoute: typeof ApiPublicHooksSohcmSyncRoute
+  ApiPublicHooksTeamTrackerRoute: typeof ApiPublicHooksTeamTrackerRoute
   ApiPublicNativePushRoute: typeof ApiPublicNativePushRoute
 }
 
@@ -2870,6 +2884,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksSohcmSyncRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/team-tracker': {
+      id: '/api/public/hooks/team-tracker'
+      path: '/api/public/hooks/team-tracker'
+      fullPath: '/api/public/hooks/team-tracker'
+      preLoaderRoute: typeof ApiPublicHooksTeamTrackerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/native/push': {
       id: '/api/public/native/push'
       path: '/api/public/native/push'
@@ -3273,6 +3294,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksDailyPeoplePingsRoute: ApiPublicHooksDailyPeoplePingsRoute,
   ApiPublicHooksFinanceRefreshRoute: ApiPublicHooksFinanceRefreshRoute,
   ApiPublicHooksSohcmSyncRoute: ApiPublicHooksSohcmSyncRoute,
+  ApiPublicHooksTeamTrackerRoute: ApiPublicHooksTeamTrackerRoute,
   ApiPublicNativePushRoute: ApiPublicNativePushRoute,
 }
 export const routeTree = rootRouteImport
