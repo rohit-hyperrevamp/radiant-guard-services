@@ -1,0 +1,18 @@
+-- September 2026 "In progress" review (20 sites with a contract and attendance, still draft/rejected). 05-Dec-2026.
+-- Each site's real sheet identified (folders / packs / invoices / Sep wage register), every person and day compared.
+--
+-- FIXED + SUBMITTED (not approved):
+--   CLI4245 MK Tron: 535.5 -> 510 (= sheet = wage register 509+1 OT = invoice MH-SEP26-27-3143). Removed 35587 Rathva (25.5, a copy of
+--     35987's days, not on sheet / wage register); 45338 13/14 Sep swapped; 36930 WO 5 & 25 Sep, 6 Sep P + 4h OT; 32314 Rahul Patil split
+--     into Security Supervisor 11 + Security Guard 15 lines as on the sheet. Backup backup_cli4245_sepreview_20261205.
+--   CLI4450 Peninsula Ashok Vaan Gate 2: 137 -> 60 (= sheet = wage register). Removed 24987 Rupam Das (26, not on sheet or wage register);
+--     43821 / 48369 extra lines (their other days belong to CLI4103 / CLI4187 / CLI4193); 6 people day-exact. Backup backup_cli4450_sepreview_20261205.
+--   CLI2975 BFL Mantri 4W parking: already 104 = sheet page 6 "MANTRI OPEN PARKING" = BFL MIS. Card trimmed to page 6.
+--   CLI4508 Poonawalla Pinjor: already 26 = pack page 78 = wage register. Card trimmed to page 78.
+-- MATCHED, already approved in the portal meanwhile: CLI3387 Navbharat (596 = pages 1-4; card trimmed to pages 1-4; pages 5-6 are CLI4449),
+--   CLI3938 Lodha (filled 60 by scan in the portal and approved; days of 49417 / 49518 placed differently from the register - owner informed).
+-- Card backups: backup_sepreview_cards_20261205.
+-- HELD (decision / sheet needed): CLI3619 Cipla (real register 1346.5 vs 1045), CLI1231 BOB Trinity (476 shared with CLI4738),
+--   CLI4565 (no sheet), CLI3641 (attached card is CLI3215), CLI9938 (ID 49021 vs 49223), CLI3501 (OT hour placement), CLI3880 (3 rows marks vs
+--   printed totals), CLI4349 (8h vs 12h shift basis), CLI4560 (receptionist without sheet; blanket ED), CLI4302 (site identity Shahad vs Vadgaon),
+--   CLI4379 (matches, but same guard also paid under CLI3705), CLI3397 (reliever overlaps other branches), CLI2629 / CLI2842 (multi-role lines).
