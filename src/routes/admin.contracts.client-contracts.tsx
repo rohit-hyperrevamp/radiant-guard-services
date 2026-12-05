@@ -1,4 +1,12 @@
-import { INVOICE_ED_MODES, invoiceEdModeForSave, normalizeInvoiceEdMode, type InvoiceEdMode } from "@/lib/invoice-split";
+import {
+  INVOICE_ED_MODES,
+  INVOICE_ED_UNITS,
+  invoiceEdModeForSave,
+  normalizeInvoiceEdMode,
+  normalizeInvoiceEdUnit,
+  type InvoiceEdMode,
+  type InvoiceEdUnit,
+} from "@/lib/invoice-split";
 import { applyCtcPass, refreshBillingAddOns, formulaReferencesBillingBase } from "@/lib/contract-billing-addons";
 import { matchesSearch } from "@/lib/search-match";
 import { applyBillingAddOnRule, applyLineRule, asContractManualAmount, type LineRule, type LineRuleMode } from "@/lib/contract-line-override";
@@ -224,6 +232,8 @@ type ClientContract = {
   billingTypeId: string | null;
   /** How Extra Duty shows on the invoice (null = combined). */
   invoiceEdMode?: InvoiceEdMode | null;
+  /** Extra Duty line priced per day or per hour on the invoice (null = default per day). */
+  invoiceEdUnit?: InvoiceEdUnit | null;
   woAsPresent?: boolean;
   gstOption: GstOption;
   status: ContractStatus;
@@ -571,6 +581,7 @@ function rowToContract(r: Record<string, unknown>): ClientContract {
     payrollWindowId: r.payroll_window_id ? String(r.payroll_window_id) : null,
     billingTypeId: r.billing_type_id ? String(r.billing_type_id) : null,
     invoiceEdMode: normalizeInvoiceEdMode(r.invoice_ed_mode),
+    invoiceEdUnit: normalizeInvoiceEdUnit(r.invoice_ed_unit),
     gstOption: (r.gst_option as GstOption) ?? "csgst",
     woAsPresent: Boolean(r.wo_as_present),
     status: (r.status as ContractStatus) ?? "inactive",
@@ -729,7 +740,7 @@ function useContracts() {
           fetchRegisterPagesParallel((from, to, withCount) =>
             supabase
               .from("client_contracts" as never)
-              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
+              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
               .order("created_at", { ascending: false })
               .order("id", { ascending: false })
               .range(from, to)
@@ -808,6 +819,7 @@ function useContracts() {
       payroll_window_id: p.payrollWindowId,
       billing_type_id: p.billingTypeId,
       invoice_ed_mode: invoiceEdModeForSave(p.invoiceEdMode),
+      invoice_ed_unit: normalizeInvoiceEdUnit(p.invoiceEdUnit),
       gst_option: p.gstOption,
       wo_as_present: Boolean(p.woAsPresent),
     };
@@ -3736,6 +3748,7 @@ function ContractFormDialog({
   const [payrollWindowId, setPayrollWindowId] = useState<string>("");
   const [billingTypeId, setBillingTypeId] = useState<string>("");
   const [invoiceEdMode, setInvoiceEdMode] = useState<InvoiceEdMode>("combined");
+  const [invoiceEdUnit, setInvoiceEdUnit] = useState<InvoiceEdUnit | null>(null);
   
   const [gstOption, setGstOption] = useState<GstOption>("csgst");
   const [woAsPresent, setWoAsPresent] = useState(false);
@@ -3809,6 +3822,7 @@ function ContractFormDialog({
       setPayrollWindowId(editing.payrollWindowId ?? "");
       setBillingTypeId(editing.billingTypeId ?? "");
       setInvoiceEdMode(editing.invoiceEdMode ?? "combined");
+      setInvoiceEdUnit(editing.invoiceEdUnit ?? null);
       
       setGstOption(editing.gstOption);
       setWoAsPresent(Boolean(editing.woAsPresent));
@@ -3826,7 +3840,7 @@ function ContractFormDialog({
       setDescription("");
       setServiceTypeId("");
       setPayrollWindowId("");
-      setBillingTypeId(""); setInvoiceEdMode("combined");
+      setBillingTypeId(""); setInvoiceEdMode("combined"); setInvoiceEdUnit(null);
       
       setGstOption("csgst"); setWoAsPresent(false);
       setApprovalValue(null);
@@ -3970,7 +3984,7 @@ function ContractFormDialog({
       startDate: submittedStartDate, endDate: submittedEndDate,
       expiryDate: submittedExpiryDate, originalStartDate: originalStartDate || submittedStartDate, renewalCount, description,
       serviceTypeId: serviceTypeId || null, payrollWindowId: payrollWindowId || null,
-      billingTypeId: billingTypeId || null, invoiceEdMode, gstOption, woAsPresent, status: editing?.status ?? "inactive",
+      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, gstOption, woAsPresent, status: editing?.status ?? "inactive",
       approvalStatus: editing?.approvalStatus ?? "pending", prospectStage: editing?.prospectStage ?? "new",
       rejectionReason: editing?.rejectionReason ?? "", createdBy: editing?.createdBy ?? null,
       promotedAt: editing?.promotedAt ?? null,
@@ -4398,6 +4412,44 @@ function ContractFormDialog({
                   </div>
                 </Field>
               </div>
+              {invoiceEdMode !== "combined" ? (
+                <div className="sm:col-span-3">
+                  <Field label="Extra Duty rate shown as">
+                    <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Extra Duty rate shown as">
+                      {INVOICE_ED_UNITS.map((u) => {
+                        const on = invoiceEdUnit === u.value;
+                        return (
+                          <button
+                            key={u.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            data-panel
+                            onClick={() => setInvoiceEdUnit(u.value)}
+                            className={cn(
+                              "rounded-lg border px-3 py-2 text-left transition-colors",
+                              on ? "border-primary/50 bg-primary/10" : "border-border bg-card hover:bg-muted/50",
+                            )}
+                          >
+                            <span className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                              {on ? <Check className="h-3.5 w-3.5 text-primary" /> : <span className="h-3.5 w-3.5" />}
+                              {u.label}
+                            </span>
+                            <span className="mt-0.5 block pl-5 text-[11px] text-muted-foreground">
+                              {u.hint} · same amount either way
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {!invoiceEdUnit ? (
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        Not chosen: per day (roles with a custom per-hour ED rate show per hour).
+                      </p>
+                    ) : null}
+                  </Field>
+                </div>
+              ) : null}
             </div>
           </Section>
           </div>

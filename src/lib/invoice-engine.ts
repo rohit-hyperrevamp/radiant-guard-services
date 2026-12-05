@@ -690,12 +690,17 @@ export function invoiceLineMath(r: Pick<InvoiceRow, "resource" | "wages" | "tota
   });
   const contractEdLines = (invoiceSplit.edLines === true || r.invoicePresentCap) && extraDutyRate == null && (r.totals.otDays ?? 0) > 0;
   const edRateForSplit = extraDutyRate ?? (contractEdLines ? exactDayRateFor(contracted, billingDays) : null);
-  const caretakerHourlyEd =
+  // A contract role with a genuine hourly ED rate (or the CLI2989 caretaker) prices ED per hour by default.
+  const hourlyEdRole =
     isCli2989Caretaker(ctx.unitCode, r.designation) ||
-    (r.resource?.otBasis === "hourly" && extraDutyRate != null && !showsHourlyEdAsDays(ctx.customerName)) ||
-    (contractEdLines && !r.invoicePresentCap);
+    (r.resource?.otBasis === "hourly" && extraDutyRate != null && !showsHourlyEdAsDays(ctx.customerName));
+  // The contract's "Extra Duty rate shown as" choice (per day / per hour) decides the line's unit; without a
+  // choice, ED shows per day except for hourly ED roles. Display only: the amount is the same either way.
+  const caretakerHourlyEd =
+    invoiceSplit.edUnit === "hours" ? true : invoiceSplit.edUnit === "days" ? false : hourlyEdRole;
+  const exactEdAmount = hourlyEdRole || (contractEdLines && !r.invoicePresentCap) || caretakerHourlyEd;
   const dutySplit = edRateForSplit != null && r.wages && r.resource && (billingMode === "man_days" || billsHourly)
-    ? splitInvoiceDuties({ billedDays, otDays: r.totals.otDays ?? 0, regularRate: unitRate, extraDutyRate: edRateForSplit, shiftHours, hourly: billsHourly, extraDutyHourly: caretakerHourlyEd, exactExtraDutyRate: caretakerHourlyEd })
+    ? splitInvoiceDuties({ billedDays, otDays: r.totals.otDays ?? 0, regularRate: unitRate, extraDutyRate: edRateForSplit, shiftHours, hourly: billsHourly, extraDutyHourly: caretakerHourlyEd, exactExtraDutyRate: exactEdAmount })
     : null;
   const actual = dutySplit?.actual ?? (
     !r.wages || !r.resource

@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Download, Eye, FileCheck2, Loader2, RotateCcw, Upload } from "lucide-react";
 import { z } from "zod";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
 import { TaxInvoiceSheet, type TaxInvoiceData } from "@/components/TaxInvoiceSheet";
@@ -52,7 +53,16 @@ import { FINAL_INVOICE_QK, reopenFinalInvoice, useFinalInvoicesForUnits, unitPer
 import { FinalInvoiceDialog, type FinalInvoiceTarget } from "@/components/FinalInvoiceDialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { DEFAULT_SPLIT, EXCLUDE, INVOICE_ITEMS, isSplit, loadOrgInvoiceSplit, totalsForPart } from "@/lib/invoice-split";
+import {
+  DEFAULT_SPLIT,
+  EXCLUDE,
+  INVOICE_ED_UNITS,
+  INVOICE_ITEMS,
+  isSplit,
+  loadOrgInvoiceSplit,
+  totalsForPart,
+  type InvoiceEdUnit,
+} from "@/lib/invoice-split";
 import { contractMonthlyBilling, invoiceMonthlyRateLabel } from "@/lib/contract-rate-display";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
@@ -383,6 +393,29 @@ function PayrollUnitPage() {
     queryFn: () => loadOrgInvoiceSplit(unit?.customer_id ?? null, contractId),
   });
   const splitActive = isSplit(invoiceSplit);
+  // Quick switch for how the Extra Duty line is priced (per day / per hour); saved on the period contract.
+  const canEditContract = isSuperAdmin || canAction("contracts", "client_contracts", "edit");
+  const [savingEdUnit, setSavingEdUnit] = useState(false);
+  const setEdUnit = async (unitChoice: InvoiceEdUnit) => {
+    if (!contractId || savingEdUnit) return;
+    setSavingEdUnit(true);
+    try {
+      const res = await supabase
+        .from("client_contracts")
+        .update({ invoice_ed_unit: unitChoice } as never)
+        .eq("id", contractId)
+        .select("id");
+      if (res.error) throw res.error;
+      if (!res.data?.length) throw new Error("You don't have permission to change this contract");
+      await queryClient.invalidateQueries({ queryKey: ["org-invoice-split"] });
+      await queryClient.invalidateQueries({ queryKey: ["invoice-compute", unitId] });
+      toast.success(unitChoice === "hours" ? "Extra Duty now shown per hour" : "Extra Duty now shown per day");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save");
+    } finally {
+      setSavingEdUnit(false);
+    }
+  };
   useEffect(() => {
     if (!invoiceSplit.parts.some((p) => p.key === activePart)) setActivePart(invoiceSplit.parts[0]?.key ?? "main");
   }, [invoiceSplit, activePart]);
@@ -1124,6 +1157,32 @@ function PayrollUnitPage() {
           <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-1 font-semibold uppercase tracking-wider text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200">
             Billing mode: {billingMode.replace("_", " ")}
           </span>
+          {invoiceSplit.edLines && contractId && billingMode === "man_days" ? (
+            <span
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-background p-0.5 pl-2.5 font-semibold uppercase tracking-wider text-muted-foreground"
+              title="How the Extra Duty line is priced on this invoice — the amount is the same either way. Saved on the contract."
+            >
+              ED rate
+              {INVOICE_ED_UNITS.map((u) => {
+                const current = invoiceSplit.edUnit ?? "days";
+                const on = current === u.value;
+                return (
+                  <button
+                    key={u.value}
+                    type="button"
+                    disabled={!canEditContract || savingEdUnit}
+                    onClick={() => !on && void setEdUnit(u.value)}
+                    className={cn(
+                      "rounded-full px-2 py-0.5 normal-case tracking-normal transition-colors",
+                      on ? "bg-primary text-primary-foreground" : "hover:bg-muted",
+                    )}
+                  >
+                    {u.label}
+                  </button>
+                );
+              })}
+            </span>
+          ) : null}
           <span
             className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 font-semibold uppercase tracking-wider text-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
             title={`Company state: ${COMPANY_STATE} · Client state: ${unitState ?? "—"}`}
