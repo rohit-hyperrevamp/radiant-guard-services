@@ -40,7 +40,22 @@ import {
   Lock,
 } from "lucide-react";
 import { useConfirm } from "@/components/ConfirmProvider";
-import { toast } from "sonner";
+import { toast as sonnerToast } from "sonner";
+import { resolveContractDesignation } from "@/lib/designation-match";
+import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+
+// A save refused by the database because the role is not on the site's contract opens a pop-up instead of a small toast.
+const OFF_CONTRACT_EVENT = "radiant:off-contract-role";
+const toast = Object.assign((...args: Parameters<typeof sonnerToast>) => sonnerToast(...args), sonnerToast, {
+  error: (message: Parameters<typeof sonnerToast.error>[0], opts?: Parameters<typeof sonnerToast.error>[1]) => {
+    const text = typeof message === "string" ? message : "";
+    if (text.includes("OFF_CONTRACT_ROLE")) {
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(OFF_CONTRACT_EVENT, { detail: text.replace(/^.*OFF_CONTRACT_ROLE:\s*/, "") }));
+      return "";
+    }
+    return sonnerToast.error(message, opts);
+  },
+}) as typeof sonnerToast;
 import { istDateOf, MAX_OPEN_SHIFT_HOURS } from "@/lib/self-attendance";
 import { parseDurationWords } from "@/lib/voice-duration";
 
@@ -1094,6 +1109,15 @@ function MusterRollPage() {
     (status === "submitted" && canApprove) ||
     (canMark && amendmentOpen) ||
     (amendmentSubmitted && canApprove);
+
+  const [offContractMsg, setOffContractMsg] = useState<string | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setOffContractMsg(String((e as CustomEvent).detail ?? ""));
+    window.addEventListener(OFF_CONTRACT_EVENT, on);
+    return () => window.removeEventListener(OFF_CONTRACT_EVENT, on);
+  }, []);
+  const [moveTarget, setMoveTarget] = useState<Record<string, string>>({});
+  const [movingKey, setMovingKey] = useState<string | null>(null);
 
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -2317,6 +2341,47 @@ function MusterRollPage() {
       )
       .map((x) => x.r);
   }, [employees, entries, extraRows, contractDesignations, periodStart, periodEnd, allDesigNames, todayStr]);
+
+  // Lines saved on a role the contract doesn't have (they would bill 0): shown in red with a one-click move to a contract role.
+  const offContractLines = useMemo(() => {
+    if (!contractDesignations.length) return [] as { key: string; candidateId: string; designationId: string; name: string; designationName: string; days: number }[];
+    const ids = contractDesignations.map((d) => d.designationId);
+    const nameOf = (id: string) => contractDesignations.find((d) => d.designationId === id)?.designationName ?? allDesigNames.get(id);
+    const out = new Map<string, { key: string; candidateId: string; designationId: string; name: string; designationName: string; days: number }>();
+    for (const e of entries ?? []) {
+      const did = e.designation_id ? String(e.designation_id) : "";
+      if (!did || ids.includes(resolveContractDesignation(did, ids, nameOf))) continue;
+      const key = `${e.candidate_id}|${did}`;
+      const emp = (employees ?? []).find((x) => x.id === e.candidate_id);
+      const row = out.get(key) ?? { key, candidateId: String(e.candidate_id), designationId: did, name: `${emp?.employee_code ? `${emp.employee_code} ` : ""}${emp?.full_name ?? ""}`.trim() || String(e.candidate_id), designationName: allDesigNames.get(did) ?? "Unknown role", days: 0 };
+      row.days += 1;
+      out.set(key, row);
+    }
+    return Array.from(out.values());
+  }, [entries, contractDesignations, allDesigNames, employees]);
+  const moveOffContractLine = async (line: { key: string; candidateId: string; designationId: string }) => {
+    const target = moveTarget[line.key];
+    if (!target) return;
+    setMovingKey(line.key);
+    try {
+      const { error } = await supabase
+        .from("attendance_entries")
+        .update({ designation_id: target } as never)
+        .eq("unit_id", unitId)
+        .eq("candidate_id", line.candidateId)
+        .eq("designation_id", line.designationId)
+        .gte("entry_date", periodStart)
+        .lte("entry_date", periodEnd);
+      if (error) throw error;
+      await queryClient.invalidateQueries({ queryKey: entriesQK });
+      await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
+      toast.success("Moved to the contract role");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not move this line");
+    } finally {
+      setMovingKey(null);
+    }
+  };
 
   // Client-side filter: name / employee_code / designation substring match.
   const visibleMusterRows = useMemo(() => {
@@ -5676,6 +5741,48 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           {previousVersion?.reason ? <> Reason: {previousVersion.reason}</> : null}
         </div>
       )}
+
+      <AlertDialog open={!!offContractMsg} onOpenChange={(o) => !o && setOffContractMsg(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>This role isn&apos;t on the contract</AlertDialogTitle>
+            <AlertDialogDescription>
+              {offContractMsg} Attendance on a role the contract doesn&apos;t have can&apos;t be billed, so it can&apos;t be saved.
+              Choose one of the contract roles for this person, or add the role with its rate to the contract first.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setOffContractMsg(null)}>OK</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {offContractLines.length > 0 ? (
+        <div className="rounded-xl border border-red-300/70 bg-red-50 p-3 text-xs text-red-900 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200">
+          <div className="font-semibold">
+            {offContractLines.length} line(s) are on a role this site&apos;s contract doesn&apos;t have, so they would bill 0. Move each to a contract role:
+          </div>
+          <div className="mt-2 space-y-1.5">
+            {offContractLines.map((line) => (
+              <div key={line.key} className="flex flex-wrap items-center gap-2">
+                <span className="min-w-[220px]">{line.name} — <span className="font-semibold">{line.designationName}</span> ({line.days} day{line.days === 1 ? "" : "s"})</span>
+                <span>→</span>
+                <Select value={moveTarget[line.key] ?? ""} onValueChange={(v) => setMoveTarget((m) => ({ ...m, [line.key]: v }))} disabled={!editable}>
+                  <SelectTrigger className="h-7 w-[220px] bg-background text-xs"><SelectValue placeholder="Contract role" /></SelectTrigger>
+                  <SelectContent>
+                    {contractDesignations.map((d) => (
+                      <SelectItem key={d.designationId} value={d.designationId}>{d.designationName}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button size="sm" variant="outline" className="h-7 text-xs" disabled={!editable || !moveTarget[line.key] || movingKey === line.key} onClick={() => void moveOffContractLine(line)}>
+                  {movingKey === line.key ? "Moving…" : "Move"}
+                </Button>
+              </div>
+            ))}
+          </div>
+          {!editable ? <div className="mt-1.5 text-[11px]">Reopen the sheet to move these lines.</div> : null}
+        </div>
+      ) : null}
 
       {/* Attendance card: the client card this sheet was checked against */}
       {unitId ? (
