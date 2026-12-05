@@ -4811,7 +4811,15 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         const entry = entryMap.get(`${mr.key}|${cell.date}`);
         const isFuture = cell.date > todayStr;
         const beforeDoj = Boolean(mr.emp.doj) && cell.date < mr.emp.doj;
-        att[`d_${cell.date}`] = edOnlyLine ? "" : entry?.code ? entry.code : !isFuture && !beforeDoj ? "A" : "";
+        att[`d_${cell.date}`] = edOnlyLine
+          ? ""
+          : entry?.code
+            ? entry.code
+            : Number(entry?.ot_hours) > 0
+              ? "ED"
+              : !isFuture && !beforeDoj
+                ? "A"
+                : "";
         const hrs = Math.round((Number(entry?.ot_hours) || 0) * rowShift * 100) / 100;
         if (hrs > 0) hasEd = true;
         ed[`d_${cell.date}`] = hrs > 0 ? hrs : "";
@@ -6533,9 +6541,12 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                             ? ""
                             : entry?.code
                               ? entry.code
-                              : !isFuture && !beforeDoj
-                                ? "A"
-                                : "";
+                              : Number(entry?.ot_hours) > 0
+                                ? // Worked day kept as extra duty (monthly cap / reliever) — not an absence.
+                                  "ED"
+                                : !isFuture && !beforeDoj
+                                  ? "A"
+                                  : "";
                         const codeMeta = displayCode ? codeMap.get(displayCode) : undefined;
                         const isImplicitAbsent = !entry?.code && displayCode === "A";
                         const isSelected = selectedCells.has(`${mr.key}|${date}`);
@@ -7317,7 +7328,9 @@ const MobileMusterRow = memo(function MobileMusterRow(p: MobileMusterRowProps) {
           const edOnly = otOnly;
           const blocked = !editable || date > todayStr || beforeDoj || edOnly;
           const entry = p.rowEntries[i];
-          const displayCode = edOnly ? "" : entry?.code || (!blocked ? "A" : "");
+          const displayCode = edOnly
+            ? ""
+            : entry?.code || (Number(entry?.ot_hours) > 0 ? "ED" : !blocked ? "A" : "");
           const codeMeta = displayCode ? codeMap.get(displayCode) : undefined;
           return (
             <td

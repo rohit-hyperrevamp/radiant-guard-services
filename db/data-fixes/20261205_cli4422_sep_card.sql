@@ -1,0 +1,7 @@
+-- CLI4422 Poonawalla Fincorp - Umrala, Bhavnagar (PUID323), Sep 2026. 05-Dec-2026.
+-- Real sheet found: "07. Poonawala Sep 2026/Attenance Sep 2026/Poonawalla All Attendance Gujarat Sep 2026.pdf" page 93,
+-- Branch "Dhola Umrala": 48900 Gohil Dharmendra Singh, P on all 30 days (Sundays 6/13/20/27 worked), P Days 30.
+-- Invoice SEP26-27PFGJ0817 (Poonawalla Gujarat, 10-Oct-2026) line 136 "Security Guard @ Umrala": 30 duties x 836.65.
+-- System: 26 P + 4 ED on 27-30 Sep (ed_from_cap: contract 1 post x 26 days) = 30. No attendance change. Page attached as card.
+-- (Old payroll wage register paid 48900 under CLI4096 "GUJ-ALL SITE".) The muster now shows "ED" instead of an implicit "A"
+-- on such extra-duty-only days.
