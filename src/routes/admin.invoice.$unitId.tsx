@@ -6,7 +6,8 @@ import { fetchAttendedCandidateIds } from "@/lib/period-roster";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Download, Eye, FileCheck2, Loader2, RotateCcw, Upload } from "lucide-react";
+import { ChevronLeft, Download, Eye, FileCheck2, FileText, Loader2, RotateCcw, Upload } from "lucide-react";
+import { useFileViewer } from "@/components/FileViewer";
 import { z } from "zod";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -979,20 +980,20 @@ function PayrollUnitPage() {
     }
   };
 
+  const viewFile = useFileViewer();
   const viewTallyInvoice = async () => {
     if (!sheet?.tally_invoice_path) return;
-    const invoiceWindow = window.open("about:blank", "_blank");
-    if (invoiceWindow) invoiceWindow.opener = null;
     const { data: signed, error: signedError } = await supabase.storage
       .from("tally-invoices")
       .createSignedUrl(sheet.tally_invoice_path, 300);
     if (signedError || !signed?.signedUrl) {
-      invoiceWindow?.close();
       toast.error("Could not open the uploaded invoice");
       return;
     }
-    if (invoiceWindow) invoiceWindow.location.href = signed.signedUrl;
-    else window.location.href = signed.signedUrl;
+    // Same in-app viewer as the attendance card (zoom / rotate / PDF pages).
+    const ext = sheet.tally_invoice_path.split(".").pop()?.toLowerCase() ?? "";
+    const mime = ext === "pdf" ? "application/pdf" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : null;
+    viewFile({ url: signed.signedUrl, name: sheet.tally_invoice_name || "Real invoice", mime });
   };
 
   if (sheetPending || sheetError) {
@@ -1054,11 +1055,6 @@ function PayrollUnitPage() {
               if (file) void uploadTallyInvoice(file);
             }}
           />
-          {sheet?.tally_invoice_path && (
-            <Button variant="outline" size="sm" onClick={() => void viewTallyInvoice()}>
-              <Eye className="mr-1.5 h-4 w-4" /> View uploaded invoice
-            </Button>
-          )}
           {canUploadTallyInvoice && sheet?.id && (
             <Button
               variant="outline"
@@ -1095,6 +1091,32 @@ function PayrollUnitPage() {
           )}
         </div>
       </div>
+
+      {sheet?.tally_invoice_path && (
+        <div className="rounded-xl border border-primary/30 bg-primary/5 p-3">
+          <div className="mb-2 flex items-center gap-2">
+            <FileText className="h-4 w-4 text-primary" />
+            <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Real invoice</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void viewTallyInvoice()}
+            className="flex w-full items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5 text-left hover:bg-muted"
+          >
+            <FileText className="h-5 w-5 shrink-0 text-primary" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{sheet.tally_invoice_name || "Uploaded invoice"}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                The client's invoice for this period
+                {sheet.tally_invoice_uploaded_at ? ` · uploaded ${new Date(sheet.tally_invoice_uploaded_at).toLocaleDateString("en-GB")}` : ""}
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground">
+              <Eye className="h-4 w-4" /> View real invoice
+            </span>
+          </button>
+        </div>
+      )}
 
 
 
