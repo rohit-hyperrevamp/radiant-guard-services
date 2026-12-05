@@ -1,0 +1,11 @@
+-- 06-Dec-2026, owner: review existing attendance for lines on roles the site's contract doesn't price and fix them.
+-- Review (attendance_sheet_off_contract_lines, every sheet ending on/after 01-Sep-2026): 28 sheets / 76 lines.
+-- Moved (designation only, days unchanged), 1209 entries on 54 lines - unambiguous naming variants of a contract role:
+--   "Facility Attendant F" -> "Lady Facility Attendant": Lodha CLI2738, CLI2739, CLI2740, CLI2741, CLI2742, CLI4035 (21 Sep-20 Oct)
+--   "Lady Guard" -> "Lady Facility Attendant": CLI2741 21 Aug-20 Sep (same three women are Facility Attendant F the next cycle)
+--   "Security Guard @ (8)" -> "Security Guard": CLI4349 21 Sep-20 Oct
+--   "CCTV Operator A" -> "CCTV Operator" (contract also has CCTV Operator B): CLI3082 Sep, CLI2629 Oct, CLI4199 Oct
+-- Payroll for all of these was draft/submitted (not processed), no finalised invoices. Verified on the invoice engine: attendance
+-- duties = invoice duties on all ten sites. Left for the owner (role genuinely missing from the contract or ambiguous): 17 sheets /
+-- 22 lines - CLI403, CLI3040, CLI298, CLI3034, CLI1473, CLI1632, CLI1651, CLI2929, CLI4246, CLI4248, CLI4342, CLI4479, CLI4530,
+-- CLI4768, CLI4774, CLI4775, CLI4776. Undo: backup_offcontract_moves_20261205 (entry_id, old_designation).

@@ -38,6 +38,7 @@ import {
   Mic,
   Square,
   Lock,
+  Eye,
 } from "lucide-react";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { toast as sonnerToast } from "sonner";
@@ -1124,8 +1125,14 @@ function MusterRollPage() {
   const [rejectProof, setRejectProof] = useState<File | null>(null);
   const [uploadingProof, setUploadingProof] = useState(false);
 
+  const offContractRef = useRef<{ name: string; designationName: string; days: number }[]>([]);
   const transitionSheet = useMutation({
     mutationFn: async (next: { status: SheetStatus; reason?: string; proofFile?: File | null }) => {
+      if ((next.status === "submitted" || next.status === "approved") && offContractRef.current.length) {
+        throw new Error(
+          `OFF_CONTRACT_ROLE: This sheet can't be ${next.status === "submitted" ? "submitted" : "approved"} - ${offContractRef.current.length} line(s) are on a role this site's contract doesn't have (${offContractRef.current.map((l) => `${l.name}: ${l.designationName}, ${l.days} day(s)`).join("; ")}). Move them to a contract role first (red rows marked with the eye icon).`,
+        );
+      }
       const { data: auth } = await supabase.auth.getUser();
       const uid = auth?.user?.id ?? null;
       const ts = new Date().toISOString();
@@ -2359,6 +2366,8 @@ function MusterRollPage() {
     }
     return Array.from(out.values());
   }, [entries, contractDesignations, allDesigNames, employees]);
+  offContractRef.current = offContractLines;
+  const offContractKeys = useMemo(() => new Set(offContractLines.map((l) => l.key)), [offContractLines]);
   const moveOffContractLine = async (line: { key: string; candidateId: string; designationId: string }) => {
     const target = moveTarget[line.key];
     if (!target) return;
@@ -6596,7 +6605,28 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                           )}
                         </div>
                       </td>
-                      <td className={cn(cellBase, "p-1 text-left")} rowSpan={2}>
+                      <td
+                        className={cn(
+                          cellBase,
+                          "p-1 text-left",
+                          offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-100 font-semibold text-red-800 dark:bg-red-500/20 dark:text-red-200",
+                        )}
+                        rowSpan={2}
+                      >
+                        {offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) ? (
+                          <button
+                            type="button"
+                            className="mr-1 inline-flex items-center rounded-full p-0.5 align-middle text-red-700 hover:bg-red-200"
+                            title="Problem: this role is not on the contract"
+                            onClick={() =>
+                              setOffContractMsg(
+                                `"${mr.designationName}" is not on this site's contract (${contractDesignations.map((d) => d.designationName).join(", ")} only). Attendance on this line would bill 0, so the sheet can't be submitted or approved until it is moved to a contract role - use "Move" in the red box above the sheet.`,
+                              )
+                            }
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
                         {mr.designationName || "—"}
                         {mr.reliever && !mr.vacant && (
                           <span
