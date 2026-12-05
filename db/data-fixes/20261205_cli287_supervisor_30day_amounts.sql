@@ -1,0 +1,4 @@
+-- 05-Dec-2026, owner set CLI287 Security Supervisor billing + payroll divisor to Actual Days; line restated x30/26 to the card's
+-- 30-day Present Rate (row 20 = 26023.28): Basic 17336.54, DA 2503.85, HRA 992.02 (gross 20832.41); ER PF 2579.25, ESIC 677.05,
+-- LWF 6.92, Management Fees 8% 1927.65 => 26023.28 / month. Employee PF 2380.85 / ESIC 156.24 follow; PT stays 200.
+-- September (30 days) = 867.44/day, same as before. Backup: backup_cli287_sup_30day_20261205.
