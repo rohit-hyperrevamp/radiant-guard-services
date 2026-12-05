@@ -125,6 +125,7 @@ import { payrollPeriodForMonth } from "@/lib/payroll-period";
 import { contractMonthlyBilling, contractDailyBilling } from "@/lib/contract-rate-display";
 import { periodDateList } from "@/lib/mis-billing";
 import { generateNextContractCode, generateNextProspectCode, isUniqueViolation } from "@/lib/contract-codes";
+import { useSessionState } from "@/lib/use-session-state";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/contracts/client-contracts")({
@@ -2659,12 +2660,12 @@ function ClientContractsPage() {
 
   const [queryInput, setQuery] = useState("");
   const query = useDeferredValue(queryInput);
-  const [orgFilter, setOrgFilter] = useState<string[]>([]);
-  const [unitFilter, setUnitFilter] = useState<string[]>([]);
-  const [statusFilter, setStatusFilter] = useState<string[]>([]);
-  const [stateFilter, setStateFilter] = useState<string[]>([]);
-  const [cityFilter, setCityFilter] = useState<string[]>([]);
-  const [windowFilter, setWindowFilter] = useState<string>("all");
+  const [orgFilter, setOrgFilter] = useSessionState<string[]>("admin.contracts.client-contracts:orgFilter", []);
+  const [unitFilter, setUnitFilter] = useSessionState<string[]>("admin.contracts.client-contracts:unitFilter", []);
+  const [statusFilter, setStatusFilter] = useSessionState<string[]>("admin.contracts.client-contracts:statusFilter", []);
+  const [stateFilter, setStateFilter] = useSessionState<string[]>("admin.contracts.client-contracts:stateFilter", []);
+  const [cityFilter, setCityFilter] = useSessionState<string[]>("admin.contracts.client-contracts:cityFilter", []);
+  const [windowFilter, setWindowFilter] = useSessionState<string>("admin.contracts.client-contracts:windowFilter", "all");
   const payrollWindows = usePayrollWindows();
 
   const [formOpen, setFormOpen] = useState(false);
@@ -2675,7 +2676,7 @@ function ClientContractsPage() {
   >(null);
   const [renewalOnly, setRenewalOnly] = useState(false);
 
-  const [tab, setTab] = useState<RecordType>("client");
+  const [tab, setTab] = useSessionState<RecordType>("admin.contracts.client-contracts:tab", "client");
   const [approvalTarget, setApprovalTarget] = useState<{
     contract: ClientContract;
     mode: ApprovalMode;

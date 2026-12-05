@@ -36,6 +36,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/attendance-code-manager")({
   head: () => ({
@@ -164,7 +165,7 @@ function useAttendanceCodes() {
 
 function AttendanceCodeManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useAttendanceCodes();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.attendance-code-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<AttendanceCode | null>(null);
   const [deleting, setDeleting] = useState<AttendanceCode | null>(null);

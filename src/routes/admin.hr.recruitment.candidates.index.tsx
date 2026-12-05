@@ -17,6 +17,7 @@ import {
   fetchCandidates, fetchOpenings, inr, LOST, PAGE_SIZE, PIPELINE, QK, recDb, REC_MODULE, SOURCES, STAGES,
   stageLabel, stageTone, uploadResume, type RecCandidate,
 } from "@/lib/recruitment";
+import { useSessionState } from "@/lib/use-session-state";
 import { cn } from "@/lib/utils";
 
 type Search = { stage?: string; q?: string };
@@ -52,7 +53,7 @@ function CandidatesPage() {
   const navigate = useNavigate({ from: "/admin/hr/recruitment/candidates/" });
   const cq = useQuery({ queryKey: QK.candidates, queryFn: fetchCandidates });
   const oq = useQuery({ queryKey: QK.openings, queryFn: fetchOpenings });
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useSessionState("admin.hr.recruitment.candidates.index:page", 0);
   const [adding, setAdding] = useState(false);
   const openingTitle = new Map((oq.data ?? []).map((o) => [o.id, o.title]));
 

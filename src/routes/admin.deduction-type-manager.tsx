@@ -20,6 +20,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/deduction-type-manager")({
   component: DeductionTypeManagerPage,
@@ -74,7 +75,7 @@ function DeductionTypeManagerPage() {
     onSuccess: inv,
   });
 
-  const [q, setQ] = useState("");
+  const [q, setQ] = useSessionState("admin.deduction-type-manager:q", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<DType | null>(null);
   const [deleting, setDeleting] = useState<DType | null>(null);

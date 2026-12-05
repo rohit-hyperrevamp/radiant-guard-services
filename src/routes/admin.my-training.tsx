@@ -12,6 +12,7 @@ import { TRAINING_CATEGORIES, categoryDocuments } from "@/lib/training-library";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { Input } from "@/components/ui/input";
 import { matchesSearch } from "@/lib/search-match";
+import { useSessionState } from "@/lib/use-session-state";
 
 const BUCKET = "training";
 
@@ -48,7 +49,7 @@ function formatSize(bytes: number) {
 function MyTrainingPage() {
   const hasSession = useHasSupabaseSession();
   const [categoryKey, setCategoryKey] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSessionState("admin.my-training:search", "");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [viewerLoading, setViewerLoading] = useState(false);

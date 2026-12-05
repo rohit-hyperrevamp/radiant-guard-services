@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MONTH_NAMES, type PublicHoliday, QK_PUBLIC_HOLIDAYS } from "@/lib/public-holidays";
+import { useSessionState } from "@/lib/use-session-state";
 import { ClientHolidaysSection } from "@/components/ClientHolidaysSection";
 
 export const Route = createFileRoute("/admin/public-holiday-manager")({
@@ -118,7 +119,7 @@ function usePublicHolidayAdmin() {
 
 function PublicHolidayManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = usePublicHolidayAdmin();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.public-holiday-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<PublicHoliday | null>(null);
   const [deleting, setDeleting] = useState<PublicHoliday | null>(null);

@@ -17,6 +17,7 @@ import {
   type ContractResource,
   type ResourceComponent,
 } from "@/routes/admin.contracts.client-contracts";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/contracts/bulk-rate-revision")({
   head: () => ({
@@ -96,10 +97,10 @@ function diffReasons(a: ContractResource, b: ContractResource, refName: string):
 
 function BulkRateRevisionPage() {
   const qc = useQueryClient();
-  const [orgId, setOrgId] = useState("");
+  const [orgId, setOrgId] = useSessionState("admin.contracts.bulk-rate-revision:orgId", "");
   const [stateName, setStateName] = useState("");
   const [groupKey, setGroupKey] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useSessionState("admin.contracts.bulk-rate-revision:q", "");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editOpen, setEditOpen] = useState(false);
   const [busy, setBusy] = useState(false);

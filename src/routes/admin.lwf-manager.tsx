@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/lwf-manager")({
   component: LwfManagerPage,
@@ -191,9 +192,9 @@ function monthsLabel(months: number[]): string {
 
 function LwfManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useLwfs();
-  const [query, setQuery] = useState("");
-  const [stateFilter, setStateFilter] = useState("all");
-  const [freqFilter, setFreqFilter] = useState("all");
+  const [query, setQuery] = useSessionState("admin.lwf-manager:query", "");
+  const [stateFilter, setStateFilter] = useSessionState("admin.lwf-manager:stateFilter", "all");
+  const [freqFilter, setFreqFilter] = useSessionState("admin.lwf-manager:freqFilter", "all");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Lwf | null>(null);
   const [deleting, setDeleting] = useState<Lwf | null>(null);

@@ -34,6 +34,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 
 export const Route = createFileRoute("/admin/offboarding-reason-manager")({
@@ -135,7 +136,7 @@ function useReasons() {
 
 function OffboardingReasonManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useReasons();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.offboarding-reason-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Reason | null>(null);
   const [deleting, setDeleting] = useState<Reason | null>(null);

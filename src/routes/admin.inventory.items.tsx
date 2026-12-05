@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { useSessionState } from "@/lib/use-session-state";
 import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFormStep } from "@/components/GuidedForm";
 
 export const Route = createFileRoute("/admin/inventory/items")({
@@ -87,7 +88,7 @@ function rowToItem(r: Record<string, unknown>): Item {
 function ItemsPage() {
   const qc = useQueryClient();
   const sessionReady = useHasSupabaseSession();
-  const [vendorFilter, setVendorFilter] = useState("all");
+  const [vendorFilter, setVendorFilter] = useSessionState("admin.inventory.items:vendorFilter", "all");
   const { data: vendors = [], isPending: vendorsLoading, error: vendorsError } = useQuery({
     queryKey: ["inv", "vendors", "product-filter"],
     enabled: sessionReady,
@@ -142,8 +143,8 @@ function ItemsPage() {
   });
   const catMap = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
 
-  const [query, setQuery] = useState("");
-  const [catFilter, setCatFilter] = useState("all");
+  const [query, setQuery] = useSessionState("admin.inventory.items:query", "");
+  const [catFilter, setCatFilter] = useSessionState("admin.inventory.items:catFilter", "all");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Item | null>(null);
   const [deleting, setDeleting] = useState<Item | null>(null);

@@ -20,6 +20,7 @@ import { nextSeq, fmtNumber, statusBadgeClass } from "@/lib/inv-helpers";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { GuidedForm, useGuidedFormCloseGuard, type GuidedFormStep } from "@/components/GuidedForm";
 import { SearchSelect } from "@/components/SearchSelect";
+import { useSessionState } from "@/lib/use-session-state";
 import { purchaseOrderVendorItems, purchaseOrderVendorSizes } from "@/lib/purchase-order-vendor-items";
 
 // PO status → user-facing delivery label. Legacy "approved" maps to Delivery Open.
@@ -181,8 +182,8 @@ function POPage() {
     return "—";
   };
 
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [query, setQuery] = useSessionState("admin.inventory.purchase-orders:query", "");
+  const [statusFilter, setStatusFilter] = useSessionState("admin.inventory.purchase-orders:statusFilter", "all");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<PO | null>(null);
   useEffect(() => {

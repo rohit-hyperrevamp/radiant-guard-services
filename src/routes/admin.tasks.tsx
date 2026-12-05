@@ -37,6 +37,7 @@ import {
 } from "@/lib/named-documents";
 import { prepareUpload, withUploadRetry } from "@/lib/robust-upload";
 import { cn } from "@/lib/utils";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/tasks")({
   validateSearch: (s: Record<string, unknown>) => ({
@@ -131,7 +132,7 @@ function TasksPage() {
   const candidateId = meQ.data ?? roleCandidateId;
   const search = Route.useSearch();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"mine" | "assigned" | "all" | "recent">("mine");
+  const [tab, setTab] = useSessionState<"mine" | "assigned" | "all" | "recent">("admin.tasks:tab", "mine");
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string | undefined>(search.task);
 
@@ -233,7 +234,7 @@ function TasksPage() {
     ...(permsQ.data?.overseer ? [{ k: "all" as const, l: "All open" }] : []),
     { k: "recent" as const, l: "Recent tasks" },
   ];
-  const [q, setQ] = useState("");
+  const [q, setQ] = useSessionState("admin.tasks:q", "");
   const [prio, setPrio] = useState("all");
   const [st, setSt] = useState("all");
   const tabRows = lists[tab];

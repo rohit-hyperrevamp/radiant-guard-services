@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useSessionState } from "@/lib/use-session-state";
 import { useQuery } from "@tanstack/react-query";
@@ -38,6 +38,7 @@ export const Route = createFileRoute("/admin/payroll/")({
 
 function PayrollUnitsPage() {
   const search = Route.useSearch();
+  const navigate = useNavigate();
   // Dashboard links intentionally replace stale local list filters once on arrival.
 
   const [q, setQ] = useSessionState("payroll:q", "");
@@ -49,6 +50,12 @@ function PayrollUnitsPage() {
     setQ(""); setOrgFilter([]); setUnitFilter([]);
     const status = search.status ?? "all";
     setStatusFilter(["all", "open", "ready", "approved", "processed"].includes(status) ? status as "all" | MoneyStatus : "all");
+    // Apply the dashboard link once, then drop its marker from the URL so coming Back keeps the user's filters.
+    void navigate({
+      to: ".",
+      search: ((prev: Record<string, unknown>) => ({ ...prev, dashboard: undefined })) as never,
+      replace: true,
+    });
   }, [search.dashboard, search.month, search.year, search.window, search.status]);
 
 

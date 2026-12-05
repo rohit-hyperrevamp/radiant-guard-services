@@ -33,6 +33,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/esic-branch-manager")({
   component: EsicBranchManagerPage,
@@ -129,7 +130,7 @@ function useEsicBranches() {
 
 function EsicBranchManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useEsicBranches();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.esic-branch-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<EsicBranch | null>(null);
   const [deleting, setDeleting] = useState<EsicBranch | null>(null);

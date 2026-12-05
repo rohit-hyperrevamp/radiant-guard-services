@@ -42,6 +42,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/asset-manager")({
   component: AssetManagerPage,
@@ -146,8 +147,8 @@ function useAssets() {
 
 function AssetManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useAssets();
-  const [query, setQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [query, setQuery] = useSessionState("admin.asset-manager:query", "");
+  const [categoryFilter, setCategoryFilter] = useSessionState<string>("admin.asset-manager:categoryFilter", "all");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Asset | null>(null);
   const [deleting, setDeleting] = useState<Asset | null>(null);

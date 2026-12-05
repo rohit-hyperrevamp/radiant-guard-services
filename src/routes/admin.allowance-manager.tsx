@@ -42,6 +42,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/allowance-manager")({
   head: () => ({ meta: [
@@ -222,7 +223,7 @@ function useAllowances() {
 
 function AllowanceManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useAllowances();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.allowance-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Allowance | null>(null);
   const [deleting, setDeleting] = useState<Allowance | null>(null);

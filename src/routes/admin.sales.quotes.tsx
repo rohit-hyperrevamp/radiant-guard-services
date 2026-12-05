@@ -6,6 +6,7 @@ import { PageHeader, PageStat } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Input } from "@/components/ui/input";
 import { fetchLeads, fetchQuotes, inr, QK, QUOTE_TONE, type CrmQuote } from "@/lib/crm";
+import { useSessionState } from "@/lib/use-session-state";
 import { cn } from "@/lib/utils";
 
 type QStatus = CrmQuote["status"];
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/admin/sales/quotes")({
 function QuotesPage() {
   const search = Route.useSearch();
   const [status, setStatus] = useState<QStatus | undefined>(search.status);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useSessionState("admin.sales.quotes:q", "");
   const quotesQ = useQuery({ queryKey: QK.quotes, queryFn: () => fetchQuotes() });
   const leadsQ = useQuery({ queryKey: QK.leads, queryFn: fetchLeads });
   const leadById = useMemo(() => new Map((leadsQ.data ?? []).map((l) => [l.id, l])), [leadsQ.data]);

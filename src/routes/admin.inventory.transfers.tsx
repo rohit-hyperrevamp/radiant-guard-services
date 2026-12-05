@@ -18,6 +18,7 @@ import { useUserBranchScope } from "@/lib/use-user-branch-scope";
 import { useDemandRequesters } from "@/lib/use-demand-requesters";
 import { useDocItemSummaries } from "@/lib/inv-doc-summary";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { useSessionState } from "@/lib/use-session-state";
 import { GuidedForm, useGuidedFormCloseGuard, type GuidedFormStep } from "@/components/GuidedForm";
 
 
@@ -165,7 +166,7 @@ function TransfersPage() {
   };
   const demandLabel = (d: Demand): string => branchLabel(demandDestBranchId(d) || null);
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.inventory.transfers:query", "");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState<Transfer | null>(null);
 

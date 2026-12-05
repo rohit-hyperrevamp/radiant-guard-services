@@ -62,6 +62,7 @@ import {
 } from "@/components/ui/command";
 import { Badge } from "@/components/ui/badge";
 import { useVehicleOptions, fmtDate } from "@/lib/vehicle-helpers";
+import { useSessionState } from "@/lib/use-session-state";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/vehicles/expense-manager")({
@@ -171,8 +172,8 @@ function ExpenseManagerPage() {
     },
   });
 
-  const [vehicleFilter, setVehicleFilter] = useState<string>("all");
-  const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [vehicleFilter, setVehicleFilter] = useSessionState<string>("admin.vehicles.expense-manager:vehicleFilter", "all");
+  const [typeFilter, setTypeFilter] = useSessionState<string>("admin.vehicles.expense-manager:typeFilter", "all");
   const [from, setFrom] = useState<string>(() => {
     const d = new Date();
     d.setDate(1);

@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fmtDate } from "@/lib/vehicle-helpers";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/assets/loan-manager")({
   component: LoanManagerPage,
@@ -151,8 +152,8 @@ function LoanManagerPage() {
     onSuccess: invalidate,
   });
 
-  const [q, setQ] = useState("");
-  const [propFilter, setPropFilter] = useState<string>("all");
+  const [q, setQ] = useSessionState("admin.assets.loan-manager:q", "");
+  const [propFilter, setPropFilter] = useSessionState<string>("admin.assets.loan-manager:propFilter", "all");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Loan | null>(null);
   const [form, setForm] = useState<Omit<Loan, "id">>(empty);

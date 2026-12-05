@@ -12,6 +12,7 @@ import { logActivity } from "@/lib/activity-log";
 import { createNotification } from "@/lib/notifications";
 import { DocumentChecklist } from "@/components/recruitment/DocumentChecklist";
 import { DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
+import { useSessionState } from "@/lib/use-session-state";
 import { employeeNames, fetchMasters, fetchOnboarding, fmtDateTime, inr, openResume, PAGE_SIZE, QK, recDb, REC_MODULE, type RecCandidate, type RecOnboarding } from "@/lib/recruitment";
 
 export const Route = createFileRoute("/admin/hr/recruitment/onboarding")({
@@ -36,7 +37,7 @@ function OnboardingQueue() {
   const q = useQuery({ queryKey: QK.onboarding, queryFn: fetchOnboarding });
   const mq = useQuery({ queryKey: QK.masters, queryFn: fetchMasters, staleTime: 600_000 });
   const tab = "pending" as const;
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useSessionState("admin.hr.recruitment.onboarding:page", 0);
   const [busy, setBusy] = useState<string | null>(null);
   const [sendBack, setSendBack] = useState<Row | null>(null);
   const rows = ((q.data ?? []) as Row[]).filter((r) => tab === "pending" ? r.status === "pending" : true);

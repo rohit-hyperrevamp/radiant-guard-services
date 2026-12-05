@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useResetOnOpen, useVehicleOptions, fmtDate, VehicleDetailHeaders, VehicleDetailCells, VEHICLE_DETAIL_COLUMN_COUNT } from "@/lib/vehicle-helpers";
 import { MiniStat } from "@/components/MiniStat";
+import { useSessionState } from "@/lib/use-session-state";
 import { SortHeader, sortRows, useSort } from "@/components/SortableHeader";
 
 
@@ -164,9 +165,9 @@ function FastTagManagerPage() {
     onSuccess: invalidate,
   });
 
-  const [query, setQuery] = useState("");
-  const [bankFilter, setBankFilter] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [query, setQuery] = useSessionState("admin.vehicles.fastags:query", "");
+  const [bankFilter, setBankFilter] = useSessionState<string>("admin.vehicles.fastags:bankFilter", "all");
+  const [statusFilter, setStatusFilter] = useSessionState<string>("admin.vehicles.fastags:statusFilter", "all");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<FastTag | null>(null);
   const [deleting, setDeleting] = useState<FastTag | null>(null);

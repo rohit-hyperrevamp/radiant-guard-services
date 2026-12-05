@@ -21,6 +21,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/addition-type-manager")({
   component: AdditionTypeManagerPage,
@@ -78,7 +79,7 @@ function AdditionTypeManagerPage() {
     onSuccess: inv,
   });
 
-  const [q, setQ] = useState("");
+  const [q, setQ] = useSessionState("admin.addition-type-manager:q", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<AType | null>(null);
   const [deleting, setDeleting] = useState<AType | null>(null);

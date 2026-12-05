@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useResetOnOpen, useVehicleOptions, fmtDate } from "@/lib/vehicle-helpers";
 import { MiniStat } from "@/components/MiniStat";
+import { useSessionState } from "@/lib/use-session-state";
 
 type StatusFilter = "all" | "expired" | "renewal" | "due" | "active";
 const STATUS_VALUES: StatusFilter[] = ["all", "expired", "renewal", "due", "active"];
@@ -123,8 +124,8 @@ function PucManagerPage() {
     onSuccess: invalidate,
   });
 
-  const [query, setQuery] = useState("");
-  const [authorityFilter, setAuthorityFilter] = useState<string>("all");
+  const [query, setQuery] = useSessionState("admin.vehicles.pucs:query", "");
+  const [authorityFilter, setAuthorityFilter] = useSessionState<string>("admin.vehicles.pucs:authorityFilter", "all");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Puc | null>(null);
   const [deleting, setDeleting] = useState<Puc | null>(null);

@@ -44,7 +44,7 @@ function PayrollHistory() {
   const [period, setPeriod] = useSessionState("payroll-history.period", PERIODS[0]);
   const [q, setQ] = useSessionState("payroll-history.q", "");
   const [term, setTerm] = useState(q);
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useSessionState("admin.payroll.history:page", 0);
   const [open, setOpen] = useState<Row | null>(null);
   const [y, m] = period.split("-").map(Number);
 

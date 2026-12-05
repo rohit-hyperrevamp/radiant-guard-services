@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/inventory/warehouses")({ component: WarehousesPage });
 
@@ -59,7 +60,7 @@ function WarehousesPage() {
       return ((data as unknown) as Record<string, unknown>[]).map(rowToWH);
     },
   });
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.inventory.warehouses:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<WH | null>(null);
   const [deleting, setDeleting] = useState<WH | null>(null);

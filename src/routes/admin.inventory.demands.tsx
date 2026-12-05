@@ -18,6 +18,7 @@ import { useUserBranchScope } from "@/lib/use-user-branch-scope";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { useItemSizeOptions, sizePlaceholder, type ItemSizeOptions } from "@/lib/inv-sizes";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { useSessionState } from "@/lib/use-session-state";
 import { GuidedForm, useGuidedFormCloseGuard, type GuidedFormStep } from "@/components/GuidedForm";
 
 export const Route = createFileRoute("/admin/inventory/demands")({ component: DemandsPage });
@@ -138,7 +139,7 @@ function DemandsPage() {
 
   const branchMap = useMemo(() => new Map(branches.map((b) => [b.id, b])), [branches]);
   const warehouseMap = useMemo(() => new Map(warehouses.map((w) => [w.id, w])), [warehouses]);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.inventory.demands:query", "");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Demand | null>(null);
   const [viewing, setViewing] = useState<Demand | null>(null);

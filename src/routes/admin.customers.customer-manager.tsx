@@ -66,6 +66,7 @@ import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFor
 import { usePincodeRanges } from "@/lib/pt-lookup";
 import { plainDbError } from "@/lib/form-copy";
 import { canonicalState, guardedStepTarget, stateForPincode, stateOptions, validateOrgStep, type StepProblem } from "@/lib/org-wizard";
+import { useSessionState } from "@/lib/use-session-state";
 
 const SALUTATIONS = ["Mr.", "Mrs.", "Ms.", "Dr.", "Mx."];
 
@@ -111,7 +112,7 @@ function CustomerManagerPage() {
 
   const [queryInput, setQuery] = useState("");
   const query = useDeferredValue(queryInput);
-  const [statusFilter, setStatusFilter] = useState<string>("active");
+  const [statusFilter, setStatusFilter] = useSessionState<string>("admin.customers.customer-manager:statusFilter", "active");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
   const [deleting, setDeleting] = useState<Customer | null>(null);

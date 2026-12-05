@@ -14,6 +14,7 @@ import { downloadCsv } from "@/lib/csv-export";
 import { logActivity } from "@/lib/activity-log";
 import { CRM_MODULE, crmDb, fetchLeads, fetchStages, inr, LEAD_SOURCES, QK, stageTone, type CrmLead } from "@/lib/crm";
 import { cn } from "@/lib/utils";
+import { useSessionState } from "@/lib/use-session-state";
 
 type Search = { stage?: string; overdue?: true; view?: "list" | "board" };
 
@@ -44,7 +45,7 @@ function ProspectsPage() {
   const leads = leadsQ.data ?? [];
   const stageOf = useMemo(() => new Map(stages.map((s) => [s.key, s])), [stages]);
 
-  const [q, setQ] = useState("");
+  const [q, setQ] = useSessionState("admin.sales.prospects.index:q", "");
   const [source, setSource] = useState("all");
   const [owner, setOwner] = useState("all");
   const [createOpen, setCreateOpen] = useState(false);

@@ -31,6 +31,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useSessionState } from "@/lib/use-session-state";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 
 export const Route = createFileRoute("/admin/system-logs")({
@@ -112,9 +113,9 @@ function SystemLogsPage() {
   const [from, setFrom] = useState<string>(fmtIso(new Date()));
   const [to, setTo] = useState<string>(fmtIso(new Date()));
   const [user, setUser] = useState("");
-  const [moduleFilter, setModuleFilter] = useState<string>("all");
-  const [actionFilter, setActionFilter] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [moduleFilter, setModuleFilter] = useSessionState<string>("admin.system-logs:moduleFilter", "all");
+  const [actionFilter, setActionFilter] = useSessionState<string>("admin.system-logs:actionFilter", "all");
+  const [statusFilter, setStatusFilter] = useSessionState<string>("admin.system-logs:statusFilter", "all");
   const [text, setText] = useState("");
   const [selected, setSelected] = useState<LogRow | null>(null);
 

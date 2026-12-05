@@ -34,6 +34,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/policy-manager")({
   component: PolicyManagerPage,
@@ -185,7 +186,7 @@ async function openDocument(path: string) {
 
 function PolicyManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = usePolicies();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.policy-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Policy | null>(null);
   const [deleting, setDeleting] = useState<Policy | null>(null);

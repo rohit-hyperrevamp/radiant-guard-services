@@ -45,6 +45,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/cost-component-manager")({
   head: () => ({ meta: [
@@ -386,7 +387,7 @@ function CostComponentManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useCostComponents();
   const allowances = useAllowanceOptions();
   const states = useStateOptions();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.cost-component-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<CostComponent | null>(null);
   const [deleting, setDeleting] = useState<CostComponent | null>(null);

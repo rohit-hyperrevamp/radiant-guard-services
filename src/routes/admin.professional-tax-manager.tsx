@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/professional-tax-manager")({
   component: ProfessionalTaxManagerPage,
@@ -182,9 +183,9 @@ function genderLabel(g: Gender) {
 
 function ProfessionalTaxManagerPage() {
   const { slabs, addMut, updateMut, deleteMut } = usePtSlabs();
-  const [query, setQuery] = useState("");
-  const [stateFilter, setStateFilter] = useState<string>("all");
-  const [genderFilter, setGenderFilter] = useState<string>("all");
+  const [query, setQuery] = useSessionState("admin.professional-tax-manager:query", "");
+  const [stateFilter, setStateFilter] = useSessionState<string>("admin.professional-tax-manager:stateFilter", "all");
+  const [genderFilter, setGenderFilter] = useSessionState<string>("admin.professional-tax-manager:genderFilter", "all");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<PtSlab | null>(null);
   const [deleting, setDeleting] = useState<PtSlab | null>(null);

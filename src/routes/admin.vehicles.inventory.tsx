@@ -22,6 +22,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { fmtDate } from "@/lib/vehicle-helpers";
 import { MiniStat } from "@/components/MiniStat";
 import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFormStep } from "@/components/GuidedForm";
+import { useSessionState } from "@/lib/use-session-state";
 
 
 
@@ -164,10 +165,10 @@ function useVehicles() {
 
 function VehicleInventoryPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useVehicles();
-  const [query, setQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState<string>("all");
-  const [fuelFilter, setFuelFilter] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [query, setQuery] = useSessionState("admin.vehicles.inventory:query", "");
+  const [typeFilter, setTypeFilter] = useSessionState<string>("admin.vehicles.inventory:typeFilter", "all");
+  const [fuelFilter, setFuelFilter] = useSessionState<string>("admin.vehicles.inventory:fuelFilter", "all");
+  const [statusFilter, setStatusFilter] = useSessionState<string>("admin.vehicles.inventory:statusFilter", "all");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Vehicle | null>(null);
   const [deleting, setDeleting] = useState<Vehicle | null>(null);

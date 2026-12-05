@@ -20,6 +20,7 @@ import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { useDemandRequesters } from "@/lib/use-demand-requesters";
 import { useDocItemSummaries } from "@/lib/inv-doc-summary";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { useSessionState } from "@/lib/use-session-state";
 import { GuidedForm, useGuidedFormCloseGuard, type GuidedFormStep } from "@/components/GuidedForm";
 
 
@@ -203,7 +204,7 @@ function IssuancesPage() {
     return "—";
   };
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.inventory.issuances:query", "");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState<Issuance | null>(null);
   const [pendingDemandId, setPendingDemandId] = useState("");

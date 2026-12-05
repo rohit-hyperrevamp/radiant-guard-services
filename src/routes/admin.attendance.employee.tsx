@@ -16,6 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
 import { ListSkeleton } from "@/components/Skeletons";
 import { useOperationsFocus, OPS_PEOPLE_ROLE_KEYS } from "@/lib/ops-scope";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/attendance/employee")({
   head: () => ({
@@ -77,7 +78,7 @@ type CodeMeta = {
 
 function EmployeeAttendanceLookupPage() {
   const now = new Date();
-  const [term, setTerm] = useState("");
+  const [term, setTerm] = useSessionState("admin.attendance.employee:term", "");
   const [debouncedTerm, setDebouncedTerm] = useState("");
   const [selected, setSelected] = useState<CandidateHit | null>(null);
   const [monthIdx, setMonthIdx] = useState(now.getMonth());

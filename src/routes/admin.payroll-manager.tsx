@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/payroll-manager")({
   component: PayrollManagerPage,
@@ -146,7 +147,7 @@ function usePayrollWindows() {
 
 function PayrollManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = usePayrollWindows();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.payroll-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<PayrollWindow | null>(null);
   const [deleting, setDeleting] = useState<PayrollWindow | null>(null);

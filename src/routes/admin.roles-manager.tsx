@@ -21,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/roles-manager")({
   component: RolesManagerPage,
@@ -46,7 +47,7 @@ function slugify(s: string): string {
 
 function RolesManagerPage() {
   const qc = useQueryClient();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSessionState("admin.roles-manager:search", "");
   const [editing, setEditing] = useState<Role | null>(null);
   const [open, setOpen] = useState(false);
 

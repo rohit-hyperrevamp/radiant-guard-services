@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { downloadCsv } from "@/lib/csv-export";
 import { cn } from "@/lib/utils";
+import { useSessionState } from "@/lib/use-session-state";
 import { fetchInChunks, uniqueRowsById } from "@/lib/supabase-batch";
 
 export const Route = createFileRoute("/admin/employer-contributions")({
@@ -58,7 +59,7 @@ const FREQ_LABEL: Record<string, string> = {
 };
 
 function EmployerContributionsPage() {
-  const [q, setQ] = useState("");
+  const [q, setQ] = useSessionState("admin.employer-contributions:q", "");
   const [freq, setFreq] = useState<"all" | string>("all");
 
   const { data: rows = [], isLoading } = useQuery({

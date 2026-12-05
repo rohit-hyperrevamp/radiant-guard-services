@@ -83,6 +83,7 @@ import {
   useScopeAssignments,
   useCandidateUnits,
 } from "@/lib/deployment";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/customers/unit-manager")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -204,10 +205,10 @@ function UnitManagerPage() {
 
   const [queryInput, setQuery] = useState(client ?? "");
   const query = useDeferredValue(queryInput);
-  const [statusFilter, setStatusFilter] = useState<string>("active");
-  const [orgFilter, setOrgFilter] = useState<string[]>([]);
-  const [stateFilter, setStateFilter] = useState<string[]>([]);
-  const [cityFilter, setCityFilter] = useState<string[]>([]);
+  const [statusFilter, setStatusFilter] = useSessionState<string>("admin.customers.unit-manager:statusFilter", "active");
+  const [orgFilter, setOrgFilter] = useSessionState<string[]>("admin.customers.unit-manager:orgFilter", []);
+  const [stateFilter, setStateFilter] = useSessionState<string[]>("admin.customers.unit-manager:stateFilter", []);
+  const [cityFilter, setCityFilter] = useSessionState<string[]>("admin.customers.unit-manager:cityFilter", []);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Unit | null>(null);
   const [deleting, setDeleting] = useState<Unit | null>(null);

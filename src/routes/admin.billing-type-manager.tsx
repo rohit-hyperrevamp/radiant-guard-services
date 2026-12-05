@@ -36,6 +36,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/billing-type-manager")({
   component: BillingTypeManagerPage,
@@ -132,7 +133,7 @@ function useBillingTypes() {
 
 function BillingTypeManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useBillingTypes();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.billing-type-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<BillingType | null>(null);
   const [deleting, setDeleting] = useState<BillingType | null>(null);

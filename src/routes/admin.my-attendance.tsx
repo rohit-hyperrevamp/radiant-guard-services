@@ -26,6 +26,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { selfieUrl } from "@/lib/attendance-selfie";
 import { cn } from "@/lib/utils";
 import { pickSelfEmployee } from "@/lib/dashboard-base";
+import { useSessionState } from "@/lib/use-session-state";
 
 type PunchShot = {
   path: string;
@@ -133,7 +134,7 @@ function MyAttendancePage() {
     designation_id: null,
   });
   const [monthDate, setMonthDate] = useState<Date>(() => new Date());
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSessionState("admin.my-attendance:search", "");
   const [openShot, setOpenShot] = useState<PunchShot | null>(null);
 
   useEffect(() => {

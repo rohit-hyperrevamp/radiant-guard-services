@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
+import { useSessionState } from "@/lib/use-session-state";
 import { logInv } from "@/lib/inv-helpers";
 
 export const Route = createFileRoute("/admin/inventory/rate-cards")({
@@ -36,9 +37,9 @@ function RateCardsPage() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<RateCard | null>(null);
-  const [vendorFilter, setVendorFilter] = useState("");
-  const [itemFilter, setItemFilter] = useState("");
-  const [view, setView] = useState<"matrix" | "list" | "compare">("matrix");
+  const [vendorFilter, setVendorFilter] = useSessionState("admin.inventory.rate-cards:vendorFilter", "");
+  const [itemFilter, setItemFilter] = useSessionState("admin.inventory.rate-cards:itemFilter", "");
+  const [view, setView] = useSessionState<"matrix" | "list" | "compare">("admin.inventory.rate-cards:view", "matrix");
 
   const vendorsQ = useQuery({
     queryKey: ["rc", "vendors"],

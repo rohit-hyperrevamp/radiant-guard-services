@@ -38,6 +38,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { downloadCsv } from "@/lib/csv-export";
 import { cn } from "@/lib/utils";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/vehicles/insight-lab")({
   component: InsightLabPage,
@@ -208,7 +209,7 @@ function InsightLabPage() {
   const [yField, setYField] = useState<string>("amount");
   const [seriesField, setSeriesField] = useState<string>("__none__");
   const [chart, setChart] = useState<ChartKind>("bar");
-  const [filters, setFilters] = useState<Filter[]>([]);
+  const [filters, setFilters] = useSessionState<Filter[]>("admin.vehicles.insight-lab:filters", []);
   const [rowLimit, setRowLimit] = useState<number>(10000);
 
   // Reset axes when dataset changes

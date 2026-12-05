@@ -32,6 +32,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/department-manager")({
   component: DepartmentManagerPage,
@@ -118,7 +119,7 @@ function useDepartments() {
 
 function DepartmentManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useDepartments();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.department-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Department | null>(null);
   const [deleting, setDeleting] = useState<Department | null>(null);

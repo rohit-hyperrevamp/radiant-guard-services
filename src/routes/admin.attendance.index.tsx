@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSessionState } from "@/lib/use-session-state";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -99,6 +99,7 @@ const stOf = (u: { client_state?: string | null; billing_state: string | null })
 
 function AttendanceUnitsPage() {
   const search = Route.useSearch();
+  const navigate = useNavigate();
   // Dashboard links intentionally replace stale local list filters once on arrival.
 
   const [q, setQ] = useSessionState("attendance:q", "");
@@ -120,6 +121,12 @@ function AttendanceUnitsPage() {
         ? (status as "all" | "open" | "in_progress" | "submitted" | "approved" | "rejected")
         : "all",
     );
+    // Apply the dashboard link once, then drop its marker from the URL so coming Back keeps the user's filters.
+    void navigate({
+      to: ".",
+      search: ((prev: Record<string, unknown>) => ({ ...prev, dashboard: undefined })) as never,
+      replace: true,
+    });
   }, [search.dashboard, search.month, search.year, search.window, search.status]);
 
   // First paint from the lite roster (no guard names); the full roster (names

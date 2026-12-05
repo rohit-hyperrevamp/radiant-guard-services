@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useResetOnOpen, useVehicleOptions, fmtDate, type VehicleOption } from "@/lib/vehicle-helpers";
 import { MiniStat } from "@/components/MiniStat";
+import { useSessionState } from "@/lib/use-session-state";
 import { sortRows, useSort } from "@/components/SortableHeader";
 
 
@@ -134,8 +135,8 @@ function InsuranceManagerPage() {
     onSuccess: invalidate,
   });
 
-  const [query, setQuery] = useState("");
-  const [insurerFilter, setInsurerFilter] = useState<string>("all");
+  const [query, setQuery] = useSessionState("admin.vehicles.insurances:query", "");
+  const [insurerFilter, setInsurerFilter] = useSessionState<string>("admin.vehicles.insurances:insurerFilter", "all");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Insurance | null>(null);
   const [deleting, setDeleting] = useState<Insurance | null>(null);

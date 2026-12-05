@@ -169,6 +169,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmployeeDocumentsExportDialog } from "@/components/employee-documents-export-dialog";
 import { CopyableId } from "@/components/CopyableId";
 import { fetchAllPages } from "@/lib/supabase-batch";
+import { useSessionState } from "@/lib/use-session-state";
 
 type EmployeesSearch = { tab?: "employee" | "candidate"; rehire?: string; edit?: string; mine?: 1 };
 
@@ -2144,9 +2145,9 @@ function useRolesLite() {
 
 function EmployeesPage() {
   const routeSearch = useSearch({ from: "/admin/employees" });
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSessionState("admin.employees:search", "");
   const [empStatusTab, setEmpStatusTab] = useState<"active" | "inactive">("active");
-  const [filterOffboardReasonEarly, setFilterOffboardReasonEarly] = useState(false);
+  const [filterOffboardReasonEarly, setFilterOffboardReasonEarly] = useSessionState("admin.employees:filterOffboardReasonEarly", false);
   const candidatesQuery = useCandidates(
     empStatusTab === "inactive" || filterOffboardReasonEarly,
   );
@@ -2213,7 +2214,7 @@ function EmployeesPage() {
     void supabase.auth.getUser().then(({ data }) => setCurrentUserId(data.user?.id ?? null));
   }, []);
 
-  const [tab, setTab] = useState<"employee" | "candidate">("employee");
+  const [tab, setTab] = useSessionState<"employee" | "candidate">("admin.employees:tab", "employee");
   useEffect(() => {
     if (isFieldOfficer) setTab("candidate");
   }, [isFieldOfficer]);
@@ -2231,7 +2232,7 @@ function EmployeesPage() {
     }
   }, [routeSearch.rehire, rehireByCandidate]);
 
-  const [viewMode, setViewMode] = useState<"list" | "tree">("list");
+  const [viewMode, setViewMode] = useSessionState<"list" | "tree">("admin.employees:viewMode", "list");
   const [openWizard, setOpenWizard] = useState(false);
   const [wizardMode, setWizardMode] = useState<"candidate" | "employee">("candidate");
   const [editing, setEditing] = useState<Candidate | null>(null);
@@ -2362,18 +2363,18 @@ function EmployeesPage() {
   const assets = assetsQuery.data ?? [];
 
   // Filters
-  const [filterRole, setFilterRole] = useState<string>("all");
-  const [filterDesignation, setFilterDesignation] = useState<string>("all");
-  const [filterCustomer, setFilterCustomer] = useState<string>("all");
-  const [filterUnit, setFilterUnit] = useState<string>("all");
-  const [filterManager, setFilterManager] = useState<string>("all");
-  const [filterEnabled, setFilterEnabled] = useState<"all" | "enabled" | "disabled">("all");
-  const [filterBillable, setFilterBillable] = useState<"all" | "billable" | "nonbillable">("all");
-  const [filterOffboardReason, setFilterOffboardReason] = useState<string>("all");
+  const [filterRole, setFilterRole] = useSessionState<string>("admin.employees:filterRole", "all");
+  const [filterDesignation, setFilterDesignation] = useSessionState<string>("admin.employees:filterDesignation", "all");
+  const [filterCustomer, setFilterCustomer] = useSessionState<string>("admin.employees:filterCustomer", "all");
+  const [filterUnit, setFilterUnit] = useSessionState<string>("admin.employees:filterUnit", "all");
+  const [filterManager, setFilterManager] = useSessionState<string>("admin.employees:filterManager", "all");
+  const [filterEnabled, setFilterEnabled] = useSessionState<"all" | "enabled" | "disabled">("admin.employees:filterEnabled", "all");
+  const [filterBillable, setFilterBillable] = useSessionState<"all" | "billable" | "nonbillable">("admin.employees:filterBillable", "all");
+  const [filterOffboardReason, setFilterOffboardReason] = useSessionState<string>("admin.employees:filterOffboardReason", "all");
   useEffect(() => {
     setFilterOffboardReasonEarly(filterOffboardReason !== "all");
   }, [filterOffboardReason]);
-  const [filterDepartment, setFilterDepartment] = useState<string>("all");
+  const [filterDepartment, setFilterDepartment] = useSessionState<string>("admin.employees:filterDepartment", "all");
 
   const departmentsListQuery = useDepartmentsLite();
   const departmentsList = departmentsListQuery.data ?? [];

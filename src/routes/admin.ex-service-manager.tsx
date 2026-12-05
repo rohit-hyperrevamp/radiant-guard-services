@@ -35,6 +35,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/ex-service-manager")({
   component: ExServiceManagerPage,
@@ -130,7 +131,7 @@ function useExServices() {
 
 function ExServiceManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useExServices();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.ex-service-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<ExService | null>(null);
   const [deleting, setDeleting] = useState<ExService | null>(null);

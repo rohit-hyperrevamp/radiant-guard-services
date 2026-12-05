@@ -58,6 +58,7 @@ import {
   type DocType,
   type DocumentTemplate,
 } from "@/lib/company-documents";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/company-documents")({
   component: CompanyDocumentsPage,
@@ -245,7 +246,7 @@ function CompanyDocumentsPage() {
     useTemplates();
 
   const [docType, setDocType] = useState<DocType>("nda");
-  const [view, setView] = useState<"active" | "archived">("active");
+  const [view, setView] = useSessionState<"active" | "archived">("admin.company-documents:view", "active");
   const [editing, setEditing] = useState<DocumentTemplate | null>(null);
   const [previewing, setPreviewing] = useState<DocumentTemplate | null>(null);
   const [syncing, setSyncing] = useState(false);

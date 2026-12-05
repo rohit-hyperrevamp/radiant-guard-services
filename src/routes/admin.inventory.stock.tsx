@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/inventory/stock")({
   head: () => ({ meta: [
@@ -139,7 +140,7 @@ function StockPage() {
   // ---------- Filters ----------
   const [holderType, setHolderType] = useState<HolderType>("all");
   const [holderId, setHolderId] = useState<string>("all");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useSessionState("admin.inventory.stock:q", "");
 
   const holderOptions: Holder[] = useMemo(() => {
     if (holderType === "warehouse") return warehouses.map((w) => ({ id: w.id, name: w.name }));

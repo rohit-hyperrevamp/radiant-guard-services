@@ -17,6 +17,7 @@ import { shouldRedirect } from "@/lib/notification-routing";
 import { filterNotificationsByAccess } from "@/lib/notification-access";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { NotificationDetailDialog } from "@/components/NotificationDetailDialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/notifications")({
   component: NotificationCenter,
@@ -35,7 +36,7 @@ const NQK = ["notifications", "mine"] as const;
 function NotificationCenter() {
   const qc = useQueryClient();
   const router = useRouter();
-  const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [filter, setFilter] = useSessionState<"all" | "unread">("admin.notifications:filter", "all");
   const [detail, setDetail] = useState<Notification | null>(null);
   const { can } = useCurrentPermissions();
   const { data: raw = [] } = useQuery({

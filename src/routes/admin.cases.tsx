@@ -35,6 +35,7 @@ import { EmployeeSummaryDialog, EmployeeSummaryView } from "@/components/legal/E
 import { AdvocatesTab } from "@/components/legal/AdvocatesTab";
 import { PartyHistoryTab } from "@/components/legal/PartyHistoryTab";
 import { NoticesTab } from "@/components/legal/NoticesTab";
+import { useSessionState } from "@/lib/use-session-state";
 import { ensureAdvocate, ensureCourt, ensureParty, LEGAL_MASTERS_KEY, useLegalMasters } from "@/lib/legal";
 
 export const Route = createFileRoute("/admin/cases")({
@@ -206,7 +207,7 @@ function CaseDesk() {
   const { canSwitch } = useCurrentPermissions();
   const canEdit = can("legal_cases", "edit");
   const qc = useQueryClient();
-  const [tab, setTab] = useState("cases");
+  const [tab, setTab] = useSessionState("admin.cases:tab", "cases");
   const [summaryId, setSummaryId] = useState("");
   const tabs = [
     { key: "cases", label: "Cases", on: true },
@@ -215,10 +216,10 @@ function CaseDesk() {
     { key: "history", label: "Party history", on: canSwitch("legal_cases", "party_history") },
     { key: "employee", label: "Employee summary", on: canSwitch("legal_cases", "employee_summary") },
   ].filter((t) => t.on);
-  const [status, setStatus] = useState("all");
+  const [status, setStatus] = useSessionState("admin.cases:status", "all");
   const [type, setType] = useState("all");
   const [prio, setPrio] = useState("all");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useSessionState("admin.cases:q", "");
   const [stateF, setStateF] = useState("all");
   const [courtF, setCourtF] = useState("all");
   const [partyF, setPartyF] = useState("all");

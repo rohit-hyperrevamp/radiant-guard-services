@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { fetchMyInterviews, fmtDateTime, inr, PAGE_SIZE, QK, type RecCandidate, type RecInterview } from "@/lib/recruitment";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/hr/recruitment/interviews")({
   head: () => ({
@@ -26,8 +27,8 @@ export const Route = createFileRoute("/admin/hr/recruitment/interviews")({
 function MyInterviews() {
   const q = useQuery({ queryKey: QK.myInterviews, queryFn: fetchMyInterviews });
   const userQ = useQuery({ queryKey: ["auth", "user-id"], queryFn: async () => (await supabase.auth.getUser()).data.user?.id ?? null, staleTime: 300_000 });
-  const [tab, setTab] = useState<"scheduled" | "done">("scheduled");
-  const [page, setPage] = useState(0);
+  const [tab, setTab] = useSessionState<"scheduled" | "done">("admin.hr.recruitment.interviews:tab", "scheduled");
+  const [page, setPage] = useSessionState("admin.hr.recruitment.interviews:page", 0);
   const [review, setReview] = useState<{ i: RecInterview; c: RecCandidate | null } | null>(null);
   const rows = (q.data ?? []).filter((i) => tab === "scheduled" ? i.status === "scheduled" : i.status !== "scheduled");
   if (tab === "done") rows.reverse();

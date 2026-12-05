@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { useBranches, useStates, type State } from "@/lib/admin-data";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/customers/state-manager")({
   head: () => ({
@@ -51,7 +52,7 @@ function StateManagerPage() {
   const { states, addState, updateState, deleteState } = useStates();
   const { branches } = useBranches();
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.customers.state-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<State | null>(null);
   const [deleting, setDeleting] = useState<State | null>(null);

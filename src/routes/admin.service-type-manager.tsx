@@ -34,6 +34,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 
 export const Route = createFileRoute("/admin/service-type-manager")({
@@ -128,7 +129,7 @@ function useServiceTypes() {
 
 function ServiceTypeManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useServiceTypes();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.service-type-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<ServiceType | null>(null);
   const [deleting, setDeleting] = useState<ServiceType | null>(null);

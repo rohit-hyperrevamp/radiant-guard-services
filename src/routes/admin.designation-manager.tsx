@@ -34,6 +34,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/designation-manager")({
   component: DesignationManagerPage,
@@ -146,7 +147,7 @@ function useDesignations() {
 
 function DesignationManagerPage() {
   const { items, addMut, updateMut, toggleMut, billableMut, deleteMut } = useDesignations();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.designation-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Designation | null>(null);
   const [deleting, setDeleting] = useState<Designation | null>(null);

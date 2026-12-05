@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ListSkeleton } from "@/components/Skeletons";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { useFieldOfficerUnitScope } from "@/lib/use-fo-unit-scope";
+import { useSessionState } from "@/lib/use-session-state";
 import { useManagerFieldOfficerScope } from "@/lib/use-manager-scope";
 
 export const Route = createFileRoute("/admin/my-reportees")({
@@ -42,8 +43,8 @@ function MyReporteesPage() {
     () => Array.from<string>(foScope.isFieldOfficer ? foScope.unitIds : managerScope.unitIds),
     [foScope.isFieldOfficer, foScope.unitIds, managerScope.unitIds],
   );
-  const [q, setQ] = useState("");
-  const [unitFilter, setUnitFilter] = useState<string>("all");
+  const [q, setQ] = useSessionState("admin.my-reportees:q", "");
+  const [unitFilter, setUnitFilter] = useSessionState<string>("admin.my-reportees:unitFilter", "all");
 
   const { data, isLoading } = useQuery({
     queryKey: ["my-reportees", candidateId, unitIds.join(",")],

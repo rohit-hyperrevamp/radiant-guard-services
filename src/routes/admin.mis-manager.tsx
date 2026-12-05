@@ -24,6 +24,7 @@ import {
   MIS_SYSTEM_FIELDS,
   MIS_STANDARD_FIELD_KEYS, MIS_SYSTEM_FIELD_BY_KEY, MIS_NATIVE_CLIENT_KEYS, matchMisSystemKey,
 } from "@/lib/mis-template";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/mis-manager")({
   head: () => ({
@@ -146,7 +147,7 @@ function MisManagerPage() {
   const { data: customers = [] } = useCustomers();
   const { data: templates = [], isLoading } = useTemplates();
 
-  const [q, setQ] = useState("");
+  const [q, setQ] = useSessionState("admin.mis-manager:q", "");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
   const [editing, setEditing] = useState<TemplateRow | null>(null);

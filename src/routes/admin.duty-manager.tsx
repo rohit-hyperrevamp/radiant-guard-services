@@ -35,6 +35,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 import { Badge } from "@/components/ui/badge";
 
 export const Route = createFileRoute("/admin/duty-manager")({
@@ -132,7 +133,7 @@ function useDuties() {
 
 function DutyManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useDuties();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.duty-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Duty | null>(null);
   const [deleting, setDeleting] = useState<Duty | null>(null);

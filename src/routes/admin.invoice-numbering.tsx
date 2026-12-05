@@ -32,6 +32,7 @@ import {
   type InvoiceNumberSeries,
   type InvoiceNumberToken,
 } from "@/lib/invoice-numbering";
+import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/invoice-numbering")({
   head: () => ({
@@ -81,9 +82,9 @@ function InvoiceNumberingPage() {
   const activeSeries = series.find((s) => s.state_code === stateCode) ?? null;
   const stateTokens = useMemo(() => tokens.filter((t) => t.state_code === stateCode), [tokens, stateCode]);
 
-  const [monthFilter, setMonthFilter] = useState<string>("all");
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [monthFilter, setMonthFilter] = useSessionState<string>("admin.invoice-numbering:monthFilter", "all");
+  const [search, setSearch] = useSessionState("admin.invoice-numbering:search", "");
+  const [page, setPage] = useSessionState("admin.invoice-numbering:page", 1);
   const [pageSize, setPageSize] = useState(20);
   useEffect(() => { setPage(1); }, [fy, stateCode, monthFilter, search, pageSize]);
 

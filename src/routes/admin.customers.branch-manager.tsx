@@ -38,6 +38,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 import { useBranches, useStates, type Branch } from "@/lib/admin-data";
 
 export const Route = createFileRoute("/admin/customers/branch-manager")({
@@ -58,7 +59,7 @@ function BranchManagerPage() {
   const { states } = useStates();
   const { branches, addBranch, updateBranch, deleteBranch } = useBranches();
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.customers.branch-manager:query", "");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Branch | null>(null);
   const [deleting, setDeleting] = useState<Branch | null>(null);

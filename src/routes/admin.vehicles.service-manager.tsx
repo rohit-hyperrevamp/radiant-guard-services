@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ADVANCE_ALERT_KM, serviceStatusFor } from "@/lib/vehicle-service";
+import { useSessionState } from "@/lib/use-session-state";
 import { logActivity } from "@/lib/activity-log";
 
 
@@ -41,9 +42,9 @@ type VehicleRow = {
 };
 function ServiceManagerPage() {
   const qc = useQueryClient();
-  const [search, setSearch] = useState("");
-  const [fuelFilter, setFuelFilter] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [search, setSearch] = useSessionState("admin.vehicles.service-manager:search", "");
+  const [fuelFilter, setFuelFilter] = useSessionState<string>("admin.vehicles.service-manager:fuelFilter", "all");
+  const [statusFilter, setStatusFilter] = useSessionState<string>("admin.vehicles.service-manager:statusFilter", "all");
   const [editing, setEditing] = useState<VehicleRow | null>(null);
 
   const { data, isLoading } = useQuery({

@@ -31,6 +31,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 
 export const Route = createFileRoute("/admin/language-manager")({
@@ -111,7 +112,7 @@ function useLanguages() {
 
 function LanguageManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useLanguages();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.language-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Language | null>(null);
   const [deleting, setDeleting] = useState<Language | null>(null);

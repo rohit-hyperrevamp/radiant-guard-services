@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useUserBranchScope } from "@/lib/use-user-branch-scope";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
+import { useSessionState } from "@/lib/use-session-state";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 
 export const Route = createFileRoute("/admin/inventory/stock-ledger")({ component: StockLedgerPage });
@@ -59,8 +60,8 @@ function StockLedgerPage() {
   const [holderType, setHolderType] = useState<HolderTypeFilter>("all");
   const [holderId, setHolderId] = useState<string>("all");
   const [direction, setDirection] = useState<"all" | "in" | "out">("all");
-  const [q, setQ] = useState("");
-  const [view, setView] = useState<"movement" | "item">("movement");
+  const [q, setQ] = useSessionState("admin.inventory.stock-ledger:q", "");
+  const [view, setView] = useSessionState<"movement" | "item">("admin.inventory.stock-ledger:view", "movement");
   const [mode, setMode] = useState<"count" | "value">("count");
 
   // ------- Reference data -------

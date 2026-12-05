@@ -54,6 +54,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSessionState } from "@/lib/use-session-state";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 
 type Kind = "payroll" | "billing";
@@ -349,7 +350,7 @@ function PayrollDaysManagerPage() {
   const { kind = "payroll" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { items, addMut, updateMut, toggleMut, setDefaultMut, deleteMut } = usePayrollDayBases(kind);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.payroll-days-manager:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<PayrollDayBase | null>(null);
   const [deleting, setDeleting] = useState<PayrollDayBase | null>(null);

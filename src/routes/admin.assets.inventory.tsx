@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fmtDate } from "@/lib/vehicle-helpers";
+import { useSessionState } from "@/lib/use-session-state";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 
 export const Route = createFileRoute("/admin/assets/inventory")({
@@ -156,7 +157,7 @@ function useProperties() {
 
 function AssetInventoryPage() {
   const { items, addMut, editMut, toggleMut, delMut } = useProperties();
-  const [q, setQ] = useState("");
+  const [q, setQ] = useSessionState("admin.assets.inventory:q", "");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Property | null>(null);
   const [form, setForm] = useState<Omit<Property, "id">>(empty);

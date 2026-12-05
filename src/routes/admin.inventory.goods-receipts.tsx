@@ -20,6 +20,7 @@ import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { useDemandRequesters } from "@/lib/use-demand-requesters";
 import { useDocItemSummaries } from "@/lib/inv-doc-summary";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { useSessionState } from "@/lib/use-session-state";
 import { GuidedForm, useGuidedFormCloseGuard, type GuidedFormStep } from "@/components/GuidedForm";
 
 
@@ -203,7 +204,7 @@ function GRNPage() {
 
   const vMap = useMemo(() => new Map(vendors.map((v) => [v.id, v.name])), [vendors]);
   const wMap = useMemo(() => new Map(warehouses.map((w) => [w.id, w.name])), [warehouses]);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("admin.inventory.goods-receipts:query", "");
   const [open, setOpen] = useState(false);
   const [viewing, setViewing] = useState<GRN | null>(null);
 
