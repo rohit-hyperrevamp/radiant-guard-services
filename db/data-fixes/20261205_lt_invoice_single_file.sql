@@ -1,0 +1,7 @@
+-- L&T Finance Holdings Limited (all states), owner request 05-Dec-2026: regular and OT (Extra Duty + reliever) on ONE invoice,
+-- not the organisation's two parts "Main invoice" / "OT+Reliever". Contract invoice_ed_mode -> 'separate_lines' (one invoice,
+-- P Days line + Extra Duty line; a line with no quantity is not printed, so a site with only OT shows only the OT line).
+-- 323 contracts changed (198 active, 124 expired, 1 inactive); 3 already separate_lines; total 326 of 331.
+-- NOT changed (5 contracts): sites whose Sep 2026 invoice is already finalised as two numbers (main + OT+Reliever) -
+-- CLI4440 Amreli, CLI4212 Vadodara HK Patel Plaza, CLI4288 Parbhani, CLI4373 Dhule Madhutara, CLI4512 Chandrapur.
+-- Backup: backup_lt_invoice_ed_mode_20261205 (id, unit_id, invoice_ed_mode, invoice_split before the change).
