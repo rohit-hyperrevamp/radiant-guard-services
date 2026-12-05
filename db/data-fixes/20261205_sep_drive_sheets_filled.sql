@@ -1,0 +1,15 @@
+-- 05-Dec-2026. September sheets found in the teammates' Drive folders ("Radiant Launch", "September Rate Cards - Unzipped",
+-- "Refresh Radiant Folder") matched against the 195 still-open September sites. Inserted rows logged in
+-- backup_drive_sep_fill_20261205 (kind = entry / card / sheet_created; undo = delete those refs).
+-- Submitted for owner approval:
+--   CLI4470 PFL Timbi        - system already matched (49506 P24, 7-30 Sep); card = PFL WIP branch attendance p10; sheet created as submitted.
+-- Filled and left OPEN (draft) for owner review, card attached:
+--   CLI3987 PFL Gariyadhar   - 46066 P27, W 6/13/20, OT "22 hrs" without day split entered on 30 Sep (2.75 d); posting was 45112 (same name).
+--   CLI3431 PFL Mandvi       - sheet ID 49827 "Ratnava Chetan A." entered under posted 48827 Rathava Chetan Arvind; P27.
+--   CLI4429 PFL Vallabhipur  - typed, no client stamp: 49167 P30; posting was 494252 "Gohil Om Devsinh".
+--   (monthly cap moved days beyond 26 to extra duty automatically.)
+-- Card attached only (not filled):
+--   CLI4065 Palanpur (ID unreadable), CLI4186 Ashok Vaan Planting (FA vs Gardener contract),
+--   CLI4020 / CLI4179 / CLI3929 L&T Rajasthan (sheet 21 Aug-20 Sep vs contract window 1-30 Sep).
+-- NOT filled - same guard/days already approved under a twin site (would double pay/bill):
+--   CLI4421 = CLI3511 Sutrapada (43187), CLI3866 = CLI4372 Hanumangarh Town (46177), CLI4427 vs CLI3379 Kodinar (49185).
