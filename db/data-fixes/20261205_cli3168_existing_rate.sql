@@ -1,0 +1,8 @@
+-- 05-Dec-2026, owner explicit ("CLI3168 Existing Rate change it"). CLI3168 Bajaj Finserv Asset Management, Bhandarkar Road Pune,
+-- contract CON9719, Security Guard (1). Attached card "Radiant_Bajaj Asst. Ment MH& GJ & Other State MW- April-2026", sheet
+-- "BFAM GJ+MH", column "Pune SGB - Existing Rate" (wage period from 01-07-2024). Was the Revised column (38301.53).
+--   Basic 13266, VDA 3250 (was 3900), HRA 15% 2477.40, Uniform 300, CCA 1800, Washing 1000 => gross 22093.40;
+--   Additional 04 Hours (billing only) 8258; ER PF 1950; ESIC 3.25% of Sub-total A 685.54; Bonus 8.33% 1375.78;
+--   Leave 6% 990.96 (card formula =6%, was 7%); Gratuity "when due" = 0 (was 825.68); LWF 6 (was 12.5); Mgmt Fee 900.
+--   => 36259.68 / month (card 36259.6783). Verified with contractMonthlyBilling. No finalised CLI3168 invoices.
+-- Backup: backup_cli3168_existing_rate_20261205.
