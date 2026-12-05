@@ -1,0 +1,11 @@
+-- CLI4384 Fred India Plant 4 Warehouse - Lonikand, Sep 2026 (01-09 to 30-09). Applied 05-Dec-2026.
+-- Attendance card: the old image was the whole "Fred india.xlsx" SEPTEMBER.2026 sheet = 5 Fred India sites stacked
+-- (CLI303, CLI2759, CLI3283, CLI4474 New Stock Yard-02, and this site). Replaced with page 5 only of
+-- "CLI 303, CLI 2759, CLI 3283, CLI 4384, CLI4474_SEP 2026 ATTENDANCE FRED INDIA PVT. LTDDYNAPAC.pdf":
+-- "FRED India Pvt. Ltd Additional:-PLANT-03 WAREHOUSE LONIKAND", 9 people, 210 days (supervisor 30 + guard 180).
+-- Check: all 9 people match the system day by day (0 differences); Sep wage register (old payroll) paid the same
+-- 9 people for 210 duties; Pages vs Radiant by site 210 = 210.
+-- Fix: 32960, 48210, 48214 worked only at CLI4384 (26/26/25 days) but were on the reliever line -> made regular
+-- (candidate_units.is_reliever false, entries moved to regular line, apply_guard_attendance_rules re-run).
+-- 27311 stays reliever (4 days here, 12 at CLI2759).
+-- Backups: backup_cli4384_regular_20261205, backup_cli4384_postings_20261205, backup_cli4384_card_20261205.
