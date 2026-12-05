@@ -33,7 +33,7 @@ begin
     into v_list from attendance_sheet_off_contract_lines(new.unit_id, new.period_start, new.period_end);
   if v_list is null then return new; end if;
   select code into v_code from units where id = new.unit_id;
-  raise exception 'OFF_CONTRACT_ROLE: % can''t be % - attendance is on a role the contract doesn''t have (%). Move these lines to a contract role first.',
+  raise exception 'OFF_CONTRACT_ROLE: % can''t be % - attendance is on a role the contract doesn''t have (%). First add the role (with its rate) to the contract, or switch these people to a contract role.',
     coalesce(v_code,'This sheet'), new.status, v_list using errcode = 'P0001';
 end $$;
 drop trigger if exists a1_attendance_sheet_contract_roles on public.attendance_sheets;
