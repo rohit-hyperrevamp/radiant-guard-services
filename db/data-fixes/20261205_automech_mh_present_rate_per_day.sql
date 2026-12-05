@@ -1,0 +1,8 @@
+-- 05-Dec-2026, owner explicit: use the Present Rate structure (WEF 01-01-2025) on every Automech Maharashtra site
+-- (CLI287 Chakan, CLI288 Waki, CLI1956 Khed, CLI3917 Plant V - all Automech sites are in Maharashtra).
+-- Amounts were already the card's Present Rate (Guard 21222.58 / Supervisor 22553.51 per month), but the card's monthly rate is
+-- "for 26 days" (30-day line = same per-day rate), while the billing divisor was Actual Days (CLI287, CLI288 guard, CLI1956),
+-- Fixed 30 (CLI3917 guard) or Fixed 26 (CLI288/CLI3917 supervisor). Guards were billed ~707/day instead of 816.25.
+-- Change: billing_day_base_id -> Fixed 26 on all 8 lines (6 changed). Verified on the September invoice engine:
+-- Security Guard 816.25/day (card 21222.59/26 = 24487.60/30 = 816.25), Security Supervisor 867.44/day (card 867.44).
+-- Payroll divisor not touched. No finalised Automech invoices. Backup: backup_automech_billing_divisor_20261205.
