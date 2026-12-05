@@ -1,0 +1,18 @@
+-- 06-Dec-2026, owner explicit, two rate cards (applied with a vitest harness using contractMonthlyBilling +
+-- refreshBillingAddOns; every line equals its card). Backup: backup_cli3407_bfl_aur_rates_20261206 (9 rows).
+--
+-- 1) CLI3407 Dynalog India (Dighi), contract CON12168 - "Revised Rate W.e.f. 01-01-2026" card (owner screenshot).
+--    A = Basic + DA 3900. Wages: Additional 4 Hrs 25% of A, HRA 5%, Leave 4%, Paid Holiday 1% (was 1.28%), Uniform 300,
+--    Washing 230, Bonus 8.33%. Employer: PF 1950, ESIC 3.25% of A, LWF 12.50, Gratuity 0 (removed), Skill allowance removed,
+--    Reliever 16.67% of Total C (total_ctc * 0.1667), Management Fee 10% of (C + reliever).
+--    Security Guard   Basic 10021 -> 29386.48 / month (card 29386.48)
+--    Security Supervisor Basic 10856 -> 30957.25 / month (card 30957.25)
+--    Employee ESIC 0.75% recomputed. Billing/payroll day settings NOT changed (Guard Actual Days, Supervisor Fixed 26).
+--
+-- 2) Bajaj Finance Ltd, Aurangabad (Chhatrapati Sambhajinagar incl. Waluj) - Maharashtra MW card, row "Aurangabad":
+--    CLI522, CLI1304, CLI2318, CLI2330, CLI2399, CLI2622, CLI2648 (only Bajaj Finance Aurangabad sites with an active contract).
+--    Already on Basic 13274 / DA 3900; rounding made them 28557.64 (CLI2622 28557.16). Now HRA 858.70 (no round),
+--    Leave 7% 1202.18 (no round), Reliever total_ctc * 0.1667 = 3986.30 -> 28557.34 / month (card 28557.34), gross 19902.70.
+--    Vaijapur (CLI2755) / Paithan (CLI3051) are on other card rows (Solapur / Satara) and were not touched.
+-- Undo: update contract_resources r set components=b.components, employer_contributions=b.employer_contributions,
+--   benefits=b.benefits, deductions=b.deductions, gross=b.gross from backup_cli3407_bfl_aur_rates_20261206 b where b.id=r.id;
