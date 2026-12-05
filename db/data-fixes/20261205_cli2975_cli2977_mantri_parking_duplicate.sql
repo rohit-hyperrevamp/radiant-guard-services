@@ -1,0 +1,7 @@
+-- BFL Mantri parking, 21 Aug-20 Sep 2026 (owner approved 05-Dec-2026).
+-- 22509 Parmeshwar, 43995 Hinkal, 45720 Rajesh, 46108 Ashish had the SAME days at CLI2977 (regular) and CLI2975 (reliever, all ED)
+-- -> double counted. The sheet page "MANTRI OPEN PARKING" and the BFL MIS line "Pune - Mantri 4W Parking" (104) are CLI2975.
+-- CLI2977 (approved) reopened, their 124 entries (100 duties) removed, resubmitted: 260 -> 160.
+-- CLI2975: postings + entries set regular, apply_guard_attendance_rules re-run: 104 = 104 P (no ED), resubmitted.
+-- 42990 Swapnil had no CLI2977 days. October (21 Sep-20 Oct) not duplicated - left as is (they are only on CLI2977).
+-- Backups: backup_cli2977_mantri_dup_20261205, backup_cli2975_mantri_postings_20261205. CLI2977 payroll run was 'submitted' - re-run.
