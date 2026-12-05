@@ -1,0 +1,7 @@
+-- 05-Dec-2026, owner set CLI287 (Automech Chakan) Security Guard billing + payroll divisor to Actual Days and asked to "fix that thing":
+-- with Actual Days the line must hold the card's 30-day amounts (Present Rate WEF 01-01-2025, row 20 = 24487.60).
+-- Guard line restated x30/26: Basic 16165.38, DA 2503.85, HRA 933.46 (gross 19602.69); ER PF 2427.00, ESIC 637.09, LWF 6.92,
+-- Management Fees 8% 1813.90 => 24487.60 / month (card 24487.60). Employee PF 2240.31 / ESIC 147.02 follow; PT stays 200.
+-- Salary and billing per day in a 30-day month unchanged vs the 26-day card (816.25 billing). Supervisor line (Days minus 4 = 26 in
+-- September) left on the 26-day amounts: 22553.51 -> 867.44/day. Verified on the September invoice engine. CLI288/CLI1956/CLI3917
+-- stay on Fixed 26 billing. Backup: backup_cli287_guard_30day_20261205.
