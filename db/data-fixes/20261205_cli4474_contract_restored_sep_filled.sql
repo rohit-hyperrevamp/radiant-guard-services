@@ -1,0 +1,10 @@
+-- CLI4474 Fred India Additional New Stock Yard-02 (Phulgaon). Applied 05-Dec-2026 on owner's instruction ("activate CLI4474").
+-- Contract CON16170 (id a65f7038-faec-42ce-8d1c-77e870055b67) was created 10-Oct-2026 from Pages payroll and deleted
+-- automatically 27-Nov-2026 09:20 UTC (clean-up after "RATE CARD MISSING (Sep-2026 scan)"). Restored exactly from the
+-- system_logs delete records: active/approved, 19-Aug-2026 to 31-Dec-2026, gst csgst, same payroll window / billing / service
+-- type, and its 2 contract_resources (Security Supervisor gross 26132.43, Security Guard gross 25344.11, qty 1 each, 8h)
+-- with the same ids and components. No rate changed. Already covers Sep and runs to 31-Dec, so no extension was needed.
+-- Sep 2026 attendance filled from page 4 of "CLI 303, CLI 2759, CLI 3283, CLI 4384, CLI4474_SEP 2026 ATTENDANCE FRED INDIA..."
+-- ('NEW STOCK YARD-02 PHULGAON', 90 days): 41335 P26, 43231 P26, 49227 P26, 48928 12 days (no clash with his 13 days at
+-- CLI3283; automatic rule makes CLI3283 his regular site, so these 12 are ED here). Page 4 attached as the attendance card.
+-- Sheet left in Draft.
