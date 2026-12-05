@@ -9,6 +9,7 @@ import { getFinanceSharedContext, type FinanceSharedContext } from "@/lib/financ
 import { createPool } from "@/lib/supabase-batch";
 import { getReference } from "@/lib/reference-data";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useSessionState } from "@/lib/use-session-state";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -283,13 +284,18 @@ export function FinanceCharter({
   const [finalOpen, setFinalOpen] = useState(false);
   // Invoices are raised one state at a time, so the charter can be narrowed by
   // billing state and city exactly like Contracts.
-  const [stateFilter, setStateFilter] = useState<string[]>([]);
-  const [cityFilter, setCityFilter] = useState<string[]>([]);
+  // Kept for the tab so opening a site and coming Back keeps the narrowed list (one set per register).
+  const [stateFilter, setStateFilter] = useSessionState<string[]>(`${mode}:stateFilter`, []);
+  const [cityFilter, setCityFilter] = useSessionState<string[]>(`${mode}:cityFilter`, []);
 
+  // Clear only when the page's Clear/reset bumps the key — not on mount, or Back would wipe the filters.
+  const resetKeySeen = useRef(filterResetKey);
   useEffect(() => {
+    if (resetKeySeen.current === filterResetKey) return;
+    resetKeySeen.current = filterResetKey;
     setStateFilter([]);
     setCityFilter([]);
-  }, [filterResetKey]);
+  }, [filterResetKey, setStateFilter, setCityFilter]);
 
   const stateOptions = useMemo(() => {
     const seen = new Map<string, string>();
@@ -347,7 +353,7 @@ export function FinanceCharter({
     return list.sort((a, b) => (a.name || a.code).localeCompare(b.name || b.code));
   }, [units, query, stateFilter, cityFilter]);
 
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useSessionState(`${mode}:page`, 0);
   // The stage tile reflects the whole charter, not just the visible page, so
   // windows and period statuses are also fetched (ids + status only — cheap)
   // for every searched unit. This also lets status filtering happen before pagination.
