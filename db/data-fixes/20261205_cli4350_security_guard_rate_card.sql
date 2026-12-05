@@ -1,0 +1,10 @@
+-- CLI4350 L&T Finance Mumbai Mahape LTBP, contract CON15975, Security Guard line (owner, explicit: client salary + billing rate card
+-- "L&T Finance, Mumbai Mahape, from 01-March-2026 continue same rate", 05-Dec-2026).
+-- Pay: Basic 13457, DA 3900, HRA 20% of A 3471.40, Conveyance 2200, Washing 1200, Leave with Wages 6% of A 1041.42, National Holidays 1% of A
+--   173.57 = 25443.39 (salary Total B). Deductions unchanged (PF 1800, ESIC 0.75% 130.18, PT 200).
+-- Billed: LTA 100, EPF 13% capped 15000 = 1950, ESIC 3.25% 564.10, WC 250, Bonus 10% of A 1735.70, Gratuity 4.81% of A 834.87
+--   (= 30878.06 for 26 days), Reliever Charges 16.67% 5147.37, Service charge 600 => 36625.44 = 1408.67 per day.
+-- Structure copied from CLI2949 Security Guard (identical L&T card). Removed: fixed "Extra Duty 04 Hrs" 8679, Uniform 4%, SGB Levy 3%,
+--   Admin Charges, EPF Admin 1%, LWF and rounded values (card: "Additional 4 Hours NA").
+-- Verified with contractMonthlyBilling: 36625.43 (card 36625.44 - unrounded paise) = 1408.67/day (card 1408.67). Was 42208.50 (1623.40/day).
+-- Security Supervisor line not touched. Backup: backup_cli4350_rate_20261205.
