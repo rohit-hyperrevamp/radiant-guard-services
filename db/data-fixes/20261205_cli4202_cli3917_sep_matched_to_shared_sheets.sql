@@ -1,0 +1,14 @@
+-- Sep 2026, sheets shared by the owner 05-Dec-2026 (CLI4202-20a09ecffa36.pdf, CLI3917-d6de044018f0 (1).pdf). Both attached as the
+-- attendance card (replacing the old card file), attendance matched day by day, sheets moved to Submitted (not approved).
+--
+-- CLI3917 Auto Mech (Waki) Plant V, 1-30 Sep: sheet 180 days + 29 OT hours (8h shift) = 183.625. System was 239.625:
+--   29108 Kapileo Soman: 8 OT hours had been entered as 8 extra duties on 3,6,9,13,19,22,23 Sep (+ED8 -> +ED1) and 29 Sep
+--   (reliever line ED9 -> ED2). 94 -> 38. 41975 Nitin Pawar: 15 Sep P -> A, 18 Sep A -> P (swapped). Total 183.625 = sheet.
+--   Backups backup_cli3917_sep_20261205, backup_cli3917_card_20261205. Payroll run was already 'submitted' - not touched.
+--
+-- CLI4202 A2Z Business Bay, 26 Aug-25 Sep (was rejected "Cli id": sheet header prints the client's code CLI2929; September
+--   attendance and the Sep wage register are on CLI4202). Sheet: guards 1257 + reception 52 = 1309 = system.
+--   Every person's total already matched; 204 cells re-placed for 44 people so P / WO / A sit on the sheet's dates
+--   (re-check: 0 differences). Exception kept for owner decision: "PAVAN PAWAR" (no roll no, page 5) has 9 P days 17-25 Sep that
+--   are entered (and were paid in the old payroll) on 45751 Pawan Kumar Sen (sheet 27, system 36); no active Pavan Pawar exists.
+--   Backups backup_cli4202_sep_20261205, backup_cli4202_card_20261205.
