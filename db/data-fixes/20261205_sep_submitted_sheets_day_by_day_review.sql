@@ -1,0 +1,21 @@
+-- September 2026: day-by-day review of the 12 sheets still Submitted (not approved). Applied 05-Dec-2026.
+-- Each attached card was confirmed as the right document for its client ID, then every person/day compared.
+--
+-- Matched already (no change): CLI2157 JPMC Hyderabad 333, CLI2618 Bajaj Fountain Head 11F 93,
+--   CLI3089 USL Goa 326, CLI3818 AWL Gota 145, CLI4466 Poonawalla Faridabad 30, CLI4467 Poonawalla Panchkula 28.125,
+--   CLI4009 Poonawalla Pyara Chowk 27.8125 (total matches; OT day placement on sheet unreadable - left),
+--   CLI3671 Sree Laxmi Pharma 134 (fixed earlier today, see 20261205_cli3671_gali_srinivas_regular.sql).
+-- Card codes: CLI3463 card prints CLI3352, CLI3556 prints CLI1615 - both inactive old codes of the same sites.
+--   CLI3977 (USL IMFL Baramati) contract ended 20-Jul-2026; CLI3556's contract from 21-Jul covers GSD + IMFL.
+--
+-- Corrected:
+--  CLI3556 United Spirits Baramati (21 Aug-20 Sep): days were count-entered (P back-to-back, offs piled at the end).
+--    Re-placed P / W / A on the sheet's dates for 21 people (228 cell changes); each person's P total and PH (1, separate
+--    column on the sheet, kept on an off-day) unchanged: 656 duties + 27 PH = sheet 656 + 27. Backup backup_cli3556_sheetfix_20261205.
+--  CLI3919 Kansai Nerolac Goa: 49477 Anil Dodamani days moved to sheet dates (off 2,9,24; PH 14; A 15,16,21,25,26; P rest = 21);
+--    49686 Pradeep Sutar P 26-29, off 30 (was P 1-4, off 5). Total 344 unchanged. Backup backup_cli3919_sheetfix_20261205.
+--  CLI3463 AWL Nellore Plant 2: 41870 T Shyam extra duty on 26-Aug added (sheet 24+7=31); 41820 M Ashok 9-Sep L, 10-Sep P+ED
+--    (were swapped). Total 432 -> 433 = sheet. Backup backup_cli3463_sheetfix_20261205.
+--  CLI3527 Poonawalla Jagadhri: 44007 OT minutes 5/8/16-Sep were 0.98h each; sheet 93/82/89 min -> ED 0.1938/0.1708/0.1854.
+--    Monthly OT now 940 min = sheet. Total 28.7767 -> 28.9592. Backup backup_cli3527_ot_20261205.
+-- No sheet status changed (all stay Submitted).
