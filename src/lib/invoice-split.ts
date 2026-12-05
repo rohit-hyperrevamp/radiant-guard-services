@@ -22,8 +22,8 @@ export type InvoiceSplit = {
 /** How the Extra Duty line is priced on the invoice page / print / exports. Display only. */
 export type InvoiceEdUnit = "days" | "hours";
 export const INVOICE_ED_UNITS: { value: InvoiceEdUnit; label: string; hint: string }[] = [
-  { value: "days", label: "Per day", hint: "e.g. 4.00 Duty × ₹1,103.13" },
-  { value: "hours", label: "Per hour", hint: "e.g. 48 hrs × ₹91.93 (shift hours × days)" },
+  { value: "days", label: "Per day", hint: "every line: duties × day rate, e.g. 26 Duty × ₹1,103.13" },
+  { value: "hours", label: "Per hour", hint: "every line: hours × hourly rate, e.g. 312 hrs × ₹91.93" },
 ];
 export function normalizeInvoiceEdUnit(raw: unknown): InvoiceEdUnit | null {
   return raw === "days" || raw === "hours" ? raw : null;

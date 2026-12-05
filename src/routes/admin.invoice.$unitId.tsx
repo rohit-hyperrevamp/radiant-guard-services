@@ -393,7 +393,7 @@ function PayrollUnitPage() {
     queryFn: () => loadOrgInvoiceSplit(unit?.customer_id ?? null, contractId),
   });
   const splitActive = isSplit(invoiceSplit);
-  // Quick switch for how the Extra Duty line is priced (per day / per hour); saved on the period contract.
+  // Quick switch: every duty line shown per day or per hour (amounts unchanged); saved on the period contract.
   const canEditContract = isSuperAdmin || canAction("contracts", "client_contracts", "edit");
   const [savingEdUnit, setSavingEdUnit] = useState(false);
   const setEdUnit = async (unitChoice: InvoiceEdUnit) => {
@@ -409,7 +409,7 @@ function PayrollUnitPage() {
       if (!res.data?.length) throw new Error("You don't have permission to change this contract");
       await queryClient.invalidateQueries({ queryKey: ["org-invoice-split"] });
       await queryClient.invalidateQueries({ queryKey: ["invoice-compute", unitId] });
-      toast.success(unitChoice === "hours" ? "Extra Duty now shown per hour" : "Extra Duty now shown per day");
+      toast.success(unitChoice === "hours" ? "Invoice rates now shown per hour" : "Invoice rates now shown per day");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not save");
     } finally {
@@ -1157,14 +1157,14 @@ function PayrollUnitPage() {
           <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-1 font-semibold uppercase tracking-wider text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200">
             Billing mode: {billingMode.replace("_", " ")}
           </span>
-          {invoiceSplit.edLines && contractId && billingMode === "man_days" ? (
+          {contractId && (billingMode === "man_days" || billingMode === "man_hours") ? (
             <span
               className="inline-flex items-center gap-1 rounded-full border border-border bg-background p-0.5 pl-2.5 font-semibold uppercase tracking-wider text-muted-foreground"
-              title="How the Extra Duty line is priced on this invoice — the amount is the same either way. Saved on the contract."
+              title="Show every duty line on this invoice per day or per hour (quantity × rate) — the amounts are the same either way. Saved on the contract."
             >
-              ED rate
+              Rates
               {INVOICE_ED_UNITS.map((u) => {
-                const current = invoiceSplit.edUnit ?? "days";
+                const current = invoiceSplit.edUnit ?? (billingMode === "man_hours" ? "hours" : "days");
                 const on = current === u.value;
                 return (
                   <button

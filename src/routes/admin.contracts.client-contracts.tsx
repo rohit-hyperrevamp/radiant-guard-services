@@ -4413,10 +4413,10 @@ function ContractFormDialog({
                   </div>
                 </Field>
               </div>
-              {invoiceEdMode !== "combined" ? (
+              {true ? (
                 <div className="sm:col-span-3">
-                  <Field label="Extra Duty rate shown as">
-                    <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Extra Duty rate shown as">
+                  <Field label="Invoice rates shown as">
+                    <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Invoice rates shown as">
                       {INVOICE_ED_UNITS.map((u) => {
                         const on = invoiceEdUnit === u.value;
                         return (
@@ -4445,7 +4445,7 @@ function ContractFormDialog({
                     </div>
                     {!invoiceEdUnit ? (
                       <p className="mt-1 text-[11px] text-muted-foreground">
-                        Not chosen: per day (roles with a custom per-hour ED rate show per hour).
+                        Not chosen: per day (hourly-billed contracts and roles with a custom per-hour ED rate show per hour). The invoice page has the same switch.
                       </p>
                     ) : null}
                   </Field>

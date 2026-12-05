@@ -118,3 +118,25 @@ export function invoiceDutyBillingLines(args: {
     unitLabel: args.unitLabel,
   }];
 }
+type DutyBillingLine = { kind: string; rate: number; quantity: number; amount: number; unitLabel: string };
+
+/**
+ * The invoice "Rates shown as" switch (contract invoice_ed_unit): restate every duty line per hour or per day.
+ * Display only - each line keeps its amount; quantity converts by the shift hours and the rate is amount / quantity.
+ */
+export function restateBillingLinesUnit<L extends DutyBillingLine>(lines: L[], unit: "days" | "hours" | null | undefined, shiftHours: number): L[] {
+  if (!unit || !(shiftHours > 0)) return lines;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return lines.map((line) => {
+    const isHours = line.unitLabel === "hrs";
+    if (unit === "hours" && !isHours) {
+      const quantity = r2(line.quantity * shiftHours);
+      return { ...line, quantity, rate: quantity > 0 ? r2(line.amount / quantity) : r2(line.rate / shiftHours), unitLabel: "hrs" };
+    }
+    if (unit === "days" && isHours) {
+      const quantity = roundDutyDays(line.quantity / shiftHours);
+      return { ...line, quantity, rate: quantity > 0 ? r2(line.amount / quantity) : r2(line.rate * shiftHours), unitLabel: "Duty" };
+    }
+    return line;
+  });
+}

@@ -36,3 +36,23 @@ describe("Extra Duty line per day / per hour (contract invoice_ed_unit)", () => 
     expect(perDay.actual).toBe(perHour.actual);
   });
 });
+
+import { restateBillingLinesUnit } from "@/lib/invoice-duty-rates";
+describe("Invoice rates shown as: every line per day or per hour", () => {
+  const lines = [
+    { kind: "P Days", rate: 816.25, quantity: 26, amount: 21222.5, unitLabel: "Duty" },
+    { kind: "Extra Duty", rate: 816.25, quantity: 4, amount: 3265, unitLabel: "Duty" },
+  ];
+  it("per hour restates quantity and rate, amounts unchanged", () => {
+    const out = restateBillingLinesUnit(lines, "hours", 8);
+    expect(out.map((l) => [l.quantity, l.rate, l.amount, l.unitLabel])).toEqual([
+      [208, 102.03, 21222.5, "hrs"],
+      [32, 102.03, 3265, "hrs"],
+    ]);
+  });
+  it("per day on an hourly line converts back; no choice leaves lines alone", () => {
+    const hourly = [{ kind: "", rate: 102.03, quantity: 208, amount: 21222.5, unitLabel: "hrs" }];
+    expect(restateBillingLinesUnit(hourly, "days", 8)[0]).toMatchObject({ quantity: 26, rate: 816.25, amount: 21222.5, unitLabel: "Duty" });
+    expect(restateBillingLinesUnit(lines, null, 8)).toBe(lines);
+  });
+});
