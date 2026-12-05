@@ -1,0 +1,9 @@
+-- Fred India Sep 2026: each site's attendance card now holds only its own page of
+-- "Attendances/CLI 303, CLI 2759, CLI 3283, CLI 4384, CLI4474_SEP 2026 ATTENDANCE FRED INDIA PVT. LTDDYNAPAC.pdf"
+-- (before: every site had one image of all 5 blocks). Applied 05-Dec-2026. Backup: backup_fred_cards_20261205.
+--   p1 CLI303  Phulgaon Additional CLI303 - 367 (system 361: 27311 guard row 1,8,15,22,29,30 Sep not entered; approved - left, owner to decide)
+--   p2 CLI2759 Phulgaon Additional CLI2759 - 203 = system, day by day
+--   p3 CLI3283 Stock Yard-01 Phulgaon CLI3283 (our "Plant 3") - 90 = system, day by day
+--   p4 CLI4474 New Stock Yard-02 Phulgaon - 90 (no contract, no attendance in system - not attached)
+--   p5 CLI4384 Plant-03 Warehouse Lonikand (our "Plant 4 Warehouse") - 210 = system (see 20261205_cli4384_*.sql)
+-- No attendance changed by this record.
