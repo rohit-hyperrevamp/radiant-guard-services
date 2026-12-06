@@ -1,0 +1,9 @@
+-- 06-Dec-2026, owner explicit ("Yes, correct to the cards"). September 2026 attendance corrected day-by-day to the client
+-- attendance card stored in the system (attendance-cards bucket), for sites whose card clearly differed from the system and
+-- whose invoice is not finalised. 29 sites, 333 changes (day code / extra-duty changes, missing days, missing persons added).
+-- Not changed: sites where the difference is a rule (26-day Present cap, weekly offs counted as paid, client deductions),
+-- unclear/cropped cards, wrong-period cards, finalised (locked) invoices, CLI1421 (worked holiday would need PH, against the rule).
+-- per site: CLI1745 14, CLI2064 22, CLI2342 53, CLI2742 7, CLI298 29, CLI3397 1, CLI3443 1, CLI3512 3, CLI3536 3, CLI377 64, CLI3792 1, CLI3880 23, CLI3896 1, CLI394 83, CLI3952 3, CLI3982 1, CLI3990 1, CLI3992 1, CLI4003 2, CLI4005 3, CLI4011 1, CLI4012 2, CLI4065 1, CLI4104 8, CLI4365 1, CLI4421 1, CLI4426 1, CLI4427 1, CLI4443 1
+-- Full per-change list (emp, date, before, after, reason, card file) is in
+-- "Sep-2026 Change log - attendance, rates, invoice attachments (06-Dec-2026).xlsx".
+-- Backup of every entry on the touched sheets before the change: backup_att_card_fix_20261206.
