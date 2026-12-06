@@ -1,0 +1,25 @@
+-- 06-Dec-2026, owner explicit ("fix the contract rate where the rate structure differs" - evidence only, verify carefully).
+-- Each change is backed by a client rate document on Drive and re-checked with the invoice engine against the Sep-2026 real invoice.
+-- BILLING-ONLY: wage components untouched; only the management-fee/service line (or missing billing lines) restated.
+-- Day settings (divisors) unchanged.
+--
+-- L&T Finance Bangalore - "L&T PAN INDIA.pdf" (RATE AGREMENT folder, Drive 1vWemdMBdWT9-C0n3wtVdJCGd6XtkRCve),
+--   page "BILLING: L&T Finance, Bangalore From 01-March-2026" (annotated with these sites' old codes CLI2289/CLI2858):
+--   SG 12h 26 days 37,323.51 (1,435.52/day). Management Fee 600 -> 3,314.66.
+--   CLI4304 (2 lines), CLI4349 (SG line). CLI4304 Sep = 1,70,826.88 = real invoice.
+--   Backup: backup_lt_blr_agreement_20261206.
+-- Capovitez (Pune GB rate sheets, "Present rate w.e.f. 01-01-2026"):
+--   CLI4189 Bottling (Drive 1NDecoyP5GTquk_t0-hj0RLwTWtu0JvZx): SG 37,739.92, Supervisor 38,849.28, Lady Guard 32,347.58
+--     -> Sep = 10,27,448.00 = real invoice.
+--   CLI3940 Kharadi (Drive 1xXjjTp_ORPPBKDAyiXdd7O2Sx0cMB3ia): SG 31,589.89 (1,215.00/day).
+--   ("Management Fee 8%" formula lines converted to a fixed "Management Fee" amount.)
+-- ITC CPO Ranjangaon CLI3924 ("Revised-1 ITC-CPO Ranjangaon_01-07-2026", Drive 1LR8ki49uJGl7R4igtLb_zH5kgxBTv6dl,
+--   w.e.f. 01-07-2026, ITC review "Okay"): Civilian SG 31,969.92 (1,229.61/day). Supervisor NOT changed.
+-- AWL Agri Rajasthan (client-stamped wage sheets HQ-25-26-13/14, w.e.f. 01-04-2025):
+--   CLI4150 Alwar (Drive 17gEh5vQgmSESsX1Lig3P5iLezUuFy0ef) Guard 25,471; CLI2370 Bundi (Drive 10gKwAZeAWyr3UUInSzhFWm6wDpU2zYce)
+--   Warehouse Guard 25,742. The "Civil Security Guard Ware House" lines lacked reliever/uniform/management charges;
+--   their employer lines were copied from the complete line already in the same contract (identical wages) -> 25,470.79 / 25,741.29.
+-- Lodha / Macrotech ("LODAH ALL.pdf" ARC card, Drive 1_266QsR96mwOwow1S0RQGUJStkCUcRnL): Facility Attendant 12h 29,843
+--   (962.68/day): CLI4035, CLI2742 Management Fee 1,964.46 -> 2,096.00.
+-- Backup for all except L&T: backup_rate_sheets_20261206b (11 rows).
+-- Undo: update contract_resources r set employer_contributions=b.employer_contributions from <backup> b where b.id=r.id;
