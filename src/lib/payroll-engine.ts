@@ -8,6 +8,7 @@ import { isPayrollReconciliationItem } from "@/lib/payroll-reconciliation";
  */
 import { withContractEdRule } from "@/lib/ed-rule";
 import { fetchPeriodContract } from "@/lib/period-contract";
+import { isFieldOfficerDesignationName } from "@/lib/attendance";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
 import { mergePayItems } from "@/lib/pay-item-names";
 import { supabase } from "@/integrations/supabase/client";
@@ -1101,7 +1102,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
   // never Field Officers (non-billable; paid from the Radiant home unit).
   const FO_HOME_UNIT_ID = "92541381-14d3-4be6-ae8c-078b79c2e0f1";
   const isFoDesignation = (id: string | null | undefined) =>
-    /field[\s-]*officer/i.test((id && desigMap.get(id)) || "");
+    isFieldOfficerDesignationName((id && desigMap.get(id)) || "");
   const visibleRows = rows.filter((r) => {
     const t = r.totals;
     if ((t.pDays + t.phDays + t.otDays + t.otherPaidDays) <= 0) return false;

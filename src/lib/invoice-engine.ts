@@ -11,6 +11,7 @@ import { allocateInvoicePresent, invoiceCapPool, invoicePresentLimit, invoicePoo
 import { resolveContractDesignation } from "@/lib/designation-match";
 import { mergePayItems } from "@/lib/pay-item-names";
 import { roundDutyDays } from "@/lib/duty-days";
+import { isFieldOfficerDesignationName } from "@/lib/attendance";
 import { fetchPeriodContract } from "@/lib/period-contract";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
 import { supabase } from "@/integrations/supabase/client";
@@ -423,7 +424,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
   };
 
   // Field Officers are non-billable at client sites; only FO-designation lines are left off.
-  const isFoDesig = (id: string | null | undefined) => /field[\s-]*officer/i.test((id && desigMap.get(id)) || "");
+  const isFoDesig = (id: string | null | undefined) => isFieldOfficerDesignationName((id && desigMap.get(id)) || "");
   const isFoHome = unitId === "92541381-14d3-4be6-ae8c-078b79c2e0f1";
   const rosterById = new Map(roster.map((c) => [c.id, c]));
   const pairKey = (cid: string, did: string | null, sh = 0) => `${cid}|${did ?? "__none__"}|${sh}`;

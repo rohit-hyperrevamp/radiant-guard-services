@@ -113,6 +113,8 @@ import {
 } from "@/components/ui/select";
 import {
   classifyAttendanceEmployee,
+  isFieldOfficerDesignationName,
+  attendanceSheetShowsPerson,
   isNonBillableRoleKey,
   matchesAttendanceScope,
   type AttendanceScopeAssignment,
@@ -668,7 +670,7 @@ function MusterRollPage() {
   });
   type RosterRaw = NonNullable<typeof rosterRaw>;
 
-  const rosterEmployees = useMemo(() => {
+  const rosterMapped = useMemo(() => {
     if (!rosterRaw || unit === undefined) return undefined;
     const { prim, links, designations } = rosterRaw as RosterRaw;
     const context: AttendanceUnitContext | null = unit
@@ -772,16 +774,22 @@ function MusterRollPage() {
         };
       })
 
-      // Muster rolls are billable-only for client units. Non-billable staff
-      // (field officers, branch managers, HR, etc.) only appear on the
-      // Radiant home-unit muster (UN-RGS-PUNE), where their payroll lives.
-      .filter((c) => !c.is_non_billable || (unit as { is_billable?: boolean | null } | null)?.is_billable === false)
       .sort((a, b) =>
         (a.employee_code || a.full_name).localeCompare(b.employee_code || b.full_name),
       );
 
     return mappedEmployees;
   }, [rosterRaw, unit, unitId]);
+  // Muster rolls are billable-only for client units. Non-billable staff
+  // (field officers, branch managers, HR, etc.) only appear on the
+  // Radiant home-unit muster (UN-RGS-PUNE), where their payroll lives —
+  // unless they have attendance saved on a billable line here (see `employees`):
+  // payroll and the invoice bill those lines, so the sheet must show them too.
+  const unitIsNonBillable = (unit as { is_billable?: boolean | null } | null)?.is_billable === false;
+  const rosterEmployees = useMemo(
+    () => rosterMapped?.filter((c) => !c.is_non_billable || unitIsNonBillable),
+    [rosterMapped, unitIsNonBillable],
+  );
   const isLoading = rosterRawLoading || (rosterRaw !== undefined && unit === undefined);
 
   // Contract effective for the viewed month: payroll window + designations
@@ -958,9 +966,32 @@ function MusterRollPage() {
     for (const id of manualRosterIds) ids.add(id);
     return ids;
   }, [entries, manualRosterIds]);
+  // Back-office people (Field Officer, HR, managers…) with attendance saved on a
+  // billable designation at this site. Payroll and the invoice count those lines
+  // (only Field-Officer-designation lines are left off there), so the sheet shows
+  // them too — flagged red — instead of hiding duties that still get billed.
+  const backOfficeBilledIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (unitIsNonBillable || !rosterMapped) return ids;
+    const desigName = new Map(((rosterRaw?.designations ?? []) as Array<{ id: string; name: string | null }>).map((d) => [d.id, d.name ?? ""]));
+    const byCandidate = new Map<string, EntryRow[]>();
+    for (const e of entries as EntryRow[]) {
+      const arr = byCandidate.get(e.candidate_id) ?? [];
+      arr.push(e);
+      byCandidate.set(e.candidate_id, arr);
+    }
+    for (const c of rosterMapped) {
+      if (!c.is_non_billable) continue;
+      if (attendanceSheetShowsPerson({ isNonBillable: true, unitIsNonBillable, entries: byCandidate.get(c.id) ?? [], designationName: (id) => desigName.get(id) })) ids.add(c.id);
+    }
+    return ids;
+  }, [entries, rosterMapped, rosterRaw, unitIsNonBillable]);
   const employees = useMemo(
-    () => (rosterEmployees ?? []).filter((e) => periodRosterIds.has(e.id)),
-    [rosterEmployees, periodRosterIds],
+    () =>
+      (rosterMapped ?? []).filter(
+        (e) => periodRosterIds.has(e.id) && (!e.is_non_billable || unitIsNonBillable || backOfficeBilledIds.has(e.id)),
+      ),
+    [rosterMapped, periodRosterIds, unitIsNonBillable, backOfficeBilledIds],
   );
   const [mobileDate, setMobileDate] = useState(() => {
     const requested =
@@ -2368,6 +2399,60 @@ function MusterRollPage() {
   }, [entries, contractDesignations, allDesigNames, employees]);
   offContractRef.current = offContractLines;
   const offContractKeys = useMemo(() => new Set(offContractLines.map((l) => l.key)), [offContractLines]);
+
+  // Saved attendance for people this sheet cannot show (disabled / inactive /
+  // not mapped here any more). Payroll and the invoice apply the same
+  // eligibility (period-roster), so these days are neither paid nor billed —
+  // list them in red so nothing saved stays invisible.
+  const hiddenAttendanceIds = useMemo(() => {
+    if (!rosterMapped) return [] as string[];
+    const shown = new Set((employees ?? []).map((e) => e.id));
+    const desigName = new Map(((rosterRaw?.designations ?? []) as Array<{ id: string; name: string | null }>).map((d) => [d.id, d.name ?? ""]));
+    const ids = new Set<string>();
+    for (const e of entries as EntryRow[]) {
+      if (shown.has(e.candidate_id)) continue;
+      // Field Officer lines at a client site are never billed or paid here.
+      if (!unitIsNonBillable && isFieldOfficerDesignationName(desigName.get(String(e.designation_id ?? "")) ?? "")) continue;
+      if (String(e.code ?? "").trim() === "" && !(Number(e.ot_hours) > 0)) continue;
+      ids.add(e.candidate_id);
+    }
+    return Array.from(ids).sort();
+  }, [entries, employees, rosterMapped, rosterRaw, unitIsNonBillable]);
+  const { data: hiddenPeople = [] } = useQuery({
+    queryKey: ["attendance-hidden-people", unitId, hiddenAttendanceIds.join(",")],
+    enabled: hiddenAttendanceIds.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("candidates")
+        .select("id, employee_code, full_name, status, is_enabled")
+        .in("id", hiddenAttendanceIds);
+      if (error) throw error;
+      return (data ?? []) as Array<{ id: string; employee_code: string | null; full_name: string | null; status: string | null; is_enabled: boolean | null }>;
+    },
+  });
+  const hiddenAttendance = useMemo(
+    () =>
+      hiddenAttendanceIds.map((id) => {
+        const p = hiddenPeople.find((x) => x.id === id);
+        const mine = (entries as EntryRow[]).filter((e) => e.candidate_id === id);
+        const days = new Set(mine.filter((e) => String(e.code ?? "").trim() !== "" || Number(e.ot_hours) > 0).map((e) => e.entry_date)).size;
+        const why = !p ? "employee record not readable" : p.is_enabled === false ? "employee is disabled" : p.status && !(ATTENDANCE_EMPLOYEE_STATUSES as readonly string[]).includes(p.status) ? `employee status is ${p.status}` : "not mapped to this site";
+        return { id, name: `${p?.employee_code ? `${p.employee_code} ` : ""}${p?.full_name ?? id}`.trim(), days, why };
+      }),
+    [hiddenAttendanceIds, hiddenPeople, entries],
+  );
+  const backOfficeLines = useMemo(
+    () =>
+      (employees ?? [])
+        .filter((e) => backOfficeBilledIds.has(e.id))
+        .map((e) => ({
+          id: e.id,
+          name: `${e.employee_code ? `${e.employee_code} ` : ""}${e.full_name}`.trim(),
+          role: e.role_key || "back-office",
+          days: new Set((entries as EntryRow[]).filter((x) => x.candidate_id === e.id && (String(x.code ?? "").trim() !== "" || Number(x.ot_hours) > 0)).map((x) => x.entry_date)).size,
+        })),
+    [employees, backOfficeBilledIds, entries],
+  );
   const moveOffContractLine = async (line: { key: string; candidateId: string; designationId: string }) => {
     const target = moveTarget[line.key];
     if (!target) return;
@@ -5765,6 +5850,30 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {hiddenAttendance.length > 0 ? (
+        <div className="rounded-xl border border-red-400 bg-red-50 p-3 text-xs text-red-900 dark:border-red-500/50 dark:bg-red-500/10 dark:text-red-200" data-testid="hidden-attendance-warning">
+          <div className="font-semibold">
+            Attendance is saved at this site for {hiddenAttendance.length} person(s) who can&apos;t appear on this sheet, so these days are not paid and not billed. Enable/map the employee if the days are real, or remove the attendance:
+          </div>
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+            {hiddenAttendance.map((h) => (
+              <li key={h.id}>{h.name} — {h.days} day{h.days === 1 ? "" : "s"} ({h.why})</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {backOfficeLines.length > 0 ? (
+        <div className="rounded-xl border border-red-300/70 bg-red-50 p-3 text-xs text-red-900 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200" data-testid="back-office-billed-warning">
+          <div className="font-semibold">
+            {backOfficeLines.length} back-office person(s) have attendance on a billable role here. It is billed to the client and paid as that role — check it against the attendance card (rows shaded red):
+          </div>
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+            {backOfficeLines.map((b) => (
+              <li key={b.id}>{b.name} — {b.role.replace(/_/g, " ")}, {b.days} day{b.days === 1 ? "" : "s"}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {offContractLines.length > 0 ? (
         <div className="rounded-xl border border-red-300/70 bg-red-50 p-3 text-xs text-red-900 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200">
           <div className="font-semibold">
@@ -6514,7 +6623,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     mr.emp.doj || null,
                   );
                   return [
-                    <tr key={mr.key + "-att"} className={cn(offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-50 dark:bg-red-500/10")}>
+                    <tr key={mr.key + "-att"} className={cn((offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) || backOfficeBilledIds.has(mr.candidateId)) && "bg-red-50 dark:bg-red-500/10")}>
                       <td className={cn(cellBase, "p-1 font-medium", offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-100 dark:bg-red-500/20")} rowSpan={2}>
                         {idx + 1}
                       </td>
