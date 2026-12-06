@@ -1,0 +1,16 @@
+-- 06-Dec-2026, owner explicit ("fix the contract rate where the rate structure differs", evidence-based).
+-- Bajaj Financial Securities Ltd (BFSL): the client's own "Radiant_ BFSL Pan India INV Billing Annexure Sep_2026 Final"
+-- (Drive 1W--wNxJBfwbpK-7HdhBu7mJRJf2lU8BV; Aug_2026 annexure 1QaGioVsSIvC07tOO031AZIXeprQJaDeU has the same rates)
+-- bills each site at a Regular SG rate or an Increment SG rate (27-day month, OT hours at double rate).
+-- Our contracts carried an extra billing-only employer line "Continuity Benefit Allowance" = Rs 2000 on top of the
+-- Regular rate, which the client never pays. Billing-only change (wages untouched):
+--   Regular-rate sites (CBA line removed -> monthly = annexure Regular rate):
+--     CLI1635 2061 2063 2066 2138 2222 2343 2344 2535 2537 2544 2736 2922 2930 3053 3077 3223 3452
+--   Increment-rate sites (CBA = Increment - Regular): CLI1703 2000 -> 1649.66 (23170.42); CLI2345 2000 -> 2819.69 (38965.83)
+-- Verified with the invoice engine: every line's contracted monthly equals the annexure rate to the paisa.
+-- NOT changed (reported to owner): CLI1408 / CLI1421 / CLI2342 (mixed regular+increment staff on one site);
+--   CLI1745, CLI1979, CLI2023, CLI2060, CLI2064, CLI2065, CLI2067, CLI2068, CLI2538, CLI2737, CLI2989, CLI2991
+--   (the extra Rs 2000 is an "Increment Hike" WAGE component - removing it changes guards' pay).
+-- Backup: backup_bfsl_cba_annexure_20261206 (20 rows).
+-- Undo: update contract_resources r set employer_contributions=b.employer_contributions
+--   from backup_bfsl_cba_annexure_20261206 b where b.id=r.id;
