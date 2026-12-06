@@ -55,6 +55,7 @@ import { Route as AdminFieldDashboardRouteImport } from './routes/admin.field-da
 import { Route as AdminHearingAlertsRouteImport } from './routes/admin.hearing-alerts'
 import { Route as AdminInventoryRouteImport } from './routes/admin.inventory'
 import { Route as AdminInvoiceRouteImport } from './routes/admin.invoice'
+import { Route as AdminInvoiceBulkGenerateRouteImport } from './routes/admin.invoice-bulk-generate'
 import { Route as AdminInvoiceNumberingRouteImport } from './routes/admin.invoice-numbering'
 import { Route as AdminLanguageManagerRouteImport } from './routes/admin.language-manager'
 import { Route as AdminLiveStaffRouteImport } from './routes/admin.live-staff'
@@ -396,6 +397,12 @@ const AdminInvoiceRoute = AdminInvoiceRouteImport.update({
   path: '/invoice',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminInvoiceBulkGenerateRoute =
+  AdminInvoiceBulkGenerateRouteImport.update({
+    id: '/invoice-bulk-generate',
+    path: '/invoice-bulk-generate',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AdminInvoiceNumberingRoute = AdminInvoiceNumberingRouteImport.update({
   id: '/invoice-numbering',
   path: '/invoice-numbering',
@@ -987,6 +994,7 @@ export interface FileRoutesByFullPath {
   '/admin/hearing-alerts': typeof AdminHearingAlertsRoute
   '/admin/inventory': typeof AdminInventoryRouteWithChildren
   '/admin/invoice': typeof AdminInvoiceRouteWithChildren
+  '/admin/invoice-bulk-generate': typeof AdminInvoiceBulkGenerateRoute
   '/admin/invoice-numbering': typeof AdminInvoiceNumberingRoute
   '/admin/language-manager': typeof AdminLanguageManagerRoute
   '/admin/live-staff': typeof AdminLiveStaffRoute
@@ -1134,6 +1142,7 @@ export interface FileRoutesByTo {
   '/admin/field-dashboard': typeof AdminFieldDashboardRoute
   '/admin/hearing-alerts': typeof AdminHearingAlertsRoute
   '/admin/inventory': typeof AdminInventoryRouteWithChildren
+  '/admin/invoice-bulk-generate': typeof AdminInvoiceBulkGenerateRoute
   '/admin/invoice-numbering': typeof AdminInvoiceNumberingRoute
   '/admin/language-manager': typeof AdminLanguageManagerRoute
   '/admin/live-staff': typeof AdminLiveStaffRoute
@@ -1283,6 +1292,7 @@ export interface FileRoutesById {
   '/admin/hearing-alerts': typeof AdminHearingAlertsRoute
   '/admin/inventory': typeof AdminInventoryRouteWithChildren
   '/admin/invoice': typeof AdminInvoiceRouteWithChildren
+  '/admin/invoice-bulk-generate': typeof AdminInvoiceBulkGenerateRoute
   '/admin/invoice-numbering': typeof AdminInvoiceNumberingRoute
   '/admin/language-manager': typeof AdminLanguageManagerRoute
   '/admin/live-staff': typeof AdminLiveStaffRoute
@@ -1435,6 +1445,7 @@ export interface FileRouteTypes {
     | '/admin/hearing-alerts'
     | '/admin/inventory'
     | '/admin/invoice'
+    | '/admin/invoice-bulk-generate'
     | '/admin/invoice-numbering'
     | '/admin/language-manager'
     | '/admin/live-staff'
@@ -1582,6 +1593,7 @@ export interface FileRouteTypes {
     | '/admin/field-dashboard'
     | '/admin/hearing-alerts'
     | '/admin/inventory'
+    | '/admin/invoice-bulk-generate'
     | '/admin/invoice-numbering'
     | '/admin/language-manager'
     | '/admin/live-staff'
@@ -1730,6 +1742,7 @@ export interface FileRouteTypes {
     | '/admin/hearing-alerts'
     | '/admin/inventory'
     | '/admin/invoice'
+    | '/admin/invoice-bulk-generate'
     | '/admin/invoice-numbering'
     | '/admin/language-manager'
     | '/admin/live-staff'
@@ -2175,6 +2188,13 @@ declare module '@tanstack/react-router' {
       path: '/invoice'
       fullPath: '/admin/invoice'
       preLoaderRoute: typeof AdminInvoiceRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/invoice-bulk-generate': {
+      id: '/admin/invoice-bulk-generate'
+      path: '/invoice-bulk-generate'
+      fullPath: '/admin/invoice-bulk-generate'
+      preLoaderRoute: typeof AdminInvoiceBulkGenerateRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/invoice-numbering': {
@@ -3127,6 +3147,7 @@ interface AdminRouteChildren {
   AdminHearingAlertsRoute: typeof AdminHearingAlertsRoute
   AdminInventoryRoute: typeof AdminInventoryRouteWithChildren
   AdminInvoiceRoute: typeof AdminInvoiceRouteWithChildren
+  AdminInvoiceBulkGenerateRoute: typeof AdminInvoiceBulkGenerateRoute
   AdminInvoiceNumberingRoute: typeof AdminInvoiceNumberingRoute
   AdminLanguageManagerRoute: typeof AdminLanguageManagerRoute
   AdminLiveStaffRoute: typeof AdminLiveStaffRoute
@@ -3211,6 +3232,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminHearingAlertsRoute: AdminHearingAlertsRoute,
   AdminInventoryRoute: AdminInventoryRouteWithChildren,
   AdminInvoiceRoute: AdminInvoiceRouteWithChildren,
+  AdminInvoiceBulkGenerateRoute: AdminInvoiceBulkGenerateRoute,
   AdminInvoiceNumberingRoute: AdminInvoiceNumberingRoute,
   AdminLanguageManagerRoute: AdminLanguageManagerRoute,
   AdminLiveStaffRoute: AdminLiveStaffRoute,
