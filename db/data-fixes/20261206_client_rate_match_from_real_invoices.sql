@@ -1,0 +1,17 @@
+-- 06-Dec-2026, owner explicit ("change all 20" to the client's real-invoice rate). Billing-only change:
+-- each line's Management Fee was set (fixed amount) so contractMonthlyBilling = the monthly rate on the client's
+-- September Tally invoice. Wages / payroll components untouched. Verified with contractMonthlyBilling (all within 0.01).
+--   CLI2739 Lodha Charitable  Facility Attendant      29711.46 -> 29843.00
+--   Cosmos Pune  (CLI895-908, 11 sites)  Security Guard 21838.93 -> 21600.00
+--   Cosmos Aurangabad (CLI914-919, 5)    Security Guard 18847.74 -> 18800.00
+--   CLI917 Cosmos Jalna  16489.19 -> 16400.00 ; CLI912 Cosmos Nagpur 19522.96 -> 19500 (19499.99 contract rounding)
+--   CLI2528 JK Solutions 18181.61 -> 20500.00 (Management Fee line added)
+--   CLI3072 Quest Flow   guard 24063.96 -> 23647.95, supervisor 25334.18 -> 24969.60
+--   CLI3656 Knauf        41074.98 -> 40621.84
+--   CLI3767 Aarti D-54   guard 30315.89 -> 28332.61, supervisor 31842.18 -> 29759.05 (client rate = ours without mgmt fee)
+--   CLI4041 Poonawalla Near Muthoot 25296.00 -> 30544.00 ; CLI3095 Pune Express guard 30075.00 -> 34702.20
+-- Not changed (reported to owner): CLI2060/CLI3223 (client omits a Rs 2000 item - fee would go negative), divisor-only
+-- differences CLI358/293/3421/364/2319, Auto Mech CLI288/1956 (owner set Present Rate 05-Dec), CLI4482 (designation),
+-- CLI4110/CLI2029/CLI1408 (role mapping unclear). Backup: backup_client_rate_match_20261206 (27 rows).
+-- Undo: update contract_resources r set employer_contributions=b.employer_contributions, benefits=b.benefits
+--   from backup_client_rate_match_20261206 b where b.id=r.id;
