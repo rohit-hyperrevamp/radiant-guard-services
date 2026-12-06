@@ -1825,14 +1825,14 @@ function MusterRollPage() {
       if (allowedIds) query = query.in("id", allowedIds);
       const { data, error } = await query.order("full_name").limit(30);
       if (error) throw error;
-      // Non-billable staff (field officers, branch managers, HR…) never belong on a
-      // client muster roll — mapping them here silently produces an empty roster.
-      const rows = (data ?? []).filter((r) => {
-        if ((unit as { is_billable?: boolean | null } | null)?.is_billable === false) return true;
+      // Back-office staff (field officers, managers, HR…) may cover a duty here
+      // (e.g. a Field Officer standing in as Security Guard). They are added on
+      // the contract role chosen above, and are then paid and billed exactly
+      // like the guards on that role.
+      const rows = (data ?? []).map((r) => {
         const roleKey = ((r as { role_key?: string | null }).role_key || "").toLowerCase();
-        return (
-          !isNonBillableRoleKey(roleKey) && (r as { non_billable?: boolean }).non_billable !== true
-        );
+        const backOffice = isNonBillableRoleKey(roleKey) || (r as { non_billable?: boolean }).non_billable === true;
+        return { ...r, backOfficeRole: backOffice ? roleKey.replace(/_/g, " ") || "back-office" : "" };
       });
       const desigIds = Array.from(
         new Set(rows.map((r) => r.designation_id).filter(Boolean)),
@@ -1849,6 +1849,7 @@ function MusterRollPage() {
         designation_id: (r.designation_id as string | null) ?? null,
         designation: (r.designation_id && dMap.get(r.designation_id as string)) || "—",
         doj: (r.preferred_joining_date as string | null) || "",
+        backOfficeRole: (r as { backOfficeRole?: string }).backOfficeRole ?? "",
       }));
     },
   });
@@ -5863,13 +5864,13 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         </div>
       ) : null}
       {backOfficeLines.length > 0 ? (
-        <div className="rounded-xl border border-red-300/70 bg-red-50 p-3 text-xs text-red-900 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200" data-testid="back-office-billed-warning">
+        <div className="rounded-xl border border-sky-300/70 bg-sky-50 p-3 text-xs text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-200" data-testid="back-office-billed-warning">
           <div className="font-semibold">
-            {backOfficeLines.length} back-office person(s) have attendance on a billable role here. It is billed to the client and paid as that role — check it against the attendance card (rows shaded red):
+            {backOfficeLines.length} back-office person(s) covered a duty here. They are paid and billed like the others on that role (rows marked &quot;Covering&quot;) — make sure the attendance card shows them:
           </div>
           <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
             {backOfficeLines.map((b) => (
-              <li key={b.id}>{b.name} — {b.role.replace(/_/g, " ")}, {b.days} day{b.days === 1 ? "" : "s"}</li>
+              <li key={b.id}>{b.name} — usually {b.role.replace(/_/g, " ")}, {b.days} day{b.days === 1 ? "" : "s"}</li>
             ))}
           </ul>
         </div>
@@ -6623,7 +6624,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     mr.emp.doj || null,
                   );
                   return [
-                    <tr key={mr.key + "-att"} className={cn((offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) || backOfficeBilledIds.has(mr.candidateId)) && "bg-red-50 dark:bg-red-500/10")}>
+                    <tr key={mr.key + "-att"} className={cn(offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) ? "bg-red-50 dark:bg-red-500/10" : backOfficeBilledIds.has(mr.candidateId) && "bg-sky-50 dark:bg-sky-500/10")}>
                       <td className={cn(cellBase, "p-1 font-medium", offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-100 dark:bg-red-500/20")} rowSpan={2}>
                         {idx + 1}
                       </td>
@@ -6663,6 +6664,14 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                               >
                                 <span>{mr.emp.full_name || "—"}</span>
                               </EmployeeSitesPopover>
+                              {!unitIsNonBillable && (backOfficeBilledIds.has(mr.candidateId) || isNonBillableRoleKey(mr.emp.role_key)) ? (
+                                <span
+                                  className="rounded-full bg-sky-100 px-1.5 py-px text-[10px] font-semibold text-sky-800 print:hidden dark:bg-sky-500/20 dark:text-sky-200"
+                                  title={`Usually ${(mr.emp.role_key || "back-office").replace(/_/g, " ")} — covering as ${mr.designationName}: paid and billed like the others on this role`}
+                                >
+                                  Covering
+                                </span>
+                              ) : null}
                               {(unitHasBothShifts || desigHasBothShifts(mr.designationId)) &&
                                 (() => {
                                   const s = parseVariant(mr.variant ?? "0").shift;
@@ -7212,6 +7221,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                       <span className="block truncate text-sm font-medium">{c.full_name}</span>
                       <span className="block truncate text-[11px] text-muted-foreground">
                         {c.employee_code} · {c.designation} · DOJ {c.doj || "—"}
+                        {c.backOfficeRole ? ` · usually ${c.backOfficeRole} — will cover as the role chosen above` : ""}
                       </span>
                     </span>
                     <span className="shrink-0 text-[11px] font-medium text-primary">
