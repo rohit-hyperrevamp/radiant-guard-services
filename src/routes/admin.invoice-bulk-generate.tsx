@@ -235,7 +235,11 @@ function BulkGeneratePage() {
               <tr key={r.id} className="border-t align-top">
                 <td className="px-3 py-2">
                   <div className="font-medium">{r.unit?.code} · {r.unit?.name}</div>
-                  {r.note && <div className="text-xs text-muted-foreground">{r.note}</div>}
+                  {r.note && (
+                    <div className={r.source === "duties-differ"
+                      ? "mt-1 rounded border border-amber-500 bg-amber-100 px-2 py-1 text-xs font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-200"
+                      : "text-xs text-muted-foreground"}>{r.note}</div>
+                  )}
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">{r.period_start} → {r.period_end}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{fmtMoney(Number(r.expected_taxable))}</td>

@@ -23,3 +23,13 @@
 --   (962.68/day): CLI4035, CLI2742 Management Fee 1,964.46 -> 2,096.00.
 -- Backup for all except L&T: backup_rate_sheets_20261206b (11 rows).
 -- Undo: update contract_resources r set employer_contributions=b.employer_contributions from <backup> b where b.id=r.id;
+--
+-- Auto Mech (India) Chakan - card "Auto Mech (India) Pvt. Ltd._Chakan_01-01-2026.xlsx" (Drive 1pEgMF1OwZSIZgoDBas31Pry6MvRHbJS4),
+--   Present Rate (w.e.f. 01-01-2025): Guard 21,223 (26 days) / 24,488 (30 days); Supervisor 22,554 / 26,023 = same day rate.
+--   Lines on a 30-day / actual-days setting carried the 26-day figure -> restated to the 30-day figure (billing-only):
+--   CLI288 SG, CLI3917 SG, CLI1956 SG -> 24,488; CLI1956 Supervisor -> 26,023. CLI288 1,71,416.70 and CLI1956 2,21,774.22 = real invoices.
+--   (backup rows added to backup_rate_sheets_20261206b)
+--
+-- Duties-differ invoices (06-Dec-2026, owner explicit): 76 sites where rates are identical and our attendance equals the
+--   attendance card total, but Radiant's invoice bills different duties, were queued for final invoices with
+--   attendance_sheets.invoice_review_note set (shown highlighted on the invoice page beside the real invoice).

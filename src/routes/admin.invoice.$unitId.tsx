@@ -340,7 +340,7 @@ function PayrollUnitPage() {
       await supabaseSessionReady();
       const { data, error } = await supabase
         .from("attendance_sheets" as never)
-        .select("id, status, approved_at, tally_invoice_path, tally_invoice_name, tally_invoice_uploaded_at")
+        .select("id, status, approved_at, tally_invoice_path, tally_invoice_name, tally_invoice_uploaded_at, invoice_review_note")
         .eq("unit_id", unitId)
         .eq("period_start", start)
         .eq("period_end", end)
@@ -353,6 +353,7 @@ function PayrollUnitPage() {
         tally_invoice_path: string | null;
         tally_invoice_name: string | null;
         tally_invoice_uploaded_at: string | null;
+        invoice_review_note: string | null;
       } | null;
     },
   });
@@ -1115,6 +1116,12 @@ function PayrollUnitPage() {
               <Eye className="h-4 w-4" /> View real invoice
             </span>
           </button>
+          {sheet.invoice_review_note && (
+            <div role="note" className="mt-2 rounded-lg border-2 border-amber-500 bg-amber-100 px-3 py-2 text-sm font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
+              <span className="mr-1 font-bold uppercase tracking-wide">Differs from real invoice:</span>
+              {sheet.invoice_review_note}
+            </div>
+          )}
         </div>
       )}
 
