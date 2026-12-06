@@ -1,0 +1,19 @@
+-- 06-Dec-2026, owner explicit ("the system attendance should be properly matching with the card that is uploaded in the system").
+-- Second pass over September 2026 sheets whose attendance still differed from the client attendance card stored in the
+-- system (attendance-cards bucket). Not-finalised sheets only. 20 sites, 529 changes.
+-- per site: CLI1231 304, CLI1421 2, CLI2368 44, CLI2625 1, CLI2842 78, CLI290 10, CLI3377 1, CLI3452 1, CLI3498 1, CLI3794 1,
+--   CLI3839 3, CLI3871 1, CLI3951 1, CLI4007 2, CLI4045 2, CLI4047 2, CLI4349 43, CLI4352 30, CLI4355 1, CLI4409 1
+-- Rules followed:
+--  * Card day marks copied as-is (P / A / WO / L / HD / PH; blank where the card has a dash). No new codes.
+--  * Days the 26-day cap holds as Extra Duty were left as they are (same duty total as the card).
+--  * Where a card gives only a total of OT hours with no dates, the hours were added (in days, hours / shift) to the guard's
+--    last worked P day of the period: CLI3498 3 h, CLI2625 10 h, CLI3452 13 h, CLI3951 4 h, CLI3839 4 h, CLI3377 5 h,
+--    CLI3871 6 h (Bhanudas), CLI4047 +1 h; CLI4045 / CLI4007 OT reduced to the card total.
+--  * New lines only on contract roles: CLI4349 12-hour Security Guard lines (31824, 31019), CLI2842 Security Supervisor
+--    lines (46592, 45063), CLI4409 Facility Attendant Supervisor 1 day (38909).
+--  * Whole people on our sheet but missing from the card were NOT removed (CLI2842 36876/41272/49558, CLI4143 494227).
+--  * CLI1231: the card's 6th floor / 8th floor / BGSS pages belong to CLI4682 / CLI4680 / CLI4681; people from those pages were
+--    added first and then reverted (they were already on those sites), so only the main-page people were corrected.
+-- Full per-change list (emp, date, before, after, reason, card file): sheet "Attendance changes" (Pass = 2nd pass) in
+-- "Sep-2026 Change log - attendance, rates, invoice attachments (06-Dec-2026).xlsx".
+-- Backup of every entry on the touched sheets before the change: backup_att_card_fix2_20261206.
