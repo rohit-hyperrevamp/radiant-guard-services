@@ -28,7 +28,44 @@ export type PeriodStatus = {
   payroll: MoneyStatus;
   invoice: MoneyStatus;
   runId: string | null;
+  /** A final invoice (numbered) has been generated for this site and period. */
+  finalised?: boolean;
+  /** The client's real (Tally) invoice copy has been uploaded to the sheet. */
+  realInvoice?: boolean;
 };
+
+/**
+ * Invoice progress filter, one fact per option so "processed" never hides what is missing:
+ * open = attendance not approved; to_generate = approved, no final invoice yet;
+ * generated = final invoice issued (split by whether the real invoice is uploaded);
+ * real_only = real invoice uploaded but no final invoice generated.
+ * "processed"/"ready" stay accepted for dashboard links.
+ */
+export type InvoiceStageFilter =
+  | "all" | "open" | "ready" | "processed"
+  | "to_generate" | "generated" | "generated_real" | "generated_no_real" | "real_only";
+
+export const INVOICE_STAGE_FILTERS: InvoiceStageFilter[] = [
+  "all", "open", "ready", "processed", "to_generate", "generated", "generated_real", "generated_no_real", "real_only",
+];
+
+export function matchesInvoiceStage(status: PeriodStatus | undefined, filter: InvoiceStageFilter): boolean {
+  if (filter === "all") return true;
+  const invoice = status?.invoice ?? "open";
+  const finalised = !!status?.finalised;
+  const real = !!status?.realInvoice;
+  const approved = status?.attendance === "approved";
+  switch (filter) {
+    case "open": return !approved && !finalised;
+    case "ready": return invoice === "ready";
+    case "processed": return invoice === "processed";
+    case "to_generate": return approved && !finalised;
+    case "generated": return finalised;
+    case "generated_real": return finalised && real;
+    case "generated_no_real": return finalised && !real;
+    case "real_only": return real && !finalised;
+  }
+}
 
 export type PeriodStatusMap = Map<string, PeriodStatus>;
 
@@ -105,6 +142,8 @@ export async function fetchPeriodStatuses(
           : money(run?.payroll_status),
       invoice: sheet?.tally_invoice_path || finalised.has(unitId) ? "processed" : ready ? "ready" : "open",
       runId: run?.id ?? null,
+      finalised: finalised.has(unitId),
+      realInvoice: !!sheet?.tally_invoice_path,
     });
   }
 
@@ -168,6 +207,8 @@ export async function fetchPeriodStatusesForUnitPeriods(
     finalised: boolean;
   }>;
   for (const row of rows) {
+    // A split invoice returns one row per part: the site counts as generated once any part is.
+    const finalised = !!row.finalised || !!out.get(row.unit_id)?.finalised;
     const attendance = row.attendance_status ?? "none";
     const ready = attendance === "approved";
     const money = (value: string | null): MoneyStatus =>
@@ -180,8 +221,10 @@ export async function fetchPeriodStatusesForUnitPeriods(
         row.payroll_status !== "processed" && ready && row.run_status === "approved"
           ? "approved"
           : money(row.payroll_status),
-      invoice: row.tally_invoice_path || row.finalised ? "processed" : money(row.invoice_status),
+      invoice: row.tally_invoice_path || finalised ? "processed" : money(row.invoice_status),
       runId: row.run_id,
+      finalised,
+      realInvoice: !!row.tally_invoice_path,
     });
   }
   return out;

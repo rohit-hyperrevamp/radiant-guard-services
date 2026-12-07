@@ -126,7 +126,7 @@ describe("batch_period_statuses", () => {
     const out = await fetchPeriodStatusesForUnitPeriods(periods);
     expect(calls).toHaveLength(2);
     expect(out.size).toBe(1800);
-    expect(out.get(ids(1800)[1799])).toEqual({ unitId: ids(1800)[1799], attendance: "approved", handedOff: true, payroll: "approved", invoice: "ready", runId: "r" });
+    expect(out.get(ids(1800)[1799])).toEqual({ unitId: ids(1800)[1799], attendance: "approved", handedOff: true, payroll: "approved", invoice: "ready", runId: "r", finalised: false, realInvoice: false });
   });
 
   it("a chunk that fills a page (split-invoice rows) is paged, nothing dropped", async () => {

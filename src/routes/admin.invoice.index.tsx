@@ -15,7 +15,7 @@ import { MonthYearPicker } from "@/components/MonthYearPicker";
 import { CHARTER_UNITS_QK, fetchCharterUnits, useCharterActiveEmployees, unitsCoveringMonth } from "@/lib/charter-units";
 import { usePayrollWindowSelection } from "@/lib/use-payroll-window-selection";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
-import type { MoneyStatus } from "@/lib/period-status";
+import { INVOICE_STAGE_FILTERS, type InvoiceStageFilter } from "@/lib/period-status";
 
 const searchSchema = z.object({
   window: z.string().optional(), month: z.coerce.number().optional(), year: z.coerce.number().optional(),
@@ -43,12 +43,12 @@ function InvoiceUnitsPage() {
   const [q, setQ] = useSessionState("invoice:q", "");
   const [orgFilter, setOrgFilter] = useSessionState<string[]>("invoice:orgFilter", []);
   const [unitFilter, setUnitFilter] = useSessionState<string[]>("invoice:unitFilter", []);
-  const [statusFilter, setStatusFilter] = useSessionState<"all" | MoneyStatus>("invoice:statusFilter", "all");
+  const [statusFilter, setStatusFilter] = useSessionState<InvoiceStageFilter>("invoice:statusFilter", "all");
   useEffect(() => {
     if (!search.dashboard) return;
     setQ(""); setOrgFilter([]); setUnitFilter([]);
     const status = search.status ?? "all";
-    setStatusFilter(["all", "open", "ready", "approved", "processed"].includes(status) ? status as "all" | MoneyStatus : "all");
+    setStatusFilter((INVOICE_STAGE_FILTERS as string[]).includes(status) ? status as InvoiceStageFilter : "all");
     // Apply the dashboard link once, then drop its marker from the URL so coming Back keeps the user's filters.
     void navigate({
       to: ".",
@@ -192,7 +192,7 @@ function InvoiceUnitsPage() {
               activeEmployees={activeEmployees}
               windowsByUnit={windowsByUnit}
               statusFilter={statusFilter}
-              onStatusFilterChange={setStatusFilter}
+              onStatusFilterChange={(value) => setStatusFilter(value as InvoiceStageFilter)}
               filterResetKey={filterResetKey}
               filters={
                 <>
