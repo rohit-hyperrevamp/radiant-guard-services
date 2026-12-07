@@ -26,7 +26,7 @@ export type PeriodStatus = {
   attendance: AttendanceStatus;
   handedOff: boolean;
   payroll: MoneyStatus;
-  invoice: MoneyStatus;
+  invoice: InvoiceStage;
   runId: string | null;
   /** A final invoice (numbered) has been generated for this site and period. */
   finalised?: boolean;
@@ -35,36 +35,23 @@ export type PeriodStatus = {
 };
 
 /**
- * Invoice progress filter, one fact per option so "processed" never hides what is missing:
- * open = attendance not approved; to_generate = approved, no final invoice yet;
- * generated = final invoice issued (split by whether the real invoice is uploaded);
- * real_only = real invoice uploaded but no final invoice generated.
- * "processed"/"ready" stay accepted for dashboard links.
+ * Invoice stage — four plain steps:
+ * open = attendance not approved; ready = approved, nothing generated or uploaded;
+ * in_progress = only one of (final invoice generated, real invoice uploaded);
+ * processed = final invoice generated AND the client's real invoice uploaded.
  */
-export type InvoiceStageFilter =
-  | "all" | "open" | "ready" | "processed"
-  | "to_generate" | "generated" | "generated_real" | "generated_no_real" | "real_only";
+export type InvoiceStage = "open" | "ready" | "in_progress" | "processed";
+export type InvoiceStageFilter = "all" | InvoiceStage;
+export const INVOICE_STAGE_FILTERS: InvoiceStageFilter[] = ["all", "open", "ready", "in_progress", "processed"];
 
-export const INVOICE_STAGE_FILTERS: InvoiceStageFilter[] = [
-  "all", "open", "ready", "processed", "to_generate", "generated", "generated_real", "generated_no_real", "real_only",
-];
+export function invoiceStageOf(p: { approved: boolean; finalised: boolean; realInvoice: boolean; markedProcessed?: boolean }): InvoiceStage {
+  if (p.finalised && p.realInvoice) return "processed";
+  if (p.finalised || p.realInvoice || p.markedProcessed) return "in_progress";
+  return p.approved ? "ready" : "open";
+}
 
 export function matchesInvoiceStage(status: PeriodStatus | undefined, filter: InvoiceStageFilter): boolean {
-  if (filter === "all") return true;
-  const invoice = status?.invoice ?? "open";
-  const finalised = !!status?.finalised;
-  const real = !!status?.realInvoice;
-  const approved = status?.attendance === "approved";
-  switch (filter) {
-    case "open": return !approved && !finalised;
-    case "ready": return invoice === "ready";
-    case "processed": return invoice === "processed";
-    case "to_generate": return approved && !finalised;
-    case "generated": return finalised;
-    case "generated_real": return finalised && real;
-    case "generated_no_real": return finalised && !real;
-    case "real_only": return real && !finalised;
-  }
+  return filter === "all" || (status?.invoice ?? "open") === filter;
 }
 
 export type PeriodStatusMap = Map<string, PeriodStatus>;
@@ -140,7 +127,7 @@ export async function fetchPeriodStatuses(
         run?.payroll_status !== "processed" && ready && run?.status === "approved"
           ? "approved"
           : money(run?.payroll_status),
-      invoice: sheet?.tally_invoice_path || finalised.has(unitId) ? "processed" : ready ? "ready" : "open",
+      invoice: invoiceStageOf({ approved: ready, finalised: finalised.has(unitId), realInvoice: !!sheet?.tally_invoice_path, markedProcessed: run?.invoice_status === "processed" }),
       runId: run?.id ?? null,
       finalised: finalised.has(unitId),
       realInvoice: !!sheet?.tally_invoice_path,
@@ -221,7 +208,7 @@ export async function fetchPeriodStatusesForUnitPeriods(
         row.payroll_status !== "processed" && ready && row.run_status === "approved"
           ? "approved"
           : money(row.payroll_status),
-      invoice: row.tally_invoice_path || finalised ? "processed" : money(row.invoice_status),
+      invoice: invoiceStageOf({ approved: ready, finalised, realInvoice: !!row.tally_invoice_path, markedProcessed: row.invoice_status === "processed" }),
       runId: row.run_id,
       finalised,
       realInvoice: !!row.tally_invoice_path,

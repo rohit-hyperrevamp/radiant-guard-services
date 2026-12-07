@@ -3,7 +3,7 @@ import type { PeriodStatus } from "@/lib/period-status";
 export function summarizeRegisterStatuses(ids: string[], statuses: Map<string, PeriodStatus>) {
   const attendance = { approved: 0, submitted: 0, inProgress: 0, open: 0, rejected: 0 };
   const payroll = { approved: 0, ready: 0, processed: 0, open: 0 };
-  const invoice = { approved: 0, ready: 0, processed: 0, open: 0 };
+  const invoice = { ready: 0, in_progress: 0, processed: 0, open: 0 };
   for (const id of new Set(ids)) {
     const status = statuses.get(id);
     // Missing responses are not evidence of an open sheet.

@@ -1,27 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { matchesInvoiceStage, type PeriodStatus } from "./period-status";
+import { invoiceStageOf } from "./period-status";
 
-const st = (p: Partial<PeriodStatus>): PeriodStatus => ({
-  unitId: "u", attendance: "approved", handedOff: false, payroll: "ready", invoice: "ready", runId: null, ...p,
-});
-
-describe("invoice stage filter", () => {
-  it("keeps a real-invoice upload apart from a generated final invoice", () => {
-    const realOnly = st({ invoice: "processed", realInvoice: true, finalised: false });
-    expect(matchesInvoiceStage(realOnly, "real_only")).toBe(true);
-    expect(matchesInvoiceStage(realOnly, "generated")).toBe(false);
-    expect(matchesInvoiceStage(realOnly, "to_generate")).toBe(true);
-    expect(matchesInvoiceStage(realOnly, "processed")).toBe(true);
+describe("invoice stage", () => {
+  it("processed only when final invoice is generated AND the real invoice is uploaded", () => {
+    expect(invoiceStageOf({ approved: true, finalised: true, realInvoice: true })).toBe("processed");
   });
-  it("splits generated invoices by real invoice upload", () => {
-    const gen = st({ invoice: "processed", finalised: true, realInvoice: false });
-    expect(matchesInvoiceStage(gen, "generated")).toBe(true);
-    expect(matchesInvoiceStage(gen, "generated_no_real")).toBe(true);
-    expect(matchesInvoiceStage(gen, "generated_real")).toBe(false);
-    expect(matchesInvoiceStage(gen, "to_generate")).toBe(false);
+  it("in progress when only one of the two is done", () => {
+    expect(invoiceStageOf({ approved: true, finalised: false, realInvoice: true })).toBe("in_progress");
+    expect(invoiceStageOf({ approved: true, finalised: true, realInvoice: false })).toBe("in_progress");
   });
-  it("open means attendance not approved", () => {
-    expect(matchesInvoiceStage(st({ attendance: "submitted", invoice: "open" }), "open")).toBe(true);
-    expect(matchesInvoiceStage(st({}), "open")).toBe(false);
+  it("ready = approved with nothing done; open = attendance not approved", () => {
+    expect(invoiceStageOf({ approved: true, finalised: false, realInvoice: false })).toBe("ready");
+    expect(invoiceStageOf({ approved: false, finalised: false, realInvoice: false })).toBe("open");
   });
 });

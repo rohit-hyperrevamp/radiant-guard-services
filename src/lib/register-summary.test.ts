@@ -28,7 +28,7 @@ describe("Dashboard/register agreement", () => {
     const statuses = [row("a", "approved", "approved", "processed"), row("b", "approved", "processed", "ready"), row("c", "none")];
     const result = summarizeRegisterStatuses(statuses.map(s => s.unitId), new Map(statuses.map(s => [s.unitId, s])));
     expect(result.payroll).toEqual({ approved: 1, ready: 0, processed: 1, open: 1 });
-    expect(result.invoice).toEqual({ approved: 0, ready: 1, processed: 1, open: 1 });
+    expect(result.invoice).toEqual({ ready: 1, in_progress: 0, processed: 1, open: 1 });
   });
   it("does not invent open counts from unloaded status data", () => {
     expect(summarizeRegisterStatuses(["missing"], new Map()).attendance.open).toBe(0);

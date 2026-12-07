@@ -741,24 +741,17 @@ export function FinanceCharter({
   // Register counts for the selected payroll period across the WHOLE charter (not just
   // the visible page): where every unit sits in the open → ready → processed
   // lifecycle.
-  const registers = useMemo(() => ({
-    total: inWindowUnits.length,
-    ...summarizeRegisterStatuses(inWindowUnits.map((u) => u.id), allStatusQ.data ?? new Map())[mode],
-  }), [inWindowUnits, allStatusQ.data, mode]);
-
-  // Invoice stages as separate facts: a real invoice upload alone is not a generated invoice.
-  const invoiceStages = useMemo(() => {
-    const out = { open: 0, toGenerate: 0, generated: 0, generatedNoReal: 0, realOnly: 0 };
-    for (const u of inWindowUnits) {
-      const st = allStatusQ.data?.get(u.id);
-      if (!st) continue;
-      if (st.finalised) { out.generated++; if (!st.realInvoice) out.generatedNoReal++; }
-      else if (st.attendance === "approved") out.toGenerate++;
-      else out.open++;
-      if (st.realInvoice && !st.finalised) out.realOnly++;
-    }
-    return out;
-  }, [inWindowUnits, allStatusQ.data]);
+  const registers = useMemo(() => {
+    const counts = summarizeRegisterStatuses(inWindowUnits.map((u) => u.id), allStatusQ.data ?? new Map());
+    return {
+      total: inWindowUnits.length,
+      open: counts[mode].open,
+      ready: counts[mode].ready,
+      processed: counts[mode].processed,
+      approved: counts.payroll.approved,
+      in_progress: counts.invoice.in_progress,
+    };
+  }, [inWindowUnits, allStatusQ.data, mode]);
 
   const exportCsv = () => {
     if (mode === "invoice" && !financeQ.isSuccess) {
@@ -1254,9 +1247,10 @@ export function FinanceCharter({
           icon={mode === "invoice" ? Receipt : Wallet}
           accent="lime"
           segments={mode === "invoice" ? [
-            { label: "Not approved", value: invoiceStages.open, tone: "open" },
-            { label: "To generate", value: invoiceStages.toGenerate, tone: "ready" as const },
-            { label: "Generated", value: invoiceStages.generated, tone: "done" },
+            { label: "Open", value: registers.open, tone: "open" },
+            { label: "Ready", value: registers.ready, tone: "ready" as const },
+            { label: "In progress", value: registers.in_progress, tone: "ready" as const },
+            { label: "Processed", value: registers.processed, tone: "done" },
           ] : [
             { label: "Open", value: registers.open, tone: "open" },
             { label: "Ready", value: registers.ready, tone: "ready" as const },
@@ -1382,15 +1376,10 @@ export function FinanceCharter({
               {mode === "invoice" ? (
                 <>
                   <SelectItem value="all">All invoices</SelectItem>
-                  <SelectItem value="open">Attendance not approved</SelectItem>
-                  <SelectItem value="to_generate">Ready · final invoice not generated</SelectItem>
-                  <SelectItem value="generated">Final invoice generated</SelectItem>
-                  <SelectItem value="generated_real">Generated · real invoice uploaded</SelectItem>
-                  <SelectItem value="generated_no_real">Generated · real invoice missing</SelectItem>
-                  <SelectItem value="real_only">Real invoice uploaded · not generated</SelectItem>
-                  {(statusFilter === "ready" || statusFilter === "processed") && (
-                    <SelectItem value={statusFilter}>{statusFilter === "ready" ? "Invoice ready (no final, no real invoice)" : "Processed (generated or real invoice uploaded)"}</SelectItem>
-                  )}
+                  <SelectItem value="open">Open · attendance not approved</SelectItem>
+                  <SelectItem value="ready">Ready · nothing generated yet</SelectItem>
+                  <SelectItem value="in_progress">In progress · half done</SelectItem>
+                  <SelectItem value="processed">Processed · generated + real invoice</SelectItem>
                 </>
               ) : (
                 <>
@@ -1636,16 +1625,15 @@ export function FinanceCharter({
                             {r.status.attendance === "submitted" ? "awaiting approval" : "still being marked"} — values
                              keep moving until it is approved and locked.</span>
                           </>
-                         ) : r.status.finalised ? (
+                         ) : r.status.invoice === "processed" ? (
                           <>
-                             <span className="font-semibold text-emerald-600">Final invoice generated and locked.</span><span className="hidden sm:inline">{" "}
-                             {r.status.realInvoice ? "The client's real invoice is uploaded for checking." : "The client's real invoice is not uploaded yet."}{" "}
-                             A Super Admin can reopen it if something must change.</span>
+                             <span className="font-semibold text-emerald-600">Processed.</span><span className="hidden sm:inline"> Final invoice
+                             generated and the client's real invoice uploaded.</span>
                           </>
-                         ) : r.status.realInvoice ? (
+                         ) : r.status.invoice === "in_progress" ? (
                           <>
-                             <span className="font-semibold text-amber-600">Real invoice uploaded — final invoice not generated yet.</span><span className="hidden sm:inline"> Attendance is
-                             approved; compare it with the real invoice, then generate the final invoice.</span>
+                             <span className="font-semibold text-sky-600">In progress.</span><span className="hidden sm:inline">{" "}
+                             {r.status.finalised ? "Final invoice generated — upload the client's real invoice to finish." : "Real invoice uploaded — generate the final invoice to finish."}</span>
                           </>
                         ) : (
                           <>
