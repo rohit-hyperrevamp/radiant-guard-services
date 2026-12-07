@@ -10,10 +10,6 @@ export type AttendanceEntryFetchRow = {
   ot_hours: number | string | null;
   shift_hours?: number | null;
   is_reliever?: boolean | null;
-  /** Extra Duty that was a Present day moved by the payroll-days cap / reliever rule (invoice pricing only). */
-  ed_from_cap?: boolean | null;
-  rule_orig_code?: string | null;
-  moved_from_p?: boolean;
 };
 
 type Client = typeof supabase;
@@ -29,7 +25,7 @@ export async function fetchAttendanceEntriesForPeriod(params: {
   if (unitIds.length === 0) return [];
 
   const rows: AttendanceEntryFetchRow[] = [];
-  const selectCols = `id, ${params.includeUnitId ? "unit_id, " : ""}candidate_id, designation_id, shift_hours, is_reliever, entry_date, code, ot_hours, ed_from_cap, rule_orig_code`;
+  const selectCols = `id, ${params.includeUnitId ? "unit_id, " : ""}candidate_id, designation_id, shift_hours, is_reliever, entry_date, code, ot_hours`;
 
   // Per id chunk: page 1 carries the exact count, then the remaining 1000-row
   // ranges are requested together (each through the tab-wide pool) instead of

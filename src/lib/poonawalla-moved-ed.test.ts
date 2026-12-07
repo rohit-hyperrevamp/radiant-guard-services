@@ -1,15 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { billsWholeEdAtDayRate, splitInvoiceDuties, wholeExtraDutyDays } from "./invoice-duty-rates";
 
-describe("Poonawalla: Present days moved to ED bill at the day rate", () => {
-  it("counts only whole ED days that were Present days moved by the cap or the reliever rule", () => {
-    expect(wholeExtraDutyDays([
-      { ot_hours: 1, ed_from_cap: true },
-      { ot_hours: "1.00", rule_orig_code: "P" },
-      { ot_hours: 1, moved_from_p: true },
-      { ot_hours: 1 }, // hand-entered full ED (worked weekly off / reliever line) stays at the ED rate
-      { ot_hours: 0.25, ed_from_cap: true }, // part-day hours stay hourly
-    ])).toBe(3);
+describe("Poonawalla: whole Extra Duty days bill at the day rate", () => {
+  it("counts every whole ED day; part-day hours stay hourly", () => {
+    expect(wholeExtraDutyDays([{ ot_hours: 1 }, { ot_hours: "1.00" }, { ot_hours: 1.25 }, { ot_hours: 0.25 }, { ot_hours: null }])).toBe(3);
   });
   it("only Poonawalla Fincorp uses the rule", () => {
     expect(billsWholeEdAtDayRate("Poonawalla Fincorp Ltd")).toBe(true);

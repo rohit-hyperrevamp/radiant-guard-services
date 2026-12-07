@@ -34,7 +34,7 @@ import {
   roundGrossRupees,
 } from "@/lib/payroll-calc";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
-import { exactDayRateFor, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, showsHourlyEdAsDays, billsWholeEdAtDayRate, wholeExtraDutyDays, type MovedEdEntry, isCli2989Caretaker, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
+import { exactDayRateFor, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, showsHourlyEdAsDays, billsWholeEdAtDayRate, wholeExtraDutyDays, isCli2989Caretaker, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { fetchAttendanceEntriesForPeriod, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
 import { normShift, shiftKey } from "@/lib/shift-resources";
 import { applyRateRevisionsWith, fetchRevisions, rateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
@@ -582,7 +582,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       contractDesignationId: line.contractDesignationId,
       totals,
       /** Whole Extra Duty days on this line (see billsWholeEdAtDayRate). */
-      wholeEdDays: wholeExtraDutyDays(lineEntries as MovedEdEntry[]),
+      wholeEdDays: wholeExtraDutyDays(lineEntries as { ot_hours?: unknown }[]),
       wages,
       resource: (mergedResource ?? resource ?? null) as ContractResourceLike | null,
       hasContract: !!resource,
@@ -617,7 +617,8 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
     const rule = { ...poolRule, invoicePresentCap: row.invoicePresentCap, invoiceCapQuantity: strengths.get(invoiceCapPool("", poolRule)) ?? 0, billingDayBase: row.billingDayBase };
     return { pool: invoiceCapPool(unitId, rule), order: `${row.id}|${row.rowKey}`, present: row.totals.pDays, extraDuty: row.totals.otDays, cap: billingMode === "man_days" || billingMode === "man_hours" ? invoicePresentLimit(rule, periodDates) : null };
   }));
-  const invoiceRows = rows.map((row, index) => ({ ...row, payrollTotals: row.totals, totals: { ...row.totals, pDays: allocations[index].present, otDays: allocations[index].extraDuty, otHours: allocations[index].extraDuty } }));
+  // Present days the invoice cap moved to ED are whole extra duties too (Poonawalla bills them at the day rate).
+  const invoiceRows = rows.map((row, index) => ({ ...row, wholeEdDays: row.wholeEdDays + Math.floor((allocations[index].moved ?? 0) + 1e-6), payrollTotals: row.totals, totals: { ...row.totals, pDays: allocations[index].present, otDays: allocations[index].extraDuty, otHours: allocations[index].extraDuty } }));
   return {
     rows: invoiceRows,
     billingMode,
@@ -702,7 +703,7 @@ export function invoiceLineMath(r: Pick<InvoiceRow, "resource" | "wages" | "tota
   const caretakerHourlyEd =
     invoiceSplit.edUnit === "hours" ? true : invoiceSplit.edUnit === "days" ? false : hourlyEdRole;
   const exactEdAmount = hourlyEdRole || (contractEdLines && !r.invoicePresentCap) || caretakerHourlyEd;
-  // Poonawalla: whole extra duties bill at the day rate; only part-day extra hours stay at the ED rate.
+  // Poonawalla: every whole extra duty bills at the day rate; only part-day extra hours stay at the ED rate.
   const hourlyRateEdDays = billsWholeEdAtDayRate(ctx.customerName)
     ? Math.max(0, (r.totals.otDays ?? 0) - Math.min(r.totals.otDays ?? 0, r.wholeEdDays ?? 0))
     : r.totals.otDays ?? 0;

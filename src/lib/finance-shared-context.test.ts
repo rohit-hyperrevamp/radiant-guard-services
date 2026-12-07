@@ -149,7 +149,6 @@ function fakeDb() {
       eq: (c: string, v: unknown) => { if (key(c)) f.push((r) => r[c] === v); return b; },
       gte: (c: string, v: string) => { if (key(c)) f.push((r) => r[c] != null && String(r[c]) >= v); return b; },
       lte: (c: string, v: string) => { if (key(c)) f.push((r) => r[c] != null && String(r[c]) <= v); return b; },
-      gt: (c: string, v: number) => { if (key(c)) f.push((r) => r[c] != null && Number(r[c]) > v); return b; },
       in: (c: string, v: unknown[]) => { if (key(c)) f.push((r) => v.includes(r[c])); return b; },
       or: (filter: string) => { ors.push(`${table}:${filter}`); return b; }, order: () => b, limit: () => b,
       range: (a: number, z: number) => { range = [a, z]; return b; },

@@ -156,42 +156,6 @@ export type PeriodInputs = {
   links: Row[];
 };
 
-/**
- * Extra Duty rows that were Present days moved by the payroll-days cap or the monthly reliever rule
- * (`ed_from_cap` / `rule_orig_code = 'P'`), keyed unit|candidate|date|designation — the same flags the
- * invoice page reads per site, so register and page price these days identically (billsWholeEdAtDayRate).
- */
-async function movedFromPresentKeys(batch: { u: string; s: string; e: string }[], db = supabase): Promise<Set<string>> {
-  const keys = new Set<string>();
-  if (!batch.length) return keys;
-  const window = new Map(batch.map((b) => [b.u, b]));
-  const from = batch.reduce((m, b) => (b.s < m ? b.s : m), batch[0].s);
-  const to = batch.reduce((m, b) => (b.e > m ? b.e : m), batch[0].e);
-  const ids = [...window.keys()];
-  for (let i = 0; i < ids.length; i += 60) {
-    for (let page = 0; ; page++) {
-      const { data, error } = await db
-        .from("attendance_entries")
-        .select("unit_id, candidate_id, entry_date, designation_id")
-        .in("unit_id", ids.slice(i, i + 60))
-        .gte("entry_date", from)
-        .lte("entry_date", to)
-        .gt("ot_hours", 0)
-        .or("ed_from_cap.eq.true,rule_orig_code.eq.P")
-        .order("id")
-        .range(page * 1000, page * 1000 + 999);
-      if (error) throw error;
-      for (const r of (data ?? []) as { unit_id: string; candidate_id: string; entry_date: string; designation_id: string | null }[]) {
-        const w = window.get(r.unit_id);
-        const day = String(r.entry_date).slice(0, 10);
-        if (w && day >= w.s && day <= w.e) keys.add(`${r.unit_id}|${r.candidate_id}|${day}|${r.designation_id ?? ""}`);
-      }
-      if ((data ?? []).length < 1000) break;
-    }
-  }
-  return keys;
-}
-
 /** Site rows, contracts, rosters, postings and attendance of many sites, each over its own period. */
 export async function fetchPeriodInputs(periods: Map<string, UnitPeriod>, db = supabase): Promise<PeriodInputs> {
   const list = [...periods].map(([u, p]) => ({ u, s: p.start, e: p.end }));
@@ -223,9 +187,6 @@ export async function fetchPeriodInputs(periods: Map<string, UnitPeriod>, db = s
     }
     const c = payload.c ?? [];
     const d = payload.d ?? [];
-    // Only sites with a full-day Extra Duty row can have Present days moved to ED.
-    const wholeEdSites = new Set((payload.units ?? []).filter((u) => u.r.some((r) => Number(r[4]) >= 1)).map((u) => u.u));
-    const moved = await movedFromPresentKeys(batch.filter((b) => wholeEdSites.has(b.u)), db);
     for (const unit of payload.units ?? []) {
       out.entries.set(unit.u, unit.r.map(([ci, di, off, code, ot, shift, rel]) => ({
         candidate_id: c[ci],
@@ -235,7 +196,6 @@ export async function fetchPeriodInputs(periods: Map<string, UnitPeriod>, db = s
         ot_hours: ot,
         shift_hours: shift,
         is_reliever: rel === 1,
-        moved_from_p: moved.has(`${unit.u}|${c[ci]}|${addDays(unit.s, off)}|${di >= 0 ? d[di] : ""}`),
       })));
     }
   };

@@ -513,7 +513,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           "totalEmployerContributions": 0,
           "totalOtAmount": 692.31,
         },
-        "wholeEdDays": 0,
+        "wholeEdDays": 1,
       },
       {
         "billingDayBase": null,
