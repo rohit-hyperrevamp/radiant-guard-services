@@ -4,8 +4,8 @@ import { hourlyEdBillingRate, invoiceExtraDutyRate, splitInvoiceDuties } from ".
 
 describe("custom per-hour Extra Duty (Poonawalla Gujarat Security Guard)", () => {
   it("CLI3431 main duties remain days while its custom Extra Duty retains hourly pricing", () => {
-    const rate = invoiceExtraDutyRate("3e252135-eab1-4cf6-8fec-8b616a12e859", [], {
-      unitCode: "CLI3431", hourlyEd: { rate: 134, esic: 5, shiftHours: 8 },
+    const rate = invoiceExtraDutyRate([], {
+      hourlyEd: { rate: 134, esic: 5, shiftHours: 8 },
     });
     if (rate == null) throw new Error("Missing saved Extra Duty rate");
     const split = splitInvoiceDuties({ billedDays: 27.5, otDays: 1.5, regularRate: 900,
@@ -25,7 +25,7 @@ describe("custom per-hour Extra Duty (Poonawalla Gujarat Security Guard)", () =>
   });
 
   it("invoices 12 ED hours at ₹139 = ₹1,668", () => {
-    const perDuty = invoiceExtraDutyRate("any-unit", [], { hourlyEd: { rate: 134, esic: 5, shiftHours: 8 } });
+    const perDuty = invoiceExtraDutyRate([], { hourlyEd: { rate: 134, esic: 5, shiftHours: 8 } });
     expect(perDuty).toBe(1112);
     const split = splitInvoiceDuties({
       billedDays: 27.5, otDays: 1.5, regularRate: 900, extraDutyRate: perDuty!,
@@ -56,12 +56,9 @@ describe("payroll Extra Duty on custom per-hour rate", () => {
   });
 });
 
-import { showsHourlyEdAsDays as _days } from "./invoice-duty-rates";
 import { splitInvoiceDuties as _split } from "./invoice-duty-rates";
-describe("Bajaj Financial Securities ED in days", () => {
+describe("Contract switch: custom per-hour ED shown as days (Bajaj Financial Securities)", () => {
   it("shows 57.5 ED hours as 7.1875 days at ₹1,594.16 with the same amount", () => {
-    expect(_days("Bajaj Financial Securities Limited")).toBe(true);
-    expect(_days("Poonawalla Fincorp")).toBe(false);
     const s = _split({ billedDays: 20, otDays: 7.1875, regularRate: 900, extraDutyRate: 199.27 * 8, shiftHours: 8 });
     expect(s.edQuantity).toBe(7.1875);
     expect(s.edRate).toBe(1594.16);

@@ -4,7 +4,7 @@ import { getReference } from "@/lib/reference-data";
 import { fetchAllRevisions, fetchContractResources } from "@/lib/invoice-engine-bulk";
 import type { PayrollDayBaseLike } from "@/lib/payroll-days";
 import { fetchPostingShifts, shiftKey } from "@/lib/shift-resources";
-import { invoiceExtraDutyRate, isCli2989Caretaker } from "@/lib/invoice-duty-rates";
+import { invoiceExtraDutyRate } from "@/lib/invoice-duty-rates";
 import { contractMonthlyBilling } from "@/lib/contract-rate-display";
 import { invoiceCapPool, invoicePoolStrength } from "@/lib/invoice-present-cap";
 import { applyRateRevisionsWith } from "@/lib/rate-revisions";
@@ -41,7 +41,8 @@ export type ResourceRate = {
   invoicePresentCap?: boolean;
   invoiceCapQuantity?: number;
   extraDutyBillRate?: number | null;
-  extraDutyFromMonthlyBilling?: boolean;
+  /** Role ED rate formula that needs the billing divisor (billing_days): evaluated where the divisor is known. */
+  extraDutyFormula?: { expr: string; components: { name?: unknown; amount?: unknown; includeInOt?: unknown }[] } | null;
 };
 
 export type UnitFinance = {
@@ -176,7 +177,7 @@ export async function fetchPeriodContractCodes(
 export const RATE_CARD_RESOURCE_COLS = [
   "id", "contract_id", "designation_id", "quantity", "shift_hours", "components", "benefits", "deductions",
   "employer_contributions", "payroll_day_base_id", "billing_day_base_id", "invoice_present_cap", "round_off_final",
-  "round_off_totals", "ot_basis", "ot_hourly_rate", "ot_hourly_esic",
+  "round_off_totals", "ot_basis", "ot_hourly_rate", "ot_hourly_esic", "invoice_ed_rate_formula",
 ] as const;
 
 export type FetchUnitFinanceOptions = {
@@ -226,7 +227,6 @@ export async function fetchUnitFinance(
     hasPeriods(periods) ? fetchAllRevisions() : Promise.resolve(null),
   ]);
   const desigMap = new Map(designations.map((d) => [d.id as string, d.name as string]));
-  const unitCodeById = new Map(units.map((u) => [u.id, u.code]));
 
   // The per-duty billing rate the invoice prints is the monthly value divided by
   // the resource's billing-days rule (falling back to its payroll-days rule).
@@ -288,16 +288,17 @@ export async function fetchUnitFinance(
       netRate: Math.round(Math.max(0, grossRate - deductionRate) * 100) / 100,
       billRate: monthlyBilling,
       invoicePresentCap: r.invoice_present_cap === true,
-      extraDutyBillRate: invoiceExtraDutyRate(unitId, Array.isArray(r.components) ? r.components : [], {
-        unitCode: unitCodeById.get(unitId),
-        designationName: (r.designation_id ? desigMap.get(String(r.designation_id)) : undefined) ?? null,
+      extraDutyBillRate: invoiceExtraDutyRate(Array.isArray(r.components) ? r.components : [], {
         monthlyBilling,
+        edRateFormula: (r.invoice_ed_rate_formula as string | null | undefined) ?? null,
         // Contract "custom per-hour" Extra Duty bills (ED wage + ESIC) per hour.
         hourlyEd: r.ot_basis === "hourly"
           ? { rate: r.ot_hourly_rate as number | null, esic: r.ot_hourly_esic as number | null, shiftHours: Number(r.shift_hours) || 8 }
           : null,
       }),
-      extraDutyFromMonthlyBilling: isCli2989Caretaker(unitCodeById.get(unitId), r.designation_id ? desigMap.get(String(r.designation_id)) : null),
+      extraDutyFormula: r.ot_basis !== "hourly" && /\bbilling_days\b/.test(String(r.invoice_ed_rate_formula ?? ""))
+        ? { expr: String(r.invoice_ed_rate_formula), components: Array.isArray(r.components) ? r.components : [] }
+        : null,
       payrollDayBase: r.payroll_day_base_id ? payrollBaseById.get(String(r.payroll_day_base_id)) ?? null : null,
       billingDayBase: r.billing_day_base_id ? billingBaseById.get(String(r.billing_day_base_id)) ?? null : null,
     };
@@ -341,7 +342,7 @@ export async function fetchUnitFinance(
               : rates[0].netRate,
           billRate: committed > 0 ? monthlyContracted / committed : rates[0].billRate,
           extraDutyBillRate: rates[0].extraDutyBillRate,
-          extraDutyFromMonthlyBilling: rates[0].extraDutyFromMonthlyBilling,
+          extraDutyFormula: rates[0].extraDutyFormula,
           payrollDayBase: rates[0].payrollDayBase,
           billingDayBase: rates[0].billingDayBase,
         }

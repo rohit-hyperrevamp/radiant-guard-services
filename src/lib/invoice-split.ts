@@ -17,6 +17,12 @@ export type InvoiceSplit = {
   edLines?: boolean;
   /** Contract choice: show the Extra Duty line per day or per hour (amount unchanged). Null = default. */
   edUnit?: InvoiceEdUnit | null;
+  /** Contract switch: every whole Extra Duty day bills at the contract day rate (part-day hours stay at the ED rate). */
+  wholeEdAtDayRate?: boolean;
+  /** Contract switch: a custom per-hour ED rate is shown on the invoice as days (rate × shift hours). */
+  hourlyEdAsDays?: boolean;
+  /** Contract switch: duty lines print "@ Rs. <day rate> Per Duty" instead of the monthly rate. */
+  perDutyLabel?: boolean;
 };
 
 /** How the Extra Duty line is priced on the invoice page / print / exports. Display only. */
@@ -99,9 +105,21 @@ export function resolveInvoiceSplit(contractRule: unknown, organizationRule: unk
   return parseInvoiceSplit(contractRule ?? organizationRule);
 }
 
+/** Contract columns that shape the invoice output (see INVOICE_SPLIT_CONTRACT_COLS). */
+export type InvoiceSplitContractRow = {
+  invoice_split?: unknown;
+  invoice_ed_mode?: unknown;
+  invoice_ed_unit?: unknown;
+  invoice_whole_ed_day_rate?: unknown;
+  invoice_hourly_ed_as_days?: unknown;
+  invoice_per_duty_label?: unknown;
+};
+export const INVOICE_SPLIT_CONTRACT_COLS =
+  "invoice_split, invoice_ed_mode, invoice_ed_unit, invoice_whole_ed_day_rate, invoice_hourly_ed_as_days, invoice_per_duty_label";
+
 /** Pure form of loadOrgInvoiceSplit: the contract's own rule, else the organization's, then the contract ED mode. */
 export function resolveOrgInvoiceSplit(
-  contract: { invoice_split?: unknown; invoice_ed_mode?: unknown; invoice_ed_unit?: unknown } | null | undefined,
+  contract: InvoiceSplitContractRow | null | undefined,
   customerSplit: unknown,
 ): InvoiceSplit {
   const edMode = normalizeInvoiceEdMode(contract?.invoice_ed_mode);
@@ -110,19 +128,23 @@ export function resolveOrgInvoiceSplit(
     contract?.invoice_split != null
       ? applyInvoiceEdMode(resolveInvoiceSplit(contract.invoice_split, null), edMode)
       : applyInvoiceEdMode(parseInvoiceSplit(customerSplit), edMode);
-  return edUnit ? { ...split, edUnit } : split;
+  const out: InvoiceSplit = edUnit ? { ...split, edUnit } : { ...split };
+  if (contract?.invoice_whole_ed_day_rate === true) out.wholeEdAtDayRate = true;
+  if (contract?.invoice_hourly_ed_as_days === true) out.hourlyEdAsDays = true;
+  if (contract?.invoice_per_duty_label === true) out.perDutyLabel = true;
+  return out;
 }
 
 export async function loadOrgInvoiceSplit(customerId: string | null, contractId?: string | null): Promise<InvoiceSplit> {
-  let contract: { invoice_split?: unknown; invoice_ed_mode?: unknown; invoice_ed_unit?: unknown } | null = null;
+  let contract: InvoiceSplitContractRow | null = null;
   if (contractId) {
     const { data, error } = await supabase
       .from("client_contracts")
-      .select("invoice_split, invoice_ed_mode, invoice_ed_unit" as never)
+      .select(INVOICE_SPLIT_CONTRACT_COLS as never)
       .eq("id", contractId)
       .maybeSingle();
     if (error) throw error;
-    contract = data as { invoice_split?: unknown; invoice_ed_mode?: unknown; invoice_ed_unit?: unknown } | null;
+    contract = data as InvoiceSplitContractRow | null;
     if (contract?.invoice_split != null) return resolveOrgInvoiceSplit(contract, null);
   }
   if (!customerId) return resolveOrgInvoiceSplit(contract, null);

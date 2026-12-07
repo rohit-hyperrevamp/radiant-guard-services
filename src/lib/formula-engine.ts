@@ -266,7 +266,12 @@ function evalNode(n: Node, ctx: FormulaContext): number {
       const args = n.args.map((a) => evalNode(a, ctx));
       if (n.name === "min") return Math.min(...args);
       if (n.name === "max") return Math.max(...args);
-      if (n.name === "round") return Math.round(args[0] ?? 0);
+      if (n.name === "round") {
+        // round(x) to a whole number; round(x, 2) to 2 decimals (paise).
+        const digits = Math.max(0, Math.min(6, Math.trunc(args[1] ?? 0)));
+        const f = 10 ** digits;
+        return Math.round((args[0] ?? 0) * f) / f;
+      }
       if (n.name === "floor") return Math.floor(args[0] ?? 0);
       if (n.name === "ceil") return Math.ceil(args[0] ?? 0);
       return 0;

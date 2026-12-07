@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { billingRatePerDay, misBillingLine, periodDateList } from "./mis-billing";
-import { CLI4096_UNIT_ID, invoiceExtraDutyRate, splitInvoiceDuties } from "./invoice-duty-rates";
+import { invoiceExtraDutyRate, splitInvoiceDuties } from "./invoice-duty-rates";
+
+// CLI4096 contract roles store this Invoice Extra Duty rate formula (contract_resources.invoice_ed_rate_formula).
+const CLI4096_ED_FORMULA = "round((basic + da) / 26 * 2, 2)";
 
 const bases = {
   billingDayBase: { method: "fixed_days" as const, fixedDays: 27 },
@@ -29,11 +32,12 @@ describe("CLI4096 fixed 27-day billing divisor", () => {
 describe("CLI4096 separate Extra Duty invoice billing", () => {
   const components = [{ name: "Basic", amount: 12324 }, { name: "DA", amount: 1573 }, { name: "HRA", amount: 695 }];
   it("bills Extra Duty at Basic plus DA divided by 26 times two, excluding HRA", () => {
-    expect(invoiceExtraDutyRate(CLI4096_UNIT_ID, components)).toBe(1069);
-    expect(invoiceExtraDutyRate(CLI4096_UNIT_ID, [...components, { name: "HRA", amount: 9000 }])).toBe(1069);
+    expect(invoiceExtraDutyRate(components, { edRateFormula: CLI4096_ED_FORMULA })).toBe(1069);
+    expect(invoiceExtraDutyRate([...components, { name: "HRA", amount: 9000 }], { edRateFormula: CLI4096_ED_FORMULA })).toBe(1069);
   });
-  it("leaves every other site's invoice billing unchanged", () => {
-    expect(invoiceExtraDutyRate("another-site", components)).toBeNull();
+  it("leaves roles without a formula unchanged", () => {
+    expect(invoiceExtraDutyRate(components)).toBeNull();
+    expect(invoiceExtraDutyRate(components, { edRateFormula: "  " })).toBeNull();
     expect(misBillingLine({ perDay: 805.69, billedDays: 28, otDays: 2, total: 22559.32, intraState: true }).otRate).toBe(805.69);
   });
   it("bills 26 regular duties plus two Extra Duties without charging ED twice", () => {

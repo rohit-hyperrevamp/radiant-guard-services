@@ -3,7 +3,8 @@ import { invoiceExtraDutyRate, splitInvoiceDuties } from "./invoice-duty-rates";
 import { computeWages } from "./payroll-calc";
 
 describe("CLI2989 caretaker separate Extra Duty invoice", () => {
-  const context = { unitCode: "CLI2989", designationName: "Care Taker", monthlyBilling: 25445.63, billingDays: 27 };
+  // CLI2989 Care Taker role's Invoice Extra Duty rate formula (contract_resources.invoice_ed_rate_formula).
+  const context = { edRateFormula: "monthly_billing / billing_days * 2", monthlyBilling: 25445.63, billingDays: 27 };
   it("derives September ED from the saved Basic and DA selection and days-minus-four rule", () => {
     const wages = computeWages(
       { pDays: 27, phDays: 0, otDays: 1.5, otHours: 1.5, otherPaidDays: 0, tDays: 28.5 },
@@ -22,7 +23,7 @@ describe("CLI2989 caretaker separate Extra Duty invoice", () => {
     expect(wages.totalOtAmount).toBe(1682.69);
   });
   it("bills image-108's twelve ED hours at displayed 235.61 for 2827.29", () => {
-    const rate = invoiceExtraDutyRate("site", [], context);
+    const rate = invoiceExtraDutyRate([], context);
     expect(rate).toBeCloseTo(25445.63 / 27 * 2, 8);
     const extra = splitInvoiceDuties({ billedDays: 1.5, otDays: 1.5, regularRate: 942.43, extraDutyRate: rate ?? 0, shiftHours: 8, extraDutyHourly: true, exactExtraDutyRate: true });
     expect(extra.regularQuantity).toBe(0);
@@ -35,8 +36,8 @@ describe("CLI2989 caretaker separate Extra Duty invoice", () => {
     expect(extra.regularQuantity).toBe(27);
     expect(extra.edQuantity).toBe(12);
   });
-  it("does not apply caretaker pricing to another role or client", () => {
-    expect(invoiceExtraDutyRate("site", [], { ...context, designationName: "Security Guard" })).toBeNull();
-    expect(invoiceExtraDutyRate("site", [], { ...context, unitCode: "CLI2990" })).toBeNull();
+  it("does not apply caretaker pricing to a role without the formula, or without billing days", () => {
+    expect(invoiceExtraDutyRate([], { ...context, edRateFormula: null })).toBeNull();
+    expect(invoiceExtraDutyRate([], { ...context, billingDays: undefined })).toBeNull();
   });
 });

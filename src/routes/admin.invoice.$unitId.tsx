@@ -38,7 +38,7 @@ import { resolveLwf } from "@/lib/lwf-lookup";
 import { writeXlsx } from "@/lib/csv-export";
 import { buildMisSheet, loadMisDisabledCustomerIds, loadMisTemplateForCustomer, loadMisUnitValues } from "@/lib/mis-template";
 import { misBillingLine } from "@/lib/mis-billing";
-import { exactDayRateFor, invoiceExtraDutyRate, invoiceDutyBillingLines, showsHourlyEdAsDays, isCli2989Caretaker, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
+import { exactDayRateFor, invoiceDutyBillingLines, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { gstinStateCode } from "@/lib/gstin";
 import { fetchAttendanceEntriesForPeriod } from "@/lib/attendance-fetch";
 import { buildTallyVoucherRows, writeTallyBillingXlsx } from "@/lib/tally-billing";
@@ -603,6 +603,8 @@ function PayrollUnitPage() {
       unitLabel: string;
       quantity: number;
       amount: number;
+      /** Contract role's printed Extra Duty line text ({monthly} = monthly rate). */
+      edLabel: string | null;
     };
     const groups = new Map<string, Group>();
     for (const r of billable) {
@@ -615,6 +617,7 @@ function PayrollUnitPage() {
           designation, rateWindowLabel: r.rateWindowLabel ?? null, monthly: m.contracted, payrollDays: m.payrollDays,
           shiftHours: m.shiftHours, unitRate: item.rate, unitLabel: item.unitLabel,
           quantity: 0, amount: 0,
+          edLabel: item.kind === "Extra Duty" ? (r.resource?.invoiceEdLabel?.trim() || null) : null,
         };
         g.quantity = roundDutyDays(g.quantity + item.quantity);
         g.amount = r2(g.amount + item.amount);
@@ -678,13 +681,13 @@ function PayrollUnitPage() {
               ? `${g.designation} @ Rs. ${g.monthly.toFixed(2)} Rate ${g.payrollDays} Days (${g.rateWindowLabel})`
               : g.rateWindowLabel
               ? `${g.designation} @ Rs. ${g.unitRate.toFixed(2)} Per ${g.unitLabel === "hrs" ? "Hour" : "Duty"} (${g.rateWindowLabel})`
-              : isCli2989Caretaker(unit?.code, g.designation) && g.designation.includes("· Extra Duty")
-              ? `Care Takers @ Rs. ${g.monthly.toFixed(2)} For 26/27 Days (Extra Duty HRS*2)`
+              : g.edLabel
+              ? g.edLabel.replace(/\{monthly\}/g, g.monthly.toFixed(2))
               : g.designation.includes("· Extra Duty") && g.unitLabel === "hrs"
               ? `${g.designation} @ Rs. ${g.unitRate.toFixed(2)} Per Hour`
               : g.unitLabel === "hrs"
               ? `${g.designation} @ Rs. ${g.unitRate.toFixed(2)} Per Hour for ${g.payrollDays} Days For ${String(g.shiftHours).padStart(2, "0")} Hrs Duty`
-              : g.designation.includes("· Extra Duty") || invoiceExtraDutyRate(unitId, []) != null
+              : g.designation.includes("· Extra Duty") || invoiceSplit.perDutyLabel === true
                 ? `${g.designation} @ Rs. ${g.unitRate.toFixed(2)} Per Duty`
                 : `${g.designation} @ Rs ${invoiceMonthlyRateLabel(g.monthly)}/-`,
           hsnSac: hsn,

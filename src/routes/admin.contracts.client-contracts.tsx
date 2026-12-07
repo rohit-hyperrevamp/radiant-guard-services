@@ -235,6 +235,12 @@ type ClientContract = {
   invoiceEdMode?: InvoiceEdMode | null;
   /** Extra Duty line priced per day or per hour on the invoice (null = default per day). */
   invoiceEdUnit?: InvoiceEdUnit | null;
+  /** Invoice: bill every whole Extra Duty day at the contract day rate (part-day hours stay at the ED rate). */
+  invoiceWholeEdDayRate?: boolean;
+  /** Invoice: show a custom per-hour Extra Duty rate as days (rate × shift hours). */
+  invoiceHourlyEdAsDays?: boolean;
+  /** Invoice: print duty lines as "@ Rs. <day rate> Per Duty" instead of the monthly rate. */
+  invoicePerDutyLabel?: boolean;
   woAsPresent?: boolean;
   gstOption: GstOption;
   status: ContractStatus;
@@ -398,6 +404,12 @@ export type ContractResource = {
   /** otBasis "hourly": ED wage per hour and ESIC per hour billed on top. */
   otHourlyRate?: number | null;
   otHourlyEsic?: number | null;
+  /** Invoice only: per-duty Extra Duty billing rate formula (blank = the usual ED rate). */
+  invoiceEdRateFormula?: string | null;
+  /** Invoice only: show this role's Extra Duty per hour. */
+  invoiceEdPerHour?: boolean;
+  /** Invoice only: printed text of this role's Extra Duty line ({monthly} = monthly rate). */
+  invoiceEdLabel?: string | null;
   /** Optional ESI charged on the Extra Duty amount (client exception). */
   otEsi?: OtEsiSetting | null;
 };
@@ -439,6 +451,9 @@ function cloneContractResource(resource: ContractResource): ContractResource {
     otHourlyRate: resource.otBasis === "hourly" ? Number(resource.otHourlyRate) || 0 : null,
     otHourlyEsic: resource.otBasis === "hourly" ? Number(resource.otHourlyEsic) || 0 : null,
     otEsi: resource.otEsi?.enabled ? { ...resource.otEsi } : null,
+    invoiceEdRateFormula: resource.invoiceEdRateFormula?.trim() || null,
+    invoiceEdPerHour: resource.invoiceEdPerHour === true,
+    invoiceEdLabel: resource.invoiceEdLabel?.trim() || null,
   });
 }
 
@@ -583,6 +598,9 @@ function rowToContract(r: Record<string, unknown>): ClientContract {
     billingTypeId: r.billing_type_id ? String(r.billing_type_id) : null,
     invoiceEdMode: normalizeInvoiceEdMode(r.invoice_ed_mode),
     invoiceEdUnit: normalizeInvoiceEdUnit(r.invoice_ed_unit),
+    invoiceWholeEdDayRate: r.invoice_whole_ed_day_rate === true,
+    invoiceHourlyEdAsDays: r.invoice_hourly_ed_as_days === true,
+    invoicePerDutyLabel: r.invoice_per_duty_label === true,
     gstOption: (r.gst_option as GstOption) ?? "csgst",
     woAsPresent: Boolean(r.wo_as_present),
     status: (r.status as ContractStatus) ?? "inactive",
@@ -741,7 +759,7 @@ function useContracts() {
           fetchRegisterPagesParallel((from, to, withCount) =>
             supabase
               .from("client_contracts" as never)
-              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
+              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_hourly_ed_as_days,invoice_per_duty_label,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
               .order("created_at", { ascending: false })
               .order("id", { ascending: false })
               .range(from, to)
@@ -821,6 +839,9 @@ function useContracts() {
       billing_type_id: p.billingTypeId,
       invoice_ed_mode: invoiceEdModeForSave(p.invoiceEdMode),
       invoice_ed_unit: normalizeInvoiceEdUnit(p.invoiceEdUnit),
+      invoice_whole_ed_day_rate: p.invoiceWholeEdDayRate === true,
+      invoice_hourly_ed_as_days: p.invoiceHourlyEdAsDays === true,
+      invoice_per_duty_label: p.invoicePerDutyLabel === true,
       gst_option: p.gstOption,
       wo_as_present: Boolean(p.woAsPresent),
     };
@@ -1325,7 +1346,7 @@ function useContractResources(contractId: string | null) {
       const { data, error } = await supabase
         .from("contract_resources" as never)
         .select(
-          "id,designation_id,role_key,service_type_id,quantity,shift_hours,components,sort_order,payroll_day_base_id,billing_day_base_id,invoice_present_cap,benefits,deductions,employer_contributions,round_off_final,round_off_totals,ot_multiplier,ot_basis,ot_formula,ot_esi,ot_hourly_rate,ot_hourly_esic",
+          "id,designation_id,role_key,service_type_id,quantity,shift_hours,components,sort_order,payroll_day_base_id,billing_day_base_id,invoice_present_cap,benefits,deductions,employer_contributions,round_off_final,round_off_totals,ot_multiplier,ot_basis,ot_formula,ot_esi,ot_hourly_rate,ot_hourly_esic,invoice_ed_rate_formula,invoice_ed_per_hour,invoice_ed_label",
         )
         .eq("contract_id", contractId)
         .order("sort_order");
@@ -1354,6 +1375,9 @@ function useContractResources(contractId: string | null) {
         otHourlyRate: (r as { ot_hourly_rate?: number | null }).ot_hourly_rate == null ? null : Number((r as { ot_hourly_rate?: number | null }).ot_hourly_rate),
         otHourlyEsic: (r as { ot_hourly_esic?: number | null }).ot_hourly_esic == null ? null : Number((r as { ot_hourly_esic?: number | null }).ot_hourly_esic),
         otBasis: ((r as { ot_basis?: string }).ot_basis ?? "components") as "components" | "gross" | "earned_gross" | "formula" | "hourly",
+        invoiceEdRateFormula: (r as { invoice_ed_rate_formula?: string | null }).invoice_ed_rate_formula ?? null,
+        invoiceEdPerHour: (r as { invoice_ed_per_hour?: boolean | null }).invoice_ed_per_hour === true,
+        invoiceEdLabel: (r as { invoice_ed_label?: string | null }).invoice_ed_label ?? null,
       }));
     },
   });
@@ -2053,6 +2077,9 @@ async function persistResources(contractId: string, resources: ContractResource[
     ot_esi: r.otEsi?.enabled ? r.otEsi : null,
     ot_hourly_rate: r.otBasis === "hourly" ? Number(r.otHourlyRate) || 0 : null,
     ot_hourly_esic: r.otBasis === "hourly" ? Number(r.otHourlyEsic) || 0 : null,
+    invoice_ed_rate_formula: r.invoiceEdRateFormula?.trim() || null,
+    invoice_ed_per_hour: r.invoiceEdPerHour === true,
+    invoice_ed_label: r.invoiceEdLabel?.trim() || null,
   }));
   // Save first and delete stale rows only after every write succeeds. The old
   // delete-then-insert sequence could permanently empty a contract whenever
@@ -3753,6 +3780,9 @@ function ContractFormDialog({
   
   const [gstOption, setGstOption] = useState<GstOption>("csgst");
   const [woAsPresent, setWoAsPresent] = useState(false);
+  const [invoiceWholeEdDayRate, setInvoiceWholeEdDayRate] = useState(false);
+  const [invoiceHourlyEdAsDays, setInvoiceHourlyEdAsDays] = useState(false);
+  const [invoicePerDutyLabel, setInvoicePerDutyLabel] = useState(false);
   const [approvalValue, setApprovalValue] = useState<ApprovalPickerValue>(null);
   const [unitPickerOpen, setUnitPickerOpen] = useState(false);
   const [quickUnitOpen, setQuickUnitOpen] = useState(false);
@@ -3827,6 +3857,9 @@ function ContractFormDialog({
       
       setGstOption(editing.gstOption);
       setWoAsPresent(Boolean(editing.woAsPresent));
+      setInvoiceWholeEdDayRate(editing.invoiceWholeEdDayRate === true);
+      setInvoiceHourlyEdAsDays(editing.invoiceHourlyEdAsDays === true);
+      setInvoicePerDutyLabel(editing.invoicePerDutyLabel === true);
       setApprovalValue(getApprovalPickerValue(editing));
     } else {
       setContractCode("");
@@ -3844,6 +3877,7 @@ function ContractFormDialog({
       setBillingTypeId(""); setInvoiceEdMode("combined"); setInvoiceEdUnit(null);
       
       setGstOption("csgst"); setWoAsPresent(false);
+      setInvoiceWholeEdDayRate(false); setInvoiceHourlyEdAsDays(false); setInvoicePerDutyLabel(false);
       setApprovalValue(null);
     }
     setResources([]);
@@ -3985,7 +4019,7 @@ function ContractFormDialog({
       startDate: submittedStartDate, endDate: submittedEndDate,
       expiryDate: submittedExpiryDate, originalStartDate: originalStartDate || submittedStartDate, renewalCount, description,
       serviceTypeId: serviceTypeId || null, payrollWindowId: payrollWindowId || null,
-      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, gstOption, woAsPresent, status: editing?.status ?? "inactive",
+      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, invoiceWholeEdDayRate, invoiceHourlyEdAsDays, invoicePerDutyLabel, gstOption, woAsPresent, status: editing?.status ?? "inactive",
       approvalStatus: editing?.approvalStatus ?? "pending", prospectStage: editing?.prospectStage ?? "new",
       rejectionReason: editing?.rejectionReason ?? "", createdBy: editing?.createdBy ?? null,
       promotedAt: editing?.promotedAt ?? null,
@@ -4451,6 +4485,42 @@ function ContractFormDialog({
                   </Field>
                 </div>
               ) : null}
+              <div className="sm:col-span-3">
+                <Field label="Invoice pricing rules (this contract only)">
+                  <div className="grid gap-2">
+                    {([
+                      {
+                        on: invoiceWholeEdDayRate, set: setInvoiceWholeEdDayRate,
+                        label: "Bill every whole Extra Duty day at the day rate",
+                        hint: "Cap/reliever-moved P, reliever duties and worked weekly offs bill as extra duties at the contract day rate; only part-day extra hours use the Extra Duty rate. Invoice only — payroll unchanged.",
+                      },
+                      {
+                        on: invoiceHourlyEdAsDays, set: setInvoiceHourlyEdAsDays,
+                        label: "Show a custom per-hour Extra Duty rate as days",
+                        hint: "Roles with a custom per-hour ED rate print ED as days at (hourly rate × shift hours). Same amount.",
+                      },
+                      {
+                        on: invoicePerDutyLabel, set: setInvoicePerDutyLabel,
+                        label: "Print duty lines as \"@ Rs. <day rate> Per Duty\"",
+                        hint: "Instead of the monthly rate in the line text. Display only.",
+                      },
+                    ] as const).map((opt) => (
+                      <label key={opt.label} className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={opt.on}
+                          onChange={(e) => opt.set(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 accent-accent"
+                        />
+                        <span>
+                          <span className="text-xs font-semibold">{opt.label}</span>
+                          <span className="block text-[11px] text-muted-foreground">{opt.hint}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </Field>
+              </div>
             </div>
           </Section>
           </div>
@@ -5427,6 +5497,9 @@ export function ResourceFormDialog({
   const [otEsi, setOtEsi] = useState<OtEsiSetting | null>(null);
   const [otHourlyRate, setOtHourlyRate] = useState<string>("");
   const [otHourlyEsic, setOtHourlyEsic] = useState<string>("");
+  const [invoiceEdRateFormula, setInvoiceEdRateFormula] = useState<string>("");
+  const [invoiceEdPerHour, setInvoiceEdPerHour] = useState(false);
+  const [invoiceEdLabel, setInvoiceEdLabel] = useState<string>("");
   const [designationOpen, setDesignationOpen] = useState(false);
   const [allowancePickerOpen, setAllowancePickerOpen] = useState(false);
   const [designationQuery, setDesignationQuery] = useState("");
@@ -5487,6 +5560,9 @@ export function ResourceFormDialog({
       setOtEsi(initial.otEsi?.enabled ? { ...initial.otEsi } : null);
       setOtHourlyRate(initial.otHourlyRate != null ? String(initial.otHourlyRate) : "");
       setOtHourlyEsic(initial.otHourlyEsic != null ? String(initial.otHourlyEsic) : "");
+      setInvoiceEdRateFormula(initial.invoiceEdRateFormula ?? "");
+      setInvoiceEdPerHour(initial.invoiceEdPerHour === true);
+      setInvoiceEdLabel(initial.invoiceEdLabel ?? "");
       setResourceBaselineSnapshot(serializeContractResources([{ ...initial, otMultiplier: Number(initial.otMultiplier ?? 1) || 1, otBasis: initial.otBasis ?? "components", otFormula: initial.otFormula ?? "", otEsi: initial.otEsi?.enabled ? { ...initial.otEsi } : null, components: nextComponents, benefits: nextBenefits, deductions: nextDeductions, employerContributions: nextEmployerContributions, roundOffFinal: initial.roundOffFinal === true, roundOffTotals: { ...(initial.roundOffTotals ?? {}) } }]));
     } else {
       const nextComponents = allowanceTypes
@@ -5548,9 +5624,12 @@ export function ResourceFormDialog({
       otHourlyRate: otBasis === "hourly" ? Number(otHourlyRate) || 0 : null,
       otHourlyEsic: otBasis === "hourly" ? Number(otHourlyEsic) || 0 : null,
       otEsi: otEsi?.enabled ? otEsi : null,
+      invoiceEdRateFormula: invoiceEdRateFormula.trim() || null,
+      invoiceEdPerHour,
+      invoiceEdLabel: invoiceEdLabel.trim() || null,
         },
       ]),
-    [benefits, billingDayBaseId, invoicePresentCap, components, deductions, designationId, employerContributions, initial?.id, payrollDayBaseId, quantity, shiftHours, roleKey, serviceTypeId, roundOffFinal, roundTotals, otMultiplier, otBasis, otFormula, otEsi, otHourlyRate, otHourlyEsic],
+    [benefits, billingDayBaseId, invoicePresentCap, components, deductions, designationId, employerContributions, initial?.id, payrollDayBaseId, quantity, shiftHours, roleKey, serviceTypeId, roundOffFinal, roundTotals, otMultiplier, otBasis, otFormula, otEsi, otHourlyRate, otHourlyEsic, invoiceEdRateFormula, invoiceEdPerHour, invoiceEdLabel],
   );
   const resourceHasChanges = resourceBaselineSnapshot !== "" && currentResourceSnapshot !== resourceBaselineSnapshot;
 
@@ -6345,6 +6424,9 @@ export function ResourceFormDialog({
       otHourlyRate: otBasis === "hourly" ? Number(otHourlyRate) || 0 : null,
       otHourlyEsic: otBasis === "hourly" ? Number(otHourlyEsic) || 0 : null,
       otEsi: otEsi?.enabled ? otEsi : null,
+      invoiceEdRateFormula: invoiceEdRateFormula.trim() || null,
+      invoiceEdPerHour,
+      invoiceEdLabel: invoiceEdLabel.trim() || null,
     });
   };
 
@@ -6376,6 +6458,9 @@ export function ResourceFormDialog({
       otHourlyRate: otBasis === "hourly" ? Number(otHourlyRate) || 0 : null,
       otHourlyEsic: otBasis === "hourly" ? Number(otHourlyEsic) || 0 : null,
       otEsi: otEsi?.enabled ? otEsi : null,
+      invoiceEdRateFormula: invoiceEdRateFormula.trim() || null,
+      invoiceEdPerHour,
+      invoiceEdLabel: invoiceEdLabel.trim() || null,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inline, currentResourceSnapshot]);
@@ -6956,6 +7041,42 @@ export function ResourceFormDialog({
                       </p>
                     </div>
                   ) : null}
+                  <div className="w-full space-y-2 rounded-lg border border-border bg-background p-2">
+                    <div className="text-xs font-semibold text-foreground">Invoice Extra Duty rate (invoice only — payroll unchanged)</div>
+                    <Input
+                      className="h-8 font-mono text-xs"
+                      value={invoiceEdRateFormula}
+                      onChange={(e) => setInvoiceEdRateFormula(e.target.value)}
+                      placeholder="Blank = usual ED rate · e.g. round(monthly_billing / 26 * 2, 2)"
+                    />
+                    <div className="flex flex-wrap gap-1">
+                      {[
+                        ...components.map((c) => slugifyVar(c.name)).filter(Boolean),
+                        "ot_wage", "monthly_billing", "billing_days", "round(", ", 2)",
+                        "+", "-", "*", "/", "(", ")",
+                      ].filter((v, i, a) => a.indexOf(v) === i).map((v) => (
+                        <button key={v} type="button" className="rounded border border-border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setInvoiceEdRateFormula((f) => `${f.trimEnd()} ${v}`.trim())}>
+                          {v}
+                        </button>
+                      ))}
+                    </div>
+                    {invoiceEdRateFormula.trim() && !validateExpression(invoiceEdRateFormula).ok ? (
+                      <p className="text-[11px] text-destructive">Formula is not valid.</p>
+                    ) : null}
+                    <p className="text-[11px] text-muted-foreground">
+                      Per-duty Extra Duty billing rate. ot_wage = pay lines ticked for Extra Duty; monthly_billing = saved monthly billing; billing_days = this line's billing divisor; round(x, 2) rounds to paise.
+                    </p>
+                    <label className="flex cursor-pointer items-center gap-2 text-xs">
+                      <input type="checkbox" checked={invoiceEdPerHour} onChange={(e) => setInvoiceEdPerHour(e.target.checked)} className="h-4 w-4 accent-accent" />
+                      Show this role's Extra Duty per hour on the invoice
+                    </label>
+                    <Input
+                      className="h-8 text-xs"
+                      value={invoiceEdLabel}
+                      onChange={(e) => setInvoiceEdLabel(e.target.value)}
+                      placeholder="Optional Extra Duty line text · {monthly} = monthly rate"
+                    />
+                  </div>
                   <label className={`${otBasis === "formula" || otBasis === "hourly" ? "hidden" : "flex"} items-center gap-2 text-xs font-semibold text-muted-foreground`}>
                     Multiplier ×
                     <Input

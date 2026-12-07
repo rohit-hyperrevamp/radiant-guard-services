@@ -291,6 +291,12 @@ export type ContractResourceLike = {
   otHourlyRate?: number | null;
   /** otBasis "hourly": ESIC per ED hour billed on top of the wage (₹, invoice only). */
   otHourlyEsic?: number | null;
+  /** Invoice only: per-duty Extra Duty billing rate formula (see invoiceEdFormulaRate). Payroll ignores it. */
+  invoiceEdRateFormula?: string | null;
+  /** Invoice only: price this role's Extra Duty per hour on the invoice. */
+  invoiceEdPerHour?: boolean;
+  /** Invoice only: printed text for this role's Extra Duty line ({monthly} = monthly rate). */
+  invoiceEdLabel?: string | null;
   /** Shift length of the contract line, used to turn an hourly ED rate into a per-duty rate. */
   otShiftHours?: number | null;
   /** ESI charged on the Extra Duty amount, only when switched on for the role. */

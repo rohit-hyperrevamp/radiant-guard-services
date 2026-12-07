@@ -34,7 +34,7 @@ import {
   roundGrossRupees,
 } from "@/lib/payroll-calc";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
-import { exactDayRateFor, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, showsHourlyEdAsDays, billsWholeEdAtDayRate, wholeExtraDutyDays, isCli2989Caretaker, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
+import { exactDayRateFor, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { fetchAttendanceEntriesForPeriod, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
 import { normShift, shiftKey } from "@/lib/shift-resources";
 import { applyRateRevisionsWith, fetchRevisions, rateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
@@ -74,7 +74,7 @@ export type RawDeduction = { candidate_id: string; deduction_name: string; calcu
 
 export const ADDITION_COLS = "candidate_id, addition_type_id, addition_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, repeat_monthly, prorate_by_days, counts_for_pf, counts_for_esi, formula_expression, per_day_amount, source_kind";
 export const DEDUCTION_COLS = "candidate_id, deduction_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind";
-export const RESOURCE_COLS = "id, designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, billing_day_base_id, invoice_present_cap, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_final, round_off_totals";
+export const RESOURCE_COLS = "id, designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, billing_day_base_id, invoice_present_cap, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_final, round_off_totals, invoice_ed_rate_formula, invoice_ed_per_hour, invoice_ed_label";
 
 /** Everything one site's invoice needs for one period. */
 export type InvoiceUnitData = {
@@ -133,7 +133,7 @@ function cleanLedgerName(raw: string | null | undefined): string {
 /** Dated rates store wages only; Extra Duty settings always come from the contract line. */
 function contractOtFields(r: Row): Row {
   const out: Row = {};
-  for (const k of ["ot_basis", "ot_formula", "ot_multiplier", "ot_hourly_rate", "ot_hourly_esic", "ot_esi"]) if (k in r) out[k] = r[k];
+  for (const k of ["ot_basis", "ot_formula", "ot_multiplier", "ot_hourly_rate", "ot_hourly_esic", "ot_esi", "invoice_ed_rate_formula", "invoice_ed_per_hour", "invoice_ed_label"]) if (k in r) out[k] = r[k];
   return out;
 }
 
@@ -349,6 +349,9 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
     otFormula: (r.ot_formula as string | null | undefined) ?? null,
     otHourlyRate: (r.ot_hourly_rate as number | null | undefined) ?? null,
     otHourlyEsic: (r.ot_hourly_esic as number | null | undefined) ?? null,
+    invoiceEdRateFormula: (r.invoice_ed_rate_formula as string | null | undefined) ?? null,
+    invoiceEdPerHour: r.invoice_ed_per_hour === true,
+    invoiceEdLabel: (r.invoice_ed_label as string | null | undefined) ?? null,
     otShiftHours: ([8, 10, 12].includes(Number(r.shift_hours)) ? (Number(r.shift_hours) as 8 | 10 | 12) : 8),
     otEsi: normalizeOtEsi(r.ot_esi),
     roundOffFinal: r.round_off_final === true,
@@ -581,7 +584,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       invoicePresentCap: line.invoicePresentCap,
       contractDesignationId: line.contractDesignationId,
       totals,
-      /** Whole Extra Duty days on this line (see billsWholeEdAtDayRate). */
+      /** Whole Extra Duty days on this line (contract switch invoice_whole_ed_day_rate). */
       wholeEdDays: wholeExtraDutyDays(lineEntries as { ot_hours?: unknown }[]),
       wages,
       resource: (mergedResource ?? resource ?? null) as ContractResourceLike | null,
@@ -682,29 +685,28 @@ export function invoiceLineMath(r: Pick<InvoiceRow, "resource" | "wages" | "tota
   const exactRate = billsHourly
     ? billingDays > 0 && shiftHours > 0 ? contracted / billingDays / shiftHours : 0
     : billingDays > 0 ? contracted / billingDays : 0;
-  const extraDutyRate = invoiceExtraDutyRate(ctx.unitId, r.resource?.components ?? [], {
-    unitCode: ctx.unitCode,
-    designationName: r.designation,
+  const extraDutyRate = invoiceExtraDutyRate(r.resource?.components ?? [], {
     monthlyBilling: contracted,
     billingDays,
-    savedExtraDutyRate: r.wages?.perDutyOtAmount,
+    edRateFormula: r.resource?.invoiceEdRateFormula ?? null,
     hourlyEd: r.resource?.otBasis === "hourly"
       ? { rate: r.resource.otHourlyRate, esic: r.resource.otHourlyEsic, shiftHours }
       : null,
   });
   const contractEdLines = (invoiceSplit.edLines === true || r.invoicePresentCap) && extraDutyRate == null && (r.totals.otDays ?? 0) > 0;
   const edRateForSplit = extraDutyRate ?? (contractEdLines ? exactDayRateFor(contracted, billingDays) : null);
-  // A contract role with a genuine hourly ED rate (or the CLI2989 caretaker) prices ED per hour by default.
+  // A contract role with a genuine hourly ED rate (unless the contract shows it as days) or the role's
+  // "Price Extra Duty per hour" switch prices ED per hour by default.
   const hourlyEdRole =
-    isCli2989Caretaker(ctx.unitCode, r.designation) ||
-    (r.resource?.otBasis === "hourly" && extraDutyRate != null && !showsHourlyEdAsDays(ctx.customerName));
+    (r.resource?.invoiceEdPerHour === true && extraDutyRate != null) ||
+    (r.resource?.otBasis === "hourly" && extraDutyRate != null && invoiceSplit.hourlyEdAsDays !== true);
   // The contract's "Extra Duty rate shown as" choice (per day / per hour) decides the line's unit; without a
   // choice, ED shows per day except for hourly ED roles. Display only: the amount is the same either way.
   const caretakerHourlyEd =
     invoiceSplit.edUnit === "hours" ? true : invoiceSplit.edUnit === "days" ? false : hourlyEdRole;
   const exactEdAmount = hourlyEdRole || (contractEdLines && !r.invoicePresentCap) || caretakerHourlyEd;
-  // Poonawalla: every whole extra duty bills at the day rate; only part-day extra hours stay at the ED rate.
-  const hourlyRateEdDays = billsWholeEdAtDayRate(ctx.customerName)
+  // Contract switch: every whole extra duty bills at the day rate; only part-day extra hours stay at the ED rate.
+  const hourlyRateEdDays = invoiceSplit.wholeEdAtDayRate === true
     ? Math.max(0, (r.totals.otDays ?? 0) - Math.min(r.totals.otDays ?? 0, r.wholeEdDays ?? 0))
     : r.totals.otDays ?? 0;
   const dutySplit = edRateForSplit != null && r.wages && r.resource && (billingMode === "man_days" || billsHourly)

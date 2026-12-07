@@ -10,14 +10,17 @@ const guard = [
 ];
 const lady = [...guard, { name: "Additional Working Hrs", amount: 4100, includeInOt: true }];
 
+// CLI1473 contract roles' Invoice Extra Duty rate formula (contract_resources.invoice_ed_rate_formula).
+const F = { edRateFormula: "round((ot_wage + round(ot_wage * 0.0325, 2)) / 26, 2)" };
+
 describe("CLI1473 OT billing rate", () => {
   it("Security Guard OT = 534.12 per duty", () => {
-    expect(invoiceExtraDutyRate("u", guard, { unitCode: "CLI1473", designationName: "Security Guard" })).toBe(534.12);
+    expect(invoiceExtraDutyRate(guard, F)).toBe(534.12);
   });
   it("Lady Bouncer OT = 696.94 per duty", () => {
-    expect(invoiceExtraDutyRate("u", lady, { unitCode: "CLI1473", designationName: "Lady Bouncer" })).toBe(696.94);
+    expect(invoiceExtraDutyRate(lady, F)).toBe(696.94);
   });
-  it("other sites are unaffected", () => {
-    expect(invoiceExtraDutyRate("u", guard, { unitCode: "CLI1474", designationName: "Security Guard" })).toBeNull();
+  it("roles without the formula are unaffected", () => {
+    expect(invoiceExtraDutyRate(guard)).toBeNull();
   });
 });

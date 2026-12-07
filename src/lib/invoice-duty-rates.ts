@@ -1,26 +1,18 @@
 import { roundDutyDays } from "./duty-days";
-/** Explicit site-only invoice exception; payroll and attendance rules are separate. */
-export const CLI4096_UNIT_ID = "41887f48-31ea-48ef-9005-24c81a21fc93";
+import { evaluateExpression, slugifyVar } from "./formula-engine";
 const r2 = (value: number) => Math.round(value * 100) / 100;
-export const isCli2989Caretaker = (unitCode?: string | null, designationName?: string | null) =>
-  unitCode?.trim().toUpperCase() === "CLI2989" && /care\s*takers?/i.test(designationName ?? "");
 
 /** Unrounded contract duty rate (monthly billing ÷ billing days). */
 export function exactDayRateFor(monthly: number, billingDays: number): number | null {
   return Number.isFinite(monthly) && monthly > 0 && billingDays > 0 ? monthly / billingDays : null;
 }
 
-/** Bajaj Financial Securities: hourly ED rate is shown on invoices as days (rate × shift hours). */
-export const showsHourlyEdAsDays = (customerName?: string | null) =>
-  /bajaj\s+financial\s+securities/i.test(customerName ?? "");
-
 /**
- * Poonawalla Fincorp invoices bill every whole Extra Duty day (cap/reliever-moved P, a reliever duty, a worked
- * weekly off, a double shift) as one more duty at the contract day rate; only part-day extra hours are billed at
- * the hourly ED rate. Payroll still pays these days as Extra Duty — this is invoice pricing only.
+ * Contract switch "Bill every whole Extra Duty day at the day rate" (client_contracts.invoice_whole_ed_day_rate):
+ * every whole Extra Duty day (cap/reliever-moved P, a reliever duty, a worked weekly off, a double shift) bills as
+ * one more duty at the contract day rate; only part-day extra hours bill at the ED rate. Invoice pricing only —
+ * payroll still pays these days as Extra Duty.
  */
-export const billsWholeEdAtDayRate = (customerName?: string | null) => /poonawalla\s+fincorp/i.test(customerName ?? "");
-
 /** Whole ED duties on a line: each entry's whole-day part of its Extra Duty (ot_hours is stored in duties). */
 export function wholeExtraDutyDays(entries: { ot_hours?: unknown }[]): number {
   return entries.reduce((sum, e) => sum + Math.floor((Number(e.ot_hours) || 0) + 1e-6), 0);
@@ -37,44 +29,52 @@ export function hourlyEdBillingRate(ed?: HourlyEdBilling | null): number | null 
   return r2(rate + (Number.isFinite(esic) && esic > 0 ? esic : 0));
 }
 
+/**
+ * Contract role "Invoice Extra Duty rate formula" (contract_resources.invoice_ed_rate_formula): the per-duty ED billing
+ * rate as a formula over the role's pay lines (basic, da, …), `ot_wage` (lines ticked for Extra Duty),
+ * `monthly_billing` (saved monthly billing incl. benefits) and `billing_days` (the line's billing divisor).
+ * `round(x, 2)` rounds to paise. Blank = no formula. Returns null when the formula needs a value that is unknown here.
+ */
+export function invoiceEdFormulaRate(
+  formula: string | null | undefined,
+  components: { name?: unknown; amount?: unknown; includeInOt?: unknown }[],
+  ctx: { monthlyBilling?: number; billingDays?: number } = {},
+): number | null {
+  const expr = String(formula ?? "").trim();
+  if (!expr) return null;
+  const monthly = ctx.monthlyBilling;
+  const days = ctx.billingDays;
+  if (/\bmonthly_billing\b/.test(expr) && !(typeof monthly === "number" && Number.isFinite(monthly))) return null;
+  if (/\bbilling_days\b/.test(expr) && !(typeof days === "number" && days > 0)) return null;
+  const vars: Record<string, number> = {};
+  let otWage = 0;
+  for (const c of components) {
+    const amount = Number(c.amount) || 0;
+    const key = slugifyVar(String(c.name ?? ""));
+    if (key) vars[key] = (vars[key] ?? 0) + amount;
+    if (c.includeInOt !== false) otWage += amount;
+  }
+  vars.ot_wage = otWage;
+  vars.monthly_billing = monthly ?? 0;
+  vars.billing_days = days ?? 0;
+  let value: number;
+  try {
+    value = evaluateExpression(expr, vars);
+  } catch {
+    return null;
+  }
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
 export function invoiceExtraDutyRate(
-  unitId: string,
-  components: { name?: unknown; amount?: unknown }[],
-  contract?: { unitCode?: string | null; designationName?: string | null; monthlyBilling?: number; billingDays?: number; savedExtraDutyRate?: number; hourlyEd?: HourlyEdBilling | null },
+  components: { name?: unknown; amount?: unknown; includeInOt?: unknown }[],
+  contract?: { monthlyBilling?: number; billingDays?: number; edRateFormula?: string | null; hourlyEd?: HourlyEdBilling | null },
 ): number | null {
   // Contract role set to "Custom per-hour rate": bill (ED wage + ESIC) per hour.
   const hourly = hourlyEdBillingRate(contract?.hourlyEd);
   if (hourly != null) return hourly * Math.max(1, contract?.hourlyEd?.shiftHours ?? 8);
-  if (isCli2989Caretaker(contract?.unitCode, contract?.designationName)) {
-    const monthly = contract?.monthlyBilling;
-    const days = contract?.billingDays;
-    return typeof monthly === "number" && Number.isFinite(monthly) && monthly >= 0 && typeof days === "number" && days > 0
-      ? monthly / days * 2 : null;
-  }
-  if (contract?.unitCode?.trim().toUpperCase() === "CLI290" && /\bsupervisor\b/i.test(contract.designationName ?? "")) {
-    const monthly = contract.monthlyBilling;
-    return typeof monthly === "number" && Number.isFinite(monthly) && monthly > 0
-      ? r2(monthly / 26 * 2)
-      : null;
-  }
-  // CLI1473 Fulham rate card: OT rate per duty = (OT wage + ER ESIC 3.25%) / 26, no other heads and no service charge.
-  // OT wage = the role's OT components (Guard: Basic + Spl. Allowance 13,450 -> 534.12; Lady Bouncer: + Additional
-  // Working Hrs 4,100 = 17,550 -> 696.94). Payroll ED pay comes from the same OT components, so both agree.
-  if (contract?.unitCode?.trim().toUpperCase() === "CLI1473") {
-    const otWage = components.reduce(
-      (sum, c) => ((c as { includeInOt?: unknown }).includeInOt === false ? sum : sum + (Number(c.amount) || 0)),
-      0,
-    );
-    return otWage > 0 ? r2((otWage + r2(otWage * 0.0325)) / 26) : null;
-  }
-  if (unitId !== CLI4096_UNIT_ID) return null;
-  const base = components.reduce((sum, component) => {
-    const name = String(component.name ?? "").toLowerCase().replace(/[^a-z]/g, "");
-    return /^(basic|basicsalary|basicpay|da|vda|dearnessallowance)$/.test(name)
-      ? sum + (Number(component.amount) || 0)
-      : sum;
-  }, 0);
-  return r2(base / 26 * 2);
+  // Contract role's own invoice ED rate formula.
+  return invoiceEdFormulaRate(contract?.edRateFormula, components, contract);
 }
 
 export function splitInvoiceDuties(args: {

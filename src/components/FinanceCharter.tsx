@@ -55,6 +55,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { loadPeriodGstOptions } from "@/lib/contract-gst";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
+import { invoiceEdFormulaRate } from "@/lib/invoice-duty-rates";
 
 
 // ---------------------------------------------------------------------------
@@ -212,7 +213,9 @@ function buildPeople(
     // leave are part of the wage but are never billed as duties.
     const billed = (!code ? 0 : code.counts_as_present || code.code.startsWith("PH") ? dayValue : 0) * n + ot;
     if (rate) {
-      const edRate = rate.extraDutyFromMonthlyBilling ? rate.billRate / divisor * 2 : rate.extraDutyBillRate ?? billPerDay;
+      const edRate = (rate.extraDutyFormula
+        ? invoiceEdFormulaRate(rate.extraDutyFormula.expr, rate.extraDutyFormula.components, { monthlyBilling: rate.billRate, billingDays: divisor })
+        : null) ?? rate.extraDutyBillRate ?? billPerDay;
       person.invoiceAmount += billPerDay * (billed - ot - allocated[index].moved) + edRate * allocated[index].extraDuty;
       person.payrollAmount += (rate.grossRate / divisor) * payable;
       person.deductionAmount += (rate.deductionRate / divisor) * payable;
