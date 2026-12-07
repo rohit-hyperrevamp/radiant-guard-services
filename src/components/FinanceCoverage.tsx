@@ -77,6 +77,8 @@ export type UnitFinanceRow = {
   attendance_open?: boolean;
   totals_pending?: boolean;
   totals_error?: boolean;
+  /** Why totals are missing (e.g. "Payroll blocked — Head Guard: No saved contract rate…"). */
+  totals_reason?: string | null;
 };
 
 /**
@@ -1095,11 +1097,17 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
                     <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">—</td>
                     <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">—</td>
                     <td colSpan={2} className="px-5 py-3 text-right">
-                      <span className="inline-flex rounded-full bg-secondary px-2.5 py-1 text-[12px] text-muted-foreground">
-                        {r.totals_error
-                          ? "Source unavailable · not in totals"
-                          : "Awaiting updated totals"}
-                      </span>
+                      {r.totals_error && r.totals_reason && r.totals_reason.startsWith("Payroll blocked") ? (
+                        <span className="ml-auto block max-w-[28rem] whitespace-normal text-left text-[12px] text-destructive" title={r.totals_reason}>
+                          {r.totals_reason} · not in totals
+                        </span>
+                      ) : (
+                        <span className="inline-flex rounded-full bg-secondary px-2.5 py-1 text-[12px] text-muted-foreground">
+                          {r.totals_error
+                            ? "Source unavailable · not in totals"
+                            : "Awaiting updated totals"}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 );

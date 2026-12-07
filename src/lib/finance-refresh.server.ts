@@ -14,11 +14,12 @@ const publishRow = (r: ClaimedRow, totals: unknown) => ({
   calculation_version: FINANCE_CALCULATION_VERSION,
   totals,
 });
-const failRow = (r: ClaimedRow) => ({
+const failRow = (r: ClaimedRow, reason?: string) => ({
   unit_id: r.unit_id,
   period_start: r.period_start,
   period_end: r.period_end,
   lease_token: r.lease_token,
+  ...(reason ? { reason } : {}),
 });
 
 /**
@@ -74,8 +75,10 @@ export async function refreshFinanceSummaries() {
     if (group) group.push(row);
     else groups.push([row]);
   }
+  // Why a site produced no totals (e.g. payroll blocked by a missing contract rate) — shown on the dashboard.
+  const reasons = new Map<string, string>();
   const compute: Compute = (periods) =>
-    computeFinanceSummaries(periods, supabaseAdmin) as unknown as Promise<Map<string, unknown>>;
+    computeFinanceSummaries(periods, supabaseAdmin, reasons) as unknown as Promise<Map<string, unknown>>;
   for (const group of groups) {
     const { ok, failed } = await computeGroupIsolated(group, compute, (unitId, message) => {
       // Server log only (no finance figures): lets failing sites be diagnosed.
@@ -83,7 +86,7 @@ export async function refreshFinanceSummaries() {
     });
     if (failed.length) {
       failedCount += failed.length;
-      const res = await rpc("fail_finance_totals", { p_rows: failed.map(failRow) });
+      const res = await rpc("fail_finance_totals", { p_rows: failed.map((r) => failRow(r, reasons.get(r.unit_id))) });
       if (res.error) throw new Error(res.error.message);
     }
     if (ok.length) {

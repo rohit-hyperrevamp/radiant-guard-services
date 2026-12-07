@@ -270,6 +270,7 @@ type PnLRow = {
   /** Commercial management fee, separate from employer contribution. */
   management_fee: number;
   totals_status?: "ready" | "pending" | "failed";
+  totals_reason?: string | null;
   variance: number;
   variance_pct: number;
   /** Today's computed invoice minus the issued final invoice; null = in sync. */
@@ -1339,6 +1340,7 @@ function DashboardPage() {
     attendance_open: !r.attendance_approved,
     totals_pending: r.totals_status !== "ready",
     totals_error: r.totals_status === "failed",
+    totals_reason: r.totals_reason ?? null,
   }));
 
   return (

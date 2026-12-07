@@ -6,15 +6,19 @@ import { fetchForIds, fetchInChunks } from "@/lib/supabase-batch";
 import { latestPostedPayrollTotals, type PostedPayrollSnapshot } from "@/lib/finance-posted-totals";
 
 /** Save aggregates only, never employee names, bank details or invoice export payloads. */
-export async function computeFinanceSummaries(periods: Map<string, { start: string; end: string }>, db = supabase) {
+export async function computeFinanceSummaries(periods: Map<string, { start: string; end: string }>, db = supabase, reasons?: Map<string, string>) {
+  const blocked = new Map<string, string>();
   const [invoices, payroll] = await Promise.all([
     computeDashboardUnitFinance(periods, db),
-    computePayrollUnitsTotals(periods, db),
+    computePayrollUnitsTotals(periods, db, undefined, blocked),
   ]);
   const out = new Map<string, NonNullable<SavedFinanceRow["totals"]>>();
   for (const [id] of periods) {
     const inv = invoices.get(id), pay = payroll.get(id);
-    if (!inv || !pay) continue;
+    if (!inv || !pay) {
+      reasons?.set(id, !pay ? blocked.get(id) ?? "Payroll could not be calculated" : "Invoice could not be calculated");
+      continue;
+    }
     out.set(id, {
       unit_code: inv.unit_code, unit_name: inv.unit_name, customer_name: inv.customer_name, internal: inv.internal,
       contract_value: inv.contract_value, committed_payroll: inv.committed_payroll,

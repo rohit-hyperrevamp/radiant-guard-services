@@ -1,4 +1,4 @@
-import { computeWages, isOptionalAllowanceVar, unknownFormulaVariables, type AttendanceTotals, type ContractResourceLike, type WageComponent, type WageComputation } from "./payroll-calc";
+import { computeWages, isMissingStandardPayItemVar, isOptionalAllowanceVar, unknownFormulaVariables, type AttendanceTotals, type ContractResourceLike, type WageComponent, type WageComputation } from "./payroll-calc";
 import { isMonthlyFlatPayrollLine, payrollComponentKey, payrollLiabilityKey, prepareContractPayrollResource, savedPayrollPfCap, type PayrollContractIssue } from "./payroll-contract-rules";
 
 export type PreparedPayrollRateSegment = { from: string; to: string; resource: ContractResourceLike };
@@ -38,10 +38,12 @@ export function computeContractRateSegments(input: {
     if (totals.pDays + totals.phDays + totals.otherPaidDays > 0) activeWeight += weight;
     for (const side of ["components", "benefits", "deductions", "employerContributions"] as const) {
       for (const line of prepared.resource[side]) {
-        const unknown = unknownFormulaVariables(line.formulaExpression, prepared.resource.components.map((c) => c.name));
-        // An allowance this role doesn't have evaluates to 0 by design → warn only.
-        const optional = unknown.filter(isOptionalAllowanceVar);
-        const hard = unknown.filter((v) => !isOptionalAllowanceVar(v));
+        const names = prepared.resource.components.map((c) => c.name);
+        const unknown = unknownFormulaVariables(line.formulaExpression, names);
+        // An allowance / standard pay item this role doesn't have evaluates to 0 by design → warn only.
+        const isOptional = (v: string) => isOptionalAllowanceVar(v) || isMissingStandardPayItemVar(v, names);
+        const optional = unknown.filter(isOptional);
+        const hard = unknown.filter((v) => !isOptional(v));
         if (hard.length) prepared.issues.push({ kind: "invalid_formula", side, component: line.name, detail: `Unknown saved formula variables: ${hard.join(", ")}`, blocking: true });
         if (optional.length) prepared.issues.push({ kind: "invalid_formula", side, component: line.name, detail: `No such pay line on this role, counted as 0: ${optional.join(", ")}`, blocking: false });
       }

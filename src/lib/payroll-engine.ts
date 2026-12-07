@@ -1182,11 +1182,25 @@ export function payrollUnitTotals(rows: PayrollUnitRow[]): PayrollUnitTotals {
  * Payroll page totals for many sites, each over its own period: the same
  * reference data and the page's own calculation, with every read batched.
  */
+/** One short, de-duplicated line for the dashboard: why this site's payroll cannot be calculated. */
+export function payrollBlockedReason(issues: { component: string; detail: string }[]): string {
+  const seen = new Set<string>();
+  for (const i of issues) {
+    const detail = i.detail.replace(/^\d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}: /, "");
+    seen.add(`${i.component.replace(/\s*\(\d+\)$/, "")}: ${detail}`);
+  }
+  const list = [...seen];
+  const text = `Payroll blocked — ${list.slice(0, 3).join("; ")}${list.length > 3 ? `; +${list.length - 3} more` : ""}`;
+  return text.length > 300 ? `${text.slice(0, 297)}...` : text;
+}
+
 export async function computePayrollUnitsTotals(
   periods: Map<string, { start: string; end: string }>,
   db = supabase,
   /** Register-wide shared reads (browser); each batch still gets exactly its own rows. */
   context?: import("@/lib/finance-shared-context").FinanceSharedContext | null,
+  /** Filled with a short reason for every site whose payroll is blocked (no totals produced). */
+  blocked?: Map<string, string>,
 ): Promise<Map<string, PayrollUnitTotals>> {
   const out = new Map<string, PayrollUnitTotals>();
   const ids = Array.from(periods.keys());
@@ -1395,6 +1409,7 @@ export async function computePayrollUnitsTotals(
         isBillable: !flags?.is_internal,
       }, { ...x.src, employeeWages: x.rosterIds.flatMap((id) => wagesByCand.get(id) ?? []), otherSitePt, ptAllocated });
       if (!rows.some((r) => r.calculationIssues.some((i) => i.blocking))) out.set(x.unitId, payrollUnitTotals(rows));
+      else blocked?.set(x.unitId, payrollBlockedReason(rows.flatMap((r) => r.calculationIssues.filter((i) => i.blocking))));
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, prepared.length) }, worker));

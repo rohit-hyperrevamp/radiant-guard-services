@@ -466,6 +466,28 @@ export function isOptionalAllowanceVar(name: string): boolean {
 }
 
 /**
+ * Standard pay items a statutory formula may list (e.g. PF on
+ * "basic + da + leave_pay + bonus") that not every role carries. Payroll
+ * evaluates a missing one as 0, which is correct only when the role truly has
+ * no such line — so a role with a similarly named line (e.g. "Leave Wages"
+ * for leave_pay) still blocks as a name mismatch instead of silently
+ * dropping that amount from the base.
+ */
+const STANDARD_PAY_ITEM_VARS: Record<string, string[]> = {
+  leave_pay: ["leave"], leave_encashment: ["leave"], bonus: ["bonus"], bonus_addition: ["bonus"],
+  exgratia: ["gratia", "exgratia"], bonus_exgratia: ["bonus", "gratia"], hra: ["hra", "house"],
+  others: ["other"], wa: ["wash"], washing_allowance_addition: ["wash"], cca: ["cca", "city"],
+  lww: ["lww", "welfare"], extra_duty_charges: ["extra"],
+};
+
+export function isMissingStandardPayItemVar(name: string, componentNames: string[]): boolean {
+  const roots = STANDARD_PAY_ITEM_VARS[name];
+  if (!roots) return false;
+  const lines = componentNames.map((n) => String(n ?? "").toLowerCase().replace(/[^a-z]/g, ""));
+  return !lines.some((line) => roots.some((r) => line.includes(r)));
+}
+
+/**
  * Variables in `expression` that payroll cannot resolve from the role's pay
  * lines. The formula engine treats an unknown name as 0, so a formula written
  * as `basic + d_a` on a role whose line is "DA" silently drops DA — this lists

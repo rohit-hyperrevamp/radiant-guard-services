@@ -35,3 +35,15 @@ describe("issued invoice vs today's computation", () => {
     expect(unbilledInvoiceRows(rows)).toEqual([rows[1]]);
   });
 });
+
+import { payrollBlockedReason } from "./payroll-engine";
+describe("why a site has no finance totals", () => {
+  it("names the blocking payroll issues once each, without dates or employee codes", () => {
+    const text = payrollBlockedReason([
+      { component: "Head Guard (27866)", detail: "2026-09-01 to 2026-09-30: No saved contract rate for this attended role and shift." },
+      { component: "Head Guard (31002)", detail: "2026-09-01 to 2026-09-30: No saved contract rate for this attended role and shift." },
+      { component: "PF", detail: "2026-09-01 to 2026-09-30: Unknown saved formula variables: bonus" },
+    ]);
+    expect(text).toBe("Payroll blocked — Head Guard: No saved contract rate for this attended role and shift.; PF: Unknown saved formula variables: bonus");
+  });
+});

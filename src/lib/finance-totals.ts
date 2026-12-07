@@ -101,6 +101,8 @@ export function dashboardFinanceRows(
       invoice_sync_gap: current ? invoiceSyncGap(t) : null,
       variance: profit, variance_pct: money.invoice > 0 ? profit / money.invoice * 100 : 0,
       attendance_approved: approved.has(id), totals_status,
+      /** Why no current totals exist (e.g. "Payroll blocked — …"); null when ready or still updating. */
+      totals_reason: current ? null : row?.last_error ?? null,
       loss_reason: current ? financeLossReason(money, t?.internal) : null,
     };
   });

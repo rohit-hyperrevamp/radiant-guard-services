@@ -5,7 +5,7 @@ import { InvoiceSyncBadge } from "@/components/InvoiceSyncBadge";
 import { computeDashboardUnitFinance, type DashboardUnitFinance } from "@/lib/dashboard-finance";
 import { computePayrollUnitsTotals, type PayrollUnitTotals } from "@/lib/payroll-engine";
 import { readRegisterSavedTotals, requestFinanceRecompute } from "@/lib/finance-summary-compute";
-import { financeSummaryAmount, registerMoney } from "@/lib/finance-totals";
+import { financeSummaryAmount, invoiceSyncGap, registerMoney } from "@/lib/finance-totals";
 import { getFinanceSharedContext, type FinanceSharedContext } from "@/lib/finance-shared-context";
 import { createPool } from "@/lib/supabase-batch";
 import { getReference } from "@/lib/reference-data";
@@ -605,6 +605,17 @@ export function FinanceCharter({
         const monthlyContracted = finance?.monthlyContracted ?? 0;
         const contractedMtd = (monthlyContracted / period.totalDays) * period.elapsedDays;
         const money = mode === "invoice" ? registerMoney(u.id, savedTotals?.ready.get(u.id), liveByUnit.get(u.id)) : null;
+        // Live (not yet saved) totals: an issued single-site, single-part invoice counts at its issued
+        // amount — the same rule as the saved totals — and is flagged when today's amount differs.
+        const issuedFinal = finalsQ.data?.get(unitPeriodKey(u.id, period.start, period.end)) ?? null;
+        const liveEngine = liveByUnit.get(u.id)?.engine.get(u.id);
+        if (money && money.source === "live" && issuedFinal && (issuedFinal.site_count ?? 1) === 1 && issuedFinal.taxable_value != null
+          && liveEngine && liveEngine.parts.filter((p) => p.taxable > 0).length <= 1) {
+          const issued = Number(issuedFinal.taxable_value);
+          const gap = invoiceSyncGap({ invoice_amount: issued, computed_invoice_amount: liveEngine.invoice_amount, internal: liveEngine.internal });
+          money.invoiceAmount = issued;
+          money.invoiceSyncGap = gap;
+        }
         const invoiceAmount = money?.invoiceAmount ?? 0;
         const payrollAmount = money?.payrollAmount ?? 0;
         const deductionAmount = money?.deductionAmount ?? 0;
