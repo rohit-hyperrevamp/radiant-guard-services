@@ -1133,8 +1133,28 @@ function PayrollUnitPage() {
         </div>
       </div>
 
+      {/* Period documents: the client's attendance card and real invoice always sit side by side,
+          each showing "not attached" when missing, so every invoice page has the same layout. */}
+      <div className="grid gap-3 md:grid-cols-2">
+      <InvoiceAttendanceCard unitId={unitId} periodStart={start} periodEnd={end} />
+      {sheet && !sheet.tally_invoice_path && (
+        <div className="h-full rounded-xl border border-primary/30 bg-primary/5 p-3">
+          <div className="mb-2 flex items-center gap-2">
+            <FileText className="h-4 w-4 text-primary" />
+            <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Real invoice</span>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-background px-3 py-2.5">
+            <span className="text-sm text-muted-foreground">No real invoice is attached to this period yet.</span>
+            {canUploadTallyInvoice && (
+              <Button size="sm" variant="outline" className="h-8" disabled={uploadingTallyInvoice} onClick={() => tallyInvoiceInputRef.current?.click()}>
+                <Upload className="mr-1.5 h-4 w-4" /> Upload real invoice
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
       {sheet?.tally_invoice_path && (
-        <div className="rounded-xl border border-primary/30 bg-primary/5 p-3">
+        <div className="h-full rounded-xl border border-primary/30 bg-primary/5 p-3">
           <div className="mb-2 flex items-center gap-2">
             <FileText className="h-4 w-4 text-primary" />
             <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Real invoice</span>
@@ -1203,9 +1223,9 @@ function PayrollUnitPage() {
           ) : null}
         </div>
       )}
+      </div>
 
       <TempIdNotice unitId={unitId} periodStart={start} periodEnd={end} />
-      <InvoiceAttendanceCard unitId={unitId} periodStart={start} periodEnd={end} />
 
       {error && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">

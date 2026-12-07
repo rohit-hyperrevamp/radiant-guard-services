@@ -510,15 +510,19 @@ export function InvoiceAttendanceCard({
     if (error || !data) return toast.error("Could not open the attendance card");
     viewFile({ url: data.signedUrl, name: f.name, mime: f.mime });
   };
-  if (!enabled || q.isLoading || (q.isSuccess && !(q.data ?? []).length && legacyQ.isLoading)) return null;
+  const loading = !enabled || q.isLoading || (q.isSuccess && !(q.data ?? []).length && legacyQ.isLoading);
   return (
-    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3">
+    <div className="h-full rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3">
       <div className="mb-2 flex items-center gap-2">
         <ClipboardList className="h-4 w-4 text-emerald-600" />
         <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Attendance card</span>
       </div>
-      {files.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No attendance card is attached to this period yet.</p>
+      {loading ? (
+        <p className="text-sm text-muted-foreground">Loading attendance card…</p>
+      ) : files.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border bg-background px-3 py-2.5 text-sm text-muted-foreground">
+          No attendance card is attached to this period yet.
+        </p>
       ) : (
         <div className="space-y-2">
           {files.map((f) => (
