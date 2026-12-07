@@ -1369,17 +1369,17 @@ export function FinanceCharter({
             value={statusFilter}
             onValueChange={(value) => onStatusFilterChange(value as CharterStatusFilter)}
           >
-            <SelectTrigger className={cn("h-9 rounded-lg sm:rounded-xl", mode === "invoice" ? "w-[170px] sm:w-64" : "w-[132px] sm:w-48")} aria-label={`${mode === "invoice" ? "Invoice" : "Payroll"} status`}>
+            <SelectTrigger className={cn("h-9 rounded-lg sm:rounded-xl", "w-[132px] sm:w-48")} aria-label={`${mode === "invoice" ? "Invoice" : "Payroll"} status`}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {mode === "invoice" ? (
                 <>
                   <SelectItem value="all">All invoices</SelectItem>
-                  <SelectItem value="open">Open · attendance not approved</SelectItem>
-                  <SelectItem value="ready">Ready · nothing generated yet</SelectItem>
-                  <SelectItem value="in_progress">In progress · real invoice uploaded, not generated</SelectItem>
-                  <SelectItem value="processed">Processed · final invoice generated</SelectItem>
+                  <SelectItem value="processed">Processed</SelectItem>
+                  <SelectItem value="in_progress">In progress</SelectItem>
+                  <SelectItem value="ready">Ready</SelectItem>
+                  <SelectItem value="open">Open</SelectItem>
                 </>
               ) : (
                 <>
