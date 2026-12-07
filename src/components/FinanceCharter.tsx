@@ -397,6 +397,12 @@ export function FinanceCharter({
       return (allStatusQ.data?.get(unit.id)?.payroll ?? "open") === statusFilter;
     });
   }, [allStatusQ.data, mode, inWindowUnits, statusFilter]);
+  // Heading over the list: the chosen filter and how many sites it holds.
+  const statusFilterLabel = (() => {
+    const invoiceNames: Record<string, string> = { all: "All invoices", processed: "Processed", in_progress: "In progress", ready: "Ready", open: "Open" };
+    const payrollNames: Record<string, string> = { all: "All payroll", open: "Payroll open", ready: "Payroll ready", approved: "Payroll approved", processed: "Payroll processed" };
+    return (mode === "invoice" ? invoiceNames : payrollNames)[statusFilter] ?? "Sites";
+  })();
   const pageCount = Math.max(1, Math.ceil(matchedUnits.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   useEffect(() => setPage(0), [query, statusFilter, stateFilter, cityFilter, units.length, monthIdx, year]);
@@ -1492,6 +1498,13 @@ export function FinanceCharter({
         onDone={() => setSelected({})}
       />
 
+
+      <div className="flex items-baseline gap-2 px-1" aria-live="polite">
+        <span className="font-display text-sm font-bold text-foreground sm:text-base">{statusFilterLabel}</span>
+        <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold tabular-nums text-primary">
+          {matchedUnits.length.toLocaleString("en-IN")} site{matchedUnits.length === 1 ? "" : "s"}
+        </span>
+      </div>
 
       {loading ? (
         <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
