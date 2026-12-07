@@ -1,4 +1,5 @@
 import { allocateInvoicePresent, invoiceCapPool, invoicePresentLimit, invoicePoolStrength } from "@/lib/invoice-present-cap";
+import { InvoiceAttendanceCard } from "@/components/AttendanceCardSection";
 import { resolveContractDesignation } from "@/lib/designation-match";
 import { mergePayItems } from "@/lib/pay-item-names";
 import { formatDutyQty, roundDutyDays } from "@/lib/duty-days";
@@ -1125,7 +1126,7 @@ function PayrollUnitPage() {
         </div>
       )}
 
-
+      <InvoiceAttendanceCard unitId={unitId} periodStart={start} periodEnd={end} />
 
       {error && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">

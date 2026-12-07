@@ -454,3 +454,95 @@ export function AttendanceCardSection({
     </div>
   );
 }
+
+/**
+ * Read-only "Attendance card" panel for the invoice page: the client-signed attendance card for
+ * this site and exact sheet period (or the older uploaded sheet when no card exists), so the
+ * invoice can be checked without leaving the page. Same short-lived signed links and RLS as the sheet.
+ */
+export function InvoiceAttendanceCard({
+  unitId,
+  periodStart,
+  periodEnd,
+}: {
+  unitId: string;
+  periodStart: string;
+  periodEnd: string;
+}) {
+  const session = useHasSupabaseSession();
+  const viewFile = useFileViewer();
+  const enabled = session && !!unitId && !!periodStart && !!periodEnd;
+  const q = useQuery({
+    queryKey: attendanceCardQueryKey(unitId, periodStart, periodEnd),
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("attendance_card_copies")
+        .select("id,storage_path,file_name,sources,check_status,check_summary")
+        .eq("unit_id", unitId)
+        .eq("period_start", periodStart)
+        .eq("period_end", periodEnd)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as Row[];
+    },
+  });
+  const legacyQ = useQuery({
+    queryKey: ["attendance-uploads-legacy", unitId, periodStart],
+    enabled: enabled && q.isSuccess && !(q.data ?? []).length,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("attendance_uploads")
+        .select("id,path,file_name,mime,created_at")
+        .eq("unit_id", unitId)
+        .eq("period_start", periodStart)
+        .order("created_at", { ascending: false })
+        .limit(20);
+      if (error) return [];
+      return (data ?? []) as { id: string; path: string; file_name: string; mime: string | null }[];
+    },
+  });
+  const files = (q.data ?? []).length
+    ? (q.data ?? []).map((r) => ({ id: r.id, bucket: BUCKET, path: r.storage_path, name: r.file_name, mime: mimeFor(r.storage_path), people: r.check_summary?.people, duties: r.check_summary?.duties }))
+    : (legacyQ.data ?? []).map((r) => ({ id: r.id, bucket: LEGACY_BUCKET, path: r.path, name: r.file_name, mime: r.mime ?? mimeFor(r.path), people: undefined, duties: undefined }));
+  const open = async (f: (typeof files)[number]) => {
+    const { data, error } = await supabase.storage.from(f.bucket).createSignedUrl(f.path, SIGN_TTL);
+    if (error || !data) return toast.error("Could not open the attendance card");
+    viewFile({ url: data.signedUrl, name: f.name, mime: f.mime });
+  };
+  if (!enabled || q.isLoading || (q.isSuccess && !(q.data ?? []).length && legacyQ.isLoading)) return null;
+  return (
+    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3">
+      <div className="mb-2 flex items-center gap-2">
+        <ClipboardList className="h-4 w-4 text-emerald-600" />
+        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Attendance card</span>
+      </div>
+      {files.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No attendance card is attached to this period yet.</p>
+      ) : (
+        <div className="space-y-2">
+          {files.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => void open(f)}
+              className="flex w-full items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5 text-left hover:bg-muted"
+            >
+              <FileImage className="h-5 w-5 shrink-0 text-emerald-600" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{f.name}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  The client's attendance for this period
+                  {f.people != null && f.duties != null ? ` · ${f.people} people, ${f.duties} duties` : ""}
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white">
+                <Eye className="h-4 w-4" /> View attendance
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
