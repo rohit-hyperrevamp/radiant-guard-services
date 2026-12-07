@@ -3,7 +3,7 @@
  * engine (the same calculation as the single-site invoice page), each site
  * over its own invoice period.
  */
-import { computeInvoiceUnit, invoiceLineMath, invoicePartRows, invoiceUnitTaxable, loadInvoiceGlobals } from "@/lib/invoice-engine";
+import { computeInvoiceUnit, invoiceLineMath, invoicePartRows, invoiceUnitTaxable, loadInvoiceGlobals, unbilledInvoiceRows } from "@/lib/invoice-engine";
 import { isSplit } from "@/lib/invoice-split";
 import { loadInvoiceUnitsBulk, type UnitPeriod } from "@/lib/invoice-engine-bulk";
 import { contractMonthlyBilling } from "@/lib/contract-rate-display";
@@ -31,6 +31,8 @@ export type DashboardUnitFinance = {
   invoice_by_person: Map<string, number>;
   /** Each invoice part (one when the contract has no split), exactly as the invoice page bills it. */
   parts: DashboardInvoicePart[];
+  /** Attendance lines with duties but no contract rate (would bill 0) — never finalise while any exist. */
+  unbilled: { name: string; designation: string; duties: number }[];
 };
 
 /** One employee line of an invoice part, with the invoice page's own rates. */
@@ -170,6 +172,7 @@ export async function computeDashboardUnitFinance(
       employer_contribution: r2(employer),
       invoice_by_person: invoiceByPerson,
       parts: partOut,
+      unbilled: unit.isInternal ? [] : unbilledInvoiceRows(result.rows).map((r) => ({ name: String(r.name ?? ""), designation: String(r.designation ?? ""), duties: Number(r.totals.tDays ?? 0) })),
     });
   }
   return out;

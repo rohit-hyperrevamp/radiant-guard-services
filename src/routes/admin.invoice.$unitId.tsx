@@ -52,6 +52,7 @@ import { normalizeState, resolveGstBillingBranch, taxSplit, useGstBillingBranche
 import { logActivity } from "@/lib/activity-log";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { PERIOD_STATUS_QK } from "@/lib/period-status";
+import { INVOICE_SYNC_TOLERANCE } from "@/lib/finance-totals";
 import { FINAL_INVOICE_QK, reopenFinalInvoice, useFinalInvoicesForUnits, unitPeriodKey } from "@/lib/final-invoice";
 import { FinalInvoiceDialog, type FinalInvoiceTarget } from "@/components/FinalInvoiceDialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -69,7 +70,7 @@ import {
 import { contractMonthlyBilling, invoiceMonthlyRateLabel } from "@/lib/contract-rate-display";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
-import { computeInvoiceUnit, invoiceLineMath, invoicePartRows, loadFormulaMastersFor, loadInvoiceGlobals, loadInvoiceUnitData } from "@/lib/invoice-engine";
+import { computeInvoiceUnit, invoiceLineMath, invoicePartRows, unbilledInvoiceRows, loadFormulaMastersFor, loadInvoiceGlobals, loadInvoiceUnitData } from "@/lib/invoice-engine";
 
 /** Dated rates store wages only; Extra Duty settings always come from the contract line. */
 function contractOtFields(r: Record<string, unknown>): Record<string, unknown> {
@@ -428,10 +429,7 @@ function PayrollUnitPage() {
   // Attendance is the source of truth: every duty on the sheet must be on the invoice. A person who worked here but
   // whose designation has no rate on this site's contract (no wages, or wages from elsewhere but no contract line)
   // would bill 0 - list them and block finalising until the contract or the attendance designation is corrected.
-  const unbilledRows = useMemo(
-    () => (data?.rows ?? []).filter((r) => (!r.wages || !r.resource) && (r.totals.tDays ?? 0) > 0),
-    [data],
-  );
+  const unbilledRows = useMemo(() => unbilledInvoiceRows(data?.rows ?? []), [data]);
   const dutyCheck = useMemo(() => {
     const all = data?.rows ?? [];
     const attendance = all.reduce((sum, r) => sum + Number((r as { payrollTotals?: { tDays?: number } }).payrollTotals?.tDays ?? r.totals.tDays ?? 0), 0);
@@ -575,6 +573,11 @@ function PayrollUnitPage() {
   const igstAmount = tax.igst;
   const gstAmount = tax.total;
   const grandTotal = r2(taxableValue + gstAmount);
+  // Issued final invoice vs today's computation (single-site invoices; a group invoice's value covers other sites too).
+  const invoiceSyncGap =
+    finalInvoice && data && !isLoading && (finalInvoice.site_count ?? 1) === 1 && finalInvoice.taxable_value != null
+      ? (() => { const g = r2(taxableValue - Number(finalInvoice.taxable_value)); return Math.abs(g) >= INVOICE_SYNC_TOLERANCE ? g : null; })()
+      : null;
   const roundedGrandTotal = Math.round(grandTotal);
   const roundingOff = r2(roundedGrandTotal - grandTotal);
 
@@ -1299,6 +1302,23 @@ function PayrollUnitPage() {
             )}
           </div>
         </div>
+
+        {invoiceSyncGap != null && finalInvoice && (
+          <div role="alert" className="mt-3 rounded-2xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+            <div className="font-semibold">
+              Out of sync: invoice {finalInvoice.invoice_no} was issued for {fmtINR(finalInvoice.taxable_value ?? 0)} (taxable), but today's attendance and contract give {fmtINR(taxableValue)}.
+            </div>
+            <div className="mt-1 text-xs">
+              Difference {invoiceSyncGap > 0 ? "+" : "−"}{fmtINR(Math.abs(invoiceSyncGap))}. Something changed after it was issued (for example a contract rate added or corrected).
+              The dashboard, margin and registers use the issued amount until a Super Admin reopens it and generates it again — it keeps the same number.
+            </div>
+            {isSuperAdmin && (
+              <Button variant="outline" size="sm" className="mt-2" onClick={() => setReopenOpen(true)}>
+                Reopen to regenerate
+              </Button>
+            )}
+          </div>
+        )}
 
         <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-1 font-semibold uppercase tracking-wider text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200">

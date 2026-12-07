@@ -35,9 +35,27 @@ export type SavedFinanceRow = {
     invoice_amount: number; payroll_cost: number; employer_contribution: number; management_fee: number;
     employer_cost: number; billing_addons: number;
     deductions: number; net_pay: number;
-    invoice_parts: { key: string; taxable: number }[];
+    /** taxable = issued final-invoice value when finalised, else computed; computed = today's invoice-engine value. */
+    invoice_parts: { key: string; taxable: number; computed?: number; issued?: boolean }[];
+    /** Today's invoice-engine total (all parts). Differs from invoice_amount only when an issued invoice is out of sync. */
+    computed_invoice_amount?: number;
   } | null;
 };
+
+/** Below this the issued and today's amounts are the same invoice (paise rounding). */
+export const INVOICE_SYNC_TOLERANCE = 1;
+
+/**
+ * An issued (finalised) invoice whose amount no longer equals what today's
+ * attendance and contract give — e.g. a rate line added after it was issued.
+ * Issued GST invoices never change silently; every screen flags them instead
+ * until a Super Admin reopens and regenerates (same number).
+ */
+export function invoiceSyncGap(t: { invoice_amount: number; computed_invoice_amount?: number; internal?: boolean } | null | undefined): number | null {
+  if (!t || t.internal || t.computed_invoice_amount == null || !Number.isFinite(t.computed_invoice_amount)) return null;
+  const gap = Math.round((t.computed_invoice_amount - t.invoice_amount) * 100) / 100;
+  return Math.abs(gap) >= INVOICE_SYNC_TOLERANCE ? gap : null;
+}
 
 export function financeRowIsCurrent(row: SavedFinanceRow): boolean {
   return row.totals !== null && Number.isFinite(row.totals.employer_cost) && row.computed_at !== null && row.calculation_version >= FINANCE_CALCULATION_VERSION && row.calculated_generation === row.generation;
@@ -79,6 +97,8 @@ export function dashboardFinanceRows(
       invoice_amount: money.invoice, payroll_cost: money.gross, employer_contribution: employer,
       management_fee: t?.management_fee ?? 0, billing_addons: t?.billing_addons ?? 0,
       deductions: t?.deductions ?? 0, net_pay: t?.net_pay ?? 0, invoice_parts: t?.invoice_parts ?? [],
+      computed_invoice_amount: t?.computed_invoice_amount ?? money.invoice,
+      invoice_sync_gap: current ? invoiceSyncGap(t) : null,
       variance: profit, variance_pct: money.invoice > 0 ? profit / money.invoice * 100 : 0,
       attendance_approved: approved.has(id), totals_status,
       loss_reason: current ? financeLossReason(money, t?.internal) : null,
@@ -104,13 +124,15 @@ export function splitSavedRegisterTotals(
   return { ready, stale, failed };
 }
 
-export type RegisterSavedMoney = { invoice_amount: number; payroll_cost: number; deductions: number; net_pay: number; employer_contribution: number };
+export type RegisterSavedMoney = { invoice_amount: number; payroll_cost: number; deductions: number; net_pay: number; employer_contribution: number; computed_invoice_amount?: number; invoice_sync_gap?: number | null };
 export type RegisterLiveMoney = {
   engine: Map<string, { invoice_amount: number }>;
   pay: Map<string, { gross: number; deductions: number; net: number; employer: number }>;
 };
 export type RegisterMoney = {
   invoiceAmount: number; payrollAmount: number; deductionAmount: number; netPayrollAmount: number; employerCost: number;
+  /** Today's computed invoice minus the issued one; null when in sync or not finalised. */
+  invoiceSyncGap: number | null;
   source: "saved" | "live";
 };
 
@@ -133,6 +155,7 @@ export function registerMoney(unitId: string, saved: RegisterSavedMoney | null |
     netPayrollAmount: saved?.net_pay ?? pay?.net ?? 0,
     // Same actual-cost separation as the dashboard; billing add-ons stay inside revenue.
     employerCost: saved?.employer_contribution ?? pay?.employer ?? 0,
+    invoiceSyncGap: saved?.invoice_sync_gap ?? null,
     source: saved ? "saved" : "live",
   };
 }

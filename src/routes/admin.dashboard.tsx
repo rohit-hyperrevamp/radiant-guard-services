@@ -272,6 +272,8 @@ type PnLRow = {
   totals_status?: "ready" | "pending" | "failed";
   variance: number;
   variance_pct: number;
+  /** Today's computed invoice minus the issued final invoice; null = in sync. */
+  invoice_sync_gap?: number | null;
   /** Full-month contracted payroll cost (components + ER + benefits) × headcount. */
   committed_payroll: number;
   /** Contracted headcount and employees actually mapped to the unit. */
@@ -1333,6 +1335,7 @@ function DashboardPage() {
     actual_management_fee: r.management_fee ?? 0,
     committed_invoice: canSeeCommercial ? r.contract_value : 0,
     actual_invoice: canSeeCommercial ? r.invoice_amount : 0,
+    invoice_sync_gap: canSeeCommercial ? r.invoice_sync_gap ?? null : null,
     attendance_open: !r.attendance_approved,
     totals_pending: r.totals_status !== "ready",
     totals_error: r.totals_status === "failed",

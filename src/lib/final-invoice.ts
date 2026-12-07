@@ -22,6 +22,10 @@ export type FinalInvoice = {
   period_start: string;
   period_end: string;
   total_value: number | null;
+  /** Taxable value as issued (frozen at generation). */
+  taxable_value?: number | null;
+  /** Sites this invoice covers; a group invoice's value is not one site's amount. */
+  site_count?: number;
   part_key?: string | null;
   part_label?: string | null;
 };
@@ -46,7 +50,7 @@ export function unitPeriodKey(unitId: string, start: string, end: string, part?:
 export type FinalInvoicePeriodFilter = { periodEndFrom?: string | null; periodEndTo?: string | null };
 
 const FINAL_UNIT_COLS =
-  "unit_id, period_start, period_end, part_key, final_invoices(id, part_key, part_label, invoice_no, state_code, fiscal_year, month_code, sequence, client_token, party_name, billing_state, invoice_date, period_start, period_end, total_value)";
+  "unit_id, period_start, period_end, part_key, final_invoices(id, part_key, part_label, invoice_no, state_code, fiscal_year, month_code, sequence, client_token, party_name, billing_state, invoice_date, period_start, period_end, total_value, taxable_value, final_invoice_units(count))";
 
 /**
  * Final invoices for these units keyed by unitPeriodKey. With a period filter
@@ -82,7 +86,13 @@ export async function loadFinalInvoicesForUnits(
     : await fetchInChunks<UnitRow>(ids, (chunk, from, to) => query(chunk, from, to), { chunkSize: 200 });
   for (const row of rows) {
     if (!row.final_invoices) continue;
-    out.set(unitPeriodKey(row.unit_id, row.period_start, row.period_end, row.part_key), row.final_invoices);
+    const fi = row.final_invoices as FinalInvoice & { final_invoice_units?: { count: number }[] };
+    const { final_invoice_units: siteRows, ...rest } = fi;
+    out.set(unitPeriodKey(row.unit_id, row.period_start, row.period_end, row.part_key), {
+      ...rest,
+      taxable_value: rest.taxable_value == null ? null : Number(rest.taxable_value),
+      site_count: Number(siteRows?.[0]?.count ?? 1) || 1,
+    });
   }
   return out;
 }

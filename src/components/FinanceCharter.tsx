@@ -1,6 +1,7 @@
 import { useRegisterPeriods } from "@/lib/use-register-periods";
 import { summarizeRegisterStatuses } from "@/lib/register-summary";
 import { allocateInvoiceEntries } from "@/lib/invoice-present-cap";
+import { InvoiceSyncBadge } from "@/components/InvoiceSyncBadge";
 import { computeDashboardUnitFinance, type DashboardUnitFinance } from "@/lib/dashboard-finance";
 import { computePayrollUnitsTotals, type PayrollUnitTotals } from "@/lib/payroll-engine";
 import { readRegisterSavedTotals, requestFinanceRecompute } from "@/lib/finance-summary-compute";
@@ -638,6 +639,7 @@ export function FinanceCharter({
           netPayrollAmount,
           status,
           employerCost,
+          invoiceSyncGap: money?.invoiceSyncGap ?? null,
           margin,
           marginPct: invoiceAmount > 0 ? Math.round((margin / invoiceAmount) * 100) : 0,
           realisationPct: pct(invoiceAmount, contractedMtd),
@@ -1607,6 +1609,7 @@ export function FinanceCharter({
                           {r.finalInvoice.invoice_no}
                         </span>
                       )}
+                      {r.finalInvoice && <InvoiceSyncBadge gap={r.invoiceSyncGap} issued={r.invoiceAmount} />}
                       <InvoiceStageBadges status={r.status} />
                       <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground">View Invoice <Receipt className="h-3.5 w-3.5" /></span>
                     </div>

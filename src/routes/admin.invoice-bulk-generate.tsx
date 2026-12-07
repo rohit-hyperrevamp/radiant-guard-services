@@ -97,6 +97,7 @@ async function loadChecked(): Promise<Checked[]> {
     else if (sheet !== "approved") reason = `Attendance ${sheet ?? "missing"} (must be approved)`;
     else if (finalNos.length) reason = `Already final: ${finalNos.join(", ")}`;
     else if (live == null || live <= 0) reason = "Nothing billable";
+    else if (f?.unbilled.length) reason = `Duties without a contract rate (would bill 0): ${f.unbilled.map((u) => `${u.name} · ${u.designation} · ${u.duties}`).join("; ")}`;
     else if (Math.abs(live - Number(r.expected_taxable)) > tolerance(Number(r.expected_taxable)))
       reason = `Changed since the check: now ${fmtMoney(live)} vs ${fmtMoney(Number(r.expected_taxable))}`;
     return { ...r, unit, engine: f, live, sheet, finalNos, ready: !reason, reason };

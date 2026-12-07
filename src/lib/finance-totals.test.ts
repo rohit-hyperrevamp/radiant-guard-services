@@ -102,9 +102,9 @@ describe("register renders saved totals and computes only stale sites", () => {
       pay: new Map([["s", { gross: 400, deductions: 40, net: 360, employer: 60 }]]),
     };
     expect(registerMoney("f", { invoice_amount: 1000, payroll_cost: 600, deductions: 50, net_pay: 550, employer_contribution: 80 }, live))
-      .toEqual({ invoiceAmount: 1000, payrollAmount: 600, deductionAmount: 50, netPayrollAmount: 550, employerCost: 80, source: "saved" });
+      .toEqual({ invoiceAmount: 1000, payrollAmount: 600, deductionAmount: 50, netPayrollAmount: 550, employerCost: 80, invoiceSyncGap: null, source: "saved" });
     expect(registerMoney("s", undefined, live))
-      .toEqual({ invoiceAmount: 700, payrollAmount: 400, deductionAmount: 40, netPayrollAmount: 360, employerCost: 60, source: "live" });
+      .toEqual({ invoiceAmount: 700, payrollAmount: 400, deductionAmount: 40, netPayrollAmount: 360, employerCost: 60, invoiceSyncGap: null, source: "live" });
     // Live batch finished but the engines produced nothing for this site: unavailable, never ₹0.
     expect(registerMoney("none", undefined, live)).toBeNull();
     // Only one engine produced a result (e.g. payroll blocked): still unavailable.

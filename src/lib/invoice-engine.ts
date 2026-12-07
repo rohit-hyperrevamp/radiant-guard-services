@@ -742,6 +742,15 @@ export function invoiceLineMath(r: Pick<InvoiceRow, "resource" | "wages" | "tota
 }
 
 /** Rows of one invoice part (all rows when the contract has no split). */
+/**
+ * Attendance lines with duties but no contract rate (no wages or no contract line):
+ * they would bill 0. The invoice page and bulk generation both refuse to finalise
+ * while any exist, so an issued invoice always covers every duty on the sheet.
+ */
+export function unbilledInvoiceRows<R extends InvoiceRow>(all: R[]): R[] {
+  return all.filter((r) => (!r.wages || !r.resource) && (r.totals.tDays ?? 0) > 0);
+}
+
 export function invoicePartRows<R extends InvoiceRow>(all: R[], split: InvoiceSplit, part: string, billingMode: InvoiceBillingMode): R[] {
   if (!isSplit(split)) return all;
   const fixedValue = billingMode === "lumpsum" || billingMode === "man_months";
