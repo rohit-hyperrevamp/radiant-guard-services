@@ -4,7 +4,7 @@ import { allocateInvoiceEntries } from "@/lib/invoice-present-cap";
 import { InvoiceSyncBadge } from "@/components/InvoiceSyncBadge";
 import { computeDashboardUnitFinance, type DashboardUnitFinance } from "@/lib/dashboard-finance";
 import { computePayrollUnitsTotals, type PayrollUnitTotals } from "@/lib/payroll-engine";
-import { readRegisterSavedTotals, requestFinanceRecompute } from "@/lib/finance-summary-compute";
+import { readRegisterSavedTotals, requestFinanceRecompute } from "@/lib/finance-summary-read";
 import { financeSummaryAmount, invoiceSyncGap, registerMoney } from "@/lib/finance-totals";
 import { getFinanceSharedContext, type FinanceSharedContext } from "@/lib/finance-shared-context";
 import { createPool } from "@/lib/supabase-batch";

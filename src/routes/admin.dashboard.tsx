@@ -9,7 +9,7 @@ import { FieldSenseLeaderboards } from "@/components/FieldSenseLeaderboards";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as React from "react";
 import { useMemo, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
   Building2,
@@ -659,8 +659,15 @@ function DashboardPage() {
     for (let i = 0; i < registerPeriods.periodKey.length; i++) h = (h * 31 + registerPeriods.periodKey.charCodeAt(i)) | 0;
     return `${registerPeriods.periodKey.length}:${h}`;
   }, [registerPeriods.periodKey]);
+  const queryClient = useQueryClient();
+  const pnlMonthKey = ["dashboard-pnl-saved-v4", user?.phone, year, month, periodSelection.selectedKey] as const;
   const pnlQuery = useQuery({
-    queryKey: ["dashboard-pnl-saved-v4", user?.phone, year, month, periodSelection.selectedKey, periodsHash],
+    queryKey: [...pnlMonthKey, periodsHash],
+    // Revisiting a month this session paints its last figures at once (in memory only, never
+    // persisted) while the exact periods resolve and the saved totals revalidate.
+    placeholderData: () =>
+      queryClient.getQueriesData<Awaited<ReturnType<typeof readDashboardFinance>>>({ queryKey: [...pnlMonthKey] })
+        .find(([, data]) => data)?.[1],
     // Phones stay on the light counts: the month P&L is a desktop view.
     // Commercial figures are RBAC-gated: skip the whole computation for roles
     // (e.g. HR) that hold payroll access but no client-commercial access.
