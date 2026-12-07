@@ -13,4 +13,8 @@ describe("invoice stage", () => {
     expect(invoiceStageOf({ approved: true, finalised: false, realInvoice: false })).toBe("ready");
     expect(invoiceStageOf({ approved: false, finalised: false, realInvoice: false })).toBe("open");
   });
+  it("unapproved attendance stays Open even with a real invoice uploaded or marked processed", () => {
+    expect(invoiceStageOf({ approved: false, finalised: false, realInvoice: true })).toBe("open");
+    expect(invoiceStageOf({ approved: false, finalised: false, realInvoice: false, markedProcessed: true })).toBe("open");
+  });
 });

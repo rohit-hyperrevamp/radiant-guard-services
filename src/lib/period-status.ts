@@ -46,8 +46,10 @@ export const INVOICE_STAGE_FILTERS: InvoiceStageFilter[] = ["all", "open", "read
 
 export function invoiceStageOf(p: { approved: boolean; finalised: boolean; realInvoice: boolean; markedProcessed?: boolean }): InvoiceStage {
   if (p.finalised) return "processed";
-  if (p.realInvoice || p.markedProcessed) return "in_progress";
-  return p.approved ? "ready" : "open";
+  // Attendance not approved yet is Open, even if a real invoice was already uploaded —
+  // "In progress" only ever lists sites whose attendance is approved.
+  if (!p.approved) return "open";
+  return p.realInvoice || p.markedProcessed ? "in_progress" : "ready";
 }
 
 export function matchesInvoiceStage(status: PeriodStatus | undefined, filter: InvoiceStageFilter): boolean {
