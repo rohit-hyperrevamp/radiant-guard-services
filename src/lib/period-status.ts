@@ -37,16 +37,16 @@ export type PeriodStatus = {
 /**
  * Invoice stage — four plain steps:
  * open = attendance not approved; ready = approved, nothing generated or uploaded;
- * in_progress = only one of (final invoice generated, real invoice uploaded);
- * processed = final invoice generated AND the client's real invoice uploaded.
+ * in_progress = client's real invoice uploaded, final invoice not generated yet;
+ * processed = final invoice generated (its number is used for good).
  */
 export type InvoiceStage = "open" | "ready" | "in_progress" | "processed";
 export type InvoiceStageFilter = "all" | InvoiceStage;
 export const INVOICE_STAGE_FILTERS: InvoiceStageFilter[] = ["all", "open", "ready", "in_progress", "processed"];
 
 export function invoiceStageOf(p: { approved: boolean; finalised: boolean; realInvoice: boolean; markedProcessed?: boolean }): InvoiceStage {
-  if (p.finalised && p.realInvoice) return "processed";
-  if (p.finalised || p.realInvoice || p.markedProcessed) return "in_progress";
+  if (p.finalised) return "processed";
+  if (p.realInvoice || p.markedProcessed) return "in_progress";
   return p.approved ? "ready" : "open";
 }
 

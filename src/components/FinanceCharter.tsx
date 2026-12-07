@@ -1378,8 +1378,8 @@ export function FinanceCharter({
                   <SelectItem value="all">All invoices</SelectItem>
                   <SelectItem value="open">Open · attendance not approved</SelectItem>
                   <SelectItem value="ready">Ready · nothing generated yet</SelectItem>
-                  <SelectItem value="in_progress">In progress · half done</SelectItem>
-                  <SelectItem value="processed">Processed · generated + real invoice</SelectItem>
+                  <SelectItem value="in_progress">In progress · real invoice uploaded, not generated</SelectItem>
+                  <SelectItem value="processed">Processed · final invoice generated</SelectItem>
                 </>
               ) : (
                 <>
@@ -1628,12 +1628,12 @@ export function FinanceCharter({
                          ) : r.status.invoice === "processed" ? (
                           <>
                              <span className="font-semibold text-emerald-600">Processed.</span><span className="hidden sm:inline"> Final invoice
-                             generated and the client's real invoice uploaded.</span>
+                             generated{r.status.realInvoice ? " and the client's real invoice uploaded." : " — the client's real invoice is not uploaded yet."}</span>
                           </>
                          ) : r.status.invoice === "in_progress" ? (
                           <>
                              <span className="font-semibold text-sky-600">In progress.</span><span className="hidden sm:inline">{" "}
-                             {r.status.finalised ? "Final invoice generated — upload the client's real invoice to finish." : "Real invoice uploaded — generate the final invoice to finish."}</span>
+                             Real invoice uploaded — generate the final invoice to finish.</span>
                           </>
                         ) : (
                           <>

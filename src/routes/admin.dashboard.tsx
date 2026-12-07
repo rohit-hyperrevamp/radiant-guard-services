@@ -630,7 +630,7 @@ function DashboardPage() {
       sheetCounts: { approved: counts.attendance.approved, pending: counts.attendance.submitted,
         open: counts.attendance.open, draft: 0, rejected: 0, processed: 0 },
       runCounts: moneyCounts(counts.payroll),
-      // In-progress invoices (only one of final invoice / real invoice done) are still pending work.
+      // In-progress invoices (real invoice uploaded, final invoice not generated) are still pending work.
       invoiceCounts: { approved: 0, pending: counts.invoice.ready + counts.invoice.in_progress, processed: counts.invoice.processed, open: counts.invoice.open, draft: 0, rejected: 0 },
     };
   }, [lifecycleQuery.data, periodSelection.unitIdsForWindow, registerPeriods.outsideContract]);
