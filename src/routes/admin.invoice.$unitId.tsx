@@ -492,14 +492,17 @@ function PayrollUnitPage() {
       (acc, r) => {
         if (!r.wages) return acc;
         const m = invoiceMathFor(r);
-        acc.projectedTotal += m.contracted;
         acc.actualTotal += m.actual;
         acc.tDays += r.totals.tDays;
-        acc.payrollDays += m.payrollDays;
         acc.otHours += r.totals.otHours;
+        // Day base only from lines that bill here — roster lines with no duties at this site are left out.
+        const billsHere = billingMode === "lumpsum" || billingMode === "man_months" || (r.totals.tDays ?? 0) > 0;
+        if (billsHere) {
+          if (m.payrollDays > 0) acc.payrollDayBases.add(Math.round(m.payrollDays * 100) / 100);
+        }
         return acc;
       },
-      { projectedTotal: 0, actualTotal: 0, tDays: 0, payrollDays: 0, otHours: 0 },
+      { actualTotal: 0, tDays: 0, otHours: 0, payrollDayBases: new Set<number>() },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, billingMode, invoiceSplit, exactDayRate, periodDates, unit?.code, unit?.customer_name]);
@@ -551,6 +554,9 @@ function PayrollUnitPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, billingMode, invoiceSplit, exactDayRate, periodDates, unit?.code, unit?.customer_name]);
 
+
+  // Contracted total = exactly the designation table's Contracted column, so tile, table rows and Totals agree.
+  const contractedTotal = Math.round(designationRows.reduce((sum, d) => sum + d.contracted, 0) * 100) / 100;
 
   const GST_RATE = gstEnabled ? 18 : 0;
   const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -1266,8 +1272,15 @@ function PayrollUnitPage() {
         {!error && (<>
         <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Days billed" value={formatDutyQty(totals.tDays)} />
-          <Stat label="Payroll days (sum)" value={String(Math.round(totals.payrollDays * 100) / 100)} />
-          <Stat label="Contracted invoice" value={fmtINR(totals.projectedTotal)} />
+          <Stat
+            label="Payroll day base"
+            value={(() => {
+              const bases = [...totals.payrollDayBases].sort((a, b) => a - b);
+              if (!bases.length) return "—";
+              return bases.length === 1 ? `${bases[0]} days` : `${bases[0]}–${bases[bases.length - 1]} days`;
+            })()}
+          />
+          <Stat label="Contracted invoice" value={fmtINR(contractedTotal)} />
           <Stat label="Actual invoice" value={fmtINR(totals.actualTotal)} tone="emerald" />
         </div>
 
@@ -1330,7 +1343,7 @@ function PayrollUnitPage() {
                   <td className="px-4 py-3 text-right tabular-nums">{roundDutyDays(designationRows.reduce((s, g) => s + g.billedDays, 0))}</td>
                   <td className="px-4 py-3" />
                   <td className="px-4 py-3" />
-                  <td className="px-4 py-3 text-right text-muted-foreground">{fmtINR(totals.projectedTotal)}</td>
+                  <td className="px-4 py-3 text-right text-muted-foreground">{fmtINR(contractedTotal)}</td>
                   <td className="px-4 py-3 text-right text-emerald-700">{fmtINR(totals.actualTotal)}</td>
                 </tr>
               </tfoot>
