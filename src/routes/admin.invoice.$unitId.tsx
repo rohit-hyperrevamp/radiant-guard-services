@@ -921,6 +921,38 @@ function PayrollUnitPage() {
     );
   };
 
+  const [editingReviewNote, setEditingReviewNote] = useState(false);
+  const [reviewNoteDraft, setReviewNoteDraft] = useState("");
+  const [savingReviewNote, setSavingReviewNote] = useState(false);
+  /** Note on how this invoice differs from the client's real invoice (attendance_sheets.invoice_review_note). */
+  const saveReviewNote = async (text: string) => {
+    if (!sheet?.id || !canUploadTallyInvoice) return;
+    const note = text.trim() || null;
+    setSavingReviewNote(true);
+    try {
+      const { error: updateError } = await supabase
+        .from("attendance_sheets" as never)
+        .update({ invoice_review_note: note } as never)
+        .eq("id", sheet.id);
+      if (updateError) throw updateError;
+      await logActivity({
+        module: "Invoice",
+        action: "update",
+        entityType: "attendance_sheets",
+        entityId: sheet.id,
+        entityLabel: `${unit?.code ?? unitId} · ${start} to ${end}`,
+        details: { field: "Difference from real invoice", note },
+      });
+      await queryClient.invalidateQueries({ queryKey: ["payroll-sheet", unitId, start, end] });
+      setEditingReviewNote(false);
+      toast.success(note ? "Note saved" : "Note removed");
+    } catch (saveError) {
+      toast.error(saveError instanceof Error ? saveError.message : "Could not save the note");
+    } finally {
+      setSavingReviewNote(false);
+    }
+  };
+
   const uploadTallyInvoice = async (file: File) => {
     if (!sheet?.id || !canUploadTallyInvoice) return;
     if (file.size > 20 * 1024 * 1024) {
@@ -1124,12 +1156,51 @@ function PayrollUnitPage() {
               <Eye className="h-4 w-4" /> View real invoice
             </span>
           </button>
-          {sheet.invoice_review_note && (
-            <div role="note" className="mt-2 rounded-lg border-2 border-amber-500 bg-amber-100 px-3 py-2 text-sm font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
-              <span className="mr-1 font-bold uppercase tracking-wide">Differs from real invoice:</span>
-              {sheet.invoice_review_note}
+          {editingReviewNote ? (
+            <div className="mt-2 space-y-2 rounded-lg border-2 border-amber-500 bg-amber-50 p-2.5 dark:bg-amber-500/10">
+              <label htmlFor="invoice-review-note" className="block text-xs font-bold uppercase tracking-wide text-amber-900 dark:text-amber-200">
+                Difference from real invoice
+              </label>
+              <textarea
+                id="invoice-review-note"
+                value={reviewNoteDraft}
+                onChange={(e) => setReviewNoteDraft(e.target.value)}
+                rows={3}
+                maxLength={2000}
+                placeholder="e.g. Real invoice bills 1,257 duties; ours 1,309 — receptionists billed separately."
+                className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm"
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" className="h-8" disabled={savingReviewNote} onClick={() => void saveReviewNote(reviewNoteDraft)}>
+                  {savingReviewNote ? "Saving…" : "Save note"}
+                </Button>
+                <Button size="sm" variant="ghost" className="h-8" disabled={savingReviewNote} onClick={() => setEditingReviewNote(false)}>
+                  Cancel
+                </Button>
+                {sheet.invoice_review_note ? (
+                  <Button size="sm" variant="ghost" className="ml-auto h-8 text-destructive" disabled={savingReviewNote} onClick={() => void saveReviewNote("")}>
+                    Remove note
+                  </Button>
+                ) : null}
+              </div>
             </div>
-          )}
+          ) : sheet.invoice_review_note ? (
+            <div role="note" className="mt-2 flex items-start gap-2 rounded-lg border-2 border-amber-500 bg-amber-100 px-3 py-2 text-sm font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
+              <div className="min-w-0 flex-1 whitespace-pre-wrap">
+                <span className="mr-1 font-bold uppercase tracking-wide">Differs from real invoice:</span>
+                {sheet.invoice_review_note}
+              </div>
+              {canUploadTallyInvoice ? (
+                <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-amber-900 dark:text-amber-200" onClick={() => { setReviewNoteDraft(sheet.invoice_review_note ?? ""); setEditingReviewNote(true); }}>
+                  Edit
+                </Button>
+              ) : null}
+            </div>
+          ) : canUploadTallyInvoice ? (
+            <Button size="sm" variant="outline" className="mt-2 h-8" onClick={() => { setReviewNoteDraft(""); setEditingReviewNote(true); }}>
+              Add note — difference from real invoice
+            </Button>
+          ) : null}
         </div>
       )}
 
