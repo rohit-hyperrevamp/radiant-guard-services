@@ -1,4 +1,5 @@
 import { computePayrollUnitRows, prefetchPayrollUnit, takePayrollPrefetch, type PayrollPrefetchSlot } from "@/lib/payroll-engine";
+import { TempIdNotice } from "@/components/TempIdNotice";
 import { InvoiceAttendanceCard } from "@/components/AttendanceCardSection";
 import { withContractEdRule } from "@/lib/ed-rule";
 import { roundDutyDays } from "@/lib/duty-days";
@@ -1350,6 +1351,7 @@ function PayrollUnitPage() {
 
       </div>
 
+      <TempIdNotice unitId={unitId} periodStart={start} periodEnd={end} />
       <InvoiceAttendanceCard unitId={unitId} periodStart={start} periodEnd={end} />
 
       <div className="rounded-3xl border border-border/70 bg-card p-5 shadow-sm">

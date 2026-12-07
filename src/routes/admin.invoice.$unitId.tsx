@@ -1,4 +1,5 @@
 import { allocateInvoicePresent, invoiceCapPool, invoicePresentLimit, invoicePoolStrength } from "@/lib/invoice-present-cap";
+import { TempIdNotice } from "@/components/TempIdNotice";
 import { InvoiceAttendanceCard } from "@/components/AttendanceCardSection";
 import { resolveContractDesignation } from "@/lib/designation-match";
 import { mergePayItems } from "@/lib/pay-item-names";
@@ -1132,6 +1133,7 @@ function PayrollUnitPage() {
         </div>
       )}
 
+      <TempIdNotice unitId={unitId} periodStart={start} periodEnd={end} />
       <InvoiceAttendanceCard unitId={unitId} periodStart={start} periodEnd={end} />
 
       {error && (

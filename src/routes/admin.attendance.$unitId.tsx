@@ -1,4 +1,5 @@
 import { computeAttendanceTotals, type AttendanceCodeLike, type AttendanceEntryLike } from "@/lib/payroll-calc";
+import { TempIdNotice } from "@/components/TempIdNotice";
 import { useUnitDesignations } from "@/lib/unit-designations";
 import { roundDutyDays } from "@/lib/duty-days";
 import { mergeAttendanceHourRows } from "@/lib/attendance-excel-rows";
@@ -5902,6 +5903,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           {!editable ? <div className="mt-1.5 text-[11px]">Reopen the sheet to move these lines.</div> : null}
         </div>
       ) : null}
+
+      {unitId ? <TempIdNotice unitId={unitId} periodStart={periodStart} periodEnd={periodEnd} /> : null}
 
       {/* Attendance card: the client card this sheet was checked against */}
       {unitId ? (
