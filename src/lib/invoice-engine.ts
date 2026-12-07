@@ -34,7 +34,7 @@ import {
   roundGrossRupees,
 } from "@/lib/payroll-calc";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
-import { exactDayRateFor, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, showsHourlyEdAsDays, isCli2989Caretaker, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
+import { exactDayRateFor, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, showsHourlyEdAsDays, billsWholeEdAtDayRate, wholeExtraDutyDays, type MovedEdEntry, isCli2989Caretaker, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { fetchAttendanceEntriesForPeriod, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
 import { normShift, shiftKey } from "@/lib/shift-resources";
 import { applyRateRevisionsWith, fetchRevisions, rateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
@@ -581,6 +581,8 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       invoicePresentCap: line.invoicePresentCap,
       contractDesignationId: line.contractDesignationId,
       totals,
+      /** Whole Extra Duty days on this line (see billsWholeEdAtDayRate). */
+      wholeEdDays: wholeExtraDutyDays(lineEntries as MovedEdEntry[]),
       wages,
       resource: (mergedResource ?? resource ?? null) as ContractResourceLike | null,
       hasContract: !!resource,
@@ -654,7 +656,7 @@ export type InvoiceMathContext = {
 };
 
 /** One invoice line priced exactly as the invoice page prints it. */
-export function invoiceLineMath(r: Pick<InvoiceRow, "resource" | "wages" | "totals" | "billingDayBase" | "designationId" | "shiftHours" | "designation" | "invoicePresentCap">, ctx: InvoiceMathContext) {
+export function invoiceLineMath(r: Pick<InvoiceRow, "resource" | "wages" | "totals" | "billingDayBase" | "designationId" | "shiftHours" | "designation" | "invoicePresentCap"> & { wholeEdDays?: number }, ctx: InvoiceMathContext) {
   const { billingMode, invoiceSplit, periodDates, exactDayRate } = ctx;
   const contracted = r.resource ? contractMonthlyBilling(r.resource as never) : 0;
   const payrollDays =
@@ -700,8 +702,12 @@ export function invoiceLineMath(r: Pick<InvoiceRow, "resource" | "wages" | "tota
   const caretakerHourlyEd =
     invoiceSplit.edUnit === "hours" ? true : invoiceSplit.edUnit === "days" ? false : hourlyEdRole;
   const exactEdAmount = hourlyEdRole || (contractEdLines && !r.invoicePresentCap) || caretakerHourlyEd;
+  // Poonawalla: whole extra duties bill at the day rate; only part-day extra hours stay at the ED rate.
+  const hourlyRateEdDays = billsWholeEdAtDayRate(ctx.customerName)
+    ? Math.max(0, (r.totals.otDays ?? 0) - Math.min(r.totals.otDays ?? 0, r.wholeEdDays ?? 0))
+    : r.totals.otDays ?? 0;
   const dutySplit = edRateForSplit != null && r.wages && r.resource && (billingMode === "man_days" || billsHourly)
-    ? splitInvoiceDuties({ billedDays, otDays: r.totals.otDays ?? 0, regularRate: unitRate, extraDutyRate: edRateForSplit, shiftHours, hourly: billsHourly, extraDutyHourly: caretakerHourlyEd, exactExtraDutyRate: exactEdAmount })
+    ? splitInvoiceDuties({ billedDays, otDays: hourlyRateEdDays, regularRate: unitRate, extraDutyRate: edRateForSplit, shiftHours, hourly: billsHourly, extraDutyHourly: caretakerHourlyEd, exactExtraDutyRate: exactEdAmount })
     : null;
   const actual = dutySplit?.actual ?? (
     !r.wages || !r.resource

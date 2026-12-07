@@ -14,6 +14,22 @@ export function exactDayRateFor(monthly: number, billingDays: number): number | 
 export const showsHourlyEdAsDays = (customerName?: string | null) =>
   /bajaj\s+financial\s+securities/i.test(customerName ?? "");
 
+/**
+ * Poonawalla Fincorp invoices bill an Extra Duty day that was a Present day — moved to ED by the payroll-days cap
+ * or the monthly reliever rule — as one more duty at the contract day rate. Hand-entered ED (reliever lines, worked
+ * weekly offs, part-day hours) stays at the ED rate. Payroll still pays these days as Extra Duty: invoice pricing only.
+ */
+export const billsWholeEdAtDayRate = (customerName?: string | null) => /poonawalla\s+fincorp/i.test(customerName ?? "");
+
+export type MovedEdEntry = { ot_hours?: unknown; moved_from_p?: unknown; ed_from_cap?: unknown; rule_orig_code?: unknown };
+/** Whole ED duties on a line that were Present days moved to ED by the cap / reliever rule. */
+export function wholeExtraDutyDays(entries: MovedEdEntry[]): number {
+  return entries.reduce((sum, e) => {
+    const moved = e.moved_from_p === true || e.ed_from_cap === true || String(e.rule_orig_code ?? "").trim().toUpperCase() === "P";
+    return moved ? sum + Math.floor((Number(e.ot_hours) || 0) + 1e-6) : sum;
+  }, 0);
+}
+
 export type HourlyEdBilling = { rate?: number | null; esic?: number | null; shiftHours?: number | null };
 
 /** Invoice Extra Duty rate per hour for a custom hourly ED role: wage + ESIC per hour. */
