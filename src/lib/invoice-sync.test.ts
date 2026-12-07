@@ -12,12 +12,13 @@ const saved = (totals: Partial<NonNullable<SavedFinanceRow["totals"]>>) => [{
 }] as SavedFinanceRow[];
 
 describe("issued invoice vs today's computation", () => {
-  it("flags an issued invoice that no longer matches attendance and contract", () => {
+  it("margin and registers always use today's amount, never the stale issued one", () => {
     expect(invoiceSyncGap({ invoice_amount: 21839.42, computed_invoice_amount: 355364.82 })).toBe(333525.4);
-    const [row] = dashboardFinanceRows(periods, saved({ invoice_amount: 21839.42, computed_invoice_amount: 355364.82 }), [], new Set());
-    expect(row.invoice_amount).toBe(21839.42);
-    expect(row.invoice_sync_gap).toBe(333525.4);
-    expect(registerMoney("u", row, null)?.invoiceSyncGap).toBe(333525.4);
+    const [row] = dashboardFinanceRows(periods, saved({ invoice_amount: 355364.82, computed_invoice_amount: 355364.82, issued_invoice_amount: 21839.42 }), [], new Set());
+    expect(row.invoice_amount).toBe(355364.82);
+    expect(row.invoice_sync_gap).toBeNull();
+    expect(registerMoney("u", row, null)?.invoiceAmount).toBe(355364.82);
+    expect(registerMoney("u", row, null)?.invoiceSyncGap).toBeNull();
   });
   it("stays quiet when in sync, within paise, internal, or never computed", () => {
     expect(invoiceSyncGap({ invoice_amount: 1000, computed_invoice_amount: 1000.4 })).toBeNull();

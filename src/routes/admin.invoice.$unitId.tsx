@@ -1304,18 +1304,11 @@ function PayrollUnitPage() {
         </div>
 
         {invoiceSyncGap != null && finalInvoice && (
-          <div role="alert" className="mt-3 rounded-2xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
-            <div className="font-semibold">
-              Out of sync: invoice {finalInvoice.invoice_no} was issued for {fmtINR(finalInvoice.taxable_value ?? 0)} (taxable), but today's attendance and contract give {fmtINR(taxableValue)}.
-            </div>
-            <div className="mt-1 text-xs">
-              Difference {invoiceSyncGap > 0 ? "+" : "−"}{fmtINR(Math.abs(invoiceSyncGap))}. Something changed after it was issued (for example a contract rate added or corrected).
-              The dashboard, margin and registers use the issued amount until a Super Admin reopens it and generates it again — it keeps the same number.
-            </div>
+          <div role="status" className="mt-3 rounded-2xl border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+            Updated since issue: {finalInvoice.invoice_no} was printed at {fmtINR(finalInvoice.taxable_value ?? 0)} (taxable); today's attendance and contract give {fmtINR(taxableValue)}
+            ({invoiceSyncGap > 0 ? "+" : "−"}{fmtINR(Math.abs(invoiceSyncGap))}). Dashboard, margin and registers already use today's amount automatically.
             {isSuperAdmin && (
-              <Button variant="outline" size="sm" className="mt-2" onClick={() => setReopenOpen(true)}>
-                Reopen to regenerate
-              </Button>
+              <> Only if the printed document itself must change: <button type="button" className="font-semibold underline" onClick={() => setReopenOpen(true)}>reopen and regenerate</button> (same number).</>
             )}
           </div>
         )}

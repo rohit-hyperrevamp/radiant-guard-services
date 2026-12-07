@@ -35,10 +35,12 @@ export type SavedFinanceRow = {
     invoice_amount: number; payroll_cost: number; employer_contribution: number; management_fee: number;
     employer_cost: number; billing_addons: number;
     deductions: number; net_pay: number;
-    /** taxable = issued final-invoice value when finalised, else computed; computed = today's invoice-engine value. */
-    invoice_parts: { key: string; taxable: number; computed?: number; issued?: boolean }[];
-    /** Today's invoice-engine total (all parts). Differs from invoice_amount only when an issued invoice is out of sync. */
+    /** taxable = today's invoice-engine value (always live); issued_amount = the final invoice's stored value, record only. */
+    invoice_parts: { key: string; taxable: number; computed?: number; issued?: boolean; issued_amount?: number }[];
+    /** Today's invoice-engine total — the amount every money screen uses. */
     computed_invoice_amount?: number;
+    /** Sum of issued final-invoice values for finalised parts (record only, never used for money). */
+    issued_invoice_amount?: number;
   } | null;
 };
 
@@ -86,7 +88,9 @@ export function dashboardFinanceRows(
     const t = current ? row?.totals : null;
     const totals_status = current ? "ready" as const : row?.last_error ? "failed" as const : "pending" as const;
     const employer = t?.employer_cost ?? 0;
-    const money = { invoice: t?.invoice_amount ?? 0, gross: t?.payroll_cost ?? 0, employer };
+    // Invoice money is always today's engine value (auto-synced with attendance and contract);
+    // a finalised invoice's printed amount is a record only and never freezes the margin.
+    const money = { invoice: t?.computed_invoice_amount ?? t?.invoice_amount ?? 0, gross: t?.payroll_cost ?? 0, employer };
     const profit = current ? financeProfit(money) : 0;
     return {
       unit_id: id, period_start: p.start, period_end: p.end,
@@ -97,8 +101,10 @@ export function dashboardFinanceRows(
       invoice_amount: money.invoice, payroll_cost: money.gross, employer_contribution: employer,
       management_fee: t?.management_fee ?? 0, billing_addons: t?.billing_addons ?? 0,
       deductions: t?.deductions ?? 0, net_pay: t?.net_pay ?? 0, invoice_parts: t?.invoice_parts ?? [],
-      computed_invoice_amount: t?.computed_invoice_amount ?? money.invoice,
-      invoice_sync_gap: current ? invoiceSyncGap(t) : null,
+      computed_invoice_amount: money.invoice,
+      // Money is always live, so there is nothing to reconcile on money screens.
+      invoice_sync_gap: null,
+      issued_invoice_amount: t?.issued_invoice_amount ?? (t && t.computed_invoice_amount != null && t.invoice_amount !== t.computed_invoice_amount ? t.invoice_amount : null),
       variance: profit, variance_pct: money.invoice > 0 ? profit / money.invoice * 100 : 0,
       attendance_approved: approved.has(id), totals_status,
       /** Why no current totals exist (e.g. "Payroll blocked — …"); null when ready or still updating. */

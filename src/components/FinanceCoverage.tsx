@@ -1,4 +1,3 @@
-import { InvoiceSyncBadge } from "@/components/InvoiceSyncBadge";
 import { StripedProgress, StripedSplitBar } from "@/components/charts/ReferenceBars";
 import { financeProfit, financeLossReason, financeSummaryAmount } from "@/lib/finance-totals";
 import { matchesSearch } from "@/lib/search-match";
@@ -781,7 +780,6 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
       margin: invoice > 0 ? (profit / invoice) * 100 : 0,
       ready: ready.length,
       open: scopedRows.length - ready.length,
-      outOfSync: ready.filter((r) => r.invoice_sync_gap != null).length,
     };
   }, [scopedRows]);
 
@@ -1010,12 +1008,6 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
           {filtered.length.toLocaleString("en-IN")} client{filtered.length === 1 ? "" : "s"}
         </span>
       </div>
-      {totals.outOfSync > 0 && (
-        <div role="status" className="mb-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-[13px] text-destructive">
-          {totals.outOfSync} issued invoice{totals.outOfSync === 1 ? " no longer matches" : "s no longer match"} today's attendance and contract
-          (marked "Out of sync" below). Their profit uses the issued amount until a Super Admin reopens and generates the invoice again — same number.
-        </div>
-      )}
 
       <div
         ref={tableRef}
@@ -1117,11 +1109,6 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
                   {client}
                   <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-foreground">
                     {fmtINR(r.actual_invoice)}
-                    {r.invoice_sync_gap != null && (
-                      <div className="mt-1">
-                        <InvoiceSyncBadge gap={r.invoice_sync_gap} issued={r.actual_invoice} />
-                      </div>
-                    )}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-muted-foreground">
                     {fmtINR(r.actual_payroll)}

@@ -60,23 +60,19 @@ export async function computeFinanceSummaries(periods: Map<string, { start: stri
     const prev = latestParts.get(key);
     if (!prev || f.created_at > prev.created) latestParts.set(key, { amount: Number(f.taxable_value), created: f.created_at, unitId: link.unit_id, part });
   }
-  // Keep today's computed value beside the issued one, so an issued invoice that
-  // no longer matches attendance/contract is flagged everywhere (never silently hidden).
+  // Money always follows today's attendance and contract (auto-synced); the issued
+  // final-invoice value is kept beside it only for the invoice page's own record.
   for (const [id, t] of out) for (const p of t.invoice_parts) {
     p.computed = p.taxable;
     const posted = latestParts.get(`${id}|${p.key}`);
-    if (posted) { p.taxable = posted.amount; p.issued = true; }
-  }
-  // A finalised part the engine no longer produces still counts at its issued value.
-  for (const posted of latestParts.values()) {
-    const t = out.get(posted.unitId);
-    if (t && !t.invoice_parts.some((p) => p.key === posted.part)) t.invoice_parts.push({ key: posted.part, taxable: posted.amount, computed: 0, issued: true });
+    if (posted) { p.issued = true; p.issued_amount = posted.amount; }
   }
   const sum = (t: NonNullable<SavedFinanceRow["totals"]>, f: (p: NonNullable<SavedFinanceRow["totals"]>["invoice_parts"][number]) => number) =>
     t.internal ? 0 : Math.round(t.invoice_parts.reduce((n, p) => n + f(p), 0) * 100) / 100;
   for (const t of out.values()) {
     t.invoice_amount = sum(t, (p) => p.taxable);
-    t.computed_invoice_amount = sum(t, (p) => p.computed ?? p.taxable);
+    t.computed_invoice_amount = t.invoice_amount;
+    t.issued_invoice_amount = sum(t, (p) => p.issued_amount ?? 0);
   }
   return out;
 }
