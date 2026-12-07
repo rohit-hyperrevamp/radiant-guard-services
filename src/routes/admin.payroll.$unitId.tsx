@@ -1,4 +1,5 @@
 import { computePayrollUnitRows, prefetchPayrollUnit, takePayrollPrefetch, type PayrollPrefetchSlot } from "@/lib/payroll-engine";
+import { InvoiceAttendanceCard } from "@/components/AttendanceCardSection";
 import { withContractEdRule } from "@/lib/ed-rule";
 import { roundDutyDays } from "@/lib/duty-days";
 import { matchesSearch } from "@/lib/search-match";
@@ -1349,6 +1350,7 @@ function PayrollUnitPage() {
 
       </div>
 
+      <InvoiceAttendanceCard unitId={unitId} periodStart={start} periodEnd={end} />
 
       <div className="rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
         <div className="flex flex-wrap items-end justify-between gap-3">
