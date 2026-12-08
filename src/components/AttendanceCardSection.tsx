@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useFileViewer } from "@/components/FileViewer";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { AttendanceReviewNote } from "@/components/AttendanceReviewNote";
 
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const BUCKET = "attendance-cards";
@@ -451,6 +452,7 @@ export function AttendanceCardSection({
           ))}
         </div>
       )}
+      <AttendanceReviewNote unitId={unitId} periodStart={periodStart} periodEnd={periodEnd} />
     </div>
   );
 }
@@ -547,6 +549,7 @@ export function InvoiceAttendanceCard({
           ))}
         </div>
       )}
+      <AttendanceReviewNote unitId={unitId} periodStart={periodStart} periodEnd={periodEnd} />
     </div>
   );
 }
