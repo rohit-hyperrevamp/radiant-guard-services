@@ -558,6 +558,8 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
     const mergedResource = resource
       ? {
           ...resource,
+          // Raw contract lines keep their own flags (e.g. includeInOt) for rate formulas; merged lines are display only.
+          rawComponents: resource.components,
           components: mergePayItems(resource.components),
           benefits: mergePayItems(resource.benefits ?? []),
           deductions: mergePayItems(resource.deductions ?? []),
@@ -716,7 +718,7 @@ function invoiceLineMathBase(r: InvoiceLineInput, ctx: InvoiceMathContext) {
   // Contract role "Invoice day rate": the client's agreed flat per-duty rate. The period's contracted value becomes
   // that rate × the same billing divisor, so every duty (and ED split) prices at exactly the agreed rate.
   const agreedDayRate = r.resource
-    ? invoiceDayFormulaRate(r.resource.invoiceDayRateFormula, r.resource.components ?? [], { monthlyBilling, billingDays })
+    ? invoiceDayFormulaRate(r.resource.invoiceDayRateFormula, (r.resource as { rawComponents?: typeof r.resource.components }).rawComponents ?? r.resource.components ?? [], { monthlyBilling, billingDays })
     : null;
   const contracted = agreedDayRate != null && billingDays > 0 ? agreedDayRate * billingDays : monthlyBilling;
   const billedDays = roundDutyDays(r.totals.tDays ?? 0);
@@ -731,7 +733,8 @@ function invoiceLineMathBase(r: InvoiceLineInput, ctx: InvoiceMathContext) {
   const exactRate = billsHourly
     ? billingDays > 0 && shiftHours > 0 ? contracted / billingDays / shiftHours : 0
     : billingDays > 0 ? contracted / billingDays : 0;
-  const extraDutyRate = invoiceExtraDutyRate(r.resource?.components ?? [], {
+  const rateComponents = (r.resource as { rawComponents?: { name?: unknown; amount?: unknown; includeInOt?: unknown }[] } | null)?.rawComponents ?? r.resource?.components ?? [];
+  const extraDutyRate = invoiceExtraDutyRate(rateComponents, {
     monthlyBilling: contracted,
     billingDays,
     edRateFormula: r.resource?.invoiceEdRateFormula ?? null,
