@@ -70,7 +70,7 @@ import {
 import { contractMonthlyBilling, invoiceMonthlyRateLabel } from "@/lib/contract-rate-display";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
-import { computeInvoiceUnit, invoiceLineMath, invoicePartRows, unbilledInvoiceRows, loadFormulaMastersFor, loadInvoiceGlobals, loadInvoiceUnitData } from "@/lib/invoice-engine";
+import { computeInvoiceUnit, invoiceLineMath, invoicePartRows, invoiceUnitTaxable, unbilledInvoiceRows, loadFormulaMastersFor, loadInvoiceGlobals, loadInvoiceUnitData } from "@/lib/invoice-engine";
 
 /** Dated rates store wages only; Extra Duty settings always come from the contract line. */
 function contractOtFields(r: Record<string, unknown>): Record<string, unknown> {
@@ -245,20 +245,27 @@ function PayrollUnitPage() {
   const [reopenOpen, setReopenOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState("");
   const [reopening, setReopening] = useState(false);
+  // One Reopen for the whole site + period: every finalised invoice part (e.g. P Days and Extra Duty) is reopened
+  // together, so a still-finalised second part can never keep the attendance/payroll locked.
   const submitReopen = async () => {
-    if (!finalInvoice || reopening) return;
+    if (!finalisedParts.length || reopening) return;
     if (!reopenReason.trim()) { toast.error("Enter a reason for reopening this invoice"); return; }
     setReopening(true);
+    const done: string[] = [];
     try {
-      const no = await reopenFinalInvoice(finalInvoice.id, reopenReason.trim());
-      await queryClient.invalidateQueries({ queryKey: [FINAL_INVOICE_QK] });
-      await queryClient.invalidateQueries({ queryKey: [PERIOD_STATUS_QK] });
+      for (const fp of finalisedParts) done.push(await reopenFinalInvoice(fp.invoice.id, reopenReason.trim()));
       setReopenOpen(false);
       setReopenReason("");
-      toast.success(`Invoice ${no} reopened. Generate it again when ready; it keeps number ${no}.`);
+      toast.success(
+        done.length === 1
+          ? `Invoice ${done[0]} reopened. Generate it again when ready; it keeps number ${done[0]}.`
+          : `Invoices ${done.join(", ")} reopened. Generate again when ready; they keep the same numbers.`,
+      );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not reopen the invoice");
+      toast.error(`${done.length ? `Reopened ${done.join(", ")}, but ` : ""}${e instanceof Error ? e.message : "could not reopen the invoice"}`);
     } finally {
+      await queryClient.invalidateQueries({ queryKey: [FINAL_INVOICE_QK] });
+      await queryClient.invalidateQueries({ queryKey: [PERIOD_STATUS_QK] });
       setReopening(false);
     }
   };
@@ -430,6 +437,23 @@ function PayrollUnitPage() {
   // whose designation has no rate on this site's contract (no wages, or wages from elsewhere but no contract line)
   // would bill 0 - list them and block finalising until the contract or the attendance designation is corrected.
   const unbilledRows = useMemo(() => unbilledInvoiceRows(data?.rows ?? []), [data]);
+  // Every invoice part of this site + period (one part unless the contract splits the invoice).
+  const allParts = useMemo(
+    () => (splitActive ? invoiceSplit.parts : [{ key: activePart, label: "" }]),
+    [splitActive, invoiceSplit, activePart],
+  );
+  const finalisedParts = useMemo(
+    () =>
+      allParts.flatMap((p) => {
+        const inv = finalInvoicesQ.data?.get(unitPeriodKey(unitId, start, end, p.key));
+        return inv ? [{ key: p.key, label: p.label, invoice: inv }] : [];
+      }),
+    [allParts, finalInvoicesQ.data, unitId, start, end],
+  );
+  const pendingParts = useMemo(
+    () => allParts.filter((p) => !finalInvoicesQ.data?.get(unitPeriodKey(unitId, start, end, p.key))),
+    [allParts, finalInvoicesQ.data, unitId, start, end],
+  );
   const dutyCheck = useMemo(() => {
     const all = data?.rows ?? [];
     const attendance = all.reduce((sum, r) => sum + Number((r as { payrollTotals?: { tDays?: number } }).payrollTotals?.tDays ?? r.totals.tDays ?? 0), 0);
@@ -567,6 +591,30 @@ function PayrollUnitPage() {
   const activeExtras = configuredExtras;
   const extrasTotal = configuredExtrasTotal;
   const taxableValue = r2(billedTotal + extrasTotal);
+  // One Generate for the whole site + period: a split contract issues one numbered invoice per part (each valued
+  // exactly as its tab, same as bulk generation), all from a single click. Unsplit sites keep the page value.
+  const generateTargets = useMemo<FinalInvoiceTarget[]>(() => {
+    const base = {
+      unitId,
+      unitLabel: unit?.name || unit?.code || "Site",
+      customerId: unit?.customer_id ?? null,
+      customerName: unit?.customer_name ?? "",
+      billingState: unitState ?? null,
+      periodStart: start,
+      periodEnd: end,
+    };
+    if (!splitActive) return pendingParts.length ? [{ ...base, taxableValue, partKey: activePart, partLabel: null }] : [];
+    if (!data) return [];
+    const taxable = invoiceUnitTaxable(
+      data,
+      { unitId, unitCode: unit?.code, customerName: unit?.customer_name, invoiceSplit, exactDayRate },
+      extraCharges,
+    );
+    return pendingParts.flatMap((p) => {
+      const t = taxable.parts.find((x) => x.part === p.key)?.taxable ?? 0;
+      return t > 0 ? [{ ...base, taxableValue: t, partKey: p.key, partLabel: p.label }] : [];
+    });
+  }, [unitId, unit, unitState, start, end, splitActive, pendingParts, taxableValue, activePart, data, invoiceSplit, exactDayRate, extraCharges]);
   const tax = taxSplit(taxableValue, isIntraState, gstOption);
   const cgstAmount = tax.cgst;
   const sgstAmount = tax.sgst;
@@ -1113,19 +1161,19 @@ function PayrollUnitPage() {
               {sheet?.tally_invoice_path ? "Replace uploaded invoice" : "Upload real invoice"}
             </Button>
           )}
-          {isSuperAdmin && finalInvoice && (
-            <Button variant="outline" size="sm" onClick={() => setReopenOpen(true)} title="Super Admin: unlock this finalised invoice">
+          {isSuperAdmin && finalisedParts.length > 0 && (
+            <Button variant="outline" size="sm" onClick={() => setReopenOpen(true)} title="Super Admin: unlock every finalised invoice of this site and period">
               <RotateCcw className="mr-1.5 h-4 w-4" /> Reopen invoice
             </Button>
           )}
-          {canFinaliseInvoice && !finalInvoice && (
+          {canFinaliseInvoice && pendingParts.length > 0 && (generateTargets.length > 0 || finalisedParts.length === 0) && (
             <Button
               size="sm"
-              disabled={sheet?.status !== "approved" || !!error || !data || unbilledRows.length > 0}
+              disabled={sheet?.status !== "approved" || !!error || !data || unbilledRows.length > 0 || generateTargets.length === 0}
               title={unbilledRows.length > 0 ? "Some attendance duties have no contract rate and would not be billed - see the warning below" : undefined}
               onClick={() => setFinalDialogOpen(true)}
             >
-              <FileCheck2 className="mr-1.5 h-4 w-4" /> Generate final invoice
+              <FileCheck2 className="mr-1.5 h-4 w-4" /> Generate final invoice{generateTargets.length > 1 ? ` (${generateTargets.length} parts)` : ""}
             </Button>
           )}
           <Button variant="outline" size="sm" disabled={!!error || !data} onClick={() => void exportTallyBilling()}>
@@ -1476,11 +1524,16 @@ function PayrollUnitPage() {
       <Dialog open={reopenOpen} onOpenChange={(o) => { if (!reopening) setReopenOpen(o); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Reopen invoice {finalInvoice?.invoice_no}?</DialogTitle>
+            <DialogTitle>
+              Reopen invoice{finalisedParts.length > 1 ? "s" : ""} {finalisedParts.map((fp) => fp.invoice.invoice_no).join(" + ")}?
+            </DialogTitle>
             <DialogDescription>
+              {finalisedParts.length > 1
+                ? `All ${finalisedParts.length} parts of this site's invoice (${finalisedParts.map((fp) => `${fp.label} ${fp.invoice.invoice_no}`).join(", ")}) are reopened together. `
+                : ""}
               The invoice is unlocked and recalculates from current attendance and rates, and every site on it shows as not
-              finalised again. Its number <span className="font-semibold tabular-nums">{finalInvoice?.invoice_no}</span> stays
-              reserved: when you click Generate final invoice again, it is re-issued with the same number.
+              finalised again. The number{finalisedParts.length > 1 ? "s stay" : " stays"} reserved: when you click Generate final
+              invoice again, {finalisedParts.length > 1 ? "each part is" : "it is"} re-issued with the same number.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
@@ -1505,22 +1558,7 @@ function PayrollUnitPage() {
       <FinalInvoiceDialog
         open={finalDialogOpen}
         onOpenChange={setFinalDialogOpen}
-        targets={
-          [
-            {
-              unitId,
-              unitLabel: unit?.name || unit?.code || "Site",
-              customerId: unit?.customer_id ?? null,
-              customerName: unit?.customer_name ?? "",
-              billingState: unitState ?? null,
-              periodStart: start,
-              periodEnd: end,
-              taxableValue,
-              partKey: activePart,
-              partLabel: splitActive ? activePartLabel : null,
-            },
-          ] satisfies FinalInvoiceTarget[]
-        }
+        targets={generateTargets}
       />
 
       <div className="space-y-4">
