@@ -34,7 +34,7 @@ import {
   roundGrossRupees,
 } from "@/lib/payroll-calc";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
-import { exactDayRateFor, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
+import { exactDayRateFor, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, doubleShiftDays, DOUBLE_SHIFT_LINE_KIND, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { fetchAttendanceEntriesForPeriod, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
 import { normShift, shiftKey } from "@/lib/shift-resources";
 import { applyRateRevisionsWith, fetchRevisions, rateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
@@ -42,7 +42,7 @@ import { formulaMasterIds, hydrateFormulasWith, type FormulaMaster } from "@/lib
 import { refreshBillingAddOns } from "@/lib/contract-billing-addons";
 import { resolvePayrollDayCount } from "@/lib/payroll-days";
 import { clientHolidaysFromRows, enabledPublicHolidaysFromRows, holidayMapForDates, type ClientHoliday, type PublicHoliday } from "@/lib/public-holidays";
-import { isSplit, totalsForPart, type InvoiceSplit } from "@/lib/invoice-split";
+import { doubleShift2xApplies, isSplit, totalsForPart, type InvoiceSplit } from "@/lib/invoice-split";
 import { contractMonthlyBilling } from "@/lib/contract-rate-display";
 
 export type InvoiceBillingMode = "man_days" | "man_hours" | "man_months" | "lumpsum";
@@ -586,6 +586,8 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       totals,
       /** Whole Extra Duty days on this line (contract switch invoice_whole_ed_day_rate). */
       wholeEdDays: wholeExtraDutyDays(lineEntries as { ot_hours?: unknown }[]),
+      /** Whole extra shifts on Present days (contract setting invoice_double_shift_2x). */
+      doubleShiftDays: doubleShiftDays(lineEntries as { code?: unknown; ot_hours?: unknown }[]),
       wages,
       resource: (mergedResource ?? resource ?? null) as ContractResourceLike | null,
       hasContract: !!resource,
@@ -660,7 +662,42 @@ export type InvoiceMathContext = {
 };
 
 /** One invoice line priced exactly as the invoice page prints it. */
-export function invoiceLineMath(r: Pick<InvoiceRow, "resource" | "wages" | "totals" | "billingDayBase" | "designationId" | "shiftHours" | "designation" | "invoicePresentCap"> & { wholeEdDays?: number }, ctx: InvoiceMathContext) {
+type InvoiceLineInput = Pick<InvoiceRow, "resource" | "wages" | "totals" | "billingDayBase" | "designationId" | "shiftHours" | "designation" | "invoicePresentCap"> & { wholeEdDays?: number; doubleShiftDays?: number };
+
+/**
+ * One invoice line priced exactly as the invoice page prints it. With the contract setting "Bill double shifts at 2x"
+ * covering this period, each whole extra shift on a Present day leaves the duty lines and bills as its shift hours at
+ * 2x the exact contract hourly rate (its own "Double shift (OT HRS*2x)" line).
+ */
+export function invoiceLineMath(r: InvoiceLineInput, ctx: InvoiceMathContext) {
+  const otDays = r.totals.otDays ?? 0;
+  const ds = doubleShift2xApplies(ctx.invoiceSplit, ctx.periodDates[ctx.periodDates.length - 1])
+    && r.wages && r.resource && (ctx.billingMode === "man_days" || ctx.billingMode === "man_hours")
+    ? Math.min(Math.floor((r.doubleShiftDays ?? 0) + 1e-6), Math.floor(otDays + 1e-6), Math.floor((r.totals.tDays ?? 0) + 1e-6))
+    : 0;
+  if (ds <= 0) return invoiceLineMathBase(r, ctx);
+  const base = invoiceLineMathBase({
+    ...r,
+    wholeEdDays: Math.max(0, (r.wholeEdDays ?? 0) - ds),
+    totals: { ...r.totals, tDays: (r.totals.tDays ?? 0) - ds, otDays: otDays - ds, otHours: (r.totals.otHours ?? otDays) - ds },
+  }, ctx);
+  const hours = Math.round(ds * base.shiftHours * 100) / 100;
+  const exactHourly = base.billingDays > 0 && base.shiftHours > 0 ? base.contracted / base.billingDays / base.shiftHours : 0;
+  const amount = Math.round(exactHourly * 2 * hours * 100) / 100;
+  const actual = Math.round((base.actual + amount) * 100) / 100;
+  const billedDays = roundDutyDays(r.totals.tDays ?? 0);
+  return {
+    ...base,
+    billingLines: [...base.billingLines, { kind: DOUBLE_SHIFT_LINE_KIND, rate: Math.round(exactHourly * 2 * 100) / 100, quantity: hours, amount, unitLabel: "hrs" }],
+    doubleShift: { days: ds, hours, amount },
+    billedDays,
+    billedHours: Math.round(billedDays * base.shiftHours * 100) / 100,
+    actual,
+    variance: Math.round((actual - base.contracted) * 100) / 100,
+  };
+}
+
+function invoiceLineMathBase(r: InvoiceLineInput, ctx: InvoiceMathContext) {
   const { billingMode, invoiceSplit, periodDates, exactDayRate } = ctx;
   const contracted = r.resource ? contractMonthlyBilling(r.resource as never) : 0;
   const payrollDays =

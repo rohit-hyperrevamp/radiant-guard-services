@@ -38,7 +38,7 @@ import { resolveLwf } from "@/lib/lwf-lookup";
 import { writeXlsx } from "@/lib/csv-export";
 import { buildMisSheet, loadMisDisabledCustomerIds, loadMisTemplateForCustomer, loadMisUnitValues } from "@/lib/mis-template";
 import { misBillingLine } from "@/lib/mis-billing";
-import { exactDayRateFor, invoiceDutyBillingLines, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
+import { DOUBLE_SHIFT_LINE_KIND, exactDayRateFor, invoiceDutyBillingLines, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { gstinStateCode } from "@/lib/gstin";
 import { fetchAttendanceEntriesForPeriod } from "@/lib/attendance-fetch";
 import { buildTallyVoucherRows, writeTallyBillingXlsx } from "@/lib/tally-billing";
@@ -540,7 +540,7 @@ function PayrollUnitPage() {
         const days = item.unitLabel === "hrs" ? item.quantity / m.shiftHours : item.quantity;
         existing.billedDays = roundDutyDays(existing.billedDays + days);
         existing.billedHours = Math.round((existing.billedHours + days * m.shiftHours) * 100) / 100;
-        existing.contracted = Math.round((existing.contracted + (item.kind === "Extra Duty" ? 0 : m.contracted)) * 100) / 100;
+        existing.contracted = Math.round((existing.contracted + (item.kind === "Extra Duty" || item.kind === DOUBLE_SHIFT_LINE_KIND ? 0 : m.contracted)) * 100) / 100;
         existing.actual = Math.round((existing.actual + item.amount) * 100) / 100;
         if (invoiceSplit.edLines === false) {
           const quantity = item.unitLabel === "hrs" ? existing.billedHours : existing.billedDays;

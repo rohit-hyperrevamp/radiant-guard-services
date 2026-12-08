@@ -18,6 +18,21 @@ export function wholeExtraDutyDays(entries: { ot_hours?: unknown }[]): number {
   return entries.reduce((sum, e) => sum + Math.floor((Number(e.ot_hours) || 0) + 1e-6), 0);
 }
 
+/**
+ * Contract setting "Bill double shifts at 2x" (client_contracts.invoice_double_shift_2x): whole extra shifts entered on
+ * a Present (P) day — the guard worked his own shift and a second full one. Holiday, weekly-off and reliever-line
+ * Extra Duty and part-day extra hours are not double shifts.
+ */
+/** Invoice line kind of double shifts billed at 2x (an add-on line: it never carries the monthly contracted value). */
+export const DOUBLE_SHIFT_LINE_KIND = "Double shift (OT HRS*2x)";
+
+export function doubleShiftDays(entries: { code?: unknown; ot_hours?: unknown }[]): number {
+  return entries.reduce(
+    (sum, e) => sum + (String(e.code ?? "").trim().toUpperCase() === "P" ? Math.floor((Number(e.ot_hours) || 0) + 1e-6) : 0),
+    0,
+  );
+}
+
 export type HourlyEdBilling = { rate?: number | null; esic?: number | null; shiftHours?: number | null };
 
 /** Invoice Extra Duty rate per hour for a custom hourly ED role: wage + ESIC per hour. */

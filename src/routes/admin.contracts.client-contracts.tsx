@@ -241,6 +241,10 @@ type ClientContract = {
   invoiceHourlyEdAsDays?: boolean;
   /** Invoice: print duty lines as "@ Rs. <day rate> Per Duty" instead of the monthly rate. */
   invoicePerDutyLabel?: boolean;
+  /** Invoice: bill whole extra shifts on Present days as hours at 2x, for periods ending from..until (blank until = ongoing). */
+  invoiceDoubleShift2x?: boolean;
+  invoiceDoubleShiftFrom?: string | null;
+  invoiceDoubleShiftUntil?: string | null;
   woAsPresent?: boolean;
   gstOption: GstOption;
   status: ContractStatus;
@@ -601,6 +605,9 @@ function rowToContract(r: Record<string, unknown>): ClientContract {
     invoiceWholeEdDayRate: r.invoice_whole_ed_day_rate === true,
     invoiceHourlyEdAsDays: r.invoice_hourly_ed_as_days === true,
     invoicePerDutyLabel: r.invoice_per_duty_label === true,
+    invoiceDoubleShift2x: r.invoice_double_shift_2x === true,
+    invoiceDoubleShiftFrom: r.invoice_double_shift_from ? String(r.invoice_double_shift_from).slice(0, 10) : null,
+    invoiceDoubleShiftUntil: r.invoice_double_shift_until ? String(r.invoice_double_shift_until).slice(0, 10) : null,
     gstOption: (r.gst_option as GstOption) ?? "csgst",
     woAsPresent: Boolean(r.wo_as_present),
     status: (r.status as ContractStatus) ?? "inactive",
@@ -759,7 +766,7 @@ function useContracts() {
           fetchRegisterPagesParallel((from, to, withCount) =>
             supabase
               .from("client_contracts" as never)
-              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_hourly_ed_as_days,invoice_per_duty_label,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
+              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
               .order("created_at", { ascending: false })
               .order("id", { ascending: false })
               .range(from, to)
@@ -842,6 +849,9 @@ function useContracts() {
       invoice_whole_ed_day_rate: p.invoiceWholeEdDayRate === true,
       invoice_hourly_ed_as_days: p.invoiceHourlyEdAsDays === true,
       invoice_per_duty_label: p.invoicePerDutyLabel === true,
+      invoice_double_shift_2x: p.invoiceDoubleShift2x === true,
+      invoice_double_shift_from: p.invoiceDoubleShift2x === true ? p.invoiceDoubleShiftFrom || null : null,
+      invoice_double_shift_until: p.invoiceDoubleShift2x === true ? p.invoiceDoubleShiftUntil || null : null,
       gst_option: p.gstOption,
       wo_as_present: Boolean(p.woAsPresent),
     };
@@ -3783,6 +3793,9 @@ function ContractFormDialog({
   const [invoiceWholeEdDayRate, setInvoiceWholeEdDayRate] = useState(false);
   const [invoiceHourlyEdAsDays, setInvoiceHourlyEdAsDays] = useState(false);
   const [invoicePerDutyLabel, setInvoicePerDutyLabel] = useState(false);
+  const [invoiceDoubleShift2x, setInvoiceDoubleShift2x] = useState(false);
+  const [invoiceDoubleShiftFrom, setInvoiceDoubleShiftFrom] = useState("");
+  const [invoiceDoubleShiftUntil, setInvoiceDoubleShiftUntil] = useState("");
   const [approvalValue, setApprovalValue] = useState<ApprovalPickerValue>(null);
   const [unitPickerOpen, setUnitPickerOpen] = useState(false);
   const [quickUnitOpen, setQuickUnitOpen] = useState(false);
@@ -3860,6 +3873,9 @@ function ContractFormDialog({
       setInvoiceWholeEdDayRate(editing.invoiceWholeEdDayRate === true);
       setInvoiceHourlyEdAsDays(editing.invoiceHourlyEdAsDays === true);
       setInvoicePerDutyLabel(editing.invoicePerDutyLabel === true);
+      setInvoiceDoubleShift2x(editing.invoiceDoubleShift2x === true);
+      setInvoiceDoubleShiftFrom(editing.invoiceDoubleShiftFrom ?? "");
+      setInvoiceDoubleShiftUntil(editing.invoiceDoubleShiftUntil ?? "");
       setApprovalValue(getApprovalPickerValue(editing));
     } else {
       setContractCode("");
@@ -3878,6 +3894,7 @@ function ContractFormDialog({
       
       setGstOption("csgst"); setWoAsPresent(false);
       setInvoiceWholeEdDayRate(false); setInvoiceHourlyEdAsDays(false); setInvoicePerDutyLabel(false);
+      setInvoiceDoubleShift2x(false); setInvoiceDoubleShiftFrom(""); setInvoiceDoubleShiftUntil("");
       setApprovalValue(null);
     }
     setResources([]);
@@ -4019,7 +4036,7 @@ function ContractFormDialog({
       startDate: submittedStartDate, endDate: submittedEndDate,
       expiryDate: submittedExpiryDate, originalStartDate: originalStartDate || submittedStartDate, renewalCount, description,
       serviceTypeId: serviceTypeId || null, payrollWindowId: payrollWindowId || null,
-      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, invoiceWholeEdDayRate, invoiceHourlyEdAsDays, invoicePerDutyLabel, gstOption, woAsPresent, status: editing?.status ?? "inactive",
+      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, invoiceWholeEdDayRate, invoiceHourlyEdAsDays, invoicePerDutyLabel, invoiceDoubleShift2x, invoiceDoubleShiftFrom: invoiceDoubleShiftFrom || null, invoiceDoubleShiftUntil: invoiceDoubleShiftUntil || null, gstOption, woAsPresent, status: editing?.status ?? "inactive",
       approvalStatus: editing?.approvalStatus ?? "pending", prospectStage: editing?.prospectStage ?? "new",
       rejectionReason: editing?.rejectionReason ?? "", createdBy: editing?.createdBy ?? null,
       promotedAt: editing?.promotedAt ?? null,
@@ -4518,6 +4535,34 @@ function ContractFormDialog({
                         </span>
                       </label>
                     ))}
+                    <div className="rounded-lg border border-border bg-card px-3 py-2 text-sm">
+                      <label className="flex cursor-pointer items-start gap-2">
+                        <input
+                          type="checkbox"
+                          checked={invoiceDoubleShift2x}
+                          onChange={(e) => setInvoiceDoubleShift2x(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 accent-accent"
+                        />
+                        <span>
+                          <span className="text-xs font-semibold">Bill double shifts at 2x</span>
+                          <span className="block text-[11px] text-muted-foreground">
+                            A whole extra shift worked on a Present day bills as its hours at 2x the contract hourly rate (line "Double shift (OT HRS*2x)") instead of one more duty. Holiday, weekly-off and reliever Extra Duty are unchanged. Invoice only — payroll unchanged.
+                          </span>
+                        </span>
+                      </label>
+                      {invoiceDoubleShift2x ? (
+                        <div className="mt-2 grid gap-2 pl-6 sm:grid-cols-2">
+                          <label className="text-[11px] text-muted-foreground">
+                            For attendance periods ending from
+                            <input type="date" value={invoiceDoubleShiftFrom} onChange={(e) => setInvoiceDoubleShiftFrom(e.target.value)} className="mt-1 block w-full rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground" />
+                          </label>
+                          <label className="text-[11px] text-muted-foreground">
+                            Until (blank = every month automatically)
+                            <input type="date" value={invoiceDoubleShiftUntil} onChange={(e) => setInvoiceDoubleShiftUntil(e.target.value)} className="mt-1 block w-full rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground" />
+                          </label>
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
                 </Field>
               </div>

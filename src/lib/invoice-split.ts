@@ -23,7 +23,21 @@ export type InvoiceSplit = {
   hourlyEdAsDays?: boolean;
   /** Contract switch: duty lines print "@ Rs. <day rate> Per Duty" instead of the monthly rate. */
   perDutyLabel?: boolean;
+  /**
+   * Contract switch "Bill double shifts at 2x": a whole extra shift on a Present day bills as hours at 2x the hourly
+   * rate, for attendance periods ending from `from` to `until` (null until = every month from then on).
+   */
+  doubleShift2x?: { from: string | null; until: string | null };
 };
+
+/** Whether the contract's "Bill double shifts at 2x" setting covers an attendance period ending on `periodEnd`. */
+export function doubleShift2xApplies(split: Pick<InvoiceSplit, "doubleShift2x">, periodEnd: string | null | undefined): boolean {
+  const rule = split.doubleShift2x;
+  if (!rule || !periodEnd) return false;
+  if (rule.from && periodEnd < rule.from) return false;
+  if (rule.until && periodEnd > rule.until) return false;
+  return true;
+}
 
 /** How the Extra Duty line is priced on the invoice page / print / exports. Display only. */
 export type InvoiceEdUnit = "days" | "hours";
@@ -113,9 +127,12 @@ export type InvoiceSplitContractRow = {
   invoice_whole_ed_day_rate?: unknown;
   invoice_hourly_ed_as_days?: unknown;
   invoice_per_duty_label?: unknown;
+  invoice_double_shift_2x?: unknown;
+  invoice_double_shift_from?: unknown;
+  invoice_double_shift_until?: unknown;
 };
 export const INVOICE_SPLIT_CONTRACT_COLS =
-  "invoice_split, invoice_ed_mode, invoice_ed_unit, invoice_whole_ed_day_rate, invoice_hourly_ed_as_days, invoice_per_duty_label";
+  "invoice_split, invoice_ed_mode, invoice_ed_unit, invoice_whole_ed_day_rate, invoice_hourly_ed_as_days, invoice_per_duty_label, invoice_double_shift_2x, invoice_double_shift_from, invoice_double_shift_until";
 
 /** Pure form of loadOrgInvoiceSplit: the contract's own rule, else the organization's, then the contract ED mode. */
 export function resolveOrgInvoiceSplit(
@@ -132,6 +149,10 @@ export function resolveOrgInvoiceSplit(
   if (contract?.invoice_whole_ed_day_rate === true) out.wholeEdAtDayRate = true;
   if (contract?.invoice_hourly_ed_as_days === true) out.hourlyEdAsDays = true;
   if (contract?.invoice_per_duty_label === true) out.perDutyLabel = true;
+  if (contract?.invoice_double_shift_2x === true) {
+    const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+    out.doubleShift2x = { from: day(contract.invoice_double_shift_from), until: day(contract.invoice_double_shift_until) };
+  }
   return out;
 }
 
