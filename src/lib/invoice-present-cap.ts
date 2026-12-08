@@ -19,6 +19,9 @@ export type InvoiceCapInput = {
   present: number;
   extraDuty: number;
   cap: number | null;
+  /** Whole ED duties only may complete the allowance (contract "bill whole Extra Duty days at the day rate":
+   * part-day extra hours stay at the hourly ED rate). Omitted = any ED may. */
+  wholeExtraDuty?: number;
 };
 
 /** Billing divisor × contracted strength, never the number of attending employees. */
@@ -80,7 +83,8 @@ export function allocateInvoicePresent(inputs: readonly InvoiceCapInput[]) {
   for (const { input, index } of ordered) {
     if (input.cap == null) continue;
     const left = remaining.get(input.pool) ?? 0;
-    const promoted = Math.min(Math.max(0, output[index].extraDuty), left);
+    const promotable = input.wholeExtraDuty == null ? Infinity : Math.max(0, input.wholeExtraDuty + output[index].moved);
+    const promoted = Math.min(Math.max(0, output[index].extraDuty), left, promotable);
     if (promoted <= 0) continue;
     remaining.set(input.pool, roundDutyDays(left - promoted));
     output[index] = {

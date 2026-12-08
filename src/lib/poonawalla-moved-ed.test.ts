@@ -18,3 +18,19 @@ describe("Contract switch (Poonawalla): whole Extra Duty days bill at the day ra
     expect(split.actual).toBe(23426.48);
   });
 });
+
+import { allocateInvoicePresent } from "./invoice-present-cap";
+describe("whole-ED-day contracts: part-day hours never fill the Present allowance", () => {
+  it("25 P + 0.5 ED (4 h) under a 26-day allowance keeps the 4 h as hours", () => {
+    const [out] = allocateInvoicePresent([{ pool: "u|d|8", order: "a", present: 25, extraDuty: 0.5, wholeExtraDuty: 0, cap: 26 }]);
+    expect(out).toEqual({ present: 25, extraDuty: 0.5, moved: 0 });
+  });
+  it("a whole reliever day still completes the allowance", () => {
+    const [out] = allocateInvoicePresent([{ pool: "u|d|8", order: "a", present: 25, extraDuty: 1.5, wholeExtraDuty: 1, cap: 26 }]);
+    expect(out).toEqual({ present: 26, extraDuty: 0.5, moved: -1 });
+  });
+  it("other contracts keep promoting any ED", () => {
+    const [out] = allocateInvoicePresent([{ pool: "u|d|8", order: "a", present: 25, extraDuty: 0.5, cap: 26 }]);
+    expect(out.present).toBe(25.5);
+  });
+});

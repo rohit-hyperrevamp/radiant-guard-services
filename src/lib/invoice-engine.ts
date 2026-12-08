@@ -89,6 +89,8 @@ export type InvoiceUnitData = {
   unitPh: InvoiceUnitPh | null;
   woAsPresent: boolean;
   exactDayRate: boolean;
+  /** Period contract "bill every whole Extra Duty day at the day rate" (part-day hours stay hourly). */
+  wholeEdAtDayRate?: boolean;
   primary: InvoiceCandidate[];
   links: { candidate_id: string; shift_hours?: number | null }[];
   secondary: InvoiceCandidate[];
@@ -621,7 +623,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
   const allocations = allocateInvoicePresent(rows.map((row) => {
     const poolRule = { designationId: row.contractDesignationId, shiftHours: row.shiftHours };
     const rule = { ...poolRule, invoicePresentCap: row.invoicePresentCap, invoiceCapQuantity: strengths.get(invoiceCapPool("", poolRule)) ?? 0, billingDayBase: row.billingDayBase };
-    return { pool: invoiceCapPool(unitId, rule), order: `${row.id}|${row.rowKey}`, present: row.totals.pDays, extraDuty: row.totals.otDays, cap: billingMode === "man_days" || billingMode === "man_hours" ? invoicePresentLimit(rule, periodDates) : null };
+    return { pool: invoiceCapPool(unitId, rule), order: `${row.id}|${row.rowKey}`, present: row.totals.pDays, extraDuty: row.totals.otDays, wholeExtraDuty: src.wholeEdAtDayRate ? row.wholeEdDays : undefined, cap: billingMode === "man_days" || billingMode === "man_hours" ? invoicePresentLimit(rule, periodDates) : null };
   }));
   // Present days the invoice cap moved to ED are whole extra duties too (Poonawalla bills them at the day rate).
   const invoiceRows = rows.map((row, index) => ({ ...row, wholeEdDays: row.wholeEdDays + Math.floor((allocations[index].moved ?? 0) + 1e-6), payrollTotals: row.totals, totals: { ...row.totals, pDays: allocations[index].present, otDays: allocations[index].extraDuty, otHours: allocations[index].extraDuty } }));
@@ -878,7 +880,7 @@ export async function loadInvoiceUnitData(unitId: string, start: string, end: st
   const attendedP = quiet(fetchAttendedCandidateIds(unitId, start, end, undefined, { entries: entriesP }));
   // WO-as-Present / exact-day-rate are read from this period's contract (the
   // one that prices the invoice), not whichever contract is active today.
-  const periodContractP = quiet(fetchPeriodContract<Row>(unitId, start, end, "id, payroll_window_id, billing_type_id, gst_option, wo_as_present, exact_day_rate"));
+  const periodContractP = quiet(fetchPeriodContract<Row>(unitId, start, end, "id, payroll_window_id, billing_type_id, gst_option, wo_as_present, exact_day_rate, invoice_whole_ed_day_rate"));
   const billingModeP = quiet(periodContractP.then(async (periodContract): Promise<InvoiceBillingMode> => {
     if (!periodContract?.billing_type_id) return "man_days";
     // billing_types is a master table: shared reference cache, matched by id.
@@ -971,6 +973,7 @@ export async function loadInvoiceUnitData(unitId: string, start: string, end: st
     unitPh: unitPhFromRow(unit as never),
     woAsPresent: Boolean(periodContract?.wo_as_present),
     exactDayRate: Boolean(periodContract?.exact_day_rate),
+    wholeEdAtDayRate: periodContract?.invoice_whole_ed_day_rate === true,
     primary,
     links,
     secondary,

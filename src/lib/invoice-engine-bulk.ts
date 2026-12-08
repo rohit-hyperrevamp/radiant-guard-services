@@ -353,6 +353,7 @@ export async function loadInvoiceUnitsBulk(periods: Map<string, UnitPeriod>, db 
       unitPh: unitPhFromRow(unit as never),
       woAsPresent: Boolean(flags?.wo_as_present),
       exactDayRate: Boolean(flags?.exact_day_rate),
+      wholeEdAtDayRate: flags?.invoice_whole_ed_day_rate === true,
       primary,
       links,
       secondary,

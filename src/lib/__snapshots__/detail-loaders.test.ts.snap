@@ -1120,6 +1120,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
       "excludedDays": [],
       "multiplier": 1,
     },
+    "wholeEdAtDayRate": false,
     "woAsPresent": false,
   },
 }
