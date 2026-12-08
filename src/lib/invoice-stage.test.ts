@@ -17,4 +17,8 @@ describe("invoice stage", () => {
     expect(invoiceStageOf({ approved: false, finalised: false, realInvoice: true })).toBe("open");
     expect(invoiceStageOf({ approved: false, finalised: false, realInvoice: false, markedProcessed: true })).toBe("open");
   });
+  it("processed only when attendance is approved and the main invoice is generated", () => {
+    expect(invoiceStageOf({ approved: false, finalised: true, realInvoice: true })).toBe("open");
+    expect(invoiceStageOf({ approved: true, finalised: false, partFinalised: true, realInvoice: false })).toBe("in_progress");
+  });
 });

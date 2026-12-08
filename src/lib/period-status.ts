@@ -36,20 +36,29 @@ export type PeriodStatus = {
 
 /**
  * Invoice stage — four plain steps:
- * open = attendance not approved; ready = approved, nothing generated or uploaded;
- * in_progress = client's real invoice uploaded, final invoice not generated yet;
- * processed = final invoice generated (its number is used for good).
+ * open = attendance not approved (even if something was generated or uploaded);
+ * ready = approved, nothing generated or uploaded;
+ * in_progress = approved and the client's real invoice uploaded, or only a secondary
+ *   part of a split invoice generated — the main final invoice is still missing;
+ * processed = attendance approved AND the main final invoice generated (fully complete).
  */
 export type InvoiceStage = "open" | "ready" | "in_progress" | "processed";
 export type InvoiceStageFilter = "all" | InvoiceStage;
 export const INVOICE_STAGE_FILTERS: InvoiceStageFilter[] = ["all", "open", "ready", "in_progress", "processed"];
 
-export function invoiceStageOf(p: { approved: boolean; finalised: boolean; realInvoice: boolean; markedProcessed?: boolean }): InvoiceStage {
-  if (p.finalised) return "processed";
-  // Attendance not approved yet is Open, even if a real invoice was already uploaded —
-  // "In progress" only ever lists sites whose attendance is approved.
+export function invoiceStageOf(p: {
+  approved: boolean;
+  /** The main final invoice for the period is generated. */
+  finalised: boolean;
+  realInvoice: boolean;
+  markedProcessed?: boolean;
+  /** Some part of a split invoice is generated (main or not). */
+  partFinalised?: boolean;
+}): InvoiceStage {
+  // Processed only lists fully completed sites: approved attendance and the main invoice generated.
   if (!p.approved) return "open";
-  return p.realInvoice || p.markedProcessed ? "in_progress" : "ready";
+  if (p.finalised) return "processed";
+  return p.realInvoice || p.markedProcessed || p.partFinalised ? "in_progress" : "ready";
 }
 
 export function matchesInvoiceStage(status: PeriodStatus | undefined, filter: InvoiceStageFilter): boolean {
@@ -88,14 +97,16 @@ export async function fetchPeriodStatuses(
       .eq("period_end", periodEnd),
     supabase
       .from("final_invoice_units" as never)
-      .select("unit_id")
+      .select("unit_id, part_key")
       .in("unit_id", ids)
       .eq("period_start", periodStart)
       .eq("period_end", periodEnd),
   ]);
   // A generated final invoice has used its number for good, so the site is
   // "Invoice processed" from that moment; the Tally copy can still be uploaded.
-  const finalised = new Set(((finals ?? []) as unknown as Array<{ unit_id: string }>).map((f) => f.unit_id));
+  const finalRows = (finals ?? []) as unknown as Array<{ unit_id: string; part_key: string | null }>;
+  const finalised = new Set(finalRows.filter((f) => (f.part_key ?? "main") === "main").map((f) => f.unit_id));
+  const partFinalised = new Set(finalRows.map((f) => f.unit_id));
 
   const sheetRows = ((sheets ?? []) as unknown) as Array<{
     unit_id: string;
@@ -129,7 +140,7 @@ export async function fetchPeriodStatuses(
         run?.payroll_status !== "processed" && ready && run?.status === "approved"
           ? "approved"
           : money(run?.payroll_status),
-      invoice: invoiceStageOf({ approved: ready, finalised: finalised.has(unitId), realInvoice: !!sheet?.tally_invoice_path, markedProcessed: run?.invoice_status === "processed" }),
+      invoice: invoiceStageOf({ approved: ready, finalised: finalised.has(unitId), partFinalised: partFinalised.has(unitId), realInvoice: !!sheet?.tally_invoice_path, markedProcessed: run?.invoice_status === "processed" }),
       runId: run?.id ?? null,
       finalised: finalised.has(unitId),
       realInvoice: !!sheet?.tally_invoice_path,
@@ -194,10 +205,13 @@ export async function fetchPeriodStatusesForUnitPeriods(
     payroll_status: string | null;
     invoice_status: string | null;
     finalised: boolean;
+    part_finalised?: boolean | null;
   }>;
   for (const row of rows) {
-    // A split invoice returns one row per part: the site counts as generated once any part is.
+    // finalised = the main invoice is generated; a secondary split part alone is not complete.
+    // (Older RPC versions returned one row per part — any main row still wins.)
     const finalised = !!row.finalised || !!out.get(row.unit_id)?.finalised;
+    const partFinalised = finalised || !!row.part_finalised;
     const attendance = row.attendance_status ?? "none";
     const ready = attendance === "approved";
     const money = (value: string | null): MoneyStatus =>
@@ -210,7 +224,7 @@ export async function fetchPeriodStatusesForUnitPeriods(
         row.payroll_status !== "processed" && ready && row.run_status === "approved"
           ? "approved"
           : money(row.payroll_status),
-      invoice: invoiceStageOf({ approved: ready, finalised, realInvoice: !!row.tally_invoice_path, markedProcessed: row.invoice_status === "processed" }),
+      invoice: invoiceStageOf({ approved: ready, finalised, partFinalised, realInvoice: !!row.tally_invoice_path, markedProcessed: row.invoice_status === "processed" }),
       runId: row.run_id,
       finalised,
       realInvoice: !!row.tally_invoice_path,
