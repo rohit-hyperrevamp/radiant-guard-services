@@ -55,7 +55,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { loadPeriodGstOptions } from "@/lib/contract-gst";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
-import { invoiceEdFormulaRate } from "@/lib/invoice-duty-rates";
+import { invoiceEdFormulaRate, invoiceDayFormulaRate } from "@/lib/invoice-duty-rates";
 
 
 // ---------------------------------------------------------------------------
@@ -179,7 +179,11 @@ function buildPeople(
     // Same maths as the MIS sheet: per-day rate = monthly bill ÷ the contract's
     // billing-days rule (e.g. fixed 26, days minus four), not calendar days.
     const divisor = rate ? Math.max(1, resolveBillingDivisor(rate, dates) || p.totalDays || 1) : 1;
-    const billPerDay = rate ? billingRatePerDay(rate.billRate, rate, dates) : 0;
+    // Contract role "Invoice day rate" (agreed per-duty rate) wins over monthly bill ÷ divisor, as on the invoice.
+    const agreedDay = rate?.dayRateFormula
+      ? invoiceDayFormulaRate(rate.dayRateFormula.expr, rate.dayRateFormula.components as never[], { monthlyBilling: rate.billRate, billingDays: divisor })
+      : null;
+    const billPerDay = rate ? agreedDay != null ? Math.round(agreedDay * 100) / 100 : billingRatePerDay(rate.billRate, rate, dates) : 0;
     let person = bucket.get(e.candidate_id);
     if (!person) {
       person = {

@@ -410,6 +410,7 @@ export type ContractResource = {
   otHourlyEsic?: number | null;
   /** Invoice only: per-duty Extra Duty billing rate formula (blank = the usual ED rate). */
   invoiceEdRateFormula?: string | null;
+  invoiceDayRateFormula?: string | null;
   /** Invoice only: show this role's Extra Duty per hour. */
   invoiceEdPerHour?: boolean;
   /** Invoice only: printed text of this role's Extra Duty line ({monthly} = monthly rate). */
@@ -456,6 +457,7 @@ function cloneContractResource(resource: ContractResource): ContractResource {
     otHourlyEsic: resource.otBasis === "hourly" ? Number(resource.otHourlyEsic) || 0 : null,
     otEsi: resource.otEsi?.enabled ? { ...resource.otEsi } : null,
     invoiceEdRateFormula: resource.invoiceEdRateFormula?.trim() || null,
+    invoiceDayRateFormula: resource.invoiceDayRateFormula?.trim() || null,
     invoiceEdPerHour: resource.invoiceEdPerHour === true,
     invoiceEdLabel: resource.invoiceEdLabel?.trim() || null,
   });
@@ -1356,7 +1358,7 @@ function useContractResources(contractId: string | null) {
       const { data, error } = await supabase
         .from("contract_resources" as never)
         .select(
-          "id,designation_id,role_key,service_type_id,quantity,shift_hours,components,sort_order,payroll_day_base_id,billing_day_base_id,invoice_present_cap,benefits,deductions,employer_contributions,round_off_final,round_off_totals,ot_multiplier,ot_basis,ot_formula,ot_esi,ot_hourly_rate,ot_hourly_esic,invoice_ed_rate_formula,invoice_ed_per_hour,invoice_ed_label",
+          "id,designation_id,role_key,service_type_id,quantity,shift_hours,components,sort_order,payroll_day_base_id,billing_day_base_id,invoice_present_cap,benefits,deductions,employer_contributions,round_off_final,round_off_totals,ot_multiplier,ot_basis,ot_formula,ot_esi,ot_hourly_rate,ot_hourly_esic,invoice_ed_rate_formula,invoice_ed_per_hour,invoice_ed_label,invoice_day_rate_formula",
         )
         .eq("contract_id", contractId)
         .order("sort_order");
@@ -1386,6 +1388,7 @@ function useContractResources(contractId: string | null) {
         otHourlyEsic: (r as { ot_hourly_esic?: number | null }).ot_hourly_esic == null ? null : Number((r as { ot_hourly_esic?: number | null }).ot_hourly_esic),
         otBasis: ((r as { ot_basis?: string }).ot_basis ?? "components") as "components" | "gross" | "earned_gross" | "formula" | "hourly",
         invoiceEdRateFormula: (r as { invoice_ed_rate_formula?: string | null }).invoice_ed_rate_formula ?? null,
+        invoiceDayRateFormula: (r as { invoice_day_rate_formula?: string | null }).invoice_day_rate_formula ?? null,
         invoiceEdPerHour: (r as { invoice_ed_per_hour?: boolean | null }).invoice_ed_per_hour === true,
         invoiceEdLabel: (r as { invoice_ed_label?: string | null }).invoice_ed_label ?? null,
       }));
@@ -2088,6 +2091,7 @@ async function persistResources(contractId: string, resources: ContractResource[
     ot_hourly_rate: r.otBasis === "hourly" ? Number(r.otHourlyRate) || 0 : null,
     ot_hourly_esic: r.otBasis === "hourly" ? Number(r.otHourlyEsic) || 0 : null,
     invoice_ed_rate_formula: r.invoiceEdRateFormula?.trim() || null,
+    invoice_day_rate_formula: r.invoiceDayRateFormula?.trim() || null,
     invoice_ed_per_hour: r.invoiceEdPerHour === true,
     invoice_ed_label: r.invoiceEdLabel?.trim() || null,
   }));
@@ -5543,6 +5547,7 @@ export function ResourceFormDialog({
   const [otHourlyRate, setOtHourlyRate] = useState<string>("");
   const [otHourlyEsic, setOtHourlyEsic] = useState<string>("");
   const [invoiceEdRateFormula, setInvoiceEdRateFormula] = useState<string>("");
+  const [invoiceDayRateFormula, setInvoiceDayRateFormula] = useState<string>("");
   const [invoiceEdPerHour, setInvoiceEdPerHour] = useState(false);
   const [invoiceEdLabel, setInvoiceEdLabel] = useState<string>("");
   const [designationOpen, setDesignationOpen] = useState(false);
@@ -5606,6 +5611,7 @@ export function ResourceFormDialog({
       setOtHourlyRate(initial.otHourlyRate != null ? String(initial.otHourlyRate) : "");
       setOtHourlyEsic(initial.otHourlyEsic != null ? String(initial.otHourlyEsic) : "");
       setInvoiceEdRateFormula(initial.invoiceEdRateFormula ?? "");
+      setInvoiceDayRateFormula(initial.invoiceDayRateFormula ?? "");
       setInvoiceEdPerHour(initial.invoiceEdPerHour === true);
       setInvoiceEdLabel(initial.invoiceEdLabel ?? "");
       setResourceBaselineSnapshot(serializeContractResources([{ ...initial, otMultiplier: Number(initial.otMultiplier ?? 1) || 1, otBasis: initial.otBasis ?? "components", otFormula: initial.otFormula ?? "", otEsi: initial.otEsi?.enabled ? { ...initial.otEsi } : null, components: nextComponents, benefits: nextBenefits, deductions: nextDeductions, employerContributions: nextEmployerContributions, roundOffFinal: initial.roundOffFinal === true, roundOffTotals: { ...(initial.roundOffTotals ?? {}) } }]));
@@ -5670,11 +5676,12 @@ export function ResourceFormDialog({
       otHourlyEsic: otBasis === "hourly" ? Number(otHourlyEsic) || 0 : null,
       otEsi: otEsi?.enabled ? otEsi : null,
       invoiceEdRateFormula: invoiceEdRateFormula.trim() || null,
+      invoiceDayRateFormula: invoiceDayRateFormula.trim() || null,
       invoiceEdPerHour,
       invoiceEdLabel: invoiceEdLabel.trim() || null,
         },
       ]),
-    [benefits, billingDayBaseId, invoicePresentCap, components, deductions, designationId, employerContributions, initial?.id, payrollDayBaseId, quantity, shiftHours, roleKey, serviceTypeId, roundOffFinal, roundTotals, otMultiplier, otBasis, otFormula, otEsi, otHourlyRate, otHourlyEsic, invoiceEdRateFormula, invoiceEdPerHour, invoiceEdLabel],
+    [benefits, billingDayBaseId, invoicePresentCap, components, deductions, designationId, employerContributions, initial?.id, payrollDayBaseId, quantity, shiftHours, roleKey, serviceTypeId, roundOffFinal, roundTotals, otMultiplier, otBasis, otFormula, otEsi, otHourlyRate, otHourlyEsic, invoiceEdRateFormula, invoiceDayRateFormula, invoiceEdPerHour, invoiceEdLabel],
   );
   const resourceHasChanges = resourceBaselineSnapshot !== "" && currentResourceSnapshot !== resourceBaselineSnapshot;
 
@@ -6470,6 +6477,7 @@ export function ResourceFormDialog({
       otHourlyEsic: otBasis === "hourly" ? Number(otHourlyEsic) || 0 : null,
       otEsi: otEsi?.enabled ? otEsi : null,
       invoiceEdRateFormula: invoiceEdRateFormula.trim() || null,
+      invoiceDayRateFormula: invoiceDayRateFormula.trim() || null,
       invoiceEdPerHour,
       invoiceEdLabel: invoiceEdLabel.trim() || null,
     });
@@ -6504,6 +6512,7 @@ export function ResourceFormDialog({
       otHourlyEsic: otBasis === "hourly" ? Number(otHourlyEsic) || 0 : null,
       otEsi: otEsi?.enabled ? otEsi : null,
       invoiceEdRateFormula: invoiceEdRateFormula.trim() || null,
+      invoiceDayRateFormula: invoiceDayRateFormula.trim() || null,
       invoiceEdPerHour,
       invoiceEdLabel: invoiceEdLabel.trim() || null,
     });
@@ -7086,6 +7095,21 @@ export function ResourceFormDialog({
                       </p>
                     </div>
                   ) : null}
+                  <div className="w-full space-y-2 rounded-lg border border-border bg-background p-2">
+                    <div className="text-xs font-semibold text-foreground">Invoice day rate (agreed per-duty rate — invoice only, payroll unchanged)</div>
+                    <Input
+                      className="h-8 font-mono text-xs"
+                      value={invoiceDayRateFormula}
+                      onChange={(e) => setInvoiceDayRateFormula(e.target.value)}
+                      placeholder="Blank = monthly billing ÷ billing days · e.g. the PO rate 545.24"
+                    />
+                    {invoiceDayRateFormula.trim() && !validateExpression(invoiceDayRateFormula).ok ? (
+                      <p className="text-[11px] text-destructive">Formula is not valid.</p>
+                    ) : null}
+                    <p className="text-[11px] text-muted-foreground">
+                      Use when the client pays a flat rate per duty (PO / work order). Every duty bills at this rate; pay lines, payroll and the billing divisor stay as they are. Same variables as the Extra Duty formula.
+                    </p>
+                  </div>
                   <div className="w-full space-y-2 rounded-lg border border-border bg-background p-2">
                     <div className="text-xs font-semibold text-foreground">Invoice Extra Duty rate (invoice only — payroll unchanged)</div>
                     <Input

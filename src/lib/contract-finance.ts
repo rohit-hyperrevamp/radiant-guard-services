@@ -41,6 +41,8 @@ export type ResourceRate = {
   invoicePresentCap?: boolean;
   invoiceCapQuantity?: number;
   extraDutyBillRate?: number | null;
+  /** Contract role "Invoice day rate" formula (agreed per-duty rate); null = monthly bill ÷ billing days. */
+  dayRateFormula?: { expr: string; components: unknown[] } | null;
   /** Role ED rate formula that needs the billing divisor (billing_days): evaluated where the divisor is known. */
   extraDutyFormula?: { expr: string; components: { name?: unknown; amount?: unknown; includeInOt?: unknown }[] } | null;
 };
@@ -177,7 +179,7 @@ export async function fetchPeriodContractCodes(
 export const RATE_CARD_RESOURCE_COLS = [
   "id", "contract_id", "designation_id", "quantity", "shift_hours", "components", "benefits", "deductions",
   "employer_contributions", "payroll_day_base_id", "billing_day_base_id", "invoice_present_cap", "round_off_final",
-  "round_off_totals", "ot_basis", "ot_hourly_rate", "ot_hourly_esic", "invoice_ed_rate_formula",
+  "round_off_totals", "ot_basis", "ot_hourly_rate", "ot_hourly_esic", "invoice_ed_rate_formula", "invoice_day_rate_formula",
 ] as const;
 
 export type FetchUnitFinanceOptions = {
@@ -299,6 +301,9 @@ export async function fetchUnitFinance(
       extraDutyFormula: r.ot_basis !== "hourly" && /\bbilling_days\b/.test(String(r.invoice_ed_rate_formula ?? ""))
         ? { expr: String(r.invoice_ed_rate_formula), components: Array.isArray(r.components) ? r.components : [] }
         : null,
+      dayRateFormula: String(r.invoice_day_rate_formula ?? "").trim()
+        ? { expr: String(r.invoice_day_rate_formula), components: Array.isArray(r.components) ? r.components : [] }
+        : null,
       payrollDayBase: r.payroll_day_base_id ? payrollBaseById.get(String(r.payroll_day_base_id)) ?? null : null,
       billingDayBase: r.billing_day_base_id ? billingBaseById.get(String(r.billing_day_base_id)) ?? null : null,
     };
@@ -342,6 +347,7 @@ export async function fetchUnitFinance(
               : rates[0].netRate,
           billRate: committed > 0 ? monthlyContracted / committed : rates[0].billRate,
           extraDutyBillRate: rates[0].extraDutyBillRate,
+          dayRateFormula: null,
           extraDutyFormula: rates[0].extraDutyFormula,
           payrollDayBase: rates[0].payrollDayBase,
           billingDayBase: rates[0].billingDayBase,

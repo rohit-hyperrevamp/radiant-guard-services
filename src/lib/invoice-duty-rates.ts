@@ -81,6 +81,20 @@ export function invoiceEdFormulaRate(
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+/**
+ * Contract role "Invoice day rate" (contract_resources.invoice_day_rate_formula): the agreed per-duty billing rate when a
+ * client pays a flat day rate (e.g. a PO "Rs. 545.24 Per Day") instead of monthly billing ÷ billing days. Same
+ * variables as the ED formula (pay lines, `monthly_billing`, `billing_days`). Invoice only — wages, payroll and the
+ * billing divisor are unchanged. Blank = monthly billing ÷ billing days.
+ */
+export function invoiceDayFormulaRate(
+  formula: string | null | undefined,
+  components: { name?: unknown; amount?: unknown; includeInOt?: unknown }[],
+  ctx: { monthlyBilling?: number; billingDays?: number } = {},
+): number | null {
+  return invoiceEdFormulaRate(formula, components, ctx);
+}
+
 export function invoiceExtraDutyRate(
   components: { name?: unknown; amount?: unknown; includeInOt?: unknown }[],
   contract?: { monthlyBilling?: number; billingDays?: number; edRateFormula?: string | null; hourlyEd?: HourlyEdBilling | null },

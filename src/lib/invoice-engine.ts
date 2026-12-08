@@ -34,7 +34,7 @@ import {
   roundGrossRupees,
 } from "@/lib/payroll-calc";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
-import { exactDayRateFor, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, doubleShiftDays, DOUBLE_SHIFT_LINE_KIND, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
+import { exactDayRateFor, invoiceDayFormulaRate, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, doubleShiftDays, DOUBLE_SHIFT_LINE_KIND, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { fetchAttendanceEntriesForPeriod, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
 import { normShift, shiftKey } from "@/lib/shift-resources";
 import { applyRateRevisionsWith, fetchRevisions, rateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
@@ -74,7 +74,7 @@ export type RawDeduction = { candidate_id: string; deduction_name: string; calcu
 
 export const ADDITION_COLS = "candidate_id, addition_type_id, addition_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, repeat_monthly, prorate_by_days, counts_for_pf, counts_for_esi, formula_expression, per_day_amount, source_kind";
 export const DEDUCTION_COLS = "candidate_id, deduction_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind";
-export const RESOURCE_COLS = "id, designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, billing_day_base_id, invoice_present_cap, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_final, round_off_totals, invoice_ed_rate_formula, invoice_ed_per_hour, invoice_ed_label";
+export const RESOURCE_COLS = "id, designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, billing_day_base_id, invoice_present_cap, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_final, round_off_totals, invoice_ed_rate_formula, invoice_ed_per_hour, invoice_ed_label, invoice_day_rate_formula";
 
 /** Everything one site's invoice needs for one period. */
 export type InvoiceUnitData = {
@@ -133,7 +133,7 @@ function cleanLedgerName(raw: string | null | undefined): string {
 /** Dated rates store wages only; Extra Duty settings always come from the contract line. */
 function contractOtFields(r: Row): Row {
   const out: Row = {};
-  for (const k of ["ot_basis", "ot_formula", "ot_multiplier", "ot_hourly_rate", "ot_hourly_esic", "ot_esi", "invoice_ed_rate_formula", "invoice_ed_per_hour", "invoice_ed_label"]) if (k in r) out[k] = r[k];
+  for (const k of ["ot_basis", "ot_formula", "ot_multiplier", "ot_hourly_rate", "ot_hourly_esic", "ot_esi", "invoice_ed_rate_formula", "invoice_ed_per_hour", "invoice_ed_label", "invoice_day_rate_formula"]) if (k in r) out[k] = r[k];
   return out;
 }
 
@@ -351,6 +351,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
     otHourlyEsic: (r.ot_hourly_esic as number | null | undefined) ?? null,
     invoiceEdRateFormula: (r.invoice_ed_rate_formula as string | null | undefined) ?? null,
     invoiceEdPerHour: r.invoice_ed_per_hour === true,
+    invoiceDayRateFormula: (r.invoice_day_rate_formula as string | null | undefined) ?? null,
     invoiceEdLabel: (r.invoice_ed_label as string | null | undefined) ?? null,
     otShiftHours: ([8, 10, 12].includes(Number(r.shift_hours)) ? (Number(r.shift_hours) as 8 | 10 | 12) : 8),
     otEsi: normalizeOtEsi(r.ot_esi),
@@ -699,7 +700,7 @@ export function invoiceLineMath(r: InvoiceLineInput, ctx: InvoiceMathContext) {
 
 function invoiceLineMathBase(r: InvoiceLineInput, ctx: InvoiceMathContext) {
   const { billingMode, invoiceSplit, periodDates, exactDayRate } = ctx;
-  const contracted = r.resource ? contractMonthlyBilling(r.resource as never) : 0;
+  const monthlyBilling = r.resource ? contractMonthlyBilling(r.resource as never) : 0;
   const payrollDays =
     resolvePayrollDayCount(r.resource?.payrollDayBase ?? null, periodDates) ??
     (r.wages?.baseDays || periodDates.length || 30);
@@ -710,6 +711,12 @@ function invoiceLineMathBase(r: InvoiceLineInput, ctx: InvoiceMathContext) {
       // A billing divisor is a contractual constant (e.g. 30.40), never clamped.
       { clampToPeriod: false },
     ) ?? payrollDays;
+  // Contract role "Invoice day rate": the client's agreed flat per-duty rate. The period's contracted value becomes
+  // that rate × the same billing divisor, so every duty (and ED split) prices at exactly the agreed rate.
+  const agreedDayRate = r.resource
+    ? invoiceDayFormulaRate(r.resource.invoiceDayRateFormula, r.resource.components ?? [], { monthlyBilling, billingDays })
+    : null;
+  const contracted = agreedDayRate != null && billingDays > 0 ? agreedDayRate * billingDays : monthlyBilling;
   const billedDays = roundDutyDays(r.totals.tDays ?? 0);
   const shiftHours = r.shiftHours ?? ctx.shiftHoursByDesignation.get(String(r.designationId ?? "__none__")) ?? 8;
   const perHour = billingDays > 0 && shiftHours > 0 ? Math.round((contracted / billingDays / shiftHours) * 100) / 100 : 0;
