@@ -9,13 +9,33 @@ export function exactDayRateFor(monthly: number, billingDays: number): number | 
 
 /**
  * Contract switch "Bill every whole Extra Duty day at the day rate" (client_contracts.invoice_whole_ed_day_rate):
- * every whole Extra Duty day (cap/reliever-moved P, a reliever duty, a worked weekly off, a double shift) bills as
- * one more duty at the contract day rate; only part-day extra hours bill at the ED rate. Invoice pricing only —
- * payroll still pays these days as Extra Duty.
+ * a whole duty that was MARKED PRESENT and only stored as Extra Duty by the system (the Payroll Days limit,
+ * `ed_from_cap`, or the most-working-days reliever rule, `rule_orig_code`) bills as one more duty at the contract
+ * day rate. Extra Duty MARKED on the sheet (OT row, worked weekly off, double shift, a reliever OT choice) stays
+ * Extra Duty at the role's ED rate, as do part-day extra hours. Invoice pricing only — payroll is unchanged.
  */
-/** Whole ED duties on a line: each entry's whole-day part of its Extra Duty (ot_hours is stored in duties). */
-export function wholeExtraDutyDays(entries: { ot_hours?: unknown }[]): number {
-  return entries.reduce((sum, e) => sum + Math.floor((Number(e.ot_hours) || 0) + 1e-6), 0);
+export type ExtraDutyOrigin = {
+  ot_hours?: unknown;
+  ed_from_cap?: boolean | null;
+  rule_applied?: boolean | null;
+  rule_orig_code?: string | null;
+  rule_orig_ot?: unknown;
+};
+
+/** Whole duties on one entry that were marked Present and moved into Extra Duty by the system. */
+export function presentMarkedExtraDutyDays(e: ExtraDutyOrigin): number {
+  const ot = Number(e.ot_hours) || 0;
+  if (e.rule_applied === true && String(e.rule_orig_code ?? "").trim() !== "") {
+    // The original Extra Duty marked on that day stays Extra Duty; only the moved Present part counts.
+    return Math.max(0, Math.floor(ot - (Number(e.rule_orig_ot) || 0) + 1e-6));
+  }
+  if (e.ed_from_cap === true) return Math.min(1, Math.floor(ot + 1e-6));
+  return 0;
+}
+
+/** Whole ED duties on a line that bill at the day rate: only Present marks the system moved (ot_hours is in duties). */
+export function wholeExtraDutyDays(entries: ExtraDutyOrigin[]): number {
+  return entries.reduce((sum, e) => sum + presentMarkedExtraDutyDays(e), 0);
 }
 
 /**

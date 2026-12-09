@@ -163,3 +163,58 @@ export async function fetchCandidateEntriesForPeriod(
       .range(from, to),
   );
 }
+
+/** Origin of a converted Extra Duty row: was it marked Present and moved by the system? */
+export type ExtraDutyOriginRow = {
+  unit_id: string;
+  candidate_id: string;
+  designation_id: string | null;
+  shift_hours: number | null;
+  is_reliever: boolean | null;
+  entry_date: string;
+  ed_from_cap: boolean | null;
+  rule_applied: boolean | null;
+  rule_orig_code: string | null;
+  rule_orig_ot: number | string | null;
+};
+
+const originKey = (r: { unit_id?: string; candidate_id: string; designation_id?: string | null; shift_hours?: unknown; is_reliever?: unknown; entry_date: string }, unitId?: string) =>
+  `${unitId ?? r.unit_id ?? ""}|${r.candidate_id}|${r.designation_id ?? ""}|${Number(r.shift_hours) || 0}|${r.is_reliever ? 1 : 0}|${String(r.entry_date).slice(0, 10)}`;
+
+/**
+ * Extra Duty rows of these sites that the system converted from a Present mark (Payroll Days limit or the
+ * reliever rule). Only whole-duty rows, so the read stays small; used by contracts that bill moved Present
+ * days at the day rate (invoice_whole_ed_day_rate).
+ */
+export async function fetchExtraDutyOrigins(unitIds: string[], start: string, end: string, client: Client = supabase): Promise<ExtraDutyOriginRow[]> {
+  const ids = Array.from(new Set(unitIds));
+  if (!ids.length) return [];
+  const pages = await mapPool(chunkIds(ids), 8, (chunk) =>
+    fetchAllPagesParallel<ExtraDutyOriginRow>(
+      (from, to, first) =>
+        client
+          .from("attendance_entries")
+          .select("id, unit_id, candidate_id, designation_id, shift_hours, is_reliever, entry_date, ed_from_cap, rule_applied, rule_orig_code, rule_orig_ot" as never, first ? { count: "exact" } : undefined)
+          .in("unit_id", chunk)
+          .gte("entry_date", start)
+          .lte("entry_date", end)
+          .gte("ot_hours", 1)
+          .or("ed_from_cap.eq.true,rule_applied.eq.true")
+          .order("entry_date", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      { run: runBulk },
+    ),
+  );
+  return pages.flat();
+}
+
+/** Attendance rows with their Extra Duty origin attached (rows without a converted origin are returned as they are). */
+export function withExtraDutyOrigins<T extends AttendanceEntryFetchRow>(entries: T[], origins: ExtraDutyOriginRow[], unitId?: string): T[] {
+  if (!origins.length) return entries;
+  const byKey = new Map(origins.map((o) => [originKey(o), o]));
+  return entries.map((e) => {
+    const o = byKey.get(originKey(e, unitId));
+    return o ? { ...e, ed_from_cap: o.ed_from_cap, rule_applied: o.rule_applied, rule_orig_code: o.rule_orig_code, rule_orig_ot: o.rule_orig_ot } : e;
+  });
+}

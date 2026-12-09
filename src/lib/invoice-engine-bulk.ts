@@ -10,7 +10,7 @@ import { getReference } from "@/lib/reference-data";
 import type { RateRevisionRow } from "@/lib/rate-revisions";
 import { visibleAttendanceCandidateIds } from "@/lib/attendance-roster-eligibility";
 import { resolveOrgInvoiceSplit, type InvoiceSplit } from "@/lib/invoice-split";
-import type { AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
+import { fetchExtraDutyOrigins, withExtraDutyOrigins, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
 import {
   additionLowerBound,
   contextAdditions,
@@ -264,7 +264,18 @@ export async function loadInvoiceUnitsBulk(periods: Map<string, UnitPeriod>, db 
     if (c) periodContract.set(unitId, c);
   }
   const contractIds = Array.from(new Set([...periodContract.values()].map((c) => s(c.id))));
-  const resources = await fetchContractResources(contractIds, db);
+  // Contracts that bill moved-Present days at the day rate need each Extra Duty's origin (same rule as the page).
+  const wholeEdUnits = [...periodContract].filter(([, c]) => c.invoice_whole_ed_day_rate === true).map(([u]) => u);
+  const [resources, edOrigins] = await Promise.all([
+    fetchContractResources(contractIds, db),
+    wholeEdUnits.length ? fetchExtraDutyOrigins(wholeEdUnits, minStart, maxEnd, db) : Promise.resolve([]),
+  ]);
+  if (edOrigins.length) {
+    for (const unitId of wholeEdUnits) {
+      const list = inputs.entries.get(unitId);
+      if (list) inputs.entries.set(unitId, withExtraDutyOrigins(list, edOrigins, unitId));
+    }
+  }
   const resourcesByContract = new Map<string, Row[]>();
   for (const r of resources) {
     const list = resourcesByContract.get(s(r.contract_id)) ?? [];

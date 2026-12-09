@@ -34,8 +34,8 @@ import {
   roundGrossRupees,
 } from "@/lib/payroll-calc";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
-import { exactDayRateFor, invoiceDayFormulaRate, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, doubleShiftDays, DOUBLE_SHIFT_LINE_KIND, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
-import { fetchAttendanceEntriesForPeriod, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
+import { exactDayRateFor, invoiceDayFormulaRate, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, type ExtraDutyOrigin, doubleShiftDays, DOUBLE_SHIFT_LINE_KIND, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
+import { fetchAttendanceEntriesForPeriod, fetchExtraDutyOrigins, withExtraDutyOrigins, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
 import { normShift, shiftKey } from "@/lib/shift-resources";
 import { applyRateRevisionsWith, fetchRevisions, rateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
 import { formulaMasterIds, hydrateFormulasWith, type FormulaMaster } from "@/lib/contract-hydrate";
@@ -590,7 +590,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       contractDesignationId: line.contractDesignationId,
       totals,
       /** Whole Extra Duty days on this line (contract switch invoice_whole_ed_day_rate). */
-      wholeEdDays: wholeExtraDutyDays(lineEntries as { ot_hours?: unknown }[]),
+      wholeEdDays: wholeExtraDutyDays(lineEntries as ExtraDutyOrigin[]),
       /** Whole extra shifts on Present days (contract setting invoice_double_shift_2x). */
       doubleShiftDays: doubleShiftDays(lineEntries as { code?: unknown; ot_hours?: unknown }[]),
       wages,
@@ -683,7 +683,8 @@ export function invoiceLineMath(r: InvoiceLineInput, ctx: InvoiceMathContext) {
   if (ds <= 0) return invoiceLineMathBase(r, ctx);
   const base = invoiceLineMathBase({
     ...r,
-    wholeEdDays: Math.max(0, (r.wholeEdDays ?? 0) - ds),
+    // Double shifts are marked Extra Duty, never moved-Present days, so the moved count is unchanged.
+    wholeEdDays: r.wholeEdDays,
     totals: { ...r.totals, tDays: (r.totals.tDays ?? 0) - ds, otDays: otDays - ds, otHours: (r.totals.otHours ?? otDays) - ds },
   }, ctx);
   const hours = Math.round(ds * base.shiftHours * 100) / 100;
@@ -960,7 +961,11 @@ export async function loadInvoiceUnitData(unitId: string, start: string, end: st
     additions = (addsRes.data ?? []) as unknown as RawAddition[];
     deductions = (dedsRes.data ?? []) as unknown as RawDeduction[];
   }
-  const [entries, periodContract, billingMode, { resources, revisions }] = await Promise.all([entriesP, periodContractP, billingModeP, resourcesP]);
+  const [rawEntries, periodContract, billingMode, { resources, revisions }] = await Promise.all([entriesP, periodContractP, billingModeP, resourcesP]);
+  // Moved-Present days bill at the day rate only on contracts with that switch: read where each ED came from.
+  const entries = periodContract?.invoice_whole_ed_day_rate === true
+    ? withExtraDutyOrigins(rawEntries, await quiet(fetchExtraDutyOrigins([unitId], start, end)), unitId)
+    : rawEntries;
   const billingState = (unit?.billing_state as string | null | undefined) ?? null;
   const billingPincode = (unit?.billing_pincode as string | null | undefined) ?? null;
   const ptStateRaw = (unit?.pt_state as string | null | undefined) || null;
