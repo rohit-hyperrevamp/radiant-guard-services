@@ -13,6 +13,7 @@
 // REPLACES the legacy proration for that line. Statutory ESI/EPF/PT still
 // run as a final post-pass unless the line opts out of statutory via its
 // own formula.
+import { normalizeBaseComponents } from "@/lib/base-components";
 import { roundDutyDays } from "./duty-days";
 import { evaluateExpression, evaluateFormula, looseVarKey, parseFormulaConfig, slugifyVar, type FormulaContext } from "./formula-engine";
 
@@ -912,11 +913,9 @@ function benefitAmountFromConfig(
   const contractByName = amountMap(contractComponents);
   const earnedGross = round2(earnedComponents.reduce((sum, c) => sum + (Number(c.amount) || 0), 0));
   const contractGross = round2(contractComponents.reduce((sum, c) => sum + (Number(c.amount) || 0), 0));
-  // Older imported lines store bases as plain names ("Basic") rather than
-  // { label, operator } objects; both mean "add this component".
-  const bases = (Array.isArray(item.baseComponents) ? item.baseComponents : []).map((b) =>
-    typeof (b as unknown) === "string" ? { label: b as unknown as string, operator: "+" as const } : b,
-  );
+  // Plain names ("Basic"), { label, operator } objects and names split into
+  // letters by an old copy bug all mean the same base (see base-components).
+  const bases = normalizeBaseComponents(item.baseComponents);
   const base = bases.reduce((sum, b) => {
     const key = normFormulaName(String(b.label ?? ""));
     const contractValue =

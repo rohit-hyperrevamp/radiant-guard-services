@@ -1,3 +1,4 @@
+import { normalizeFormulaLineBases } from "@/lib/base-components";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -173,9 +174,9 @@ function BulkRateRevisionPage() {
             components: Array.isArray(r.components) ? (r.components as ResourceComponent[]) : [],
             payrollDayBaseId: r.payroll_day_base_id ? String(r.payroll_day_base_id) : null,
             billingDayBaseId: r.billing_day_base_id ? String(r.billing_day_base_id) : null,
-            benefits: Array.isArray(r.benefits) ? (r.benefits as BenefitItem[]) : [],
-            deductions: Array.isArray(r.deductions) ? (r.deductions as BenefitItem[]) : [],
-            employerContributions: Array.isArray(r.employer_contributions) ? (r.employer_contributions as BenefitItem[]) : [],
+            benefits: normalizeFormulaLineBases<BenefitItem>(r.benefits),
+            deductions: normalizeFormulaLineBases<BenefitItem>(r.deductions),
+            employerContributions: normalizeFormulaLineBases<BenefitItem>(r.employer_contributions),
           },
           contractId: c.id,
           contractCode: c.contract_code,

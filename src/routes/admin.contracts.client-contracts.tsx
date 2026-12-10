@@ -1,3 +1,4 @@
+import { normalizeBaseComponents, normalizeFormulaLineBases } from "@/lib/base-components";
 import {
   INVOICE_ED_MODES,
   INVOICE_ED_UNITS,
@@ -424,7 +425,7 @@ function cloneBenefitItem(item: BenefitItem): BenefitItem {
     ...item,
     percentage: Number(item.percentage) || 0,
     amount: Number(item.amount) || 0,
-    baseComponents: (item.baseComponents ?? []).map((b) => ({ ...b })),
+    baseComponents: normalizeBaseComponents(item.baseComponents),
     capAmount: item.capAmount == null ? null : Number(item.capAmount),
     capFlatAmount: item.capFlatAmount == null ? null : Number(item.capFlatAmount),
   };
@@ -1376,9 +1377,9 @@ function useContractResources(contractId: string | null) {
         payrollDayBaseId: r.payroll_day_base_id ? String(r.payroll_day_base_id) : null,
         billingDayBaseId: r.billing_day_base_id ? String(r.billing_day_base_id) : null,
         invoicePresentCap: r.invoice_present_cap === true,
-        benefits: Array.isArray(r.benefits) ? (r.benefits as BenefitItem[]) : [],
-        deductions: Array.isArray(r.deductions) ? (r.deductions as BenefitItem[]) : [],
-        employerContributions: Array.isArray(r.employer_contributions) ? (r.employer_contributions as BenefitItem[]) : [],
+        benefits: normalizeFormulaLineBases<BenefitItem>(r.benefits),
+        deductions: normalizeFormulaLineBases<BenefitItem>(r.deductions),
+        employerContributions: normalizeFormulaLineBases<BenefitItem>(r.employer_contributions),
         roundOffFinal: r.round_off_final === true,
         roundOffTotals: (r.round_off_totals ?? {}) as Record<string, boolean>,
         otMultiplier: Number(r.ot_multiplier ?? 1) || 1,
@@ -1880,7 +1881,7 @@ export function describeComponentFormula(
     }
   }
   if (b.calcType === "percentage" && Number(b.percentage) > 0) {
-    const base = (b.baseComponents ?? [])
+    const base = normalizeBaseComponents(b.baseComponents)
       .map((x, i) => (i === 0 ? x.label : `${x.operator} ${x.label}`))
       .join(" ");
     return `${b.percentage}%${base ? ` of ${base}` : ""}${
@@ -2024,7 +2025,7 @@ function computeBenefitAmountExact(
     if (employerMatch) return Number(employerMatch.amount) || 0;
     return 0;
   };
-  const base = benefit.baseComponents.reduce((sum, b) => {
+  const base = normalizeBaseComponents(benefit.baseComponents).reduce((sum, b) => {
     const v = grossOf(b.label);
     return b.operator === "-" ? sum - v : sum + v;
   }, 0);
@@ -2636,9 +2637,9 @@ async function importContractFromXlsx(buf: ArrayBuffer): Promise<{
     billingDayBaseId: r.billing_day_base_id ? String(r.billing_day_base_id) : null,
         invoicePresentCap: r.invoice_present_cap === true,
     components: safeJsonArray(r.components_json) as ResourceComponent[],
-    benefits: safeJsonArray(r.benefits_json) as BenefitItem[],
-    deductions: safeJsonArray(r.deductions_json) as BenefitItem[],
-    employerContributions: safeJsonArray(r.employer_contributions_json) as BenefitItem[],
+    benefits: normalizeFormulaLineBases<BenefitItem>(safeJsonArray(r.benefits_json)),
+    deductions: normalizeFormulaLineBases<BenefitItem>(safeJsonArray(r.deductions_json)),
+    employerContributions: normalizeFormulaLineBases<BenefitItem>(safeJsonArray(r.employer_contributions_json)),
   }));
   await persistResources(contractId, resources);
 

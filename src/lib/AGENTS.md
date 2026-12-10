@@ -45,3 +45,4 @@
 - Radar keeps day-assignment snapshots and append-only field_visit_history with immutable proof paths; historical periods without saved assignments explicitly compare to the current roster. This prevents retrospective mapping changes or edited photos from silently rewriting saved evidence.
 
 - Invoice "Rates shown as" (contract `invoice_ed_unit`, switch on every man-days/man-hours invoice and in the contract editor) restates every duty line per day or per hour through `restateBillingLinesUnit` (quantity × shift hours, rate = amount ÷ quantity); amounts never change, and print/exports/Tally follow because they read `billingLines`.
+- Formula-line `baseComponents` (plain names, `{label, operator}`, or names split into letters by an old `{ ...b }` copy) are read and copied only through `normalizeBaseComponents` / `normalizeFormulaLineBases` (base-components) — never spread a base entry, or the editor crashes on `label.trim()` and payroll computes the base as 0.
