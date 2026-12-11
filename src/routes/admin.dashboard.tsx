@@ -1587,7 +1587,7 @@ function DashboardPage() {
             : tiles.map((t, i) => (
                 <TileToneContext.Provider key={t.key} value={heroTone(t.key, i, opsFocus)}>
                 <motion.div
-                  className={`h-full min-w-0 ${tileSpans[i] ?? ""}`}
+                  className={`flex min-w-0 flex-col [&>*]:flex-1 ${tileSpans[i] ?? ""}`}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.42, delay: i * 0.045, ease: [0.22, 1, 0.36, 1] }}
@@ -1599,7 +1599,7 @@ function DashboardPage() {
           {/* document_followup_summary is the slowest read on the page; on the
               main dashboard it is a deferred tile inside the ordered list. */}
           {opsFocus && showDocsTile && (
-            <div className={`h-full min-w-0 ${tileSpans[tiles.length] ?? ""}`}>
+            <div className={`flex min-w-0 flex-col [&>*]:flex-1 ${tileSpans[tiles.length] ?? ""}`}>
               <DeferredMount ready={!isLoading} delayMs={SLOW_TILE_DELAY_MS} fallback={<TileSkeleton />}>
                 <DocumentFollowupPanel tile />
               </DeferredMount>

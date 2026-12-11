@@ -1,3 +1,4 @@
+import { pageIdentityFor } from "@/components/viz/page-identity";
 import {
   createFileRoute,
   Link,
@@ -943,7 +944,7 @@ function AdminLayout() {
 
 
       {/* Main */}
-      <main data-admin-scroll className={cn("relative z-10 min-h-0 min-w-0 flex-1 overflow-y-visible safe-x bg-background py-2 !pb-[calc(82px+env(safe-area-inset-bottom))] transition-[margin] duration-300 sm:px-6 sm:py-6 lg:min-h-[calc(100dvh-3.5rem)] lg:py-8 lg:pr-6 lg:!pb-8", !nativeShell && "lg:mb-5 lg:mr-5 lg:mt-[84px] lg:min-h-[calc(100dvh-104px)] lg:rounded-[32px] lg:px-7 lg:py-7 lg:!pb-7", mainOffset)}>
+      <main data-admin-scroll data-page-identity={pageIdentityFor(pathname).key} className={cn("relative z-10 min-h-0 min-w-0 flex-1 overflow-y-visible safe-x bg-background py-2 !pb-[calc(82px+env(safe-area-inset-bottom))] transition-[margin] duration-300 sm:px-6 sm:py-6 lg:min-h-[calc(100dvh-3.5rem)] lg:py-8 lg:pr-6 lg:!pb-8", !nativeShell && "lg:mb-5 lg:mr-5 lg:mt-[84px] lg:min-h-[calc(100dvh-104px)] lg:rounded-[32px] lg:px-7 lg:py-7 lg:!pb-7", mainOffset)}>
 
 
         <div className="mx-auto min-w-0 max-w-none">

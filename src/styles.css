@@ -3086,3 +3086,55 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
   --r-chip: 9999px;     /* pills */
   --gap-card: 16px;     /* gap between cards in a grid */
 }
+
+/* ── Page identity ──────────────────────────────────────────────────────────
+   Each module has its own colour (see src/components/viz/page-identity.ts). The admin
+   shell sets data-page-identity on <main>; charts and the insight band use --page. */
+[data-page-identity] { --page-h: 255; --page-c: 0.17; }
+[data-page-identity="attendance"]    { --page-h: 158; }
+[data-page-identity="my-attendance"] { --page-h: 186; }
+[data-page-identity="payroll"]       { --page-h: 292; }
+[data-page-identity="invoice"]       { --page-h: 62; --page-c: 0.15; }
+[data-page-identity="people"]        { --page-h: 18; }
+[data-page-identity="org"]           { --page-h: 268; }
+[data-page-identity="contracts"]     { --page-h: 222; }
+[data-page-identity="inventory"]     { --page-h: 45; }
+[data-page-identity="fleet"]         { --page-h: 128; --page-c: 0.15; }
+[data-page-identity="tasks"]         { --page-h: 338; }
+[data-page-identity="compliance"]    { --page-h: 240; --page-c: 0.12; }
+[data-page-identity="field"]         { --page-h: 145; }
+[data-page-identity="training"]      { --page-h: 88; --page-c: 0.15; }
+[data-page-identity="sales"]         { --page-h: 0; }
+[data-page-identity="notifications"] { --page-h: 248; }
+[data-page-identity="profile"]       { --page-h: 280; --page-c: 0.12; }
+[data-page-identity] {
+  --page: oklch(0.6 var(--page-c) var(--page-h));
+  --page-soft: oklch(0.92 calc(var(--page-c) * 0.32) var(--page-h));
+  --page-strong: oklch(0.42 var(--page-c) var(--page-h));
+  --page-ink: oklch(0.26 calc(var(--page-c) * 0.45) var(--page-h));
+}
+.dark [data-page-identity], .dark[data-page-identity] {
+  --page: oklch(0.72 var(--page-c) var(--page-h));
+  --page-soft: oklch(0.34 calc(var(--page-c) * 0.4) var(--page-h));
+  --page-strong: oklch(0.82 var(--page-c) var(--page-h));
+  --page-ink: oklch(0.24 calc(var(--page-c) * 0.4) var(--page-h));
+}
+/* Signature hero surface: deep page-coloured panel with a geometric dot field. */
+.page-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-card, 22px);
+  background: var(--page-ink, #1d1d1d);
+  color: #fff;
+}
+.page-hero::before {
+  content: "";
+  position: absolute; inset: 0;
+  background-image: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.09) 1px, transparent 1.6px);
+  background-size: 14px 14px;
+  mask-image: linear-gradient(115deg, transparent 35%, black 100%);
+  pointer-events: none;
+}
+.page-hero { --foreground: oklch(0.99 0 0); --muted-foreground: oklch(1 0 0 / 0.66); --card: var(--page-ink); --page-soft: oklch(0.4 calc(var(--page-c) * 0.5) var(--page-h)); --page: oklch(0.78 var(--page-c) var(--page-h)); }
+/* Thin identity rail on section cards so every block of a page carries its colour. */
+.page-tile-accent { box-shadow: inset 0 3px 0 0 var(--page, var(--accent)); }

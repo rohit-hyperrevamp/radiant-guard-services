@@ -22,6 +22,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useRouterState } from "@tanstack/react-router";
+import { pageIdentityFor } from "@/components/viz/page-identity";
+import { NEGATIVE, SignatureChart, SlitBar, isNegativeLabel, shade, type VizSeries } from "@/components/viz/Viz";
 import {
   ACCENT_CHIP,
   accentFromKey,
@@ -105,7 +108,7 @@ export function PageHeader({
           {toggle && <div className="-mr-2 shrink-0">{toggle}</div>}
         </div>
         {tray}
-        {kpis && <div data-m3-kpis className="mt-4">{withHeroTiles(kpis)}</div>}
+        {kpis && <div data-m3-kpis className="mt-4"><InsightBand kpis={kpis} compact /></div>}
       </div>
     );
   }
@@ -169,11 +172,7 @@ export function PageHeader({
           )}
         </div>
 
-        {kpis && (
-          <div className="relative mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:gap-3 lg:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] [&>*]:min-w-0 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2">
-            {withHeroTiles(kpis)}
-          </div>
-        )}
+        {kpis && <InsightBand kpis={kpis} />}
       </div>
     </div>
   );
@@ -182,6 +181,190 @@ export function PageHeader({
 /** "Organizations › Organizations › Organizations" → "Organizations": drop repeated neighbours. */
 function dedupeCrumbs(crumbs: Crumb[]): Crumb[] {
   return crumbs.filter((c, i) => i === 0 || c.label.trim().toLowerCase() !== crumbs[i - 1].label.trim().toLowerCase());
+}
+
+type StatProps = {
+  label: string;
+  value: React.ReactNode;
+  sub?: string;
+  onClick?: () => void;
+  active?: boolean;
+  icon?: LucideIcon;
+  tone?: string;
+  trend?: { delta: string; direction?: "up" | "down" | "flat" };
+};
+
+function flattenKpis(kpis: ReactNode): ReactNode[] {
+  const flat: ReactNode[] = [];
+  Children.forEach(kpis, (child) => {
+    if (isValidElement(child) && child.type === Fragment) Children.forEach((child.props as { children?: ReactNode }).children, (c) => flat.push(c));
+    else if (child != null && child !== false) flat.push(child);
+  });
+  return flat;
+}
+
+/** "1,580" → 1580, "₹2.4L" → 2.4, 12 → 12; anything else → NaN. */
+function statNumber(v: ReactNode): number {
+  if (typeof v === "number") return v;
+  if (typeof v !== "string") return Number.NaN;
+  const m = v.replace(/,/g, "").match(/-?\d+(\.\d+)?/);
+  return m ? Number(m[0]) : Number.NaN;
+}
+
+/**
+ * Insight band: the page's signature chart (shape + colour from its page identity) on a deep
+ * hero panel, with the remaining stats as compact tiles carrying slit bars. Every page shows
+ * its numbers in its own recognisable shape. Falls back to plain tiles for a single stat.
+ * Pages pass PageStat tiles through PageHeader `kpis`, or render <PageInsights> themselves
+ * when their stats sit outside the header.
+ */
+export function PageInsights({ children, className }: { children: ReactNode; className?: string }) {
+  const mobile = useMobileApp();
+  if (mobile) return <div data-m3-kpis className={cn("mb-4", className)}><InsightBand kpis={children} compact /></div>;
+  return <div className={cn("mb-5 [&>div]:!mt-0", className)}><InsightBand kpis={children} /></div>;
+}
+
+function InsightBand({ kpis, compact = false }: { kpis: ReactNode; compact?: boolean }) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const identity = pageIdentityFor(pathname);
+  const flat = flattenKpis(kpis);
+  const stats: StatProps[] = [];
+  const others: ReactNode[] = [];
+  flat.forEach((c) => {
+    if (isValidElement(c) && c.type === PageStat) stats.push(c.props as StatProps);
+    else others.push(c);
+  });
+  if (stats.length < 2) {
+    if (compact) return <>{withHeroTiles(kpis)}</>;
+    return (
+      <div className="relative mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:gap-3 lg:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] [&>*]:min-w-0 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2">
+        {withHeroTiles(kpis)}
+      </div>
+    );
+  }
+  const [lead, ...rest] = stats;
+  const series: VizSeries[] = stats
+    .map((s) => ({ label: s.label, value: statNumber(s.value), color: isNegativeLabel(s.label) ? NEGATIVE : undefined }))
+    .filter((s) => Number.isFinite(s.value));
+  // The lead is a total when it covers the rest (Total / Active / Inactive): chart the parts.
+  const leadN = statNumber(lead.value);
+  const restSum = series.slice(1).reduce((t, x) => t + Math.max(0, x.value), 0);
+  const leadIsTotal = Number.isFinite(leadN) && series[0]?.label === lead.label && series.length > 2 && leadN >= restSum * 0.98 && leadN > 0;
+  const parts = leadIsTotal ? series.slice(1) : series;
+  const chartSeries = parts.some((p) => p.value > 0) ? parts : series;
+  const max = Math.max(1, ...series.map((s) => s.value));
+  const colorOf = (label: string, i: number) => (isNegativeLabel(label) ? NEGATIVE : shade(i, stats.length));
+
+  const radial = identity.viz === "orbit" || identity.viz === "ring" || identity.viz === "dial";
+  const legend = (
+    <div className={cn("flex text-[11px] text-white/70", radial ? "mt-auto flex-col gap-1 pt-3" : "hidden max-w-[48%] flex-col items-end gap-1 sm:flex")}>
+      {chartSeries.slice(0, 4).map((p, i) => (
+        <span key={p.label} className={cn("inline-flex max-w-full items-center gap-1.5", radial && "flex-row-reverse justify-end")}>
+          <span className="truncate">{p.label}</span>
+          <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: p.color ?? shade(i, chartSeries.length) }} />
+        </span>
+      ))}
+    </div>
+  );
+  const leadBlock = (
+    <button type="button" disabled={!lead.onClick} onClick={lead.onClick} className="min-w-0 text-left disabled:cursor-default">
+      <div className="text-[13px] font-medium text-white/70 sm:text-[14px]">{lead.label}</div>
+      <TileNumber className="mt-1 block whitespace-nowrap font-display text-[34px] font-medium leading-none tabular-nums text-white sm:text-[46px]">
+        {lead.value}
+      </TileNumber>
+      {lead.sub && <div className="mt-1.5 truncate text-[12px] text-white/60">{lead.sub}</div>}
+    </button>
+  );
+  const hero = radial ? (
+    <div className={cn("page-hero flex min-w-0 items-stretch gap-4 p-4 sm:p-6", compact ? "min-h-[150px]" : "min-h-[176px] lg:col-span-5")}>
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {leadBlock}
+        {legend}
+      </div>
+      <div className="relative flex shrink-0 items-center">
+        <SignatureChart
+          viz={identity.viz}
+          series={chartSeries}
+          className={identity.viz === "dial" ? "w-[150px] sm:w-[190px]" : identity.viz === "orbit" ? "!mx-0 w-[112px] sm:w-[136px]" : "!mx-0"}
+        />
+      </div>
+    </div>
+  ) : (
+    <div className={cn("page-hero flex min-w-0 flex-col p-4 sm:p-6", compact ? "min-h-[150px]" : "min-h-[176px] lg:col-span-5")}>
+      <div className="relative flex items-start justify-between gap-3">
+        {leadBlock}
+        {legend}
+      </div>
+      <div className="relative mt-auto pt-4">
+        <SignatureChart viz={identity.viz} series={chartSeries} className={compact ? "max-h-[70px]" : ""} />
+      </div>
+    </div>
+  );
+
+  if (compact) {
+    return (
+      <>
+        {hero}
+        {rest.map((s, i) => <BandStat key={`${s.label}-${i}`} s={s} max={leadIsTotal ? leadN : max} color={colorOf(s.label, i + 1)} of={leadIsTotal ? lead.label : undefined} />)}
+        {others}
+      </>
+    );
+  }
+
+  const tiles = rest.length + others.length;
+  const cols = tiles <= 2 ? "sm:grid-cols-2" : tiles === 3 ? "sm:grid-cols-3" : tiles === 4 ? "sm:grid-cols-2" : "sm:grid-cols-3";
+  return (
+    <div className="relative mt-3 grid grid-cols-1 gap-3 sm:mt-5 lg:grid-cols-12">
+      {hero}
+      <div className={cn("grid min-w-0 grid-cols-2 gap-3 lg:col-span-7", cols, "[&>*]:min-w-0 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2")}>
+        {rest.map((s, i) => <BandStat key={`${s.label}-${i}`} s={s} max={leadIsTotal ? leadN : max} color={colorOf(s.label, i + 1)} of={leadIsTotal ? lead.label : undefined} />)}
+        {others}
+      </div>
+    </div>
+  );
+}
+
+function BandStat({ s, max, color, of }: { s: StatProps; max: number; color: string; of?: string }) {
+  const n = statNumber(s.value);
+  const Icon = s.icon ?? iconForStatLabel(s.label);
+  const Wrapper: React.ElementType = s.onClick ? "button" : "div";
+  return (
+    <Wrapper
+      {...(s.onClick ? { type: "button", onClick: s.onClick } : {})}
+      className={cn(
+        "dashboard-summary-tile tile group relative flex !min-h-[96px] w-full min-w-0 flex-col gap-3 overflow-hidden !p-4 text-left transition-all duration-200 sm:!p-5",
+        s.onClick && "cursor-pointer hover:-translate-y-0.5",
+        s.active && "ring-2 ring-[var(--page,var(--accent))]",
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <TileNumber variant="label" className="dashboard-tile-title font-display text-[13px] font-medium leading-tight text-foreground sm:text-[14px]">
+            {s.label}
+          </TileNumber>
+          {s.sub && <div className="mt-0.5 truncate text-[11.5px] text-muted-foreground">{s.sub}</div>}
+        </div>
+        <span
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
+          style={{ background: "color-mix(in oklab, var(--page, var(--accent)) 14%, transparent)", color: "var(--page-strong, var(--accent))" }}
+        >
+          <Icon className="h-4 w-4" />
+        </span>
+      </div>
+      <div className="mt-auto flex items-end justify-between gap-2">
+        <TileNumber className="min-w-0 whitespace-nowrap font-display text-[26px] font-medium leading-none tabular-nums text-foreground sm:text-[32px]">
+          {s.value}
+        </TileNumber>
+        {s.trend && <span className="shrink-0 rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">{s.trend.delta}</span>}
+      </div>
+      {Number.isFinite(n) && (
+        <div className="flex items-center gap-2">
+          <SlitBar value={n} max={max} segments={18} height={6} color={color} />
+          {of && max > 0 && <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{Math.round((100 * n) / max)}%</span>}
+        </div>
+      )}
+    </Wrapper>
+  );
 }
 
 /** Same tile set as the Attendance and Dashboard pages: ink hero, blue hero, then plain tiles. */

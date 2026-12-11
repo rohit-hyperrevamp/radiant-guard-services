@@ -200,7 +200,7 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
 
 
   return (
-    <section className="rounded-2xl border border-border/60 bg-card/90 shadow-sm sm:rounded-3xl">
+    <section className="rounded-[var(--r-card,22px)] bg-card">
       <header className="space-y-3 border-b border-border/50 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
@@ -211,35 +211,42 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
               {view === "unit" ? "By client site" : "By employee"}
             </h3>
           </div>
-          <div className="inline-flex rounded-lg border border-border/60 bg-background p-0.5 text-[11px] font-semibold">
+          <div role="tablist" aria-label="Deployment view" className="inline-flex rounded-full bg-secondary p-1 text-[12px] font-medium">
             {(["unit", "officer"] as const).map((v) => (
-              <Button
+              <button
                 key={v}
                 type="button"
+                role="tab"
+                aria-selected={view === v}
                 onClick={() => { setView(v); setPage(0); }}
                 className={
                   view === v
-                    ? "rounded-md bg-foreground px-3 py-1 text-background"
-                    : "rounded-md px-3 py-1 text-muted-foreground hover:text-foreground"
+                    ? "rounded-full bg-foreground px-4 py-1.5 text-background"
+                    : "rounded-full px-4 py-1.5 text-muted-foreground hover:text-foreground"
                 }
               >
                 {v === "unit" ? "By site" : "By employee"}
-              </Button>
+              </button>
             ))}
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <Stat icon={<MapPin className="h-3.5 w-3.5" />} tone="sky" label="Active sites" value={totalUnits} />
           <Stat icon={<Users className="h-3.5 w-3.5" />} tone="emerald" label="Field officers" value={totalFos} />
-          <Button type="button" onClick={() => { setView("unit"); setOnlyUnassigned((v) => !v); setPage(0); }} className="text-left">
+          <button
+            type="button"
+            aria-pressed={onlyUnassigned}
+            onClick={() => { setView("unit"); setOnlyUnassigned((v) => !v); setPage(0); }}
+            className={`block min-w-0 rounded-2xl text-left transition-shadow ${onlyUnassigned ? "ring-2 ring-rose-500/50" : ""}`}
+          >
             <Stat
               icon={<AlertTriangle className="h-3.5 w-3.5" />}
               tone="rose"
               label={onlyUnassigned ? "Unassigned · filtered" : "Unassigned sites"}
               value={unassigned}
             />
-          </Button>
+          </button>
         </div>
 
         <div className="relative">
