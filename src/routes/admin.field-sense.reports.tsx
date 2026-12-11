@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageInsights, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
 import { RANGE_PRESETS, resolveRange, type RangePreset } from "@/lib/field-visits";
 import { FieldSenseRangeFilter } from "@/components/FieldSenseRangeFilter";
 import radiantLogo from "@/assets/radiant-logo-v2.png";
@@ -307,11 +308,24 @@ function ReportsPage() {
 
       {/* Summary tiles */}
       {activeUnitIds.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <SummaryTile label="Total visits" value={String(summary.total)} />
-          <SummaryTile label="Completed" value={String(summary.completed)} />
-          <SummaryTile label="Avg rating" value={summary.avgRating != null ? `${summary.avgRating.toFixed(2)} / 5` : "—"} sub={summary.avgRating != null ? `${summary.ratedCount} rated` : undefined} />
-          <SummaryTile label="Officers · Clients" value={`${summary.officers} · ${summary.unitsCovered}`} />
+        <div className="space-y-3">
+          <PageInsights className="!mb-3">
+            <PageStat label="Total visits" value={summary.total.toLocaleString("en-IN")} />
+            <PageStat label="Completed" value={summary.completed.toLocaleString("en-IN")} />
+            <PageStat label="In progress" value={summary.inProgress.toLocaleString("en-IN")} />
+          </PageInsights>
+          <InsightStrip
+            items={[
+              {
+                label: "Avg rating",
+                value: summary.avgRating != null ? `${summary.avgRating.toFixed(2)} / 5` : "—",
+                sub: summary.avgRating != null ? `${summary.ratedCount} rated` : undefined,
+                progress: summary.avgRating != null ? { value: summary.avgRating, max: 5 } : undefined,
+              },
+              { label: "Officers", value: String(summary.officers) },
+              { label: "Clients", value: String(summary.unitsCovered) },
+            ]}
+          />
         </div>
       )}
 
@@ -377,12 +391,3 @@ function ReportsPage() {
   );
 }
 
-function SummaryTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 shadow-sm">
-      <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">{label}</div>
-      <div className="mt-1 text-[22px] font-semibold leading-none text-foreground">{value}</div>
-      {sub && <div className="mt-1 text-[10px] font-semibold text-muted-foreground">{sub}</div>}
-    </div>
-  );
-}

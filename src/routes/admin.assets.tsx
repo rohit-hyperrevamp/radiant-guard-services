@@ -13,7 +13,8 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
-import { BarList, CardGrid, DashCard, HeroBento, HeroGaugeCard, KpiTile } from "@/components/ModuleDashKit";
+import { BarList, CardGrid, DashCard, EmptyBlock, HeroBento, HeroGaugeCard, KpiTile, SignatureCard } from "@/components/ModuleDashKit";
+import { IsoBars } from "@/components/viz/Viz";
 import { supabase } from "@/integrations/supabase/client";
 import { fmtDate } from "@/lib/vehicle-helpers";
 
@@ -172,8 +173,15 @@ function AssetsDashboard() {
     .slice()
     .sort((a, b) => diffDays(String(a.end_date)) - diffDays(String(b.end_date)));
 
+  const expenseRows = Object.entries(expenseByCat)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => ({ label: k, value: v, display: rupee(v) }));
+  const cityRows = Object.entries(cityMix)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => ({ label: k, value: v }));
+
   return (
-    <div>
+    <div className="space-y-3 sm:space-y-4">
       <PageHeader
         title="Assets"
         description="Immovable assets owned by the company — properties, loans and expenses at a glance."
@@ -240,21 +248,38 @@ function AssetsDashboard() {
         />
       </HeroBento>
 
-      <CardGrid className="mt-3 sm:mt-4">
-        <DashCard
+      {/* Signature: 3D cubes for this month's expense mix and the property mix by city */}
+      <CardGrid>
+        <SignatureCard
           title="Expense mix · this month"
           subtitle={rupee(expenseTotal)}
           icon={Receipt}
           right={<OpenLink to="/admin/assets/expense-manager" />}
-        >
+          empty={expenseRows.length === 0 ? "No expenses recorded this month." : undefined}
+          chart={<IsoBars stacked series={expenseRows.slice(0, 6)} className="max-h-[150px]" />}
+          legend={expenseRows.slice(0, 6)}
+        />
+        <SignatureCard
+          title="Property mix by city"
+          subtitle={`${assets.length} properties`}
+          icon={MapPin}
+          empty={cityRows.length === 0 ? "No properties yet." : undefined}
+          chart={<IsoBars stacked series={cityRows.slice(0, 6)} className="max-h-[150px]" />}
+          legend={cityRows.slice(0, 6)}
+        />
+        <DashCard title="Property mix by configuration" subtitle={`${assets.length} properties`} icon={Building2}>
           <BarList
-            total={expenseTotal}
-            empty="No expenses recorded this month."
-            rows={Object.entries(expenseByCat)
+            total={assets.length}
+            empty="No properties yet."
+            rows={Object.entries(configMix)
               .sort((a, b) => b[1] - a[1])
-              .map(([k, v]) => ({ label: k, value: v, display: rupee(v) }))}
+              .map(([k, v]) => ({ label: k, value: v }))}
           />
         </DashCard>
+      </CardGrid>
+
+      {/* Lists at the bottom */}
+      <CardGrid>
         <DashCard
           title="Top properties by spend · this month"
           subtitle="Five highest"
@@ -267,19 +292,13 @@ function AssetsDashboard() {
             rows={topSpendByProperty.map((r) => ({ label: r.label, value: r.value, display: rupee(r.value) }))}
           />
         </DashCard>
-      </CardGrid>
-
-      <CardGrid className="mt-3 sm:mt-4">
         <DashCard
           title="Loans closing in 90 days"
           subtitle={closingSoon.length ? `${closingSoon.length} loan${closingSoon.length === 1 ? "" : "s"}` : "Next 90 days"}
           icon={CalendarClock}
         >
           {closingSorted.length === 0 ? (
-            <div className="flex items-center gap-2 py-1 text-sm text-muted-foreground">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-              No loans closing in the next 90 days.
-            </div>
+            <EmptyBlock icon={CheckCircle2}>No loans closing in the next 90 days.</EmptyBlock>
           ) : (
             <ul className="max-h-72 divide-y divide-border overflow-y-auto">
               {closingSorted.map((l) => (
@@ -298,24 +317,6 @@ function AssetsDashboard() {
               ))}
             </ul>
           )}
-        </DashCard>
-        <DashCard title="Property mix by city" subtitle={`${assets.length} properties`} icon={MapPin}>
-          <BarList
-            total={assets.length}
-            empty="No properties yet."
-            rows={Object.entries(cityMix)
-              .sort((a, b) => b[1] - a[1])
-              .map(([k, v]) => ({ label: k, value: v }))}
-          />
-        </DashCard>
-        <DashCard title="Property mix by configuration" subtitle={`${assets.length} properties`} icon={Building2}>
-          <BarList
-            total={assets.length}
-            empty="No properties yet."
-            rows={Object.entries(configMix)
-              .sort((a, b) => b[1] - a[1])
-              .map(([k, v]) => ({ label: k, value: v }))}
-          />
         </DashCard>
       </CardGrid>
     </div>

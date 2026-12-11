@@ -1,10 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { attachModernBasemap } from "@/lib/modern-map";
 import { FieldSenseAdminGuard } from "@/components/FieldSenseAdminGuard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, MapPin, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageInsights, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
 import { RANGE_PRESETS, resolveRange, type RangePreset } from "@/lib/field-visits";
 import { FieldSenseRangeFilter } from "@/components/FieldSenseRangeFilter";
 
@@ -278,11 +280,27 @@ function ExpenseManagerPage() {
         resolvedLabel={`${resolved.label} · ${resolved.start === resolved.end ? resolved.start : `${resolved.start} → ${resolved.end}`}`}
       />
 
-      {/* Totals */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <SummaryTile label="Total distance" value={`${totalKm.toFixed(2)} km`} tone="emerald" />
-        <SummaryTile label="Total visits" value={String(totalVisits)} tone="sky" />
-        <SummaryTile label="Field officers" value={String(summary.length)} tone="violet" />
+      {/* Insight band: distance travelled, split by the officers who travelled most. */}
+      <div className="space-y-3">
+        <PageInsights className="!mb-3">
+          <PageStat label="Total distance" value={`${totalKm.toFixed(2)} km`} sub={`${summary.length} field officers`} />
+          {(summary.length > 4
+            ? [
+                ...summary.slice(0, 3).map((r) => ({ key: r.candidate_id, label: r.full_name, km: r.totalKm })),
+                { key: "__other__", label: "Other officers", km: summary.slice(3).reduce((t, r) => t + r.totalKm, 0) },
+              ]
+            : summary.map((r) => ({ key: r.candidate_id, label: r.full_name, km: r.totalKm }))
+          ).map((p) => (
+            <PageStat key={p.key} label={p.label} value={`${p.km.toFixed(1)} km`} />
+          ))}
+        </PageInsights>
+        <InsightStrip
+          items={[
+            { label: "Total visits", value: String(totalVisits) },
+            { label: "Field officers", value: String(summary.length) },
+            { label: "Average per officer", value: summary.length ? `${(totalKm / summary.length).toFixed(1)} km` : "—" },
+          ]}
+        />
       </div>
 
       {/* Table */}
@@ -370,24 +388,6 @@ function ExpenseManagerPage() {
   );
 }
 
-// ----------------------- Summary tile -----------------------
-
-const TILE_TONES: Record<string, { ring: string; text: string }> = {
-  emerald: { ring: "ring-emerald-200/70", text: "text-emerald-700 dark:text-emerald-300" },
-  sky: { ring: "ring-sky-200/70", text: "text-sky-700 dark:text-sky-300" },
-  violet: { ring: "ring-violet-200/70", text: "text-violet-700 dark:text-violet-300" },
-};
-
-function SummaryTile({ label, value, tone }: { label: string; value: string; tone: keyof typeof TILE_TONES }) {
-  const t = TILE_TONES[tone];
-  return (
-    <div className={`rounded-2xl border border-border/60 bg-card px-4 py-3 shadow-sm ring-1 ${t.ring}`}>
-      <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">{label}</div>
-      <div className={`mt-1 text-[22px] font-semibold leading-none text-foreground`}>{value}</div>
-    </div>
-  );
-}
-
 // ----------------------- Day trail modal -----------------------
 
 function DayTrailModal({
@@ -463,10 +463,7 @@ function DayTrailModal({
       if (cancelled || !mapEl.current) return;
       LRef.current = L;
       const map = L.map(mapEl.current, { center: [22.9734, 78.6569], zoom: 5 });
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "© OpenStreetMap",
-        maxZoom: 19,
-      }).addTo(map);
+      attachModernBasemap(L, map);
       mapRef.current = map;
       setReady(true);
     })();

@@ -21,7 +21,8 @@ import { DocumentPreview } from "@/components/DocumentPreview";
 import { IdCardEditor } from "@/components/IdCardEditor";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -284,6 +285,47 @@ function CompanyDocumentsPage() {
         crumbs={[
           { label: "Control Center", to: "/admin/control-center" },
           { label: "Company Documents" },
+        ]}
+        kpis={
+          <>
+            <PageStat
+              label="Template versions"
+              value={isLoading ? "…" : items.filter((t) => t.doc_type === docType).length.toLocaleString("en-IN")}
+              sub={DOC_TYPE_LABELS[docType]}
+            />
+            <PageStat
+              label="Live"
+              value={items.filter((t) => t.doc_type === docType && t.is_active && !t.is_archived).length.toLocaleString("en-IN")}
+              active={view === "active"}
+              onClick={() => setView("active")}
+            />
+            <PageStat
+              label="Past versions"
+              value={items.filter((t) => t.doc_type === docType && !t.is_active && !t.is_archived).length.toLocaleString("en-IN")}
+              onClick={() => setView("active")}
+            />
+            <PageStat
+              label="Archived"
+              value={items.filter((t) => t.doc_type === docType && t.is_archived).length.toLocaleString("en-IN")}
+              active={view === "archived"}
+              onClick={() => setView("archived")}
+            />
+          </>
+        }
+      />
+      <InsightStrip
+        className="mb-4"
+        items={[
+          {
+            label: "Document types live",
+            value: `${COMPANY_DOCUMENT_TYPES.filter((t) => items.some((x) => x.doc_type === t && x.is_active && !x.is_archived)).length} / ${COMPANY_DOCUMENT_TYPES.length}`,
+            sub: "have an active template",
+            progress: {
+              value: COMPANY_DOCUMENT_TYPES.filter((t) => items.some((x) => x.doc_type === t && x.is_active && !x.is_archived)).length,
+              max: COMPANY_DOCUMENT_TYPES.length,
+            },
+          },
+          { label: "All templates", value: items.length.toLocaleString("en-IN"), sub: "versions across every type" },
         ]}
       />
 

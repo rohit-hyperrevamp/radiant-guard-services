@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ExternalLink, FileText, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
+import { topBreakdown } from "@/lib/insight-parts";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +15,7 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { logActivity } from "@/lib/activity-log";
 import { TrainingCategories } from "@/components/TrainingCategories";
 import { TrainingPreview } from "@/components/TrainingPreview";
-import { TRAINING_CATEGORIES, categoryDocuments } from "@/lib/training-library";
+import { TRAINING_CATEGORIES, categoryDocuments, trainingCategory } from "@/lib/training-library";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { ScrollingText } from "@/components/ScrollingText";
 
@@ -81,6 +83,26 @@ function TrainingPage() {
         title="Training"
         description={`${modules.length} training guides · Department library`}
         crumbs={[{ label: "Control Center", to: "/admin/control-center" }, { label: "Training" }]}
+        kpis={
+          <>
+            <PageStat label="Training guides" value={modulesQ.isLoading ? "…" : modules.length.toLocaleString("en-IN")} sub="across the department library" />
+            {topBreakdown(modules, (m) => trainingCategory(m.role_key), 3, "Other departments").map((p) => (
+              <PageStat
+                key={p.key}
+                label={p.other ? p.label : TRAINING_CATEGORIES.find((c) => c.key === p.key)?.name ?? p.label}
+                value={p.count.toLocaleString("en-IN")}
+                onClick={p.other ? undefined : () => setRoleKey(p.key)}
+              />
+            ))}
+          </>
+        }
+      />
+      <InsightStrip
+        items={[
+          { label: "Active", value: modules.filter((m) => m.is_active).length.toLocaleString("en-IN"), sub: "visible to staff" },
+          { label: "Switched off", value: modules.filter((m) => !m.is_active).length.toLocaleString("en-IN"), sub: "hidden from staff" },
+          { label: "Departments covered", value: `${new Set(modules.map((m) => trainingCategory(m.role_key))).size} / ${TRAINING_CATEGORIES.length}` },
+        ]}
       />
       {modulesQ.isLoading ? <p className="text-muted-foreground">Loading guides…</p> : modulesQ.isError ? <Button onClick={() => void modulesQ.refetch()}>Retry loading guides</Button> : <TrainingCategories documents={modules} onSelect={setRoleKey} includeEmpty />}
     </div>

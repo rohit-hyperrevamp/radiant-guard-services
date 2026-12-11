@@ -464,3 +464,151 @@ export function SignatureChart({ viz, series, className }: { viz: SignatureViz; 
       return <StepBars series={series} className={className} />;
   }
 }
+
+/* ───────────────────────── Pill columns ───────────────────────── */
+
+/**
+ * One column of stacked pills per series (a pill histogram): reads like a pipeline from left
+ * to right. Filled pills scale to the largest value; a non-zero value always shows one pill.
+ */
+export function PillColumns({
+  series,
+  rows = 8,
+  className,
+}: {
+  series: VizSeries[];
+  rows?: number;
+  className?: string;
+}) {
+  const items = series.length ? series : [{ label: "", value: 0 }];
+  const max = Math.max(1, ...items.map((s) => Math.max(0, s.value)));
+  const n = items.length;
+  const W = 320;
+  const gap = n > 8 ? 6 : 10;
+  const cw = (W - gap * (n - 1)) / n;
+  const ph = 6;
+  const pg = 4;
+  const H = rows * (ph + pg) - pg;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className={cn("block h-auto w-full", className)} aria-hidden>
+      {items.map((s, i) => {
+        const v = Math.max(0, s.value);
+        const filled = v > 0 ? Math.max(1, Math.round((v / max) * rows)) : 0;
+        const x = i * (cw + gap);
+        const color = sc(s, i, n);
+        return (
+          <g key={i}>
+            {Array.from({ length: rows }).map((_, k) => {
+              const on = k < filled;
+              const y = H - (k + 1) * (ph + pg) + pg;
+              return (
+                <rect
+                  key={k}
+                  x={x}
+                  y={y}
+                  width={cw}
+                  height={ph}
+                  rx={ph / 2}
+                  fill={on ? color : TRACK}
+                  opacity={on ? 0.6 + (0.4 * (k + 1)) / Math.max(1, filled) : 1}
+                />
+              );
+            })}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/* ───────────────────────── Stacked slit bar ───────────────────────── */
+
+/**
+ * One row of slits split by share (done / waiting / open…), shaded strong → light or
+ * using each series' own colour. Empty totals draw the track only.
+ */
+export function SlitStack({
+  series,
+  segments = 32,
+  height = 12,
+  className,
+  label,
+}: {
+  series: VizSeries[];
+  segments?: number;
+  height?: number;
+  className?: string;
+  label?: string;
+}) {
+  const total = series.reduce((s, x) => s + Math.max(0, x.value), 0);
+  const colors: (string | null)[] = Array.from({ length: segments }, () => null);
+  if (total > 0) {
+    let at = 0;
+    series.forEach((s, si) => {
+      const v = Math.max(0, s.value);
+      // Any non-zero share keeps at least one slit so small counts stay visible.
+      const n = v > 0 ? Math.max(1, Math.round((v / total) * segments)) : 0;
+      for (let k = 0; k < n && at < segments; k++) colors[at++] = sc(s, si, series.length);
+    });
+  }
+  return (
+    <div
+      className={cn("flex w-full items-stretch gap-[3px]", className)}
+      style={{ height }}
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    >
+      {colors.map((c, i) => (
+        <span key={i} className="min-w-0 flex-1 rounded-full transition-colors duration-500" style={{ background: c ?? TRACK }} />
+      ))}
+    </div>
+  );
+}
+
+/* ───────────────────────── Stat tile with a mini chart ───────────────────────── */
+
+/**
+ * Inner stat block for section cards (radar, site visits, deployments…): quiet label,
+ * display numeral, optional chart beside or under it. Sits on the card's soft inner tone,
+ * so it reads in light and dark mode alike.
+ */
+export function VizStat({
+  label,
+  value,
+  sub,
+  chart,
+  chartSide = false,
+  negative = false,
+  className,
+}: {
+  label: React.ReactNode;
+  value: React.ReactNode;
+  sub?: React.ReactNode;
+  chart?: React.ReactNode;
+  /** Chart to the right of the figure (rings) instead of under it (bars, dots). */
+  chartSide?: boolean;
+  negative?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex h-full min-w-0 flex-col gap-2 rounded-[var(--r-inner,14px)] bg-secondary/60 p-3", className)}>
+      <div className={cn("flex min-w-0 items-center justify-between gap-3", !chartSide && "items-start")}>
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span
+              aria-hidden
+              className="h-1.5 w-1.5 shrink-0 rotate-45 rounded-[2px]"
+              style={{ background: negative ? NEGATIVE : PAGE }}
+            />
+            <span className="truncate">{label}</span>
+          </div>
+          <div className="display-num mt-1 whitespace-nowrap text-[24px] leading-none text-foreground">{value}</div>
+          {sub && <div className="mt-1 truncate text-[11px] text-muted-foreground">{sub}</div>}
+        </div>
+        {chartSide && chart}
+      </div>
+      {!chartSide && chart && <div className="mt-auto">{chart}</div>}
+    </div>
+  );
+}

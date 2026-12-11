@@ -811,7 +811,7 @@ function FieldOfficerDashboard() {
 
   return (
     <DashboardShell rightExtras={<FoPeopleInsights />} fixedRightRail>
-      <div className="space-y-4">
+      <div className="space-y-3 sm:space-y-4">
         <SecondaryDutyCard />
         <AttendanceTodayCard />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -848,7 +848,7 @@ function FieldOfficerDashboard() {
         {data?.meId && <FieldSenseSummary candidateId={data.meId} />}
 
         {pendingIssuances.length > 0 && (
-          <section className="rounded-3xl border border-primary/20 bg-primary/5 p-4 shadow-sm">
+          <section className="rounded-[var(--r-card)] border border-primary/20 bg-primary/5 p-4">
             <div className="flex items-start gap-3">
               <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
                 <PackageCheck className="h-5 w-5" />
@@ -884,7 +884,8 @@ function FieldOfficerDashboard() {
               <h2 className="mt-1 text-xl font-bold text-foreground">My workspace</h2>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {/* 2 tiles + the follow-up pair (2 wide) + Tasks: 5 columns on desktop, every row closed. */}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
             <PastelTile
               palette="rose"
               label="Pending onboarding"
@@ -906,7 +907,7 @@ function FieldOfficerDashboard() {
               icon={UserCheck}
               to="/admin/hr/joiners"
             />
-            <div className="col-span-2 grid grid-cols-2 overflow-hidden rounded-2xl border border-border/50 bg-[rgb(var(--tint-amber))] shadow-sm sm:col-span-2">
+            <div className="col-span-2 grid grid-cols-2 overflow-hidden rounded-[var(--r-card)] border border-border/50 bg-[rgb(var(--tint-amber))]">
               <UanFollowUp
                 fieldOfficerUserId={userId}
                 fieldOfficerCandidateId={data?.meId}
@@ -923,13 +924,15 @@ function FieldOfficerDashboard() {
                 />
               </DeferredMount>
             </div>
-            <TasksSummaryTile summary={taskSummary.data ?? null} />
+            <div className="col-span-2 min-w-0 lg:col-span-1">
+              <TasksSummaryTile summary={taskSummary.data ?? null} />
+            </div>
           </div>
         </section>
 
         <OpenPositionsCard />
 
-        <section className="overflow-hidden rounded-3xl border border-border/70 bg-[rgb(var(--tint-slate))] shadow-sm">
+        <section className="overflow-hidden rounded-[var(--r-card)] bg-[rgb(var(--tint-slate))]">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/60 px-5 py-4">
             <div className="flex min-w-0 items-center gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
@@ -1425,7 +1428,7 @@ function HeroStat({
     <Link
       to={to}
       className={cn(
-        "dashboard-summary-tile group relative flex min-h-[108px] min-w-0 flex-col justify-between rounded-2xl border border-border/50 p-3.5 shadow-sm transition hover:border-primary/35 hover:shadow-md sm:min-h-[116px] sm:rounded-3xl sm:p-5",
+        "dashboard-summary-tile group relative flex min-h-[108px] min-w-0 flex-col justify-between rounded-[var(--r-card)] border border-border/50 p-3.5 transition hover:border-primary/35 hover:shadow-md sm:min-h-[116px] sm:p-5",
         surface,
         className,
       )}
@@ -1501,7 +1504,7 @@ function PastelTile({
   const inner = (
     <div
       className={cn(
-        "dashboard-summary-tile relative flex h-full min-h-[104px] min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-border/50 p-3.5 shadow-sm transition-[border-color,box-shadow] duration-150 hover:border-primary/30 hover:shadow-md",
+        "dashboard-summary-tile relative flex h-full min-h-[104px] min-w-0 flex-col justify-between overflow-hidden rounded-[var(--r-card)] border border-border/50 p-3.5 transition-[border-color,box-shadow] duration-150 hover:border-primary/30 hover:shadow-md",
         surface,
       )}
     >
@@ -1542,11 +1545,11 @@ function PastelTile({
     </div>
   );
   return to ? (
-    <Link to={to} search={search as never} className={cn("block", className)}>
+    <Link to={to} search={search as never} className={cn("block h-full", className)}>
       {inner}
     </Link>
   ) : (
-    <div className={className}>{inner}</div>
+    <div className={cn("h-full", className)}>{inner}</div>
   );
 }
 

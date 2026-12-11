@@ -13,7 +13,9 @@ import {
 import { ComplianceLedgerScope } from "@/components/ComplianceLedgerScope";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { ArrowLeft, ChevronRight, Download, ReceiptText, Search } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
+import { topBreakdown } from "@/lib/insight-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -168,18 +170,6 @@ function usePtData(ym: string, scope: LedgerScope) {
   });
 }
 
-function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="rounded-2xl border border-border/60 bg-card/70 p-3 backdrop-blur">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-1 text-xl font-semibold whitespace-nowrap tabular-nums">{value}</p>
-      {sub ? <p className="mt-0.5 text-[11px] text-muted-foreground">{sub}</p> : null}
-    </div>
-  );
-}
-
 function PtRegisterPage() {
   const now = new Date();
   const { ym: ymParam, scope: scopeParam } = Route.useSearch();
@@ -273,6 +263,27 @@ function PtRegisterPage() {
         title="Professional Tax Register"
         description="State-wise PT deducted, laid out against the full slab schedule — expand a slab to see the employees in it."
         crumbs={[{ label: "Compliance", to: "/admin/compliance" }, { label: "Professional Tax" }]}
+        kpis={
+          <>
+            <PageStat
+              label="Employees"
+              value={isLoading ? "…" : rows.length.toLocaleString("en-IN")}
+              sub={`${inr(total)} PT deducted · ${monthLabel}`}
+              active={state === "all"}
+              onClick={() => setState("all")}
+            />
+            {topBreakdown(rows, (r) => r.state, 3, "Other states").map((p) => (
+              <PageStat
+                key={p.key}
+                label={p.label}
+                value={p.count.toLocaleString("en-IN")}
+                active={!p.other && state === p.key}
+                onClick={p.other ? undefined : () => setState(state === p.key ? "all" : p.key)}
+              />
+            ))}
+            {rows.length === 0 && <PageStat label="States" value={String(groups.length)} />}
+          </>
+        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <MonthYearPicker value={ym} onChange={setYm} />
@@ -325,6 +336,22 @@ function PtRegisterPage() {
         }
       />
 
+      <InsightStrip
+        className="mb-3"
+        items={[
+          { label: `PT deducted · ${monthLabel}`, value: inr(total), sub: `${rows.length} employees` },
+          { label: "States", value: String(groups.length) },
+          {
+            label: "Slabs with deductions",
+            value: String(groups.reduce((s, g) => s + g.bands.filter((b) => b.members.length).length, 0)),
+            sub: `of ${groups.reduce((s, g) => s + g.bands.length, 0)} in schedule`,
+            progress: {
+              value: groups.reduce((s, g) => s + g.bands.filter((b) => b.members.length).length, 0),
+              max: Math.max(1, groups.reduce((s, g) => s + g.bands.length, 0)),
+            },
+          },
+        ]}
+      />
       <div className="mb-3">
         <ComplianceLedgerScope
           value={scope}
@@ -366,26 +393,6 @@ function PtRegisterPage() {
             className="h-9 pl-8 text-xs"
           />
         </div>
-      </div>
-
-      {/* Totals */}
-      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <StatCard
-          label={`PT deducted · ${monthLabel}`}
-          value={inr(total)}
-          sub={`${rows.length} employees`}
-        />
-        <StatCard label="States" value={String(groups.length)} />
-        <StatCard
-          label="Slabs in schedule"
-          value={String(groups.reduce((s, g) => s + g.bands.length, 0))}
-        />
-        <StatCard
-          label="Slabs with deductions"
-          value={String(
-            groups.reduce((s, g) => s + g.bands.filter((b) => b.members.length).length, 0),
-          )}
-        />
       </div>
 
       {isError ? (

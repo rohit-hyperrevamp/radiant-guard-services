@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Download, Search, ShieldPlus } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -221,6 +221,20 @@ function GpaipRegisterPage() {
           { label: "GPAIP", to: "/admin/compliance-insurance" },
           { label: "Register" },
         ]}
+        kpis={
+          <>
+            <PageStat label="On cover" value={isLoading ? "…" : members.length.toLocaleString("en-IN")} sub={monthLabel} />
+            {COHORTS.map((c) => (
+              <PageStat
+                key={c.key}
+                label={c.key === "staff" ? "Staff" : c.key === "director" ? "Directors" : "Guards"}
+                value={isLoading ? "…" : counts[c.key].toLocaleString("en-IN")}
+                active={cohort === c.key}
+                onClick={() => navigate({ search: { ym, view: c.key } })}
+              />
+            ))}
+          </>
+        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" asChild>

@@ -10,7 +10,7 @@ import { logActivity } from "@/lib/activity-log";
 import { cn } from "@/lib/utils";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { PayrollTabs } from "@/components/PayrollTabs";
 import { SearchSelect } from "@/components/SearchSelect";
 import { DeductionAttendanceWarning } from "@/components/DeductionAttendanceWarning";
@@ -517,6 +517,30 @@ function DeductionList() {
         title="Deductions"
         description="Every deduction head — recorded, auto-generated and contract/statutory — as its own line item, per employee."
         crumbs={[{ label: "Payroll", to: "/admin/payroll" }, { label: "Deductions" }]}
+        kpis={
+          <>
+            <PageStat
+              label="Total deductions"
+              value={fmtINR(total)}
+              sub={`${filtered.length} lines · ${new Set(filtered.map((r) => r.candidateId)).size} employees`}
+              active={headFilter === "all"}
+              onClick={() => setHeadFilter("all")}
+            />
+            {(byHead.length > 4
+              ? [...byHead.slice(0, 3), { name: "Other heads", amount: byHead.slice(3).reduce((t, h) => t + h.amount, 0) }]
+              : byHead
+            ).map((h) => (
+              <PageStat
+                key={h.name}
+                label={h.name}
+                value={fmtINR(h.amount)}
+                active={headFilter === h.name}
+                onClick={h.name === "Other heads" && !heads.includes(h.name) ? undefined : () => setHeadFilter(headFilter === h.name ? "all" : h.name)}
+              />
+            ))}
+            {byHead.length === 0 && <PageStat label="Deduction heads" value="0" />}
+          </>
+        }
       />
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">

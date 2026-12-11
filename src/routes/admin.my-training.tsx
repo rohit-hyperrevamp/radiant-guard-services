@@ -7,9 +7,10 @@ import { ArrowUpRight, BookOpen, BriefcaseBusiness, ChevronLeft, FileText, Libra
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { topBreakdown } from "@/lib/insight-parts";
 import { ScrollingText } from "@/components/ScrollingText";
-import { TRAINING_CATEGORIES, categoryDocuments, type TrainingDocument } from "@/lib/training-library";
+import { TRAINING_CATEGORIES, categoryDocuments, trainingCategory, type TrainingDocument } from "@/lib/training-library";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { Input } from "@/components/ui/input";
 import { matchesSearch } from "@/lib/search-match";
@@ -110,6 +111,21 @@ function MyTrainingPage() {
           description={`${category ? "Department guides" : "Department library"} · ${modules.length} guides`}
           crumbs={[{ label: "Home", to: "/" }, ...(category ? [{ label: "Training" }] : [])]}
           className="mb-0 sm:mb-0"
+          kpis={
+            !category && modules.length > 0 ? (
+              <>
+                <PageStat label="Guides" value={modules.length.toLocaleString("en-IN")} sub="available to you" />
+                {topBreakdown(modules, (m) => trainingCategory(m.role_key), 3, "Other departments").map((p) => (
+                  <PageStat
+                    key={p.key}
+                    label={p.other ? p.label : TRAINING_CATEGORIES.find((c) => c.key === p.key)?.name ?? p.label}
+                    value={p.count.toLocaleString("en-IN")}
+                    onClick={p.other ? undefined : () => setCategoryKey(p.key)}
+                  />
+                ))}
+              </>
+            ) : undefined
+          }
         />
       </div>
 

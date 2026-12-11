@@ -3,7 +3,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, BellRing, FileText } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -98,7 +99,28 @@ function OnboardingQueue() {
 
   return (
     <div className="space-y-4">
-      <PageHeader eyebrow="Hiring" title="Offer approvals" description="Each offer goes through the approval steps set in Workflow Manager. The last step creates the employee ID; the person goes live on the joining date." icon={BadgeCheck} />
+      <PageHeader eyebrow="Hiring" title="Offer approvals" description="Each offer goes through the approval steps set in Workflow Manager. The last step creates the employee ID; the person goes live on the joining date." icon={BadgeCheck}
+        kpis={
+          <>
+            <PageStat label="Offers pending" value={q.isLoading ? "…" : rows.length.toLocaleString("en-IN")} sub="awaiting approval steps" />
+            <PageStat label="Waiting on you" value={rows.filter((r) => chainQ.data?.get(r.id)?.can_act).length.toLocaleString("en-IN")} />
+            <PageStat
+              label="Waiting on others"
+              value={rows.filter((r) => { const st = chainQ.data?.get(r.id); return !!st && !st.can_act && st.waiting_on.length > 0; }).length.toLocaleString("en-IN")}
+            />
+            <PageStat
+              label="No approver set"
+              value={rows.filter((r) => { const st = chainQ.data?.get(r.id); return !!st && !st.can_act && st.waiting_on.length === 0; }).length.toLocaleString("en-IN")}
+            />
+          </>
+        }
+      />
+      <InsightStrip
+        items={[
+          { label: "Onboarded", value: ((q.data ?? []) as Row[]).filter((r) => r.status === "onboarded").length.toLocaleString("en-IN"), sub: "offers that created an employee ID" },
+          { label: "Sent back", value: ((q.data ?? []) as Row[]).filter((r) => r.status !== "pending" && r.status !== "onboarded").length.toLocaleString("en-IN"), sub: "returned to HR", negative: true },
+        ]}
+      />
       {q.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {!q.isLoading && pageRows.length === 0 && <p className="text-sm text-muted-foreground">No requests.</p>}
       <div className="space-y-3">

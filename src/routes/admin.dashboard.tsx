@@ -46,8 +46,8 @@ import { DocumentFollowupPanel } from "@/components/recruitment/DocumentFollowup
 import { UnitAttendanceCoverage } from "@/components/UnitAttendanceCoverage";
 import { DashboardShell } from "@/components/LiveFeed";
 import { DashboardBento } from "@/components/DashboardBento";
-import { MiniDotMatrix, MiniSegBar } from "@/components/charts/MiniViz";
-import { CardGeometry, RingDial, SpeedGauge } from "@/components/Gauge";
+import { DotMatrix, IsoBars, NEGATIVE, PAGE, PAGE_SOFT, SlitBar, SlitDial, SlitRing, SlitStack } from "@/components/viz/Viz";
+import { CardGeometry, RingDial } from "@/components/Gauge";
 import {
   MyUpcomingInterviewsCard as InterviewsOnlyCard,
   usePendingOnboardingCount,
@@ -806,6 +806,11 @@ function DashboardPage() {
             accent="emerald"
             to="/admin/field-sense"
             sub={operationsOverview ? `of ${operationsOverview.fieldOfficers} field officers` : "Loading…"}
+            viz={
+              operationsOverview && operationsLiveQ.data ? (
+                <SlitBar value={liveOfficerCount} max={Math.max(1, operationsOverview.fieldOfficers)} segments={28} height={10} />
+              ) : undefined
+            }
           />
         ),
       });
@@ -819,7 +824,23 @@ function DashboardPage() {
             value={operationsOverview ? operationsOverview.sitesVisitedToday : null}
             accent="sky"
             to="/admin/field-sense"
-            sub="Distinct active client sites"
+            sub={operationsOverview ? `of ${operationsOverview.activeSites.toLocaleString("en-IN")} active client sites` : "Distinct active client sites"}
+            viz={
+              operationsOverview ? (
+                <DotMatrix
+                  cols={28}
+                  rows={2}
+                  series={[
+                    { label: "Visited today", value: operationsOverview.sitesVisitedToday, color: PAGE },
+                    {
+                      label: "Not visited yet",
+                      value: Math.max(0, operationsOverview.activeSites - operationsOverview.sitesVisitedToday),
+                      color: "color-mix(in oklab, var(--foreground) 9%, transparent)",
+                    },
+                  ]}
+                />
+              ) : undefined
+            }
           />
         ),
       });
@@ -836,6 +857,7 @@ function DashboardPage() {
                 accent="emerald"
                 to="/admin/live-staff"
                 sub={`of ${teamLive.total} teammates using the system`}
+                viz={<SlitBar value={teamLive.live} max={Math.max(1, teamLive.total)} segments={28} height={10} />}
               />
             ),
           },
@@ -850,6 +872,7 @@ function DashboardPage() {
                 accent="sky"
                 to="/admin/live-staff"
                 sub={`of ${teamLive.total} teammates today`}
+                viz={<SlitStack segments={28} height={10} series={[{ label: "Checked in", value: teamLive.checkedIn, color: PAGE }, { label: "Not checked in", value: Math.max(0, teamLive.total - teamLive.checkedIn), color: "color-mix(in oklab, var(--foreground) 9%, transparent)" }]} />}
               />
             ),
           },
@@ -987,6 +1010,7 @@ function DashboardPage() {
               pendingLabel="Submitted"
               openLabel="Open"
               accent="emerald"
+              viz="dots"
               to="/admin/attendance"
               search={dashboardRegisterSearch(month, year, periodSelection.selectedKey)}
               unavailable={!lifecycleCounts}
@@ -1034,6 +1058,7 @@ function DashboardPage() {
               pendingLabel="Ready"
               openLabel="Open"
               accent="indigo"
+              viz="iso"
               to="/admin/invoice"
               search={dashboardRegisterSearch(month, year, periodSelection.selectedKey)}
               unavailable={!lifecycleCounts}
@@ -1173,6 +1198,7 @@ function DashboardPage() {
               label="Payroll open"
               sub="Attendance not approved"
               value={rc ? rc.open : null}
+              viz={rc ? <SlitBar value={rc.open} max={Math.max(1, rc.open + rc.pending + rc.approved + rc.processed)} segments={26} height={10} color={NEGATIVE} /> : undefined}
               accent="rose"
               to="/admin/payroll"
               search={{ dashboard: true, window: periodSelection.selectedKey, month, year, status: "open" }}
@@ -1182,6 +1208,7 @@ function DashboardPage() {
               label="Payroll ready"
               sub="Awaiting your approval"
               value={rc ? rc.pending : null}
+              viz={rc ? <SlitBar value={rc.pending} max={Math.max(1, rc.open + rc.pending + rc.approved + rc.processed)} segments={26} height={10} /> : undefined}
               accent="amber"
               to="/admin/payroll"
               search={{ dashboard: true, window: periodSelection.selectedKey, month, year, status: "ready" }}
@@ -1191,6 +1218,7 @@ function DashboardPage() {
               label="Payroll approved"
               sub="Awaiting processing"
               value={rc ? rc.approved : null}
+              viz={rc ? <SlitBar value={rc.approved} max={Math.max(1, rc.open + rc.pending + rc.approved + rc.processed)} segments={26} height={10} /> : undefined}
               accent="sky"
               to="/admin/payroll"
               search={{ dashboard: true, window: periodSelection.selectedKey, month, year, status: "approved" }}
@@ -1200,6 +1228,7 @@ function DashboardPage() {
               label="Payroll processed"
               sub="Done"
               value={rc ? rc.processed : null}
+              viz={rc ? <SlitBar value={rc.processed} max={Math.max(1, rc.open + rc.pending + rc.approved + rc.processed)} segments={26} height={10} /> : undefined}
               accent="emerald"
               to="/admin/payroll"
               search={{ dashboard: true, window: periodSelection.selectedKey, month, year, status: "processed" }}
@@ -1298,7 +1327,7 @@ function DashboardPage() {
     return (
       <DashboardShell>
         <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
-          <div className="space-y-4">
+          <div className="space-y-3 sm:space-y-4">
             <PageHeader
               title="Radar"
               description="Live field officers, site-visit progress, and field officer deployment."
@@ -1309,7 +1338,9 @@ function DashboardPage() {
             <DepartmentTeamCard />
             <LiveFieldOfficersCard />
             <LazyMount minHeight={320}>
-              <div className="grid gap-4 xl:grid-cols-2">
+              {/* Stacked, not side by side: the long officer roster would stretch the visit card
+                  into an empty panel. */}
+              <div className="grid grid-cols-1 gap-3 sm:gap-4">
                 <AdminVisitProgressCard />
                 <AdminFieldOfficerUnitsCard />
               </div>
@@ -1335,10 +1366,14 @@ function DashboardPage() {
   const showDocsTile = can("recruitment") && canWidget("document_followup");
   // Column spans that close every row of the tile grid at each breakpoint (2 / 3 / 4 columns),
   // whatever subset of tiles this person's permissions leave visible.
-  const tileSpans = closeTileRows([
-    ...tiles.map((t, i) => heroTone(t.key, i, opsFocus) === "ink"),
-    ...(opsFocus && showDocsTile ? [false] : []),
-  ]);
+  const tileSpans = closeTileRows(
+    [
+      ...tiles.map((t, i) => heroTone(t.key, i, opsFocus) === "ink"),
+      ...(opsFocus && showDocsTile ? [false] : []),
+    ],
+    // Tiles that read well when a row hands them spare columns (hero panels, the tasks rings).
+    tiles.map((t, i) => heroTone(t.key, i, opsFocus) !== "glass" || t.key === "tasks"),
+  );
   // Super Admin and Leadership asked to drop the heavy "Deployments by client
   // site" list from their dashboards.
   const hideDeployments = roleKey === ROLE_KEYS.SUPER_ADMIN || roleKey === ROLE_KEYS.LEADERSHIP;
@@ -1383,10 +1418,10 @@ function DashboardPage() {
 
   return (
     <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
-      <div className="mb-4 empty:hidden">
+      <div className="mb-3 empty:hidden sm:mb-4">
         <MyUpcomingInterviewsCard />
       </div>
-      <div className="mb-4 space-y-4">
+      <div className="mb-3 space-y-3 sm:mb-4 sm:space-y-4">
           {/* Overview header (reference: "Welcome back" title on the canvas, pill controls on the right) */}
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-1">
             <div className="min-w-0 shrink-0">
@@ -1425,7 +1460,7 @@ function DashboardPage() {
 
           {/* First priority: approvals waiting on you (and, for leadership, everything stuck), with Remind. */}
           {canWidget("pending_approvals") && (
-            <PendingTracker hideWhenEmpty limit={4} className="mb-4"
+            <PendingTracker hideWhenEmpty limit={4}
               title={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? "Waiting across the company" : "Waiting on people"} />
           )}
           {!opsFocus && (
@@ -1434,7 +1469,9 @@ function DashboardPage() {
               sheet={can("attendance") && data ? data.sheetCounts : null}
               run={can("payroll") && data ? data.runCounts : null}
               invoice={can("invoice") && data ? data.invoiceCounts : null}
-              employees={data?.employees ?? null}
+              // The Employees tile below already carries the headcount; the bento shows it only
+              // for people who do not get that tile (no duplicate, no lonely stretched card).
+              employees={can("employees") && canWidget("emp") ? null : (data?.employees ?? null)}
               contractsActive={data?.contractsActive ?? null}
               renewals={data && can("contracts") ? data.contractsExpiring.length : null}
               finance={bentoFinance}
@@ -1443,9 +1480,6 @@ function DashboardPage() {
               showPayroll={can("payroll")}
             />
           )}
-          {/* What is happening today comes straight after the month overview; the person's own
-              documents card sits beside it (below the operational cards, never at the top). */}
-          {!opsFocus && <TodayAndDocumentsRow />}
       </div>
       <DashboardShell
         rightExtras={
@@ -1454,11 +1488,11 @@ function DashboardPage() {
               <LivePeopleCard liveOfficers={liveOfficerCount} compact />
             )}
             {!canWidget("people_insights") ? null : opsFocus ? (
-              <div className="max-h-[420px] overflow-y-auto rounded-2xl">
+              <div className="max-h-[420px] overflow-y-auto rounded-[var(--r-card,22px)]">
                 <PeopleInsightsSection hideLive roleKeys={OPS_PEOPLE_ROLE_KEYS} />
               </div>
             ) : can("employees") ? (
-              <div className="max-h-[420px] overflow-y-auto rounded-2xl">
+              <div className="max-h-[420px] overflow-y-auto rounded-[var(--r-card,22px)]">
                 <PeopleInsightsSection compact hideLive={roleKey === "hr"} />
               </div>
             ) : null}
@@ -1470,7 +1504,6 @@ function DashboardPage() {
                 scrolls near the viewport. */}
             {canWidget("open_positions") && <LazyMount minHeight={120}><OpenPositionsCard /></LazyMount>}
             <LazyMount minHeight={120}><DepartmentTeamCard /></LazyMount>
-            {opsFocus && <LazyMount minHeight={120}><TodayAndDocumentsRow /></LazyMount>}
             {canWidget("team_clients") && <LazyMount minHeight={240}><TeamClientsCard /></LazyMount>}
             {opsFocus ? (
               <>
@@ -1542,7 +1575,7 @@ function DashboardPage() {
                     {pnlQuery.data &&
                       ((can("payroll") && canWidget("payroll_coverage")) ||
                         (canSeeCommercial && canWidget("invoice_coverage"))) && (
-                        <div className="grid gap-4 xl:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 sm:gap-4 xl:grid-cols-2">
                           {can("payroll") && canWidget("payroll_coverage") && <PayrollCoverageCard rows={financeRows} />}
                           {canSeeCommercial && canWidget("invoice_coverage") && <InvoiceCoverageCard rows={financeRows} />}
                         </div>
@@ -1572,22 +1605,25 @@ function DashboardPage() {
               invoice={can("invoice") ? data.invoiceCounts : null}
             />
           )}
+        {/* What is happening today comes straight after the month overview, beside the activity
+            rail, with the person's own documents card next to it (never at the top). */}
+        {!opsFocus && <TodayAndDocumentsRow />}
         {/* Tiles */}
         {/* Columns follow the tile area's own width (container query), not the
             screen: the sidebar and right rail can leave little room on laptops. */}
         <div className="@container">
         <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 items-stretch gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4">
           {isLoading
-            ? Array.from({ length: 8 }).map((_, i) => (
+            ? closeTileRows(Array(6).fill(false)).map((span, i) => (
                 <div
                   key={i}
-                  className="tile h-[124px] animate-pulse sm:h-[172px]"
+                  className={`tile h-[124px] animate-pulse sm:h-[172px] ${span}`}
                 />
               ))
             : tiles.map((t, i) => (
                 <TileToneContext.Provider key={t.key} value={heroTone(t.key, i, opsFocus)}>
                 <motion.div
-                  className={`flex min-w-0 flex-col [&>*]:flex-1 ${tileSpans[i] ?? ""}`}
+                  className={`flex min-w-0 flex-col [&>*]:flex-1 [&>div]:flex [&>div]:flex-col [&>div>*]:flex-1 ${tileSpans[i] ?? ""}`}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.42, delay: i * 0.045, ease: [0.22, 1, 0.36, 1] }}
@@ -1599,7 +1635,7 @@ function DashboardPage() {
           {/* document_followup_summary is the slowest read on the page; on the
               main dashboard it is a deferred tile inside the ordered list. */}
           {opsFocus && showDocsTile && (
-            <div className={`flex min-w-0 flex-col [&>*]:flex-1 ${tileSpans[tiles.length] ?? ""}`}>
+            <div className={`flex min-w-0 flex-col [&>*]:flex-1 [&>div]:flex [&>div]:flex-col [&>div>*]:flex-1 ${tileSpans[tiles.length] ?? ""}`}>
               <DeferredMount ready={!isLoading} delayMs={SLOW_TILE_DELAY_MS} fallback={<TileSkeleton />}>
                 <DocumentFollowupPanel tile />
               </DeferredMount>
@@ -1608,13 +1644,17 @@ function DashboardPage() {
         </div>
         </div>
 
+        {/* Operations: today's attendance sits under the tiles (beside the activity rail), so the
+            left column never leaves a hole next to a long rail. */}
+        {opsFocus && <LazyMount minHeight={120}><TodayAndDocumentsRow /></LazyMount>}
+
         {/* P&L renders full-width below the shell via fullWidthBelow */}
       </DashboardShell>
     </div>
   );
 }
 
-/** One hero card: a speedometer for the finished share of a stage and rings for the rest. */
+/** One hero card: a segmented half dial for the finished share of a stage and rings for the rest. */
 function StageHeroCard({
   title,
   to,
@@ -1640,16 +1680,14 @@ function StageHeroCard({
     >
       <CardGeometry />
       <div className="relative mx-auto w-full max-w-[240px]">
-        <SpeedGauge
-          value={done}
-          max={Math.max(1, total)}
-          tone="auto"
-          size={220}
-          display={total > 0 ? `${Math.round((100 * done) / total)}%` : "—"}
-          label={doneLabel}
-          caption={`${done.toLocaleString("en-IN")} of ${total.toLocaleString("en-IN")} sites`}
-          className="w-full"
-        />
+        <SlitDial value={done} max={Math.max(1, total)} segments={24} label={doneLabel}>
+          <div className="display-num text-[28px] leading-none text-foreground">
+            {total > 0 ? `${Math.round((100 * done) / total)}%` : "—"}
+          </div>
+          <div className="mt-1 text-xs text-muted-foreground">
+            {doneLabel} · {done.toLocaleString("en-IN")} of {total.toLocaleString("en-IN")} sites
+          </div>
+        </SlitDial>
       </div>
       <div className="relative min-w-0">
         <div className="flex items-start justify-between gap-3">
@@ -1680,31 +1718,43 @@ function StageHeroCard({
 
 /**
  * Spans for the dashboard tile grid so no row ends with an empty cell. Rows are filled in
- * order (no dense packing); when a tile would not fit on the current row the tile before it
- * widens to close the row, and the last tile widens to close the final row. Ink hero tiles
- * are 2 wide on phones (2 cols) and wide screens (4 cols), 1 wide at 3 columns.
+ * order (no dense packing); a row that cannot be filled gives its spare columns to a tile
+ * that reads well wide (a hero tile or a chart tile, see `wide`), else to its last tile.
+ * Ink hero tiles are 2 wide on phones (2 cols) and wide screens (4 cols), 1 wide at 3 columns.
  */
-function closeTileRows(isInk: boolean[]): string[] {
+function closeTileRows(isInk: boolean[], wide: boolean[] = []): string[] {
   const BASE = ["", "col-span-1", "col-span-2"];
   const XL = ["", "@xl:col-span-1", "@xl:col-span-2", "@xl:col-span-3"];
   const WIDE = ["", "@3xl:col-span-1", "@3xl:col-span-2", "@3xl:col-span-3", "@3xl:col-span-4"];
   const fit = (spans: number[], cols: number) => {
     const out = spans.map((n) => Math.min(n, cols));
+    const close = (row: number[], spare: number) => {
+      if (spare <= 0 || row.length === 0) return;
+      const preferred = [...row].reverse().find((i) => wide[i]);
+      out[preferred ?? row[row.length - 1]] += spare;
+    };
+    let row: number[] = [];
     let used = 0;
     out.forEach((n, i) => {
       if (used > 0 && used + n > cols) {
-        out[i - 1] += cols - used;
+        close(row, cols - used);
+        row = [];
         used = 0;
       }
-      used = (used + n) % cols;
+      row.push(i);
+      used += n;
+      if (used === cols) {
+        row = [];
+        used = 0;
+      }
     });
-    if (used > 0 && out.length) out[out.length - 1] += cols - used;
+    close(row, cols - used);
     return out;
   };
   const base = fit(isInk.map((ink) => (ink ? 2 : 1)), 2);
   const xl = fit(isInk.map(() => 1), 3);
-  const wide = fit(isInk.map((ink) => (ink ? 2 : 1)), 4);
-  return isInk.map((_, i) => `${BASE[base[i]]} ${XL[xl[i]]} ${WIDE[wide[i]]}`);
+  const wideCols = fit(isInk.map((ink) => (ink ? 2 : 1)), 4);
+  return isInk.map((_, i) => `${BASE[base[i]]} ${XL[xl[i]]} ${WIDE[wideCols[i]]}`);
 }
 
 /**
@@ -1714,9 +1764,11 @@ function closeTileRows(isInk: boolean[]): string[] {
  */
 function TodayAndDocumentsRow() {
   return (
-    <div className="flex min-w-0 flex-col gap-3 empty:hidden sm:gap-4 lg:flex-row lg:items-stretch">
-      <AttendanceTodayCard className="lg:flex-[3]" />
-      <MyDocumentFollowup variant="feature" className="lg:max-w-none lg:flex-[2]" />
+    <div className="@container [&:has(>div:empty)]:hidden">
+      <div className="flex min-w-0 flex-col gap-3 empty:hidden sm:gap-4 @4xl:flex-row @4xl:items-stretch">
+        <AttendanceTodayCard className="@4xl:flex-[3]" />
+        <MyDocumentFollowup variant="feature" className="@4xl:max-w-none @4xl:flex-[2]" />
+      </div>
     </div>
   );
 }
@@ -1764,32 +1816,58 @@ function ReadinessCard({
       to: "/admin/invoice",
     });
   return (
-    <section aria-label="Readiness" className="relative mb-4 overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 sm:p-5">
+    <section aria-label="Readiness" className="@container relative overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 sm:p-5">
       <CardGeometry />
-      <h2 className="relative mb-3 text-sm font-semibold text-foreground">Ready vs open — this period</h2>
-      <div className={`relative grid grid-cols-1 gap-2 sm:gap-3 ${rows.length === 3 ? "sm:grid-cols-3" : rows.length === 2 ? "sm:grid-cols-2" : ""}`}>
-        {rows.map((r) => (
-          <Link
-            key={r.label}
-            to={r.to}
-            className="flex items-center gap-3 rounded-[var(--r-inner,14px)] bg-secondary/60 p-3 transition-colors hover:bg-secondary"
-          >
-            <RingDial value={r.done} max={Math.max(1, r.done + r.open)} tone="auto" size={56} thickness={7} valueClassName="text-[12px]" className="shrink-0" />
-            <div className="min-w-0">
-            <div className="text-xs text-muted-foreground">{r.label}</div>
-            <div className="mt-1 flex items-baseline gap-4">
-              <div>
-                <span className="text-2xl font-semibold text-emerald-600">{r.done}</span>{" "}
-                <span className="text-xs text-muted-foreground">{r.doneLabel}</span>
+      <h2 className="relative mb-3 text-lg font-normal text-foreground">Ready vs open — this period</h2>
+      <div className={`relative grid gap-2 sm:gap-3 ${rows.length === 3 ? "grid-cols-3" : rows.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
+        {rows.map((r) => {
+          const total = r.done + r.open;
+          const pct = total > 0 ? Math.round((100 * r.done) / total) : 0;
+          return (
+            <Link
+              key={r.label}
+              to={r.to}
+              className="flex min-w-0 flex-col items-center gap-2 rounded-[var(--r-inner,14px)] bg-secondary/60 p-3 text-center transition-colors hover:bg-secondary @2xl:flex-row @2xl:gap-3 @2xl:text-left"
+            >
+              <SlitRing
+                size={60}
+                segments={32}
+                className="shrink-0"
+                series={
+                  total > 0
+                    ? [
+                        { label: r.doneLabel, value: r.done, color: PAGE },
+                        { label: "Open", value: r.open, color: NEGATIVE },
+                      ]
+                    : undefined
+                }
+              >
+                <span className="text-[12px] font-medium tabular-nums text-foreground">{pct}%</span>
+              </SlitRing>
+              <div className="w-full min-w-0 flex-1">
+                <div className="text-xs text-muted-foreground">{r.label}</div>
+                <div className="mt-1 grid grid-cols-1 gap-1 @md:grid-cols-2 @md:gap-2">
+                  <div className="min-w-0">
+                    <div className="display-num text-[18px] leading-none text-foreground @2xl:text-[22px]">{r.done.toLocaleString("en-IN")}</div>
+                    <div className="mt-1 flex items-center justify-center gap-1 text-[11px] text-muted-foreground @2xl:justify-start">
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ background: PAGE }} />
+                      {r.doneLabel}
+                    </div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="display-num text-[18px] leading-none @2xl:text-[22px]" style={{ color: r.open > 0 ? NEGATIVE : undefined }}>
+                      {r.open.toLocaleString("en-IN")}
+                    </div>
+                    <div className="mt-1 flex items-center justify-center gap-1 text-[11px] text-muted-foreground @2xl:justify-start">
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ background: NEGATIVE }} />
+                      Open
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div>
-                <span className="text-2xl font-semibold text-destructive">{r.open}</span>{" "}
-                <span className="text-xs text-muted-foreground">Open</span>
-              </div>
-            </div>
-            </div>
-          </Link>
-        ))}
+            </Link>
+          );
+        })}
       </div>
     </section>
   );
@@ -1845,60 +1923,46 @@ function LivePeopleCard({
     .map((r) => r.user_id)
     .filter(Boolean) as string[];
   const staffLive = staffIds.filter((id) => online.has(id)).length;
+  const staffTotal = staffIds.length;
+  const box = compact
+    ? "flex min-w-0 flex-col gap-1.5 rounded-[var(--r-inner,14px)] bg-secondary/60 p-2.5 text-[11px] transition-colors hover:bg-secondary"
+    : "flex min-w-0 flex-col gap-2 rounded-[var(--r-inner,14px)] bg-secondary/60 p-3 transition-colors hover:bg-secondary";
+  const figure = compact ? "display-num text-lg leading-none text-foreground" : "display-num text-2xl leading-none text-foreground";
   return (
     <section
       aria-label="Live now"
       className={
         compact
-          ? "grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-2.5"
-          : "mb-4 grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2"
+          ? "grid grid-cols-2 gap-2 rounded-[var(--r-card,22px)] bg-card p-2.5"
+          : "grid gap-3 rounded-[var(--r-card,22px)] bg-card p-4 sm:grid-cols-2"
       }
     >
-      <Link
-        to="/admin/field-sense"
-        className={
-          compact
-            ? "rounded-xl border border-border p-2 text-[11px] hover:bg-muted/50"
-            : "rounded-xl border border-border p-3 hover:bg-muted/50"
-        }
-      >
+      <Link to="/admin/field-sense" className={box}>
         <div className="text-xs text-muted-foreground">Field officers live</div>
-        <div
-          className={
-            compact
-              ? "mt-0.5 text-lg font-semibold text-foreground"
-              : "mt-1 text-2xl font-semibold text-foreground"
-          }
-        >
-          {liveOfficers}
+        <div className="flex items-center justify-between gap-2">
+          <div className={figure}>{liveOfficers}</div>
+          <span className="relative flex h-2 w-2" aria-hidden>
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 motion-reduce:hidden" style={{ background: PAGE }} />
+            <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: PAGE }} />
+          </span>
         </div>
-        <div className="text-xs text-muted-foreground">Checked in, not checked out</div>
+        <div className="text-[11px] leading-snug text-muted-foreground">Checked in, not checked out</div>
       </Link>
-      <Link
-        to="/admin/live-staff"
-        search={{ status: "all" }}
-        className={
-          compact
-            ? "rounded-xl border border-border p-2 text-[11px] hover:bg-muted/50"
-            : "rounded-xl border border-border p-3 hover:bg-muted/50"
-        }
-      >
+      <Link to="/admin/live-staff" search={{ status: "all" }} className={box}>
         <div className="text-xs text-muted-foreground">
           {team.teamOnly ? "My team live" : "Radiant staff live"}
         </div>
-        <div
-          className={
-            compact
-              ? "mt-0.5 text-lg font-semibold text-foreground"
-              : "mt-1 text-2xl font-semibold text-foreground"
-          }
-        >
+        <div className={figure}>
           {staffQ.error ? "—" : staffQ.isLoading ? "…" : staffLive}
           <span className="ml-1 text-sm font-normal text-muted-foreground">
-            / {staffIds.length || "—"}
+            / {staffTotal || "—"}
           </span>
         </div>
-        <div className="text-xs text-muted-foreground">Using the system right now</div>
+        {!staffQ.error && !staffQ.isLoading && staffTotal > 0 ? (
+          <SlitBar value={staffLive} max={staffTotal} segments={18} height={8} />
+        ) : (
+          <div className="text-[11px] leading-snug text-muted-foreground">Using the system right now</div>
+        )}
       </Link>
     </section>
   );
@@ -2042,9 +2106,12 @@ function MetricTile({
   search,
   accent = "indigo",
   sub,
+  viz,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
+  /** Optional chart of a real ratio behind the figure (live / total, visited / active…). */
+  viz?: React.ReactNode;
   /** null = still loading or unavailable → shows "—", never a false 0. */
   value: number | null;
   accent?: Accent;
@@ -2063,6 +2130,7 @@ function MetricTile({
           {display}
         </TileNumber>
       </div>
+      {viz && <div className="relative">{viz}</div>}
     </Shell>
   );
 }
@@ -2108,6 +2176,14 @@ function DualTile({
   );
 }
 
+/** Status colours shared by the tile charts and their legend dots (strong → light). */
+const STATUS_COLORS = [
+  PAGE,
+  `color-mix(in oklab, ${PAGE} 72%, ${PAGE_SOFT})`,
+  `color-mix(in oklab, ${PAGE} 45%, ${PAGE_SOFT})`,
+  `color-mix(in oklab, ${PAGE_SOFT} 85%, var(--foreground) 6%)`,
+];
+
 function StatusTile({
   icon,
   label,
@@ -2124,6 +2200,7 @@ function StatusTile({
   search,
   accent = "emerald",
   unavailable = false,
+  viz = "slits",
 }: {
   /** True while counts load or failed: every figure shows "—" instead of 0. */
   unavailable?: boolean;
@@ -2141,31 +2218,38 @@ function StatusTile({
   openLabel?: string;
   to: string;
   search?: Record<string, unknown>;
+  /** Chart shape, so neighbouring stage tiles read differently at a glance. */
+  viz?: "slits" | "dots" | "iso";
 }) {
-  const cols = (open != null ? 3 : 2) + (middle ? 1 : 0);
-  const ringTotal = approved + pending + (middle?.value ?? 0) + (open ?? 0);
+  void icon;
+  void draft;
+  void rejected;
+  const parts = [
+    { l: approvedLabel, v: approved },
+    ...(middle ? [{ l: middle.label, v: middle.value }] : []),
+    { l: pendingLabel, v: pending },
+    ...(open != null ? [{ l: openLabel, v: open }] : []),
+  ].map((x, i, all) => ({ ...x, c: i === all.length - 1 && open != null ? STATUS_COLORS[3] : STATUS_COLORS[i] }));
+  const cols = parts.length;
+  const total = parts.reduce((sum, x) => sum + x.v, 0);
+  const pct = total > 0 ? Math.round((100 * approved) / total) : 0;
+  const series = parts.map((x) => ({ label: x.l, value: unavailable ? 0 : x.v, color: x.c }));
   return (
     <Shell to={to} search={search} accent={accent}>
-      <TileHeader accent={accent} label={label} ring={unavailable ? undefined : { done: approved, total: ringTotal }} />
-      <div className="relative mt-auto space-y-2.5">
-        <MiniSegBar
-          parts={[
-            { value: unavailable ? 0 : approved, tone: "ink", label: approvedLabel },
-            ...(middle ? [{ value: unavailable ? 0 : middle.value, tone: "navy" as const, label: middle.label }] : []),
-            { value: unavailable ? 0 : pending, tone: middle ? "blue" : "navy", label: pendingLabel },
-            ...(open != null ? [{ value: unavailable ? 0 : open, tone: "sky" as const, label: openLabel }] : []),
-          ]}
-        />
+      <TileHeader accent={accent} label={label} sub={unavailable ? "Loading…" : `${pct}% ${approvedLabel.toLowerCase()}`} />
+      <div className="relative mt-auto space-y-2.5 pt-2">
+        {viz === "dots" ? (
+          <DotMatrix series={series} cols={30} rows={3} />
+        ) : viz === "iso" ? (
+          <IsoBars series={series} className="mx-auto max-h-[64px]" />
+        ) : (
+          <SlitStack series={series} segments={30} height={12} label={`${label}: ${parts.map((x) => `${x.v} ${x.l}`).join(", ")}`} />
+        )}
         <div className={`dashboard-tile-breakdown grid min-w-0 gap-1 ${cols === 4 ? "grid-cols-4" : cols === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
-          {[
-            { l: approvedLabel, v: approved, t: "bg-chart-3" },
-            ...(middle ? [{ l: middle.label, v: middle.value, t: "bg-accent-secondary" }] : []),
-            { l: pendingLabel, v: pending, t: middle ? "bg-accent" : "bg-accent-secondary" },
-            ...(open != null ? [{ l: openLabel, v: open, t: "bg-sky" }] : []),
-          ].map((x) => (
+          {parts.map((x) => (
             <div key={x.l} className="min-w-0">
               <div className="flex items-center gap-1 text-[9px] text-muted-foreground sm:text-[10px]">
-                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${x.t}`} />
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: x.c }} />
                 <span className="truncate">{x.l}</span>
               </div>
               <TileNumber className="display-num whitespace-nowrap text-[17px] text-foreground sm:text-[20px]">
@@ -2199,7 +2283,14 @@ function ContractsTile({
     <Shell to="/admin/contracts/client-contracts" accent="amber">
       <TileHeader accent="amber" label="Contracts" sub="Active client contracts" />
       <div className="relative mt-3 flex flex-col gap-1.5" title={hasExpiring && soonest?.end_date ? `Soonest: ${soonest.end_date}` : alertText}>
-        <MiniDotMatrix filled={expiring.length} total={Math.max(active, expiring.length)} cols={14} rows={2} tone="amber" label={alertText} />
+        <DotMatrix
+          cols={28}
+          rows={2}
+          series={[
+            { label: "Renewals due", value: expiring.length, color: "var(--warning, oklch(0.76 0.15 75))" },
+            { label: "Active", value: Math.max(0, active - expiring.length), color: PAGE },
+          ]}
+        />
       </div>
       <div className="relative mt-auto flex items-end justify-between gap-3">
         <TileNumber className="display-num min-w-0 whitespace-nowrap text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">

@@ -5,7 +5,7 @@ import { Download, Landmark } from "lucide-react";
 import { ComplianceAccessGate } from "@/components/ComplianceAccessGate";
 import { ComplianceLedgerScope } from "@/components/ComplianceLedgerScope";
 import { MonthYearPicker } from "@/components/MonthYearPicker";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { complianceMonthQuery, complianceDirectory } from "@/lib/compliance-month";
@@ -123,6 +123,23 @@ function Ledger() {
         icon={Landmark}
         title={`${label} Register`}
         crumbs={[{ label: "Compliance", to: "/admin/compliance" }, { label }]}
+        kpis={
+          <>
+            <PageStat
+              label="Total"
+              value={query.isLoading ? "…" : complianceMoney(rows.reduce((s, r) => s + r.amount, 0))}
+              sub={`${rows.length.toLocaleString("en-IN")} postings · ${new Set(rows.map((r) => r.code)).size.toLocaleString("en-IN")} employees`}
+            />
+            <PageStat
+              label="Employee share"
+              value={query.isLoading ? "…" : complianceMoney(rows.filter((r) => r.side === "Employee").reduce((s, r) => s + r.amount, 0))}
+            />
+            <PageStat
+              label="Employer share"
+              value={query.isLoading ? "…" : complianceMoney(rows.filter((r) => r.side === "Employer").reduce((s, r) => s + r.amount, 0))}
+            />
+          </>
+        }
         actions={
           <div className="flex flex-wrap gap-2">
             <MonthYearPicker
@@ -169,27 +186,6 @@ function Ledger() {
         <p>Loading postings…</p>
       ) : (
         <>
-          <div className="mb-4 flex flex-wrap gap-6">
-            <p>
-              Employee:{" "}
-              <strong>
-                {complianceMoney(
-                  rows.filter((r) => r.side === "Employee").reduce((s, r) => s + r.amount, 0),
-                )}
-              </strong>
-            </p>
-            <p>
-              Employer:{" "}
-              <strong>
-                {complianceMoney(
-                  rows.filter((r) => r.side === "Employer").reduce((s, r) => s + r.amount, 0),
-                )}
-              </strong>
-            </p>
-            <p>
-              Total: <strong>{complianceMoney(rows.reduce((s, r) => s + r.amount, 0))}</strong>
-            </p>
-          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -205,7 +201,7 @@ function Ledger() {
                 {rows.map((r) => (
                   <tr key={r.id}>
                     {columns.slice(0, 8).map((c) => (
-                      <td key={c.key} className="border-b p-2">
+                      <td key={c.key} data-label={c.header} className="border-b p-2">
                         {c.key === "amount"
                           ? complianceMoney(r.amount)
                           : String(r[c.key as keyof typeof r])}

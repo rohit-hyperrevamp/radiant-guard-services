@@ -9,7 +9,7 @@ import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -117,6 +117,13 @@ function WarehousesPage() {
     <div className="space-y-4">
       <PageHeader
         title="Warehouses"
+        kpis={
+          <>
+            <PageStat label="Warehouses" value={items.length.toLocaleString("en-IN")} sub={`${new Set(items.map((w) => w.state).filter(Boolean)).size} states`} />
+            <PageStat label="Enabled" value={items.filter((w) => w.enabled).length.toLocaleString("en-IN")} />
+            <PageStat label="Disabled" value={items.filter((w) => !w.enabled).length.toLocaleString("en-IN")} />
+          </>
+        }
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
         actions={
           <>

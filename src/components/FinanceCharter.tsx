@@ -14,7 +14,8 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ChevronDown, Download, FileCheck2, Receipt, Wallet, X } from "lucide-react";
-import { DashStatusBreakdown, DashTile, DashTileGrid, DashTileHeader, DashTileNumber } from "@/components/DashboardTiles";
+import { PageInsights, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, type RegisterTab } from "@/components/RegisterCard";
 import { CharterPagination } from "@/components/CharterPagination";
 import { MultiSelectFilter } from "@/components/MultiSelectFilter";
@@ -1272,65 +1273,62 @@ export function FinanceCharter({
 
   return (
     <div className="space-y-4">
-      {/* Overview: the dashboard's KPI tiles (ink + blue hero, white tiles), at most four. */}
-      <DashTileGrid>
-        {mode === "invoice" ? (
-          <>
-            <DashTile tone="ink">
-              <DashTileHeader
-                label="Contracted value"
-                sub={financeQ.isSuccess ? `${fmtMoneyCompact(totals.contractedMtd)} till date` : "loading rate cards…"}
-                arrow={false}
-              />
-              <DashTileNumber>{financeQ.isSuccess ? fmtMoneyCompact(totals.monthlyContracted) : "—"}</DashTileNumber>
-            </DashTile>
-            <DashTile tone="brand">
-              <DashTileHeader
-                label="Invoice value to date"
-                sub={financeQ.isSuccess ? `${totals.realisationPct}% of contracted till date` : "of contracted: loading…"}
-                arrow={false}
-              />
-              <DashTileNumber>{savedLoading ? "…" : fmtSummary(totals.invoiceAmount, totals.readyCount)}</DashTileNumber>
-            </DashTile>
-            <DashTile>
-              <DashTileHeader
-                label={(marginAmount ?? 0) < 0 && !savedLoading ? "Loss" : "Margin"}
-                sub={`${totals.marginPct}% · payroll gross ${savedLoading ? "…" : fmtSummary(totals.payrollAmount, totals.readyCount)}`}
-                arrow={false}
-              />
-              <DashTileNumber>{marginDisplay}</DashTileNumber>
-            </DashTile>
-          </>
-        ) : (
-          <>
-            <DashTile tone="ink" to="/admin/customers/customer-manager">
-              <DashTileHeader label="Organizations" sub="clients with payroll this period" />
-              <DashTileNumber>{fmtCount(orgCount)}</DashTileNumber>
-            </DashTile>
-            <DashTile tone="brand" to="/admin/customers/unit-manager">
-              <DashTileHeader label="Clients" sub="sites in this charter" />
-              <DashTileNumber>{fmtCount(units.length)}</DashTileNumber>
-            </DashTile>
-            <DashTile>
-              <DashTileHeader label="Active employees" sub="deployed across clients" arrow={false} />
-              <DashTileNumber>{fmtCount(employeeCount)}</DashTileNumber>
-            </DashTile>
-          </>
-        )}
-        <DashTile>
-          <DashTileHeader
+      {/* Insight band: run stages drawn as the page's signature chart (lead = all sites in the
+          period, parts = stages, tap a stage to filter), then secondary facts in one strip. */}
+      <div className="space-y-3">
+        <PageInsights className="!mb-3">
+          <PageStat
             label={registerLabel}
-            sub={`${countsLoading ? "—" : fmtCount(registers.total)} sites, by stage`}
-            arrow={false}
+            value={countsLoading ? "—" : fmtCount(registers.total)}
+            sub={`sites in ${mode === "invoice" ? "the invoice" : "the payroll"} period, by stage`}
           />
-          <DashStatusBreakdown
-            unavailable={countsLoading}
-            active={statusFilter}
-            onPick={onStatusFilterChange ? (k) => onStatusFilterChange(k as CharterStatusFilter) : undefined}
-            parts={stageParts}
-          />
-        </DashTile>
-      </DashTileGrid>
+          {stageParts.map((p) => (
+            <PageStat
+              key={p.key}
+              label={p.label}
+              value={countsLoading ? "—" : fmtCount(p.value)}
+              active={statusFilter === p.key}
+              onClick={
+                onStatusFilterChange
+                  ? () => onStatusFilterChange((statusFilter === p.key ? "all" : p.key) as CharterStatusFilter)
+                  : undefined
+              }
+            />
+          ))}
+        </PageInsights>
+        <InsightStrip
+          items={
+            mode === "invoice"
+              ? [
+                  {
+                    label: "Contracted value",
+                    value: financeQ.isSuccess ? fmtMoneyCompact(totals.monthlyContracted) : "—",
+                    sub: financeQ.isSuccess ? `${fmtMoneyCompact(totals.contractedMtd)} till date` : "loading rate cards…",
+                  },
+                  {
+                    label: "Invoice value to date",
+                    value: savedLoading ? "…" : fmtSummary(totals.invoiceAmount, totals.readyCount),
+                    sub: financeQ.isSuccess ? `${totals.realisationPct}% of contracted till date` : "of contracted: loading…",
+                    progress:
+                      financeQ.isSuccess && !savedLoading && totals.contractedMtd > 0
+                        ? { value: totals.invoiceAmount, max: totals.contractedMtd }
+                        : undefined,
+                  },
+                  {
+                    label: (marginAmount ?? 0) < 0 && !savedLoading ? "Loss" : "Margin",
+                    value: marginDisplay,
+                    sub: `${totals.marginPct}% · payroll gross ${savedLoading ? "…" : fmtSummary(totals.payrollAmount, totals.readyCount)}`,
+                    negative: (marginAmount ?? 0) < 0 && !savedLoading,
+                  },
+                ]
+              : [
+                  { label: "Organizations", value: fmtCount(orgCount), sub: "clients with payroll this period", to: "/admin/customers/customer-manager" },
+                  { label: "Clients", value: fmtCount(units.length), sub: "sites in this charter", to: "/admin/customers/unit-manager" },
+                  { label: "Active employees", value: fmtCount(employeeCount), sub: "deployed across clients" },
+                ]
+          }
+        />
+      </div>
 
       {mode === "invoice" && (savedLoading || updatingCount > 0 || liveFailedIds.length > 0 || unavailableCount > 0) && (
         <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-2 px-1 text-xs text-muted-foreground">

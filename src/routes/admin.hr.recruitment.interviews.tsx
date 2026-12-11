@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, ChevronRight, MessageSquareText } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { InterviewReviewSheet } from "@/components/recruitment/InterviewReviewSheet";
 import { InterviewResponseBadge } from "@/components/recruitment/InterviewResponse";
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,30 @@ function MyInterviews() {
 
   return (
     <div className="space-y-4">
-      <PageHeader eyebrow="Recruitment" title="My Interviews" description="Open a candidate to view their profile and resume, and give your feedback." icon={CalendarClock} />
+      <PageHeader eyebrow="Recruitment" title="My Interviews" description="Open a candidate to view their profile and resume, and give your feedback." icon={CalendarClock}
+        kpis={
+          <>
+            <PageStat label="Interviews" value={q.isLoading ? "…" : (q.data ?? []).length.toLocaleString("en-IN")} sub="rounds assigned to you" />
+            <PageStat
+              label="Upcoming"
+              value={(q.data ?? []).filter((i) => i.status === "scheduled").length.toLocaleString("en-IN")}
+              active={tab === "scheduled"}
+              onClick={() => { setTab("scheduled"); setPage(0); }}
+            />
+            <PageStat
+              label="Completed"
+              value={(q.data ?? []).filter((i) => i.status !== "scheduled" && i.status !== "rejected").length.toLocaleString("en-IN")}
+              active={tab === "done"}
+              onClick={() => { setTab("done"); setPage(0); }}
+            />
+            <PageStat
+              label="Rejected"
+              value={(q.data ?? []).filter((i) => i.status === "rejected").length.toLocaleString("en-IN")}
+              onClick={() => { setTab("done"); setPage(0); }}
+            />
+          </>
+        }
+      />
       <div className="flex gap-2">
         {(["scheduled", "done"] as const).map((t) => (
           <Button key={t} size="sm" variant={tab === t ? "default" : "outline"} onClick={() => { setTab(t); setPage(0); }}>{t === "scheduled" ? "Upcoming" : "Completed"}</Button>

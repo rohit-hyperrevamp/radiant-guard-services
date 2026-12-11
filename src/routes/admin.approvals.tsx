@@ -5,7 +5,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -142,7 +143,32 @@ function ApprovalsInner() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4">
-      <PageHeader title="Approvals" description="Requests that need a decision. Who approves each step is set in Control Center → Workflow Manager." />
+      <PageHeader
+        title="Approvals"
+        description="Requests that need a decision. Who approves each step is set in Control Center → Workflow Manager."
+        kpis={
+          <>
+            <PageStat
+              label="Requests"
+              value={reqQ.isLoading ? "…" : all.length.toLocaleString("en-IN")}
+              sub={all.length >= 500 ? "latest 500 requests" : "all requests you can see"}
+            />
+            {(["pending", "approved", "rejected", "cancelled"] as const).map((st) => (
+              <PageStat
+                key={st}
+                label={st.charAt(0).toUpperCase() + st.slice(1)}
+                value={reqQ.isLoading ? "…" : all.filter((r) => r.status === st).length.toLocaleString("en-IN")}
+              />
+            ))}
+          </>
+        }
+      />
+      <InsightStrip
+        items={[
+          { label: "Waiting for me", value: lists.todo.length.toLocaleString("en-IN"), active: tab === "todo", onClick: () => setTab("todo") },
+          { label: "My requests", value: lists.mine.length.toLocaleString("en-IN"), active: tab === "mine", onClick: () => setTab("mine") },
+        ]}
+      />
       <PendingTracker title={isSuper ? "Everything waiting across the company" : "Waiting on people"} limit={6} />
       <div className="flex flex-wrap gap-2">
         {([["todo", `Waiting for me (${lists.todo.length})`], ["mine", `My requests (${lists.mine.length})`], ...(isSuper || all.length ? [["all", `All (${all.length})`]] : [])] as Array<[typeof tab, string]>).map(([k, l]) => (

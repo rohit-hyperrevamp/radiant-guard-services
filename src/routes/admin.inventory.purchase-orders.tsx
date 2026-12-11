@@ -8,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { toast } from "sonner";
 import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -273,6 +273,26 @@ function POPage() {
     <div className="space-y-4">
       <PageHeader
         title="Purchase Orders"
+        kpis={
+          <>
+            <PageStat
+              label="Purchase orders"
+              value={pos.length.toLocaleString("en-IN")}
+              sub="by delivery stage"
+              active={statusFilter === "all"}
+              onClick={() => setStatusFilter("all")}
+            />
+            {statusTabs.slice(1).map((t) => (
+              <PageStat
+                key={t.value}
+                label={t.label}
+                value={t.count.toLocaleString("en-IN")}
+                active={statusFilter === t.value}
+                onClick={() => setStatusFilter(statusFilter === t.value ? "all" : t.value)}
+              />
+            ))}
+          </>
+        }
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
         actions={
           <Button className="rounded-full" onClick={() => { setEditing(null); setOpen(true); }}>

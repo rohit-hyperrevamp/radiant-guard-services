@@ -32,6 +32,8 @@ import { DashboardShell } from "@/components/LiveFeed";
 import { TasksSummaryTile, useTaskSummary } from "@/components/TasksSummaryTile";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
 import { RingDial } from "@/components/Gauge";
+import { CardFill } from "@/components/ModuleDashKit";
+import { DotMatrix, NEGATIVE, SlitRing, shade } from "@/components/viz/Viz";
 import {
   istMonthRange,
   pickSelfEmployee,
@@ -646,8 +648,8 @@ function EmployeeDashboard() {
 
   return (
     <DashboardShell rightExtras={insights} fixedRightRail>
-      <div className="space-y-4">
-        <div className="flex flex-col gap-4">
+      <div className="space-y-3 sm:space-y-4">
+        <div className="flex flex-col gap-3 sm:gap-4">
           <header className="flex min-w-0 flex-col gap-2 px-1 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
@@ -669,7 +671,7 @@ function EmployeeDashboard() {
             </div>
           </header>
 
-          <div className="flex flex-col gap-4 lg:flex-row">
+          <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row">
           <div className="min-w-0 lg:flex-[3] [&>*]:h-full">
             {isGuard ? (
               <MarkAttendanceCard
@@ -678,7 +680,7 @@ function EmployeeDashboard() {
                 proximityThresholdM={300}
               />
             ) : (
-              <section className="flex h-full min-h-[180px] flex-col justify-between gap-5 rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
+              <section className="flex h-full min-h-[180px] flex-col justify-between gap-5 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-3">
                   <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
                     <Building2 className="h-5 w-5" />
@@ -713,11 +715,14 @@ function EmployeeDashboard() {
               </section>
             )}
           </div>
-          <div className="flex min-w-0 flex-col gap-4 lg:flex-[2]">
-            <section className="grid flex-1 grid-cols-2 content-start gap-3" aria-label="This month">
-              <HeroStat label="Present" value={attStats.present} icon={ClipboardCheck} tone="mint" to="/admin/my-attendance"
-                ring={{ value: attStats.present, max: attStats.present + attStats.absent + attStats.leave }} />
-              <HeroStat label="ED days" value={attStats.edDays} icon={CalendarDays} tone="blue" />
+          <div className="flex min-w-0 flex-col gap-3 sm:gap-4 lg:flex-[2]">
+            <section className="grid flex-1 grid-cols-2 gap-3" aria-label="This month">
+              <MonthHero
+                present={attStats.present}
+                ed={attStats.edDays}
+                absent={attStats.absent}
+                leave={attStats.leave}
+              />
               <PastelTile
                 palette="rose"
                 label="Absent"
@@ -744,8 +749,8 @@ function EmployeeDashboard() {
         </div>
 
 
-        <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <div className="rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
+        <section className="grid grid-cols-1 gap-3 sm:gap-4 xl:grid-cols-2">
+          <div className="flex flex-col rounded-[var(--r-card)] bg-card p-4 sm:p-5">
             <div className="mb-4 flex items-center gap-3">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
                 <CalendarDays className="h-5 w-5" />
@@ -758,34 +763,35 @@ function EmployeeDashboard() {
               </div>
             </div>
             <dl className="grid grid-cols-2 gap-3 text-sm">
-              <div className="rounded-2xl bg-[rgb(var(--tint-sky))] p-3">
+              <div className="rounded-[var(--r-inner)] bg-[rgb(var(--tint-sky))] p-3">
                 <dt className="text-[10px] uppercase text-muted-foreground">Starts</dt>
                 <dd className="mt-1 font-semibold tabular-nums text-foreground">
                   {unit?.shift_start_time || "Not set"}
                 </dd>
               </div>
-              <div className="rounded-2xl bg-[rgb(var(--tint-blue))] p-3">
+              <div className="rounded-[var(--r-inner)] bg-[rgb(var(--tint-blue))] p-3">
                 <dt className="text-[10px] uppercase text-muted-foreground">Ends</dt>
                 <dd className="mt-1 font-semibold tabular-nums text-foreground">
                   {unit?.shift_end_time || "Not set"}
                 </dd>
               </div>
-              <div className="rounded-2xl bg-[rgb(var(--tint-emerald))] p-3">
+              <div className="rounded-[var(--r-inner)] bg-[rgb(var(--tint-emerald))] p-3">
                 <dt className="text-[10px] uppercase text-muted-foreground">Extra duty</dt>
                 <dd className="mt-1 font-semibold tabular-nums text-foreground">
                   {attStats.edDays} day{attStats.edDays === 1 ? "" : "s"}
                 </dd>
               </div>
-              <div className="rounded-2xl bg-[rgb(var(--tint-amber))] p-3">
+              <div className="rounded-[var(--r-inner)] bg-[rgb(var(--tint-amber))] p-3">
                 <dt className="text-[10px] uppercase text-muted-foreground">Tenure</dt>
                 <dd className="mt-1 font-semibold text-foreground">
                   {tenureYears == null ? "—" : `${tenureYears} yr${tenureYears === 1 ? "" : "s"}`}
                 </dd>
               </div>
             </dl>
+            <CardFill />
           </div>
 
-          <div className="rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
+          <div className="rounded-[var(--r-card)] bg-card p-4 sm:p-5">
             <div className="mb-4 flex items-center gap-3">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
                 <Building2 className="h-5 w-5" />
@@ -817,7 +823,7 @@ function EmployeeDashboard() {
                     return (
                       <li
                         key={u.id}
-                        className="flex items-center gap-3 rounded-2xl bg-[rgb(var(--tint-violet))] p-3 ring-1 ring-border/70"
+                        className="flex items-center gap-3 rounded-[var(--r-inner)] bg-[rgb(var(--tint-violet))] p-3 ring-1 ring-border/70"
                       >
                         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
                           <MapPin className="h-4 w-4" />
@@ -861,7 +867,7 @@ function EmployeeDashboard() {
               the reporting manager — below the day's operational cards, never at the top. */}
           <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
           <MyDocumentFollowup variant="feature" />
-          <div className="flex-1 rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
+          <div className="flex-1 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
             <div className="mb-4 flex items-center gap-3">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
                 <UserRound className="h-5 w-5" />
@@ -908,7 +914,7 @@ function EmployeeDashboard() {
           </div>
           </div>
 
-          <div className="overflow-hidden rounded-3xl border border-border/70 bg-card shadow-sm">
+          <div className="overflow-hidden rounded-[var(--r-card)] bg-card">
             <header className="flex items-center gap-3 border-b border-border/60 px-5 py-4">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
                 <Users className="h-5 w-5" />
@@ -1056,7 +1062,7 @@ function MetricTile({
       </div>
     </>
   );
-  const cls = `dashboard-summary-tile group relative flex h-[188px] flex-col overflow-hidden rounded-[26px] border border-border/40 ${ACCENT_TILE_BG[accent]} p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg`;
+  const cls = `dashboard-summary-tile group relative flex min-h-[188px] flex-col overflow-hidden rounded-[var(--r-card)] ${ACCENT_TILE_BG[accent]} p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg`;
   return to ? (
     <Link to={to} className={cls}>
       {inner}
@@ -1090,7 +1096,7 @@ function HeroStat({
   const content = (
     <div
       className={cn(
-        "dashboard-summary-tile flex min-w-0 flex-col justify-between rounded-2xl border border-border/60 p-3 shadow-sm transition-transform hover:-translate-y-0.5 sm:min-h-[96px] sm:p-4",
+        "dashboard-summary-tile flex h-full min-h-[108px] min-w-0 flex-col justify-between rounded-[var(--r-card)] p-3 transition-transform hover:-translate-y-0.5 sm:min-h-[132px] sm:p-5",
         surface,
       )}
     >
@@ -1115,7 +1121,7 @@ function HeroStat({
     </div>
   );
   return to ? (
-    <Link to={to} className="block">
+    <Link to={to} className="block h-full">
       {content}
     </Link>
   ) : (
@@ -1168,7 +1174,7 @@ function PastelTile({
   const inner = (
     <div
       className={cn(
-        "dashboard-summary-tile relative flex h-full min-h-[108px] flex-col justify-between overflow-hidden rounded-2xl border border-border/50 p-3 shadow-sm transition-transform hover:-translate-y-0.5 sm:min-h-[132px] sm:rounded-3xl sm:p-5",
+        "dashboard-summary-tile relative flex h-full min-h-[108px] flex-col justify-between overflow-hidden rounded-[var(--r-card)] p-3 transition-transform hover:-translate-y-0.5 sm:min-h-[132px] sm:p-5",
         bg,
       )}
     >
@@ -1215,6 +1221,64 @@ function PastelTile({
       {inner}
     </Link>
   ) : (
-    <div className={className}>{inner}</div>
+    <div className={cn("h-full", className)}>{inner}</div>
+  );
+}
+
+/**
+ * "This month" hero for the personal dashboard: present days on the deep page panel with the
+ * month drawn as a square matrix (present, extra duty, absent, leave) and the present share as
+ * a slit ring. Same figures as before — only the shape changed.
+ */
+function MonthHero({
+  present,
+  ed,
+  absent,
+  leave,
+}: {
+  present: number;
+  ed: number;
+  absent: number;
+  leave: number;
+}) {
+  const marked = present + absent + leave;
+  const pct = marked > 0 ? Math.round((100 * present) / marked) : 0;
+  const series = [
+    { label: "Present", value: present, color: shade(0, 3) },
+    { label: "Extra duty", value: ed, color: shade(2, 3) },
+    { label: "Absent", value: absent, color: NEGATIVE },
+    { label: "Leave", value: leave, color: "oklch(0.82 0.13 80)" },
+  ];
+  return (
+    <Link
+      to="/admin/my-attendance"
+      className="page-hero col-span-2 flex min-h-[176px] min-w-0 flex-col gap-3 p-4 transition-transform hover:-translate-y-0.5 sm:p-5"
+    >
+      <div className="relative flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[13px] font-medium text-white/70">This month · present</div>
+          <TileNumber className="mt-1 font-display text-[38px] font-medium leading-none text-white sm:text-[44px]">
+            {present}
+          </TileNumber>
+          <div className="mt-1.5 truncate text-[12px] text-white/60">
+            {marked > 0 ? `${pct}% of marked days · ${ed} ED` : "No days marked yet"}
+          </div>
+        </div>
+        <SlitRing value={pct} max={100} size={64} segments={30}>
+          <span className="text-[12px] font-semibold tabular-nums text-white">{pct}%</span>
+        </SlitRing>
+      </div>
+      <div className="relative mt-auto">
+        <DotMatrix series={series} shape="square" cols={24} rows={3} />
+        <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-white/70">
+          {series.map((x) => (
+            <li key={x.label} className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-[2px]" style={{ background: x.color }} />
+              {x.label} <span className="tabular-nums text-white">{x.value}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Link>
   );
 }

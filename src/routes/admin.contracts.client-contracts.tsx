@@ -75,8 +75,8 @@ import { DataPagination, usePagination } from "@/components/DataPagination";
 import { toast } from "sonner";
 import { CopyableId } from "@/components/CopyableId";
 import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
-import { DashTile, DashTileGrid, DashTileHeader, DashTileNumber } from "@/components/DashboardTiles";
+import { PageHeader, PageInsights, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu, type RegisterTab, type RowAction } from "@/components/RegisterCard";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFormStep } from "@/components/GuidedForm";
@@ -3068,33 +3068,55 @@ function ClientContractsPage() {
         />
       )}
 
-      {/* Overview: dashboard KPI tiles, at most four. */}
-      <DashTileGrid>
-        <DashTile tone="ink">
-          <DashTileHeader label="All contracts" sub="contracts and drafts" arrow={false} />
-          <DashTileNumber>{isLoading ? "—" : overview.total.toLocaleString("en-IN")}</DashTileNumber>
-        </DashTile>
-        <DashTile
-          tone="brand"
-          label="Renewals due in 6 months"
-          onClick={() => {
-            setTab("client");
-            setStatusFilter([]);
-            setRenewalOnly((v) => !v);
-          }}
-        >
-          <DashTileHeader label="Renewals ≤ 6 months" sub={renewalOnly ? "showing renewals — tap to clear" : "tap to list them"} />
-          <DashTileNumber>{isLoading ? "—" : renewalCount6m.toLocaleString("en-IN")}</DashTileNumber>
-        </DashTile>
-        <DashTile>
-          <DashTileHeader label="Organisations" sub="with a contract or draft" arrow={false} />
-          <DashTileNumber>{isLoading ? "—" : organisationCount.toLocaleString("en-IN")}</DashTileNumber>
-        </DashTile>
-        <DashTile>
-          <DashTileHeader label="Clients" sub="sites under contract" arrow={false} />
-          <DashTileNumber>{isLoading ? "—" : clientCount.toLocaleString("en-IN")}</DashTileNumber>
-        </DashTile>
-      </DashTileGrid>
+      {/* Insight band: contracts by status on the contracts dial (tap a status to filter), then
+          renewals and coverage in one strip. */}
+      <div className="space-y-3">
+        <PageInsights className="!mb-3">
+          <PageStat
+            label="All contracts"
+            value={isLoading ? "—" : overview.total.toLocaleString("en-IN")}
+            sub="contracts and drafts"
+            active={statusFilter.length === 0 && !renewalOnly}
+            onClick={() => {
+              setRenewalOnly(false);
+              setStatusFilter([]);
+            }}
+          />
+          {(
+            [
+              { key: "active", label: "Active" },
+              { key: "pending_approval", label: "Pending approval" },
+              { key: "expired", label: "Expired" },
+              { key: "inactive", label: "Inactive" },
+            ] as const
+          ).map((p) => (
+            <PageStat
+              key={p.key}
+              label={p.label}
+              value={isLoading ? "—" : overview[p.key].toLocaleString("en-IN")}
+              active={statusTabValue === p.key}
+              onClick={() => applyStatusTile(p.key)}
+            />
+          ))}
+        </PageInsights>
+        <InsightStrip
+          items={[
+            {
+              label: "Renewals ≤ 6 months",
+              value: isLoading ? "—" : renewalCount6m.toLocaleString("en-IN"),
+              sub: renewalOnly ? "showing renewals — tap to clear" : "tap to list them",
+              active: renewalOnly,
+              onClick: () => {
+                setTab("client");
+                setStatusFilter([]);
+                setRenewalOnly((v) => !v);
+              },
+            },
+            { label: "Organisations", value: isLoading ? "—" : organisationCount.toLocaleString("en-IN"), sub: "with a contract or draft" },
+            { label: "Clients", value: isLoading ? "—" : clientCount.toLocaleString("en-IN"), sub: "sites under contract" },
+          ]}
+        />
+      </div>
 
       <RegisterCard
         title={tab === "client" ? "Contracts" : "Pending approval"}

@@ -14,7 +14,8 @@ import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { topBreakdown } from "@/lib/insight-parts";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -222,6 +223,26 @@ function ItemsPage() {
       <PageHeader
         title="Products"
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
+        kpis={
+          <>
+            <PageStat
+              label="Products"
+              value={items.length.toLocaleString("en-IN")}
+              sub={`${items.filter((i) => i.enabled).length.toLocaleString("en-IN")} enabled · ${categories.length} categories`}
+              active={catFilter === "all"}
+              onClick={() => setCatFilter("all")}
+            />
+            {topBreakdown(items, (i) => i.category_id ?? "", 3, "Other categories").map((p) => (
+              <PageStat
+                key={p.key}
+                label={p.other ? p.label : catMap.get(p.key) ?? "Uncategorised"}
+                value={p.count.toLocaleString("en-IN")}
+                active={!p.other && catFilter === p.key}
+                onClick={p.other || !catMap.has(p.key) ? undefined : () => setCatFilter(catFilter === p.key ? "all" : p.key)}
+              />
+            ))}
+          </>
+        }
         actions={
           <>
             <Button variant="outline" className="rounded-full" disabled={!filtered.length} onClick={() => downloadCsv("inventory-items", filtered.map((i) => ({ code: i.item_code, name: i.name, category: catMap.get(i.category_id ?? "") ?? "", unit: i.unit, sized: i.is_sized ? "Yes" : "No", hsn: i.hsn_code, reorder: i.default_reorder_level, enabled: i.enabled ? "Yes" : "No" })))}><Download className="h-4 w-4" />Export</Button>

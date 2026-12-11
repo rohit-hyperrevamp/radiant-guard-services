@@ -1,7 +1,7 @@
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Search, PackageCheck, Inbox, ShieldCheck, Warehouse, ChevronDown, ChevronRight, X } from "lucide-react";
+import { Search, PackageCheck, ShieldCheck, ChevronDown, ChevronRight, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
@@ -11,7 +11,8 @@ import { notifyOnboardingApprovers, notifyReportingManagers } from "@/lib/notifi
 import { DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { PageHeader, PageStat } from "@/components/PageHeader";
+import { PageHeader, PageInsights, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
 import { RegisterNameCell, RegisterSearch, initialsOf } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -383,11 +384,19 @@ function CollectionsPanel({ me }: { me: Candidate }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 [&>*]:min-w-0">
-        <PageStat hero="ink" icon={Warehouse} label="Units with recovery" value={grouped.length.toLocaleString("en-IN")} />
-        <PageStat hero="brand" icon={ShieldCheck} label="Recoveries" value={totalGuards.toLocaleString("en-IN")} />
-        <PageStat icon={PackageCheck} label="Guards with stock" value={guardsWithStock.toLocaleString("en-IN")} />
-        <PageStat icon={Inbox} label="Total items at guards" value={balances.reduce((s, b) => s + Number(b.qty || 0), 0).toLocaleString("en-IN")} />
+      <div className="space-y-3">
+        <PageInsights className="!mb-3">
+          <PageStat icon={ShieldCheck} label="Recoveries" value={totalGuards.toLocaleString("en-IN")} sub="guards holding stock" />
+          <PageStat icon={PackageCheck} label="Exit recovery pending" value={pendingOffboardCount.toLocaleString("en-IN")} />
+          <PageStat icon={ShieldCheck} label="Working guards" value={Math.max(0, totalGuards - pendingOffboardCount).toLocaleString("en-IN")} />
+        </PageInsights>
+        <InsightStrip
+          items={[
+            { label: "Units with recovery", value: grouped.length.toLocaleString("en-IN") },
+            { label: "Guards with stock", value: guardsWithStock.toLocaleString("en-IN") },
+            { label: "Total items at guards", value: balances.reduce((s, b) => s + Number(b.qty || 0), 0).toLocaleString("en-IN") },
+          ]}
+        />
       </div>
 
       <section className="min-w-0 rounded-[22px] bg-card p-4 sm:p-6">

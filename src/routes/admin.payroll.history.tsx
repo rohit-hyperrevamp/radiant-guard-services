@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArrowLeft, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -68,7 +68,21 @@ function PayrollHistory() {
 
   return (
     <div className="space-y-4 p-4">
-      <PageHeader title="Payroll History" description="Past payslips copied from Pages Payroll (Apr 2023 – Aug 2026). Read only." />
+      <PageHeader
+        title="Payroll History"
+        description="Past payslips copied from Pages Payroll (Apr 2023 – Aug 2026). Read only."
+        kpis={
+          <>
+            <PageStat
+              label={pages > 1 ? "Gross · this page" : "Gross"}
+              value={isLoading ? "…" : `₹${inr(rows.reduce((t, r) => t + Number(r.gross || 0), 0))}`}
+              sub={`${(data?.count ?? 0).toLocaleString("en-IN")} payslips · ${MONTHS[m - 1]} ${y}${pages > 1 ? ` · page ${page + 1} of ${pages}` : ""}`}
+            />
+            <PageStat label="Net pay" value={isLoading ? "…" : `₹${inr(rows.reduce((t, r) => t + Number(r.net_pay || 0), 0))}`} />
+            <PageStat label="Deductions" value={isLoading ? "…" : `₹${inr(rows.reduce((t, r) => t + Number(r.total_deductions || 0), 0))}`} />
+          </>
+        }
+      />
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" asChild><Link to="/admin/payroll"><ArrowLeft className="mr-1 h-4 w-4" />Payroll</Link></Button>
         <Select value={period} onValueChange={(v) => { setPeriod(v); setPage(0); }}>

@@ -19,7 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
-import { SpeedGauge } from "@/components/Gauge";
+import { SlitDial, StepBars, NEGATIVE } from "@/components/viz/Viz";
 import { ComplianceAccessGate } from "@/components/ComplianceAccessGate";
 import { StatutoryHeadTiles } from "@/components/StatutoryHeadTiles";
 import { ComplianceLedgerScope } from "@/components/ComplianceLedgerScope";
@@ -269,28 +269,29 @@ function CompliancePage() {
         )}
         {showExceptions && (
           <>
-          <section
-            data-panel="true"
-            className="relative overflow-hidden rounded-[var(--r-outer)] bg-card p-3.5"
-          >
-            <span
-              aria-hidden
-              className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--accent)_16%,transparent),transparent)]"
-            />
-            <div className="relative flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:gap-6">
-              <div className="flex shrink-0 flex-col items-center px-2 pt-2">
-                <SpeedGauge
+          <section data-panel="true" className="page-hero p-4 sm:p-5 lg:p-6">
+            <div className="relative grid grid-cols-1 items-center gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-6">
+              <div className="flex min-w-0 flex-col items-center">
+                <SlitDial
                   value={isLoading ? 0 : score}
                   max={100}
-                  display={isLoading ? "—" : score}
                   label="Compliance score"
-                  caption={isLoading ? "Sweeping…" : scoreVerdict(score)}
-                  tone="auto"
-                  size={208}
-                />
+                  color={!isLoading && score < 50 ? NEGATIVE : undefined}
+                  className="max-w-[260px]"
+                >
+                  <div className="font-display text-[36px] font-medium leading-none tabular-nums text-foreground">
+                    {isLoading ? "—" : score}
+                  </div>
+                </SlitDial>
+                <div className="mt-2.5 text-center">
+                  <div className="text-[13px] font-medium text-foreground">Compliance score</div>
+                  <div className="mt-0.5 text-[12px] text-muted-foreground">
+                    {isLoading ? "Sweeping…" : scoreVerdict(score)}
+                  </div>
+                </div>
               </div>
-              <div className="w-full min-w-0 flex-1">
-                <p className="px-1.5 text-[13px] text-muted-foreground">
+              <div className="w-full min-w-0">
+                <p className="text-[13px] text-muted-foreground">
                   {isLoading
                     ? "Sweeping every module for exceptions…"
                     : issues.length === 0
@@ -314,10 +315,10 @@ function CompliancePage() {
                           if (!active) showRegister();
                         }}
                         className={cn(
-                          "h-auto w-full flex-col items-start gap-0 rounded-[var(--r-inner)] border px-3 py-2.5 text-left transition-all",
+                          "h-auto min-h-[72px] w-full flex-col items-start justify-between gap-0 rounded-[var(--r-inner)] border-transparent px-3 py-2.5 text-left text-foreground transition-all",
                           active
-                            ? "border-transparent shadow-sm ring-2 " + style.ring + " " + style.chip
-                            : "border-transparent bg-secondary/70 hover:bg-secondary",
+                            ? "bg-white/[0.2] ring-2 ring-white/60 hover:bg-white/[0.24]"
+                            : "bg-white/[0.09] ring-1 ring-inset ring-white/[0.08] hover:bg-white/[0.15]",
                         )}
                       >
                         <span className="flex items-center gap-1.5">
@@ -333,6 +334,18 @@ function CompliancePage() {
                     );
                   })}
                 </div>
+                {/* Signature: exceptions per module as stepped bars. */}
+                {!isLoading && issues.length > 0 && (
+                  <div className="mt-4">
+                    <StepBars
+                      series={(Object.keys(DOMAIN_META) as DomainKey[]).map((key) => ({
+                        label: DOMAIN_META[key].label,
+                        value: byDomain.get(key)?.total ?? 0,
+                      }))}
+                      className="mx-auto max-h-[96px]"
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </section>

@@ -201,7 +201,7 @@ export function DashStatusBreakdown({
 export function DashTileGrid({ children }: { children: ReactNode }) {
   return (
     <div className="@container">
-      <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 items-stretch gap-2 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4">
+      <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 items-stretch gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4">
         {children}
       </div>
     </div>

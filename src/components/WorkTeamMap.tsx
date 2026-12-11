@@ -1,4 +1,5 @@
 import { ScrollingText } from '@/components/ScrollingText';
+import { attachModernBasemap } from "@/lib/modern-map";
 import { useEffect, useMemo, useRef, useState, useDeferredValue } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Map as LeafletMap, Marker } from 'leaflet';
@@ -39,7 +40,7 @@ export function WorkTeamMap({ mode = 'radar' }: { mode?: 'radar' | 'transport' }
       try {
         const L = await import('leaflet'); await import('leaflet/dist/leaflet.css'); if (cancelled || !el.current) return;
         leaflet.current = L; map.current = L.map(el.current, { center: [22.9734, 78.6569], zoom: 5 });
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map.current);
+        attachModernBasemap(L as never, map.current);
         observer = new ResizeObserver(() => map.current?.invalidateSize()); observer.observe(el.current); setMapReady(true);
       } catch { if (!cancelled) setMapError('The map could not load. Saved employee locations remain available below.'); }
     })();

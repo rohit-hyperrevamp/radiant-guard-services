@@ -11,6 +11,7 @@ import { istDate } from "@/lib/dashboard-base";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SlitStack, shade } from "@/components/viz/Viz";
 
 type ActiveUnit = {
   id: string;
@@ -180,11 +181,11 @@ export function OperationsClientLocations({ data }: { data?: OperationsOverviewD
   const max = rows[0]?.count ?? 1;
 
   return (
-    <section className="rounded-2xl border border-border/60 bg-card/90 shadow-sm sm:rounded-3xl">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
+    <section className="rounded-[var(--r-card,22px)] bg-card">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-5">
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">Client footprint</div>
-          <h3 className="mt-0.5 flex items-center gap-2 font-display text-base font-bold text-foreground">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">Client footprint</div>
+          <h3 className="mt-0.5 flex items-center gap-2 font-display text-[17px] font-medium text-foreground">
             <MapPinned className="h-4 w-4 text-muted-foreground" /> Active sites by {mode}
           </h3>
         </div>
@@ -203,7 +204,7 @@ export function OperationsClientLocations({ data }: { data?: OperationsOverviewD
           ))}
         </div>
       </header>
-      <div className="border-b border-border/50 p-3">
+      <div className="px-4 py-3 sm:px-5">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -214,14 +215,20 @@ export function OperationsClientLocations({ data }: { data?: OperationsOverviewD
           />
         </div>
       </div>
-      <ul className="divide-y divide-border/50 px-4">
-        {visible.map((row) => (
+      <ul className="divide-y divide-border/50 px-4 sm:px-5">
+        {visible.map((row, index) => (
           <li key={row.label} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2.5">
             <div className="min-w-0">
-              <div className="truncate text-[13px] font-semibold text-foreground">{row.label}</div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
-                <div className="h-full rounded-full bg-foreground/70" style={{ width: `${Math.max(4, (row.count / max) * 100)}%` }} />
-              </div>
+              <div className="truncate text-[13px] font-medium text-foreground">{row.label}</div>
+              <SlitStack
+                className="mt-1.5"
+                segments={40}
+                height={8}
+                series={[
+                  { label: "Sites", value: row.count, color: shade(Math.min(index, 4), 5) },
+                  { label: "", value: Math.max(0, max - row.count), color: "color-mix(in oklab, var(--foreground) 9%, transparent)" },
+                ]}
+              />
             </div>
             <div className="text-right">
               <div className="font-display text-lg font-bold tabular-nums text-foreground">{row.count}</div>
@@ -234,7 +241,7 @@ export function OperationsClientLocations({ data }: { data?: OperationsOverviewD
         ))}
         {visible.length === 0 && <li className="py-8 text-center text-xs text-muted-foreground">No locations match.</li>}
       </ul>
-      <footer className="flex items-center justify-between border-t border-border/50 px-4 py-2.5 text-[11px] font-semibold text-muted-foreground">
+      <footer className="flex items-center justify-between border-t border-border/50 px-4 py-2.5 text-[11px] font-medium text-muted-foreground sm:px-5">
         <span>{rows.length} {mode === "city" ? "cities" : "states"} · {data ? data.activeSites : "—"} active sites</span>
         <div className="flex items-center gap-1">
           <Button type="button" size="icon" variant="outline" className="h-7 w-7" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label="Previous page">

@@ -12,7 +12,8 @@ import {
 import { downloadCsv } from "@/lib/csv-export";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -177,6 +178,34 @@ function SystemLogsPage() {
         crumbs={[
           { label: "Control Center", to: "/admin/control-center" },
           { label: "System Logs" },
+        ]}
+        kpis={
+          <>
+            <PageStat
+              label="Log entries"
+              value={logs.length.toLocaleString("en-IN")}
+              sub={logs.length >= 1000 ? "latest 1,000 in this range" : "in the selected range"}
+              active={statusFilter === "all"}
+              onClick={() => setStatusFilter("all")}
+            />
+            {(["success", "failure"] as const).map((st) => (
+              <PageStat
+                key={st}
+                label={st === "success" ? "Success" : "Failure"}
+                value={logs.filter((l) => l.status === st).length.toLocaleString("en-IN")}
+                active={statusFilter === st}
+                onClick={() => setStatusFilter(statusFilter === st ? "all" : st)}
+              />
+            ))}
+          </>
+        }
+      />
+      <InsightStrip
+        className="mb-4"
+        items={[
+          { label: "Modules", value: modules.length.toLocaleString("en-IN"), sub: "with entries in these logs" },
+          { label: "Actions", value: actions.length.toLocaleString("en-IN"), sub: "distinct action types" },
+          { label: "People", value: new Set(logs.map((l) => l.actor_name || l.user_phone).filter(Boolean)).size.toLocaleString("en-IN"), sub: "who acted" },
         ]}
       />
 

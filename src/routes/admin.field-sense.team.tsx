@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { subscribeLivePunches } from "@/lib/use-live-location-beacon";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 
 export const Route = createFileRoute("/admin/field-sense/team")({
   component: () => (<FieldSenseAdminGuard sub="day_patrol"><MyTeamPage /></FieldSenseAdminGuard>),
@@ -271,6 +271,23 @@ function MyTeamPage() {
           { label: "Radar", to: "/admin/field-sense" },
           { label: "Day Patrol" },
         ]}
+        kpis={
+          <>
+            <PageStat
+              label="Field officers"
+              value={dataQ.isLoading ? "…" : rows.length.toLocaleString("en-IN")}
+              sub={`${punchedIn} punched in now · ${stateFilter === "all" ? "all states" : stateFilter}`}
+            />
+            <PageStat label="In meeting" value={inMeeting.toLocaleString("en-IN")} />
+            {isPast ? (
+              <PageStat label="Checkout missing" value={checkoutMissing.toLocaleString("en-IN")} />
+            ) : (
+              <PageStat label="In transit" value={inTransit.toLocaleString("en-IN")} />
+            )}
+            <PageStat label="Shift ended" value={rows.filter((r) => r.status === "punched_in").length.toLocaleString("en-IN")} />
+            <PageStat label="Not punched in" value={rows.filter((r) => r.status === "not_punched").length.toLocaleString("en-IN")} />
+          </>
+        }
       />
 
       {/* Filter + counters */}
@@ -305,15 +322,6 @@ function MyTeamPage() {
               ))}
             </select>
           </label>
-          <div className="ml-auto flex flex-wrap items-center gap-x-6 gap-y-2">
-            <Counter label="Punched-In" value={`${punchedIn}/${total}`} tone="sky" />
-            <Counter label="In Meeting" value={inMeeting} tone="emerald" />
-            {isPast ? (
-              <Counter label="Checkout missing" value={checkoutMissing} tone="amber" />
-            ) : (
-              <Counter label="In Transit" value={inTransit} tone="amber" />
-            )}
-          </div>
         </div>
       </section>
 
@@ -342,17 +350,6 @@ function MyTeamPage() {
         )}
       </section>
 
-    </div>
-  );
-}
-
-function Counter({ label, value, tone }: { label: string; value: number | string; tone: "sky" | "emerald" | "amber" }) {
-  const toneCls =
-    tone === "sky" ? "text-sky-700 dark:text-sky-300" : tone === "emerald" ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300";
-  return (
-    <div className="flex items-baseline gap-2">
-      <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{label}</span>
-      <span className={`font-display text-lg font-bold tabular-nums ${toneCls}`}>{value}</span>
     </div>
   );
 }

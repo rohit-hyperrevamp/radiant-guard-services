@@ -6,7 +6,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { toast } from "sonner";
 import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { topBreakdown } from "@/lib/insight-parts";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -204,6 +205,18 @@ function DemandsPage() {
     <div className="space-y-4">
       <PageHeader
         title="Demands"
+        kpis={
+          <>
+            <PageStat label="Demands" value={filtered.length.toLocaleString("en-IN")} sub="stock requested, by stage" />
+            {topBreakdown(filtered, (d) => d.status, 3, "Other").map((p) => (
+              <PageStat
+                key={p.key}
+                label={p.label.charAt(0).toUpperCase() + p.label.slice(1).replace(/_/g, " ")}
+                value={p.count.toLocaleString("en-IN")}
+              />
+            ))}
+          </>
+        }
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
         actions={scope.isScoped ? (
           <Button className="rounded-full" onClick={() => { setEditing(null); setOpen(true); }}>

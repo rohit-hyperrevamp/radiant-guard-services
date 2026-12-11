@@ -2,7 +2,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCheck, Trash2 } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -124,6 +124,13 @@ function NotificationCenter() {
         title="Notification Center"
         description="All notifications routed to your account."
         crumbs={[{ label: "Notification Center" }]}
+        kpis={
+          <>
+            <PageStat label="Notifications" value={items.length.toLocaleString("en-IN")} sub="routed to your account" />
+            <PageStat label="New" value={fresh.length.toLocaleString("en-IN")} active={tab === "new"} onClick={() => setTab("new")} />
+            <PageStat label="Done" value={done.length.toLocaleString("en-IN")} active={tab === "done"} onClick={() => setTab("done")} />
+          </>
+        }
       />
 
       <RegisterCard

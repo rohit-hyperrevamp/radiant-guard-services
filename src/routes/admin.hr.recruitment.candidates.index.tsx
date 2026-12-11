@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, Search, Users } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { ScrollingText } from "@/components/ScrollingText";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,6 +73,31 @@ function CandidatesPage() {
         title="Candidates"
         description={`${rows.length} candidate${rows.length === 1 ? "" : "s"}`}
         icon={Users}
+        kpis={
+          <>
+            <PageStat
+              label="Candidates"
+              value={cq.isLoading ? "…" : (cq.data ?? []).length.toLocaleString("en-IN")}
+              sub="every applicant on file"
+              active={!stage}
+              onClick={() => setSearch({ stage: "" })}
+            />
+            {([
+              { key: "pipeline", label: "In pipeline" },
+              { key: "onboarded", label: "Onboarded" },
+              { key: "on_hold", label: "On hold" },
+              { key: "lost", label: "Lost" },
+            ] as const).map((p) => (
+              <PageStat
+                key={p.key}
+                label={p.label}
+                value={cq.isLoading ? "…" : (cq.data ?? []).filter((c) => matchStage(c, p.key)).length.toLocaleString("en-IN")}
+                active={stage === p.key}
+                onClick={() => setSearch({ stage: stage === p.key ? "" : p.key })}
+              />
+            ))}
+          </>
+        }
         actions={
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => downloadCsv("recruitment-candidates", rows.map((c) => ({

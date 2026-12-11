@@ -3,7 +3,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Plus, Trash2, Save, X, Pencil } from "lucide-react";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { topBreakdown } from "@/lib/insight-parts";
 import { RegisterNameCell, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -143,6 +144,26 @@ function RateCardsPage() {
       <PageHeader
         title="Vendor Rate Cards"
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
+        kpis={
+          <>
+            <PageStat
+              label="Rate cards"
+              value={(cardsQ.data ?? []).length.toLocaleString("en-IN")}
+              sub={`${new Set((cardsQ.data ?? []).map((c) => c.item_id)).size} items · ${new Set((cardsQ.data ?? []).map((c) => c.vendor_id)).size} vendors`}
+              active={!vendorFilter}
+              onClick={() => setVendorFilter("")}
+            />
+            {topBreakdown(cardsQ.data ?? [], (c) => c.vendor_id, 3, "Other vendors").map((p) => (
+              <PageStat
+                key={p.key}
+                label={p.other ? p.label : vendorMap.get(p.key)?.name ?? "Vendor"}
+                value={p.count.toLocaleString("en-IN")}
+                active={!p.other && vendorFilter === p.key}
+                onClick={p.other ? undefined : () => setVendorFilter(vendorFilter === p.key ? "" : p.key)}
+              />
+            ))}
+          </>
+        }
         actions={<Button className="rounded-full" onClick={() => { setEditing(null); setOpen(true); }}><Plus className="h-4 w-4" />New Rate Card</Button>}
       />
       <section className="min-w-0 space-y-4 rounded-[22px] bg-card p-4 sm:p-6">

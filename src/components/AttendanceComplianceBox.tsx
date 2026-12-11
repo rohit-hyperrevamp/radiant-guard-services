@@ -205,14 +205,14 @@ export function AttendanceComplianceBox({
           onMouseEnter={warmList}
           onFocus={warmList}
           data-panel="true"
-          className={`dashboard-summary-tile group relative flex h-[124px] min-w-0 snap-start flex-col overflow-hidden rounded-2xl border border-border/40 p-3 text-left transition-colors sm:h-[172px] sm:rounded-[26px] sm:p-5 ${ACCENT_TILE_BG[count > 0 ? "rose" : "emerald"]}`}
+          className={`dashboard-summary-tile group relative flex h-full min-h-[96px] w-full min-w-0 snap-start flex-col gap-3 overflow-hidden rounded-[var(--r-card,22px)] border border-border/40 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 sm:p-5 ${ACCENT_TILE_BG[count > 0 ? "rose" : "emerald"]}`}
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="dashboard-tile-title font-display text-[12px] font-medium leading-tight text-foreground sm:text-[15px]">
+              <div className="dashboard-tile-title font-display text-[13px] font-medium leading-tight text-foreground sm:text-[14px]">
                 Compliance
               </div>
-              <div className="mt-0.5 hidden truncate text-[11px] text-muted-foreground sm:block">
+              <div className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
                 all people / more than {COMPLIANCE_DUTY_LIMIT} duties
               </div>
             </div>

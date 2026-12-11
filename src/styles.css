@@ -3138,3 +3138,40 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 .page-hero { --foreground: oklch(0.99 0 0); --muted-foreground: oklch(1 0 0 / 0.66); --card: var(--page-ink); --page-soft: oklch(0.4 calc(var(--page-c) * 0.5) var(--page-h)); --page: oklch(0.78 var(--page-c) var(--page-h)); }
 /* Thin identity rail on section cards so every block of a page carries its colour. */
 .page-tile-accent { box-shadow: inset 0 3px 0 0 var(--page, var(--accent)); }
+
+/* ── Modern maps (src/lib/modern-map.ts) ─────────────────────────────────── */
+.rmap { background: #eef1f4; font-family: var(--font-sans); }
+.dark .rmap { background: #1b1d21; }
+.rmap .rmap-dim { filter: brightness(.72) contrast(1.05) saturate(.85); }
+.rmap .leaflet-control-zoom.leaflet-bar,
+.rmap .leaflet-bar { border: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 16px -6px rgb(0 0 0 / .25); }
+.rmap .leaflet-bar a {
+  width: 36px; height: 36px; line-height: 36px; font-size: 18px;
+  background: var(--card); color: var(--foreground); border-bottom: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+.rmap .leaflet-bar a:last-child { border-bottom: 0; }
+.rmap .leaflet-bar a:hover { background: var(--secondary); color: var(--foreground); }
+.rmap-switch {
+  display: inline-flex; gap: 2px; padding: 4px; border-radius: 9999px;
+  background: color-mix(in oklab, var(--card) 88%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 16px -6px rgb(0 0 0 / .3);
+}
+.rmap-switch-btn {
+  border: 0; cursor: pointer; padding: 6px 12px; border-radius: 9999px;
+  font: 500 12px/1 var(--font-sans); color: var(--muted-foreground); background: transparent;
+  transition: background-color .15s ease, color .15s ease;
+}
+.rmap-switch-btn:hover { color: var(--foreground); }
+.rmap-switch-btn[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
+.rmap .leaflet-control-attribution {
+  border-radius: 9999px 0 0 0; padding: 2px 10px; font-size: 10px;
+  background: color-mix(in oklab, var(--card) 80%, transparent) !important; color: var(--muted-foreground);
+}
+.rmap .leaflet-control-attribution a { color: inherit; }
+.rmap .leaflet-popup-content-wrapper, .rmap .leaflet-popup-tip {
+  background: var(--card); color: var(--foreground); box-shadow: 0 10px 30px -10px rgb(0 0 0 / .35);
+}
+.rmap .leaflet-popup-content-wrapper { border-radius: 16px; }
+.rmap .leaflet-popup-content { margin: 12px 14px; font: 13px/1.4 var(--font-sans); }
+.rmap .leaflet-popup-close-button { color: var(--muted-foreground) !important; }

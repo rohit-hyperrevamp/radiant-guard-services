@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, SUPER_ADMIN_PHONE } from "@/lib/auth";
 import { logActivity } from "@/lib/activity-log";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { DashboardShell } from "@/components/LiveFeed";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -174,7 +174,37 @@ function MyInventoryPage() {
 
   return (
     <DashboardShell>
-      <PageHeader title="My Uniform" description="Items assigned to you and pending confirmations." crumbs={[{ label: "My Uniform" }]} />
+      <PageHeader
+        title="My Uniform"
+        description="Items assigned to you and pending confirmations."
+        crumbs={[{ label: "My Uniform" }]}
+        kpis={(() => {
+          // Pieces held, split by item (largest three, then the rest).
+          const byItem = new Map<string, number>();
+          for (const h of holdings) byItem.set(h.item_id, (byItem.get(h.item_id) ?? 0) + h.qty);
+          const sorted = Array.from(byItem, ([id, qty]) => ({ id, qty })).sort((a, b) => b.qty - a.qty);
+          const parts = sorted.length > 4
+            ? [...sorted.slice(0, 3), { id: "__other__", qty: sorted.slice(3).reduce((t, x) => t + x.qty, 0) }]
+            : sorted;
+          const total = holdings.reduce((t, h) => t + h.qty, 0);
+          return (
+            <>
+              <PageStat
+                label="Pieces with me"
+                value={total.toLocaleString("en-IN")}
+                sub={pending.length ? `${pending.length} awaiting your confirmation` : "nothing awaiting confirmation"}
+              />
+              {parts.map((p) => (
+                <PageStat
+                  key={p.id}
+                  label={p.id === "__other__" ? "Other items" : itemMap.get(p.id)?.name ?? "Item"}
+                  value={p.qty.toLocaleString("en-IN")}
+                />
+              ))}
+            </>
+          );
+        })()}
+      />
 
       {pending.length > 0 && (
         <section className="rounded-2xl border border-border bg-card p-5">

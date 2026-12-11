@@ -168,7 +168,7 @@ export function MyDocumentFollowup({ variant = "tile", className }: { variant?: 
           <div className="relative flex items-start gap-3">
             {icon}
             <div className="min-w-0 flex-1">
-              <div className="text-lg font-normal leading-tight text-foreground">Your documents &amp; details</div>
+              <div className="font-display text-[15px] font-medium leading-tight text-foreground sm:text-base">Your documents &amp; details</div>
               <div className="mt-0.5 truncate text-xs text-muted-foreground">{subtitle}</div>
             </div>
           </div>
@@ -186,14 +186,14 @@ export function MyDocumentFollowup({ variant = "tile", className }: { variant?: 
           <span className={cn("relative inline-flex w-full items-center justify-between gap-2 rounded-full py-1.5 pl-4 pr-1.5 text-sm font-medium",
             total > 0 ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground")}>
             {total > 0 ? `Send ${total} item${total === 1 ? "" : "s"} now` : "View checklist"}
-            <span className={cn("grid h-8 w-8 place-items-center rounded-full transition-transform group-hover:translate-x-0.5", total > 0 ? "bg-white/20" : "bg-card")}>
+            <span className={cn("grid h-8 w-8 place-items-center rounded-full transition-transform group-hover:translate-x-0.5", total > 0 ? "bg-primary-foreground/20" : "bg-card")}>
               <ArrowUpRight className="h-4 w-4" />
             </span>
           </span>
         </button>
       ) : variant === "banner" ? (
         <button type="button" onClick={() => setOpen(true)} aria-label="Open my documents and details"
-          className="group flex w-full flex-col gap-3 rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition-colors hover:border-primary/40 sm:flex-row sm:items-center">
+          className="group flex w-full flex-col gap-3 rounded-[var(--r-card,22px)] bg-card p-4 text-left ring-1 ring-transparent transition-colors hover:ring-primary/30 sm:flex-row sm:items-center sm:p-5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             {icon}
             <div className="min-w-0">
@@ -208,7 +208,7 @@ export function MyDocumentFollowup({ variant = "tile", className }: { variant?: 
         </button>
       ) : (
         <button type="button" onClick={() => setOpen(true)} aria-label="Open my documents and details"
-          className="group flex h-full min-h-[140px] w-full flex-col justify-between gap-3 rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition-colors hover:border-primary/40">
+          className="group flex h-full min-h-[140px] w-full flex-col justify-between gap-3 rounded-[var(--r-card,22px)] bg-card p-4 text-left ring-1 ring-transparent transition-colors hover:ring-primary/30 sm:p-5">
           <div className="flex items-start gap-3">
             {icon}
             <div className="min-w-0 flex-1">

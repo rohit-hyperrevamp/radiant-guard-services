@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Calendar, CheckCircle2, ChevronLeft, ChevronRight, Clock, MapPin, Plane, Search, ExternalLink, AlertTriangle, XCircle } from "lucide-react";
+import { CalendarDays, Calendar, CheckCircle2, ChevronLeft, ChevronRight, Clock, MapPin, Plane, Search, ExternalLink, AlertTriangle, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   fetchMonthPunches,
@@ -284,7 +284,7 @@ function MyAttendancePage() {
   }, [days, search]);
 
   const totals = useMemo(() => {
-    let present = 0, absent = 0, leave = 0;
+    let present = 0, absent = 0, leave = 0, counted = 0;
     const todayIso = iso(new Date());
     for (const d of days) {
       if (d.isFuture) continue;
@@ -292,11 +292,12 @@ function MyAttendancePage() {
       const punchCode = punchAttendanceCode(rec?.punch, d.date, todayIso, myShiftHours);
       if (rec?.punch?.check_in_at && !rec.punch.check_out_at && !punchCode) continue;
       const code = punchCode ? codeMap.get(punchCode) : rec?.entry?.code ? codeMap.get(rec.entry.code) : undefined;
+      counted += 1;
       if (code?.is_leave) leave += attendanceDayValue(code);
       else if (code?.counts_as_present || code?.is_paid) present += attendanceDayValue(code);
       else absent += 1;
     }
-    return { present, absent, leave };
+    return { present, absent, leave, counted };
   }, [days, byDay, codeMap, myShiftHours]);
 
   function shiftMonth(delta: number) {
@@ -316,6 +317,7 @@ function MyAttendancePage() {
         crumbs={[{ label: "Home", to: "/" }, { label: "My Attendance" }]}
         kpis={
           <>
+            <PageStat label="Days so far" value={totals.counted} icon={CalendarDays} sub={monthLabel} />
             <PageStat label="Present" value={totals.present} icon={CheckCircle2} sub={monthLabel} />
             <PageStat label="Absent" value={totals.absent} icon={XCircle} sub={monthLabel} />
             <PageStat label="Leave" value={totals.leave} icon={Plane} sub={monthLabel} />

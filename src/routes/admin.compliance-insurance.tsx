@@ -13,7 +13,9 @@ import {
 import { ComplianceLedgerScope } from "@/components/ComplianceLedgerScope";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { ArrowLeft, ChevronRight, Download, Search } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
+import { topBreakdown } from "@/lib/insight-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -220,18 +222,6 @@ function useInsuranceRegister(ym: string, head: InsuranceHeadKey, scope: LedgerS
   });
 }
 
-function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="rounded-2xl border border-border/60 bg-card/70 p-3 backdrop-blur">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-1 text-xl font-semibold whitespace-nowrap tabular-nums">{value}</p>
-      {sub ? <p className="mt-0.5 text-[11px] text-muted-foreground">{sub}</p> : null}
-    </div>
-  );
-}
-
 function InsuranceRegisterPage() {
   const now = new Date();
   const { ym: ymParam, head: headParam, scope: scopeParam } = Route.useSearch();
@@ -368,6 +358,24 @@ function InsuranceRegisterPage() {
           { label: "Compliance", to: "/admin/compliance" },
           { label: `${meta.label} Register` },
         ]}
+        kpis={
+          <>
+            <PageStat
+              label="Employees covered"
+              value={isLoading ? "…" : people.toLocaleString("en-IN")}
+              sub={`${inr(total)} recovered · ${monthLabel}`}
+            />
+            {topBreakdown(
+              Array.from(new Map(rows.map((r) => [`${r.candidateId}|${r.unit}`, r])).values()),
+              (r) => r.unit,
+              3,
+              "Other clients",
+            ).map((p) => (
+              <PageStat key={p.key} label={p.label} value={p.count.toLocaleString("en-IN")} />
+            ))}
+            {rows.length === 0 && <PageStat label="Clients covered" value={String(groups.length)} />}
+          </>
+        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <MonthYearPicker
@@ -439,6 +447,37 @@ function InsuranceRegisterPage() {
         }
       />
 
+      <InsightStrip
+        className="mb-3"
+        items={
+          head === "esic"
+            ? [
+                { label: `${meta.label} recovered · ${monthLabel}`, value: inr(total), sub: `${people} employees` },
+                {
+                  label: "Employee contribution",
+                  value: inr(eeTotal),
+                  sub: "Saved deduction amounts",
+                  progress: total > 0 ? { value: eeTotal, max: total } : undefined,
+                },
+                {
+                  label: "Employer contribution",
+                  value: inr(erTotal),
+                  sub: "Saved contribution amounts",
+                  progress: total > 0 ? { value: erTotal, max: total } : undefined,
+                },
+                { label: "ESIC locations", value: String(esicTree.length), sub: `${groups.length} clients` },
+              ]
+            : [
+                { label: `${meta.label} recovered · ${monthLabel}`, value: inr(total), sub: people ? `avg ${inr(total / people)} each` : "No records" },
+                { label: "Clients covered", value: String(groups.length) },
+                {
+                  label: "Clients with cover on",
+                  value: head === "gpaip" ? String(enabledUnits.length) : "—",
+                  sub: head === "gpaip" ? "Client-level GPAIP toggle" : "Employer-borne cover",
+                },
+              ]
+        }
+      />
       <div className="mb-3">
         <ComplianceLedgerScope
           value={scope}
@@ -485,48 +524,6 @@ function InsuranceRegisterPage() {
             className="h-9 pl-8 text-xs"
           />
         </div>
-      </div>
-
-      {/* Totals */}
-      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-5">
-        <StatCard
-          label={`${meta.label} recovered · ${monthLabel}`}
-          value={inr(total)}
-          sub={`${people} employees`}
-        />
-        <StatCard
-          label="Employees covered"
-          value={String(people)}
-          sub={people ? `avg ${inr(total / people)} each` : "No records"}
-        />
-        {head === "esic" ? (
-          <>
-            <StatCard
-              label="Employee contribution"
-              value={inr(eeTotal)}
-              sub="Saved deduction amounts"
-            />
-            <StatCard
-              label="Employer contribution"
-              value={inr(erTotal)}
-              sub="Saved contribution amounts"
-            />
-            <StatCard
-              label="ESIC locations"
-              value={String(esicTree.length)}
-              sub={`${groups.length} clients`}
-            />
-          </>
-        ) : (
-          <>
-            <StatCard label="Clients covered" value={String(groups.length)} />
-            <StatCard
-              label="Clients with cover on"
-              value={head === "gpaip" ? String(enabledUnits.length) : "—"}
-              sub={head === "gpaip" ? "Client-level GPAIP toggle" : "Employer-borne cover"}
-            />
-          </>
-        )}
       </div>
 
       {/* Policies backing this head */}

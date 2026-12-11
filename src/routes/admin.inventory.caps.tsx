@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { Gauge, Building2, UserCog, Pencil, Save, X, Bell } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -298,6 +298,28 @@ function CapsInner() {
         title="Uniform Cap"
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
         icon={Gauge}
+        kpis={
+          <>
+            <PageStat
+              label="Capped holders"
+              value={(branchRows.length + foRows.length).toLocaleString("en-IN")}
+              sub={`${branchRows.length} branches · ${foRows.length} field officers`}
+            />
+            {(
+              [
+                ["green", "Within limits"],
+                ["amber", "Nearing cap"],
+                ["red", "Cap reached"],
+              ] as const
+            ).map(([k, label]) => (
+              <PageStat
+                key={k}
+                label={label}
+                value={[...branchRows, ...foRows].filter((r) => statusFor(r.value, r.min, r.max) === k).length.toLocaleString("en-IN")}
+              />
+            ))}
+          </>
+        }
         actions={
           <Button variant="outline" className="rounded-full" asChild>
             <Link to="/admin/notifications">

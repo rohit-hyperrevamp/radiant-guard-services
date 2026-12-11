@@ -2,8 +2,8 @@ import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Phone, Search, ShieldCheck, UserRound, X } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
+import { Phone, Search, X } from "lucide-react";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -167,13 +167,14 @@ function MyReporteesPage() {
         title="My reportees"
         crumbs={[{ label: "Field dashboard", to: "/admin/field-dashboard" }, { label: "My reportees" }]}
         description="Guards assigned to you."
+        kpis={
+          <>
+            <PageStat label="Reportees" value={rows.length.toLocaleString("en-IN")} sub={`across ${units.length.toLocaleString("en-IN")} clients`} />
+            <PageStat label="Primary posting" value={primaryCount.toLocaleString("en-IN")} />
+            <PageStat label="Secondary only" value={(rows.length - primaryCount).toLocaleString("en-IN")} />
+          </>
+        }
       />
-
-      <div className="grid grid-cols-3 gap-2.5">
-        <StatBox label="Reportees" value={rows.length} />
-        <StatBox label="Primary" value={primaryCount} />
-        <StatBox label="Clients" value={units.length} />
-      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 basis-full sm:basis-auto sm:min-w-[200px]">
@@ -265,18 +266,6 @@ function MyReporteesPage() {
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-function StatBox({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-2xl border border-border/70 bg-card/90 px-3 py-2.5 shadow-sm">
-      <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">{label}</div>
-      <div className="mt-0.5 flex items-center gap-1.5 text-xl font-bold text-foreground">
-        {label === "Reportees" ? <ShieldCheck className="h-4 w-4 text-primary" /> : <UserRound className="h-4 w-4 text-muted-foreground" />}
-        {value}
-      </div>
     </div>
   );
 }

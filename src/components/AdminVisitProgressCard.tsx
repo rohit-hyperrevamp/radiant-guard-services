@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Clock, MapPin, Star } from "lucide-react";
+import { Star } from "lucide-react";
+import { NEGATIVE, PAGE, SlitBar, SlitRing, VizStat } from "@/components/viz/Viz";
 import { supabase } from "@/integrations/supabase/client";
 import { resolveRange, type RangePreset } from "@/lib/field-visits";
 import { FieldSenseRangeFilter } from "@/components/FieldSenseRangeFilter";
@@ -78,13 +79,13 @@ export function AdminVisitProgressCard() {
   })();
 
   return (
-    <section className="rounded-2xl border border-border/60 bg-card/90 shadow-sm backdrop-blur-xl sm:rounded-3xl">
-      <header className="border-b border-border/50 px-4 py-3 space-y-3">
+    <section className="@container rounded-[var(--r-card,22px)] bg-card">
+      <header className="space-y-3 px-4 pt-4 sm:px-5">
         <div className="min-w-0">
-          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
             Site visits
           </div>
-          <h3 className="mt-0.5 font-display text-base font-bold tracking-tight text-foreground">
+          <h3 className="mt-0.5 font-display text-[17px] font-medium text-foreground">
             Completed vs in-progress · {range.label}
           </h3>
         </div>
@@ -99,18 +100,52 @@ export function AdminVisitProgressCard() {
         />
       </header>
 
-      <div className="grid grid-cols-2 gap-2 px-4 py-3 sm:grid-cols-4">
-        <Stat icon={<CheckCircle2 className="h-3.5 w-3.5" />} tone="emerald"
-          label="Completed" value={completed.length} />
-        <Stat icon={<Clock className="h-3.5 w-3.5" />} tone="amber"
-          label="In progress" value={inProgress.length} />
-        <Stat icon={<MapPin className="h-3.5 w-3.5" />} tone="sky"
-          label="Live officers" value={officers} />
-        <Stat icon={<Star className="h-3.5 w-3.5" />} tone="violet"
-          label="Avg rating" value={avgRating ?? "—"} />
+      <div className="grid grid-cols-1 gap-2 px-4 py-3 @sm:grid-cols-2 sm:gap-3 sm:px-5 @3xl:grid-cols-4">
+        <VizStat
+          label="Completed"
+          value={completed.length}
+          sub={rows.length ? `of ${rows.length} visits` : "No visits yet"}
+          chartSide
+          chart={
+            <SlitRing
+              size={48}
+              segments={24}
+              series={
+                rows.length
+                  ? [
+                      { label: "Completed", value: completed.length, color: PAGE },
+                      { label: "In progress", value: inProgress.length, color: "oklch(0.76 0.15 75)" },
+                    ]
+                  : undefined
+              }
+            >
+              <span className="text-[10px] font-medium tabular-nums text-foreground">
+                {rows.length ? `${Math.round((100 * completed.length) / rows.length)}%` : "—"}
+              </span>
+            </SlitRing>
+          }
+        />
+        <VizStat
+          label="In progress"
+          value={inProgress.length}
+          sub="Checked in, not out"
+          chart={<SlitBar value={inProgress.length} max={Math.max(1, rows.length)} segments={24} height={9} color="oklch(0.76 0.15 75)" />}
+        />
+        <VizStat
+          label="Live officers"
+          value={officers}
+          sub="On a site right now"
+          chart={<SlitBar value={officers} max={Math.max(1, inProgress.length)} segments={24} height={9} />}
+        />
+        <VizStat
+          label="Avg rating"
+          value={avgRating ?? "—"}
+          sub="Customer rating out of 5"
+          chart={<SlitBar value={avgRating ?? 0} max={5} segments={5} height={9} color={avgRating != null && avgRating < 3 ? NEGATIVE : PAGE} />}
+        />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 border-t border-border/50 px-4 py-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 px-4 pb-4 sm:px-5 sm:pb-5 @xl:grid-cols-2">
         <Column
           title="In progress"
           tone="amber"
@@ -150,33 +185,6 @@ export function AdminVisitProgressCard() {
   );
 }
 
-function Stat({
-  icon, label, value, tone,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number | string;
-  tone: "emerald" | "amber" | "sky" | "violet";
-}) {
-  const toneCls = {
-    emerald: "text-emerald-700 bg-emerald-500/10 ring-emerald-500/20 dark:text-emerald-400",
-    amber: "text-amber-700 bg-amber-500/10 ring-amber-500/20 dark:text-amber-400",
-    sky: "text-sky-700 bg-sky-500/10 ring-sky-500/20 dark:text-sky-400",
-    violet: "text-violet-700 bg-violet-500/10 ring-violet-500/20 dark:text-violet-400",
-  }[tone];
-  return (
-    <div className="rounded-xl border border-border/50 bg-card/60 p-2.5">
-      <div className={"inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ring-1 " + toneCls}>
-        {icon}
-        {label}
-      </div>
-      <div className="mt-1.5 text-[22px] font-black leading-none tracking-tight text-foreground">
-        {value}
-      </div>
-    </div>
-  );
-}
-
 function Column({
   title, tone, rows, isLoading, empty, renderMeta,
 }: {
@@ -189,7 +197,7 @@ function Column({
 }) {
   const dot = tone === "emerald" ? "bg-emerald-500" : "bg-amber-500";
   return (
-    <div className="rounded-xl border border-border/50 bg-card/60">
+    <div className="rounded-[var(--r-inner,14px)] bg-secondary/60">
       <div className="flex items-center justify-between border-b border-border/50 px-3 py-2">
         <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-foreground">
           <span className={"h-1.5 w-1.5 rounded-full " + dot} />

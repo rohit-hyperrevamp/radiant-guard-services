@@ -9,7 +9,8 @@ import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { topBreakdown } from "@/lib/insight-parts";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -230,6 +231,18 @@ function AssetInventoryPage() {
         title="Asset Inventory"
         description="Houses and immovable assets owned by the company."
         crumbs={[{ label: "Assets", to: "/admin/assets" }, { label: "Asset Inventory" }]}
+        kpis={
+          <>
+            <PageStat
+              label="Properties"
+              value={items.length.toLocaleString("en-IN")}
+              sub={`₹${items.reduce((t, it) => t + Number(it.current_value ?? 0), 0).toLocaleString("en-IN")} current value`}
+            />
+            {topBreakdown(items, (it) => it.city, 3, "Other cities").map((p) => (
+              <PageStat key={p.key} label={p.label} value={p.count.toLocaleString("en-IN")} />
+            ))}
+          </>
+        }
         actions={
           <>
             <Button variant="outline" className="rounded-full" onClick={exportCsv}><Download className="h-4 w-4" /> Export</Button>

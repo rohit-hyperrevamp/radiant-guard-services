@@ -58,7 +58,7 @@ function RadarSummary(){
   const located=rows.filter(p=>validWorkCoordinates(p.lat,p.lng)).length;
   const fo=rows.filter(p=>p.kind==='field_officer'); const foOn=fo.filter(p=>p.check_in_at&&!p.check_out_at).length;
   const n=(v:number)=>loading?'—':v.toLocaleString('en-IN');
-  return <HeroBento hero={<HeroGaugeCard title="On duty now" subtitle={`Checked in and not yet checked out · today, ${date}`} value={onDuty} max={Math.max(1,total)} loading={loading} gaugeLabel="Of the mapped team" caption={loading?undefined:`${onDuty.toLocaleString('en-IN')} of ${total.toLocaleString('en-IN')}`} facts={[
+  return <HeroBento hero={<HeroGaugeCard title="On duty now" subtitle={`Checked in and not yet checked out · today, ${date}`} value={onDuty} max={Math.max(1,total)} display={n(onDuty)} loading={loading} gaugeLabel="Of the mapped team" caption={loading?undefined:`${onDuty.toLocaleString('en-IN')} of ${total.toLocaleString('en-IN')}`} facts={[
       {label:'Field officers on duty',value:`${n(foOn)} / ${n(fo.length)}`},
       {label:'Checked out',value:n(checkedOut)},
       {label:'Saved locations',value:n(located)},

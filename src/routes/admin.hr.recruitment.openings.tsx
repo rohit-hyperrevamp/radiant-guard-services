@@ -3,7 +3,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Briefcase, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
+import { topBreakdown } from "@/lib/insight-parts";
 import { ScrollingText } from "@/components/ScrollingText";
 import { EmployeePicker } from "@/components/EmployeePicker";
 import { Button } from "@/components/ui/button";
@@ -48,7 +50,31 @@ function OpeningsPage() {
   return (
     <div className="space-y-4">
       <PageHeader eyebrow="Recruitment" title="Openings" description="Set up each post and how many interview rounds it needs." icon={Briefcase}
-        actions={<Button onClick={() => setEdit("new")}><Plus className="h-4 w-4" />New opening</Button>} />
+        actions={<Button onClick={() => setEdit("new")}><Plus className="h-4 w-4" />New opening</Button>}
+        kpis={
+          <>
+            <PageStat label="Openings" value={oq.isLoading ? "…" : openings.length.toLocaleString("en-IN")} sub="posts set up for hiring" />
+            {topBreakdown(openings, (o) => o.status, 3, "Other").map((p) => (
+              <PageStat key={p.key} label={p.label.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())} value={p.count.toLocaleString("en-IN")} />
+            ))}
+          </>
+        }
+      />
+      <InsightStrip
+        items={[
+          { label: "Positions", value: openings.reduce((t, o) => t + (o.positions || 0), 0).toLocaleString("en-IN"), sub: "across all openings" },
+          {
+            label: "Filled",
+            value: openings.reduce((t, o) => t + countFor(o.id).filter((c) => c.stage === "onboarded").length, 0).toLocaleString("en-IN"),
+            sub: "candidates onboarded",
+            progress: {
+              value: openings.reduce((t, o) => t + countFor(o.id).filter((c) => c.stage === "onboarded").length, 0),
+              max: Math.max(1, openings.reduce((t, o) => t + (o.positions || 0), 0)),
+            },
+          },
+          { label: "Candidates", value: (cq.data ?? []).filter((c) => c.opening_id).length.toLocaleString("en-IN"), sub: "linked to an opening" },
+        ]}
+      />
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {oq.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
         {!oq.isLoading && openings.length === 0 && <p className="text-sm text-muted-foreground">No openings yet. Create one to start adding candidates.</p>}

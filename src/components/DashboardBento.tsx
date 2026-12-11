@@ -1,8 +1,9 @@
 import type * as React from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowDownLeft, ArrowUpRight, ChevronDown, FileText, Printer, Users } from "lucide-react";
+import { ArrowUpRight, ChevronDown, FileText, Printer, Users } from "lucide-react";
 
 import { CardGeometry, RingDial } from "@/components/Gauge";
+import { DotMatrix, IsoBars, NEGATIVE, PAGE, PAGE_SOFT, SlitRing, SlitStack, shade } from "@/components/viz/Viz";
 import { fmtMoneyCompact } from "@/lib/contract-finance";
 import { cn } from "@/lib/utils";
 
@@ -45,29 +46,12 @@ function ArrowChip({ to, dark = false, label }: { to: string; dark?: boolean; la
   );
 }
 
-/* ---------- Dot-grid breakdown (reference: "Expense Breakdown") ---------- */
-const DOTS = 7;
-type DotTone = "ink" | "navy" | "blue" | "empty";
-const DOT_CLASS: Record<DotTone, string> = {
-  ink: "bg-chart-3",
-  navy: "bg-accent-secondary",
-  blue: "bg-accent",
-  empty: "bg-secondary",
+/* ---------- Workflow breakdown: one dot-matrix lane per stage ---------- */
+const STAGE_COLORS = {
+  done: PAGE,
+  waiting: `color-mix(in oklab, ${PAGE} 55%, ${PAGE_SOFT})`,
+  open: `color-mix(in oklab, ${PAGE_SOFT} 85%, var(--foreground) 6%)`,
 };
-
-function dotRow(done: number, waiting: number, open: number, total: number): DotTone[] {
-  if (total <= 0) return Array(DOTS).fill("empty");
-  const n = (v: number) => Math.round((v / total) * DOTS);
-  const a = n(done);
-  const b = Math.min(DOTS - a, n(waiting));
-  const c = Math.min(DOTS - a - b, n(open));
-  return [
-    ...Array(a).fill("ink"),
-    ...Array(b).fill("navy"),
-    ...Array(c).fill("blue"),
-    ...Array(Math.max(0, DOTS - a - b - c)).fill("empty"),
-  ] as DotTone[];
-}
 
 function BreakdownCard({
   monthLabel,
@@ -112,9 +96,16 @@ function BreakdownCard({
   }>;
   const sites = Math.max(0, ...rows.map((r) => r.total));
   return (
-    <div className={cn(card, "flex h-full min-h-[300px] flex-col")}>
+    <div className={cn(card, "flex h-full flex-col", rows.length > 1 && "min-h-[300px]")}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <h2 className="text-lg font-normal text-foreground">Workflow Breakdown</h2>
+        <div className="min-w-0">
+          <h2 className="text-lg font-normal text-foreground">Workflow Breakdown</h2>
+          <div className="mt-2 display-num text-[32px] leading-none text-foreground">
+            {sites.toLocaleString("en-IN")}{" "}
+            <span className="text-base font-normal text-muted-foreground">sites</span>
+          </div>
+          <div className="mt-1 text-xs text-muted-foreground">Stage completion this period</div>
+        </div>
         <div className="flex items-center gap-2">
           <span className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm text-foreground ring-1 ring-border">
             {monthLabel} <ChevronDown className="h-4 w-4" />
@@ -122,78 +113,51 @@ function BreakdownCard({
           <ArrowChip to="/admin/attendance" label="Open attendance" />
         </div>
       </div>
-      <div className="relative mt-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="display-num text-[32px] text-foreground">
-            {sites.toLocaleString("en-IN")}{" "}
-            <span className="text-base font-normal text-muted-foreground">sites</span>
-          </div>
-          <div className="text-xs text-muted-foreground">Stage completion this period</div>
-        </div>
-        {rows.length > 0 && (
-          <div className="flex flex-wrap gap-3 sm:gap-5">
-            {rows.map((r) => (
-              <RingDial
-                key={r.label}
-                value={r.done}
-                max={Math.max(1, r.total)}
-                tone="auto"
-                size={64}
-                thickness={8}
-                label={r.label}
-                valueClassName="text-[13px]"
-              />
-            ))}
-          </div>
-        )}
-      </div>
-      <div className="relative mt-auto space-y-3 pt-6">
+      <div className="relative mt-auto space-y-3 pt-5">
         {rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">No workflow data for this period yet.</p>
         ) : (
-          rows.map((r) => (
-            <div key={r.label} className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-3">
-              <span className="text-sm text-muted-foreground">{r.label}</span>
+          rows.map((r) => {
+            const pct = r.total > 0 ? Math.round((100 * r.done) / r.total) : 0;
+            return (
               <div
-                className="grid grid-cols-7 gap-2"
+                key={r.label}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--r-inner,14px)] bg-secondary/60 p-3 sm:grid-cols-[96px_minmax(0,1fr)_auto] sm:gap-4"
                 title={`${r.label}: ${r.done} done · ${r.waiting} waiting · ${r.open} open of ${r.total}`}
               >
-                {dotRow(r.done, r.waiting, r.open, r.total).map((t, i) => (
-                  // Same colour, alternating solid / striped texture, as in the reference grid.
-                  <span
-                    key={i}
-                    className={cn(
-                      "mx-auto aspect-square w-full max-w-[34px] rounded-full",
-                      DOT_CLASS[t],
-                      t !== "empty" && i % 2 === 1 && "stripes",
-                    )}
-                  />
-                ))}
+                <div className="min-w-0">
+                  <div className="text-sm text-foreground">{r.label}</div>
+                  <div className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
+                    {r.done.toLocaleString("en-IN")} / {r.total.toLocaleString("en-IN")}
+                  </div>
+                </div>
+                <DotMatrix
+                  cols={34}
+                  rows={2}
+                  className="order-last col-span-2 sm:order-none sm:col-span-1"
+                  series={[
+                    { label: "Done", value: r.done, color: STAGE_COLORS.done },
+                    { label: "Waiting", value: r.waiting, color: STAGE_COLORS.waiting },
+                    { label: "Open", value: r.open, color: STAGE_COLORS.open },
+                  ]}
+                />
+                <SlitRing value={r.done} max={Math.max(1, r.total)} size={46} segments={24}>
+                  <span className="text-[11px] font-medium tabular-nums text-foreground">{pct}%</span>
+                </SlitRing>
               </div>
-            </div>
-          ))
-        )}
-        {rows.length > 0 && (
-          <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-3 pt-1" aria-hidden>
-            <span />
-            <div className="grid grid-cols-7 gap-2 text-center text-[11px] text-muted-foreground">
-              {[14, 29, 43, 57, 71, 86, 100].map((p) => (
-                <span key={p}>{p}%</span>
-              ))}
-            </div>
-          </div>
+            );
+          })
         )}
         <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[11px] text-muted-foreground">
           {(
             [
-              ["ink", "Approved / processed"],
-              ["navy", "Submitted / ready"],
-              ["blue", "Open"],
-              ["empty", "Not started"],
-            ] as Array<[DotTone, string]>
-          ).map(([t, l]) => (
+              [STAGE_COLORS.done, "Approved / processed"],
+              [STAGE_COLORS.waiting, "Submitted / ready"],
+              [STAGE_COLORS.open, "Open"],
+            ] as Array<[string, string]>
+          ).map(([c, l]) => (
             <span key={l} className="inline-flex items-center gap-1.5">
-              <span className={cn("h-2.5 w-2.5 rounded-full", DOT_CLASS[t])} />
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />
               {l}
             </span>
           ))}
@@ -203,7 +167,7 @@ function BreakdownCard({
   );
 }
 
-/* ---------- Striped bars (reference: "Income Sources") ---------- */
+/* ---------- 3D columns: committed vs actual ---------- */
 function BarsCard({
   finance,
   showInvoice,
@@ -215,48 +179,20 @@ function BarsCard({
 }) {
   const bars = finance
     ? [
-        {
-          label: "Committed payroll",
-          short: "Payroll plan",
-          v: finance.committedPayroll,
-          tone: "bg-chart-3",
-          up: true,
-          striped: false,
-        },
-        {
-          label: "Actual payroll",
-          short: "Payroll actual",
-          v: finance.actualPayroll,
-          tone: "bg-accent-secondary",
-          up: finance.actualPayroll >= finance.committedPayroll,
-          striped: true,
-        },
+        { label: "Committed payroll", short: "Payroll plan", v: finance.committedPayroll },
+        { label: "Actual payroll", short: "Payroll actual", v: finance.actualPayroll },
         ...(showInvoice
           ? [
-              {
-                label: "Committed invoice",
-                short: "Invoice plan",
-                v: finance.committedInvoice,
-                tone: "bg-accent",
-                up: true,
-                striped: false,
-              },
-              {
-                label: "Actual invoice",
-                short: "Invoice actual",
-                v: finance.actualInvoice,
-                tone: "bg-sky",
-                up: finance.actualInvoice >= finance.committedInvoice,
-                striped: true,
-              },
+              { label: "Committed invoice", short: "Invoice plan", v: finance.committedInvoice },
+              { label: "Actual invoice", short: "Invoice actual", v: finance.actualInvoice },
             ]
           : []),
       ]
     : [];
-  const max = Math.max(1, ...bars.map((b) => b.v));
   const headline = showInvoice ? finance?.actualInvoice : finance?.actualPayroll;
   const committed = showInvoice ? finance?.committedInvoice : finance?.committedPayroll;
   const pct = finance && committed ? (100 * (headline ?? 0)) / committed : null;
+  const colorOf = (i: number) => shade(i, bars.length);
   return (
     <div className={cn(card, "flex h-full min-h-[300px] flex-col")}>
       <div className="flex items-start justify-between gap-3">
@@ -265,7 +201,7 @@ function BarsCard({
         </h2>
         <ArrowChip to={showInvoice ? "/admin/invoice" : "/admin/payroll"} label="Open register" />
       </div>
-      <div className="mt-4 grid flex-1 gap-6 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.6fr)]">
+      <div className="mt-4 grid flex-1 gap-5 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.6fr)]">
         <div className="flex flex-col">
           <span className="w-fit rounded-full bg-secondary px-3.5 py-1.5 text-xs text-foreground">
             {monthLabel}
@@ -274,66 +210,34 @@ function BarsCard({
             {finance ? fmtMoneyCompact(headline ?? 0) : "—"}
           </div>
           <div className="mt-2 text-sm text-muted-foreground">
-            {showInvoice ? "Invoice earned so far" : "Payroll earned so far"}
-            <br />
-            this month
+            {showInvoice ? "Invoice earned so far" : "Payroll earned so far"} this month
           </div>
-          <div className="mt-auto grid grid-cols-2 gap-x-4 gap-y-1.5 pt-4 text-[11px] text-muted-foreground">
-            {bars.map((b) => (
-              <span
-                key={b.label}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap"
-                title={b.label}
-              >
-                <span className={cn("h-2.5 w-2.5 rounded-full", b.tone)} />
-                {b.short}
-              </span>
-            ))}
+          <div className="mt-auto pt-4">
+            <div className="display-num text-[24px]" style={{ color: PAGE }}>
+              {pct == null ? "—" : `${pct.toFixed(1)}%`}
+            </div>
+            <span className="text-xs text-muted-foreground">of the full-month commitment</span>
           </div>
         </div>
-        <div className="flex flex-col">
-          <div className="flex items-center gap-3">
-            <span className="display-num text-[28px] text-accent">
-              {pct == null ? "—" : `${pct.toFixed(1)}%`}
-            </span>
-            <span className="h-px flex-1 border-t border-dashed border-accent/50" aria-hidden />
-          </div>
-          <span className="text-xs text-muted-foreground">of the full-month commitment</span>
-          <div className="mt-4 flex min-h-[150px] flex-1 items-end gap-2 sm:gap-3">
-            {finance
-              ? bars.map((b) => (
-                  <div key={b.label} className="relative flex h-full flex-1 flex-col justify-end">
-                    {(b.v / max) * 100 < 30 && (
-                      <span className="mx-auto mb-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-card px-2 py-0.5 text-[11px] font-medium text-foreground shadow-sm ring-1 ring-border">
-                        {b.up ? (
-                          <ArrowUpRight className="h-3 w-3" />
-                        ) : (
-                          <ArrowDownLeft className="h-3 w-3" />
-                        )}
-                        {fmtMoneyCompact(b.v)}
-                      </span>
-                    )}
-                    <div
-                      className={cn("relative rounded-[var(--r-inner,14px)]", b.tone, b.striped && "stripes")}
-                      style={{ height: `${Math.max(10, (b.v / max) * 100)}%` }}
-                      title={`${b.label}: ${fmtMoneyCompact(b.v)}`}
-                    >
-                      {(b.v / max) * 100 >= 30 && (
-                        <span className="absolute left-1/2 top-2 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-card px-2 py-0.5 text-[11px] font-medium text-foreground shadow-sm ring-1 ring-border">
-                          {b.up ? (
-                            <ArrowUpRight className="h-3 w-3" />
-                          ) : (
-                            <ArrowDownLeft className="h-3 w-3" />
-                          )}
-                          {fmtMoneyCompact(b.v)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))
-              : Array.from({ length: showInvoice ? 4 : 2 }).map((_, i) => (
-                  <div key={i} className="h-1/2 flex-1 animate-pulse rounded-2xl bg-secondary" />
-                ))}
+        <div className="flex min-w-0 flex-col justify-end gap-3">
+          {finance ? (
+            <IsoBars
+              series={bars.map((b, i) => ({ label: b.label, value: b.v, color: colorOf(i) }))}
+              className="max-h-[170px]"
+            />
+          ) : (
+            <div className="h-[130px] animate-pulse rounded-[var(--r-inner,14px)] bg-secondary" />
+          )}
+          <div className={cn("grid gap-2", bars.length > 2 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2")}>
+            {bars.map((b, i) => (
+              <div key={b.label} className="min-w-0 rounded-[var(--r-inner,14px)] bg-secondary/60 px-2.5 py-2" title={b.label}>
+                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colorOf(i) }} />
+                  <span className="truncate">{b.short}</span>
+                </div>
+                <div className="mt-0.5 truncate text-[13px] font-medium tabular-nums text-foreground">{fmtMoneyCompact(b.v)}</div>
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -410,7 +314,7 @@ function GaugeCard({
           })}
         </svg>
         <div className="absolute inset-x-0 bottom-1 text-center">
-          <div className="display-num text-[28px] text-foreground">
+          <div className="display-num text-[28px] text-foreground" style={value != null && value < 0 ? { color: NEGATIVE } : undefined}>
             {value == null ? "—" : `${value.toFixed(1)}%`}
           </div>
           <div className="text-xs text-muted-foreground">
@@ -467,7 +371,7 @@ export function DashboardBento({
   const showEmployees = employees != null;
 
   const renewalsCard = (
-    <div className="glass-ink relative flex h-full min-h-[160px] flex-col justify-between overflow-hidden rounded-[var(--r-card,22px)] p-4 sm:p-6">
+    <div className="page-hero flex h-full min-h-[160px] flex-col justify-between p-4 sm:p-6">
       <CardGeometry tone="light" className="-right-12 -top-12 h-48 w-48" />
       <div className="relative flex items-start justify-between gap-3">
         <div className="text-[20px] leading-tight sm:text-[22px]">
@@ -535,6 +439,7 @@ export function DashboardBento({
     </div>
   );
 
+  const runTotal = run ? run.processed + run.approved + run.pending + run.open : 0;
   const payrollCard = (
     <Link to="/admin/payroll" className="glass-ink relative flex h-full min-h-[150px] flex-col overflow-hidden rounded-[var(--r-card,22px)] p-4 sm:p-5">
       <CardGeometry tone="light" className="-bottom-12 -right-12 top-auto" />
@@ -549,6 +454,24 @@ export function DashboardBento({
           <ArrowUpRight className="h-4 w-4" />
         </span>
       </div>
+      {run && runTotal > 0 && (
+        <div className="relative mt-4 space-y-1.5">
+          <SlitStack
+            segments={28}
+            height={10}
+            label={`Payroll: ${run.processed} processed, ${run.approved} approved, ${run.pending} ready, ${run.open} open`}
+            series={[
+              { label: "Processed", value: run.processed, color: "rgb(255 255 255)" },
+              { label: "Approved", value: run.approved, color: "rgb(255 255 255 / 0.7)" },
+              { label: "Ready", value: run.pending, color: "rgb(255 255 255 / 0.45)" },
+              { label: "Open", value: run.open, color: "rgb(255 255 255 / 0.16)" },
+            ]}
+          />
+          <div className="text-[11px] tabular-nums text-white/70">
+            {run.processed.toLocaleString("en-IN")} of {runTotal.toLocaleString("en-IN")} sites processed · {run.open.toLocaleString("en-IN")} open
+          </div>
+        </div>
+      )}
       <span className="relative mt-auto inline-flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-white/80">
         Track and print
       </span>

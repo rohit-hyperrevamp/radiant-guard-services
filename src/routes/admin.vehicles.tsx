@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Car, CheckCircle2, Fuel, HelpCircle, ShieldAlert, Wallet, Wind } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
-import { BarList, CardGrid, DashCard, HeroBento, HeroGaugeCard, KpiTile, ShareBar } from "@/components/ModuleDashKit";
+import { CardGrid, DashCard, EmptyBlock, HeroBento, HeroGaugeCard, KpiTile, ShareBar, SignatureCard } from "@/components/ModuleDashKit";
+import { SlitLanes } from "@/components/viz/Viz";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { fmtDate } from "@/lib/vehicle-helpers";
@@ -186,7 +187,7 @@ function VehiclesDashboard() {
   const pucDue = pucExpiring.length + pucExpired.length;
 
   return (
-    <div>
+    <div className="space-y-3 sm:space-y-4">
       <PageHeader
         title="Vehicles"
         description="Overview of fleet, FastTag, insurance, PUC and service status."
@@ -268,8 +269,80 @@ function VehiclesDashboard() {
         </div>
       </HeroBento>
 
-      {/* Documents due first, then this month's fuel spend and the fleet mix */}
-      <div data-tour="due-lists" className="mt-3 sm:mt-4">
+      {/* Signature: slit lanes for this month's fuel spend and the fleet mix */}
+      <div data-tour="breakdown">
+        <CardGrid>
+          {(() => {
+            const rows = [
+              { label: "Petrol", value: fuelSpend.byFuel.Petrol, color: "var(--warning)" },
+              { label: "Diesel", value: fuelSpend.byFuel.Diesel, color: "var(--accent)" },
+              { label: "CNG", value: fuelSpend.byFuel.CNG, color: "var(--success)" },
+            ];
+            return (
+              <SignatureCard
+                title="Fuel spend by fuel type"
+                subtitle={`This month · ₹${Math.round(fuelSpend.total).toLocaleString("en-IN")}`}
+                icon={Fuel}
+                right={<OpenLink to="/admin/vehicles/expense-manager" />}
+                empty={fuelSpend.total === 0 ? "No spend this month yet." : undefined}
+                chart={<SlitLanes series={rows} />}
+                legend={rows.map((r) => ({
+                  ...r,
+                  display: `₹${Math.round(r.value).toLocaleString("en-IN")} · ${fuelSpend.total > 0 ? Math.round((r.value / fuelSpend.total) * 100) : 0}%`,
+                }))}
+                legendCols={2}
+              />
+            );
+          })()}
+          <DashCard
+            title="Fuel spend by payment"
+            subtitle="Share of this month's spend"
+            icon={Wallet}
+            right={<OpenLink to="/admin/vehicles/expense-manager" />}
+          >
+            <ShareBar
+              empty="No spend this month yet."
+              rows={[
+                { label: "PetroCard", value: fuelSpend.byPay.PetroCard, color: "var(--accent-secondary)" },
+                { label: "Cash", value: fuelSpend.byPay.Cash, color: "var(--success)" },
+                { label: "UPI", value: fuelSpend.byPay.UPI, color: "var(--accent)" },
+                { label: "Other", value: fuelSpend.byPay.Other, color: "var(--chart-3)" },
+              ]}
+            />
+            {fuelSpend.total > 0 && (
+              <ul className="mt-4 divide-y divide-border">
+                {(["PetroCard", "Cash", "UPI", "Other"] as const).map((k) => (
+                  <li key={k} className="flex items-center justify-between py-2 text-[13px]">
+                    <span className="text-foreground">{k}</span>
+                    <span className="tabular-nums text-foreground">₹{Math.round(fuelSpend.byPay[k]).toLocaleString("en-IN")}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </DashCard>
+          {(() => {
+            const rows = (["Petrol", "Diesel", "CNG", "Electric", "Other"] as const)
+              .map((k) => ({ label: k, value: fuelStats[k] ?? 0 }))
+              .filter((r) => r.value > 0);
+            return (
+              <SignatureCard
+                title="Fleet by fuel type"
+                subtitle={`${totalVehicles.toLocaleString("en-IN")} vehicles`}
+                icon={Car}
+                right={<OpenLink to="/admin/vehicles/inventory" />}
+                empty={rows.length === 0 ? "No vehicles yet." : undefined}
+                chart={<SlitLanes series={rows} />}
+                legend={rows.map((r) => ({
+                  ...r,
+                  display: `${r.value.toLocaleString("en-IN")} · ${totalVehicles > 0 ? Math.round((r.value / totalVehicles) * 100) : 0}%`,
+                }))}
+              />
+            );
+          })()}
+        </CardGrid>
+      </div>
+      {/* Lists at the bottom: documents expired or due in the next 60 days */}
+      <div data-tour="due-lists">
         <CardGrid>
           <DueListCard
             title="Insurance — expired & renewals"
@@ -320,65 +393,6 @@ function VehiclesDashboard() {
         </CardGrid>
       </div>
 
-      <div data-tour="breakdown" className="mt-3 sm:mt-4">
-        <CardGrid>
-          <DashCard
-            title="Fuel spend by fuel type"
-            subtitle={`This month · ₹${Math.round(fuelSpend.total).toLocaleString("en-IN")}`}
-            icon={Fuel}
-            right={<OpenLink to="/admin/vehicles/expense-manager" />}
-          >
-            <BarList
-              total={fuelSpend.total}
-              empty="No spend this month yet."
-              rows={
-                fuelSpend.total === 0
-                  ? []
-                  : [
-                      { label: "Petrol", value: fuelSpend.byFuel.Petrol, color: "var(--warning)" },
-                      { label: "Diesel", value: fuelSpend.byFuel.Diesel, color: "var(--accent)" },
-                      { label: "CNG", value: fuelSpend.byFuel.CNG, color: "var(--success)" },
-                    ].map((r) => ({ ...r, display: `₹${Math.round(r.value).toLocaleString("en-IN")}` }))
-              }
-            />
-          </DashCard>
-          <DashCard
-            title="Fuel spend by payment"
-            subtitle="Share of this month's spend"
-            icon={Wallet}
-            right={<OpenLink to="/admin/vehicles/expense-manager" />}
-          >
-            <ShareBar
-              empty="No spend this month yet."
-              rows={[
-                { label: "PetroCard", value: fuelSpend.byPay.PetroCard, color: "var(--accent-secondary)" },
-                { label: "Cash", value: fuelSpend.byPay.Cash, color: "var(--success)" },
-                { label: "UPI", value: fuelSpend.byPay.UPI, color: "var(--accent)" },
-                { label: "Other", value: fuelSpend.byPay.Other, color: "var(--chart-3)" },
-              ]}
-            />
-            {fuelSpend.total > 0 && (
-              <ul className="mt-4 divide-y divide-border">
-                {(["PetroCard", "Cash", "UPI", "Other"] as const).map((k) => (
-                  <li key={k} className="flex items-center justify-between py-2 text-[13px]">
-                    <span className="text-foreground">{k}</span>
-                    <span className="tabular-nums text-foreground">₹{Math.round(fuelSpend.byPay[k]).toLocaleString("en-IN")}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </DashCard>
-          <DashCard title="Fleet by fuel type" subtitle={`${totalVehicles.toLocaleString("en-IN")} vehicles`} icon={Car}>
-            <BarList
-              total={totalVehicles}
-              empty="No vehicles yet."
-              rows={(["Petrol", "Diesel", "CNG", "Electric", "Other"] as const)
-                .map((k) => ({ label: k, value: fuelStats[k] ?? 0 }))
-                .filter((r) => r.value > 0)}
-            />
-          </DashCard>
-        </CardGrid>
-      </div>
     </div>
   );
 }
@@ -414,10 +428,7 @@ function DueListCard({ title, rows, empty, to }: {
       right={to ? <OpenLink to={to} /> : undefined}
     >
       {rows.length === 0 ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-          {empty}
-        </div>
+        <EmptyBlock icon={CheckCircle2}>{empty}</EmptyBlock>
       ) : (
         <ul className="max-h-72 divide-y divide-border overflow-y-auto">
           {rows.slice(0, 12).map((r) => (

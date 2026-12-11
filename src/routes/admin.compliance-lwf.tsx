@@ -13,7 +13,9 @@ import {
 import { ComplianceLedgerScope } from "@/components/ComplianceLedgerScope";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { ArrowLeft, ChevronRight, Download, Landmark, Search } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
+import { topBreakdown } from "@/lib/insight-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -166,18 +168,6 @@ function useLwfData(ym: string, scope: LedgerScope) {
   });
 }
 
-function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="rounded-2xl border border-border/60 bg-card/70 p-3 backdrop-blur">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-1 text-xl font-semibold whitespace-nowrap tabular-nums">{value}</p>
-      {sub ? <p className="mt-0.5 text-[11px] text-muted-foreground">{sub}</p> : null}
-    </div>
-  );
-}
-
 function LwfRegisterPage() {
   const now = new Date();
   const { ym: ymParam, scope: scopeParam } = Route.useSearch();
@@ -282,6 +272,27 @@ function LwfRegisterPage() {
           { label: "Compliance", to: "/admin/compliance" },
           { label: "Labour Welfare Fund" },
         ]}
+        kpis={
+          <>
+            <PageStat
+              label="Employees covered"
+              value={isLoading ? "…" : rows.length.toLocaleString("en-IN")}
+              sub={`${inr(totalEe + totalEr)} LWF · ${monthLabel}`}
+              active={state === "all"}
+              onClick={() => setState("all")}
+            />
+            {topBreakdown(rows, (r) => r.state, 3, "Other states").map((p) => (
+              <PageStat
+                key={p.key}
+                label={p.label}
+                value={p.count.toLocaleString("en-IN")}
+                active={!p.other && state === p.key}
+                onClick={p.other ? undefined : () => setState(state === p.key ? "all" : p.key)}
+              />
+            ))}
+            {rows.length === 0 && <PageStat label="States" value={String(groups.length)} />}
+          </>
+        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <MonthYearPicker value={ym} onChange={setYm} />
@@ -330,6 +341,30 @@ function LwfRegisterPage() {
         }
       />
 
+      <InsightStrip
+        className="mb-3"
+        items={[
+          {
+            label: `LWF total · ${monthLabel}`,
+            value: inr(totalEe + totalEr),
+            sub: `${groups.length} state${groups.length === 1 ? "" : "s"}`,
+          },
+          {
+            label: "Employee share",
+            value: inr(totalEe),
+            progress: totalEe + totalEr > 0 ? { value: totalEe, max: totalEe + totalEr } : undefined,
+          },
+          {
+            label: "Employer share",
+            value: inr(totalEr),
+            progress: totalEe + totalEr > 0 ? { value: totalEr, max: totalEe + totalEr } : undefined,
+          },
+          {
+            label: "Average per employee",
+            value: rows.length ? inr((totalEe + totalEr) / rows.length) : "—",
+          },
+        ]}
+      />
       <div className="mb-3">
         <ComplianceLedgerScope
           value={scope}
@@ -375,23 +410,6 @@ function LwfRegisterPage() {
         </div>
       </div>
 
-      {/* Totals */}
-      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <StatCard
-          label={`LWF total · ${monthLabel}`}
-          value={inr(totalEe + totalEr)}
-          sub={`${groups.length} state${groups.length === 1 ? "" : "s"}`}
-        />
-        <StatCard label="Employee share" value={inr(totalEe)} />
-        <StatCard label="Employer share" value={inr(totalEr)} />
-        <StatCard
-          label="Employees covered"
-          value={String(rows.length)}
-          sub={
-            rows.length ? `Avg ${inr((totalEe + totalEr) / rows.length)} per employee` : undefined
-          }
-        />
-      </div>
 
       {isError ? (
         <div role="alert" className="border border-destructive p-4 text-destructive">

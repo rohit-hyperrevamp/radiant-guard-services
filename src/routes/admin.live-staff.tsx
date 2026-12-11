@@ -23,9 +23,9 @@ function StaffAttendance(){
  const totalPages=Math.max(1,Math.ceil((q.data?.filteredTotal??0)/50));
  return <div className="space-y-4">
  <PageHeader title="Staff Attendance" crumbs={[{label:'Staff Attendance'}]} kpis={showTiles?<>
+  <PageStat label="Mapped staff" value={num(t?.total)} onClick={()=>pick('all')} active={filter==='all'}/>
   <PageStat label="Present today" value={num(t?.present)} sub={t?`${fmt(t.checkedIn)} checked in · ${fmt(t.onDuty)} on duty`:undefined} onClick={()=>pick('present')} active={filter==='present'}/>
   <PageStat label="Not marked present" value={num(t?t.total-t.present:undefined)} onClick={()=>pick('not_present')} active={filter==='not_present'}/>
-  <PageStat label="Mapped staff" value={num(t?.total)} onClick={()=>pick('all')} active={filter==='all'}/>
  </>:undefined}/>
  <RegisterCard
   title="Today's attendance"

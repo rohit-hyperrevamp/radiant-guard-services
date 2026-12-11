@@ -5,13 +5,8 @@ import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from "
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, Download, Search } from "lucide-react";
-import {
-  DashStatusBreakdown,
-  DashTile,
-  DashTileGrid,
-  DashTileHeader,
-  DashTileNumber,
-} from "@/components/DashboardTiles";
+import { PageInsights, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
 import { CharterPagination } from "@/components/CharterPagination";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -599,41 +594,48 @@ export function AttendanceCharter({
 
   return (
     <div className="space-y-4">
-      {/* Overview: the dashboard's own KPI tiles (ink + blue hero, white tiles). */}
-      <DashTileGrid>
-        <DashTile tone="ink" to="/admin/customers/customer-manager">
-          <DashTileHeader label="Organizations" sub="clients on this charter" />
-          <DashTileNumber>
-            {fmt(organizationCount ?? new Set(units.map((u) => u.customer_name)).size)}
-          </DashTileNumber>
-        </DashTile>
-        <DashTile tone="brand" to="/admin/customers/unit-manager">
-          <DashTileHeader label="Clients" sub="sites being marked" />
-          <DashTileNumber>{fmt(units.length)}</DashTileNumber>
-        </DashTile>
-        <DashTile>
-          <DashTileHeader
+      {/* Insight band: sheets by stage as the attendance dot matrix (tap a stage to filter),
+          then the charter's organisations and clients in one strip. */}
+      <div className="space-y-3">
+        <PageInsights className="!mb-3">
+          <PageStat
             label="Attendance"
-            sub={`${countsLoading ? "—" : fmt(total)} sites in this payroll window`}
-            arrow={false}
+            value={countsLoading ? "—" : fmt(total)}
+            sub="sites in this payroll window"
           />
-          <DashStatusBreakdown
-            unavailable={countsLoading}
-            active={statusFilter}
-            onPick={
-              onStatusFilterChange
-                ? (k) => onStatusFilterChange(k as AttendanceStatusFilter)
-                : undefined
-            }
-            parts={[
-              { key: "approved", label: "Approved", value: sheets.approved, tone: "ink" },
-              { key: "submitted", label: "Submitted", value: sheets.submitted, tone: "navy" },
-              { key: "open", label: "Open", value: sheets.open, tone: "sky" },
-            ]}
-          />
-        </DashTile>
-        {extraTiles}
-      </DashTileGrid>
+          {(
+            [
+              { key: "approved", label: "Approved", value: sheets.approved },
+              { key: "submitted", label: "Submitted", value: sheets.submitted },
+              { key: "open", label: "Open", value: sheets.open },
+            ] as const
+          ).map((p) => (
+            <PageStat
+              key={p.key}
+              label={p.label}
+              value={countsLoading ? "—" : fmt(p.value)}
+              active={statusFilter === p.key}
+              onClick={
+                onStatusFilterChange
+                  ? () => onStatusFilterChange((statusFilter === p.key ? "all" : p.key) as AttendanceStatusFilter)
+                  : undefined
+              }
+            />
+          ))}
+          {extraTiles}
+        </PageInsights>
+        <InsightStrip
+          items={[
+            {
+              label: "Organizations",
+              value: fmt(organizationCount ?? new Set(units.map((u) => u.customer_name)).size),
+              sub: "clients on this charter",
+              to: "/admin/customers/customer-manager",
+            },
+            { label: "Clients", value: fmt(units.length), sub: "sites being marked", to: "/admin/customers/unit-manager" },
+          ]}
+        />
+      </div>
 
       {/* Site list */}
       <div className="rounded-[22px] bg-card p-5 sm:p-6">

@@ -57,7 +57,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CardGrid, HeroBento, HeroGaugeCard, KpiTile } from "@/components/ModuleDashKit";
+import { CardFill, CardGrid, EmptyBlock, HeroBento, HeroGaugeCard, KpiTile, SignatureCard } from "@/components/ModuleDashKit";
+import { IsoBars, WaveChart } from "@/components/viz/Viz";
 import { RegisterNameCell } from "@/components/RegisterCard";
 import {
   Dialog,
@@ -1302,7 +1303,78 @@ export function InventoryOwnerDashboard() {
             );
           })()}
 
-          {/* What needs doing: pending actions (SLA) beside the reorder alerts */}
+          {/* Signature: stock as 3D cubes by category, then PO spend waves (or who holds the stock) */}
+          {(() => {
+            const catRows = catSplit
+              .filter((c) => c.value > 0)
+              .sort((a, b) => b.value - a.value)
+              .slice(0, 7)
+              .map((c) => ({ label: c.name, value: c.value, display: inr(c.value) }));
+            const holdRows = [
+              { label: "Branches", value: branchHoldings.reduce((t, r) => t + r.qty, 0) },
+              { label: "Field officers", value: foHoldings.reduce((t, r) => t + r.qty, 0) },
+              { label: "Guards", value: guardHoldings.reduce((t, r) => t + r.qty, 0) },
+            ];
+            const periodSpend = spendSeries.reduce((t, d) => t + d.spend, 0);
+            const periodOrders = spendSeries.reduce((t, d) => t + d.orders, 0);
+            return (
+              <CardGrid>
+                <SignatureCard
+                  title="Stock by category"
+                  subtitle="On-hand value at standard cost"
+                  icon={Boxes}
+                  right={
+                    <Link to="/admin/inventory/stock" className="flex items-center gap-1 text-[13px] text-accent hover:underline">
+                      View stock <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  }
+                  empty={
+                    balancesQ.isLoading || itemsQ.isLoading
+                      ? "Loading stock…"
+                      : catRows.length === 0
+                        ? "No stock on hand for this selection."
+                        : undefined
+                  }
+                  chart={<IsoBars stacked series={catRows} className="max-h-[170px]" />}
+                  legend={catRows}
+                />
+                {scope.isScoped ? (
+                  <SignatureCard
+                    title="Who holds the stock"
+                    subtitle="Units in hand under your branch"
+                    icon={Users}
+                    empty={holdRows.every((r) => r.value === 0) ? "Nothing in hand." : undefined}
+                    chart={<IsoBars stacked series={holdRows} className="max-h-[170px]" />}
+                    legend={holdRows}
+                  />
+                ) : (
+                  <SignatureCard
+                    title={`PO spend · ${RANGE_LABEL[range].toLowerCase()}`}
+                    subtitle={`${periodOrders.toLocaleString("en-IN")} POs · ${inr(periodSpend)}`}
+                    icon={ShoppingCart}
+                    right={
+                      <Link to="/admin/inventory/purchase-orders" className="flex items-center gap-1 text-[13px] text-accent hover:underline">
+                        Orders <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    }
+                    empty={poQ.isLoading ? "Loading orders…" : periodOrders === 0 ? "No purchase orders in this period." : undefined}
+                    chart={
+                      <WaveChart
+                        series={spendSeries.map((d) => ({ label: d.date, value: d.spend }))}
+                        className="h-[130px] sm:h-[160px]"
+                      />
+                    }
+                    legend={[
+                      { label: "Spend", value: periodSpend, display: inr(periodSpend) },
+                      { label: "Orders", value: periodOrders },
+                    ]}
+                  />
+                )}
+              </CardGrid>
+            );
+          })()}
+
+          {/* Lists: pending actions (SLA) beside the reorder alerts */}
           <CardGrid>
           {/* Live Notifications — pending actions across the inventory pipeline */}
           <Panel
@@ -1599,15 +1671,18 @@ function Panel({
   className?: string;
 }) {
   return (
-    <section className={`flex min-w-0 flex-col rounded-[var(--r-card)] bg-card p-4 sm:p-5 ${className}`}>
+    <section className={`flex h-full min-w-0 flex-col rounded-[var(--r-card)] bg-card p-4 sm:p-5 ${className}`}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-medium leading-tight text-foreground">{title}</h2>
+          <h2 className="font-display text-[15px] font-medium leading-tight text-foreground sm:text-base">{title}</h2>
           {subtitle && <p className="mt-1 text-[13px] text-muted-foreground">{subtitle}</p>}
         </div>
         {right}
       </div>
-      {children}
+      <div className="flex min-w-0 flex-1 flex-col [&:has([data-empty])>[data-card-fill]]:hidden">
+        {children}
+        <CardFill />
+      </div>
     </section>
   );
 }
@@ -1732,7 +1807,7 @@ function DataTable({ head, children }: { head: string[]; children: React.ReactNo
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="py-2 text-[13px] text-muted-foreground">{children}</p>;
+  return <EmptyBlock>{children}</EmptyBlock>;
 }
 
 function CountTile({

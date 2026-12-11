@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { downloadCsv } from "@/lib/csv-export";
 import { SearchSelect } from "@/components/SearchSelect";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { PayrollTabs } from "@/components/PayrollTabs";
 import { Switch } from "@/components/ui/switch";
@@ -212,6 +212,32 @@ function AdditionList() {
         title="Additions"
         description="Record and track employee additions (bonus, incentives, allowances, reimbursements) applied to payroll."
         crumbs={[{ label: "Payroll", to: "/admin/payroll" }, { label: "Additions" }]}
+        kpis={
+          <>
+            <PageStat
+              label="All additions"
+              value={items.length.toLocaleString("en-IN")}
+              active={statusFilter === "all"}
+              onClick={() => setStatusFilter("all")}
+            />
+            {(
+              [
+                { key: "active", label: "Active" },
+                { key: "paused", label: "Paused" },
+                { key: "completed", label: "Completed" },
+                { key: "cancelled", label: "Cancelled" },
+              ] as const
+            ).map((p) => (
+              <PageStat
+                key={p.key}
+                label={p.label}
+                value={items.filter((i) => i.status === p.key).length.toLocaleString("en-IN")}
+                active={statusFilter === p.key}
+                onClick={() => setStatusFilter(statusFilter === p.key ? "all" : p.key)}
+              />
+            ))}
+          </>
+        }
       />
 
       <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">

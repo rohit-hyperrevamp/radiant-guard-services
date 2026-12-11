@@ -1,4 +1,5 @@
 import { roadRoute } from "@/lib/road-route";
+import { attachModernBasemap } from "@/lib/modern-map";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -48,8 +49,7 @@ export function OfficerDayMap({ candidateId, date }: { candidateId: string; date
   const mapRef = useRef<any>(null);
   const layerRef = useRef<any>(null);
   const [ready, setReady] = useState(false);
-  const [kind, setKind] = useState<"street" | "satellite">("street");
-  const tileRef = useRef<any>(null);
+  const detachRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,25 +58,14 @@ export function OfficerDayMap({ candidateId, date }: { candidateId: string; date
       await import("leaflet/dist/leaflet.css");
       if (cancelled || !el.current || mapRef.current) return;
       const map = L.map(el.current, { zoomControl: true }).setView([18.52, 73.86], 11);
-      tileRef.current = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(map);
+      detachRef.current = attachModernBasemap(L, map);
       layerRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;
       setReady(true);
     })();
-    return () => { cancelled = true; mapRef.current?.remove(); mapRef.current = null; };
+    return () => { cancelled = true; detachRef.current?.(); detachRef.current = null; mapRef.current?.remove(); mapRef.current = null; };
   }, []);
 
-  useEffect(() => {
-    if (!ready) return;
-    (async () => {
-      const L = (await import("leaflet")).default;
-      tileRef.current?.remove();
-      tileRef.current = kind === "street"
-        ? L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 })
-        : L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { attribution: "© Esri", maxZoom: 19 });
-      tileRef.current.addTo(mapRef.current);
-    })();
-  }, [kind, ready]);
 
   useEffect(() => {
     if (!ready || !q.data) return;
@@ -131,9 +120,6 @@ export function OfficerDayMap({ candidateId, date }: { candidateId: string; date
         <div className="text-[13px] font-semibold">Location & duties map</div>
         <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
           <span>🟢 Log in</span><span>🟣 Visits</span><span>🔴 Log out</span><span>🔵 Trail / live</span>
-          <button className="rounded-full border border-border px-2 py-0.5 font-semibold text-foreground" onClick={() => setKind((k) => (k === "street" ? "satellite" : "street"))}>
-            {kind === "street" ? "Satellite" : "Street"}
-          </button>
         </div>
       </div>
       <div className="relative">

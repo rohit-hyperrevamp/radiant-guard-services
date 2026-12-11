@@ -7,7 +7,8 @@ import { Building2, Download, Search } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageInsights, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
 import { PayrollTabs } from "@/components/PayrollTabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -194,11 +195,24 @@ function EmployerContributionsPage() {
 
       <PayrollTabs />
 
-      <div className="mb-4 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:gap-3 md:grid-cols-4">
-        <SummaryTile label="Contributions" value={String(filtered.length)} />
-        <SummaryTile label="Employees" value={String(new Set(filtered.map((r) => r.candidate_id)).size)} />
-        <SummaryTile label="Total employer outgo" value={fmtINR(total)} tone />
-        <SummaryTile label="Heads" value={String(byHead.length)} />
+      {/* Insight band: employer outgo split by its largest heads (payroll waves), then counts. */}
+      <div className="mb-4 space-y-3">
+        <PageInsights className="!mb-3">
+          <PageStat label="Total employer outgo" value={fmtINR(total)} sub={`${filtered.length} contributions`} />
+          {(byHead.length > 4
+            ? [...byHead.slice(0, 3), { name: "Other heads", amount: byHead.slice(3).reduce((t, h) => t + h.amount, 0) }]
+            : byHead
+          ).map((h) => (
+            <PageStat key={h.name} label={h.name} value={fmtINR(h.amount)} />
+          ))}
+        </PageInsights>
+        <InsightStrip
+          items={[
+            { label: "Contributions", value: String(filtered.length) },
+            { label: "Employees", value: String(new Set(filtered.map((r) => r.candidate_id)).size) },
+            { label: "Heads", value: String(byHead.length) },
+          ]}
+        />
       </div>
 
       <div className="rounded-3xl border border-border/70 bg-card shadow-sm">
@@ -308,13 +322,3 @@ function EmployerContributionsPage() {
   );
 }
 
-function SummaryTile({ label, value, tone }: { label: string; value: string; tone?: boolean }) {
-  return (
-    <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 shadow-sm">
-      <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{label}</div>
-      <div className={cn("mt-1 text-lg font-semibold tabular-nums", tone && "text-violet-700 dark:text-violet-300")}>
-        {value}
-      </div>
-    </div>
-  );
-}

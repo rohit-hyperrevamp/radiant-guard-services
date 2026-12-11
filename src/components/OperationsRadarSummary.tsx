@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { attachModernBasemap } from "@/lib/modern-map";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, BatteryCharging, MapPin, Users } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { SlitBar, SlitRing, VizStat } from "@/components/viz/Viz";
 import { supabase } from "@/integrations/supabase/client";
 import { ROLE_KEYS } from "@/lib/role-keys";
 import { useManagerFieldOfficerScope } from "@/lib/use-manager-scope";
@@ -118,10 +120,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
       if (cancelled || !mapEl.current) return;
       LRef.current = L;
       const map = L.map(mapEl.current, { center: [22.9734, 78.6569], zoom: 4, zoomControl: true });
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "© OpenStreetMap",
-        maxZoom: 19,
-      }).addTo(map);
+      attachModernBasemap(L, map);
       mapRef.current = map;
       setReady(true);
     })();
@@ -179,63 +178,60 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
   const charged = rows.filter((r) => (r.battery_pct ?? 100) > 40).length;
 
   return (
-    <section className="rounded-2xl border border-border/60 bg-card/90 shadow-sm sm:rounded-3xl">
-      <header className="flex items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
+    <section className="@container rounded-[var(--r-card,22px)] bg-card">
+      <header className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-5">
         <div className="min-w-0">
-          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
             Radar
           </div>
-          <h3 className="mt-0.5 font-display text-base font-bold tracking-tight text-foreground">
+          <h3 className="mt-0.5 font-display text-[17px] font-medium text-foreground">
             Field officers live now
           </h3>
         </div>
         {!expanded && (
           <Link
             to="/admin/field-sense"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/60 bg-background px-3 py-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[12px] text-foreground ring-1 ring-border hover:bg-secondary"
           >
             Full map <ArrowUpRight className="h-3 w-3" />
           </Link>
         )}
       </header>
 
-      <div className="grid grid-cols-3 gap-2 px-4 py-3">
-        <Stat icon={<Users className="h-3.5 w-3.5" />} tone="sky" label="Field officers" value={totalsQ.data?.fo ?? 0} />
-        <Stat icon={<MapPin className="h-3.5 w-3.5" />} tone="amber" label="With GPS ping" value={`${rows.length}/${onDuty}`} />
-        <Stat icon={<BatteryCharging className="h-3.5 w-3.5" />} tone="emerald" label="Healthy battery" value={charged} />
+      <div className="grid grid-cols-1 gap-2 px-4 py-3 @lg:grid-cols-3 sm:gap-3 sm:px-5">
+        <VizStat
+          label="Field officers"
+          value={totalsQ.data?.fo ?? 0}
+          sub={`${onDuty} on duty now`}
+          chartSide
+          chart={
+            <SlitRing value={onDuty} max={Math.max(1, totalsQ.data?.fo ?? 0)} size={48} segments={24}>
+              <span className="text-[10px] font-medium tabular-nums text-foreground">
+                {totalsQ.data?.fo ? `${Math.round((100 * onDuty) / totalsQ.data.fo)}%` : "—"}
+              </span>
+            </SlitRing>
+          }
+        />
+        <VizStat
+          label="With GPS ping"
+          value={`${rows.length}/${onDuty}`}
+          chart={<SlitBar value={rows.length} max={Math.max(1, onDuty)} segments={24} height={9} />}
+        />
+        <VizStat
+          label="Healthy battery"
+          value={charged}
+          sub="Above 40% charge"
+          chart={<SlitBar value={charged} max={Math.max(1, rows.length)} segments={24} height={9} />}
+        />
       </div>
 
-      <div className="px-4 pb-4">
+      <div className="px-4 pb-4 sm:px-5 sm:pb-5">
         <div
           ref={mapEl}
-          className={`${expanded ? "h-[min(62vh,620px)] min-h-[440px]" : "h-[300px]"} w-full overflow-hidden rounded-xl border border-border/50`}
+          className={`${expanded ? "h-[min(62vh,620px)] min-h-[440px]" : "h-[300px]"} w-full overflow-hidden rounded-[var(--r-inner,14px)]`}
         />
       </div>
     </section>
-  );
-}
-
-function Stat({
-  icon, label, value, tone,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number | string;
-  tone: "emerald" | "amber" | "sky";
-}) {
-  const toneCls = {
-    emerald: "text-emerald-700 bg-emerald-500/10 ring-emerald-500/20 dark:text-emerald-400",
-    amber: "text-amber-700 bg-amber-500/10 ring-amber-500/20 dark:text-amber-400",
-    sky: "text-sky-700 bg-sky-500/10 ring-sky-500/20 dark:text-sky-400",
-  }[tone];
-  return (
-    <div className="rounded-xl border border-border/50 bg-card/60 p-2.5">
-      <div className={"inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase whitespace-nowrap tracking-wider ring-1 " + toneCls}>
-        {icon}
-        {label}
-      </div>
-      <div className="mt-1.5 text-[22px] font-black leading-none tracking-tight whitespace-nowrap text-foreground">{value}</div>
-    </div>
   );
 }
 

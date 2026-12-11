@@ -304,13 +304,13 @@ export function OperationsOrgTree() {
   }, [data]);
 
   return (
-    <section className="rounded-2xl border border-border/60 bg-card/90 shadow-sm sm:rounded-3xl">
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/50 px-4 py-3 sm:flex sm:flex-wrap sm:justify-between">
+    <section className="rounded-[var(--r-card,22px)] bg-card">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/50 px-4 py-4 sm:flex sm:flex-wrap sm:justify-between sm:px-5">
         <div className="min-w-0">
-          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
             Organizational tree
           </div>
-          <h3 className="mt-0.5 flex items-center gap-2 font-display text-base font-bold tracking-tight text-foreground">
+          <h3 className="mt-0.5 flex items-center gap-2 font-display text-[17px] font-medium text-foreground">
             <Network className="h-4 w-4 text-muted-foreground" />
             Operations
           </h3>

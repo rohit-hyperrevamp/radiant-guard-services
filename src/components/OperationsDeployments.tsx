@@ -1,7 +1,8 @@
 import { useManagerFieldOfficerScope } from "@/lib/use-manager-scope";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ChevronLeft, ChevronRight, MapPin, Repeat, Search, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, Repeat, Search } from "lucide-react";
+import { NEGATIVE, PAGE as PAGE_COLOR, SlitBar, SlitRing, VizStat } from "@/components/viz/Viz";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages, fetchInChunks } from "@/lib/supabase-batch";
@@ -167,6 +168,11 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
     () => (dir ? dir.units.filter((u) => (dir.foByUnit.get(u.id) ?? []).length === 0).length : 0),
     [dir],
   );
+  // Field officers who hold at least one site (drawn as a share of all field officers).
+  const deployedFos = useMemo(
+    () => (dir ? dir.fos.filter((f) => (dir.unitsByFo.get(f.id) ?? []).length > 0).length : 0),
+    [dir],
+  );
 
   const switchMut = useMutation({
     mutationFn: async ({ units, foId, kind, mode }: { units: UnitRow[]; foId: string; kind: AssignmentKind; mode: AssignmentMode }) => {
@@ -200,14 +206,14 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
 
 
   return (
-    <section className="rounded-[var(--r-card,22px)] bg-card">
-      <header className="space-y-3 border-b border-border/50 px-4 py-3">
+    <section className="@container rounded-[var(--r-card,22px)] bg-card">
+      <header className="space-y-3 border-b border-border/50 px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
               Deployments
             </div>
-            <h3 className="mt-0.5 font-display text-base font-bold tracking-tight text-foreground">
+            <h3 className="mt-0.5 font-display text-[17px] font-medium text-foreground">
               {view === "unit" ? "By client site" : "By employee"}
             </h3>
           </div>
@@ -231,20 +237,50 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <Stat icon={<MapPin className="h-3.5 w-3.5" />} tone="sky" label="Active sites" value={totalUnits} />
-          <Stat icon={<Users className="h-3.5 w-3.5" />} tone="emerald" label="Field officers" value={totalFos} />
+        <div className="grid grid-cols-1 gap-2 @xl:grid-cols-3 sm:gap-3">
+          <VizStat
+            label="Active sites"
+            value={totalUnits.toLocaleString("en-IN")}
+            sub={`${(totalUnits - unassigned).toLocaleString("en-IN")} with a field officer`}
+            chartSide
+            chart={
+              <SlitRing
+                size={48}
+                segments={24}
+                series={
+                  totalUnits
+                    ? [
+                        { label: "Assigned", value: totalUnits - unassigned, color: PAGE_COLOR },
+                        { label: "Unassigned", value: unassigned, color: NEGATIVE },
+                      ]
+                    : undefined
+                }
+              >
+                <span className="text-[10px] font-medium tabular-nums text-foreground">
+                  {totalUnits ? `${Math.round((100 * (totalUnits - unassigned)) / totalUnits)}%` : "—"}
+                </span>
+              </SlitRing>
+            }
+          />
+          <VizStat
+            label="Field officers"
+            value={totalFos.toLocaleString("en-IN")}
+            sub={`${deployedFos.toLocaleString("en-IN")} holding sites`}
+            chart={<SlitBar value={deployedFos} max={Math.max(1, totalFos)} segments={24} height={9} />}
+          />
           <button
             type="button"
             aria-pressed={onlyUnassigned}
+            data-no-pill
             onClick={() => { setView("unit"); setOnlyUnassigned((v) => !v); setPage(0); }}
-            className={`block min-w-0 rounded-2xl text-left transition-shadow ${onlyUnassigned ? "ring-2 ring-rose-500/50" : ""}`}
+            className={`block min-w-0 rounded-[var(--r-inner,14px)] text-left transition-shadow ${onlyUnassigned ? "ring-2 ring-rose-500/50" : ""}`}
           >
-            <Stat
-              icon={<AlertTriangle className="h-3.5 w-3.5" />}
-              tone="rose"
+            <VizStat
+              negative
               label={onlyUnassigned ? "Unassigned · filtered" : "Unassigned sites"}
-              value={unassigned}
+              value={unassigned.toLocaleString("en-IN")}
+              sub="Tap to list only these"
+              chart={<SlitBar value={unassigned} max={Math.max(1, totalUnits)} segments={24} height={9} color={NEGATIVE} />}
             />
           </button>
         </div>
@@ -530,29 +566,5 @@ function SwitchOfficerDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function Stat({
-  icon, label, value, tone,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number | string;
-  tone: "emerald" | "sky" | "rose";
-}) {
-  const toneCls = {
-    emerald: "text-emerald-700 bg-emerald-500/10 ring-emerald-500/20 dark:text-emerald-400",
-    sky: "text-sky-700 bg-sky-500/10 ring-sky-500/20 dark:text-sky-400",
-    rose: "text-rose-700 bg-rose-500/10 ring-rose-500/20 dark:text-rose-400",
-  }[tone];
-  return (
-    <div className="rounded-xl border border-border/50 bg-card/60 p-2.5">
-      <div className={"inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ring-1 " + toneCls}>
-        {icon}
-        {label}
-      </div>
-      <div className="mt-1.5 text-[22px] font-black leading-none tracking-tight text-foreground">{value}</div>
-    </div>
   );
 }
