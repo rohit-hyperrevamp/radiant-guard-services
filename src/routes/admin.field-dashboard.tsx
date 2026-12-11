@@ -55,6 +55,7 @@ import { UanFollowUp } from "@/components/UanFollowUp";
 import { ContractDesignationFollowUp } from "@/components/ContractDesignationFollowUp";
 import { VisitProofs } from "@/components/VisitProofs";
 import { TasksSummaryTile, useTaskSummary } from "@/components/TasksSummaryTile";
+import { OpenPositionsCard } from "@/components/recruitment/OpenPositionsCard";
 import { createThrottle } from "@/lib/dashboard-realtime";
 import { DeferredMount } from "@/components/DashboardLazy";
 
@@ -926,6 +927,8 @@ function FieldOfficerDashboard() {
             <TasksSummaryTile summary={taskSummary.data ?? null} />
           </div>
         </section>
+
+        <OpenPositionsCard />
 
         <section className="overflow-hidden rounded-3xl border border-border/70 bg-[rgb(var(--tint-slate))] shadow-sm">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/60 px-5 py-4">

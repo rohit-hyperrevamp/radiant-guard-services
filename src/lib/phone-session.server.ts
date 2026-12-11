@@ -21,6 +21,19 @@ export function randomPassword(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * verifyOtp stores the resulting session on the client that ran it. Run it on a
+ * one-off client so the shared service-role client never starts acting as the user.
+ */
+export async function verifyOnFreshClient(type: "signup" | "magiclink", tokenHash: string) {
+  const { createClient } = await import("@supabase/supabase-js");
+  const { PRODUCTION_SUPABASE, supabaseServiceRoleKey } = await import("@/lib/server-env");
+  const once = createClient(PRODUCTION_SUPABASE["SUPABASE_URL"], supabaseServiceRoleKey(), {
+    auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
+  });
+  return once.auth.verifyOtp({ type, token_hash: tokenHash });
+}
+
 export async function mintPhoneSession(phone: string): Promise<MintedSession> {
   if (!/^\d{10}$/.test(phone)) throw new Error("Invalid mobile number.");
   const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
@@ -47,11 +60,11 @@ export async function mintPhoneSession(phone: string): Promise<MintedSession> {
   // the type it actually issued.
   const issued = String(link.data?.properties?.verification_type ?? "magiclink");
   const otpType = (issued === "signup" ? "signup" : "magiclink") as "signup" | "magiclink";
-  let signedIn = await supabaseAdmin.auth.verifyOtp({ type: otpType, token_hash: tokenHash });
+  let signedIn = await verifyOnFreshClient(otpType, tokenHash);
   if ((signedIn.error || !signedIn.data.session) && otpType === "magiclink") {
     const retry = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email });
     const h = retry.data?.properties?.hashed_token;
-    if (h) signedIn = await supabaseAdmin.auth.verifyOtp({ type: "signup", token_hash: h });
+    if (h) signedIn = await verifyOnFreshClient("signup", h);
   }
   if (signedIn.error || !signedIn.data.session) {
     console.error("[phone-session] verify failed", issued, signedIn.error?.message);

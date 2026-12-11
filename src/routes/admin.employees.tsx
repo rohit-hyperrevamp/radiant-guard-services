@@ -14,6 +14,7 @@ import { EmployeePostingsDialog } from "@/components/EmployeePostingsDialog";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useServerFn } from "@tanstack/react-start";
+import { endOffboardedSessions } from "@/lib/offboarding.functions";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { EmployeeAvatar } from "@/components/EmployeeAvatar";
 import { ScrollingText } from "@/components/ScrollingText";
@@ -3327,6 +3328,7 @@ function EmployeesPage() {
     onError: (e) => toast.error(getMutationErrorMessage(e, "Reactivation failed")),
   });
 
+  const endSessions = useServerFn(endOffboardedSessions);
   const offboardMut = useMutation({
     mutationFn: async ({
       candidate,
@@ -3460,6 +3462,13 @@ function EmployeesPage() {
             "Employee offboarded, but inventory return failed to post. Please review Stock Ledger.",
           );
         }
+      }
+
+      // Sign the person out everywhere (their sign-in is already blocked by the update above).
+      if (!isDeferred) {
+        await endSessions({ data: { candidateId: candidate.id } }).catch((e) =>
+          console.warn("Could not end the offboarded person's sessions", e),
+        );
       }
 
       // Tell the team: reporting managers (field officers) and HR / leadership approvers.

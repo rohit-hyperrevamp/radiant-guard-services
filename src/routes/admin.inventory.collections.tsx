@@ -5,6 +5,9 @@ import { Search, PackageCheck, Inbox, ShieldCheck, Warehouse, ChevronDown, Chevr
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
+import { useServerFn } from "@tanstack/react-start";
+import { endOffboardedSessions } from "@/lib/offboarding.functions";
+import { notifyOnboardingApprovers, notifyReportingManagers } from "@/lib/notifications";
 import { DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
@@ -280,6 +283,7 @@ function CollectionsPanel({ me }: { me: Candidate }) {
   const activeGuard = openGuard ? recoverableGuards.find((g) => g.id === openGuard) ?? null : null;
   const activeBalances = openGuard ? balByGuard.get(openGuard) ?? [] : [];
 
+  const endSessions = useServerFn(endOffboardedSessions);
   const collectMut = useMutation({
     mutationFn: async (payload: {
       guard: Candidate;
@@ -331,6 +335,18 @@ function CollectionsPanel({ me }: { me: Candidate }) {
           .eq("id", payload.guard.id);
         if (upErr) throw upErr;
         finalisedOffboarding = true;
+        await endSessions({ data: { candidateId: payload.guard.id } }).catch((e) =>
+          console.warn("Could not end the offboarded person's sessions", e),
+        );
+        const note = {
+          type: "employee_offboarded",
+          title: `Employee offboarded · ${payload.guard.full_name}`,
+          message: `${payload.guard.full_name}'s items were collected and the exit is complete. They can no longer sign in.`,
+          link: "/admin/employees",
+          entityType: "candidate",
+          entityId: payload.guard.id,
+        };
+        void Promise.all([notifyReportingManagers(payload.guard.id, note), notifyOnboardingApprovers(note)]).catch(() => undefined);
         void logActivity({
           module: "Employees",
           action: "offboard",
