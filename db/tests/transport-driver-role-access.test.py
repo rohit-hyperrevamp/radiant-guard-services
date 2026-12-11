@@ -7,6 +7,7 @@ DECLARE own text := 'people/' || auth.uid() || '/2026-12-12/'; mine uuid; failed
 BEGIN
  -- Self-service still works.
  IF jsonb_array_length(public.transport_my_vehicles()) = 0 THEN RAISE EXCEPTION 'driver must still pick vehicles'; END IF;
+ IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(public.transport_my_managers()) m WHERE m->>'id'=current_setting('t.manager')) THEN RAISE EXCEPTION 'driver must see his Transport Manager'; END IF;
  mine := public.transport_submit_expense(jsonb_build_object('vehicle_id',current_setting('t.vehicle'),'expense_type','washing','amount',150,'payment_mode','Cash','receipt_photo',own||'w.jpg'));
  -- The leak: only his own expenses, no fleet papers, no FASTag logins.
  IF EXISTS (SELECT 1 FROM vehicle_fuel_entries WHERE submitted_by IS DISTINCT FROM current_setting('t.driver')::uuid) THEN RAISE EXCEPTION 'driver sees other expenses'; END IF;

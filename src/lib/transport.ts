@@ -1,0 +1,434 @@
+// Transport (vehicles, drivers, trips, fuel & expenses, FASTag) — shared
+// labels, pure rules and the private-file helpers. One place for names so the
+// nav, page titles, dashboard and driver app always say the same thing.
+import { supabase } from "@/integrations/supabase/client";
+
+/** Plain names used everywhere (nav, page titles, dashboard, driver app). */
+export const TRANSPORT = {
+  module: "Transport",
+  manager: "Transport Manager",
+  vehicles: "Vehicles",
+  drivers: "Drivers",
+  trips: "Trips",
+  expenses: "Fuel & Expenses",
+  fastag: "FASTag",
+  insurance: "Insurance",
+  puc: "PUC",
+  service: "Service History",
+} as const;
+
+export const TRANSPORT_BUCKET = "transport-files";
+/** Signed links live 5 minutes — never stored, never cached. */
+export const SIGNED_LINK_SECONDS = 300;
+/** FASTag balance below this shows as low and offers "Ask for recharge". */
+export const LOW_FASTAG_BALANCE = 300;
+/** Service is "due soon" within this many km or days. */
+export const SERVICE_SOON_KM = 1000;
+export const SERVICE_SOON_DAYS = 15;
+
+// ---------------------------------------------------------------- expenses
+
+export type ExpenseStatus = "submitted" | "approved" | "rejected" | "reimbursed";
+export const EXPENSE_STATUS_LABEL: Record<ExpenseStatus, string> = {
+  submitted: "Waiting for review",
+  approved: "Approved",
+  rejected: "Rejected",
+  reimbursed: "Paid back",
+};
+
+/** Stored payment modes (keys stay stable for old rows) and the words people see. */
+export const PAYMENT_MODES = [
+  { value: "PetroCard", label: "Fuel card" },
+  { value: "Cash", label: "Cash" },
+  { value: "UPI", label: "UPI" },
+] as const;
+export const ALL_PAYMENT_MODE_LABEL: Record<string, string> = {
+  PetroCard: "Fuel card",
+  Cash: "Cash",
+  UPI: "UPI",
+  FASTag: "FASTag",
+  Company: "Company paid",
+  Other: "Other",
+};
+
+/** Same spelling the database trigger writes (vehicle_expense_normalize). */
+export function normalizePaymentMode(mode: string | null | undefined): string {
+  const k = String(mode ?? "").replace(/[^A-Za-z]/g, "").toLowerCase();
+  const map: Record<string, string> = {
+    cash: "Cash", upi: "UPI", petrocard: "PetroCard", fuelcard: "PetroCard",
+    fastag: "FASTag", company: "Company", other: "Other",
+  };
+  return map[k] ?? String(mode ?? "");
+}
+
+export function normalizeFuelType(fuel: string | null | undefined): string {
+  const k = String(fuel ?? "").trim().toLowerCase();
+  const map: Record<string, string> = { diesel: "Diesel", petrol: "Petrol", cng: "CNG", electric: "Electric", ev: "Electric" };
+  return map[k] ?? String(fuel ?? "");
+}
+
+/** Money is owed back to the person only when he paid himself (cash / UPI). */
+export function isReimbursable(mode: string | null | undefined): boolean {
+  const m = normalizePaymentMode(mode);
+  return m === "Cash" || m === "UPI";
+}
+
+/** What a driver can claim from his phone (besides fuel). */
+export const OTHER_EXPENSE_TYPES = [
+  { value: "parking", label: "Parking" },
+  { value: "washing", label: "Washing" },
+  { value: "repair", label: "Repair" },
+  { value: "toll", label: "Toll (cash)" },
+  { value: "challan", label: "Challan / fine" },
+  { value: "other", label: "Other" },
+] as const;
+
+export type ExpenseCategory = "fuel" | "fastag" | "service" | "other";
+export const EXPENSE_CATEGORY_LABEL: Record<ExpenseCategory, string> = {
+  fuel: "Fuel",
+  fastag: "FASTag",
+  service: "Service & repair",
+  other: "Other",
+};
+
+/** The four buckets the Transport Manager totals by. */
+export function expenseCategory(type: string | null | undefined): ExpenseCategory {
+  const t = String(type ?? "").trim().toLowerCase();
+  if (t === "fuel") return "fuel";
+  if (t === "fastag" || t === "toll") return "fastag";
+  if (t === "service" || t === "maintenance" || t === "repair") return "service";
+  return "other";
+}
+
+export type ExpenseRow = {
+  id: string;
+  amount: number | null;
+  status: string | null;
+  payment_mode: string | null;
+  expense_type: string | null;
+  vehicle_id: string | null;
+  submitted_by: string | null;
+};
+
+export type ExpenseGroup = { key: string; count: number; total: number; toReview: number; owed: number };
+export type ExpenseSummary = {
+  total: number;
+  count: number;
+  toReview: { count: number; amount: number };
+  owed: { count: number; amount: number };
+  paidBack: number;
+  byCategory: Record<ExpenseCategory, number>;
+  byDriver: ExpenseGroup[];
+  byVehicle: ExpenseGroup[];
+};
+
+const money = (v: number | null | undefined) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+/**
+ * Totals for the review screen. Rejected claims never count as spend; money
+ * owed = approved, self-paid (cash/UPI) and not yet paid back.
+ */
+export function summarizeExpenses(rows: ExpenseRow[]): ExpenseSummary {
+  const byCategory: Record<ExpenseCategory, number> = { fuel: 0, fastag: 0, service: 0, other: 0 };
+  const drivers = new Map<string, ExpenseGroup>();
+  const vehicles = new Map<string, ExpenseGroup>();
+  const out: ExpenseSummary = {
+    total: 0, count: 0, toReview: { count: 0, amount: 0 }, owed: { count: 0, amount: 0 }, paidBack: 0,
+    byCategory, byDriver: [], byVehicle: [],
+  };
+  const bump = (map: Map<string, ExpenseGroup>, key: string, amt: number, review: boolean, owed: boolean) => {
+    const g = map.get(key) ?? { key, count: 0, total: 0, toReview: 0, owed: 0 };
+    g.count += 1;
+    g.total += amt;
+    if (review) g.toReview += amt;
+    if (owed) g.owed += amt;
+    map.set(key, g);
+  };
+  for (const r of rows) {
+    if (r.status === "rejected") continue;
+    const amt = money(r.amount);
+    const review = r.status === "submitted";
+    const owed = r.status === "approved" && isReimbursable(r.payment_mode);
+    out.total += amt;
+    out.count += 1;
+    byCategory[expenseCategory(r.expense_type)] += amt;
+    if (review) { out.toReview.count += 1; out.toReview.amount += amt; }
+    if (owed) { out.owed.count += 1; out.owed.amount += amt; }
+    if (r.status === "reimbursed") out.paidBack += amt;
+    bump(drivers, r.submitted_by ?? "office", amt, review, owed);
+    bump(vehicles, r.vehicle_id ?? "none", amt, review, owed);
+  }
+  const order = (a: ExpenseGroup, b: ExpenseGroup) => b.owed + b.toReview - (a.owed + a.toReview) || b.total - a.total;
+  out.byDriver = [...drivers.values()].sort(order);
+  out.byVehicle = [...vehicles.values()].sort(order);
+  return out;
+}
+
+// ------------------------------------------------------------------- trips
+
+export const TRIP_PURPOSES = [
+  { value: "client_visit", label: "Client visit" },
+  { value: "site_visit", label: "Site visit" },
+  { value: "office_work", label: "Office work" },
+  { value: "pickup", label: "Airport / station pickup" },
+  { value: "staff_transport", label: "Staff transport" },
+  { value: "other", label: "Other" },
+] as const;
+export function tripPurposeLabel(kind: string | null | undefined): string {
+  return TRIP_PURPOSES.find((p) => p.value === kind)?.label ?? "Other";
+}
+
+export type TripStatus = "pending" | "accepted" | "declined" | "started" | "completed" | "cancelled";
+export const TRIP_STATUS_LABEL: Record<TripStatus, string> = {
+  pending: "Waiting for driver",
+  accepted: "Accepted",
+  declined: "Declined",
+  started: "On the way",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+export const ACTIVE_TRIP_STATUSES: TripStatus[] = ["pending", "accepted", "started"];
+
+const toMinutes = (t: string | null | undefined, fallback: number) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(t ?? ""));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : fallback;
+};
+
+/** Same rule as transport_times_overlap: no start = midnight, no end = end of day. */
+export function timesOverlap(s1?: string | null, e1?: string | null, s2?: string | null, e2?: string | null): boolean {
+  const END = 23 * 60 + 59.99;
+  return toMinutes(s1, 0) < toMinutes(e2, END) && toMinutes(s2, 0) < toMinutes(e1, END);
+}
+
+/** The driver's next step on a trip (one big button). */
+export function nextTripAction(status: string): { action: "accept" | "start" | "complete"; label: string } | null {
+  if (status === "pending") return { action: "accept", label: "Accept trip" };
+  if (status === "accepted") return { action: "start", label: "Start trip" };
+  if (status === "started") return { action: "complete", label: "Complete trip" };
+  return null;
+}
+
+// ------------------------------------------------------- documents & service
+
+export type DueState = "expired" | "soon" | "ok" | "none";
+
+/** Insurance / PUC end date state against today (IST date string). */
+export function expiryState(end: string | null | undefined, today: string, soonDays = 30): { state: DueState; days: number | null } {
+  if (!end) return { state: "none", days: null };
+  const days = Math.round((Date.parse(`${end.slice(0, 10)}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+  if (!Number.isFinite(days)) return { state: "none", days: null };
+  return { state: days < 0 ? "expired" : days <= soonDays ? "soon" : "ok", days };
+}
+
+/** Service due from the latest REAL odometer and the last service record. */
+export function serviceDue(
+  latestKm: number | null | undefined,
+  nextDueKm: number | null | undefined,
+  nextDueDate: string | null | undefined,
+  today: string,
+): { state: DueState; kmLeft: number | null; daysLeft: number | null } {
+  const kmLeft = nextDueKm != null && latestKm != null ? nextDueKm - latestKm : null;
+  const daysLeft = nextDueDate ? expiryState(nextDueDate, today).days : null;
+  if (kmLeft == null && daysLeft == null) return { state: "none", kmLeft, daysLeft };
+  if ((kmLeft != null && kmLeft <= 0) || (daysLeft != null && daysLeft < 0)) return { state: "expired", kmLeft, daysLeft };
+  if ((kmLeft != null && kmLeft <= SERVICE_SOON_KM) || (daysLeft != null && daysLeft <= SERVICE_SOON_DAYS)) return { state: "soon", kmLeft, daysLeft };
+  return { state: "ok", kmLeft, daysLeft };
+}
+
+export function indiaToday(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(now);
+}
+
+export function rupees(v: number | null | undefined): string {
+  return `₹${Math.round(money(v)).toLocaleString("en-IN")}`;
+}
+
+// ------------------------------------------------------------ private files
+
+/**
+ * Opens a transport proof. New rows store a path in the private
+ * transport-files bucket (signed for 5 minutes on demand); old rows stored a
+ * full signed URL, which keeps working as it is.
+ */
+export async function transportFileUrl(value: string | null | undefined): Promise<string | null> {
+  const v = String(value ?? "").trim();
+  if (!v) return null;
+  if (/^https?:\/\//i.test(v)) return v;
+  const { data, error } = await supabase.storage.from(TRANSPORT_BUCKET).createSignedUrl(v, SIGNED_LINK_SECONDS);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
+/** Opens the proof in a new tab (tab opened first so pop-up blockers allow it). */
+export async function openTransportFile(value: string | null | undefined): Promise<void> {
+  const tab = typeof window !== "undefined" ? window.open("", "_blank") : null;
+  try {
+    const url = await transportFileUrl(value);
+    if (!url) throw new Error("No file");
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
+}
+
+async function shrinkPhoto(file: Blob, maxEdge = 1600, quality = 0.8): Promise<Blob> {
+  if (!file.type.startsWith("image/") || typeof document === "undefined") return file;
+  try {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("decode"));
+      el.src = url;
+    });
+    const longest = Math.max(img.naturalWidth, img.naturalHeight) || 1;
+    const scale = Math.min(1, maxEdge / longest);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    const out = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", quality));
+    return out && out.size < file.size ? out : file;
+  } catch {
+    return file;
+  }
+}
+
+export function dataUrlToBlob(dataUrl: string): Blob {
+  const [head, body] = dataUrl.split(",");
+  const mime = /data:([^;]+)/.exec(head ?? "")?.[1] ?? "image/jpeg";
+  const bin = atob(body ?? "");
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+/**
+ * Uploads a proof to the private bucket and returns its PATH (never a URL).
+ * scope "me": people/<my login id>/<date>/… (drivers); "vehicle": vehicles/<id>/<kind>/…
+ */
+export async function uploadTransportFile(
+  file: Blob & { name?: string },
+  label: string,
+  scope: { kind: "me" } | { kind: "vehicle"; vehicleId: string; folder: string },
+): Promise<string> {
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) throw new Error("Sign in again to upload.");
+  const body = await shrinkPhoto(file);
+  const isPdf = body.type === "application/pdf";
+  const ext = isPdf ? "pdf" : body.type === "image/png" ? "png" : "jpg";
+  const safe = label.replace(/[^a-z0-9-]+/gi, "-").toLowerCase();
+  const stamp = Date.now();
+  const path = scope.kind === "me"
+    ? `people/${uid}/${indiaToday()}/${safe}-${stamp}.${ext}`
+    : `vehicles/${scope.vehicleId}/${scope.folder}/${safe}-${stamp}.${ext}`;
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { error } = await supabase.storage.from(TRANSPORT_BUCKET).upload(path, body, {
+      contentType: body.type || "image/jpeg",
+      upsert: false,
+    });
+    if (!error) return path;
+    lastError = error;
+    await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+  }
+  throw new Error(`Photo upload failed: ${lastError instanceof Error ? lastError.message : "network error"}`);
+}
+
+// ------------------------------------------------------------ RPC wrappers
+
+const rpc = async <T>(fn: string, args?: Record<string, unknown>): Promise<T> => {
+  const { data, error } = await supabase.rpc(fn as never, (args ?? {}) as never);
+  if (error) throw new Error(error.message);
+  return data as T;
+};
+
+export type DriverVehicle = {
+  id: string; vehicle_number: string; name: string; fuel_type: string; on_my_trip: boolean; fastag_balance: number | null;
+};
+export const fetchMyVehicles = () => rpc<DriverVehicle[]>("transport_my_vehicles");
+
+export type SubmitExpenseInput = {
+  vehicle_id: string;
+  expense_type: string;
+  amount: number;
+  payment_mode: string;
+  quantity?: number | null;
+  odometer_km?: number | null;
+  fuel_type?: string | null;
+  receipt_photo: string;
+  odometer_photo?: string | null;
+  description?: string;
+  notes?: string;
+  place?: string;
+  lat?: number | null;
+  lng?: number | null;
+  trip_id?: string | null;
+};
+export const submitExpense = (e: SubmitExpenseInput) => rpc<string>("transport_submit_expense", { _e: e });
+
+export const reviewExpenses = (args: {
+  ids: string[]; action: "approve" | "reject" | "reimburse"; reason?: string; paidOn?: string | null; mode?: string; reference?: string;
+}) => rpc<number>("transport_review_expenses", {
+  _ids: args.ids, _action: args.action, _reason: args.reason ?? "", _paid_on: args.paidOn ?? null,
+  _mode: args.mode ?? "", _ref: args.reference ?? "",
+});
+
+export const tripAction = (trip: string, action: "accept" | "decline" | "start" | "complete" | "cancel", reason = "", km: number | null = null) =>
+  rpc<string>("transport_trip_action", { _trip: trip, _action: action, _reason: reason, _km: km });
+
+export type TripOptionDriver = { id: string; full_name: string; employee_code: string | null; mobile: string | null; present: boolean | null; busy_with: string | null };
+export type TripOptionVehicle = { id: string; vehicle_number: string; name: string; busy_with: string | null };
+export const fetchTripOptions = (date: string, start: string | null, end: string | null, trip: string | null = null) =>
+  rpc<{ drivers: TripOptionDriver[]; vehicles: TripOptionVehicle[] }>("transport_trip_options", {
+    _date: date, _start: start || null, _end: end || null, _trip: trip,
+  });
+
+export type TripPlaces = {
+  customers: Array<{ id: string; name: string; code: string }>;
+  units: Array<{ id: string; name: string; code: string; customer_id: string | null }>;
+};
+export const fetchTripPlaces = () => rpc<TripPlaces>("transport_trip_places");
+
+export const logFastagToll = (t: {
+  vehicle_id: string; amount: number; happened_at?: string | null; toll_plaza?: string; balance_after?: number | null; screenshot_path?: string; trip_id?: string | null;
+}) => rpc<string>("transport_log_fastag_toll", { _t: t });
+export const requestFastagRecharge = (vehicle: string, balance: number | null, note: string) =>
+  rpc<string>("transport_request_fastag_recharge", { _vehicle: vehicle, _balance: balance, _note: note });
+export const fastagRechargeAction = (id: string, action: "acknowledge" | "recharged" | "cancel", amount: number | null = null, reference = "") =>
+  rpc<string>("transport_fastag_recharge_action", { _id: id, _action: action, _amount: amount, _reference: reference });
+
+export type VehicleOverview = {
+  id: string; latest_km: number | null; latest_km_at: string | null; latest_km_source: string | null;
+  last_service_on: string | null; last_service_km: number | null; next_due_km: number | null; next_due_date: string | null;
+  service_interval_km: number | null; insurance_end: string | null; puc_expiry: string | null; fastag_balance: number | null;
+};
+export const fetchVehicleOverview = () => rpc<VehicleOverview[]>("transport_vehicle_overview");
+
+export type DriverRegisterRow = {
+  id: string; full_name: string; employee_code: string | null; mobile: string | null; photo_thumb_url: string | null;
+  designation: string; unit_name: string;
+  managers: Array<{ id: string; full_name: string; mobile: string | null }>;
+  check_in_at: string | null; check_out_at: string | null; present: boolean;
+  trip: { id: string; status: string; to_location: string; purpose_kind: string; start_time: string | null; vehicle_number: string | null } | null;
+  trips_30d: number; to_review: number; owed: number;
+};
+export type TransportManagerRow = { id: string; full_name: string; mobile: string | null; employee_code: string | null; designation: string; drivers: number };
+export const fetchDriversRegister = () => rpc<{ drivers: DriverRegisterRow[]; managers: TransportManagerRow[] }>("transport_drivers_register");
+
+export type TransportSummary = {
+  active: number;
+  added: Array<{ id: string; vehicle_number: string; name: string | null; at: string }>;
+  removed: Array<{ id: string; vehicle_number: string; name: string | null; at: string }>;
+  expiring: Array<{ kind: "insurance" | "puc"; vehicle_id: string; vehicle_number: string; end_date: string }>;
+  to_review: { count: number; amount: number };
+  owed: { count: number; amount: number };
+  recharges_open: number;
+};
+export const fetchTransportSummary = () => rpc<TransportSummary | null>("transport_dashboard_summary", { _days: 30 });
+
+export const fetchMyManagers = () => rpc<Array<{ id: string; full_name: string; mobile: string | null }>>("transport_my_managers");

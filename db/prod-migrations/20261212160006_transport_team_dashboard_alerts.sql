@@ -30,6 +30,16 @@ DROP TRIGGER IF EXISTS a_transport_team_member_check ON public.transport_team_me
 CREATE TRIGGER a_transport_team_member_check BEFORE INSERT ON public.transport_team_members
  FOR EACH ROW EXECUTE FUNCTION public.transport_team_member_check();
 
+-- The driver's own Transport Manager(s), name and phone, for his phone home.
+CREATE OR REPLACE FUNCTION public.transport_my_managers()
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$
+ SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'full_name',m.full_name,'mobile',m.mobile) ORDER BY m.full_name),'[]'::jsonb)
+ FROM transport_team_members t JOIN candidates m ON m.id=t.manager_id AND m.is_enabled AND m.status IN ('active','approved')
+ WHERE auth.uid() IS NOT NULL AND t.driver_id = public.current_user_candidate_id();
+$$;
+REVOKE ALL ON FUNCTION public.transport_my_managers() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.transport_my_managers() TO authenticated;
+
 -- Drivers register: details, manager, today's attendance, today's trip and
 -- money still owed. Drivers / Trips viewers only.
 CREATE OR REPLACE FUNCTION public.transport_drivers_register()
