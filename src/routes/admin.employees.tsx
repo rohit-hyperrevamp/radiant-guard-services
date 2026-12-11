@@ -3054,12 +3054,17 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       (c) =>
         isEmployeeStatus(c.status) &&
         !supersededEmployeeIds.has(c.id) &&
-        !rehireByCandidate.has(c.id),
+        !rehireByCandidate.has(c.id) &&
+        // Counts follow the same unit scope as the list (field officers, "my team" scope).
+        (!mineScope.isScoped || (!!c.unit_id && mineScope.unitIds.has(c.unit_id))) &&
+        (!isFieldOfficer || (!!c.unit_id && scopedUnitIdSet.has(c.unit_id))),
     );
     const empActive = employeeOnly.filter((c) => c.is_enabled && c.status !== "inactive").length;
     // Inactive people load only when their tab opens — until then use the server count.
     const loadedInactive = employeeOnly.length - empActive;
-    const empInactive = candidatesQuery.inactiveLoaded ? loadedInactive : Math.max(loadedInactive, candidatesQuery.inactiveCount ?? 0);
+    // The server count is company-wide, so scoped viewers only count what they have loaded.
+    const scopedView = isFieldOfficer || mineScope.isScoped;
+    const empInactive = candidatesQuery.inactiveLoaded || scopedView ? loadedInactive : Math.max(loadedInactive, candidatesQuery.inactiveCount ?? 0);
     const empTotal = empActive + empInactive;
     const empBillable = employeeOnly.filter((c) => !c.non_billable && c.is_enabled && c.status !== "inactive").length;
     const empNonBillable = empActive - empBillable;
@@ -3075,7 +3080,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       empBillable,
       empNonBillable,
     };
-  }, [candidates, supersededEmployeeIds, rehireByCandidate, candidatesQuery.inactiveLoaded, candidatesQuery.inactiveCount]);
+  }, [candidates, supersededEmployeeIds, rehireByCandidate, candidatesQuery.inactiveLoaded, candidatesQuery.inactiveCount, isFieldOfficer, scopedUnitIdSet, mineScope]);
 
   const deleteMut = useMutation({
     mutationFn: async (c: CandidateListItem) => {
