@@ -4,6 +4,8 @@ import { useAttendancePeople } from '@/lib/attendance-people';
 import { useCurrentPermissions } from '@/lib/rbac';
 export function AttendanceTodayCard(){
  const {canWidget}=useCurrentPermissions(); const q=useAttendancePeople(); if(!canWidget('attendance_today')) return null;
+ // Not allowed to load (no Dashboard access): hide instead of showing "…" forever.
+ if(q.isPending&&q.fetchStatus==='idle') return null;
  const number=(n:number|undefined)=>q.error?'—':n===undefined?'…':n;
  return <section aria-label="Today's attendance" className="grid grid-cols-2 gap-4 sm:grid-cols-4">{[
  ['Present today',q.data?.present,'present'],['Checked in today',q.data?.checkedIn,'checked_in'],['On duty',q.data?.onDuty,'on_duty'],['Not marked present',q.data? q.data.total-q.data.present:undefined,'not_present']

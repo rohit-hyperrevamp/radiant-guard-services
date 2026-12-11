@@ -437,7 +437,8 @@ export function DashboardBento({
   // Each card appears only when its data module is visible; the grid closes up around hidden cards.
   const showWorkflow = !!(sheet || run || invoice);
   const showRenewals = renewals != null;
-  if (!showWorkflow && !showRenewals && !showPayroll && employees == null && !showFinance) return null;
+  // An employee count alone is not worth a row (the Employees tile below carries it).
+  if (!showWorkflow && !showRenewals && !showPayroll && !showFinance) return null;
   return (
     <div className="grid gap-4 lg:grid-cols-12">
       {showWorkflow && (
