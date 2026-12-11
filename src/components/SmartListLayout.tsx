@@ -51,7 +51,10 @@ export function SmartListLayout() {
         const bodyRows = Array.from(body.rows).filter((row) => row.cells.length === headings.length && row.cells[0]?.colSpan === 1);
         const actionWidth = Math.max(110, ...bodyRows.map((row) => {
           const cell = Array.from(row.cells).find((cell, index) => /actions?/i.test(headings[index]) || /actions/.test(cell.dataset.col ?? ""));
-          return cell ? cell.querySelectorAll("button, a").length * 36 + 20 : 0;
+          // Measure the real buttons (labelled "View" pills are wider than icon circles).
+          return cell
+            ? Array.from(cell.querySelectorAll<HTMLElement>("button, a")).reduce((sum, b) => sum + Math.max(32, b.offsetWidth) + 6, 24)
+            : 0;
         }));
         table.style.setProperty("--smart-action-width", `${actionWidth}px`);
         // Status, key totals and every actionable cell stay in the main row.

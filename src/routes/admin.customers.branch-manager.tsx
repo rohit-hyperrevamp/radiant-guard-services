@@ -2,7 +2,8 @@ import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useEffect, useMemo, useState } from "react";
-import { Building2, Download, Edit2, Plus, Search, Trash2 } from "lucide-react";
+import { Building2, Download, Edit2, Plus, Trash2 } from "lucide-react";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
@@ -111,6 +112,25 @@ function BranchManagerPage() {
     setFormOpen(true);
   }
 
+  const exportBranches = () =>
+    downloadCsv(
+      "branches",
+      rows.map((b) => ({
+        branchCode: b.code,
+        branchName: b.name || b.stateName,
+        state: b.stateName,
+        branchDisplay: `${b.code} – ${b.stateName}`,
+        description: b.description,
+      })),
+      [
+        { key: "branchCode", header: "Branch code" },
+        { key: "branchName", header: "Branch name" },
+        { key: "state", header: "State" },
+        { key: "branchDisplay", header: "Branch display" },
+        { key: "description", header: "Description" },
+      ],
+    );
+
   return (
     <div>
       <PageHeader
@@ -118,127 +138,80 @@ function BranchManagerPage() {
         eyebrow="Organizations"
         icon={Building2}
         description="Map a unique branch code to each state. Branches display as CODE – STATE."
-        crumbs={[
-          { label: "Organizations", to: "/admin/customers/customer-manager" },
-          { label: "Branch Manager" },
-        ]}
+        crumbs={[{ label: "Organizations", to: "/admin/customers/customer-manager" }]}
+        actions={
+          <>
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={exportBranches}
+              disabled={rows.length === 0}
+            >
+              <Download className="mr-1.5 h-4 w-4" />
+              Export
+            </Button>
+            <Button
+              className="rounded-full"
+              onClick={openAdd}
+              disabled={availableStates.length === 0}
+              title={availableStates.length === 0 ? "All states are already mapped" : ""}
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              Add branch
+            </Button>
+          </>
+        }
         kpis={
           <>
             <PageStat label="Total branches" value={branches.length} icon={Building2} />
-            <PageStat label="States mapped" value={mappedStateIds.size} tone="accent" />
             <PageStat label="States available" value={availableStates.length} tone="success" icon={Plus} />
           </>
         }
       />
 
-      {/* Toolbar */}
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 grid grid-cols-1 gap-1.5 rounded-xl border border-border/60 bg-card/60 p-2 sm:mb-4 sm:flex sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="relative w-full sm:max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
+      <RegisterCard
+        title="Branches"
+        subtitle={`${branches.length.toLocaleString("en-IN")} branches · ${mappedStateIds.size.toLocaleString("en-IN")} states mapped · ${availableStates.length.toLocaleString("en-IN")} available`}
+        search={
+          <RegisterSearch
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={setQuery}
             placeholder="Search by code, state, description…"
-            className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30"
           />
-        </div>
-        <div className="grid grid-cols-2 gap-1.5 sm:flex sm:gap-2">
-          <Button
-            variant="outline"
-            onClick={() =>
-              downloadCsv(
-                "branches",
-                rows.map((b) => ({
-                  branchCode: b.code,
-                  branchName: b.name || b.stateName,
-                  state: b.stateName,
-                  branchDisplay: `${b.code} – ${b.stateName}`,
-                  description: b.description,
-                })),
-                [
-                  { key: "branchCode", header: "Branch code" },
-                  { key: "branchName", header: "Branch name" },
-                  { key: "state", header: "State" },
-                  { key: "branchDisplay", header: "Branch display" },
-                  { key: "description", header: "Description" },
-                ],
-              )
-            }
-            disabled={rows.length === 0}
-            className="h-9 rounded-lg px-2.5 text-xs sm:h-10 sm:rounded-xl sm:px-4 sm:text-sm"
-          >
-            <Download className="mr-1.5 h-4 w-4" />
-            Export
-          </Button>
-          <Button
-            onClick={openAdd}
-            disabled={availableStates.length === 0}
-            className="h-9 rounded-lg bg-primary px-2.5 text-xs text-primary-foreground shadow-sm hover:bg-primary/90 sm:h-10 sm:rounded-xl sm:px-4 sm:text-sm"
-            title={availableStates.length === 0 ? "All states are already mapped" : ""}
-          >
-            <Plus className="mr-1.5 h-4 w-4" />
-            Add branch
-          </Button>
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-border/60 bg-card/70 backdrop-blur-xl shadow-[0_1px_0_0_rgba(255,255,255,0.7)_inset,0_18px_40px_-30px_rgba(15,23,42,0.18)]">
-        <div className="flex items-center justify-between border-b border-border/60 bg-gradient-to-r from-accent/[0.08] via-transparent to-transparent px-5 py-2.5 text-xs text-foreground">
-          <span className="inline-flex items-center gap-2"><span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] text-primary-foreground">{rows.length}</span><span className="uppercase tracking-[0.14em] text-muted-foreground">Total {rows.length === 1 ? "row" : "rows"}</span></span>
-        </div>
-
+        }
+        count={`${rows.length.toLocaleString("en-IN")} ${rows.length === 1 ? "branch" : "branches"}`}
+      >
         <div className="overflow-x-clip">
           <table className="ios-table w-full table-fixed text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            <thead className="border-b border-border text-left text-[12px] font-medium text-muted-foreground">
               <tr>
-                <th className="px-5 py-3">Code</th>
-                <th className="px-5 py-3">Branch (Code – State)</th>
-                <th className="px-5 py-3">State</th>
-                <th className="px-5 py-3">Description</th>
-                <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
+                <th className="px-5 py-3.5 font-medium">Branch</th>
+                <th className="px-5 py-3.5 text-right font-medium" data-col="actions">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {pg.pageRows.map((b) => (
-                <tr key={b.id} className="hover:bg-secondary/30">
-                  <td data-label="Code" className="px-5 py-3 font-mono text-xs font-semibold text-foreground">
-                    {b.code}
-                  </td>
-                  <td data-label="Branch" className="px-5 py-3 font-semibold text-foreground">
-                    <span className="font-mono text-accent">{b.code}</span>
-                    <span className="mx-2 text-muted-foreground">–</span>
-                    <span className="truncate">{b.stateName}</span>
-                  </td>
-                  <td data-label="State" className="truncate px-5 py-3 text-foreground">{b.stateName}</td>
-                  <td data-label="Description" className="truncate px-5 py-3 text-muted-foreground">
-                    {b.description || <span className="italic opacity-60">—</span>}
+                <tr key={b.id} className="hover:bg-secondary/70">
+                  <td data-label="Branch" className="px-5 py-3">
+                    <RegisterNameCell
+                      name={`${b.code} – ${b.stateName}`}
+                      avatarText={b.stateName}
+                      secondary={b.description || (b.name && b.name !== b.stateName ? b.name : b.stateName)}
+                    />
                   </td>
                   <td data-label="Actions" className="px-5 py-3 text-right" data-col="actions">
-                    <div className="inline-flex gap-1">
+                    <div className="inline-flex items-center gap-1">
                       <RecordViewButton
                         record={b}
                         title="Branch details"
                         onEdit={() => openEdit(b)}
                       />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                        onClick={() => openEdit(b)}
-                        aria-label="Edit"
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(b)}
-                        aria-label="Delete"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      <RowActionsMenu
+                        actions={[
+                          { label: "Edit", icon: Edit2, onClick: () => openEdit(b) },
+                          { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(b) },
+                        ]}
+                      />
                     </div>
                   </td>
                 </tr>
@@ -246,7 +219,7 @@ function BranchManagerPage() {
               {rows.length === 0 && (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={2}
                     className="px-5 py-12 text-center text-sm text-muted-foreground"
                   >
                     <Building2 className="mx-auto mb-2 h-6 w-6 opacity-50" />
@@ -258,9 +231,9 @@ function BranchManagerPage() {
               )}
             </tbody>
           </table>
-          <DataPagination {...pg} />
         </div>
-      </div>
+        <DataPagination {...pg} />
+      </RegisterCard>
 
       <BranchFormDialog
         open={formOpen}

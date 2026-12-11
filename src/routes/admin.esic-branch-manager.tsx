@@ -3,14 +3,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useMemo, useState } from "react";
-import { Download, Edit2, Plus, Search, Trash2, Building2 } from "lucide-react";
+import { Download, Edit2, Plus, Trash2, Building2 } from "lucide-react";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -128,102 +129,114 @@ function useEsicBranches() {
   return { items, addMut, updateMut, toggleMut, deleteMut };
 }
 
+type EsicTab = "all" | "enabled" | "disabled";
+
 function EsicBranchManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = useEsicBranches();
   const [query, setQuery] = useSessionState("admin.esic-branch-manager:query", "");
+  const [statusTab, setStatusTab] = useSessionState<EsicTab>("admin.esic-branch-manager:status", "all");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<EsicBranch | null>(null);
   const [deleting, setDeleting] = useState<EsicBranch | null>(null);
 
+  const enabledCount = useMemo(() => items.filter((i) => i.enabled).length, [items]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
+    const byStatus =
+      statusTab === "all" ? items : items.filter((i) => i.enabled === (statusTab === "enabled"));
+    if (!q) return byStatus;
+    return byStatus.filter(
       (i) => matchesSearch(q, [i.location, i.esic_code]),
     );
-  }, [items, query]);
+  }, [items, query, statusTab]);
 
   const pg = usePagination(filtered);
+
+  const exportBranches = () =>
+    downloadCsv(
+      "esic-branches",
+      filtered.map((i) => ({
+        location: i.location,
+        esic_code: i.esic_code,
+        enabled: i.enabled ? "Yes" : "No",
+      })),
+      [
+        { key: "location", header: "Location" },
+        { key: "esic_code", header: "ESIC Code" },
+        { key: "enabled", header: "Enabled" },
+      ],
+    );
 
   return (
     <div>
       <PageHeader
         title="ESIC Branches"
         description="Manage ESIC branch codes mapped to locations across zones."
-        crumbs={[{ label: "Control Center", to: "/admin/control-center" }, { label: "ESIC Branches" }]}
+        crumbs={[{ label: "Control Center", to: "/admin/control-center" }]}
+        actions={
+          <>
+            <Button
+              variant="outline"
+              className="rounded-full"
+              disabled={filtered.length === 0}
+              onClick={exportBranches}
+            >
+              <Download className="mr-1.5 h-4 w-4" />
+              Export
+            </Button>
+            <Button className="rounded-full" onClick={() => setAddOpen(true)}>
+              <Plus className="mr-1.5 h-4 w-4" />
+              Add New
+            </Button>
+          </>
+        }
+        kpis={
+          <>
+            <PageStat label="ESIC branches" value={items.length} icon={Building2} />
+            <PageStat label="Enabled" value={enabledCount} tone="success" />
+            <PageStat label="Disabled" value={items.length - enabledCount} tone="warning" />
+          </>
+        }
       />
 
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search location or code…"
-            className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30"
+      <RegisterCard
+        title="ESIC branch register"
+        subtitle={`${items.length.toLocaleString("en-IN")} branches · ${enabledCount.toLocaleString("en-IN")} enabled`}
+        tabs={
+          <RegisterTabs
+            label="ESIC branch status"
+            value={statusTab}
+            onChange={(v) => setStatusTab(v as EsicTab)}
+            items={[
+              { value: "all", label: "All", count: items.length },
+              { value: "enabled", label: "Enabled", count: enabledCount },
+              { value: "disabled", label: "Disabled", count: items.length - enabledCount },
+            ]}
           />
-        </div>
-        <div className="flex gap-2">
-          <Button
-            onClick={() => setAddOpen(true)}
-            className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
-          >
-            <Plus className="mr-1.5 h-4 w-4" />
-            Add New
-          </Button>
-          <Button
-            variant="outline"
-            disabled={filtered.length === 0}
-            onClick={() =>
-              downloadCsv(
-                "esic-branches",
-                filtered.map((i) => ({
-                  location: i.location,
-                  esic_code: i.esic_code,
-                  enabled: i.enabled ? "Yes" : "No",
-                })),
-                [
-                  { key: "location", header: "Location" },
-                  { key: "esic_code", header: "ESIC Code" },
-                  { key: "enabled", header: "Enabled" },
-                ],
-              )
-            }
-            className="h-10 rounded-lg"
-          >
-            <Download className="mr-1.5 h-4 w-4" />
-            Export
-          </Button>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="flex items-center justify-between border-b border-border bg-accent/10 px-5 py-2.5 text-xs font-medium text-foreground">
-          <span className="inline-flex items-center gap-2"><span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">{filtered.length}</span><span className="uppercase tracking-[0.14em] text-muted-foreground">Total {filtered.length === 1 ? "row" : "rows"}</span></span>
-        </div>
+        }
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search location or code…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "branch" : "branches"}`}
+      >
         <div className="overflow-x-clip">
           <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            <thead className="border-b border-border text-left text-[12px] font-medium text-muted-foreground">
               <tr>
-                <th className="px-5 py-3">Location</th>
-                <th className="px-5 py-3">ESIC Code</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
+                <th className="px-5 py-3.5 font-medium">Location</th>
+                <th className="px-5 py-3.5 font-medium">Enabled</th>
+                <th className="px-5 py-3.5 text-right font-medium" data-col="actions">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {pg.pageRows.map((i) => (
-                <tr key={i.id} className="hover:bg-secondary/30">
-                  <td className="px-5 py-3 font-medium text-foreground">
-                    <span className="inline-flex items-center gap-2">
-                      <Building2 className="h-4 w-4 text-muted-foreground" />
-                      {i.location}
-                    </span>
+                <tr key={i.id} className="hover:bg-secondary/70">
+                  <td data-label="Location" className="px-5 py-3">
+                    <RegisterNameCell name={i.location} secondary={`ESIC code ${i.esic_code}`} />
                   </td>
-                  <td className="px-5 py-3 font-mono text-foreground/90">{i.esic_code}</td>
-                  <td className="px-5 py-3">
+                  <td data-label="Enabled" className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={i.enabled ? "Disable branch" : "Enable branch"}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -236,47 +249,35 @@ function EsicBranchManagerPage() {
                       }
                     />
                   </td>
-                  <td className="px-5 py-3 text-right">
-                    <div className="inline-flex gap-1">
+                  <td data-label="Actions" className="px-5 py-3 text-right" data-col="actions">
+                    <div className="inline-flex items-center gap-1">
                       <RecordViewButton
                         record={i}
                         title="Esic Branch details"
                         onEdit={() => setEditing(i)}
                       />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                        onClick={() => setEditing(i)}
-                        aria-label="Edit"
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(i)}
-                        aria-label="Delete"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      <RowActionsMenu
+                        actions={[
+                          { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
+                          { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
+                        ]}
+                      />
                     </div>
                   </td>
                 </tr>
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-5 py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={3} className="px-5 py-12 text-center text-sm text-muted-foreground">
                     No ESIC branches found.
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
-          <DataPagination {...pg} />
         </div>
-      </div>
+        <DataPagination {...pg} />
+      </RegisterCard>
 
       <EsicBranchFormDialog
         open={addOpen}

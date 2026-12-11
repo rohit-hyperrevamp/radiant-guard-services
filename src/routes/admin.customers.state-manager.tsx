@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
-import { Download, Edit2, Link2, MapPin, Plus, Search } from "lucide-react";
+import { Download, Edit2, Link2, MapPin, Plus } from "lucide-react";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { DeleteGuardButton } from "@/components/DeleteGuardButton";
 import { csvJoin, downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
@@ -48,11 +49,14 @@ export const Route = createFileRoute("/admin/customers/state-manager")({
   component: StateManagerPage,
 });
 
+type StateTab = "all" | "mapped" | "available";
+
 function StateManagerPage() {
   const { states, addState, updateState, deleteState } = useStates();
   const { branches } = useBranches();
 
   const [query, setQuery] = useSessionState("admin.customers.state-manager:query", "");
+  const [statusTab, setStatusTab] = useSessionState<StateTab>("admin.customers.state-manager:status", "all");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<State | null>(null);
   const [deleting, setDeleting] = useState<State | null>(null);
@@ -63,14 +67,43 @@ function StateManagerPage() {
   );
 
   const filtered = useMemo(() => {
-    const sorted = [...states].sort((a, b) => a.name.localeCompare(b.name));
+    const sorted = [...states]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .filter((s) =>
+        statusTab === "all" ? true : statusTab === "mapped" ? mappedStateIds.has(s.id) : !mappedStateIds.has(s.id),
+      );
     if (!query.trim()) return sorted;
     const q = query.trim().toLowerCase();
     return sorted.filter((s) => s.name.toLowerCase().includes(q));
-  }, [states, query]);
+  }, [states, query, statusTab, mappedStateIds]);
 
   const mappedCount = states.filter((s) => mappedStateIds.has(s.id)).length;
   const pg = usePagination(filtered);
+
+  const exportStates = () =>
+    downloadCsv(
+      "states",
+      states.map((s) => ({
+        state: s.name,
+        mappedToBranch: mappedStateIds.has(s.id) ? "Yes" : "No",
+        branchCodes: csvJoin(
+          branches
+            .filter((b) => b.stateId === s.id)
+            .map((b) => b.code),
+        ),
+        branchNames: csvJoin(
+          branches
+            .filter((b) => b.stateId === s.id)
+            .map((b) => b.name || b.code),
+        ),
+      })),
+      [
+        { key: "state", header: "State" },
+        { key: "mappedToBranch", header: "Mapped to branch" },
+        { key: "branchCodes", header: "Mapped branch codes" },
+        { key: "branchNames", header: "Mapped branch names" },
+      ],
+    );
 
   return (
     <div>
@@ -79,10 +112,24 @@ function StateManagerPage() {
         eyebrow="Organizations"
         icon={MapPin}
         description="Service states and branch mappings."
-        crumbs={[
-          { label: "Organizations", to: "/admin/customers/customer-manager" },
-          { label: "State Manager" },
-        ]}
+        crumbs={[{ label: "Organizations", to: "/admin/customers/customer-manager" }]}
+        actions={
+          <>
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={exportStates}
+              disabled={states.length === 0}
+            >
+              <Download className="mr-1.5 h-4 w-4" />
+              Export
+            </Button>
+            <Button className="rounded-full" onClick={() => setAddOpen(true)}>
+              <Plus className="mr-1.5 h-4 w-4" />
+              Add state
+            </Button>
+          </>
+        }
         kpis={
           <>
             <PageStat label="Total states" value={states.length} icon={MapPin} />
@@ -97,87 +144,44 @@ function StateManagerPage() {
         }
       />
 
-      {/* Toolbar */}
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 grid grid-cols-1 gap-1.5 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search states…"
-            className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30"
+      <RegisterCard
+        title="States"
+        subtitle={`${states.length.toLocaleString("en-IN")} states · ${mappedCount.toLocaleString("en-IN")} mapped to branches`}
+        tabs={
+          <RegisterTabs
+            label="State status"
+            value={statusTab}
+            onChange={(v) => setStatusTab(v as StateTab)}
+            items={[
+              { value: "all", label: "All", count: states.length },
+              { value: "mapped", label: "Mapped", count: mappedCount },
+              { value: "available", label: "Available", count: states.length - mappedCount },
+            ]}
           />
-        </div>
-        <div className="grid grid-cols-2 gap-1.5 sm:flex sm:gap-2">
-          <Button
-            variant="outline"
-            onClick={() =>
-              downloadCsv(
-                "states",
-                states.map((s) => ({
-                  state: s.name,
-                  mappedToBranch: mappedStateIds.has(s.id) ? "Yes" : "No",
-                  branchCodes: csvJoin(
-                    branches
-                      .filter((b) => b.stateId === s.id)
-                      .map((b) => b.code),
-                  ),
-                  branchNames: csvJoin(
-                    branches
-                      .filter((b) => b.stateId === s.id)
-                      .map((b) => b.name || b.code),
-                  ),
-                })),
-                [
-                  { key: "state", header: "State" },
-                  { key: "mappedToBranch", header: "Mapped to branch" },
-                  { key: "branchCodes", header: "Mapped branch codes" },
-                  { key: "branchNames", header: "Mapped branch names" },
-                ],
-              )
-            }
-            disabled={states.length === 0}
-            className="h-9 rounded-lg px-2.5 text-xs sm:h-10 sm:rounded-xl sm:px-4 sm:text-sm"
-          >
-            <Download className="mr-1.5 h-4 w-4" />
-            Export
-          </Button>
-          <Button
-            onClick={() => setAddOpen(true)}
-            className="h-9 rounded-lg bg-primary px-2.5 text-xs text-primary-foreground shadow-sm hover:bg-primary/90 sm:h-10 sm:rounded-xl sm:px-4 sm:text-sm"
-          >
-            <Plus className="mr-1.5 h-4 w-4" />
-            Add state
-          </Button>
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="overflow-hidden rounded-xl border border-border/60 bg-card/70 shadow-sm sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-border/60 bg-accent/[0.06] px-3 py-2 text-xs text-foreground sm:px-5 sm:py-2.5">
-          <span className="inline-flex items-center gap-2"><span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] text-primary-foreground">{filtered.length}</span><span className="uppercase tracking-[0.14em] text-muted-foreground">Total {filtered.length === 1 ? "row" : "rows"}</span></span>
-        </div>
-
+        }
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search states…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "state" : "states"}`}
+      >
         <div className="overflow-x-auto">
           <table className="ios-table w-full table-fixed text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            <thead className="border-b border-border text-left text-[12px] font-medium text-muted-foreground">
               <tr>
-                <th className="px-5 py-3">#</th>
-                <th className="px-5 py-3">State</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
+                <th className="px-5 py-3.5 font-medium">State</th>
+                <th className="px-5 py-3.5 font-medium">Status</th>
+                <th className="px-5 py-3.5 text-right font-medium" data-col="actions">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {pg.pageRows.map((s, i) => {
+              {pg.pageRows.map((s) => {
                 const mapped = mappedStateIds.has(s.id);
+                const branchCount = branches.filter((b) => b.stateId === s.id).length;
                 return (
-                  <tr key={s.id} className="hover:bg-secondary/30">
-                    <td data-label="#" className="px-5 py-3 font-mono text-xs text-muted-foreground">
-                      {i + 1}
-                    </td>
-                    <td data-label="State" className="truncate px-5 py-3 font-medium text-foreground">
-                      {s.name}
+                  <tr key={s.id} className="hover:bg-secondary/70">
+                    <td data-label="State" className="px-5 py-3">
+                      <RegisterNameCell
+                        name={s.name}
+                        secondary={mapped ? `${branchCount} ${branchCount === 1 ? "branch" : "branches"}` : "No branch yet"}
+                      />
                     </td>
                     <td data-label="Status" className="px-5 py-3">
                       {mapped ? (
@@ -194,28 +198,21 @@ function StateManagerPage() {
                       )}
                     </td>
                     <td data-label="Actions" className="px-5 py-3 text-right" data-col="actions">
-                      <div className="inline-flex gap-1">
+                      <div className="inline-flex items-center gap-1">
                         <RecordViewButton
                           record={s}
                           title="State details"
                           onEdit={() => setEditing(s)}
                         />
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                          onClick={() => setEditing(s)}
-                          aria-label="Edit"
-                        >
-                          <Edit2 className="h-4 w-4" />
-                        </Button>
+                        <RowActionsMenu
+                          actions={[{ label: "Edit", icon: Edit2, onClick: () => setEditing(s) }]}
+                        />
                         <DeleteGuardButton
                           id={s.id}
                           entityLabel="state"
                           checks={[{ table: "branches", column: "state_id", label: "branches" }]}
                           onDelete={() => setDeleting(s)}
                         />
-
                       </div>
                     </td>
                   </tr>
@@ -223,16 +220,16 @@ function StateManagerPage() {
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-5 py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={3} className="px-5 py-12 text-center text-sm text-muted-foreground">
                     No states found.
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
-          <DataPagination {...pg} />
         </div>
-      </div>
+        <DataPagination {...pg} />
+      </RegisterCard>
 
       <StateFormDialog
         open={addOpen}

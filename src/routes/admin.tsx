@@ -1056,7 +1056,7 @@ function TopModulePills({
   // Longest matching path wins so "/admin/attendance" does not also light up on a child page.
   const current = [...items].sort((a, b) => b.to.length - a.to.length).find((i) => isActive(i.to));
   return (
-    <nav aria-label={active ? t(active.label) : "Module"} className="scrollbar-hide flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+    <nav aria-label={active ? t(active.label) : "Module"} className="scrollbar-hide flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-48px),transparent)]">
       {items.map((i) => {
         const on = current?.to === i.to;
         return (

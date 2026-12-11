@@ -3,12 +3,12 @@ import { organizationCounts } from "@/lib/organization-counts";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { SearchSelect } from "@/components/SearchSelect";
-import { ScrollingText } from "@/components/ScrollingText";
 import { InvoiceFormatEditor, OrgInvoiceFormatDialog, saveOrgInvoiceSplit } from "@/components/InvoiceSplitSettings";
 import { DEFAULT_SPLIT, loadOrgInvoiceSplit, type InvoiceSplit } from "@/lib/invoice-split";
 import { useQueryClient as useQC } from "@tanstack/react-query";
 import { useDeferredValue, useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronRight, Download, FileStack, Edit2, ExternalLink, List as ListIcon, MapPin, Network, Plus, Search, Users, Warehouse } from "lucide-react";
+import { ChevronRight, Download, FileStack, Edit2, List as ListIcon, MapPin, Network, Plus, Users, Warehouse } from "lucide-react";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { DeleteGuardButton } from "@/components/DeleteGuardButton";
 import { csvStatus, downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
@@ -136,6 +136,33 @@ function CustomerManagerPage() {
   const counts = organizationCounts(customers, statusFilter);
   const pg = usePagination(rows);
 
+  const exportOrganizations = () =>
+    downloadCsv(
+      "organizations",
+      rows.map((c) => ({
+        orgId: c.code,
+        organisation: c.name,
+        website: c.website,
+        phone: c.phone,
+        address: c.address,
+        status: csvStatus(c.status),
+      })),
+      [
+        { key: "orgId", header: "Org ID" },
+        { key: "organisation", header: "Organisation" },
+        { key: "website", header: "Website" },
+        { key: "phone", header: "Phone" },
+        { key: "address", header: "Address" },
+        { key: "status", header: "Status" },
+      ],
+    );
+  const openEdit = (c: Customer) => {
+    setEditing(c);
+    setFormOpen(true);
+  };
+  const locationOf = (c: Customer) =>
+    [c.billingCity || c.shippingCity, c.billingState || c.shippingState].filter(Boolean).join(" · ");
+
   return (
     <div>
       <PageHeader
@@ -143,10 +170,30 @@ function CustomerManagerPage() {
         eyebrow="Organizations"
         icon={Network}
         description="Onboard organizations and manage their contract details."
-        crumbs={[
-          { label: "Organizations", to: "/admin/customers/customer-manager" },
-          { label: "Organizations" },
-        ]}
+        crumbs={[{ label: "Organizations", to: "/admin/customers/customer-manager" }]}
+        actions={
+          <>
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={exportOrganizations}
+              disabled={rows.length === 0}
+            >
+              <Download className="mr-1.5 h-4 w-4" />
+              Export
+            </Button>
+            <Button
+              className="whitespace-nowrap rounded-full"
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus className="mr-1.5 h-4 w-4 shrink-0" />
+              <span className="sm:hidden">Add</span><span className="hidden sm:inline">Add organization</span>
+            </Button>
+          </>
+        }
         kpis={
           <>
             <PageStat label="Total organizations" value={counts.total} icon={Network} />
@@ -156,162 +203,69 @@ function CustomerManagerPage() {
         }
       />
 
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 grid grid-cols-1 gap-1.5 rounded-xl border border-border/60 bg-card/60 p-2 sm:mb-4 sm:flex sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="grid w-full grid-cols-[minmax(0,1fr)_8.5rem] gap-2 sm:flex sm:items-center">
-          <div className="relative w-full sm:max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={queryInput}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by ID, name, website, phone, address…"
-              className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30"
-            />
-          </div>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-10 w-full rounded-xl border-transparent bg-card/80 shadow-sm sm:w-[150px]">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="inactive">Inactive</SelectItem>
-              <SelectItem value="all">All statuses</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="directory-actions grid grid-cols-2 gap-1.5 sm:flex sm:gap-2">
-          <Button
-            variant="outline"
-            onClick={() =>
-              downloadCsv(
-                "organizations",
-                rows.map((c) => ({
-                  orgId: c.code,
-                  organisation: c.name,
-                  website: c.website,
-                  phone: c.phone,
-                  address: c.address,
-                  status: csvStatus(c.status),
-                })),
-                [
-                  { key: "orgId", header: "Org ID" },
-                  { key: "organisation", header: "Organisation" },
-                  { key: "website", header: "Website" },
-                  { key: "phone", header: "Phone" },
-                  { key: "address", header: "Address" },
-                  { key: "status", header: "Status" },
-                ],
-              )
-            }
-            disabled={rows.length === 0}
-            className="h-9 rounded-lg px-2.5 text-xs sm:h-10 sm:rounded-xl sm:px-4 sm:text-sm"
-          >
-            <Download className="mr-1.5 h-4 w-4" />
-            Export
-          </Button>
-          <Button
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-            className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-primary px-2.5 text-xs text-primary-foreground shadow-sm hover:bg-primary/90 sm:h-10 sm:rounded-xl sm:px-4 sm:text-sm"
-          >
-            <Plus className="mr-1.5 h-4 w-4 shrink-0" />
-            <span className="sm:hidden">Add</span><span className="hidden sm:inline">Add organization</span>
-          </Button>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-xl border border-border/60 bg-card/70 shadow-sm sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-border/60 bg-accent/[0.06] px-3 py-2 text-xs text-foreground sm:px-5 sm:py-2.5">
-          <span className="inline-flex items-center gap-2"><span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] text-primary-foreground">{rows.length}</span><span className="uppercase tracking-[0.14em] text-muted-foreground">Total {rows.length === 1 ? "row" : "rows"}</span></span>
-        </div>
-
+      <RegisterCard
+        title="Organization register"
+        subtitle={`${customers.length.toLocaleString("en-IN")} organizations · ${counts.active.toLocaleString("en-IN")} active · ${counts.inactive.toLocaleString("en-IN")} inactive`}
+        tabs={
+          <RegisterTabs
+            label="Organization status"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            items={[
+              { value: "all", label: "All", count: customers.length },
+              { value: "active", label: "Active", count: counts.active },
+              { value: "inactive", label: "Inactive", count: counts.inactive },
+            ]}
+          />
+        }
+        search={
+          <RegisterSearch
+            value={queryInput}
+            onChange={setQuery}
+            placeholder="Search by ID, name, website, phone, address…"
+          />
+        }
+        count={`${rows.length.toLocaleString("en-IN")} ${rows.length === 1 ? "organization" : "organizations"}`}
+      >
         <div className="min-w-0 overflow-x-auto overscroll-x-contain">
           <table className="ios-table w-full table-auto text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            <thead className="border-b border-border text-left text-[12px] font-medium text-muted-foreground">
               <tr>
-                <th className="px-5 py-3">Org ID</th>
-                <th className="px-5 py-3">Organization</th>
-                <th className="px-5 py-3">Website</th>
-                <th className="px-5 py-3">Phone</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
+                <th className="px-5 py-3.5 font-medium">Organization</th>
+                <th className="px-5 py-3.5 font-medium">Location</th>
+                <th className="px-5 py-3.5 font-medium">Status</th>
+                <th className="px-5 py-3.5 text-right font-medium" data-col="actions">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {pg.pageRows.map((c) => (
-                <tr key={c.id} className="hover:bg-secondary/30">
-                  <td data-label="Org ID" className="px-5 py-3 font-mono text-xs font-semibold text-accent">
-                    {c.code}
+                <tr key={c.id} className="hover:bg-secondary/70">
+                  <td data-label="Organization" className="px-5 py-3">
+                    <RegisterNameCell
+                      name={c.name}
+                      secondary={[c.code, c.industryType].filter(Boolean).join(" · ")}
+                    />
                   </td>
-                  <td data-label="Organization" className="px-5 py-3" data-wrap="true">
-                    <ScrollingText text={c.name} className="font-semibold text-foreground" />
-                    {c.address && (
-                      <ScrollingText text={c.address} className="text-xs text-muted-foreground" />
-                    )}
-                  </td>
-                  <td data-label="Website" className="px-5 py-3 text-muted-foreground" data-wrap="true">
-                    {c.website ? (
-                      <a
-                        href={normaliseUrl(c.website)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="cell-pill"
-                        title={c.website}
-                      >
-                        <ScrollingText text={c.website} className="flex-1" />
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    ) : (
-                      <span className="italic opacity-60">—</span>
-                    )}
-                  </td>
-                  <td data-label="Phone" className="px-5 py-3 font-mono text-xs text-foreground">
-                    {c.phone || <span className="italic opacity-60">—</span>}
+                  <td data-label="Location" className="truncate px-5 py-3 text-muted-foreground">
+                    {locationOf(c) || <span className="italic opacity-60">—</span>}
                   </td>
                   <td data-label="Status" className="px-5 py-3">
                     <StatusBadge status={c.status} />
                   </td>
                   <td data-label="Actions" className="px-5 py-3 text-right" data-col="actions">
-                    <div className="inline-flex gap-1">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-accent"
-                        onClick={() => setViewingUnits(c)}
-                        aria-label="View clients"
-                        title="View mapped clients"
-                      >
-                        <Network className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-accent"
-                        onClick={() => setInvoiceFormat(c)}
-                        aria-label="Invoice format"
-                        title="Invoice format"
-                      >
-                        <FileStack className="h-4 w-4" />
-                      </Button>
+                    <div className="inline-flex items-center gap-1">
                       <RecordViewButton
                         record={c}
                         title="Organization details"
-                        onEdit={() => { setEditing(c);
-                          setFormOpen(true); }}
+                        onEdit={() => openEdit(c)}
                       />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                        onClick={() => {
-                          setEditing(c);
-                          setFormOpen(true);
-                        }}
-                        aria-label="Edit organization"
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
+                      <RowActionsMenu
+                        actions={[
+                          { label: "View mapped clients", icon: Network, onClick: () => setViewingUnits(c) },
+                          { label: "Invoice format", icon: FileStack, onClick: () => setInvoiceFormat(c) },
+                          { label: "Edit organization", icon: Edit2, onClick: () => openEdit(c) },
+                        ]}
+                      />
                       <DeleteGuardButton
                         id={c.id}
                         entityLabel="organization"
@@ -320,7 +274,6 @@ function CustomerManagerPage() {
                         ]}
                         onDelete={() => setDeleting(c)}
                       />
-
                     </div>
                   </td>
                 </tr>
@@ -328,7 +281,7 @@ function CustomerManagerPage() {
               {rows.length === 0 && (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={4}
                     className="px-5 py-12 text-center text-sm text-muted-foreground"
                   >
                     <Users className="mx-auto mb-2 h-6 w-6 opacity-50" />
@@ -340,9 +293,9 @@ function CustomerManagerPage() {
               )}
             </tbody>
           </table>
-          <DataPagination {...pg} />
         </div>
-      </div>
+        <DataPagination {...pg} />
+      </RegisterCard>
 
       <CustomerFormDialog
         open={formOpen}
@@ -616,11 +569,6 @@ function CustomerUnitsDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-function normaliseUrl(url: string) {
-  if (/^https?:\/\//i.test(url)) return url;
-  return `https://${url}`;
 }
 
 function StatusBadge({ status }: { status: CustomerStatus }) {

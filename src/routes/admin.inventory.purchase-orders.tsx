@@ -9,6 +9,7 @@ import { logActivity } from "@/lib/activity-log";
 import { toast } from "sonner";
 import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -259,58 +260,45 @@ function POPage() {
     toast.success("PDF downloaded");
   };
 
+  const statusCount = (v: string) => pos.filter((p) => p.status === v).length;
+  const statusTabs = [
+    { value: "all", label: "All", count: pos.length },
+    { value: "open", label: "Delivery Open", count: statusCount("open") },
+    { value: "partially_received", label: "Delivery Ongoing", count: statusCount("partially_received") },
+    { value: "received", label: "Delivery Completed", count: statusCount("received") },
+    { value: "cancelled", label: "Cancelled", count: statusCount("cancelled") },
+  ];
+
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="Purchase Orders"
-        description="Warehouse needs stock? Create a PO: pick the vendor, add items + qty + price, issue it. When goods arrive, receive against the PO in Goods Receipts to add stock into the warehouse."
-        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: "Purchase Orders" }]}
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
+        actions={
+          <Button className="rounded-full" onClick={() => { setEditing(null); setOpen(true); }}>
+            <Plus className="h-4 w-4" />Order from Vendor
+          </Button>
+        }
       />
 
-
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search PO #, vendor…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
-          </div>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-10 w-full rounded-lg sm:w-52"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All</SelectItem>
-              <SelectItem value="open">Delivery Open</SelectItem>
-              <SelectItem value="partially_received">Delivery Ongoing</SelectItem>
-              <SelectItem value="received">Delivery Completed</SelectItem>
-              <SelectItem value="cancelled">Cancelled</SelectItem>
-            </SelectContent>
-
-          </Select>
-        </div>
-        <Button onClick={() => { setEditing(null); setOpen(true); }} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90">
-          <Plus className="mr-1.5 h-4 w-4" />Order from Vendor
-        </Button>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="flex items-center justify-between border-b border-border bg-accent/10 px-5 py-2.5 text-xs font-medium">
-          <span className="inline-flex items-center gap-2">
-            <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">{filtered.length}</span>
-            <span className="uppercase tracking-[0.14em] text-muted-foreground">Total rows</span>
-          </span>
-        </div>
+      <RegisterCard
+        title="Purchase order register"
+        subtitle="Pick the vendor, add items + qty + price and issue it; receive goods against the PO in Goods Receipts."
+        tabs={<RegisterTabs label="PO status" items={statusTabs} value={statusFilter} onChange={setStatusFilter} />}
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search PO #, vendor…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} PO${filtered.length === 1 ? "" : "s"}`}
+      >
         <div className="overflow-x-auto">
           <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              <tr>
-                <th className="px-5 py-3">PO #</th>
-                <th className="px-5 py-3">Vendor</th>
-                <th className="px-5 py-3">Deliver To</th>
-                <th className="px-5 py-3">Date</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right">Products</th>
-                <th className="px-5 py-3 text-right">Qty</th>
-                <th className="px-5 py-3 text-right">Total</th>
-                <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
+            <thead className="text-left text-[12px] text-muted-foreground">
+              <tr className="border-b border-border">
+                <th className="px-5 py-3.5 font-medium">PO</th>
+                <th className="px-5 py-3.5 font-medium">Deliver To</th>
+                <th className="px-5 py-3.5 font-medium">Date</th>
+                <th className="px-5 py-3.5 font-medium">Status</th>
+                <th className="px-5 py-3.5 text-right font-medium">Qty</th>
+                <th className="px-5 py-3.5 text-right font-medium">Total</th>
+                <th className="px-5 py-3.5" data-col="actions" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -318,52 +306,63 @@ function POPage() {
                 const agg = lineAgg.get(p.id) ?? { products: 0, qty: 0 };
                 const canEdit = p.status !== "cancelled";
                 const canDownload = p.status !== "draft" && p.status !== "cancelled";
+                const vendorName = p.vendor_id ? vendorMap.get(p.vendor_id)?.name ?? "—" : "—";
                 return (
-                  <tr key={p.id} className="hover:bg-secondary/30">
-                    <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{p.po_number}</td>
-                    <td className="px-5 py-3 font-medium">{p.vendor_id ? vendorMap.get(p.vendor_id)?.name ?? "—" : "—"}</td>
-                    <td className="px-5 py-3">{locationLabel(p.destination_warehouse_id, p.destination_branch_id)}</td>
-                    <td className="px-5 py-3 text-xs text-muted-foreground tabular-nums">{p.po_date}</td>
-                    <td className="px-5 py-3">
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${statusBadgeClass(p.status)}`}>{poStatusLabel(p.status)}</span>
+                  <tr key={p.id} className="hover:bg-secondary/70">
+                    <td className="px-5 py-3" data-label="PO"><RegisterNameCell name={p.po_number} secondary={vendorName} avatarText={vendorName} /></td>
+                    <td className="max-w-[220px] truncate px-5 py-3" data-label="Deliver To">{locationLabel(p.destination_warehouse_id, p.destination_branch_id)}</td>
+                    <td className="px-5 py-3 text-xs text-muted-foreground tabular-nums" data-label="Date">{p.po_date}</td>
+                    <td className="px-5 py-3" data-label="Status">
+                      <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(p.status)}`}>{poStatusLabel(p.status)}</span>
                     </td>
-                    <td className="px-5 py-3 text-right tabular-nums">{agg.products}</td>
-                    <td className="px-5 py-3 text-right tabular-nums">{agg.qty}</td>
-                    <td className="px-5 py-3 text-right tabular-nums font-semibold">₹{Number(p.grand_total ?? 0).toFixed(2)}</td>
-                    <td className="px-5 py-3 text-right">
-                      <div className="inline-flex gap-1">
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="View" onClick={() => { setEditing(p); setOpen(true); }}>
+                    <td className="px-5 py-3 text-right tabular-nums" data-label="Qty">
+                      {agg.qty}
+                      <div className="text-[11px] text-muted-foreground">{agg.products} product{agg.products === 1 ? "" : "s"}</div>
+                    </td>
+                    <td className="px-5 py-3 text-right font-medium tabular-nums" data-label="Total">₹{Number(p.grand_total ?? 0).toFixed(2)}</td>
+                    <td className="px-5 py-3 text-right" data-col="actions">
+                      <div className="inline-flex items-center gap-1">
+                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="View" aria-label={`View ${p.po_number}`} onClick={() => { setEditing(p); setOpen(true); }}>
                           <Eye className="h-4 w-4" />
                         </Button>
-                        {canEdit && (
-                          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Edit" onClick={() => { setEditing(p); setOpen(true); }}>
-                            <Edit2 className="h-4 w-4" />
-                          </Button>
-                        )}
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:text-destructive" title="Delete" onClick={async () => {
-                          const isRaised = p.status !== "draft";
-                          const desc = isRaised
-                            ? `Delete PO ${p.po_number}? One already exists.`
-                            : `Delete ${p.po_number}?`;
-                          if (!(await confirmAction({ title: "Delete PO?", description: desc, confirmText: "Delete" }))) return;
-                          try { await deleteMut.mutateAsync(p.id); toast.success("Deleted"); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
-                        }}><Trash2 className="h-4 w-4" /></Button>
-                        {canDownload && (
-                          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Download PO PDF" onClick={async () => {
-                            try { await handleDownloadPO(p); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed to generate PDF"); }
-                          }}><Download className="h-4 w-4" /></Button>
-                        )}
+                        <RowActionsMenu
+                          label={`More actions for ${p.po_number}`}
+                          actions={[
+                            { label: "Edit", icon: Edit2, hidden: !canEdit, onClick: () => { setEditing(p); setOpen(true); } },
+                            {
+                              label: "Download PO PDF",
+                              icon: Download,
+                              hidden: !canDownload,
+                              onClick: async () => {
+                                try { await handleDownloadPO(p); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed to generate PDF"); }
+                              },
+                            },
+                            {
+                              label: "Delete",
+                              icon: Trash2,
+                              destructive: true,
+                              onClick: async () => {
+                                const isRaised = p.status !== "draft";
+                                const desc = isRaised
+                                  ? `Delete PO ${p.po_number}? One already exists.`
+                                  : `Delete ${p.po_number}?`;
+                                if (!(await confirmAction({ title: "Delete PO?", description: desc, confirmText: "Delete" }))) return;
+                                try { await deleteMut.mutateAsync(p.id); toast.success("Deleted"); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+                              },
+                            },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
                 );
               })}
-              {!filtered.length && <tr><td colSpan={9} className="px-5 py-12 text-center text-sm text-muted-foreground"><FileText className="mx-auto mb-2 h-8 w-8 opacity-40" />No purchase orders yet. Click <span className="font-semibold text-foreground">Order from Vendor</span> to create your first PO.</td></tr>}
+              {!filtered.length && <tr><td colSpan={7} className="px-5 py-8 text-center text-sm text-muted-foreground">No purchase orders yet. Click <span className="font-medium text-foreground">Order from Vendor</span> to create your first PO.</td></tr>}
             </tbody>
           </table>
           <DataPagination {...pg} />
         </div>
-      </div>
+      </RegisterCard>
 
       <POFormDialog
         open={open}

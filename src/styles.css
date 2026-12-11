@@ -1586,8 +1586,8 @@
   /* Common oversized paddings on hero/section wrappers → tighten. */
   .p-6 { padding: 1rem !important; }
   .p-8 { padding: 1.25rem !important; }
-  .px-6 { padding-left: 1rem !important; padding-right: 1rem !important; }
-  .px-8 { padding-left: 1.25rem !important; padding-right: 1.25rem !important; }
+  .px-6:not(input) { padding-left: 1rem !important; padding-right: 1rem !important; }
+  .px-8:not(input) { padding-left: 1.25rem !important; padding-right: 1.25rem !important; }
   .py-8 { padding-top: 1.25rem !important; padding-bottom: 1.25rem !important; }
   .gap-6 { gap: 1rem !important; }
   .gap-8 { gap: 1.25rem !important; }
@@ -1946,7 +1946,7 @@ input, textarea, [contenteditable], p, span, td, li, h1, h2, h3, h4 {
      legacy padding down so nothing has a "web-page" feel on phones. */
   .p-4 { padding: 0.75rem !important; }
   .p-5 { padding: 0.875rem !important; }
-  .px-4 { padding-left: 0.75rem !important; padding-right: 0.75rem !important; }
+  .px-4:not(input) { padding-left: 0.75rem !important; padding-right: 0.75rem !important; }
   .py-4 { padding-top: 0.75rem !important; padding-bottom: 0.75rem !important; }
   .py-5 { padding-top: 0.875rem !important; padding-bottom: 0.875rem !important; }
   .gap-4 { gap: 0.75rem !important; }
@@ -3050,3 +3050,12 @@ main .rounded-full.bg-primary:is([class*="h-1"], [class*="h-2"], [class*="h-3"])
 /* Tables framed by RegisterCard: the card supplies the frame, so the table drops its own chrome. */
 .register-list .ios-table thead th { background: transparent; }
 .register-list > :is(.rounded-2xl, .rounded-xl, [class*="rounded-["]):only-child { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; }
+
+/* Smart lists honour declared column roles, so short columns (IDs, dates, status) stay narrow
+   and the name column gets the room — instead of equal-width columns that wrap names. */
+@media (min-width: 721px) {
+  table[data-smart-list] :is(th, td)[data-col="code"] { width: 120px !important; }
+  table[data-smart-list] :is(th, td)[data-col="date"] { width: 112px !important; }
+  table[data-smart-list] :is(th, td)[data-col="status"] { width: 128px !important; }
+  table[data-smart-list] :is(th, td)[data-col="num"] { width: 112px !important; }
+}

@@ -58,7 +58,7 @@ export function RegisterCard({
           {count != null && <span className="ml-auto text-[13px] tabular-nums text-muted-foreground">{count}</span>}
         </div>
       )}
-      <div className="register-list mt-4 min-w-0 overflow-hidden rounded-[20px] border border-border">{children}</div>
+      <div className="register-list mt-4 min-w-0 overflow-x-auto rounded-[20px] border border-border">{children}</div>
     </section>
   );
 }
@@ -126,7 +126,7 @@ export function RegisterSearch({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="h-10 rounded-full pl-10"
+        className="h-10 rounded-full !pl-10"
       />
     </div>
   );

@@ -2,7 +2,7 @@ import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
-import { Home, Download, Edit2, Plus, Search, Trash2 } from "lucide-react";
+import { Download, Edit2, Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
@@ -10,6 +10,7 @@ import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -230,62 +231,69 @@ function AssetInventoryPage() {
         description="Houses and immovable assets owned by the company."
         crumbs={[{ label: "Assets", to: "/admin/assets" }, { label: "Asset Inventory" }]}
         actions={
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={exportCsv}><Download className="h-4 w-4" /> Export</Button>
-            <Button size="sm" onClick={openAdd}><Plus className="h-4 w-4" /> Add Property</Button>
-          </div>
+          <>
+            <Button variant="outline" className="rounded-full" onClick={exportCsv}><Download className="h-4 w-4" /> Export</Button>
+            <Button className="rounded-full" onClick={openAdd}><Plus className="h-4 w-4" /> Add Property</Button>
+          </>
         }
       />
 
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="relative w-full max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by house #, owner, city…" className="pl-9" />
-        </div>
-        <div className="text-xs text-muted-foreground">{filtered.length} of {items.length}</div>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
+      <RegisterCard
+        title="Property register"
+        subtitle={`${items.length.toLocaleString("en-IN")} properties · ${items.filter((it) => it.enabled).length.toLocaleString("en-IN")} enabled`}
+        search={<RegisterSearch value={q} onChange={setQ} placeholder="Search by house #, owner, city…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} of ${items.length.toLocaleString("en-IN")}`}
+      >
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-              <tr>
-                {["House #", "Name", "Owner", "Config", "Area", "City", "State", "Pincode", "Purchase Date", "Purchase Value", "Status", ""].map((h) => (
-                  <th key={h} className="px-5 py-3 whitespace-nowrap">{h}</th>
+          <table className="ios-table w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-[12px] text-muted-foreground">
+                {["Property", "Config · area", "City", "Purchased", "Purchase value", "Enabled", ""].map((h, idx) => (
+                  <th key={h || idx} className="px-4 py-3 font-medium whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody>
               {filtered.length === 0 && (
-                <tr><td colSpan={12} className="px-5 py-12 text-center text-muted-foreground">
-                  <Home className="mx-auto mb-2 h-6 w-6 opacity-40" />
+                <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">
                   No properties yet. Add the first one to get started.
                 </td></tr>
               )}
               {pg.pageRows.map((it) => (
-                <tr key={it.id} className="hover:bg-muted/30">
-                  <td className="px-5 py-3 font-semibold">{it.house_number}</td>
-                  <td className="px-5 py-3">{it.name || "—"}</td>
-                  <td className="px-5 py-3">{it.owner || "—"}</td>
-                  <td className="px-5 py-3">{it.configuration || "—"}</td>
-                  <td className="px-5 py-3 tabular-nums">{it.carpet_area_sqft ? `${it.carpet_area_sqft} sqft` : "—"}</td>
-                  <td className="px-5 py-3">{it.city || "—"}</td>
-                  <td className="px-5 py-3">{it.state || "—"}</td>
-                  <td className="px-5 py-3">{it.pincode || "—"}</td>
-                  <td className="px-5 py-3">{fmtDate(it.purchase_date)}</td>
-                  <td className="px-5 py-3 tabular-nums">{it.purchase_value ? `₹${Math.round(it.purchase_value).toLocaleString("en-IN")}` : "—"}</td>
-                  <td className="px-5 py-3">
-                    <Switch checked={it.enabled} onCheckedChange={(v) => toggleMut.mutate({ id: it.id, enabled: v, label: it.house_number })} />
+                <tr key={it.id} className="border-t border-border transition-colors hover:bg-secondary/60">
+                  <td data-label="Property" className="px-4 py-3">
+                    <RegisterNameCell
+                      name={it.house_number}
+                      secondary={[it.name, it.owner].filter(Boolean).join(" · ") || undefined}
+                      avatarText={it.name || it.house_number}
+                    />
                   </td>
-                  <td className="px-5 py-3 text-right">
+                  <td data-label="Config · area" className="px-4 py-3 whitespace-nowrap">
+                    {it.configuration || "—"}
+                    <span className="block text-[12px] tabular-nums text-muted-foreground">{it.carpet_area_sqft ? `${it.carpet_area_sqft} sqft` : "—"}</span>
+                  </td>
+                  <td data-label="City" className="px-4 py-3">
+                    {it.city || "—"}
+                    {(it.state || it.pincode) && <span className="block text-[12px] text-muted-foreground">{[it.state, it.pincode].filter(Boolean).join(" · ")}</span>}
+                  </td>
+                  <td data-label="Purchased" className="px-4 py-3 whitespace-nowrap tabular-nums">{fmtDate(it.purchase_date)}</td>
+                  <td data-label="Purchase value" className="px-4 py-3 whitespace-nowrap tabular-nums">{it.purchase_value ? `₹${Math.round(it.purchase_value).toLocaleString("en-IN")}` : "—"}</td>
+                  <td data-label="Enabled" className="px-4 py-3">
+                    <Switch checked={it.enabled} aria-label={it.enabled ? "Disable property" : "Enable property"} onCheckedChange={(v) => toggleMut.mutate({ id: it.id, enabled: v, label: it.house_number })} />
+                  </td>
+                  <td data-label="Actions" data-col="actions" className="px-4 py-3 text-right">
                     <div className="inline-flex items-center gap-1">
                       <RecordViewButton
                         record={it}
                         title="Inventory details"
                         onEdit={() => openEdit(it)}
                       />
-                      <Button variant="ghost" size="icon" onClick={() => openEdit(it)} aria-label="Edit"><Edit2 className="h-4 w-4" /></Button>
-                      <Button variant="ghost" size="icon" onClick={() => onDelete(it)} aria-label="Delete"><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                      <RowActionsMenu
+                        actions={[
+                          { label: "Edit", icon: Edit2, onClick: () => openEdit(it) },
+                          { label: "Delete", icon: Trash2, destructive: true, onClick: () => { void onDelete(it); } },
+                        ]}
+                      />
                     </div>
                   </td>
                 </tr>
@@ -294,7 +302,7 @@ function AssetInventoryPage() {
           </table>
         </div>
         <DataPagination {...pg} />
-      </div>
+      </RegisterCard>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-3xl">

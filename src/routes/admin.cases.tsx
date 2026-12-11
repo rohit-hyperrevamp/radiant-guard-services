@@ -2,9 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
-import { CalendarClock, Plus, Search } from "lucide-react";
+import { CalendarClock, ChevronDown, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -225,6 +226,7 @@ function CaseDesk() {
   const [partyF, setPartyF] = useState("all");
   const [refQ, setRefQ] = useState("");
   const [attention, setAttention] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const search = Route.useSearch();
   const [upcoming, setUpcoming] = useState(search.view === "upcoming");
   const [sort, setSort] = useState(search.view === "upcoming" ? "hearing" : "updated");
@@ -349,6 +351,18 @@ function CaseDesk() {
     qc.invalidateQueries({ queryKey: ["case-summary"] });
   };
 
+  const allCases = casesQ.data ?? [];
+  const upcomingCount = allCases.filter(
+    (c) => c.status !== "closed" && c.next_hearing_on && daysTo(c.next_hearing_on) >= 0,
+  ).length;
+  const needsDateCount = allCases.filter(
+    (c) => c.status !== "closed" && (!c.next_hearing_on || daysTo(c.next_hearing_on) < 0),
+  ).length;
+  const moreFilterCount =
+    (type !== "all" ? 1 : 0) + (stateF !== "all" ? 1 : 0) + (courtF !== "all" ? 1 : 0) +
+    (partyF !== "all" ? 1 : 0) + (refQ ? 1 : 0);
+  const stateTotals = new Map(stateCounts.map(([k, v]) => [k, v.total]));
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -363,21 +377,50 @@ function CaseDesk() {
             </Button>
           ) : undefined
         }
+        kpis={
+          tab === "cases" ? (
+            <>
+              <PageStat
+                label="Total cases"
+                value={allCases.length}
+                sub={`${allCases.filter((c) => c.status !== "closed").length} not closed`}
+                active={status === "all" && prio === "all" && !upcoming && !attention}
+                onClick={() => {
+                  setStatus("all");
+                  setPrio("all");
+                  setUpcoming(false);
+                }}
+              />
+              <PageStat
+                label="Upcoming dates"
+                value={upcomingCount}
+                icon={CalendarClock}
+                active={upcoming}
+                onClick={() => {
+                  const on = !upcoming;
+                  setUpcoming(on);
+                  if (on) setSort("hearing");
+                }}
+              />
+              <PageStat
+                label="Needs next date"
+                value={needsDateCount}
+                tone="warning"
+                active={attention}
+                onClick={() => setAttention(!attention)}
+              />
+            </>
+          ) : undefined
+        }
       />
-      <div className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-card p-1">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={cn(
-              "whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition",
-              tab === t.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted",
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {tabs.length > 1 && (
+        <RegisterTabs
+          label="Case Desk sections"
+          value={tab}
+          onChange={setTab}
+          items={tabs.map((t) => ({ value: t.key, label: t.label }))}
+        />
+      )}
       {tab === "notices" && (
         <NoticesTab
           canEdit={canEdit}
@@ -396,250 +439,173 @@ function CaseDesk() {
         <div className="space-y-3">
           <EmployeePicker value={summaryId} onChange={setSummaryId} placeholder="Search any employee by name, ID or phone" />
           {summaryId && (
-            <div className="rounded-xl border border-border bg-card p-4">
+            <div className="rounded-[22px] bg-card p-4 sm:p-6">
               <EmployeeSummaryView candidateId={summaryId} />
             </div>
           )}
         </div>
       )}
-      {tab === "cases" && (() => {
-        const all = casesQ.data ?? [];
-        const by = (k: "status" | "priority", v: string) => all.filter((c) => c[k] === v).length;
-        const statusCards = [
-          {
-            label: "Total cases",
-            v: all.length,
-            on: status === "all" && prio === "all" && !upcoming,
-            click: () => {
-              setStatus("all");
-              setPrio("all");
-              setUpcoming(false);
-            },
-          },
-          {
-            label: "Upcoming dates",
-            v: all.filter(
-              (c) => c.status !== "closed" && c.next_hearing_on && daysTo(c.next_hearing_on) >= 0,
-            ).length,
-            on: upcoming,
-            click: () => {
-              const on = !upcoming;
-              setUpcoming(on);
-              if (on) setSort("hearing");
-            },
-          },
-          {
-            label: "Needs next date",
-            v: all.filter(
-              (c) => c.status !== "closed" && (!c.next_hearing_on || daysTo(c.next_hearing_on) < 0),
-            ).length,
-            on: attention,
-            click: () => setAttention(!attention),
-          },
-          ...Object.entries(STATUS).map(([k, s]) => ({
-            label: s.label,
-            v: by("status", k),
-            on: status === k,
-            click: () => setStatus(status === k ? "all" : k),
-          })),
-        ];
-        const prioCards = [...PRIORITY]
-          .reverse()
-          .map((p) => ({
-            label: p[0].toUpperCase() + p.slice(1),
-            key: p,
-            v: by("priority", p),
-            openV: all.filter((c) => c.priority === p && c.status !== "closed").length,
-          }));
-        return (
+      {tab === "cases" && (
+      <RegisterCard
+        title="Cases"
+        subtitle={
+          casesQ.isLoading
+            ? "Loading cases…"
+            : Object.entries(STATUS)
+                .map(([k, x]) => `${allCases.filter((c) => c.status === k).length} ${x.label.toLowerCase()}`)
+                .join(" · ")
+        }
+        tabs={
+          <RegisterTabs
+            label="Case status"
+            value={status}
+            onChange={setStatus}
+            items={[
+              { value: "all", label: "All", count: allCases.length },
+              ...Object.entries(STATUS).map(([k, x]) => ({
+                value: k,
+                label: x.label,
+                count: allCases.filter((c) => c.status === k).length,
+              })),
+            ]}
+          />
+        }
+        filters={
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              {statusCards.map((c) => (
-                <button
-                  key={c.label}
-                  data-panel="true"
-                  onClick={c.click}
-                  className={cn(
-                    "rounded-xl border border-border bg-card p-3 text-left transition hover:bg-muted/50",
-                    c.on && "ring-2 ring-primary",
-                  )}
-                >
-                  <div className="truncate text-xs text-muted-foreground">{c.label}</div>
-                  <div className="mt-1 font-display text-2xl font-semibold tabular-nums text-foreground">
-                    {c.v}
-                  </div>
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <SearchSelect
+                className="w-full rounded-full sm:w-44"
+                value={prio}
+                onChange={setPrio}
+                options={[
+                  { value: "all", label: "All priorities" },
+                  ...PRIORITY.map((p) => ({ value: p, label: p[0].toUpperCase() + p.slice(1) })),
+                ]}
+              />
+              <SearchSelect
+                className="w-full rounded-full sm:w-56"
+                value={sort}
+                onChange={setSort}
+                options={[
+                  { value: "updated", label: "Sort: Recently updated" },
+                  { value: "hearing", label: "Sort: Next case date" },
+                  { value: "priority", label: "Sort: Priority" },
+                  { value: "created", label: "Sort: Newest first" },
+                ]}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 rounded-full"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen(!moreOpen)}
+              >
+                <SlidersHorizontal className="mr-1.5 h-4 w-4" />
+                More filters
+                {moreFilterCount > 0 && (
+                  <span className="ml-1.5 rounded-full bg-accent px-1.5 text-[11px] tabular-nums text-white">
+                    {moreFilterCount}
+                  </span>
+                )}
+                <ChevronDown className={cn("ml-1 h-4 w-4 transition-transform", moreOpen && "rotate-180")} />
+              </Button>
+              {anyFilter && (
+                <Button variant="ghost" size="sm" className="rounded-full" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              )}
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {prioCards.map((c) => (
-                <button
-                  key={c.key}
-                  data-panel="true"
-                  onClick={() => setPrio(prio === c.key ? "all" : c.key)}
-                  className={cn(
-                    "rounded-xl border border-border bg-card p-3 text-left transition hover:bg-muted/50",
-                    prio === c.key && "ring-2 ring-primary",
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <PriorityBadge p={c.key} />
-                    <span className="text-[11px] text-muted-foreground">{c.openV} not closed</span>
-                  </div>
-                  <div className="mt-1 font-display text-2xl font-semibold tabular-nums text-foreground">
-                    {c.v}
-                  </div>
-                </button>
-              ))}
-            </div>
-            {stateCounts.length > 0 && (
-              <div className="rounded-xl border border-border bg-card p-3">
-                <div className="mb-2 text-xs font-medium text-muted-foreground">Cases by state</div>
-                <div className="flex flex-wrap gap-2">
-                  {stateCounts.map(([st, v]) => (
-                    <button
-                      key={st}
-                      onClick={() => setStateF(stateF === st ? "all" : st)}
-                      className={cn(
-                        "rounded-lg border border-border px-3 py-1.5 text-left text-sm transition hover:bg-muted/50",
-                        stateF === st && "ring-2 ring-primary",
-                      )}
-                    >
-                      <span className="font-medium text-foreground">{st}</span>{" "}
-                      <span className="tabular-nums text-foreground">{v.total}</span>
-                      <span className="ml-1 text-[11px] text-muted-foreground">({v.open} active)</span>
-                    </button>
-                  ))}
+            {moreOpen && (
+              <div className="grid gap-2 rounded-[18px] bg-secondary/50 p-3 sm:grid-cols-2 lg:grid-cols-3">
+                <SearchSelect
+                  value={type}
+                  onChange={setType}
+                  options={[
+                    { value: "all", label: "All case types" },
+                    ...(lk.data?.types ?? []).map((t) => ({ value: t.id, label: t.name })),
+                  ]}
+                />
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    className="pl-9"
+                    placeholder="Reference no. (incl. old courts)"
+                    aria-label="Reference number"
+                    value={refQ}
+                    onChange={(e) => setRefQ(e.target.value)}
+                  />
                 </div>
+                <SearchSelect
+                  value={stateF}
+                  onChange={setStateF}
+                  options={[
+                    { value: "all", label: "All states" },
+                    ...uniq((casesQ.data ?? []).map((c) => c.state || "Not set")).map((v) => ({
+                      value: v,
+                      label: `${v} (${stateTotals.get(v) ?? 0})`,
+                    })),
+                  ]}
+                />
+                <SearchSelect
+                  value={courtF}
+                  onChange={setCourtF}
+                  options={[
+                    { value: "all", label: "All courts" },
+                    ...uniq((casesQ.data ?? []).map((c) => c.court_or_authority)).map((v) => ({ value: v, label: v })),
+                  ]}
+                />
+                <SearchSelect
+                  value={partyF}
+                  onChange={setPartyF}
+                  options={[
+                    { value: "all", label: "All clients / parties" },
+                    ...uniq((casesQ.data ?? []).map((c) => c.party_name || c.opposing_party)).map((v) => ({ value: v, label: v })),
+                  ]}
+                />
               </div>
             )}
           </div>
-        );
-      })()}
-      {tab === "cases" && (<>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            className="pl-8"
-            placeholder="Search case name, category, party, employee, client…"
+        }
+        search={
+          <RegisterSearch
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={setQ}
+            placeholder="Search case name, category, party, employee, client…"
+            className="sm:w-96"
           />
-        </div>
-        <SearchSelect
-          className="sm:w-48"
-          value={status}
-          onChange={setStatus}
-          options={[
-            { value: "all", label: "All statuses" },
-            ...Object.entries(STATUS).map(([v, s]) => ({ value: v, label: s.label })),
-          ]}
-        />
-        <SearchSelect
-          className="sm:w-40"
-          value={prio}
-          onChange={setPrio}
-          options={[
-            { value: "all", label: "All priorities" },
-            ...PRIORITY.map((p) => ({ value: p, label: p[0].toUpperCase() + p.slice(1) })),
-          ]}
-        />
-        <SearchSelect
-          className="sm:w-52"
-          value={sort}
-          onChange={setSort}
-          options={[
-            { value: "updated", label: "Sort: Recently updated" },
-            { value: "hearing", label: "Sort: Next case date" },
-            { value: "priority", label: "Sort: Priority" },
-            { value: "created", label: "Sort: Newest first" },
-          ]}
-        />
-        <SearchSelect
-          className="sm:w-56"
-          value={type}
-          onChange={setType}
-          options={[
-            { value: "all", label: "All case types" },
-            ...(lk.data?.types ?? []).map((t) => ({ value: t.id, label: t.name })),
-          ]}
-        />
-      </div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="relative sm:w-56">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            className="pl-8"
-            placeholder="Reference no. (incl. old courts)"
-            value={refQ}
-            onChange={(e) => setRefQ(e.target.value)}
-          />
-        </div>
-        <SearchSelect
-          className="sm:w-48"
-          value={stateF}
-          onChange={setStateF}
-          options={[
-            { value: "all", label: "All states" },
-            ...uniq((casesQ.data ?? []).map((c) => c.state || "Not set")).map((v) => ({ value: v, label: v })),
-          ]}
-        />
-        <SearchSelect
-          className="sm:w-64"
-          value={courtF}
-          onChange={setCourtF}
-          options={[
-            { value: "all", label: "All courts" },
-            ...uniq((casesQ.data ?? []).map((c) => c.court_or_authority)).map((v) => ({ value: v, label: v })),
-          ]}
-        />
-        <SearchSelect
-          className="sm:w-56"
-          value={partyF}
-          onChange={setPartyF}
-          options={[
-            { value: "all", label: "All clients / parties" },
-            ...uniq((casesQ.data ?? []).map((c) => c.party_name || c.opposing_party)).map((v) => ({ value: v, label: v })),
-          ]}
-        />
-        {anyFilter && (
-          <Button variant="ghost" size="sm" onClick={clearFilters}>
-            Clear filters
-          </Button>
-        )}
-        <span className="text-xs text-muted-foreground sm:ml-auto">
-          Showing {rows.length} of {(casesQ.data ?? []).length}
-        </span>
-      </div>
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        }
+        count={`Showing ${rows.length} of ${allCases.length}`}
+      >
         {rows.map((c) => (
           <button
             key={c.id}
+            type="button"
             data-panel="true"
             onClick={() => setOpenId(c.id)}
-            className="flex w-full items-center gap-3 border-b border-border p-3 text-left last:border-0 hover:bg-accent/5"
+            className="flex w-full flex-col gap-2 border-b border-border px-4 py-3 text-left transition-colors last:border-0 hover:bg-secondary/60 sm:flex-row sm:items-center sm:gap-4 sm:px-5"
           >
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-muted-foreground">{c.case_number}</span>
-                <span className="truncate font-medium text-foreground">{c.title}</span>
-              </div>
-              <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                {typeName(c.case_type_id)} ·{" "}
-                {c.party_name || (c.employee_id ? personName(c.employee_id) : unitName(c.unit_id))}
-                {c.court_or_authority ? ` · ${c.court_or_authority}` : ""} · Next date{" "}
-                {d(c.next_hearing_on)}
-                {c.next_hearing_time ? ` ${tm(c.next_hearing_time)}` : ""}
-              </div>
+              <RegisterNameCell
+                name={c.title}
+                avatarText={c.party_name || c.opposing_party || c.title}
+                secondary={
+                  <>
+                    {c.case_number} · {typeName(c.case_type_id)} ·{" "}
+                    {c.party_name || (c.employee_id ? personName(c.employee_id) : unitName(c.unit_id))}
+                    {c.court_or_authority ? ` · ${c.court_or_authority}` : ""} · Next date{" "}
+                    {d(c.next_hearing_on)}
+                    {c.next_hearing_time ? ` ${tm(c.next_hearing_time)}` : ""}
+                  </>
+                }
+              />
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-12 sm:pl-0">
               <Countdown
                 date={c.next_hearing_on}
                 time={c.next_hearing_time}
                 closed={c.status === "closed"}
               />
-              <PriorityBadge p={c.priority} />
+              {(c.priority === "high" || c.priority === "critical") && <PriorityBadge p={c.priority} />}
               <span
                 className={cn(
                   "inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium leading-4",
@@ -654,8 +620,9 @@ function CaseDesk() {
         {!casesQ.isLoading && rows.length === 0 && (
           <div className="p-8 text-center text-sm text-muted-foreground">No cases found.</div>
         )}
-      </div>
-      </>)}
+        {casesQ.isLoading && <div className="p-8 text-center text-sm text-muted-foreground">Loading…</div>}
+      </RegisterCard>
+      )}
       {editing && (
         <CaseForm
           initial={editing}

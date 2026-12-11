@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
 import { Download, FileSpreadsheet, Search, BookOpenCheck, ArrowDownCircle, ArrowUpCircle, Scale, List, Package } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -556,120 +557,104 @@ function StockLedgerPage() {
     XLSX.writeFile(wb, `stock-by-item-${fromDate}_to_${toDate}.xlsx`);
   }
 
+  const segBtn = (on: boolean) =>
+    `inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] transition-colors ${on ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`;
+
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="Stock Ledger"
-        description="Daybook — every stock-in and stock-out movement. Super admin sees all; branches see their chain; field officers see their own and reporting guards."
-        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: "Stock Ledger" }]}
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
+        actions={
+          <>
+            <div className="inline-flex items-center gap-1 rounded-full bg-secondary p-1" role="group" aria-label="Show by">
+              <button type="button" data-no-pill onClick={() => setMode("count")} className={segBtn(mode === "count")} aria-pressed={mode === "count"}>By Count</button>
+              <button type="button" data-no-pill onClick={() => setMode("value")} className={segBtn(mode === "value")} aria-pressed={mode === "value"}>By Value</button>
+            </div>
+            {view === "movement" ? (
+              <>
+                <Button variant="outline" className="rounded-full" disabled={!rows.length} onClick={downloadCurrentViewCsv}>
+                  <Download className="h-4 w-4" />Export view
+                </Button>
+                <Button className="rounded-full" disabled={!rows.length} onClick={downloadLedgerXlsx}>
+                  <FileSpreadsheet className="h-4 w-4" />Full Ledger
+                </Button>
+              </>
+            ) : (
+              <Button className="rounded-full" disabled={!itemRows.length} onClick={downloadItemSummaryXlsx}>
+                <FileSpreadsheet className="h-4 w-4" />Export Item Summary
+              </Button>
+            )}
+          </>
+        }
+        kpis={
+          <>
+            <PageStat label={mode === "value" ? "Stock In Value" : "Stock In"} value={mode === "value" ? fmtInr(totalDebitVal) : totalDebit.toLocaleString("en-IN")} icon={ArrowDownCircle} />
+            <PageStat label={mode === "value" ? "Stock Out Value" : "Stock Out"} value={mode === "value" ? fmtInr(totalCreditVal) : totalCredit.toLocaleString("en-IN")} icon={ArrowUpCircle} />
+            <PageStat label={mode === "value" ? "Net Value" : "Net Movement"} value={mode === "value" ? fmtInr(netVal) : net.toLocaleString("en-IN")} icon={Scale} tone={(mode === "value" ? netVal : net) >= 0 ? "success" : "destructive"} />
+            <PageStat label="Ledger Entries" value={rows.length.toLocaleString("en-IN")} icon={BookOpenCheck} />
+          </>
+        }
       />
 
-      {/* Mode toggle (By Count / By Value) */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex h-10 items-center rounded-lg border border-border bg-card p-0.5">
-          <button
-            type="button"
-            onClick={() => setMode("count")}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-md px-4 text-xs font-semibold uppercase tracking-wider transition ${mode === "count" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          >By Count</button>
-          <button
-            type="button"
-            onClick={() => setMode("value")}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-md px-4 text-xs font-semibold uppercase tracking-wider transition ${mode === "value" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          >By Value</button>
-        </div>
-      </div>
-
-      {/* KPI band */}
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard icon={<ArrowDownCircle className="h-4 w-4 text-white" />} label={mode === "value" ? "Stock In Value" : "Stock In"} value={mode === "value" ? fmtInr(totalDebitVal) : totalDebit} accent="emerald" />
-        <KpiCard icon={<ArrowUpCircle className="h-4 w-4 text-white" />} label={mode === "value" ? "Stock Out Value" : "Stock Out"} value={mode === "value" ? fmtInr(totalCreditVal) : totalCredit} accent="rose" />
-        <KpiCard icon={<Scale className="h-4 w-4 text-white" />} label={mode === "value" ? "Net Value" : "Net Movement"} value={mode === "value" ? fmtInr(netVal) : net} accent={(mode === "value" ? netVal : net) >= 0 ? "emerald" : "rose"} />
-        <KpiCard icon={<BookOpenCheck className="h-4 w-4 text-white" />} label="Ledger Entries" value={rows.length} accent="slate" />
-      </div>
-
-      {/* Controls */}
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <div className="flex items-center gap-2">
-            <span className="text-xs uppercase tracking-wider text-muted-foreground">From</span>
-            <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-10 w-40 rounded-lg" />
-            <span className="text-xs uppercase tracking-wider text-muted-foreground">To</span>
-            <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-10 w-40 rounded-lg" />
-          </div>
-          <div className="inline-flex h-10 items-center rounded-lg border border-border bg-card p-0.5">
-            <button
-              type="button"
-              onClick={() => setView("movement")}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition ${view === "movement" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              <List className="h-3.5 w-3.5" />By Movement
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("item")}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition ${view === "item" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              <Package className="h-3.5 w-3.5" />By Item
-            </button>
-          </div>
-          <Select value={holderType} onValueChange={(v) => { setHolderType(v as HolderTypeFilter); setHolderId("all"); }}>
-            <SelectTrigger className="h-10 w-44 rounded-lg"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All holder types</SelectItem>
-              <SelectItem value="warehouse">Warehouses</SelectItem>
-              <SelectItem value="branch">Branches</SelectItem>
-              <SelectItem value="field_officer">Field Officers</SelectItem>
-              <SelectItem value="security_guard">Security Guards</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={holderId} onValueChange={setHolderId}>
-            <SelectTrigger className="h-10 w-64 rounded-lg"><SelectValue placeholder="All holders" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All holders</SelectItem>
-              {holderOptions.map((o) => <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          {view === "movement" && (
-            <Select value={direction} onValueChange={(v) => setDirection(v as "all" | "in" | "out")}>
-              <SelectTrigger className="h-10 w-44 rounded-lg"><SelectValue /></SelectTrigger>
+      <RegisterCard
+        title="Daybook"
+        subtitle="Every stock-in and stock-out movement — branches see their chain; field officers see their own and reporting guards."
+        tabs={
+          <RegisterTabs
+            label="Ledger view"
+            value={view}
+            onChange={(v) => setView(v as typeof view)}
+            items={[
+              { value: "movement", label: "By Movement", count: rows.length },
+              { value: "item", label: "By Item", count: itemRows.length },
+            ]}
+          />
+        }
+        filters={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <Input type="date" aria-label="From" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-10 min-w-0 flex-1 rounded-full sm:w-40 sm:flex-none" />
+              <span className="text-[13px] text-muted-foreground">to</span>
+              <Input type="date" aria-label="To" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-10 min-w-0 flex-1 rounded-full sm:w-40 sm:flex-none" />
+            </div>
+            <Select value={holderType} onValueChange={(v) => { setHolderType(v as HolderTypeFilter); setHolderId("all"); }}>
+              <SelectTrigger className="h-10 w-full sm:w-44"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Stock In & Out</SelectItem>
-                <SelectItem value="in">Stock In only</SelectItem>
-                <SelectItem value="out">Stock Out only</SelectItem>
+                <SelectItem value="all">All holder types</SelectItem>
+                <SelectItem value="warehouse">Warehouses</SelectItem>
+                <SelectItem value="branch">Branches</SelectItem>
+                <SelectItem value="field_officer">Field Officers</SelectItem>
+                <SelectItem value="security_guard">Security Guards</SelectItem>
               </SelectContent>
             </Select>
-          )}
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={view === "item" ? "Search item, code, size…" : "Search item, holder, type…"} className="h-10 rounded-lg pl-9" />
+            <Select value={holderId} onValueChange={setHolderId}>
+              <SelectTrigger className="h-10 w-full sm:w-64 [&>span]:truncate"><SelectValue placeholder="All holders" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All holders</SelectItem>
+                {holderOptions.map((o) => <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {view === "movement" && (
+              <Select value={direction} onValueChange={(v) => setDirection(v as "all" | "in" | "out")}>
+                <SelectTrigger className="h-10 w-full sm:w-44"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Stock In & Out</SelectItem>
+                  <SelectItem value="in">Stock In only</SelectItem>
+                  <SelectItem value="out">Stock Out only</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
           </div>
-        </div>
-        <div className="flex gap-2">
-          {view === "movement" ? (
-            <>
-              <Button variant="outline" className="h-10 rounded-lg" disabled={!rows.length} onClick={downloadCurrentViewCsv}>
-                <Download className="mr-1.5 h-4 w-4" />Export view
-              </Button>
-              <Button className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90" disabled={!rows.length} onClick={downloadLedgerXlsx}>
-                <FileSpreadsheet className="mr-1.5 h-4 w-4" />Full Ledger
-              </Button>
-            </>
-          ) : (
-            <Button className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90" disabled={!itemRows.length} onClick={downloadItemSummaryXlsx}>
-              <FileSpreadsheet className="mr-1.5 h-4 w-4" />Export Item Summary
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
+        }
+        search={<RegisterSearch value={q} onChange={setQ} placeholder={view === "item" ? "Search item, code, size…" : "Search item, holder, type…"} />}
+        count={view === "movement" ? `${rows.length.toLocaleString("en-IN")} entries` : `${itemRows.length.toLocaleString("en-IN")} items`}
+      >
         <div className="overflow-x-auto">
           {view === "movement" ? (
           <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              <tr>
+            <thead className="text-left text-[12px] font-medium text-muted-foreground">
+              <tr className="border-b border-border">
                 <th className="px-4 py-3">Date</th>
                 <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3">Holder</th>
@@ -685,37 +670,34 @@ function StockLedgerPage() {
                 <tr><td colSpan={8} className="px-5 py-10 text-center text-sm text-muted-foreground">Loading ledger…</td></tr>
               )}
               {!isLoading && pgMovement.pageRows.map((r) => (
-                <tr key={r.id} className="hover:bg-secondary/30">
-                  <td className="px-4 py-3 text-xs text-muted-foreground tabular-nums whitespace-nowrap">{fmtWhen(r.when)}</td>
-                  <td className="px-4 py-3 text-xs"><span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider">{r.type}</span></td>
-                  <td className="px-4 py-3">
+                <tr key={r.id} className="hover:bg-secondary/70">
+                  <td className="px-4 py-3 text-xs text-muted-foreground tabular-nums whitespace-nowrap" data-label="Date">{fmtWhen(r.when)}</td>
+                  <td className="px-4 py-3 text-xs" data-label="Type"><span className="whitespace-nowrap rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium">{r.type}</span></td>
+                  <td className="px-4 py-3" data-label="Holder">
                     <div className="font-medium">{r.holder_label}</div>
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{r.holder_type}</div>
+                    <div className="text-[12px] capitalize text-muted-foreground">{r.holder_type.replace(/_/g, " ")}</div>
                   </td>
-                  <td className="px-4 py-3">
-                    <span className="font-medium">{r.item_name}</span>
-                    <span className="ml-2 font-mono text-[11px] text-muted-foreground">{r.item_code}</span>
-                  </td>
-                  <td className="px-4 py-3 text-xs">{r.size}</td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums text-emerald-700">{mode === "value" ? (r.debit_val ? fmtInr(r.debit_val) : "") : (r.debit ? r.debit.toLocaleString("en-IN") : "")}</td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums text-rose-700">{mode === "value" ? (r.credit_val ? fmtInr(r.credit_val) : "") : (r.credit ? r.credit.toLocaleString("en-IN") : "")}</td>
-                  <td className="px-4 py-3 text-[11px] text-muted-foreground">{r.ref}</td>
+                  <td className="px-4 py-3" data-label="Item"><RegisterNameCell name={r.item_name} secondary={r.item_code} /></td>
+                  <td className="px-4 py-3 text-xs" data-label="Size">{r.size}</td>
+                  <td className="px-4 py-3 text-right font-medium tabular-nums text-success" data-label="Stock In">{mode === "value" ? (r.debit_val ? fmtInr(r.debit_val) : "") : (r.debit ? r.debit.toLocaleString("en-IN") : "")}</td>
+                  <td className="px-4 py-3 text-right font-medium tabular-nums text-destructive" data-label="Stock Out">{mode === "value" ? (r.credit_val ? fmtInr(r.credit_val) : "") : (r.credit ? r.credit.toLocaleString("en-IN") : "")}</td>
+                  <td className="px-4 py-3 text-[12px] text-muted-foreground" data-label="Reference">{r.ref}</td>
                 </tr>
               ))}
               {!isLoading && !rows.length && (
-                <tr><td colSpan={8} className="px-5 py-12 text-center text-sm text-muted-foreground">
-                  <BookOpenCheck className="mx-auto mb-2 h-8 w-8 opacity-40" />No movements in this range / scope.
+                <tr><td colSpan={8} className="px-5 py-8 text-center text-sm text-muted-foreground">
+                  No movements in this range / scope.
                 </td></tr>
               )}
             </tbody>
             {rows.length > 0 && (
-              <tfoot className="bg-secondary/30 text-sm">
+              <tfoot className="border-t border-border text-sm">
                 <tr>
                   <td colSpan={5} className="px-4 py-3 text-right text-xs uppercase tracking-wider text-muted-foreground">Totals</td>
-                  <td className="px-4 py-3 text-right font-bold tabular-nums text-emerald-700">{mode === "value" ? fmtInr(totalDebitVal) : totalDebit.toLocaleString("en-IN")}</td>
-                  <td className="px-4 py-3 text-right font-bold tabular-nums text-rose-700">{mode === "value" ? fmtInr(totalCreditVal) : totalCredit.toLocaleString("en-IN")}</td>
+                  <td className="px-4 py-3 text-right font-bold tabular-nums text-success">{mode === "value" ? fmtInr(totalDebitVal) : totalDebit.toLocaleString("en-IN")}</td>
+                  <td className="px-4 py-3 text-right font-bold tabular-nums text-destructive">{mode === "value" ? fmtInr(totalCreditVal) : totalCredit.toLocaleString("en-IN")}</td>
                   <td className="px-4 py-3 text-right text-xs">
-                    Net <span className={`font-bold tabular-nums ${(mode === "value" ? netVal : net) >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{mode === "value" ? fmtInr(netVal) : net.toLocaleString("en-IN")}</span>
+                    Net <span className={`font-bold tabular-nums ${(mode === "value" ? netVal : net) >= 0 ? "text-success" : "text-destructive"}`}>{mode === "value" ? fmtInr(netVal) : net.toLocaleString("en-IN")}</span>
                   </td>
                 </tr>
               </tfoot>
@@ -723,8 +705,8 @@ function StockLedgerPage() {
           </table>
           ) : (
           <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              <tr>
+            <thead className="text-left text-[12px] font-medium text-muted-foreground">
+              <tr className="border-b border-border">
                 <th className="px-4 py-3">Item</th>
                 <th className="px-4 py-3">Size</th>
                 <th className="px-4 py-3">Client</th>
@@ -740,33 +722,30 @@ function StockLedgerPage() {
                 <tr><td colSpan={8} className="px-5 py-10 text-center text-sm text-muted-foreground">Loading…</td></tr>
               )}
               {!isLoading && pgItem.pageRows.map((r) => (
-                <tr key={r.key} className="hover:bg-secondary/30">
-                  <td className="px-4 py-3">
-                    <span className="font-medium">{r.item_name}</span>
-                    <span className="ml-2 font-mono text-[11px] text-muted-foreground">{r.item_code}</span>
-                  </td>
-                  <td className="px-4 py-3 text-xs">{r.size}</td>
-                  <td className="px-4 py-3 text-xs text-muted-foreground">{r.unit}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{r.opening.toLocaleString("en-IN")}</td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums text-emerald-700">{r.in_qty ? r.in_qty.toLocaleString("en-IN") : ""}</td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums text-rose-700">{r.out_qty ? r.out_qty.toLocaleString("en-IN") : ""}</td>
-                  <td className={`px-4 py-3 text-right font-bold tabular-nums ${r.closing < 0 ? "text-rose-700" : ""}`}>{r.closing.toLocaleString("en-IN")}</td>
-                  <td className="px-4 py-3 text-[11px] text-muted-foreground whitespace-nowrap">{r.last_movement ? fmtWhen(r.last_movement) : "—"}</td>
+                <tr key={r.key} className="hover:bg-secondary/70">
+                  <td className="px-4 py-3" data-label="Item"><RegisterNameCell name={r.item_name} secondary={r.item_code} /></td>
+                  <td className="px-4 py-3 text-xs" data-label="Size">{r.size}</td>
+                  <td className="px-4 py-3 text-xs text-muted-foreground" data-label="Client">{r.unit}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-muted-foreground" data-label="Opening">{r.opening.toLocaleString("en-IN")}</td>
+                  <td className="px-4 py-3 text-right font-medium tabular-nums text-success" data-label="Stock In">{r.in_qty ? r.in_qty.toLocaleString("en-IN") : ""}</td>
+                  <td className="px-4 py-3 text-right font-medium tabular-nums text-destructive" data-label="Stock Out">{r.out_qty ? r.out_qty.toLocaleString("en-IN") : ""}</td>
+                  <td className={`px-4 py-3 text-right font-semibold tabular-nums ${r.closing < 0 ? "text-destructive" : ""}`} data-label="Closing">{r.closing.toLocaleString("en-IN")}</td>
+                  <td className="px-4 py-3 text-[12px] text-muted-foreground whitespace-nowrap" data-label="Last Movement">{r.last_movement ? fmtWhen(r.last_movement) : "—"}</td>
                 </tr>
               ))}
               {!isLoading && !itemRows.length && (
-                <tr><td colSpan={8} className="px-5 py-12 text-center text-sm text-muted-foreground">
-                  <Package className="mx-auto mb-2 h-8 w-8 opacity-40" />No item activity in this range / scope.
+                <tr><td colSpan={8} className="px-5 py-8 text-center text-sm text-muted-foreground">
+                  No item activity in this range / scope.
                 </td></tr>
               )}
             </tbody>
             {itemRows.length > 0 && (
-              <tfoot className="bg-secondary/30 text-sm">
+              <tfoot className="border-t border-border text-sm">
                 <tr>
                   <td colSpan={3} className="px-4 py-3 text-right text-xs uppercase tracking-wider text-muted-foreground">Totals</td>
                   <td className="px-4 py-3 text-right font-bold tabular-nums">{itemTotals.opening.toLocaleString("en-IN")}</td>
-                  <td className="px-4 py-3 text-right font-bold tabular-nums text-emerald-700">{itemTotals.in_qty.toLocaleString("en-IN")}</td>
-                  <td className="px-4 py-3 text-right font-bold tabular-nums text-rose-700">{itemTotals.out_qty.toLocaleString("en-IN")}</td>
+                  <td className="px-4 py-3 text-right font-bold tabular-nums text-success">{itemTotals.in_qty.toLocaleString("en-IN")}</td>
+                  <td className="px-4 py-3 text-right font-bold tabular-nums text-destructive">{itemTotals.out_qty.toLocaleString("en-IN")}</td>
                   <td className="px-4 py-3 text-right font-bold tabular-nums">{itemTotals.closing.toLocaleString("en-IN")}</td>
                   <td />
                 </tr>
@@ -776,7 +755,7 @@ function StockLedgerPage() {
           )}
           {view === "movement" ? <DataPagination {...pgMovement} /> : <DataPagination {...pgItem} />}
         </div>
-      </div>
+      </RegisterCard>
     </div>
   );
 }

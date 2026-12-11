@@ -2,14 +2,15 @@ import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
-import { Download, Edit2, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { Download, Edit2, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,9 +20,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useResetOnOpen, useVehicleOptions, fmtDate, type VehicleOption } from "@/lib/vehicle-helpers";
-import { MiniStat } from "@/components/MiniStat";
 import { useSessionState } from "@/lib/use-session-state";
-import { sortRows, useSort } from "@/components/SortableHeader";
+import { SortHeader, sortRows, useSort } from "@/components/SortableHeader";
 
 
 type StatusFilter = "all" | "expired" | "renewal" | "due" | "active";
@@ -149,6 +149,7 @@ function InsuranceManagerPage() {
 
   const { status } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const setStatus = (v: StatusFilter) => navigate({ search: { status: v }, replace: true });
 
   const today = new Date().toISOString().slice(0, 10);
   const in60Date = new Date(); in60Date.setDate(in60Date.getDate() + 60);
@@ -211,179 +212,139 @@ function InsuranceManagerPage() {
         title="Vehicle Insurance Manager"
         description="Track insurance policies and validity."
         crumbs={[{ label: "Vehicles", to: "/admin/vehicles" }, { label: "Insurance" }]}
+        actions={
+          <>
+            <Button variant="outline" className="rounded-full" disabled={filtered.length === 0} onClick={() => downloadCsv("vehicle-insurances", filtered.map((i) => {
+              const v = vMap.get(i.vehicle_id);
+              return {
+                vehicle: v?.vehicle_number ?? "",
+                engine_number: i.engine_number, chassis_number: i.chassis_number,
+                insurance_company: i.insurance_company, policy_number: i.policy_number,
+                start_date: i.start_date ?? "", end_date: i.end_date ?? "",
+                premium_amount: i.premium_amount, enabled: i.enabled ? "Yes" : "No",
+              };
+            }), [
+              { key: "vehicle", header: "Vehicle" },
+              { key: "engine_number", header: "Engine No." },
+              { key: "chassis_number", header: "Chassis No." },
+              { key: "insurance_company", header: "Insurer" },
+              { key: "policy_number", header: "Policy No." },
+              { key: "start_date", header: "Start" },
+              { key: "end_date", header: "End" },
+              { key: "premium_amount", header: "Premium" },
+              { key: "enabled", header: "Enabled" },
+            ])}><Download className="mr-1.5 h-4 w-4" />Export</Button>
+            <Button onClick={() => setAddOpen(true)} className="rounded-full"><Plus className="mr-1.5 h-4 w-4" />Add Insurance</Button>
+          </>
+        }
+        kpis={
+          <>
+            <PageStat label="Total policies" value={stats.total.toLocaleString("en-IN")} icon={ShieldCheck} onClick={() => setStatus("all")} active={status === "all"} />
+            <PageStat label="Expired" value={stats.expired.toLocaleString("en-IN")} onClick={() => setStatus("expired")} active={status === "expired"} />
+            <PageStat label="Renewal ≤60d" value={stats.renewal.toLocaleString("en-IN")} tone="warning" onClick={() => setStatus("renewal")} active={status === "renewal"} />
+            <PageStat label="Active" value={stats.active.toLocaleString("en-IN")} tone="success" />
+          </>
+        }
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <MiniStat label="Total Policies" value={stats.total} />
-        <MiniStat label="Insurers" value={stats.insurerCount} tone="accent" />
-        <MiniStat label="Expired" value={stats.expired} tone="destructive" />
-        <MiniStat label="Renewal (≤60d)" value={stats.renewal} tone="warning" />
-        <MiniStat label="Active" value={stats.active} />
-      </div>
-
-
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:max-w-xl">
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by vehicle, policy, insurer…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
-          </div>
-          <Select
+      <RegisterCard
+        title="Insurance register"
+        subtitle={`${stats.total.toLocaleString("en-IN")} policies · ${stats.insurerCount.toLocaleString("en-IN")} insurers · ${stats.expired.toLocaleString("en-IN")} expired · ${stats.renewal.toLocaleString("en-IN")} due in 60 days`}
+        tabs={
+          <RegisterTabs
+            label="Policy status"
             value={status}
-            onValueChange={(v) => navigate({ search: { status: v as StatusFilter }, replace: true })}
-          >
-            <SelectTrigger className="h-10 w-full sm:w-56 rounded-lg">
-              <SelectValue placeholder="Filter status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All policies</SelectItem>
-              <SelectItem value="expired">Expired</SelectItem>
-              <SelectItem value="renewal">Coming up soon (≤60d)</SelectItem>
-              <SelectItem value="due">Expired + Coming up soon</SelectItem>
-              <SelectItem value="active">Active (not expired)</SelectItem>
-            </SelectContent>
-          </Select>
+            onChange={(v) => setStatus(v as StatusFilter)}
+            items={[
+              { value: "all", label: "All", count: stats.total },
+              { value: "expired", label: "Expired", count: stats.expired },
+              { value: "renewal", label: "Due ≤60d", count: stats.renewal },
+              { value: "due", label: "Expired + due", count: stats.expired + stats.renewal },
+              { value: "active", label: "Not expired", count: stats.total - stats.expired },
+            ]}
+          />
+        }
+        filters={
           <Select value={insurerFilter} onValueChange={setInsurerFilter}>
-            <SelectTrigger className="h-10 w-full sm:w-56 rounded-lg"><SelectValue placeholder="All insurers" /></SelectTrigger>
+            <SelectTrigger className="h-10 w-full rounded-full sm:w-56"><SelectValue placeholder="All insurers" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All insurers</SelectItem>
               {insurerOptions.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
             </SelectContent>
           </Select>
+        }
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search by vehicle, policy, insurer…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "record" : "records"}`}
+      >
+        <div className="overflow-x-auto">
+          <table className="ios-table w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-[12px] text-muted-foreground">
+                <SortHeader label="Vehicle" sortKey="vehicle" sort={sort.sort} onToggle={sort.toggle} className="font-medium [&_button]:normal-case" />
+                <SortHeader label="Insurer" sortKey="insurer" sort={sort.sort} onToggle={sort.toggle} className="font-medium [&_button]:normal-case" />
+                <SortHeader label="Valid till" sortKey="till" sort={sort.sort} onToggle={sort.toggle} className="font-medium [&_button]:normal-case" />
+                <th className="px-4 py-3 text-right font-medium">Premium</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Enabled</th>
+                <th className="px-4 py-3" aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {sortedItems.map((i) => {
+                const v = vMap.get(i.vehicle_id);
+                const isExpired = !!i.end_date && i.end_date < today;
+                const isRenewal = !!i.end_date && !isExpired && i.end_date <= in60;
+                const statusTone = isExpired
+                  ? "bg-destructive/15 text-destructive"
+                  : isRenewal
+                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400";
+                const statusLabel = isExpired ? "expired" : isRenewal ? "renewal" : "active";
+                return (
+                  <tr key={i.id} className="border-t border-border transition-colors hover:bg-secondary/60">
+                    <td data-label="Vehicle" className="px-4 py-3">
+                      <RegisterNameCell name={v?.vehicle_number || "—"} secondary={i.policy_number ? `Policy ${i.policy_number}` : undefined} avatarText={v?.vehicle_number} />
+                    </td>
+                    <td data-label="Insurer" className="px-4 py-3"><span className="block max-w-[14rem] truncate">{i.insurance_company || "—"}</span></td>
+                    <td data-label="Valid till" className="px-4 py-3 whitespace-nowrap tabular-nums">
+                      <span className={isExpired ? "text-destructive" : undefined}>{fmtDate(i.end_date)}</span>
+                      <span className="block text-[12px] text-muted-foreground">from {fmtDate(i.start_date)}</span>
+                    </td>
+                    <td data-label="Premium" className="px-4 py-3 text-right whitespace-nowrap tabular-nums">₹ {Number(i.premium_amount || 0).toLocaleString("en-IN")}</td>
+                    <td data-label="Status" className="px-4 py-3"><span className={`inline-flex rounded-full px-2.5 py-0.5 text-[12px] capitalize ${statusTone}`}>{statusLabel}</span></td>
+                    <td data-label="Enabled" className="px-4 py-3">
+                      <Switch
+                        checked={i.enabled}
+                        aria-label={i.enabled ? "Disable policy" : "Enable policy"}
+                        onCheckedChange={(val) =>
+                          toggleMut.mutate({ id: i.id, enabled: val }, {
+                            onSuccess: () => toast.success(val ? "Enabled" : "Disabled"),
+                            onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+                          })
+                        }
+                      />
+                    </td>
+                    <td data-label="Actions" data-col="actions" className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1">
+                        <RecordViewButton record={i} title="Insurance details" onEdit={() => setEditing(i)} />
+                        <RowActionsMenu
+                          actions={[
+                            { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
+                            { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
+                          ]}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {filtered.length === 0 && (
+                <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">No insurance records found.</td></tr>
+              )}
+            </tbody>
+          </table>
         </div>
-        <div className="flex gap-2">
-          <Button onClick={() => setAddOpen(true)} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90"><Plus className="mr-1.5 h-4 w-4" />Add Insurance</Button>
-          <Button variant="outline" disabled={filtered.length === 0} onClick={() => downloadCsv("vehicle-insurances", filtered.map((i) => {
-            const v = vMap.get(i.vehicle_id);
-            return {
-              vehicle: v?.vehicle_number ?? "",
-              engine_number: i.engine_number, chassis_number: i.chassis_number,
-              insurance_company: i.insurance_company, policy_number: i.policy_number,
-              start_date: i.start_date ?? "", end_date: i.end_date ?? "",
-              premium_amount: i.premium_amount, enabled: i.enabled ? "Yes" : "No",
-            };
-          }), [
-            { key: "vehicle", header: "Vehicle" },
-            { key: "engine_number", header: "Engine No." },
-            { key: "chassis_number", header: "Chassis No." },
-            { key: "insurance_company", header: "Insurer" },
-            { key: "policy_number", header: "Policy No." },
-            { key: "start_date", header: "Start" },
-            { key: "end_date", header: "End" },
-            { key: "premium_amount", header: "Premium" },
-            { key: "enabled", header: "Enabled" },
-          ])} className="h-10 rounded-lg"><Download className="mr-1.5 h-4 w-4" />Export</Button>
-        </div>
-      </div>
-
-
-
-
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-accent/10 px-5 py-2.5 text-xs font-medium text-foreground">
-          <span className="inline-flex items-center gap-2">
-            <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">{filtered.length}</span>
-            <span className="uppercase tracking-[0.14em] text-muted-foreground">Total {filtered.length === 1 ? "record" : "records"}</span>
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">Sort:</span>
-            {([
-              { key: "vehicle", label: "Vehicle" },
-              { key: "insurer", label: "Insurer" },
-              { key: "policy", label: "Policy" },
-              { key: "from", label: "From" },
-              { key: "till", label: "Till" },
-            ] as const).map((o) => {
-              const active = sort.sort?.key === o.key;
-              return (
-                <button
-                  key={o.key}
-                  type="button"
-                  onClick={() => sort.toggle(o.key)}
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider transition ${active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground hover:text-foreground"}`}
-                >
-                  {o.label}{active ? (sort.sort?.dir === "asc" ? " ↑" : " ↓") : ""}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-          {sortedItems.map((i) => {
-            const v = vMap.get(i.vehicle_id);
-            const isExpired = !!i.end_date && i.end_date < today;
-            const isRenewal = !!i.end_date && !isExpired && i.end_date <= in60;
-            const statusTone = isExpired
-              ? "bg-destructive/15 text-destructive border-destructive/30"
-              : isRenewal
-              ? "bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300"
-              : "bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-400";
-            const statusLabel = isExpired ? "expired" : isRenewal ? "renewal" : "active";
-            return (
-              <div key={i.id} className="group relative flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-4 shadow-sm transition hover:border-primary/40 hover:shadow-md">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-sm font-bold text-primary">{v?.vehicle_number || "—"}</span>
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${statusTone}`}>{statusLabel}</span>
-                    </div>
-                    <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      <span className="truncate font-medium text-foreground/90">{i.insurance_company || "—"}</span>
-                    </div>
-                  </div>
-                  <Switch
-                    checked={i.enabled}
-                    onCheckedChange={(val) =>
-                      toggleMut.mutate({ id: i.id, enabled: val }, {
-                        onSuccess: () => toast.success(val ? "Enabled" : "Disabled"),
-                        onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
-                      })
-                    }
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 rounded-lg border border-border/60 bg-secondary/30 p-3 text-xs">
-                  <div className="min-w-0 col-span-2">
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Policy No.</div>
-                    <div className="truncate font-mono font-semibold text-foreground">{i.policy_number || "—"}</div>
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Valid From</div>
-                    <div className="font-medium text-foreground/90">{fmtDate(i.start_date)}</div>
-                  </div>
-                  <div className="min-w-0 text-right">
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Valid Till</div>
-                    <div className={`font-medium ${isExpired ? "text-destructive" : "text-foreground/90"}`}>{fmtDate(i.end_date)}</div>
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Premium</div>
-                    <div className="font-semibold text-foreground">₹ {Number(i.premium_amount || 0).toLocaleString("en-IN")}</div>
-                  </div>
-                </div>
-
-                <div className="mt-auto flex items-center justify-end gap-1 border-t border-border/60 pt-2">
-                  <RecordViewButton
-                    record={i}
-                    title="Insurance details"
-                    onEdit={() => setEditing(i)}
-                  />
-                  <Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={() => setEditing(i)}>
-                    <Edit2 className="h-3.5 w-3.5" /> Edit
-                  </Button>
-                  <Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-destructive" onClick={() => setDeleting(i)}>
-                    <Trash2 className="h-3.5 w-3.5" /> Delete
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-          {filtered.length === 0 && (
-            <div className="col-span-full py-12 text-center text-sm text-muted-foreground">No insurance records found.</div>
-          )}
-        </div>
-      </div>
+      </RegisterCard>
 
       <InsuranceFormDialog
         open={addOpen} onOpenChange={setAddOpen} vehicles={vehicles} title="Add Insurance"

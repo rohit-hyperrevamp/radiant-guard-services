@@ -7,6 +7,7 @@ import { logActivity } from "@/lib/activity-log";
 import { toast } from "sonner";
 import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -267,18 +268,16 @@ function IssuancesPage() {
   const pg = usePagination(filtered);
 
   return (
-    <div>
-      <PageHeader title="Issuances" description="Issue items to personnel." crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: "Issuances" }]} />
-
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search issuance #…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
-        </div>
-        <Button onClick={() => { setActive(null); setOpen(true); }} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90">
-          <Plus className="mr-1.5 h-4 w-4" />New Issuance
-        </Button>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Issuances"
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
+        actions={
+          <Button className="rounded-full" onClick={() => { setActive(null); setOpen(true); }}>
+            <Plus className="h-4 w-4" />New Issuance
+          </Button>
+        }
+      />
 
       {pendingOnboarding.length > 0 && (
         <PendingOnboardingIssuancePanel
@@ -293,33 +292,28 @@ function IssuancesPage() {
       )}
 
       {!isFieldOfficer && openDemands.length > 0 && (
-        <section className="mb-4 overflow-hidden rounded-2xl border border-blue-500/30 bg-blue-500/10 shadow-sm">
-          <div className="border-b border-blue-500/20 px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-700 dark:text-blue-200">Demands awaiting issuance</div>
-            <div className="mt-0.5 text-sm font-bold text-foreground">
-              {openDemands.length} submitted demand{openDemands.length === 1 ? "" : "s"} to fulfil
-            </div>
-            <div className="text-xs text-muted-foreground">Issue the stock, then the requester confirms the delivery challan to accept it.</div>
-          </div>
-          <div className="divide-y divide-blue-500/15">
+        <section className="min-w-0 rounded-[22px] bg-card p-4 sm:p-6">
+          <h2 className="text-lg font-medium leading-tight text-foreground">Demands awaiting issuance</h2>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            {openDemands.length} submitted demand{openDemands.length === 1 ? "" : "s"} to fulfil · issue the stock, then the requester confirms the delivery challan to accept it.
+          </p>
+          <div className="mt-4 overflow-hidden rounded-[20px] border border-border">
             {openDemands.map((d) => {
               const requester = d.requester_candidate_id ? candMap.get(d.requester_candidate_id) : null;
               const from = d.warehouse_id ? (whMap.get(d.warehouse_id) ?? "Warehouse") : (d.branch_id ? (brMap.get(d.branch_id) ?? "Branch") : "—");
               return (
-                <div key={d.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-foreground">
-                      <span className="font-mono text-xs text-muted-foreground">{d.demand_number}</span>
-                      {requester ? ` · ${requester.full_name}` : ""}
-                    </div>
-                    <div className="mt-0.5 text-[11px] uppercase tracking-wider text-muted-foreground">Requested from {from}</div>
-                  </div>
+                <div key={d.id} className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 first:border-t-0">
+                  <RegisterNameCell
+                    name={`${d.demand_number}${requester ? ` · ${requester.full_name}` : ""}`}
+                    avatarText={requester?.full_name ?? d.demand_number}
+                    secondary={`Requested from ${from}`}
+                  />
                   <Button
                     size="sm"
                     className="h-8 shrink-0 rounded-full px-3 text-xs"
                     onClick={() => { setPendingCandidateId(""); setActive(null); setPendingDemandId(d.id); setOpen(true); }}
                   >
-                    Issue against demand
+                    Issue<span className="hidden sm:inline">&nbsp;against demand</span>
                   </Button>
                 </div>
               );
@@ -328,66 +322,73 @@ function IssuancesPage() {
         </section>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
+      <RegisterCard
+        title="Issuance register"
+        subtitle={`${filtered.length.toLocaleString("en-IN")} issuances · ${filtered.filter((i) => i.status === "draft").length} draft`}
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search issuance #…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} issuance${filtered.length === 1 ? "" : "s"}`}
+      >
         <div className="overflow-x-clip">
           <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              <tr>
-                <th className="px-5 py-3">Issuance #</th>
-                <th className="px-5 py-3">Type</th>
-                <th className="px-5 py-3">Requested From</th>
-                <th className="px-5 py-3">Requested By</th>
-                <th className="px-5 py-3">From</th>
-                <th className="px-5 py-3">To</th>
-                <th className="px-5 py-3">Date</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
+            <thead className="text-left text-[12px] text-muted-foreground">
+              <tr className="border-b border-border">
+                <th className="px-5 py-3.5 font-medium">Issuance</th>
+                <th className="px-5 py-3.5 font-medium">Requested By</th>
+                <th className="px-5 py-3.5 font-medium">From</th>
+                <th className="px-5 py-3.5 font-medium">To</th>
+                <th className="px-5 py-3.5 font-medium">Date</th>
+                <th className="px-5 py-3.5 font-medium">Status</th>
+                <th className="px-5 py-3.5" data-col="actions" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {pg.pageRows.map((i) => {
                 const info = i.demand_id ? demandInfo.get(i.demand_id) : null;
                 return (
-                <tr key={i.id} className="hover:bg-secondary/30">
-                  <td className="px-5 py-3 font-mono text-xs">{i.issuance_number}</td>
-                  <td className="px-5 py-3 text-xs uppercase tracking-wider text-muted-foreground">{i.issuance_type.replace("_", " ")}</td>
-                  <td className="px-5 py-3 font-mono text-xs">{info?.demandNumber ?? "—"}</td>
-                  <td className="px-5 py-3">
+                <tr key={i.id} className="hover:bg-secondary/70">
+                  <td className="px-5 py-3" data-label="Issuance"><RegisterNameCell name={i.issuance_number} avatarText={locName(i.destination_type, i.destination_id)} secondary={i.issuance_type.replace("_", " ")} /></td>
+                  <td className="px-5 py-3" data-label="Requested By">
                     {info ? (
                       <>
                         <div className="font-medium">{info.requesterName}</div>
-                        <div className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                          {info.requesterRole}{info.requesterCode ? ` · ${info.requesterCode}` : ""}
+                        <div className="text-[12px] text-muted-foreground">
+                          {info.demandNumber ? `${info.demandNumber} · ` : ""}{info.requesterRole}{info.requesterCode ? ` · ${info.requesterCode}` : ""}
                         </div>
                       </>
                     ) : "—"}
                   </td>
-                  <td className="px-5 py-3">{locName(i.source_type, i.source_id)}</td>
-                  <td className="px-5 py-3 font-medium">{locName(i.destination_type, i.destination_id)}</td>
-                  <td className="px-5 py-3 text-xs text-muted-foreground">{i.issuance_date}</td>
-                  <td className="px-5 py-3"><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${statusBadgeClass(i.status)}`}>{i.status === "completed" ? "completed" : i.status}</span></td>
-                  <td className="px-5 py-3 text-right">
-                    <div className="inline-flex gap-1">
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => { setPendingCandidateId(""); setActive(i); setOpen(true); }}><Eye className="h-4 w-4" /></Button>
+                  <td className="px-5 py-3" data-label="From">{locName(i.source_type, i.source_id)}</td>
+                  <td className="px-5 py-3 font-medium" data-label="To">{locName(i.destination_type, i.destination_id)}</td>
+                  <td className="px-5 py-3 text-xs text-muted-foreground" data-label="Date">{i.issuance_date}</td>
+                  <td className="px-5 py-3" data-label="Status"><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${statusBadgeClass(i.status)}`}>{i.status === "completed" ? "completed" : i.status}</span></td>
+                  <td className="px-5 py-3 text-right" data-col="actions">
+                    <div className="inline-flex items-center gap-1">
+                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label={`Open ${i.issuance_number}`} onClick={() => { setPendingCandidateId(""); setActive(i); setOpen(true); }}><Eye className="h-4 w-4" /></Button>
                       {i.status === "draft" && (
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:text-destructive" onClick={async () => {
-                          if (!(await confirmAction({ title: "Delete?", description: `Delete ${i.issuance_number}?`, confirmText: "Delete" }))) return;
-                          try { await deleteMut.mutateAsync(i); toast.success("Deleted"); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
-                        }}><Trash2 className="h-4 w-4" /></Button>
+                        <RowActionsMenu
+                          label={`More actions for ${i.issuance_number}`}
+                          actions={[{
+                            label: "Delete draft",
+                            icon: Trash2,
+                            destructive: true,
+                            onClick: async () => {
+                              if (!(await confirmAction({ title: "Delete?", description: `Delete ${i.issuance_number}?`, confirmText: "Delete" }))) return;
+                              try { await deleteMut.mutateAsync(i); toast.success("Deleted"); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+                            },
+                          }]}
+                        />
                       )}
                     </div>
                   </td>
                 </tr>
                 );
               })}
-              {!filtered.length && <tr><td colSpan={9} className="px-5 py-12 text-center text-sm text-muted-foreground"><UserCheck className="mx-auto mb-2 h-8 w-8 opacity-40" />No issuances yet.</td></tr>}
+              {!filtered.length && <tr><td colSpan={7} className="px-5 py-8 text-center text-sm text-muted-foreground">No issuances yet.</td></tr>}
             </tbody>
           </table>
           <DataPagination {...pg} />
         </div>
-      </div>
-
-
+      </RegisterCard>
 
       <IssuanceDialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setActive(null); setPendingCandidateId(""); setPendingDemandId(""); } }} initial={active} initialCandidateId={pendingCandidateId} initialDemandId={pendingDemandId} currentUserId={userId} warehouses={warehouses} branches={branches} fos={fos} guards={guards} candidates={candidates} items={items} onSaved={invalidate} me={me} isFieldOfficer={isFieldOfficer} isBranchManager={isBranchManager} branchScopeId={scope.branchId} openDemands={openDemands} />
     </div>
@@ -410,28 +411,24 @@ function PendingOnboardingIssuancePanel({
   }, 0);
 
   return (
-    <section className="mb-4 overflow-hidden rounded-2xl border border-amber-500/30 bg-amber-500/10 shadow-sm">
-      <div className="flex flex-col gap-3 border-b border-amber-500/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-700 dark:text-amber-200">Issuance pending</div>
-          <div className="mt-0.5 text-sm font-bold text-foreground">
-            {pending.length} approved guard{pending.length === 1 ? "" : "s"} awaiting {totalAssets} asset{totalAssets === 1 ? "" : "s"}
-          </div>
-          <div className="text-xs text-muted-foreground">Use the standard Field Officer → Guard issuance. The guard must confirm with OTP before activation.</div>
-        </div>
-      </div>
-      <div className="divide-y divide-amber-500/15">
+    <section className="min-w-0 rounded-[22px] bg-card p-4 sm:p-6">
+      <h2 className="flex items-center gap-2 text-lg font-medium leading-tight text-foreground">
+        <span className="h-2 w-2 rounded-full bg-warning" aria-hidden />
+        Issuance pending
+      </h2>
+      <p className="mt-1 text-[13px] text-muted-foreground">
+        {pending.length} approved guard{pending.length === 1 ? "" : "s"} awaiting {totalAssets} asset{totalAssets === 1 ? "" : "s"} · use the standard Field Officer → Guard issuance; the guard confirms with OTP before activation.
+      </p>
+      <div className="mt-4 overflow-hidden rounded-[20px] border border-border">
         {pending.map((c) => {
           const ids = normalizeIdArray(c.onboarding_details?.issuance_asset_ids ?? c.assigned_asset_ids);
           const assetNames = ids.map((id) => itemMap.get(id)?.name ?? "Assigned asset");
           return (
-            <div key={c.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-foreground">{c.full_name || "New guard"}</div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">
-                  {c.employee_code ? `${c.employee_code} · ` : ""}{assetNames.slice(0, 3).join(", ")}{assetNames.length > 3 ? ` +${assetNames.length - 3}` : ""}
-                </div>
-              </div>
+            <div key={c.id} className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 first:border-t-0">
+              <RegisterNameCell
+                name={c.full_name || "New guard"}
+                secondary={`${c.employee_code ? `${c.employee_code} · ` : ""}${assetNames.slice(0, 3).join(", ")}${assetNames.length > 3 ? ` +${assetNames.length - 3}` : ""}`}
+              />
               <Button size="sm" className="h-8 shrink-0 rounded-full px-3 text-xs" onClick={() => onIssue(c.id)}>
                 Issue via OTP
               </Button>

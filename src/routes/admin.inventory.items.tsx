@@ -15,6 +15,7 @@ import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -217,92 +218,96 @@ function ItemsPage() {
   });
 
   return (
-    <div>
-      <PageHeader title="Products" description="Inventory items and SKUs." crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: "Products" }]} />
+    <div className="space-y-4">
+      <PageHeader
+        title="Products"
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
+        actions={
+          <>
+            <Button variant="outline" className="rounded-full" disabled={!filtered.length} onClick={() => downloadCsv("inventory-items", filtered.map((i) => ({ code: i.item_code, name: i.name, category: catMap.get(i.category_id ?? "") ?? "", unit: i.unit, sized: i.is_sized ? "Yes" : "No", hsn: i.hsn_code, reorder: i.default_reorder_level, enabled: i.enabled ? "Yes" : "No" })))}><Download className="h-4 w-4" />Export</Button>
+            <Button className="rounded-full" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" />Add Item</Button>
+          </>
+        }
+      />
 
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap">
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search items…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
+      <RegisterCard
+        title="Product register"
+        subtitle={`${items.length.toLocaleString("en-IN")} products · ${items.filter((i) => i.enabled).length.toLocaleString("en-IN")} enabled · ${categories.length} categories`}
+        filters={
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={catFilter} onValueChange={setCatFilter}>
+              <SelectTrigger className="h-10 w-full sm:w-56 [&>span]:truncate"><SelectValue placeholder="All categories" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All categories</SelectItem>
+                {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={vendorFilter} onValueChange={setVendorFilter}>
+              <SelectTrigger aria-label="Filter by vendor" disabled={vendorsLoading} className="h-10 w-full sm:w-56 [&>span]:truncate"><SelectValue placeholder="All vendors" /></SelectTrigger>
+              <SelectContent searchable searchPlaceholder="Search vendors…">
+                <SelectItem value="all">All vendors</SelectItem>
+                {vendors.map((vendor) => <SelectItem key={vendor.id} value={vendor.id} textValue={`${vendor.name} ${vendor.vendor_code}`}>{vendor.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {(vendorsError || vendorLinksError) && <p role="alert" className="text-sm text-destructive">Could not load vendor information. Please try again.</p>}
+            {vendorFilter !== "all" && vendorLinksLoading && <p role="status" className="text-sm text-muted-foreground">Loading vendor products…</p>}
           </div>
-          <Select value={catFilter} onValueChange={setCatFilter}>
-            <SelectTrigger className="h-10 w-full rounded-lg sm:w-56"><SelectValue placeholder="All categories" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All categories</SelectItem>
-              {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <Select value={vendorFilter} onValueChange={setVendorFilter}>
-            <SelectTrigger aria-label="Filter by vendor" disabled={vendorsLoading} className="h-10 w-full sm:w-56"><SelectValue placeholder="All vendors" /></SelectTrigger>
-            <SelectContent searchable searchPlaceholder="Search vendors…">
-              <SelectItem value="all">All vendors</SelectItem>
-              {vendors.map((vendor) => <SelectItem key={vendor.id} value={vendor.id} textValue={`${vendor.name} ${vendor.vendor_code}`}>{vendor.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex gap-2">
-          <Button onClick={() => setAddOpen(true)} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90"><Plus className="mr-1.5 h-4 w-4" />Add Item</Button>
-          <Button variant="outline" disabled={!filtered.length} onClick={() => downloadCsv("inventory-items", filtered.map((i) => ({ code: i.item_code, name: i.name, category: catMap.get(i.category_id ?? "") ?? "", unit: i.unit, sized: i.is_sized ? "Yes" : "No", hsn: i.hsn_code, reorder: i.default_reorder_level, enabled: i.enabled ? "Yes" : "No" })))} className="h-10 rounded-lg"><Download className="mr-1.5 h-4 w-4" />Export</Button>
-        </div>
-      </div>
-
-      {(vendorsError || vendorLinksError) && <p role="alert" className="mb-3 text-sm text-destructive">Could not load vendor information. Please try again.</p>}
-      {vendorFilter !== "all" && vendorLinksLoading && <p role="status" className="mb-3 text-sm text-muted-foreground">Loading vendor products…</p>}
-
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="flex items-center justify-between border-b border-border bg-accent/10 px-5 py-2.5 text-xs font-medium">
-          <span className="inline-flex items-center gap-2"><span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">{filtered.length}</span><span className="uppercase tracking-[0.14em] text-muted-foreground">Total rows</span></span>
-        </div>
+        }
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search items…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} product${filtered.length === 1 ? "" : "s"}`}
+      >
         <div className="overflow-x-clip">
           <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              <tr>
-                <th className="px-5 py-3">Code</th>
-                <th className="px-5 py-3">Name</th>
-                <th className="px-5 py-3">Category</th>
-                <th className="px-5 py-3">Client</th>
-                <th className="px-5 py-3 text-right">Purchase Cost</th>
-                <th className="px-5 py-3 text-right">Std Issue Price</th>
-                <th className="px-5 py-3 text-right">Last Buy</th>
-                <th className="px-5 py-3 text-right">Reorder</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
+            <thead className="text-left text-[12px] text-muted-foreground">
+              <tr className="border-b border-border">
+                <th className="px-5 py-3.5 font-medium">Product</th>
+                <th className="px-5 py-3.5 font-medium">Category</th>
+                <th className="px-5 py-3.5 font-medium">Unit</th>
+                <th className="px-5 py-3.5 text-right font-medium">Purchase Cost</th>
+                <th className="px-5 py-3.5 text-right font-medium">Std Issue Price</th>
+                <th className="px-5 py-3.5 text-right font-medium">Last Buy</th>
+                <th className="px-5 py-3.5 text-right font-medium">Reorder</th>
+                <th className="px-5 py-3.5 font-medium">Enabled</th>
+                <th className="px-5 py-3.5" data-col="actions" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {pg.pageRows.map((i) => (
-                <tr key={i.id} className="hover:bg-secondary/30">
-                  <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{i.item_code}</td>
-                  <td className="px-5 py-3 font-medium"><span className="flex min-w-0 items-center gap-2"><PackageOpen className="h-4 w-4 shrink-0 text-muted-foreground" /><ScrollingText text={i.name} className="flex-1" /></span>{i.hsn_code && <div className="text-[10px] text-muted-foreground">HSN {i.hsn_code}</div>}</td>
-                  <td className="px-5 py-3"><span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{catMap.get(i.category_id ?? "") ?? "—"}</span></td>
-                  <td className="px-5 py-3">{i.unit}{i.is_sized && <span className="ml-1 text-[10px] text-muted-foreground">·sized</span>}</td>
-                  <td className="px-5 py-3 text-right tabular-nums">{i.standard_cost > 0 ? `₹${i.standard_cost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</td>
-                  <td className="px-5 py-3 text-right tabular-nums">{i.standard_issue_price > 0 ? `₹${i.standard_issue_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</td>
-                  <td className="px-5 py-3 text-right tabular-nums">{i.last_purchase_price != null ? <><div>₹{i.last_purchase_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div><div className="text-[10px] text-muted-foreground">{i.last_purchase_at ? new Date(i.last_purchase_at).toLocaleDateString() : ""}</div></> : "—"}</td>
-                  <td className="px-5 py-3 text-right tabular-nums">{i.default_reorder_level}</td>
-                  <td className="px-5 py-3"><Switch checked={i.enabled} onCheckedChange={(v) => toggleMut.mutate({ id: i.id, enabled: v }, { onSuccess: () => toast.success(v ? "Enabled" : "Disabled") })} /></td>
+                <tr key={i.id} className="hover:bg-secondary/70">
+                  <td className="max-w-[280px] px-5 py-3" data-label="Product"><RegisterNameCell name={<ScrollingText text={i.name} />} avatarText={i.name} secondary={`${i.item_code}${i.hsn_code ? ` · HSN ${i.hsn_code}` : ""}`} /></td>
+                  <td className="px-5 py-3 text-muted-foreground" data-label="Category">{catMap.get(i.category_id ?? "") ?? "—"}</td>
+                  <td className="px-5 py-3" data-label="Unit">{i.unit}{i.is_sized && <span className="ml-1 text-[11px] text-muted-foreground">· sized</span>}</td>
+                  <td className="px-5 py-3 text-right tabular-nums" data-label="Purchase Cost">{i.standard_cost > 0 ? `₹${i.standard_cost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</td>
+                  <td className="px-5 py-3 text-right tabular-nums" data-label="Std Issue Price">{i.standard_issue_price > 0 ? `₹${i.standard_issue_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</td>
+                  <td className="px-5 py-3 text-right tabular-nums" data-label="Last Buy">{i.last_purchase_price != null ? <><div>₹{i.last_purchase_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div><div className="text-[11px] text-muted-foreground">{i.last_purchase_at ? new Date(i.last_purchase_at).toLocaleDateString() : ""}</div></> : "—"}</td>
+                  <td className="px-5 py-3 text-right tabular-nums" data-label="Reorder">{i.default_reorder_level}</td>
+                  <td className="px-5 py-3" data-label="Enabled"><Switch checked={i.enabled} onCheckedChange={(v) => toggleMut.mutate({ id: i.id, enabled: v }, { onSuccess: () => toast.success(v ? "Enabled" : "Disabled") })} /></td>
                   <td className="px-5 py-3 text-right" data-col="actions">
                     <div className="inline-flex items-center gap-1 whitespace-nowrap">
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-emerald-700 hover:bg-emerald-500/10 hover:text-emerald-800" title="Add stock" onClick={() => setStockFor(i)}><PackagePlus className="h-4 w-4" /></Button>
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Price history" onClick={() => setHistoryFor(i)}><History className="h-4 w-4" /></Button>
                       <RecordViewButton
                         record={i}
                         title="Item details"
                         onEdit={() => setEditing(i)}
                       />
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Edit" onClick={() => setEditing(i)}><Edit2 className="h-4 w-4" /></Button>
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:text-destructive" title="Delete" onClick={() => { setDeleteFailure(null); setDeleting(i); }}><Trash2 className="h-4 w-4" /></Button>
+                      <RowActionsMenu
+                        label={`More actions for ${i.name}`}
+                        actions={[
+                          { label: "Add stock", icon: PackagePlus, onClick: () => setStockFor(i) },
+                          { label: "Price history", icon: History, onClick: () => setHistoryFor(i) },
+                          { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
+                          { label: "Delete", icon: Trash2, destructive: true, onClick: () => { setDeleteFailure(null); setDeleting(i); } },
+                        ]}
+                      />
                     </div>
                   </td>
                 </tr>
               ))}
-              {!filtered.length && <tr><td colSpan={10} className="px-5 py-12 text-center text-sm text-muted-foreground">{vendorLinksLoading ? "Loading vendor products…" : "No products match the selected filters."}</td></tr>}
+              {!filtered.length && <tr><td colSpan={9} className="px-5 py-8 text-center text-sm text-muted-foreground">{vendorLinksLoading ? "Loading vendor products…" : "No products match the selected filters."}</td></tr>}
             </tbody>
           </table>
           <DataPagination {...pg} />
         </div>
-      </div>
+      </RegisterCard>
 
       <ItemFormDialog open={addOpen} onOpenChange={setAddOpen} title="Add Item" categories={categories} onSubmit={async (p) => { try { await addMut.mutateAsync(p); void notifySaved({ title: "Saved", description: "Item added" }); return null; } catch (e) { return e instanceof Error ? e.message : "Failed"; } }} />
       <ItemFormDialog open={!!editing} initial={editing} onOpenChange={(o) => !o && setEditing(null)} title="Edit Item" categories={categories} onSubmit={async (p) => { if (!editing) return null; try { await updateMut.mutateAsync({ id: editing.id, p }); void notifySaved({ title: "Saved", description: "Updated" }); setEditing(null); return null; } catch (e) { return e instanceof Error ? e.message : "Failed"; } }} />

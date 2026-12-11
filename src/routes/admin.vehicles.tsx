@@ -1,8 +1,8 @@
-import { createFileRoute, Link, Outlet, useLocation } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Car, CheckCircle2, Fuel, HelpCircle, ShieldAlert, ShieldCheck, Wind, Wrench } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
+import { Car, CheckCircle2, Fuel, HelpCircle, ShieldAlert, Wind } from "lucide-react";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { fmtDate } from "@/lib/vehicle-helpers";
@@ -26,6 +26,16 @@ export const Route = createFileRoute("/admin/vehicles")({
 function VehiclesLayout() {
   const location = useLocation();
   const isHub = location.pathname === "/admin/vehicles" || location.pathname === "/admin/vehicles/";
+  // The tour opens only from "Take Tour": mark it seen before the provider's first-visit
+  // auto-start runs, so it never covers the tiles on load.
+  useState(() => {
+    try {
+      if (typeof window !== "undefined") window.localStorage.setItem("vehicleTourSeen.v1", "1");
+    } catch {
+      /* storage unavailable: nothing to do */
+    }
+    return true;
+  });
   return (
     <VehicleTourProvider>
       {isHub ? <VehiclesDashboard /> : <Outlet />}
@@ -37,6 +47,7 @@ function VehiclesLayout() {
 type DashRow = Record<string, unknown>;
 
 function VehiclesDashboard() {
+  const navigate = useNavigate();
   const vehiclesQ = useQuery({
     queryKey: ["dashboard", "vehicles"],
     queryFn: async () => {
@@ -153,81 +164,56 @@ function VehiclesDashboard() {
         description="Overview of fleet, FastTag, insurance, PUC and service status."
         crumbs={[{ label: "Vehicles" }]}
         actions={<TourButton />}
+        kpis={
+          <>
+            <div data-tour="stat-total">
+              <PageStat
+                hero="ink"
+                label="Total vehicles"
+                value={totalVehicles.toLocaleString("en-IN")}
+                icon={Car}
+                sub={`${serviceDueSoon.toLocaleString("en-IN")} service due soon`}
+                onClick={() => void navigate({ to: "/admin/vehicles/inventory" })}
+              />
+            </div>
+            <div data-tour="stat-fuel">
+              <PageStat
+                hero="brand"
+                label="Fuel spend · month"
+                value={`₹${Math.round(fuelSpend.total).toLocaleString("en-IN")}`}
+                icon={Fuel}
+                sub={`${fuelSpend.count} top-ups`}
+                onClick={() => void navigate({ to: "/admin/vehicles/expense-manager" })}
+              />
+            </div>
+            <div data-tour="stat-ins-renewal">
+              <PageStat
+                label="Insurance due ≤60d"
+                value={(insExpired.length + insRenewal.length).toLocaleString("en-IN")}
+                icon={ShieldAlert}
+                tone={insExpired.length > 0 ? "destructive" : "warning"}
+                sub={`${insExpired.length} expired · ${insRenewal.length} renewal`}
+                onClick={() => void navigate({ to: "/admin/vehicles/insurances", search: { status: "due" } as never })}
+              />
+            </div>
+            <div data-tour="stat-puc">
+              <PageStat
+                label="PUC due ≤60d"
+                value={(pucExpiring.length + pucExpired.length).toLocaleString("en-IN")}
+                icon={Wind}
+                tone={pucExpired.length > 0 ? "destructive" : "warning"}
+                sub={pucExpired.length > 0 ? `${pucExpired.length} already expired` : "None expired"}
+                onClick={() => void navigate({ to: "/admin/vehicles/pucs", search: { status: "due" } as never })}
+              />
+            </div>
+          </>
+        }
       />
 
-      {/* Top stat cards — clickable, deep-link into managers with filter */}
-      <div className="mb-4 flex flex-wrap gap-3">
-        <Button asChild variant="outline"><Link to="/admin/vehicles/trips"><Car className="h-4 w-4" />Vehicle Trips</Link></Button>
-        <Button asChild variant="outline"><Link to="/admin/vehicles/fastags">FASTag Details</Link></Button>
-        <Button asChild variant="outline"><Link to="/admin/vehicles/expense-manager">Expenses & Photos</Link></Button>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
-        <StatCard
-          dataTour="stat-total"
-          label="Total Vehicles"
-          value={totalVehicles}
-          icon={Car}
-          accent="accent"
-          to="/admin/vehicles/inventory"
-        />
-        <StatCard
-          dataTour="stat-service"
-          label="Service Due Soon"
-          value={serviceDueSoon}
-          icon={Wrench}
-          accent="warning"
-          subtle="Within 2,500 km of next service"
-          to="/admin/vehicles/service-manager"
-        />
-        <StatCard
-          dataTour="stat-ins-expired"
-          label="Insurance Expired"
-          value={insExpired.length}
-          icon={ShieldAlert}
-          accent="destructive"
-          to="/admin/vehicles/insurances"
-          search={{ status: "expired" }}
-        />
-        <StatCard
-          dataTour="stat-ins-renewal"
-          label="Insurance Renewal (≤60d)"
-          value={insRenewal.length}
-          icon={ShieldCheck}
-          accent="warning"
-          to="/admin/vehicles/insurances"
-          search={{ status: "renewal" }}
-        />
-        <StatCard
-          dataTour="stat-puc"
-          label="PUC Expiring (≤60d)"
-          value={pucExpiring.length + pucExpired.length}
-          icon={Wind}
-          accent="warning"
-          subtle={pucExpired.length > 0 ? `${pucExpired.length} already expired` : undefined}
-          to="/admin/vehicles/pucs"
-          search={{ status: "due" }}
-        />
-        <StatCard
-          dataTour="stat-fuel"
-          label="Fuel Spend (This Month)"
-          value={Math.round(fuelSpend.total)}
-          valuePrefix="₹"
-          icon={Fuel}
-          accent="accent"
-          subtle={`${fuelSpend.count} top-ups`}
-          to="/admin/vehicles/expense-manager"
-        />
-      </div>
-
       {/* Fuel spend breakdown — this month */}
-      <div data-tour="breakdown" className="mt-6 grid gap-4 sm:grid-cols-2">
-
-      </div>
-
-      {/* Fuel spend breakdown — this month */}
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+      <div data-tour="breakdown" className="grid gap-4 sm:grid-cols-2">
         <BreakdownCard
-          title="Fuel Spend by Fuel Type (This Month)"
+          title="Fuel spend by fuel type"
           total={fuelSpend.total}
           to="/admin/vehicles/expense-manager"
           rows={[
@@ -237,7 +223,7 @@ function VehiclesDashboard() {
           ]}
         />
         <BreakdownCard
-          title="Fuel Spend by Payment (This Month)"
+          title="Fuel spend by payment"
           total={fuelSpend.total}
           to="/admin/vehicles/expense-manager"
           rows={[
@@ -249,15 +235,11 @@ function VehiclesDashboard() {
         />
       </div>
 
-      {/* Fuel mix */}
-      <div data-tour="due-lists" className="mt-6 grid gap-4 lg:grid-cols-3">
-
-        <div className="rounded-2xl border border-border bg-card p-5 lg:col-span-1">
-
-          <div className="flex items-center gap-2">
-            <Fuel className="h-4 w-4 text-accent" />
-            <div className="font-display text-sm font-bold tracking-tight">Fleet by Fuel Type</div>
-          </div>
+      {/* Fuel mix + due lists */}
+      <div data-tour="due-lists" className="mt-4 grid items-start gap-4 lg:grid-cols-3">
+        <section className="rounded-[22px] bg-card p-5">
+          <h2 className="text-base font-medium text-foreground">Fleet by fuel type</h2>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">{totalVehicles.toLocaleString("en-IN")} vehicles</p>
           <div className="mt-4 space-y-3">
             {(["Petrol", "Diesel", "CNG", "Electric", "Other"] as const).map((k) => {
               const c = fuelStats[k] ?? 0;
@@ -265,11 +247,11 @@ function VehiclesDashboard() {
               if (!c) return null;
               return (
                 <div key={k}>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-foreground">{k}</span>
-                    <span className="text-muted-foreground">{c} · {pct}%</span>
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-foreground">{k}</span>
+                    <span className="tabular-nums text-muted-foreground">{c} · {pct}%</span>
                   </div>
-                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
                     <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
                   </div>
                 </div>
@@ -277,12 +259,11 @@ function VehiclesDashboard() {
             })}
             {totalVehicles === 0 && <p className="text-sm text-muted-foreground">No vehicles yet.</p>}
           </div>
-        </div>
+        </section>
 
         {/* Insurance list */}
         <DueListCard
-          title="Insurance — Expired & Renewals"
-          icon={ShieldAlert}
+          title="Insurance — expired & renewals"
           empty="No insurance items in next 60 days."
           rows={[
             ...insExpired.map((r) => ({
@@ -306,8 +287,7 @@ function VehiclesDashboard() {
 
         {/* PUC list */}
         <DueListCard
-          title="PUC — Expired & Expiring"
-          icon={Wind}
+          title="PUC — expired & expiring"
           empty="No PUC items in next 60 days."
           rows={[
             ...pucExpired.map((r) => ({
@@ -337,46 +317,10 @@ function VehiclesDashboard() {
 function TourButton() {
   const { start } = useVehicleTour();
   return (
-    <Button variant="outline" size="sm" onClick={start} className="gap-2">
+    <Button variant="outline" onClick={start} className="gap-2 rounded-full">
       <HelpCircle className="h-4 w-4" />
       Take Tour
     </Button>
-  );
-}
-
-function StatCard({
-  label, value, icon: Icon, accent, subtle, to, search, valuePrefix, dataTour,
-}: {
-  label: string; value: number; icon: React.ComponentType<{ className?: string }>;
-  accent: "accent" | "destructive" | "warning"; subtle?: string;
-  to: string; search?: Record<string, string>; valuePrefix?: string; dataTour?: string;
-}) {
-  const palette = accent === "destructive"
-    ? "bg-destructive/15 text-destructive"
-    : accent === "warning"
-      ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-      : "bg-accent/15 text-accent";
-  return (
-    <Link
-      to={to}
-      search={search as never}
-      data-tour={dataTour}
-      className="group rounded-2xl border border-border bg-card p-5 transition-colors hover:border-accent/50 hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-    >
-
-      <div className="flex items-start justify-between">
-        <div>
-          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
-          <div className="mt-2 font-display text-2xl font-bold tracking-tight whitespace-nowrap tabular-nums">
-            {valuePrefix}{value.toLocaleString("en-IN")}
-          </div>
-          {subtle && <div className="mt-1 text-xs text-muted-foreground">{subtle}</div>}
-        </div>
-        <div className={cn("flex h-10 w-10 items-center justify-center rounded-xl transition-transform group-hover:scale-105", palette)}>
-          <Icon className="h-5 w-5" />
-        </div>
-      </div>
-    </Link>
   );
 }
 
@@ -384,36 +328,42 @@ function BreakdownCard({ title, total, rows, to }: {
   title: string; total: number; rows: { label: string; value: number; color: string }[]; to?: string;
 }) {
   const body = (
-    <div className={cn("rounded-2xl border border-border bg-card p-5", to && "transition-colors hover:border-accent/60 hover:bg-card/80")}>
-      <div className="flex items-baseline justify-between">
-        <div className="font-display text-sm font-bold tracking-tight">{title}</div>
-        <div className="text-xs tabular-nums text-muted-foreground">
+    <section className={cn("rounded-[22px] bg-card p-5", to && "transition-colors hover:bg-secondary/40")}>
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="truncate text-base font-medium text-foreground">{title}</h2>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">This month</p>
+        </div>
+        <div className="shrink-0 text-sm tabular-nums text-foreground">
           ₹{Math.round(total).toLocaleString("en-IN")}
         </div>
       </div>
-      <ul className="mt-4 space-y-3">
-        {rows.map((r) => {
-          const pct = total > 0 ? Math.round((r.value / total) * 100) : 0;
-          return (
-            <li key={r.label}>
-              <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-2 font-medium text-foreground">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: r.color }} />
-                  {r.label}
-                </span>
-                <span className="tabular-nums text-muted-foreground">
-                  ₹{Math.round(r.value).toLocaleString("en-IN")} · {pct}%
-                </span>
-              </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
-                <div className="h-full rounded-full" style={{ width: `${pct}%`, background: r.color }} />
-              </div>
-            </li>
-          );
-        })}
-        {total === 0 && <p className="text-sm text-muted-foreground">No spend this month yet.</p>}
-      </ul>
-    </div>
+      {total === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">No spend this month yet.</p>
+      ) : (
+        <ul className="mt-4 space-y-3">
+          {rows.map((r) => {
+            const pct = total > 0 ? Math.round((r.value / total) * 100) : 0;
+            return (
+              <li key={r.label}>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="flex items-center gap-2 text-foreground">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: r.color }} />
+                    {r.label}
+                  </span>
+                  <span className="tabular-nums text-muted-foreground">
+                    ₹{Math.round(r.value).toLocaleString("en-IN")} · {pct}%
+                  </span>
+                </div>
+                <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
+                  <div className="h-full rounded-full" style={{ width: `${pct}%`, background: r.color }} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
   if (to) return <Link to={to} className="block">{body}</Link>;
   return body;
@@ -422,43 +372,39 @@ function BreakdownCard({ title, total, rows, to }: {
 
 type DueRow = { id: string; vehicle: string; date: string; meta: string; status: "expired" | "due"; days: number };
 
-function DueListCard({ title, icon: Icon, rows, empty }: {
-  title: string; icon: React.ComponentType<{ className?: string }>; rows: DueRow[]; empty: string;
+function DueListCard({ title, rows, empty }: {
+  title: string; rows: DueRow[]; empty: string;
 }) {
   return (
-    <div className="rounded-2xl border border-border bg-card p-5">
-      <div className="flex items-center gap-2">
-        <Icon className="h-4 w-4 text-accent" />
-        <div className="font-display text-sm font-bold tracking-tight">{title}</div>
-      </div>
-      <div className="mt-3 max-h-72 overflow-y-auto">
-        {rows.length === 0 ? (
-          <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-            {empty}
-          </div>
-        ) : (
-          <ul className="divide-y divide-border">
-            {rows.slice(0, 12).map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-3 py-2.5">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold">{r.vehicle}</div>
-                  {r.meta && <div className="truncate text-xs text-muted-foreground">{r.meta}</div>}
+    <section className="rounded-[22px] bg-card p-5">
+      <h2 className="text-base font-medium text-foreground">{title}</h2>
+      <p className="mt-0.5 text-[13px] text-muted-foreground">{rows.length === 0 ? "Next 60 days" : `${rows.length} in the next 60 days`}</p>
+      {rows.length === 0 ? (
+        <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+          {empty}
+        </div>
+      ) : (
+        <ul className="mt-2 max-h-72 divide-y divide-border overflow-y-auto">
+          {rows.slice(0, 12).map((r) => (
+            <li key={r.id} className="flex items-center justify-between gap-3 py-2.5">
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium text-foreground">{r.vehicle}</div>
+                {r.meta && <div className="truncate text-[12px] text-muted-foreground">{r.meta}</div>}
+              </div>
+              <div className="shrink-0 text-right">
+                <div className="text-[12px] tabular-nums text-foreground">{fmtDate(r.date)}</div>
+                <div className={cn(
+                  "text-[11px] font-medium",
+                  r.status === "expired" ? "text-destructive" : "text-amber-600 dark:text-amber-400",
+                )}>
+                  {r.status === "expired" ? `Expired ${Math.abs(r.days)}d ago` : `In ${r.days}d`}
                 </div>
-                <div className="text-right">
-                  <div className="text-xs font-medium">{fmtDate(r.date)}</div>
-                  <div className={cn(
-                    "text-[11px] font-semibold",
-                    r.status === "expired" ? "text-destructive" : "text-amber-600 dark:text-amber-400",
-                  )}>
-                    {r.status === "expired" ? `Expired ${Math.abs(r.days)}d ago` : `In ${r.days}d`}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

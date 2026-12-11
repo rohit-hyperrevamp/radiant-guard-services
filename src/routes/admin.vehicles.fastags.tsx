@@ -2,14 +2,15 @@ import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
-import { Download, Edit2, Plus, Radio, Search, Trash2 } from "lucide-react";
+import { Download, Edit2, Plus, Radio, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,7 +20,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useResetOnOpen, useVehicleOptions, fmtDate, VehicleDetailHeaders, VehicleDetailCells, VEHICLE_DETAIL_COLUMN_COUNT } from "@/lib/vehicle-helpers";
-import { MiniStat } from "@/components/MiniStat";
 import { useSessionState } from "@/lib/use-session-state";
 import { SortHeader, sortRows, useSort } from "@/components/SortableHeader";
 
@@ -218,189 +218,155 @@ function FastTagManagerPage() {
         title="FastTag Manager"
         description="Map vehicles to their FastTag accounts."
         crumbs={[{ label: "Vehicles", to: "/admin/vehicles" }, { label: "FastTag" }]}
+        actions={
+          <>
+            <Button
+              variant="outline"
+              className="rounded-full"
+              disabled={filtered.length === 0}
+              onClick={() => downloadCsv("vehicle-fastags", filtered.map((i) => {
+                const v = vMap.get(i.vehicle_id);
+                return {
+                  vehicle: v?.vehicle_number ?? "",
+                  fastag_number: i.fastag_number,
+                  bank_name: i.bank_name,
+                  account_number: i.account_number,
+                  balance: i.balance,
+                  issued_date: i.issued_date ?? "",
+                  expiry_date: i.expiry_date ?? "",
+                  status: i.status,
+                  enabled: i.enabled ? "Yes" : "No",
+                };
+              }), [
+                { key: "vehicle", header: "Vehicle" },
+                { key: "fastag_number", header: "FastTag No." },
+                { key: "bank_name", header: "Bank" },
+                { key: "account_number", header: "Account" },
+                { key: "balance", header: "Balance" },
+                { key: "issued_date", header: "Issued" },
+                { key: "expiry_date", header: "Expires" },
+                { key: "status", header: "Status" },
+                { key: "enabled", header: "Enabled" },
+              ])}
+            ><Download className="mr-1.5 h-4 w-4" />Export</Button>
+            <Button onClick={() => setAddOpen(true)} className="rounded-full">
+              <Plus className="mr-1.5 h-4 w-4" />Add FastTag
+            </Button>
+          </>
+        }
+        kpis={
+          <>
+            <PageStat label="Total FastTags" value={stats.total.toLocaleString("en-IN")} icon={Radio} />
+            <PageStat label="Active" value={stats.active.toLocaleString("en-IN")} />
+            <PageStat label="Inactive" value={stats.inactive.toLocaleString("en-IN")} tone="warning" />
+            <PageStat label="Expired" value={stats.expired.toLocaleString("en-IN")} tone="destructive" />
+          </>
+        }
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <MiniStat label="Total FastTags" value={stats.total} />
-        <MiniStat label="Active" value={stats.active} tone="accent" />
-        <MiniStat label="Inactive" value={stats.inactive} tone="warning" />
-        <MiniStat label="Expired" value={stats.expired} tone="destructive" />
-      </div>
-
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:max-w-2xl">
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by vehicle, tag, account…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
-          </div>
+      <RegisterCard
+        title="FastTag register"
+        subtitle={`${stats.total.toLocaleString("en-IN")} tags · ${stats.active.toLocaleString("en-IN")} active · ${stats.expired.toLocaleString("en-IN")} past expiry`}
+        tabs={
+          <RegisterTabs
+            label="FastTag status"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            items={[
+              { value: "all", label: "All", count: items.length },
+              ...STATUS.map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1), count: items.filter((i) => i.status === s).length })),
+            ]}
+          />
+        }
+        filters={
           <Select value={bankFilter} onValueChange={setBankFilter}>
-            <SelectTrigger className="h-10 w-full rounded-lg sm:w-48"><SelectValue placeholder="All banks" /></SelectTrigger>
+            <SelectTrigger className="h-10 w-full rounded-full sm:w-48"><SelectValue placeholder="All banks" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All banks</SelectItem>
               {BANKS.map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-10 w-full rounded-lg sm:w-40"><SelectValue placeholder="All status" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All status</SelectItem>
-              {STATUS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-            </SelectContent>
-          </Select>
+        }
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search by vehicle, tag, account…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "record" : "records"}`}
+      >
+        <div className="overflow-x-auto">
+          <table className="ios-table w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-[12px] text-muted-foreground">
+                <SortHeader label="Vehicle" sortKey="vehicle" sort={sort.sort} onToggle={sort.toggle} className="font-medium [&_button]:normal-case" />
+                <SortHeader label="Bank" sortKey="bank" sort={sort.sort} onToggle={sort.toggle} className="font-medium [&_button]:normal-case" />
+                <SortHeader label="Balance" sortKey="balance" sort={sort.sort} onToggle={sort.toggle} align="right" className="font-medium [&_button]:normal-case" />
+                <SortHeader label="Expires" sortKey="expires" sort={sort.sort} onToggle={sort.toggle} className="font-medium [&_button]:normal-case" />
+                <SortHeader label="Status" sortKey="status" sort={sort.sort} onToggle={sort.toggle} className="font-medium [&_button]:normal-case" />
+                <th className="px-4 py-3 font-medium">Enabled</th>
+                <th className="px-4 py-3" aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {sortedItems.map((i) => {
+                const v = vMap.get(i.vehicle_id);
+                const isExpired = !!i.expiry_date && i.expiry_date < today;
+                const statusTone =
+                  isExpired ? "bg-destructive/15 text-destructive"
+                  : i.status === "active" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                  : i.status === "blocked" ? "bg-destructive/15 text-destructive"
+                  : "bg-secondary text-muted-foreground";
+                return (
+                  <tr key={i.id} className="border-t border-border transition-colors hover:bg-secondary/60">
+                    <td data-label="Vehicle" className="px-4 py-3">
+                      <RegisterNameCell
+                        name={v?.vehicle_number || "—"}
+                        secondary={i.fastag_number || undefined}
+                        avatarText={v?.vehicle_number}
+                      />
+                    </td>
+                    <td data-label="Bank" className="px-4 py-3">
+                      <span className="block max-w-[12rem] truncate">{i.bank_name || "—"}</span>
+                      {i.account_number && <span className="block truncate font-mono text-[12px] text-muted-foreground">{i.account_number}</span>}
+                    </td>
+                    <td data-label="Balance" className="px-4 py-3 text-right whitespace-nowrap tabular-nums">₹ {i.balance.toLocaleString("en-IN")}</td>
+                    <td data-label="Expires" className={`px-4 py-3 whitespace-nowrap tabular-nums ${isExpired ? "text-destructive" : ""}`}>{fmtDate(i.expiry_date)}</td>
+                    <td data-label="Status" className="px-4 py-3">
+                      <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[12px] capitalize ${statusTone}`}>{isExpired ? "expired" : i.status}</span>
+                    </td>
+                    <td data-label="Enabled" className="px-4 py-3">
+                      <Switch
+                        checked={i.enabled}
+                        aria-label={i.enabled ? "Disable FastTag" : "Enable FastTag"}
+                        onCheckedChange={(val) =>
+                          toggleMut.mutate({ id: i.id, enabled: val }, {
+                            onSuccess: () => toast.success(val ? "Enabled" : "Disabled"),
+                            onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+                          })
+                        }
+                      />
+                    </td>
+                    <td data-label="Actions" data-col="actions" className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1">
+                        <RecordViewButton
+                          record={i}
+                          title="Fastag details"
+                          onEdit={() => setEditing(i)}
+                        />
+                        <RowActionsMenu
+                          actions={[
+                            { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
+                            { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
+                          ]}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {filtered.length === 0 && (
+                <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">No FastTag records found.</td></tr>
+              )}
+            </tbody>
+          </table>
         </div>
-        <div className="flex gap-2">
-          <Button onClick={() => setAddOpen(true)} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90">
-            <Plus className="mr-1.5 h-4 w-4" />Add FastTag
-          </Button>
-          <Button
-            variant="outline"
-            disabled={filtered.length === 0}
-            onClick={() => downloadCsv("vehicle-fastags", filtered.map((i) => {
-              const v = vMap.get(i.vehicle_id);
-              return {
-                vehicle: v?.vehicle_number ?? "",
-                fastag_number: i.fastag_number,
-                bank_name: i.bank_name,
-                account_number: i.account_number,
-                balance: i.balance,
-                issued_date: i.issued_date ?? "",
-                expiry_date: i.expiry_date ?? "",
-                status: i.status,
-                enabled: i.enabled ? "Yes" : "No",
-              };
-            }), [
-              { key: "vehicle", header: "Vehicle" },
-              { key: "fastag_number", header: "FastTag No." },
-              { key: "bank_name", header: "Bank" },
-              { key: "account_number", header: "Account" },
-              { key: "balance", header: "Balance" },
-              { key: "issued_date", header: "Issued" },
-              { key: "expiry_date", header: "Expires" },
-              { key: "status", header: "Status" },
-              { key: "enabled", header: "Enabled" },
-            ])}
-            className="h-10 rounded-lg"
-          ><Download className="mr-1.5 h-4 w-4" />Export</Button>
-        </div>
-      </div>
-
-
-
-
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-accent/10 px-5 py-2.5 text-xs font-medium text-foreground">
-          <span className="inline-flex items-center gap-2">
-            <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">{filtered.length}</span>
-            <span className="uppercase tracking-[0.14em] text-muted-foreground">Total {filtered.length === 1 ? "record" : "records"}</span>
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">Sort:</span>
-            {([
-              { key: "vehicle", label: "Vehicle" },
-              { key: "bank", label: "Bank" },
-              { key: "balance", label: "Balance" },
-              { key: "expires", label: "Expires" },
-              { key: "status", label: "Status" },
-            ] as const).map((o) => {
-              const active = sort.sort?.key === o.key;
-              return (
-                <button
-                  key={o.key}
-                  type="button"
-                  onClick={() => sort.toggle(o.key)}
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider transition ${active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground hover:text-foreground"}`}
-                >
-                  {o.label}{active ? (sort.sort?.dir === "asc" ? " ↑" : " ↓") : ""}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-          {sortedItems.map((i) => {
-            const v = vMap.get(i.vehicle_id);
-            const isExpired = !!i.expiry_date && i.expiry_date < today;
-            const statusTone =
-              isExpired ? "bg-destructive/15 text-destructive border-destructive/30"
-              : i.status === "active" ? "bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-400"
-              : i.status === "blocked" ? "bg-destructive/15 text-destructive border-destructive/30"
-              : "bg-secondary text-muted-foreground border-border";
-            return (
-              <div key={i.id} className="group relative flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-4 shadow-sm transition hover:border-primary/40 hover:shadow-md">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-sm font-bold text-primary">{v?.vehicle_number || "—"}</span>
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${statusTone}`}>
-                        {isExpired ? "expired" : i.status}
-                      </span>
-                    </div>
-                    <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Radio className="h-3.5 w-3.5" />
-                      <span className="font-mono">{i.fastag_number || "—"}</span>
-                    </div>
-                  </div>
-                  <Switch
-                    checked={i.enabled}
-                    onCheckedChange={(val) =>
-                      toggleMut.mutate({ id: i.id, enabled: val }, {
-                        onSuccess: () => toast.success(val ? "Enabled" : "Disabled"),
-                        onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
-                      })
-                    }
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 rounded-lg border border-border/60 bg-secondary/30 p-3 text-xs">
-                  <div className="min-w-0">
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Bank</div>
-                    <div className="truncate font-semibold text-foreground">{i.bank_name || "—"}</div>
-                  </div>
-                  <div className="min-w-0 text-right">
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Balance</div>
-                    <div className="font-semibold text-foreground">₹ {i.balance.toLocaleString("en-IN")}</div>
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Issued</div>
-                    <div className="font-medium text-foreground/90">{fmtDate(i.issued_date)}</div>
-                  </div>
-                  <div className="min-w-0 text-right">
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Expires</div>
-                    <div className={`font-medium ${isExpired ? "text-destructive" : "text-foreground/90"}`}>{fmtDate(i.expiry_date)}</div>
-                  </div>
-                </div>
-
-                {i.account_number && (
-                  <div className="text-xs text-muted-foreground">
-                    <span className="uppercase tracking-wider">Account:</span>{" "}
-                    <span className="font-mono text-foreground/80">{i.account_number}</span>
-                  </div>
-                )}
-
-                <div className="mt-auto flex items-center justify-end gap-1 border-t border-border/60 pt-2">
-                  <RecordViewButton
-                    record={i}
-                    title="Fastag details"
-                    onEdit={() => setEditing(i)}
-                  />
-                  <Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={() => setEditing(i)}>
-                    <Edit2 className="h-3.5 w-3.5" /> Edit
-                  </Button>
-                  <Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-destructive" onClick={() => setDeleting(i)}>
-                    <Trash2 className="h-3.5 w-3.5" /> Delete
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-          {filtered.length === 0 && (
-            <div className="col-span-full px-5 py-12 text-center text-sm text-muted-foreground">
-              No FastTag records found.
-            </div>
-          )}
-        </div>
-      </div>
+      </RegisterCard>
 
       <FastTagFormDialog
         open={addOpen} onOpenChange={setAddOpen} vehicles={vehicles} title="Add FastTag"

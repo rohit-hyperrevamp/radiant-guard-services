@@ -8,6 +8,7 @@ import { logActivity } from "@/lib/activity-log";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -259,35 +260,35 @@ function GRNPage() {
   });
 
   return (
-    <div>
-      <PageHeader title="Delivery Challans" description="Log vendor deliveries." crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: "Delivery Challans" }]} />
+    <div className="space-y-4">
+      <PageHeader
+        title="Delivery Challans"
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
+        actions={
+          <Button className="rounded-full" onClick={() => setOpen(true)}>
+            <Plus className="h-4 w-4" />New Delivery Challan
+          </Button>
+        }
+      />
 
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search challan, invoice…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
-        </div>
-        <Button onClick={() => setOpen(true)} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90">
-          <Plus className="mr-1.5 h-4 w-4" />New Delivery Challan
-        </Button>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
+      <RegisterCard
+        title="Delivery challan register"
+        subtitle={`Vendor and branch deliveries · ${filtered.length.toLocaleString("en-IN")} challans · ${filtered.filter((g) => g.status !== "received").length} not posted`}
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search challan, invoice…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} challan${filtered.length === 1 ? "" : "s"}`}
+      >
         <div className="overflow-x-clip">
           <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              <tr>
-                <th className="px-5 py-3">Challan #</th>
-                <th className="px-5 py-3">Requested From</th>
-                <th className="px-5 py-3">Requested By</th>
-                <th className="px-5 py-3">Vendor</th>
-                <th className="px-5 py-3">Warehouse</th>
-                <th className="px-5 py-3">Delivery Date</th>
-                <th className="px-5 py-3 text-right">Products</th>
-                <th className="px-5 py-3 text-right">Total Qty</th>
-                <th className="px-5 py-3 text-right">Total Value</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
+            <thead className="text-left text-[12px] text-muted-foreground">
+              <tr className="border-b border-border">
+                <th className="px-5 py-3.5 font-medium">Challan</th>
+                <th className="px-5 py-3.5 font-medium">Requested By</th>
+                <th className="px-5 py-3.5 font-medium">Warehouse</th>
+                <th className="px-5 py-3.5 font-medium">Delivery Date</th>
+                <th className="px-5 py-3.5 text-right font-medium">Qty</th>
+                <th className="px-5 py-3.5 text-right font-medium">Total Value</th>
+                <th className="px-5 py-3.5 font-medium">Status</th>
+                <th className="px-5 py-3.5" data-col="actions" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -295,48 +296,56 @@ function GRNPage() {
                 const agg = lineAgg.get(g.id) ?? { products: 0, qty: 0, value: 0 };
                 const did = grnDemandId(g);
                 const info = did ? demandInfo.get(did) : null;
+                const vendorName = g.vendor_id ? vMap.get(g.vendor_id) ?? "—" : "—";
                 return (
-                <tr key={g.id} className="hover:bg-secondary/30">
-                  <td className="px-5 py-3 font-mono text-xs">{g.grn_number}</td>
-                  <td className="px-5 py-3 font-mono text-xs">{info?.demandNumber ?? "—"}</td>
-                  <td className="px-5 py-3">
+                <tr key={g.id} className="hover:bg-secondary/70">
+                  <td className="px-5 py-3" data-label="Challan"><RegisterNameCell name={g.grn_number} secondary={vendorName} avatarText={vendorName !== "—" ? vendorName : g.grn_number} /></td>
+                  <td className="px-5 py-3" data-label="Requested By">
                     {info ? (
                       <>
                         <div className="font-medium">{info.requesterName}</div>
-                        <div className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                          {info.requesterRole}{info.requesterCode ? ` · ${info.requesterCode}` : ""}
+                        <div className="text-[12px] text-muted-foreground">
+                          {info.demandNumber ? `${info.demandNumber} · ` : ""}{info.requesterRole}{info.requesterCode ? ` · ${info.requesterCode}` : ""}
                         </div>
                       </>
                     ) : "—"}
                   </td>
-                  <td className="px-5 py-3">{g.vendor_id ? vMap.get(g.vendor_id) ?? "—" : "—"}</td>
-                  <td className="px-5 py-3">{g.warehouse_id ? (wMap.get(g.warehouse_id) ?? "—") : (g.transfer_id ? "Branch Receipt" : "—")}</td>
-                  <td className="px-5 py-3 text-xs text-muted-foreground">{g.receipt_date}</td>
-                  <td className="px-5 py-3 text-right tabular-nums">{agg.products}</td>
-                  <td className="px-5 py-3 text-right tabular-nums">{agg.qty}</td>
-                  <td className="px-5 py-3 text-right tabular-nums">₹{agg.value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</td>
-                  <td className="px-5 py-3"><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${statusBadgeClass(g.status)}`}>{g.status}</span></td>
-                  <td className="px-5 py-3 text-right">
-                    <div className="inline-flex gap-1">
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => setViewing(g)}><Eye className="h-4 w-4" /></Button>
+                  <td className="px-5 py-3" data-label="Warehouse">{g.warehouse_id ? (wMap.get(g.warehouse_id) ?? "—") : (g.transfer_id ? "Branch Receipt" : "—")}</td>
+                  <td className="px-5 py-3 text-xs text-muted-foreground" data-label="Delivery Date">{g.receipt_date}</td>
+                  <td className="px-5 py-3 text-right tabular-nums" data-label="Qty">
+                    {agg.qty}
+                    <div className="text-[11px] text-muted-foreground">{agg.products} product{agg.products === 1 ? "" : "s"}</div>
+                  </td>
+                  <td className="px-5 py-3 text-right tabular-nums" data-label="Total Value">₹{agg.value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</td>
+                  <td className="px-5 py-3" data-label="Status"><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${statusBadgeClass(g.status)}`}>{g.status}</span></td>
+                  <td className="px-5 py-3 text-right" data-col="actions">
+                    <div className="inline-flex items-center gap-1">
+                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label={`View ${g.grn_number}`} onClick={() => setViewing(g)}><Eye className="h-4 w-4" /></Button>
                       {g.status !== "received" && (
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:text-destructive" onClick={async () => {
-                          if (!(await confirmAction({ title: "Delete Delivery Challan?", description: `Delete ${g.grn_number}?`, confirmText: "Delete" }))) return;
-                          try { await deleteMut.mutateAsync(g); toast.success("Deleted"); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
-                        }}><Trash2 className="h-4 w-4" /></Button>
+                        <RowActionsMenu
+                          label={`More actions for ${g.grn_number}`}
+                          actions={[{
+                            label: "Delete",
+                            icon: Trash2,
+                            destructive: true,
+                            onClick: async () => {
+                              if (!(await confirmAction({ title: "Delete Delivery Challan?", description: `Delete ${g.grn_number}?`, confirmText: "Delete" }))) return;
+                              try { await deleteMut.mutateAsync(g); toast.success("Deleted"); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+                            },
+                          }]}
+                        />
                       )}
                     </div>
                   </td>
                 </tr>
                 );
               })}
-              {!filtered.length && <tr><td colSpan={11} className="px-5 py-12 text-center text-sm text-muted-foreground"><PackageCheck className="mx-auto mb-2 h-8 w-8 opacity-40" />No delivery challans yet.</td></tr>}
+              {!filtered.length && <tr><td colSpan={8} className="px-5 py-8 text-center text-sm text-muted-foreground">No delivery challans yet.</td></tr>}
             </tbody>
           </table>
           <DataPagination {...pg} />
         </div>
-      </div>
-
+      </RegisterCard>
 
       {adminMode && !role.isFieldOfficer ? (
         <GRNFormDialog open={open} onOpenChange={setOpen} pos={pos} vendors={vendors} branches={branches} warehouses={warehouses} onSaved={invalidate} />

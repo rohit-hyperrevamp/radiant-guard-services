@@ -57,6 +57,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DashTile, DashTileGrid, DashTileHeader, DashTileNumber } from "@/components/DashboardTiles";
+import { RegisterNameCell } from "@/components/RegisterCard";
 import {
   Dialog,
   DialogContent,
@@ -571,7 +573,7 @@ export function InventoryOwnerDashboard() {
         hint: "Submitted, awaiting fulfilment",
         to: "/admin/inventory/demands",
         icon: ClipboardList,
-        accent: "text-violet-500",
+        accent: "text-accent",
         count: pendingDemands.length,
         ...ageBreakdown(pendingDemands),
       },
@@ -583,7 +585,7 @@ export function InventoryOwnerDashboard() {
               hint: "Draft / Approved / Partial",
               to: "/admin/inventory/purchase-orders",
               icon: FileText,
-              accent: "text-blue-500",
+              accent: "text-accent",
               count: openPOsAll.length,
               ...ageBreakdown(openPOsAll),
             },
@@ -595,7 +597,7 @@ export function InventoryOwnerDashboard() {
         hint: "Received but not posted",
         to: "/admin/inventory/goods-receipts",
         icon: ClipboardCheck,
-        accent: "text-cyan-500",
+        accent: "text-accent",
         count: pendingGRNs.length,
         ...ageBreakdown(pendingGRNs),
       },
@@ -605,7 +607,7 @@ export function InventoryOwnerDashboard() {
         hint: "Dispatched, awaiting receipt",
         to: "/admin/inventory/transfers",
         icon: Truck,
-        accent: "text-amber-500",
+        accent: "text-accent",
         count: inTransit.length,
         ...ageBreakdown(inTransit),
       },
@@ -615,7 +617,7 @@ export function InventoryOwnerDashboard() {
         hint: "Issued, awaiting confirmation",
         to: "/admin/inventory/issuances",
         icon: UserPlus,
-        accent: "text-teal-500",
+        accent: "text-accent",
         count: pendingAck.length,
         ...ageBreakdown(pendingAck),
       },
@@ -1048,29 +1050,31 @@ export function InventoryOwnerDashboard() {
   const branchDashboardLoading = scope.isLoading || (scope.isScoped && scopeAssignmentsQ.isLoading);
 
   return (
-    <div data-mobile-dashboard className="space-y-3 sm:space-y-6">
+    <div data-mobile-dashboard className="space-y-4">
       <ScopeBanner />
       {branchDashboardLoading ? (
-        <div className="flex min-h-[32vh] items-center justify-center rounded-2xl border border-border bg-card/60 text-sm text-muted-foreground">
+        <div className="flex min-h-[32vh] items-center justify-center rounded-[22px] bg-card text-sm text-muted-foreground">
           <div className="h-5 w-5 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground/70" />
         </div>
       ) : (
         <>
-          {/* Filter bar */}
-          <div className="mobile-glass-surface grid grid-cols-2 items-center gap-2 rounded-xl border border-border bg-card/70 p-2 sm:flex sm:flex-wrap sm:rounded-2xl sm:p-3">
+          {/* Filter row: search, location, category, period (one scrollable pill row) */}
+          <div className="flex flex-wrap items-center gap-2">
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search…"
-              className="col-span-2 h-9 w-full sm:w-[220px]"
+              className="h-10 w-full rounded-full sm:w-[220px]"
             />
             {scope.isScoped ? (
-              <div className="col-span-2 flex h-9 items-center rounded-lg border border-border bg-secondary/40 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:col-auto">
-                Branch: {scope.branchLabel || branches[0]?.name || "Assigned branch"}
+              <div className="flex h-10 min-w-0 max-w-full items-center truncate rounded-full bg-secondary px-4 text-[13px] text-muted-foreground">
+                <span className="truncate">
+                  Branch: {scope.branchLabel || branches[0]?.name || "Assigned branch"}
+                </span>
               </div>
             ) : (
               <Select value={warehouseFilter} onValueChange={setWarehouseFilter}>
-                <SelectTrigger className="h-9 w-full sm:w-[220px]">
+                <SelectTrigger className="h-10 min-w-0 flex-1 sm:w-[260px] sm:flex-none [&>span]:truncate">
                   <SelectValue placeholder="Warehouse / Branch" />
                 </SelectTrigger>
                 <SelectContent className="max-h-[320px]">
@@ -1102,7 +1106,7 @@ export function InventoryOwnerDashboard() {
               </Select>
             )}
             <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-              <SelectTrigger className="h-9 w-full sm:w-[180px]">
+              <SelectTrigger className="h-10 min-w-0 flex-1 sm:w-[180px] sm:flex-none [&>span]:truncate">
                 <SelectValue placeholder="Category" />
               </SelectTrigger>
               <SelectContent>
@@ -1114,29 +1118,37 @@ export function InventoryOwnerDashboard() {
                 ))}
               </SelectContent>
             </Select>
-            <div className="col-span-2 grid grid-cols-1 items-center gap-2 sm:ml-auto sm:flex sm:flex-wrap">
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
               {range === "custom" && (
                 <>
                   <Input
                     type="date"
                     value={customFrom}
                     onChange={(e) => setCustomFrom(e.target.value)}
-                    className="h-9 flex-1 sm:w-[150px] sm:flex-none"
+                    className="h-10 min-w-0 flex-1 rounded-full sm:w-[150px] sm:flex-none"
                   />
                   <Input
                     type="date"
                     value={customTo}
                     onChange={(e) => setCustomTo(e.target.value)}
-                    className="h-9 flex-1 sm:w-[150px] sm:flex-none"
+                    className="h-10 min-w-0 flex-1 rounded-full sm:w-[150px] sm:flex-none"
                   />
                 </>
               )}
-              <div className="grid w-full grid-cols-2 gap-1 rounded-xl bg-secondary/40 p-1 sm:flex sm:w-auto sm:items-center">
+              <div
+                className="scrollbar-hide flex w-full min-w-0 gap-1 overflow-x-auto rounded-full bg-secondary p-1 sm:w-auto"
+                role="tablist"
+                aria-label="Period"
+              >
                 {(Object.keys(RANGE_LABEL) as Range[]).map((r) => (
                   <button
                     key={r}
+                    type="button"
+                    role="tab"
+                    aria-selected={range === r}
+                    data-no-pill
                     onClick={() => setRange(r)}
-                    className={`rounded-lg px-2 py-1.5 text-[11px] font-medium transition sm:px-3 sm:text-xs ${range === r ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`h-8 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] transition-colors ${range === r ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                   >
                     {RANGE_LABEL[r]}
                   </button>
@@ -1146,7 +1158,7 @@ export function InventoryOwnerDashboard() {
           </div>
 
           {scope.isScoped ? (
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+            <DashTileGrid>
               {(() => {
                 const capLabel =
                   myCap?.kind === "field_officer" ? "My Stock Value" : "Branch Stock Value";
@@ -1163,337 +1175,182 @@ export function InventoryOwnerDashboard() {
                     : myCap?.kind === "field_officer"
                       ? "Stock held against your field officer cap"
                       : "Your branch and mapped field officers only";
-                const tint =
-                  pct !== null && pct >= 100
-                    ? "from-rose-500/20 to-rose-500/0"
-                    : pct !== null && pct >= 80
-                      ? "from-amber-500/20 to-amber-500/0"
-                      : "from-emerald-500/15 to-emerald-500/0";
-                const iconClass =
-                  pct !== null && pct >= 100
-                    ? "text-rose-500"
-                    : pct !== null && pct >= 80
-                      ? "text-amber-500"
-                      : "text-emerald-500";
                 return (
-                  <Kpi
-                    label={capLabel}
-                    value={capValue}
-                    icon={Wallet}
-                    tint={tint}
-                    iconClass={iconClass}
-                    hint={hint}
-                    to="/admin/inventory/stock"
-                  />
+                  <DashTile tone="ink" to="/admin/inventory/stock">
+                    <DashTileHeader label={capLabel} sub={hint} />
+                    <DashTileNumber>{capValue}</DashTileNumber>
+                  </DashTile>
                 );
               })()}
-              <Kpi
-                label="Branch Stock"
-                value={branchHoldings.reduce((s, r) => s + r.qty, 0).toLocaleString("en-IN")}
-                icon={Building2}
-                tint="from-blue-500/15 to-blue-500/0"
-                iconClass="text-blue-500"
-                hint="In branch holding"
-                to="/admin/inventory/stock"
-              />
-              <Kpi
-                label="Field Officer Stock"
-                value={foHoldings.reduce((s, r) => s + r.qty, 0).toLocaleString("en-IN")}
-                icon={Users}
-                tint="from-violet-500/15 to-violet-500/0"
-                iconClass="text-violet-500"
-                hint="Mapped to your branch"
-                to="/admin/inventory/stock"
-              />
-              <Kpi
-                label="Guard Stock"
-                value={guardHoldings.reduce((s, r) => s + r.qty, 0).toLocaleString("en-IN")}
-                icon={ShieldCheck}
-                tint="from-teal-500/15 to-teal-500/0"
-                iconClass="text-teal-500"
-                hint="Under your branch chain"
-                to="/admin/inventory/stock"
-              />
-            </div>
+              <DashTile tone="brand" to="/admin/inventory/stock">
+                <DashTileHeader label="Branch Stock" sub="In branch holding" />
+                <DashTileNumber>
+                  {branchHoldings.reduce((s, r) => s + r.qty, 0).toLocaleString("en-IN")}
+                </DashTileNumber>
+              </DashTile>
+              <DashTile to="/admin/inventory/stock">
+                <DashTileHeader label="Field Officer Stock" sub="Mapped to your branch" />
+                <DashTileNumber>
+                  {foHoldings.reduce((s, r) => s + r.qty, 0).toLocaleString("en-IN")}
+                </DashTileNumber>
+              </DashTile>
+              <DashTile to="/admin/inventory/stock">
+                <DashTileHeader label="Guard Stock" sub="Under your branch chain" />
+                <DashTileNumber>
+                  {guardHoldings.reduce((s, r) => s + r.qty, 0).toLocaleString("en-IN")}
+                </DashTileNumber>
+              </DashTile>
+            </DashTileGrid>
           ) : (
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
-              <Kpi
-                label="Stock Value"
-                value={inr(stockValue)}
-                icon={Wallet}
-                tint="from-emerald-500/15 to-emerald-500/0"
-                iconClass="text-emerald-500"
-                hint="On-hand + in-transit at standard cost"
-              />
-              <Kpi
-                label="Low Stock Lines"
-                value={lowStock.length.toString()}
-                icon={AlertTriangle}
-                tint="from-amber-500/15 to-amber-500/0"
-                iconClass="text-amber-500"
-                hint={`${openPOs} open POs`}
-                to="/admin/inventory/stock"
-              />
-            </div>
+            <DashTileGrid>
+              <DashTile tone="ink">
+                <DashTileHeader
+                  label="Stock Value"
+                  sub="On-hand + in-transit at standard cost"
+                  arrow={false}
+                />
+                <DashTileNumber>{inr(stockValue)}</DashTileNumber>
+              </DashTile>
+              <DashTile tone="brand" to="/admin/inventory/stock">
+                <DashTileHeader label="Low Stock Lines" sub={`${openPOs} open POs`} />
+                <DashTileNumber>{lowStock.length.toLocaleString("en-IN")}</DashTileNumber>
+              </DashTile>
+              <DashTile>
+                <DashTileHeader
+                  label="Pending actions"
+                  sub={
+                    totalBreached > 0
+                      ? `${totalBreached} past ${SLA_DAYS}-day SLA`
+                      : "Across the inventory pipeline"
+                  }
+                  arrow={false}
+                />
+                <DashTileNumber>{totalPending.toLocaleString("en-IN")}</DashTileNumber>
+              </DashTile>
+              {canSub("inventory", "item_master") && (
+                <DashTile to="/admin/inventory/items">
+                  <DashTileHeader
+                    label="Products"
+                    sub={[
+                      canSub("inventory", "vendors") ? `${vendors.length} vendors` : null,
+                      canSub("inventory", "warehouses") ? `${whs.length} warehouses` : null,
+                      canSub("inventory", "stock_report") ? `${branches.length} branches` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                  <DashTileNumber>{items.length.toLocaleString("en-IN")}</DashTileNumber>
+                </DashTile>
+              )}
+            </DashTileGrid>
           )}
 
           {/* Inventory Cap Alerts — visible to non-scoped admins (super admin / inventory manager) */}
           {!scope.isScoped && capAlerts.length > 0 && (
-            <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/5 to-rose-500/5 p-5">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600">
-                    <AlertTriangle className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <div className="font-display text-sm font-bold tracking-tight">
-                      Inventory Cap Alerts
-                    </div>
-                    <div className="text-[11px] text-muted-foreground">
-                      {capAlerts.filter((a) => a.status === "red").length} cap reached ·{" "}
-                      {capAlerts.filter((a) => a.status === "amber").length} nearing cap
-                    </div>
-                  </div>
-                </div>
+            <Panel
+              title="Inventory Cap Alerts"
+              subtitle={`${capAlerts.filter((a) => a.status === "red").length} cap reached · ${capAlerts.filter((a) => a.status === "amber").length} nearing cap`}
+              right={
                 <Link
                   to="/admin/inventory/caps"
-                  className="text-xs text-primary hover:underline flex items-center gap-1"
+                  className="flex items-center gap-1 text-[13px] text-accent hover:underline"
                 >
-                  Manage caps <ArrowRight className="h-3 w-3" />
+                  Manage caps <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
-              </div>
+              }
+            >
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {capAlerts.slice(0, 12).map((a) => {
                   const pct = a.max > 0 ? Math.min(100, Math.round((a.used / a.max) * 100)) : 0;
-                  const barCls = a.status === "red" ? "bg-rose-500" : "bg-amber-500";
-                  const badgeCls =
-                    a.status === "red"
-                      ? "bg-rose-500/15 text-rose-600 border border-rose-500/30"
-                      : "bg-amber-500/15 text-amber-700 border border-amber-500/30";
+                  const barCls = a.status === "red" ? "bg-destructive" : "bg-warning";
                   return (
                     <div
                       key={`${a.kind}:${a.id}`}
-                      className="rounded-xl border border-border bg-card/80 p-3"
+                      className="rounded-[16px] border border-border p-3"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          <div className="truncate text-sm font-medium text-foreground">
+                            {a.name}
+                          </div>
+                          <div className="text-[12px] text-muted-foreground">
                             {a.kind === "branch" ? "Branch" : "Field Officer"}
                           </div>
-                          <div className="truncate text-sm font-semibold">{a.name}</div>
                         </div>
-                        <Badge className={badgeCls}>
+                        <Badge variant={a.status === "red" ? "destructive" : "secondary"}>
                           {a.status === "red" ? "Cap reached" : "Nearing"}
                         </Badge>
                       </div>
                       <div className="mt-2 flex items-baseline justify-between text-xs">
-                        <span className="font-semibold tabular-nums">
+                        <span className="font-medium tabular-nums">
                           {inr(a.used)}{" "}
-                          <span className="text-muted-foreground font-normal">/ {inr(a.max)}</span>
+                          <span className="font-normal text-muted-foreground">/ {inr(a.max)}</span>
                         </span>
-                        <span className="text-muted-foreground tabular-nums">{pct}%</span>
+                        <span className="tabular-nums text-muted-foreground">{pct}%</span>
                       </div>
-                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-secondary/60">
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-secondary">
                         <div className={`h-full ${barCls}`} style={{ width: `${pct}%` }} />
                       </div>
                     </div>
                   );
                 })}
               </div>
-            </div>
+            </Panel>
           )}
 
           {/* Live Notifications — pending actions across the inventory pipeline */}
-          <div className="rounded-xl border border-border bg-card p-2.5 sm:rounded-2xl sm:p-5">
-            <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:mb-4 sm:flex sm:flex-wrap sm:justify-between">
-              <div className="flex items-center gap-2">
-                <span
-                  className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9 ${totalPending > 0 ? "bg-amber-500/15 text-amber-600" : "bg-emerald-500/15 text-emerald-600"}`}
-                >
-                  <Bell className="h-4 w-4" />
-                  {totalPending > 0 && (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-amber-500 ring-2 ring-card" />
+          <Panel
+            title="Live Notifications"
+            subtitle={
+              totalPending === 0 ? (
+                "All caught up — nothing pending."
+              ) : (
+                <>
+                  {totalPending} pending action{totalPending !== 1 ? "s" : ""}
+                  {totalBreached > 0 && (
+                    <>
+                      {" · "}
+                      <span className="font-medium text-destructive">
+                        {totalBreached} past SLA ({SLA_DAYS}d)
+                      </span>
+                    </>
                   )}
-                </span>
-                <div>
-                  <div className="font-display text-sm font-bold tracking-tight">
-                    Live Notifications
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">
-                    {totalPending === 0 ? (
-                      "All caught up — nothing pending."
-                    ) : (
-                      <>
-                        {totalPending} pending action{totalPending !== 1 ? "s" : ""}
-                        {totalBreached > 0 && (
-                          <>
-                            {" "}
-                            ·{" "}
-                            <span className="font-semibold text-rose-600">
-                              {totalBreached} past SLA ({SLA_DAYS}d)
-                            </span>
-                          </>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {scope.isScoped || role.isFieldOfficer || role.isBranchManager ? (
-                  <Button
-                    asChild
-                    size="sm"
-                    className="h-9 shrink-0 rounded-lg px-2.5 text-xs sm:px-3"
-                  >
-                    <Link to="/admin/inventory/demands" search={{ new: "1" } as never}>
-                      <Zap className="h-3.5 w-3.5" />
-                      Raise Demand
-                    </Link>
-                  </Button>
-                ) : (
-                  <Button
-                    asChild
-                    size="sm"
-                    className="h-9 shrink-0 rounded-lg px-2.5 text-xs sm:px-3"
-                  >
-                    <Link to="/admin/inventory/purchase-orders" search={{ new: "1" } as never}>
-                      <Zap className="h-3.5 w-3.5" />
-                      <span className="sm:hidden">New PO</span>
-                      <span className="hidden sm:inline">Raise Purchase Order</span>
-                    </Link>
-                  </Button>
-                )}
-                <span className="hidden text-[10px] uppercase tracking-wider text-muted-foreground sm:inline">
-                  SLA: {SLA_DAYS} days
-                </span>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-5">
+                  {" · "}SLA {SLA_DAYS} days
+                </>
+              )
+            }
+            right={
+              scope.isScoped || role.isFieldOfficer || role.isBranchManager ? (
+                <Button asChild size="sm" className="h-9 shrink-0 rounded-full px-3 text-[13px]">
+                  <Link to="/admin/inventory/demands" search={{ new: "1" } as never}>
+                    <Zap className="h-3.5 w-3.5" />
+                    Raise Demand
+                  </Link>
+                </Button>
+              ) : (
+                <Button asChild size="sm" className="h-9 shrink-0 rounded-full px-3 text-[13px]">
+                  <Link to="/admin/inventory/purchase-orders" search={{ new: "1" } as never}>
+                    <Zap className="h-3.5 w-3.5" />
+                    <span className="sm:hidden">New PO</span>
+                    <span className="hidden sm:inline">Raise Purchase Order</span>
+                  </Link>
+                </Button>
+              )
+            }
+          >
+            <div className="overflow-hidden rounded-[20px] border border-border">
               {notifications.map(({ key, ...n }) => (
                 <NotifTile key={key} {...n} sla={SLA_DAYS} />
               ))}
             </div>
-          </div>
-
-          {/* Overview — clickable totals across modules */}
-          <div className="space-y-3">
-            <div className="flex items-baseline justify-between px-1">
-              <div className="font-display text-sm font-bold tracking-tight">
-                {scope.isScoped ? "Branch Overview" : "Overview"}
-              </div>
-              {!scope.isScoped && (
-                <div className="text-[11px] text-muted-foreground">
-                  Click any tile to open the module
-                </div>
-              )}
-            </div>
-
-            {/* Master counts */}
-            {!scope.isScoped && (
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-                {canSub("inventory", "item_master") && (
-                  <CountTile
-                    to="/admin/inventory/items"
-                    label="Products"
-                    value={items.length}
-                    icon={PackageOpen}
-                    accent="text-violet-500"
-                  />
-                )}
-                {canSub("inventory", "vendors") && (
-                  <CountTile
-                    to="/admin/inventory/vendors"
-                    label="Vendors"
-                    value={vendors.length}
-                    icon={ShoppingCart}
-                    accent="text-blue-500"
-                  />
-                )}
-                {canSub("inventory", "warehouses") && (
-                  <CountTile
-                    to="/admin/inventory/warehouses"
-                    label="Warehouses"
-                    value={whs.length}
-                    icon={Warehouse}
-                    accent="text-amber-500"
-                  />
-                )}
-                {canSub("inventory", "stock_report") && (
-                  <CountTile
-                    to="/admin/customers/branch-manager"
-                    label="Branches"
-                    value={branches.length}
-                    icon={Building2}
-                    accent="text-cyan-500"
-                  />
-                )}
-              </div>
-            )}
-
-            {/* Workflow counts with status split */}
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
-              {!scope.isScoped && canSub("inventory", "purchase_orders") && (
-                <WorkflowTile
-                  to="/admin/inventory/purchase-orders"
-                  label="Purchase Orders"
-                  value={poSplit.total}
-                  icon={FileText}
-                  accent="text-blue-500"
-                  chips={[
-                    { label: "Open", value: poSplit.open, tone: "amber" },
-                    { label: "Closed", value: poSplit.closed, tone: "emerald" },
-                  ]}
-                />
-              )}
-              {canSub("inventory", "goods_receipts") && (
-                <WorkflowTile
-                  to="/admin/inventory/goods-receipts"
-                  label="Delivery Challans"
-                  value={grnSplit.total}
-                  icon={ClipboardList}
-                  accent="text-cyan-500"
-                  chips={[
-                    { label: "Received", value: grnSplit.received, tone: "amber" },
-                    { label: "Posted", value: grnSplit.posted, tone: "emerald" },
-                  ]}
-                />
-              )}
-              {canSub("inventory", "transfers") && (
-                <WorkflowTile
-                  to="/admin/inventory/transfers"
-                  label="Transfers"
-                  value={transferSplit.total}
-                  icon={Truck}
-                  accent="text-violet-500"
-                  chips={[
-                    { label: "In Transit", value: transferSplit.inTransit, tone: "amber" },
-                    { label: "Ack.", value: transferSplit.ack, tone: "emerald" },
-                  ]}
-                />
-              )}
-              {canSub("inventory", "issuances") && (
-                <WorkflowTile
-                  to="/admin/inventory/issuances"
-                  label="Issuances"
-                  value={issuanceSplit.total}
-                  icon={UserPlus}
-                  accent="text-teal-500"
-                  chips={[
-                    { label: "Issued", value: issuanceSplit.issued, tone: "amber" },
-                    { label: "Ack.", value: issuanceSplit.ack, tone: "emerald" },
-                  ]}
-                />
-              )}
-            </div>
-          </div>
+          </Panel>
 
           {/* Holdings — who holds what, click for breakdown */}
           <div className="grid gap-4 lg:grid-cols-3">
             <HoldingsCard
               title="Branch Holdings"
               icon={Building2}
-              accent="text-blue-500"
+              accent="text-accent"
               rows={branchHoldings.map((r) => {
                 const b = branchMap.get(r.id);
                 return {
@@ -1508,7 +1365,7 @@ export function InventoryOwnerDashboard() {
             <HoldingsCard
               title="Field Officers"
               icon={Users}
-              accent="text-violet-500"
+              accent="text-accent"
               rows={foHoldings.map((r) => {
                 const c = candMap.get(r.id);
                 return {
@@ -1523,7 +1380,7 @@ export function InventoryOwnerDashboard() {
             <HoldingsCard
               title="Guards"
               icon={ShieldCheck}
-              accent="text-teal-500"
+              accent="text-accent"
               rows={guardHoldings.map((r) => {
                 const c = candMap.get(r.id);
                 return {
@@ -1538,51 +1395,52 @@ export function InventoryOwnerDashboard() {
           </div>
 
           {!scope.isScoped && (
-            <div className="grid gap-4 lg:grid-cols-1">
-              <Panel
-                title="Low Stock Alerts"
-                subtitle="Warehouse + Branch combined"
-                right={
-                  <Link
-                    to="/admin/inventory/stock"
-                    className="text-xs text-primary hover:underline flex items-center gap-1"
-                  >
-                    View stock <ArrowRight className="h-3 w-3" />
-                  </Link>
-                }
-              >
-                {lowStock.length === 0 ? (
-                  <Empty>Healthy — no items at reorder.</Empty>
-                ) : (
-                  <DataTable head={["Item", "Size", "On Hand", "Reorder", ""]}>
-                    {lowStock
-                      .filter((r) => filter(r.item.name) || filter(r.item.item_code))
-                      .slice(0, 12)
-                      .map((r, i) => {
-                        const ratio = r.qty / Math.max(1, r.reorder);
-                        return (
-                          <tr key={i} className="border-t border-border/60">
-                            <td className="p-2">
-                              <div className="font-medium">{r.item.name}</div>
-                              <div className="text-xs text-muted-foreground">
-                                {r.item.item_code}
-                              </div>
-                            </td>
-                            <td className="p-2 text-muted-foreground">{r.size_value || "—"}</td>
-                            <td className="p-2 tabular-nums font-semibold">{r.qty}</td>
-                            <td className="p-2 tabular-nums text-muted-foreground">{r.reorder}</td>
-                            <td className="p-2">
-                              <Badge variant={ratio < 0.25 ? "destructive" : "secondary"}>
-                                {ratio < 0.25 ? "Critical" : "Low"}
-                              </Badge>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                  </DataTable>
-                )}
-              </Panel>
-            </div>
+            <Panel
+              title="Low Stock Alerts"
+              subtitle="Warehouse + Branch combined"
+              right={
+                <Link
+                  to="/admin/inventory/stock"
+                  className="flex items-center gap-1 text-[13px] text-accent hover:underline"
+                >
+                  View stock <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              }
+            >
+              {lowStock.length === 0 ? (
+                <Empty>Healthy — no items at reorder.</Empty>
+              ) : (
+                <DataTable head={["Item", "Size", "On Hand", "Reorder", ""]}>
+                  {lowStock
+                    .filter((r) => filter(r.item.name) || filter(r.item.item_code))
+                    .slice(0, 12)
+                    .map((r, i) => {
+                      const ratio = r.qty / Math.max(1, r.reorder);
+                      return (
+                        <tr key={i} className="border-t border-border">
+                          <td className="px-4 py-2.5" data-label="Item">
+                            <RegisterNameCell name={r.item.name} secondary={r.item.item_code} />
+                          </td>
+                          <td className="px-4 py-2.5 text-muted-foreground" data-label="Size">
+                            {r.size_value || "—"}
+                          </td>
+                          <td className="px-4 py-2.5 font-medium tabular-nums" data-label="On Hand">
+                            {r.qty}
+                          </td>
+                          <td className="px-4 py-2.5 tabular-nums text-muted-foreground" data-label="Reorder">
+                            {r.reorder}
+                          </td>
+                          <td className="px-4 py-2.5" data-label="Status">
+                            <Badge variant={ratio < 0.25 ? "destructive" : "secondary"}>
+                              {ratio < 0.25 ? "Critical" : "Low"}
+                            </Badge>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </DataTable>
+              )}
+            </Panel>
           )}
         </>
       )}
@@ -1675,22 +1533,22 @@ function Panel({
   className = "",
 }: {
   title: string;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   right?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
 }) {
   return (
-    <div className={`rounded-2xl border border-border bg-card p-3.5 sm:p-5 ${className}`}>
-      <div className="mb-3 flex items-start justify-between gap-3 sm:mb-4">
-        <div>
-          <div className="font-display text-sm font-medium tracking-tight">{title}</div>
-          {subtitle && <div className="text-xs text-muted-foreground">{subtitle}</div>}
+    <section className={`min-w-0 rounded-[22px] bg-card p-4 sm:p-6 ${className}`}>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-medium leading-tight text-foreground">{title}</h2>
+          {subtitle && <p className="mt-1 text-[13px] text-muted-foreground">{subtitle}</p>}
         </div>
         {right}
       </div>
       {children}
-    </div>
+    </section>
   );
 }
 
@@ -1726,37 +1584,29 @@ function HoldingsCard({
   return (
     <Panel
       title={title}
-      subtitle={`${rows.length} holders · ${total.toLocaleString("en-IN")} clients`}
+      subtitle={`${rows.length} holders · ${total.toLocaleString("en-IN")} units`}
     >
-      <div
-        className={`mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-secondary/40 ${accent}`}
-      >
-        <Icon className="h-4 w-4" />
-      </div>
       {rows.length === 0 ? (
         <Empty>Nothing in hand.</Empty>
       ) : (
-        <div className="space-y-2">
+        <div className="overflow-hidden rounded-[20px] border border-border">
           {rows.slice(0, 6).map((r, i) => (
             <button
               key={i}
               type="button"
+              data-no-pill
               onClick={() => setOpenIdx(i)}
-              className="flex w-full items-center justify-between rounded-lg border border-border/40 px-3 py-2 text-left transition hover:border-accent/50 hover:bg-accent/5"
+              className="flex w-full items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-left transition-colors first:border-t-0 hover:bg-secondary/70"
             >
-              <div className="min-w-0">
-                <div className="truncate text-sm font-medium">{r.name}</div>
-                <div className="truncate text-xs text-muted-foreground">{r.meta}</div>
-              </div>
-              <div className="flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums">
-                <Boxes className="h-3.5 w-3.5 text-muted-foreground" />
+              <RegisterNameCell name={r.name} secondary={r.meta} />
+              <div className="flex shrink-0 items-center gap-1 text-sm font-medium tabular-nums">
                 {r.qty.toLocaleString("en-IN")}
                 <ArrowRight className="ml-1 h-3.5 w-3.5 text-muted-foreground/60" />
               </div>
             </button>
           ))}
           {rows.length > 6 && (
-            <div className="pt-1 text-center text-[11px] text-muted-foreground">
+            <div className="border-t border-border py-2 text-center text-[12px] text-muted-foreground">
               + {rows.length - 6} more
             </div>
           )}
@@ -1768,7 +1618,7 @@ function HoldingsCard({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <span
-                className={`flex h-7 w-7 items-center justify-center rounded-lg bg-secondary/40 ${accent}`}
+                className={`flex h-7 w-7 items-center justify-center rounded-full bg-brand-soft ${accent}`}
               >
                 <Icon className="h-4 w-4" />
               </span>
@@ -1804,12 +1654,12 @@ function HoldingsCard({
 
 function DataTable({ head, children }: { head: string[]; children: React.ReactNode }) {
   return (
-    <div className="overflow-auto rounded-xl border border-border/60">
+    <div className="overflow-auto rounded-[20px] border border-border">
       <table className="ios-table w-full text-sm">
-        <thead className="bg-secondary/30 text-xs uppercase tracking-wider text-muted-foreground">
+        <thead className="text-[12px] text-muted-foreground">
           <tr>
             {head.map((h, i) => (
-              <th key={i} className="p-2 text-left font-medium">
+              <th key={i} className="px-4 py-3 text-left font-medium">
                 {h}
               </th>
             ))}
@@ -1822,11 +1672,7 @@ function DataTable({ head, children }: { head: string[]; children: React.ReactNo
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="rounded-xl border border-dashed border-border/60 p-6 text-center text-sm text-muted-foreground">
-      {children}
-    </div>
-  );
+  return <p className="py-2 text-[13px] text-muted-foreground">{children}</p>;
 }
 
 function CountTile({
@@ -1983,47 +1829,39 @@ function NotifTile({
   return (
     <Link
       to={to}
-      className={`group relative flex min-h-[102px] flex-col gap-1 rounded-xl border p-2.5 transition hover:bg-accent/5 sm:min-h-0 sm:gap-2 sm:rounded-2xl sm:p-4 ${isBreached ? "border-rose-500/40 bg-rose-500/5" : isClear ? "border-border bg-card" : "border-amber-500/30 bg-amber-500/5"}`}
+      className="group flex items-center gap-3 border-t border-border px-4 py-3 transition-colors first:border-t-0 hover:bg-secondary/70"
     >
-      <div className="flex items-center justify-between">
-        <div
-          className={`flex h-8 w-8 items-center justify-center rounded-lg bg-background/70 ${accent}`}
-        >
-          <Icon className="h-4 w-4" />
-        </div>
-        {!isClear && (
-          <span
-            className={`inline-flex items-center justify-center rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap tabular-nums ${isBreached ? "bg-rose-500 text-white" : "bg-amber-500 text-white"}`}
-          >
-            {count}
-          </span>
-        )}
-      </div>
-      <div>
-        <div className="line-clamp-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:text-[11px] sm:tracking-wider">
-          {label}
-        </div>
-        <div className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground sm:text-xs">
-          {hint}
+      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft ${accent}`}>
+        <Icon className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-medium text-foreground">{label}</div>
+        <div className="truncate text-[12px] text-muted-foreground">
+          {isClear ? (
+            "No pending actions"
+          ) : (
+            <>
+              {hint} · <Clock className="inline h-3 w-3 -translate-y-px" /> Oldest {oldest}d
+              {isBreached && (
+                <span className="text-destructive">
+                  {" · "}
+                  {breached} past {sla}d SLA
+                </span>
+              )}
+            </>
+          )}
         </div>
       </div>
       {isClear ? (
-        <div className="flex items-center gap-1 text-[10px] font-medium text-emerald-600 sm:text-[11px]">
-          <ClipboardCheck className="h-3 w-3" /> No pending actions
-        </div>
+        <ClipboardCheck className="h-4 w-4 shrink-0 text-success" />
       ) : (
-        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-          <span className="inline-flex items-center gap-1 rounded-full bg-background/70 px-2 py-0.5 font-medium text-muted-foreground">
-            <Clock className="h-3 w-3" /> Oldest {oldest}d
-          </span>
-          {isBreached && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 font-semibold text-rose-700 dark:text-rose-300">
-              <AlertTriangle className="h-3 w-3" /> {breached} past {sla}d SLA
-            </span>
-          )}
-        </div>
+        <span
+          className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-2 text-[12px] font-medium tabular-nums text-white ${isBreached ? "bg-destructive" : "bg-warning"}`}
+        >
+          {count}
+        </span>
       )}
-      <ArrowRight className="absolute bottom-3 right-3 h-3.5 w-3.5 text-muted-foreground/40 transition group-hover:translate-x-0.5 group-hover:text-accent" />
+      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50 transition group-hover:translate-x-0.5 group-hover:text-accent" />
     </Link>
   );
 }
@@ -2032,8 +1870,8 @@ function ScopeBanner() {
   const scope = useUserBranchScope();
   if (!scope.isScoped) return null;
   return (
-    <div className="flex items-center gap-2 rounded-2xl border border-accent/30 bg-accent/5 px-4 py-2.5 text-sm">
-      <Building2 className="h-4 w-4 text-accent" />
+    <div className="flex min-w-0 items-center gap-2 rounded-[22px] bg-card px-4 py-3 text-[13px]">
+      <Building2 className="h-4 w-4 shrink-0 text-accent" />
       <span className="font-medium text-foreground">Branch view:</span>
       <span className="text-muted-foreground">
         You are viewing data for{" "}

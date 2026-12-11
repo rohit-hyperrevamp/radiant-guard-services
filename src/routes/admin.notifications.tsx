@@ -16,6 +16,7 @@ import {
 import { shouldRedirect } from "@/lib/notification-routing";
 import { filterNotificationsByAccess } from "@/lib/notification-access";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { RegisterCard, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { NotificationDetailDialog } from "@/components/NotificationDetailDialog";
 import { useSessionState } from "@/lib/use-session-state";
 
@@ -57,47 +58,53 @@ function NotificationCenter() {
   };
 
 
+  const openItem = async (n: Notification) => {
+    if (!n.readAt) {
+      await markNotificationRead(n.id);
+      qc.invalidateQueries({ queryKey: NQK });
+    }
+    if (shouldRedirect(n.type) && n.link) openLink(n.link);
+    else setDetail(n);
+  };
+
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="Notification Center"
         description="All notifications routed to your account."
         crumbs={[{ label: "Notification Center" }]}
       />
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-border bg-card p-1 text-xs font-semibold">
-          {(["all", "unread"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setFilter(k)}
-              className={cn(
-                "rounded-md px-3 py-1.5 transition-colors",
-                filter === k
-                  ? "bg-accent text-accent-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {k === "all" ? `All (${items.length})` : `Unread (${unread})`}
-            </button>
-          ))}
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={unread === 0}
-          onClick={async () => {
-            await markAllRead();
-            qc.invalidateQueries({ queryKey: NQK });
-          }}
-        >
-          <CheckCheck className="mr-1.5 h-4 w-4" />
-          Mark all read
-        </Button>
-      </div>
-
-      <div data-panel="true" className="overflow-hidden border border-border bg-card">
+      <RegisterCard
+        title="Notifications"
+        subtitle={`${items.length.toLocaleString("en-IN")} total · ${unread.toLocaleString("en-IN")} unread`}
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-full"
+            disabled={unread === 0}
+            onClick={async () => {
+              await markAllRead();
+              qc.invalidateQueries({ queryKey: NQK });
+            }}
+          >
+            <CheckCheck className="mr-1.5 h-4 w-4" />
+            Mark all read
+          </Button>
+        }
+        tabs={
+          <RegisterTabs
+            label="Notification filter"
+            value={filter}
+            onChange={(v) => setFilter(v as "all" | "unread")}
+            items={[
+              { value: "all", label: "All", count: items.length },
+              { value: "unread", label: "Unread", count: unread },
+            ]}
+          />
+        }
+      >
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-16 text-center text-sm text-muted-foreground">
             <Bell className="mb-2 h-6 w-6 opacity-50" />
@@ -105,92 +112,88 @@ function NotificationCenter() {
           </div>
         ) : (
           <ul className="divide-y divide-border">
-            {filtered.map((n) => (
-              <li
-                key={n.id}
-                className={cn(
-                  "flex items-start gap-3 px-5 py-4",
-                  !n.readAt && "bg-accent/5",
-                )}
-              >
-                <div className="mt-1">
-                  <span
-                    className={cn(
-                      "inline-block h-2 w-2 rounded-full",
-                      n.readAt ? "bg-muted" : "bg-accent",
-                    )}
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-sm font-semibold text-foreground">
-                      {n.title}
-                    </div>
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                      {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
-                    </div>
-                  </div>
-                  {n.message && (
-                    <div className="mt-1 text-sm text-muted-foreground">
-                      {n.message}
-                    </div>
+            {filtered.map((n) => {
+              const redirects = shouldRedirect(n.type) && !!n.link;
+              return (
+                <li
+                  key={n.id}
+                  className={cn(
+                    "group flex items-start gap-2 pr-3 transition-colors hover:bg-secondary/60",
+                    !n.readAt && "bg-accent/5",
                   )}
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs"
-                      onClick={async () => {
-                        if (!n.readAt) {
-                          await markNotificationRead(n.id);
-                          qc.invalidateQueries({ queryKey: NQK });
-                        }
-                        if (shouldRedirect(n.type) && n.link) openLink(n.link);
-                        else setDetail(n);
-                      }}
-                    >
-                      {shouldRedirect(n.type) && n.link ? (
-                        <><ExternalLink className="mr-1 h-3.5 w-3.5" />Open</>
-                      ) : (
-                        <><Eye className="mr-1 h-3.5 w-3.5" />View</>
+                >
+                  <button
+                    type="button"
+                    data-no-pill
+                    onClick={() => void openItem(n)}
+                    aria-label={`${redirects ? "Open" : "View"}: ${n.title}`}
+                    className="flex min-w-0 flex-1 items-start gap-3 py-4 pl-4 text-left sm:pl-5"
+                  >
+                    <span className="mt-1.5 shrink-0">
+                      <span
+                        className={cn(
+                          "inline-block h-2 w-2 rounded-full",
+                          n.readAt ? "bg-muted" : "bg-accent",
+                        )}
+                      />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                        <span className={cn("min-w-0 text-sm text-foreground", n.readAt ? "font-medium" : "font-semibold")}>
+                          {n.title}
+                        </span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
+                        </span>
+                      </span>
+                      {n.message && (
+                        <span className="mt-1 block text-sm text-muted-foreground">
+                          {n.message}
+                        </span>
                       )}
-                    </Button>
-
-                    {!n.readAt && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 text-xs"
-                        onClick={async () => {
-                          await markNotificationRead(n.id);
-                          qc.invalidateQueries({ queryKey: NQK });
-                        }}
-                      >
-                        Mark read
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 text-xs text-muted-foreground hover:text-destructive"
-                      onClick={async () => {
-                        await supabase
-                          .from("notifications" as never)
-                          .delete()
-                          .eq("id", n.id);
-                        qc.invalidateQueries({ queryKey: NQK });
-                      }}
-                    >
-                      <Trash2 className="mr-1 h-3.5 w-3.5" />
-                      Delete
-                    </Button>
+                      <span className="mt-1.5 inline-flex items-center gap-1 text-[12px] text-accent">
+                        {redirects ? (
+                          <><ExternalLink className="h-3.5 w-3.5" />Open</>
+                        ) : (
+                          <><Eye className="h-3.5 w-3.5" />View</>
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                  <div className="shrink-0 pt-3" data-col="actions">
+                    <RowActionsMenu
+                      label="Notification actions"
+                      actions={[
+                        {
+                          label: "Mark read",
+                          icon: CheckCheck,
+                          hidden: !!n.readAt,
+                          onClick: async () => {
+                            await markNotificationRead(n.id);
+                            qc.invalidateQueries({ queryKey: NQK });
+                          },
+                        },
+                        {
+                          label: "Delete",
+                          icon: Trash2,
+                          destructive: true,
+                          onClick: async () => {
+                            await supabase
+                              .from("notifications" as never)
+                              .delete()
+                              .eq("id", n.id);
+                            qc.invalidateQueries({ queryKey: NQK });
+                          },
+                        },
+                      ]}
+                    />
                   </div>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
-      </div>
+      </RegisterCard>
       <NotificationDetailDialog
         notification={detail}
         open={detail !== null}

@@ -9,7 +9,8 @@ import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -182,89 +183,53 @@ function VendorsPage() {
   const pg = usePagination(filtered);
 
   return (
-    <div className="page-enter">
+    <div className="page-enter space-y-4">
       <PageHeader
         title="Vendors"
-        description="Suppliers that fulfil warehouse purchase orders."
         icon={Truck}
-        eyebrow="Inventory"
-        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: "Vendors" }]}
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
         actions={
           <>
             <Button
               variant="outline"
               disabled={!filtered.length}
               onClick={() => downloadCsv("inventory-vendors", filtered.map((v) => ({ code: v.vendor_code, name: v.name, contact: v.contact_person, phone: v.phone, email: v.email, gstin: v.gstin, city: v.city, state: v.state, enabled: v.enabled ? "Yes" : "No" })))}
-              className="h-10 rounded-xl"
+              className="rounded-full"
             >
-              <Download className="mr-1.5 h-4 w-4" />Export
+              <Download className="h-4 w-4" />Export
             </Button>
-            <Button
-              onClick={() => setAddOpen(true)}
-              className="h-10 rounded-xl bg-foreground font-semibold text-background shadow-sm hover:bg-foreground/90"
-            >
-              <Plus className="mr-1.5 h-4 w-4" />Add Vendor
+            <Button onClick={() => setAddOpen(true)} className="rounded-full">
+              <Plus className="h-4 w-4" />Add Vendor
             </Button>
+          </>
+        }
+        kpis={
+          <>
+            <PageStat label="Total vendors" value={vendors.length.toLocaleString("en-IN")} icon={Truck} />
+            <PageStat label="Active" value={enabledCount.toLocaleString("en-IN")} icon={CheckCircle2} />
+            <PageStat label="Cities" value={cityCount.toLocaleString("en-IN")} icon={MapPin} />
+            <PageStat label="Mapped items" value={mappedItems.toLocaleString("en-IN")} icon={Package} />
           </>
         }
       />
 
-      {/* KPI strip */}
-      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { label: "Total vendors", value: vendors.length, icon: Truck, tint: "from-accent/15 to-accent/0 text-accent" },
-          { label: "Active", value: enabledCount, icon: CheckCircle2, tint: "from-emerald-500/15 to-emerald-500/0 text-emerald-600" },
-          { label: "Cities", value: cityCount, icon: MapPin, tint: "from-violet-500/15 to-violet-500/0 text-violet-600" },
-          { label: "Mapped items", value: mappedItems, icon: Package, tint: "from-amber-500/15 to-amber-500/0 text-amber-600" },
-        ].map((k) => (
-          <div key={k.label} className="group relative overflow-hidden rounded-2xl border border-border/70 bg-card p-4 transition-shadow hover:shadow-md">
-            <div className={`absolute inset-0 -z-0 bg-gradient-to-br ${k.tint} opacity-60`} />
-            <div className="relative flex items-start justify-between gap-3">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">{k.label}</div>
-                <div className="mt-1 font-display text-2xl font-bold tabular-nums text-foreground">{k.value}</div>
-              </div>
-              <div className="grid h-9 w-9 place-items-center rounded-xl bg-card/70 ring-1 ring-border/60 backdrop-blur">
-                <k.icon className="h-4 w-4" />
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
-        {/* Toolbar */}
-        <div className="flex flex-col gap-3 border-b border-border/60 bg-gradient-to-r from-secondary/40 via-white to-secondary/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-white px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground shadow-sm">
-              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-foreground px-1.5 text-[10px] font-bold text-background tabular-nums">{filtered.length}</span>
-              {filtered.length === 1 ? "vendor" : "vendors"}
-              {query && <span className="text-muted-foreground/60">of {vendors.length}</span>}
-            </span>
-          </div>
-          <div className="relative w-full sm:w-80">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by name, code, GSTIN, phone…"
-              className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30"
-            />
-          </div>
-        </div>
+      <RegisterCard
+        title="Vendor register"
+        subtitle="Suppliers that fulfil warehouse purchase orders."
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search by name, code, GSTIN, phone…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "vendor" : "vendors"}${query ? ` of ${vendors.length}` : ""}`}
+      >
         <div className="overflow-x-auto">
           <table className="ios-table w-full text-sm">
             <thead>
               <tr>
-                <th>Code</th>
                 <th>Vendor</th>
                 <th>Products</th>
                 <th>Contact</th>
-                <th>Phone</th>
                 <th>GSTIN</th>
                 <th>City</th>
-                <th>Status</th>
-                <th data-col="actions" className="text-right">Actions</th>
+                <th>Enabled</th>
+                <th data-col="actions" />
               </tr>
             </thead>
             <tbody>
@@ -272,46 +237,41 @@ function VendorsPage() {
                 const caps = capsByVendor.get(v.id) ?? [];
                 const distinctItems = new Set(caps.map((c) => c.item_id)).size;
                 return (
-                <tr key={v.id} className="group transition-colors hover:bg-accent/[0.04]">
-                  <td className="font-mono text-[11px] font-semibold tracking-wide text-muted-foreground">{v.vendor_code}</td>
-                  <td>
-                    <div className="flex items-center gap-2.5">
-                      <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-accent/15 to-accent/0 text-accent ring-1 ring-accent/15">
-                        <ShoppingBag className="h-3.5 w-3.5" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="truncate font-semibold text-foreground">{v.name}</div>
-                        {v.payment_terms && <div className="text-[11px] text-muted-foreground">{v.payment_terms}</div>}
-                      </div>
-                    </div>
-                  </td>
-                  <td>
+                <tr key={v.id} className="group transition-colors hover:bg-secondary/70">
+                  <td data-label="Vendor"><RegisterNameCell name={v.name} secondary={[v.vendor_code, v.payment_terms].filter(Boolean).join(" · ")} /></td>
+                  <td data-label="Products">
                     <button
+                      type="button"
                       onClick={() => setCapVendor(v)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all ${distinctItems ? "border border-emerald-500/25 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20" : "border border-border/70 bg-secondary text-muted-foreground hover:bg-secondary/80"}`}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] transition-colors ${distinctItems ? "bg-brand-soft text-accent hover:opacity-80" : "bg-secondary text-muted-foreground hover:bg-secondary/80"}`}
                     >
                       <Package className="h-3 w-3" />{distinctItems} item{distinctItems === 1 ? "" : "s"}
                     </button>
                   </td>
-                  <td className="text-foreground/90">{v.contact_person || <span className="text-muted-foreground/60">—</span>}</td>
-                  <td className="font-mono text-[12px] text-foreground/80">{v.phone || <span className="text-muted-foreground/60">—</span>}</td>
-                  <td className="font-mono text-[11px] uppercase text-foreground/80">{v.gstin || <span className="text-muted-foreground/60">—</span>}</td>
-                  <td>{v.city ? <span className="inline-flex items-center gap-1.5 text-foreground/90"><MapPin className="h-3 w-3 text-muted-foreground" />{v.city}</span> : <span className="text-muted-foreground/60">—</span>}</td>
-                  <td>
-                    <div className="flex items-center gap-2">
-                      <Switch checked={v.enabled} onCheckedChange={(val) => toggleMut.mutate({ id: v.id, enabled: val }, { onSuccess: () => toast.success(val ? "Enabled" : "Disabled") })} />
-                      <span className={`text-[11px] font-semibold ${v.enabled ? "text-emerald-600" : "text-muted-foreground"}`}>{v.enabled ? "Active" : "Off"}</span>
-                    </div>
+                  <td data-label="Contact">
+                    <div className="text-foreground">{v.contact_person || <span className="text-muted-foreground">—</span>}</div>
+                    {v.phone && <div className="text-[12px] tabular-nums text-muted-foreground">{v.phone}</div>}
+                  </td>
+                  <td className="font-mono text-[12px] uppercase text-foreground/80" data-label="GSTIN">{v.gstin || <span className="text-muted-foreground">—</span>}</td>
+                  <td data-label="City">{v.city || <span className="text-muted-foreground">—</span>}</td>
+                  <td data-label="Enabled">
+                    <Switch checked={v.enabled} onCheckedChange={(val) => toggleMut.mutate({ id: v.id, enabled: val }, { onSuccess: () => toast.success(val ? "Enabled" : "Disabled") })} />
                   </td>
                   <td data-col="actions" className="text-right">
-                    <div className="inline-flex gap-1">
+                    <div className="inline-flex items-center gap-1">
                       <RecordViewButton
                         record={v}
                         title="Vendor details"
                         onEdit={() => setEditing(v)}
                       />
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => setEditing(v)}><Edit2 className="h-4 w-4" /></Button>
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:text-destructive" onClick={() => setDeleting(v)}><Trash2 className="h-4 w-4" /></Button>
+                      <RowActionsMenu
+                        label={`More actions for ${v.name}`}
+                        actions={[
+                          { label: "Products supplied", icon: Package, onClick: () => setCapVendor(v) },
+                          { label: "Edit", icon: Edit2, onClick: () => setEditing(v) },
+                          { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(v) },
+                        ]}
+                      />
                     </div>
                   </td>
                 </tr>
@@ -319,15 +279,8 @@ function VendorsPage() {
               })}
               {!filtered.length && (
                 <tr>
-                  <td colSpan={9} className="py-16 text-center">
-                    <div className="mx-auto flex max-w-sm flex-col items-center gap-3 text-muted-foreground">
-                      <div className="grid h-12 w-12 place-items-center rounded-2xl bg-accent/10 text-accent">
-                        <Truck className="h-5 w-5" />
-                      </div>
-                      <div className="font-display text-base font-semibold text-foreground">No vendors {query ? "match your search" : "yet"}</div>
-                      <p className="text-xs">{query ? "Try a different name, code, or GSTIN." : "Add your first supplier to start raising purchase orders."}</p>
-                      {!query && <Button onClick={() => setAddOpen(true)} className="mt-1 h-9 rounded-lg"><Plus className="mr-1.5 h-3.5 w-3.5" />Add Vendor</Button>}
-                    </div>
+                  <td colSpan={7} className="py-8 text-center text-sm text-muted-foreground">
+                    {query ? "No vendors match your search." : "No vendors yet — add your first supplier to start raising purchase orders."}
                   </td>
                 </tr>
               )}
@@ -335,8 +288,7 @@ function VendorsPage() {
           </table>
         </div>
         <DataPagination {...pg} />
-      </div>
-
+      </RegisterCard>
 
       <VendorFormDialog open={addOpen} onOpenChange={setAddOpen} title="Add Vendor" onSubmit={async (p) => { try { await addMut.mutateAsync(p); toast.success("Vendor added"); return null; } catch (e) { return e instanceof Error ? e.message : "Failed"; } }} />
       <VendorFormDialog open={!!editing} initial={editing} onOpenChange={(o) => !o && setEditing(null)} title="Edit Vendor" onSubmit={async (p) => { if (!editing) return null; try { await updateMut.mutateAsync({ id: editing.id, p }); toast.success("Updated"); setEditing(null); return null; } catch (e) { return e instanceof Error ? e.message : "Failed"; } }} />

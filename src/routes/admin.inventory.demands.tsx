@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Search, ClipboardList, Eye, Trash2, Send } from "lucide-react";
+import { Plus, Search, ClipboardList, Eye, Trash2, Send, Pencil } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { toast } from "sonner";
 import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -176,96 +177,88 @@ function DemandsPage() {
     onSuccess: invalidate,
   });
 
+  const rowActions = (d: Demand) => (
+    <div className="inline-flex items-center gap-1">
+      <Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label={`View ${d.demand_number}`} onClick={() => { setViewing(d); }}><Eye className="h-4 w-4" /></Button>
+      {d.status === "draft" && scope.isScoped && (
+        <RowActionsMenu
+          label={`More actions for ${d.demand_number}`}
+          actions={[
+            { label: "Edit", icon: Pencil, onClick: () => { setEditing(d); setOpen(true); } },
+            {
+              label: "Delete",
+              icon: Trash2,
+              destructive: true,
+              onClick: async () => {
+                if (!(await confirmAction({ title: "Delete demand?", description: `Delete ${d.demand_number}?`, confirmText: "Delete" }))) return;
+                try { await deleteMut.mutateAsync(d); toast.success("Deleted"); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+              },
+            },
+          ]}
+        />
+      )}
+    </div>
+  );
+
   return (
-    <div>
-      <PageHeader title="Demands" description="Request stock from warehouse." crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: "Demands" }]} />
-
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search demand #…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
-        </div>
-        {scope.isScoped && (
-          <Button onClick={() => { setEditing(null); setOpen(true); }} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90">
-            <Plus className="mr-1.5 h-4 w-4" />New Demand
+    <div className="space-y-4">
+      <PageHeader
+        title="Demands"
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
+        actions={scope.isScoped ? (
+          <Button className="rounded-full" onClick={() => { setEditing(null); setOpen(true); }}>
+            <Plus className="h-4 w-4" />New Demand
           </Button>
-        )}
-      </div>
+        ) : undefined}
+      />
 
-      {/* Mobile card list */}
-      <div className="space-y-2.5 lg:hidden">
-        {pg.pageRows.map((d) => {
-          const agg = lineAgg.get(d.id) ?? { items: 0, qty: 0 };
-          const wh = d.warehouse_id ? warehouseMap.get(d.warehouse_id) : null;
-          const br = d.branch_id ? branchMap.get(d.branch_id) : null;
-          const destLabel = wh ? `${wh.name} (Warehouse)` : br ? `${br.code} – ${br.name}` : "—";
-          const req = d.requester_candidate_id ? requesterMap.get(d.requester_candidate_id) : null;
-          const reqLabel = req ? req.full_name : "—";
-          const reqSub = req ? `${(req.role_key ?? "").replace(/_/g, " ")}${req.employee_code ? ` · ${req.employee_code}` : ""}` : "";
-          return (
-            <div key={d.id} className="rounded-2xl border border-border bg-card p-3.5 shadow-sm">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="font-mono text-[13px] font-semibold text-foreground">{d.demand_number}</div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">{d.demand_date}</div>
+      <RegisterCard
+        title="Demand register"
+        subtitle={`Stock requested from the warehouse · ${filtered.length.toLocaleString("en-IN")} demands · ${filtered.filter((d) => d.status === "submitted").length} submitted`}
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search demand #…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} demand${filtered.length === 1 ? "" : "s"}`}
+      >
+        {/* Phone rows */}
+        <div className="divide-y divide-border lg:hidden">
+          {pg.pageRows.map((d) => {
+            const agg = lineAgg.get(d.id) ?? { items: 0, qty: 0 };
+            const wh = d.warehouse_id ? warehouseMap.get(d.warehouse_id) : null;
+            const br = d.branch_id ? branchMap.get(d.branch_id) : null;
+            const destLabel = wh ? `${wh.name} (Warehouse)` : br ? `${br.code} – ${br.name}` : "—";
+            const req = d.requester_candidate_id ? requesterMap.get(d.requester_candidate_id) : null;
+            const reqLabel = req ? req.full_name : "—";
+            return (
+              <div key={d.id} className="px-4 py-3">
+                <div className="flex items-start justify-between gap-2">
+                  <RegisterNameCell name={d.demand_number} avatarText={req?.full_name ?? d.demand_number} secondary={`${d.demand_date} · ${reqLabel}`} />
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${statusBadgeClass(d.status)}`}>
+                    {d.status.replace("_", " ")}
+                  </span>
                 </div>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${statusBadgeClass(d.status)}`}>
-                  {d.status.replace("_", " ")}
-                </span>
-              </div>
-              <div className="mt-2.5 flex min-w-0 flex-col gap-2 text-[12px] min-[360px]:grid min-[360px]:grid-cols-2 min-[360px]:gap-x-3 min-[360px]:gap-y-1.5">
-                <div className="min-w-0">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">From</div>
-                  <div className="break-words text-foreground">{destLabel}</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">By</div>
-                  <div className="break-words font-medium text-foreground">{reqLabel}</div>
-                  {reqSub && <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{reqSub}</div>}
+                <div className="mt-2 flex items-center justify-between gap-2 pl-12">
+                  <div className="min-w-0 truncate text-[12px] text-muted-foreground">
+                    {destLabel} · <span className="tabular-nums text-foreground">{agg.items}</span> items · <span className="tabular-nums text-foreground">{agg.qty}</span> qty
+                  </div>
+                  {rowActions(d)}
                 </div>
               </div>
-              <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
-                <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
-                  <span><span className="font-semibold tabular-nums text-foreground">{agg.items}</span> items</span>
-                  <span><span className="font-semibold tabular-nums text-foreground">{agg.qty}</span> qty</span>
-                </div>
-                <div className="inline-flex gap-1">
-                  <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => setViewing(d)}><Eye className="h-4 w-4" /></Button>
-                  {d.status === "draft" && scope.isScoped && (
-                    <>
-                      <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => { setEditing(d); setOpen(true); }}>Edit</Button>
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:text-destructive" onClick={async () => {
-                        if (!(await confirmAction({ title: "Delete demand?", description: `Delete ${d.demand_number}?`, confirmText: "Delete" }))) return;
-                        try { await deleteMut.mutateAsync(d); toast.success("Deleted"); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
-                      }}><Trash2 className="h-4 w-4" /></Button>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-        {!filtered.length && (
-          <div className="rounded-2xl border border-border bg-card px-5 py-12 text-center text-sm text-muted-foreground">
-            <ClipboardList className="mx-auto mb-2 h-8 w-8 opacity-40" />No demands yet.
-          </div>
-        )}
-      </div>
+            );
+          })}
+          {!filtered.length && (
+            <div className="px-5 py-8 text-center text-sm text-muted-foreground">No demands yet.</div>
+          )}
+        </div>
 
-      <div className="hidden overflow-hidden rounded-2xl border border-border bg-card lg:block">
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto lg:block">
           <table className="ios-table w-full min-w-[820px] text-sm">
-
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              <tr>
-                <th className="px-5 py-3">Demand #</th>
-                <th className="px-5 py-3">Requested From</th>
-                <th className="px-5 py-3">Requested By</th>
-                <th className="px-5 py-3">Date</th>
-                <th className="px-5 py-3 text-right">Items</th>
-                <th className="px-5 py-3 text-right">Total Qty</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
+            <thead className="text-left text-[12px] text-muted-foreground">
+              <tr className="border-b border-border">
+                <th className="px-5 py-3.5 font-medium">Demand</th>
+                <th className="px-5 py-3.5 font-medium">Requested From</th>
+                <th className="px-5 py-3.5 font-medium">Requested By</th>
+                <th className="px-5 py-3.5 text-right font-medium">Qty</th>
+                <th className="px-5 py-3.5 font-medium">Status</th>
+                <th className="px-5 py-3.5" data-col="actions" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -278,45 +271,32 @@ function DemandsPage() {
                 const reqLabel = req ? req.full_name : "—";
                 const reqSub = req ? `${(req.role_key ?? "").replace(/_/g, " ")}${req.employee_code ? ` · ${req.employee_code}` : ""}` : "";
                 return (
-                  <tr key={d.id} className="hover:bg-secondary/30">
-                    <td className="px-5 py-3 font-mono text-xs" data-label="Demand #">{d.demand_number}</td>
+                  <tr key={d.id} className="hover:bg-secondary/70">
+                    <td className="px-5 py-3" data-label="Demand #"><RegisterNameCell name={d.demand_number} avatarText={req?.full_name ?? d.demand_number} secondary={d.demand_date} /></td>
                     <td className="px-5 py-3" data-label="Requested from">{destLabel}</td>
                     <td className="px-5 py-3" data-label="Requested by">
                       <div className="font-medium">{reqLabel}</div>
-                      {reqSub && <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{reqSub}</div>}
+                      {reqSub && <div className="text-[12px] capitalize text-muted-foreground">{reqSub}</div>}
                     </td>
-                    <td className="px-5 py-3 text-xs text-muted-foreground" data-label="Date">{d.demand_date}</td>
-                    <td className="px-5 py-3 text-right tabular-nums" data-label="Items">{agg.items}</td>
-                    <td className="px-5 py-3 text-right tabular-nums" data-label="Total qty">{agg.qty}</td>
-                    <td className="px-5 py-3" data-label="Status" data-col="status"><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${statusBadgeClass(d.status)}`}>{d.status.replace("_", " ")}</span></td>
+                    <td className="px-5 py-3 text-right tabular-nums" data-label="Total qty">
+                      {agg.qty}
+                      <div className="text-[11px] text-muted-foreground">{agg.items} item{agg.items === 1 ? "" : "s"}</div>
+                    </td>
+                    <td className="px-5 py-3" data-label="Status" data-col="status"><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${statusBadgeClass(d.status)}`}>{d.status.replace("_", " ")}</span></td>
                     <td className="px-5 py-3 text-right" data-label="Actions" data-col="actions">
-                      <div className="inline-flex gap-1">
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => { setViewing(d); }}><Eye className="h-4 w-4" /></Button>
-                        {d.status === "draft" && scope.isScoped && (
-                          <>
-                            <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => { setEditing(d); setOpen(true); }}>Edit</Button>
-                            <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:text-destructive" onClick={async () => {
-                              if (!(await confirmAction({ title: "Delete demand?", description: `Delete ${d.demand_number}?`, confirmText: "Delete" }))) return;
-                              try { await deleteMut.mutateAsync(d); toast.success("Deleted"); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
-                            }}><Trash2 className="h-4 w-4" /></Button>
-                          </>
-                        )}
-                      </div>
+                      {rowActions(d)}
                     </td>
                   </tr>
                 );
               })}
               {!filtered.length && (
-                <tr><td colSpan={8} className="px-5 py-12 text-center text-sm text-muted-foreground">
-                  <ClipboardList className="mx-auto mb-2 h-8 w-8 opacity-40" />No demands yet.
-                </td></tr>
+                <tr><td colSpan={6} className="px-5 py-8 text-center text-sm text-muted-foreground">No demands yet.</td></tr>
               )}
             </tbody>
           </table>
         </div>
         <DataPagination {...pg} />
-      </div>
-
+      </RegisterCard>
 
       <DemandFormDialog
         open={open}

@@ -2,14 +2,15 @@ import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
-import { Download, Edit2, Plus, Search, Trash2, Wind } from "lucide-react";
+import { Download, Edit2, Plus, Trash2, Wind } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,7 +20,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useResetOnOpen, useVehicleOptions, fmtDate } from "@/lib/vehicle-helpers";
-import { MiniStat } from "@/components/MiniStat";
 import { useSessionState } from "@/lib/use-session-state";
 
 type StatusFilter = "all" | "expired" | "renewal" | "due" | "active";
@@ -138,6 +138,7 @@ function PucManagerPage() {
 
   const { status } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const setStatus = (v: StatusFilter) => navigate({ search: { status: v }, replace: true });
 
   const today = new Date().toISOString().slice(0, 10);
   const in60Date = new Date(); in60Date.setDate(in60Date.getDate() + 60);
@@ -184,141 +185,126 @@ function PucManagerPage() {
         title="Vehicle PUC Manager"
         description="Pollution Under Control certificates for vehicles."
         crumbs={[{ label: "Vehicles", to: "/admin/vehicles" }, { label: "PUC" }]}
+        actions={
+          <>
+            <Button variant="outline" className="rounded-full" disabled={filtered.length === 0} onClick={() => downloadCsv("vehicle-pucs", filtered.map((i) => {
+              const v = vMap.get(i.vehicle_id);
+              return {
+                vehicle: v?.vehicle_number ?? "",
+                expiry_date: i.expiry_date ?? "",
+                enabled: i.enabled ? "Yes" : "No",
+              };
+            }), [
+              { key: "vehicle", header: "Vehicle" },
+              { key: "expiry_date", header: "Expires" },
+              { key: "enabled", header: "Enabled" },
+            ])}><Download className="mr-1.5 h-4 w-4" />Export</Button>
+            <Button onClick={() => setAddOpen(true)} className="rounded-full"><Plus className="mr-1.5 h-4 w-4" />Add PUC</Button>
+          </>
+        }
+        kpis={
+          <>
+            <PageStat label="Total PUCs" value={stats.total.toLocaleString("en-IN")} icon={Wind} onClick={() => setStatus("all")} active={status === "all"} />
+            <PageStat label="Expired" value={stats.expired.toLocaleString("en-IN")} onClick={() => setStatus("expired")} active={status === "expired"} />
+            <PageStat label="Renewal ≤60d" value={stats.renewal.toLocaleString("en-IN")} tone="warning" onClick={() => setStatus("renewal")} active={status === "renewal"} />
+            <PageStat label="Active" value={stats.active.toLocaleString("en-IN")} tone="success" />
+          </>
+        }
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <MiniStat label="Total PUCs" value={stats.total} />
-        <MiniStat label="Expired" value={stats.expired} tone="destructive" />
-        <MiniStat label="Renewal (≤60d)" value={stats.renewal} tone="warning" />
-        <MiniStat label="Active" value={stats.active} />
-      </div>
-
-
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:max-w-xl">
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by vehicle…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
-          </div>
-          <Select
+      <RegisterCard
+        title="PUC register"
+        subtitle={`${stats.total.toLocaleString("en-IN")} certificates · ${stats.expired.toLocaleString("en-IN")} expired · ${stats.renewal.toLocaleString("en-IN")} due in 60 days`}
+        tabs={
+          <RegisterTabs
+            label="PUC status"
             value={status}
-            onValueChange={(v) => navigate({ search: { status: v as StatusFilter }, replace: true })}
-          >
-            <SelectTrigger className="h-10 w-full sm:w-56 rounded-lg">
-              <SelectValue placeholder="Filter status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All PUCs</SelectItem>
-              <SelectItem value="expired">Expired</SelectItem>
-              <SelectItem value="renewal">Coming up soon (≤60d)</SelectItem>
-              <SelectItem value="due">Expired + Coming up soon</SelectItem>
-              <SelectItem value="active">Active (not expired)</SelectItem>
-            </SelectContent>
-          </Select>
+            onChange={(v) => setStatus(v as StatusFilter)}
+            items={[
+              { value: "all", label: "All", count: stats.total },
+              { value: "expired", label: "Expired", count: stats.expired },
+              { value: "renewal", label: "Due ≤60d", count: stats.renewal },
+              { value: "due", label: "Expired + due", count: stats.expired + stats.renewal },
+              { value: "active", label: "Not expired", count: stats.total - stats.expired },
+            ]}
+          />
+        }
+        filters={
           <Select value={authorityFilter} onValueChange={setAuthorityFilter}>
-            <SelectTrigger className="h-10 w-full sm:w-56 rounded-lg"><SelectValue placeholder="All authorities" /></SelectTrigger>
+            <SelectTrigger className="h-10 w-full rounded-full sm:w-56"><SelectValue placeholder="All authorities" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All authorities</SelectItem>
               {authorityOptions.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
             </SelectContent>
           </Select>
+        }
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search by vehicle…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "record" : "records"}`}
+      >
+        <div className="overflow-x-auto">
+          <table className="ios-table w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-[12px] text-muted-foreground">
+                {["Vehicle", "Authority", "Expires", "Status", "Enabled", ""].map((h, idx) => (
+                  <th key={h || idx} className="px-4 py-3 font-medium">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((i) => {
+                const v = vMap.get(i.vehicle_id);
+                const isExpired = !!i.expiry_date && i.expiry_date < today;
+                const isRenewal = !!i.expiry_date && !isExpired && i.expiry_date <= in60;
+                const statusTone = isExpired
+                  ? "bg-destructive/15 text-destructive"
+                  : isRenewal
+                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400";
+                const statusLabel = isExpired ? "expired" : isRenewal ? "renewal" : "active";
+                return (
+                  <tr key={i.id} className="border-t border-border transition-colors hover:bg-secondary/60">
+                    <td data-label="Vehicle" className="px-4 py-3">
+                      <RegisterNameCell name={v?.vehicle_number || "—"} secondary={i.puc_number ? `PUC ${i.puc_number}` : undefined} avatarText={v?.vehicle_number} />
+                    </td>
+                    <td data-label="Authority" className="px-4 py-3"><span className="block max-w-[14rem] truncate">{i.issuing_authority || "—"}</span></td>
+                    <td data-label="Expires" className="px-4 py-3 whitespace-nowrap tabular-nums">
+                      <span className={isExpired ? "text-destructive" : undefined}>{fmtDate(i.expiry_date)}</span>
+                      <span className="block text-[12px] text-muted-foreground">issued {fmtDate(i.issued_date)}</span>
+                    </td>
+                    <td data-label="Status" className="px-4 py-3"><span className={`inline-flex rounded-full px-2.5 py-0.5 text-[12px] capitalize ${statusTone}`}>{statusLabel}</span></td>
+                    <td data-label="Enabled" className="px-4 py-3">
+                      <Switch
+                        checked={i.enabled}
+                        aria-label={i.enabled ? "Disable PUC" : "Enable PUC"}
+                        onCheckedChange={(val) =>
+                          toggleMut.mutate({ id: i.id, enabled: val }, {
+                            onSuccess: () => toast.success(val ? "Enabled" : "Disabled"),
+                            onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+                          })
+                        }
+                      />
+                    </td>
+                    <td data-label="Actions" data-col="actions" className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1">
+                        <RecordViewButton record={i} title="Puc details" onEdit={() => setEditing(i)} />
+                        <RowActionsMenu
+                          actions={[
+                            { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
+                            { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
+                          ]}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {filtered.length === 0 && (
+                <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">No PUC records found.</td></tr>
+              )}
+            </tbody>
+          </table>
         </div>
-        <div className="flex gap-2">
-          <Button onClick={() => setAddOpen(true)} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90"><Plus className="mr-1.5 h-4 w-4" />Add PUC</Button>
-          <Button variant="outline" disabled={filtered.length === 0} onClick={() => downloadCsv("vehicle-pucs", filtered.map((i) => {
-            const v = vMap.get(i.vehicle_id);
-            return {
-              vehicle: v?.vehicle_number ?? "",
-              expiry_date: i.expiry_date ?? "",
-              enabled: i.enabled ? "Yes" : "No",
-            };
-          }), [
-            { key: "vehicle", header: "Vehicle" },
-            { key: "expiry_date", header: "Expires" },
-            { key: "enabled", header: "Enabled" },
-          ])} className="h-10 rounded-lg"><Download className="mr-1.5 h-4 w-4" />Export</Button>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-accent/10 px-5 py-2.5 text-xs font-medium text-foreground">
-          <span className="inline-flex items-center gap-2">
-            <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">{filtered.length}</span>
-            <span className="uppercase tracking-[0.14em] text-muted-foreground">Total {filtered.length === 1 ? "record" : "records"}</span>
-          </span>
-        </div>
-
-        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((i) => {
-            const v = vMap.get(i.vehicle_id);
-            const isExpired = !!i.expiry_date && i.expiry_date < today;
-            const isRenewal = !!i.expiry_date && !isExpired && i.expiry_date <= in60;
-            const statusTone = isExpired
-              ? "bg-destructive/15 text-destructive border-destructive/30"
-              : isRenewal
-              ? "bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300"
-              : "bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-400";
-            const statusLabel = isExpired ? "expired" : isRenewal ? "renewal" : "active";
-            return (
-              <div key={i.id} className="group relative flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-4 shadow-sm transition hover:border-primary/40 hover:shadow-md">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-sm font-bold text-primary">{v?.vehicle_number || "—"}</span>
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${statusTone}`}>{statusLabel}</span>
-                    </div>
-                    <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Wind className="h-3.5 w-3.5" />
-                      <span className="truncate font-medium text-foreground/90">{i.issuing_authority || "—"}</span>
-                    </div>
-                  </div>
-                  <Switch
-                    checked={i.enabled}
-                    onCheckedChange={(val) =>
-                      toggleMut.mutate({ id: i.id, enabled: val }, {
-                        onSuccess: () => toast.success(val ? "Enabled" : "Disabled"),
-                        onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
-                      })
-                    }
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 rounded-lg border border-border/60 bg-secondary/30 p-3 text-xs">
-                  <div className="min-w-0 col-span-2">
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">PUC No.</div>
-                    <div className="truncate font-mono font-semibold text-foreground">{i.puc_number || "—"}</div>
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Issued</div>
-                    <div className="font-medium text-foreground/90">{fmtDate(i.issued_date)}</div>
-                  </div>
-                  <div className="min-w-0 text-right">
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Expires</div>
-                    <div className={`font-medium ${isExpired ? "text-destructive" : "text-foreground/90"}`}>{fmtDate(i.expiry_date)}</div>
-                  </div>
-                </div>
-
-                <div className="mt-auto flex items-center justify-end gap-1 border-t border-border/60 pt-2">
-                  <RecordViewButton
-                    record={i}
-                    title="Puc details"
-                    onEdit={() => setEditing(i)}
-                  />
-                  <Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={() => setEditing(i)}>
-                    <Edit2 className="h-3.5 w-3.5" /> Edit
-                  </Button>
-                  <Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-destructive" onClick={() => setDeleting(i)}>
-                    <Trash2 className="h-3.5 w-3.5" /> Delete
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-          {filtered.length === 0 && (
-            <div className="col-span-full py-12 text-center text-sm text-muted-foreground">No PUC records found.</div>
-          )}
-        </div>
-      </div>
+      </RegisterCard>
 
       <PucFormDialog
         open={addOpen} onOpenChange={setAddOpen} vehicles={vehicles} title="Add PUC"

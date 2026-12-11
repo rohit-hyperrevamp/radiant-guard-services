@@ -1634,13 +1634,13 @@ function EmployeeSearchInput({
 
   return (
     <div className="relative flex-1 md:w-80">
-      <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         placeholder="Search name, Aadhaar, mobile, code…"
         autoComplete="off"
-        className="h-10 rounded-xl border-border/70 bg-card pl-11 text-sm shadow-sm focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-primary/10 sm:h-11"
+        className="h-10 rounded-full !pl-10 text-sm"
       />
     </div>
   );
@@ -5297,7 +5297,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                         exporting ||
                         (tab === "employee" ? employees.length === 0 : candidateRows.length === 0)
                       }
-                      className="h-10 whitespace-nowrap rounded-xl border-border/70 bg-card px-3 font-semibold shadow-sm sm:h-11 sm:px-4"
+                      className="h-10 whitespace-nowrap rounded-full px-4 font-medium"
                     >
                       {exporting ? (
                         <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />

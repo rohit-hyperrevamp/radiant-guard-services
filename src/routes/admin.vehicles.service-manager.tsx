@@ -2,10 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Pencil, Search, Wrench } from "lucide-react";
+import { Download, Pencil, Wrench } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { downloadCsv } from "@/lib/csv-export";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -66,7 +67,7 @@ function ServiceManagerPage() {
     return Array.from(set).sort();
   }, [data]);
 
-  const rows = useMemo(() => {
+  const { base, rows } = useMemo(() => {
     const list = (data ?? []).filter((v) => v.enabled !== false);
     const q = search.trim().toLowerCase();
     const filtered = list.filter((v) => {
@@ -76,19 +77,22 @@ function ServiceManagerPage() {
         String(x ?? "").toLowerCase().includes(q),
       );
     });
-    return filtered
-      .map((v) => {
-        const status = serviceStatusFor(v.vehicle_number, v.service_interval_km);
-        return { v, ...status };
-      })
-      .filter((r) => {
+    const withStatus = filtered.map((v) => {
+      const status = serviceStatusFor(v.vehicle_number, v.service_interval_km);
+      return { v, ...status };
+    });
+    return {
+      base: withStatus,
+      rows: withStatus.filter((r) => {
         if (statusFilter === "due") return r.dueSoon;
         if (statusFilter === "ok") return !r.dueSoon;
         return true;
-      });
+      }),
+    };
   }, [data, search, fuelFilter, statusFilter]);
 
   const dueSoonCount = rows.filter((r) => r.dueSoon).length;
+  const baseDue = base.filter((r) => r.dueSoon).length;
   const totalVehicles = (data ?? []).length;
 
   return (
@@ -97,137 +101,112 @@ function ServiceManagerPage() {
         title="Service Manager"
         description="Auto-tracked service schedule based on each vehicle's own service interval and current running."
         crumbs={[{ label: "Vehicles", to: "/admin/vehicles" }, { label: "Service Manager" }]}
+        actions={
+          <Button
+            variant="outline"
+            className="rounded-full"
+            onClick={() =>
+              downloadCsv(
+                "vehicle-service-due.csv",
+                rows.map((r) => ({
+                  vehicle: r.v.vehicle_number,
+                  fuel_type: r.v.fuel_type,
+                  service_interval_km: r.interval,
+                  current_km: r.currentKm,
+                  service_due_km: r.dueKm,
+                  km_to_service: r.kmToService,
+                  status: r.dueSoon ? "due-soon" : "ok",
+                })),
+              )
+            }
+          >
+            <Download className="mr-2 h-4 w-4" />
+            Export
+          </Button>
+        }
+        kpis={
+          <>
+            <PageStat label="Total vehicles" value={totalVehicles.toLocaleString("en-IN")} icon={Wrench} />
+            <PageStat label="In service tracking" value={rows.length.toLocaleString("en-IN")} />
+            <PageStat label={`Due within ${ADVANCE_ALERT_KM.toLocaleString()} km`} value={dueSoonCount.toLocaleString("en-IN")} tone="warning" onClick={() => setStatusFilter("due")} active={statusFilter === "due"} />
+          </>
+        }
       />
 
-      <div className="mb-4 grid gap-4 sm:grid-cols-3">
-        <StatTile label="Total vehicles" value={totalVehicles} />
-        <StatTile label="Active in service tracking" value={rows.length} />
-        <StatTile label={`Due within ${ADVANCE_ALERT_KM.toLocaleString()} km`} value={dueSoonCount} tone="warning" />
-      </div>
-
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="relative flex-1 min-w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by vehicle…"
-            className="pl-9"
+      <RegisterCard
+        title="Service schedule"
+        subtitle={`Vehicles within ${ADVANCE_ALERT_KM.toLocaleString()} km of the next service are flagged · interval is set per vehicle on Vehicle Inventory`}
+        tabs={
+          <RegisterTabs
+            label="Service status"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            items={[
+              { value: "all", label: "All", count: base.length },
+              { value: "due", label: "Due soon", count: baseDue },
+              { value: "ok", label: "OK", count: base.length - baseDue },
+            ]}
           />
-        </div>
-        <Select value={fuelFilter} onValueChange={setFuelFilter}>
-          <SelectTrigger className="h-10 w-full sm:w-40"><SelectValue placeholder="All fuels" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All fuels</SelectItem>
-            {fuelOptions.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="h-10 w-full sm:w-40"><SelectValue placeholder="All status" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All status</SelectItem>
-            <SelectItem value="due">Due soon</SelectItem>
-            <SelectItem value="ok">OK</SelectItem>
-          </SelectContent>
-        </Select>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            downloadCsv(
-              "vehicle-service-due.csv",
-              rows.map((r) => ({
-                vehicle: r.v.vehicle_number,
-                fuel_type: r.v.fuel_type,
-                service_interval_km: r.interval,
-                current_km: r.currentKm,
-                service_due_km: r.dueKm,
-                km_to_service: r.kmToService,
-                status: r.dueSoon ? "due-soon" : "ok",
-              })),
-            )
-          }
-        >
-          <Download className="mr-2 h-4 w-4" />
-          Export
-        </Button>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-accent/10 px-5 py-2.5 text-xs font-medium text-foreground">
-          <span className="inline-flex items-center gap-2">
-            <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">{rows.length}</span>
-            <span className="uppercase tracking-[0.14em] text-muted-foreground">Total {rows.length === 1 ? "vehicle" : "vehicles"}</span>
-          </span>
-        </div>
-
-        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-          {isLoading && (
-            <div className="col-span-full py-12 text-center text-sm text-muted-foreground">Loading…</div>
-          )}
-          {!isLoading && rows.length === 0 && (
-            <div className="col-span-full py-12 text-center text-sm text-muted-foreground">No vehicles found.</div>
-          )}
-          {rows.map((r) => (
-            <div key={r.v.id} className="group relative flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-4 shadow-sm transition hover:border-primary/40 hover:shadow-md">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-sm font-bold text-primary">{r.v.vehicle_number}</span>
+        }
+        filters={
+          <Select value={fuelFilter} onValueChange={setFuelFilter}>
+            <SelectTrigger className="h-10 w-full rounded-full sm:w-40"><SelectValue placeholder="All fuels" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All fuels</SelectItem>
+              {fuelOptions.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        }
+        search={<RegisterSearch value={search} onChange={setSearch} placeholder="Search by vehicle…" />}
+        count={`${rows.length.toLocaleString("en-IN")} ${rows.length === 1 ? "vehicle" : "vehicles"}`}
+      >
+        <div className="overflow-x-auto">
+          <table className="ios-table w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-[12px] text-muted-foreground">
+                <th className="px-4 py-3 font-medium">Vehicle</th>
+                <th className="px-4 py-3 text-right font-medium">Interval</th>
+                <th className="px-4 py-3 text-right font-medium">Current</th>
+                <th className="px-4 py-3 text-right font-medium">Due at</th>
+                <th className="px-4 py-3 text-right font-medium">Km left</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3" aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.v.id} className="border-t border-border transition-colors hover:bg-secondary/60">
+                  <td data-label="Vehicle" className="px-4 py-3">
+                    <RegisterNameCell name={r.v.vehicle_number} secondary={[r.v.name, r.v.fuel_type].filter(Boolean).join(" · ") || undefined} avatarText={r.v.name || r.v.vehicle_number} />
+                  </td>
+                  <td data-label="Interval" className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{r.interval.toLocaleString()} km</td>
+                  <td data-label="Current" className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{r.currentKm.toLocaleString()} km</td>
+                  <td data-label="Due at" className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{r.dueKm.toLocaleString()} km</td>
+                  <td data-label="Km left" className={cn("px-4 py-3 text-right whitespace-nowrap tabular-nums", r.dueSoon ? "text-amber-600 dark:text-amber-400" : undefined)}>{r.kmToService.toLocaleString()}</td>
+                  <td data-label="Status" className="px-4 py-3">
                     {r.dueSoon ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[12px] text-amber-700 dark:text-amber-300">
                         <Wrench className="h-3 w-3" /> Due soon
                       </span>
                     ) : (
-                      <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                        OK
-                      </span>
+                      <span className="inline-flex rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[12px] text-emerald-700 dark:text-emerald-400">OK</span>
                     )}
-                  </div>
-                  {(r.v.name || r.v.fuel_type) && (
-                    <div className="mt-2 truncate text-xs text-muted-foreground">
-                      {[r.v.name, r.v.fuel_type].filter(Boolean).join(" · ")}
+                  </td>
+                  <td data-label="Actions" data-col="actions" className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1">
+                      <RecordViewButton record={r} title="Service details" onEdit={() => setEditing(r.v)} />
+                      <RowActionsMenu actions={[{ label: "Edit service interval", icon: Pencil, onClick: () => setEditing(r.v) }]} />
                     </div>
-                  )}
-                </div>
-                <RecordViewButton
-                  record={r}
-                  title="Service details"
-                  onEdit={() => setEditing(r.v)}
-                />
-                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditing(r.v)} aria-label="Edit service interval">
-                  <Pencil className="h-4 w-4" />
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 rounded-lg border border-border/60 bg-secondary/30 p-3 text-xs">
-                <div className="min-w-0">
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Interval</div>
-                  <div className="font-semibold tabular-nums text-foreground">{r.interval.toLocaleString()} km</div>
-                </div>
-                <div className="min-w-0 text-right">
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Current</div>
-                  <div className="font-semibold tabular-nums text-foreground">{r.currentKm.toLocaleString()} km</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Service Due At</div>
-                  <div className="font-medium tabular-nums text-foreground/90">{r.dueKm.toLocaleString()} km</div>
-                </div>
-                <div className="min-w-0 text-right">
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">KM Remaining</div>
-                  <div className={cn("font-semibold tabular-nums", r.dueSoon ? "text-amber-600 dark:text-amber-400" : "text-foreground")}>
-                    {r.kmToService.toLocaleString()}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
+                  </td>
+                </tr>
+              ))}
+              {(isLoading || rows.length === 0) && (
+                <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{isLoading ? "Loading…" : "No vehicles found."}</td></tr>
+              )}
+            </tbody>
+          </table>
         </div>
-      </div>
-
-      <p className="mt-3 text-xs text-muted-foreground">
-        Service due is calculated automatically using each vehicle's configured service interval (set on Vehicle Inventory) and its current running. Vehicles within {ADVANCE_ALERT_KM.toLocaleString()} km of the next service are flagged.
-      </p>
+      </RegisterCard>
 
       <EditIntervalDialog
         vehicle={editing}
@@ -322,21 +301,5 @@ function EditIntervalDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-
-
-function StatTile({ label, value, tone }: { label: string; value: number | string; tone?: "warning" }) {
-  return (
-    <div className="rounded-2xl border border-border bg-card p-5">
-      <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className={cn(
-        "mt-2 font-display text-2xl font-bold tracking-tight",
-        tone === "warning" && "text-amber-600 dark:text-amber-400",
-      )}>
-        {value}
-      </div>
-    </div>
   );
 }

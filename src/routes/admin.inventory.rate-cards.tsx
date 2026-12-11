@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Plus, Trash2, Save, X } from "lucide-react";
+import { Plus, Trash2, Save, X, Pencil } from "lucide-react";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { PageHeader } from "@/components/PageHeader";
+import { RegisterNameCell, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -138,43 +139,43 @@ function RateCardsPage() {
   });
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="Vendor Rate Cards"
-        description="Capability matrix: who can supply what, at what price, with what lead time."
-        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: "Rate Cards" }]}
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
+        actions={<Button className="rounded-full" onClick={() => { setEditing(null); setOpen(true); }}><Plus className="h-4 w-4" />New Rate Card</Button>}
       />
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <div className="inline-flex rounded-lg border border-border bg-card p-0.5 text-xs">
-          <button onClick={() => setView("matrix")} className={`rounded-md px-3 py-1.5 font-medium ${view === "matrix" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>Capability Matrix</button>
-          <button onClick={() => setView("list")} className={`rounded-md px-3 py-1.5 font-medium ${view === "list" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>List</button>
-          <button onClick={() => setView("compare")} className={`rounded-md px-3 py-1.5 font-medium ${view === "compare" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>Compare by Item</button>
+      <section className="min-w-0 space-y-4 rounded-[22px] bg-card p-4 sm:p-6">
+        <div className="min-w-0">
+          <h2 className="text-lg font-medium leading-tight text-foreground">Rate cards</h2>
+          <p className="mt-1 text-[13px] text-muted-foreground">Who can supply what, at what price, with what lead time · {(cardsQ.data ?? []).length.toLocaleString("en-IN")} rate cards</p>
         </div>
-        <Button onClick={() => { setEditing(null); setOpen(true); }}><Plus className="mr-1 h-4 w-4" />New Rate Card</Button>
-      </div>
-
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <div>
-          <Label className="text-xs">Vendor</Label>
+        <RegisterTabs
+          label="Rate card view"
+          value={view}
+          onChange={(v) => setView(v as "matrix" | "list" | "compare")}
+          items={[
+            { value: "matrix", label: "Capability Matrix" },
+            { value: "list", label: "List", count: rows.length },
+            { value: "compare", label: "Compare by Item" },
+          ]}
+        />
+        <div className="flex flex-wrap items-center gap-2">
           <Select value={vendorFilter || "all"} onValueChange={(v) => setVendorFilter(v === "all" ? "" : v)}>
-            <SelectTrigger className="w-64"><SelectValue placeholder="All vendors" /></SelectTrigger>
+            <SelectTrigger aria-label="Vendor" className="w-full sm:w-64 [&>span]:truncate"><SelectValue placeholder="All vendors" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All vendors</SelectItem>
               {(vendorsQ.data ?? []).map((v) => <SelectItem key={v.id} value={v.id}>{v.vendor_code} — {v.name}</SelectItem>)}
             </SelectContent>
           </Select>
-        </div>
-        <div>
-          <Label className="text-xs">Item</Label>
           <Select value={itemFilter || "all"} onValueChange={(v) => setItemFilter(v === "all" ? "" : v)}>
-            <SelectTrigger className="w-64"><SelectValue placeholder="All items" /></SelectTrigger>
+            <SelectTrigger aria-label="Item" className="w-full sm:w-64 [&>span]:truncate"><SelectValue placeholder="All items" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All items</SelectItem>
               {(itemsQ.data ?? []).map((i) => <SelectItem key={i.id} value={i.id}>{i.item_code} — {i.name}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
-      </div>
 
       {view === "matrix" ? (
         <MatrixView
@@ -187,38 +188,38 @@ function RateCardsPage() {
           }}
         />
       ) : view === "list" ? (
-      <div className="overflow-auto rounded-2xl border border-border bg-card">
+      <div className="overflow-auto rounded-[20px] border border-border">
         <table className="ios-table w-full text-sm">
-          <thead className="bg-secondary/30 text-xs uppercase tracking-wider text-muted-foreground">
-            <tr>
-              <th className="p-3 text-left font-medium">Vendor</th>
+          <thead className="text-[12px] text-muted-foreground">
+            <tr className="border-b border-border">
               <th className="p-3 text-left font-medium">Item</th>
+              <th className="p-3 text-left font-medium">Vendor</th>
               <th className="p-3 text-left font-medium">Size</th>
               <th className="p-3 text-right font-medium">Client Price</th>
               <th className="p-3 text-right font-medium">Tax %</th>
               <th className="p-3 text-right font-medium">MOQ</th>
               <th className="p-3 text-right font-medium">Lead (days)</th>
               <th className="p-3 text-center font-medium">Active</th>
-              <th className="p-3" />
+              <th className="p-3" data-col="actions" />
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={9} className="p-8 text-center text-muted-foreground">No rate cards yet.</td></tr>
+              <tr><td colSpan={9} className="p-6 text-center text-sm text-muted-foreground">No rate cards yet.</td></tr>
             ) : rows.map((r) => {
               const v = vendorMap.get(r.vendor_id);
               const i = itemMap.get(r.item_id);
               return (
-                <tr key={r.id} className="border-t border-border/60">
-                  <td className="p-3">{v ? `${v.vendor_code} — ${v.name}` : "—"}</td>
-                  <td className="p-3">{i ? `${i.item_code} — ${i.name}` : "—"}</td>
-                  <td className="p-3 text-muted-foreground">{r.size_value || "—"}</td>
-                  <td className="p-3 text-right tabular-nums font-semibold">₹{Number(r.unit_price).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</td>
-                  <td className="p-3 text-right tabular-nums">{r.tax_percent}%</td>
-                  <td className="p-3 text-right tabular-nums">{r.min_order_qty}</td>
-                  <td className="p-3 text-right tabular-nums">{r.lead_time_days}</td>
-                  <td className="p-3 text-center">{r.enabled ? "✓" : "—"}</td>
-                  <td className="p-3 text-right">
+                <tr key={r.id} className="border-t border-border hover:bg-secondary/70">
+                  <td className="p-3" data-label="Item"><RegisterNameCell name={i?.name ?? "—"} secondary={i?.item_code} /></td>
+                  <td className="p-3" data-label="Vendor">{v ? v.name : "—"}{v && <div className="text-[12px] text-muted-foreground">{v.vendor_code}</div>}</td>
+                  <td className="p-3 text-muted-foreground" data-label="Size">{r.size_value || "—"}</td>
+                  <td className="p-3 text-right tabular-nums font-medium" data-label="Client Price">₹{Number(r.unit_price).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</td>
+                  <td className="p-3 text-right tabular-nums" data-label="Tax %">{r.tax_percent}%</td>
+                  <td className="p-3 text-right tabular-nums" data-label="MOQ">{r.min_order_qty}</td>
+                  <td className="p-3 text-right tabular-nums" data-label="Lead (days)">{r.lead_time_days}</td>
+                  <td className="p-3 text-center" data-label="Active">{r.enabled ? "✓" : "—"}</td>
+                  <td className="p-3 text-right" data-col="actions"><div className="inline-flex items-center gap-1">
                     <RecordViewButton
                       record={{
                         vendor: v ? `${v.vendor_code} — ${v.name}` : "—",
@@ -234,9 +235,14 @@ function RateCardsPage() {
                       labels={{ unit_price: "Unit price", tax_percent: "Tax %", min_order_qty: "Minimum order qty", lead_time_days: "Lead time (days)" }}
                       onEdit={() => { setEditing(r); setOpen(true); }}
                     />
-                    <Button size="sm" variant="ghost" onClick={() => { setEditing(r); setOpen(true); }} aria-label="Edit">Edit</Button>
-                    <Button size="sm" variant="ghost" className="text-rose-600" onClick={() => { if (confirm("Delete rate card?")) delMut.mutate(r); }} aria-label="Delete"><Trash2 className="h-4 w-4" /></Button>
-                  </td>
+                    <RowActionsMenu
+                      label="More actions for this rate card"
+                      actions={[
+                        { label: "Edit", icon: Pencil, onClick: () => { setEditing(r); setOpen(true); } },
+                        { label: "Delete", icon: Trash2, destructive: true, onClick: () => { if (confirm("Delete rate card?")) delMut.mutate(r); } },
+                      ]}
+                    />
+                  </div></td>
                 </tr>
               );
             })}
@@ -246,6 +252,7 @@ function RateCardsPage() {
       ) : (
         <CompareView rows={rows.filter((r) => r.enabled)} vendorMap={vendorMap} itemMap={itemMap} />
       )}
+      </section>
 
       <RateCardDialog
         open={open}
@@ -428,7 +435,7 @@ function CompareView({ rows, vendorMap, itemMap }: { rows: RateCard[]; vendorMap
     });
 
   if (!groups.length) {
-    return <div className="rounded-2xl border border-border bg-card p-8 text-center text-muted-foreground">No active rate cards to compare.</div>;
+    return <div className="rounded-[20px] border border-border p-6 text-center text-sm text-muted-foreground">No active rate cards to compare.</div>;
   }
 
   return (
@@ -439,8 +446,8 @@ function CompareView({ rows, vendorMap, itemMap }: { rows: RateCard[]; vendorMap
         const min = g.list[0].unit_price;
         const max = g.list[g.list.length - 1].unit_price;
         return (
-          <div key={g.key} className="overflow-hidden rounded-2xl border border-border bg-card">
-            <div className="flex items-center justify-between border-b border-border bg-secondary/30 px-4 py-2.5">
+          <div key={g.key} className="overflow-hidden rounded-[20px] border border-border">
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <div>
                 <div className="text-sm font-semibold">{item ? `${item.item_code} — ${item.name}` : "—"}{first.size_value && <span className="ml-2 rounded bg-secondary px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider">Size {first.size_value}</span>}</div>
                 <div className="text-xs text-muted-foreground">{g.list.length} vendor{g.list.length === 1 ? "" : "s"} · spread ₹{min.toFixed(2)} – ₹{max.toFixed(2)}{min !== max && <> · {(((max - min) / min) * 100).toFixed(0)}% gap</>}</div>
@@ -500,14 +507,14 @@ function MatrixView({
     m.set(r.vendor_id, arr);
   }
   if (!vendors.length || !items.length) {
-    return <div className="rounded-2xl border border-border bg-card p-8 text-center text-muted-foreground">Add vendors and items first.</div>;
+    return <div className="rounded-[20px] border border-border p-6 text-center text-sm text-muted-foreground">Add vendors and items first.</div>;
   }
   return (
-    <div className="overflow-auto rounded-2xl border border-border bg-card">
+    <div className="overflow-auto rounded-[20px] border border-border">
       <table className="ios-table w-full text-sm">
-        <thead className="bg-secondary/30 text-[10px] uppercase tracking-wider text-muted-foreground">
+        <thead className="text-[11px] text-muted-foreground">
           <tr>
-            <th className="sticky left-0 z-10 bg-secondary/30 p-3 text-left font-medium">Item ↓ &nbsp;/&nbsp; Vendor →</th>
+            <th className="sticky left-0 z-10 bg-card p-3 text-left font-medium">Item ↓ &nbsp;/&nbsp; Vendor →</th>
             {vendors.map((v) => (
               <th key={v.id} className="p-3 text-center font-medium" title={v.name}>
                 <div className="font-semibold text-foreground">{v.vendor_code}</div>

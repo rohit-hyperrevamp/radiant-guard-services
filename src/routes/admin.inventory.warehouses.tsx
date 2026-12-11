@@ -10,6 +10,7 @@ import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -113,49 +114,61 @@ function WarehousesPage() {
   });
 
   return (
-    <div>
-      <PageHeader title="Warehouses" description="Storage for deliveries and branch dispatches." crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: "Warehouses" }]} />
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
-        </div>
-        <div className="flex gap-2">
-          <Button onClick={() => setAddOpen(true)} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90"><Plus className="mr-1.5 h-4 w-4" />Add Warehouse</Button>
-          <Button variant="outline" disabled={!filtered.length} onClick={() => downloadCsv("warehouses", filtered.map((w) => ({ code: w.warehouse_code, name: w.name, city: w.city, state: w.state, default: w.is_default ? "Yes" : "No", enabled: w.enabled ? "Yes" : "No" })))} className="h-10 rounded-lg"><Download className="mr-1.5 h-4 w-4" />Export</Button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Warehouses"
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
+        actions={
+          <>
+            <Button variant="outline" className="rounded-full" disabled={!filtered.length} onClick={() => downloadCsv("warehouses", filtered.map((w) => ({ code: w.warehouse_code, name: w.name, city: w.city, state: w.state, default: w.is_default ? "Yes" : "No", enabled: w.enabled ? "Yes" : "No" })))}><Download className="h-4 w-4" />Export</Button>
+            <Button className="rounded-full" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" />Add Warehouse</Button>
+          </>
+        }
+      />
 
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="flex items-center justify-between border-b border-border bg-accent/10 px-5 py-2.5 text-xs"><span className="inline-flex items-center gap-2"><span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">{filtered.length}</span><span className="uppercase tracking-[0.14em] text-muted-foreground">Total rows</span></span></div>
+      <RegisterCard
+        title="Warehouse register"
+        subtitle={`Storage for deliveries and branch dispatches · ${items.length} warehouses · ${items.filter((w) => w.enabled).length} enabled`}
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search warehouse, code or city…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} warehouse${filtered.length === 1 ? "" : "s"}`}
+      >
         <div className="overflow-x-clip">
           <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              <tr><th className="px-5 py-3">Code</th><th className="px-5 py-3">Name</th><th className="px-5 py-3">Address</th><th className="px-5 py-3">City</th><th className="px-5 py-3">Default</th><th className="px-5 py-3">Status</th><th className="px-5 py-3 text-right" data-col="actions">Actions</th></tr>
+            <thead className="text-left text-[12px] text-muted-foreground">
+              <tr className="border-b border-border"><th className="px-5 py-3.5 font-medium">Warehouse</th><th className="px-5 py-3.5 font-medium">Address</th><th className="px-5 py-3.5 font-medium">Enabled</th><th className="px-5 py-3.5" data-col="actions" /></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {pg.pageRows.map((w) => (
-                <tr key={w.id} className="hover:bg-secondary/30">
-                  <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{w.warehouse_code}</td>
-                  <td className="px-5 py-3 font-medium"><span className="inline-flex items-center gap-2"><Warehouse className="h-4 w-4 text-muted-foreground" />{w.name}</span></td>
-                  <td className="px-5 py-3 text-xs">{w.address1 || "—"}</td>
-                  <td className="px-5 py-3">{w.city || "—"}</td>
-                  <td className="px-5 py-3">{w.is_default && <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-600"><Star className="h-3 w-3" />Default</span>}</td>
-                  <td className="px-5 py-3"><Switch checked={w.enabled} onCheckedChange={(v) => toggleMut.mutate({ id: w.id, enabled: v }, { onSuccess: () => toast.success(v ? "Enabled" : "Disabled") })} /></td>
-                  <td className="px-5 py-3 text-right"><div className="inline-flex gap-1"><RecordViewButton
+                <tr key={w.id} className="hover:bg-secondary/70">
+                  <td className="px-5 py-3" data-label="Warehouse">
+                    <RegisterNameCell
+                      name={<span className="inline-flex items-center gap-2">{w.name}{w.is_default && <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-accent"><Star className="h-3 w-3" />Default</span>}</span>}
+                      avatarText={w.name}
+                      secondary={w.warehouse_code}
+                    />
+                  </td>
+                  <td className="px-5 py-3 text-[13px]" data-label="Address">{[w.address1, w.city].filter(Boolean).join(", ") || "—"}</td>
+                  <td className="px-5 py-3" data-label="Enabled"><Switch checked={w.enabled} onCheckedChange={(v) => toggleMut.mutate({ id: w.id, enabled: v }, { onSuccess: () => toast.success(v ? "Enabled" : "Disabled") })} /></td>
+                  <td className="px-5 py-3 text-right" data-col="actions"><div className="inline-flex items-center gap-1"><RecordViewButton
                     record={w}
                     title="Warehouse details"
                     onEdit={() => setEditing(w)}
                   />
-                  <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => setEditing(w)}><Edit2 className="h-4 w-4" /></Button><Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:text-destructive" onClick={() => setDeleting(w)}><Trash2 className="h-4 w-4" /></Button></div></td>
+                  <RowActionsMenu
+                    label={`More actions for ${w.name}`}
+                    actions={[
+                      { label: "Edit", icon: Edit2, onClick: () => setEditing(w) },
+                      { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(w) },
+                    ]}
+                  /></div></td>
                 </tr>
               ))}
-              {!filtered.length && <tr><td colSpan={7} className="px-5 py-12 text-center text-sm text-muted-foreground">No warehouses yet.</td></tr>}
+              {!filtered.length && <tr><td colSpan={4} className="px-5 py-8 text-center text-sm text-muted-foreground">No warehouses yet.</td></tr>}
             </tbody>
           </table>
         </div>
         <DataPagination {...pg} />
-      </div>
+      </RegisterCard>
 
       <WHFormDialog open={addOpen} onOpenChange={setAddOpen} title="Add Warehouse" onSubmit={async (p) => { try { await addMut.mutateAsync(p); toast.success("Warehouse added"); return null; } catch (e) { return e instanceof Error ? e.message : "Failed"; } }} />
       <WHFormDialog open={!!editing} initial={editing} onOpenChange={(o) => !o && setEditing(null)} title="Edit Warehouse" onSubmit={async (p) => { if (!editing) return null; try { await updateMut.mutateAsync({ id: editing.id, p }); toast.success("Updated"); setEditing(null); return null; } catch (e) { return e instanceof Error ? e.message : "Failed"; } }} />

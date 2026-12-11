@@ -28,7 +28,8 @@ import { DataPagination, usePagination } from "@/components/DataPagination";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { SortHeader, sortRows, useSort } from "@/components/SortableHeader";
 
 
@@ -208,6 +209,19 @@ function ExpenseManagerPage() {
 
   const pg = usePagination(sortedFiltered);
 
+  // Counts for the type tabs: same vehicle/date window, every type.
+  const typeCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: 0 };
+    for (const e of entries) {
+      if (vehicleFilter !== "all" && e.vehicle_id !== vehicleFilter) continue;
+      if (from && e.entry_date < from) continue;
+      if (to && e.entry_date > to) continue;
+      counts.all += 1;
+      counts[e.expense_type] = (counts[e.expense_type] ?? 0) + 1;
+    }
+    return counts;
+  }, [entries, vehicleFilter, from, to]);
+
   const stats = useMemo(() => {
     const totalSpend = filtered.reduce((s, e) => s + (e.amount || 0), 0);
     const byType: Record<string, number> = {};
@@ -267,102 +281,63 @@ function ExpenseManagerPage() {
         title="Expense Manager"
         description="Log vehicle expenses — fuel, maintenance, washing, repairs, parking, tolls. Upload proof photos with each entry."
         crumbs={[{ label: "Vehicles", to: "/admin/vehicles" }, { label: "Expense Manager" }]}
+        actions={
+          <>
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={() =>
+                downloadCsv(
+                  "vehicle-expenses.csv",
+                  filtered.map((e) => ({
+                    date: fmtDate(e.entry_date),
+                    time: e.entry_time ?? "",
+                    vehicle: vehMap.get(e.vehicle_id) ?? "",
+                    expense_type: expenseLabel(e.expense_type),
+                    fuel_type: e.fuel_type,
+                    description: e.description,
+                    odometer_km: e.odometer_km,
+                    quantity: e.quantity,
+                    rate: e.rate,
+                    amount: e.amount,
+                    payment_mode: e.payment_mode,
+                    location: e.location_text,
+                    geo: e.geo_lat && e.geo_lng ? `${e.geo_lat},${e.geo_lng}` : "",
+                    tags: e.tags.join("|"),
+                    odometer_photo: e.odometer_photo_url,
+                    pump_photo: e.pump_photo_url,
+                    receipt_photo: e.receipt_photo_url,
+                    filling_photo: e.filling_photo_url,
+                    notes: e.notes,
+                  })),
+                )
+              }
+            >
+              <Download className="mr-2 h-4 w-4" /> Export
+            </Button>
+            <Button className="rounded-full" onClick={() => setOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" /> Add Entry
+            </Button>
+          </>
+        }
+        kpis={
+          <>
+            <PageStat label="Total spend" value={inr(Math.round(stats.totalSpend))} icon={Receipt} sub={`${fmtDate(from)} – ${fmtDate(to)}`} />
+            <PageStat label="Entries" value={stats.entries.toLocaleString("en-IN")} icon={FileText} />
+            <PageStat label="Fuel spend" value={inr(Math.round(stats.byType["fuel"] ?? 0))} icon={Fuel} />
+          </>
+        }
       />
 
-      <div className="mb-4 flex flex-wrap items-end gap-2">
-        <div>
-          <Label className="text-xs text-muted-foreground">Vehicle</Label>
-          <Select value={vehicleFilter} onValueChange={setVehicleFilter}>
-            <SelectTrigger className="w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All vehicles</SelectItem>
-              {vehicles.map((v) => (
-                <SelectItem key={v.id} value={v.id}>
-                  {v.vehicle_number}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <Label className="text-xs text-muted-foreground">Type</Label>
-          <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger className="w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All types</SelectItem>
-              {EXPENSE_TYPES.map((t) => (
-                <SelectItem key={t.value} value={t.value}>
-                  {t.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <Label className="text-xs text-muted-foreground">From</Label>
-          <Input
-            type="date"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            className="w-40"
-          />
-        </div>
-        <div>
-          <Label className="text-xs text-muted-foreground">To</Label>
-          <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
-        </div>
-        <div className="ml-auto flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              downloadCsv(
-                "vehicle-expenses.csv",
-                filtered.map((e) => ({
-                  date: fmtDate(e.entry_date),
-                  time: e.entry_time ?? "",
-                  vehicle: vehMap.get(e.vehicle_id) ?? "",
-                  expense_type: expenseLabel(e.expense_type),
-                  fuel_type: e.fuel_type,
-                  description: e.description,
-                  odometer_km: e.odometer_km,
-                  quantity: e.quantity,
-                  rate: e.rate,
-                  amount: e.amount,
-                  payment_mode: e.payment_mode,
-                  location: e.location_text,
-                  geo: e.geo_lat && e.geo_lng ? `${e.geo_lat},${e.geo_lng}` : "",
-                  tags: e.tags.join("|"),
-                  odometer_photo: e.odometer_photo_url,
-                  pump_photo: e.pump_photo_url,
-                  receipt_photo: e.receipt_photo_url,
-                  filling_photo: e.filling_photo_url,
-                  notes: e.notes,
-                })),
-              )
-            }
-          >
-            <Download className="mr-2 h-4 w-4" /> Export
-          </Button>
-          <Button size="sm" onClick={() => setOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" /> Add Entry
-          </Button>
-        </div>
-      </div>
-
-      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+      <div className="mb-4 grid gap-4 sm:grid-cols-2">
         <DonutBreakdown
-          title="Spend by Expense Type"
+          title="Spend by expense type"
           total={stats.totalSpend}
           entries={stats.entries}
           segments={typeSegments}
         />
         <DonutBreakdown
-          title="Spend by Payment"
+          title="Spend by payment"
           total={stats.totalSpend}
           entries={stats.entries}
           segments={[
@@ -378,96 +353,124 @@ function ExpenseManagerPage() {
         />
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="overflow-x-clip">
-          <table className="ios-table w-full text-sm">
-            <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
-              <tr>
-                <SortHeader label="Date" sortKey="date" sort={sort.sort} onToggle={sort.toggle} className="px-3" />
-                <SortHeader label="Vehicle" sortKey="vehicle" sort={sort.sort} onToggle={sort.toggle} className="px-3" />
-                <SortHeader label="Type" sortKey="type" sort={sort.sort} onToggle={sort.toggle} className="px-3" />
-                <SortHeader label="Description" sortKey="description" sort={sort.sort} onToggle={sort.toggle} className="px-3" />
-                <SortHeader label="Odometer" sortKey="odometer" sort={sort.sort} onToggle={sort.toggle} align="right" className="px-3" />
-                <SortHeader label="Qty" sortKey="qty" sort={sort.sort} onToggle={sort.toggle} align="right" className="px-3" />
-                <SortHeader label="Amount" sortKey="amount" sort={sort.sort} onToggle={sort.toggle} align="right" className="px-3" />
-                <SortHeader label="Payment" sortKey="payment" sort={sort.sort} onToggle={sort.toggle} className="px-3" />
-                <SortHeader label="Location" sortKey="location" sort={sort.sort} onToggle={sort.toggle} className="px-3" />
-                <th className="px-3 py-3 text-center">Proofs</th>
-                <th className="px-3 py-3" />
-
+      <RegisterCard
+        title="Expense register"
+        subtitle={`${stats.entries.toLocaleString("en-IN")} entries · ${inr(Math.round(stats.totalSpend))} between ${fmtDate(from)} and ${fmtDate(to)}`}
+        tabs={
+          <RegisterTabs
+            label="Expense type"
+            value={typeFilter}
+            onChange={setTypeFilter}
+            items={[
+              { value: "all", label: "All types", count: typeCounts.all },
+              ...EXPENSE_TYPES.map((t) => ({ value: t.value as string, label: t.label, count: typeCounts[t.value] ?? 0 })),
+            ]}
+          />
+        }
+        filters={
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={vehicleFilter} onValueChange={setVehicleFilter}>
+              <SelectTrigger className="h-10 w-full rounded-full sm:w-56" aria-label="Vehicle">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All vehicles</SelectItem>
+                {vehicles.map((v) => (
+                  <SelectItem key={v.id} value={v.id}>
+                    {v.vehicle_number}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
+              From
+              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-10 w-40 rounded-full" />
+            </label>
+            <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
+              To
+              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-10 w-40 rounded-full" />
+            </label>
+          </div>
+        }
+        count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "entry" : "entries"}`}
+      >
+        <div className="overflow-x-auto">
+          <table className="ios-table w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-[12px] text-muted-foreground">
+                <SortHeader label="Vehicle · date" sortKey="date" sort={sort.sort} onToggle={sort.toggle} className="font-medium [&_button]:normal-case" />
+                <SortHeader label="Type" sortKey="type" sort={sort.sort} onToggle={sort.toggle} className="font-medium [&_button]:normal-case" />
+                <SortHeader label="Description" sortKey="description" sort={sort.sort} onToggle={sort.toggle} className="font-medium [&_button]:normal-case" />
+                <SortHeader label="Odometer" sortKey="odometer" sort={sort.sort} onToggle={sort.toggle} align="right" className="font-medium [&_button]:normal-case" />
+                <SortHeader label="Amount" sortKey="amount" sort={sort.sort} onToggle={sort.toggle} align="right" className="font-medium [&_button]:normal-case" />
+                <SortHeader label="Payment" sortKey="payment" sort={sort.sort} onToggle={sort.toggle} className="font-medium [&_button]:normal-case" />
+                <th className="px-4 py-3 text-center font-medium">Proofs</th>
+                <th className="px-4 py-3" aria-label="Actions" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody>
               {isLoading && (
                 <tr>
-                  <td colSpan={11} className="px-3 py-8 text-center text-muted-foreground">
+                  <td colSpan={8} className="p-6 text-center text-muted-foreground">
                     Loading…
                   </td>
                 </tr>
               )}
               {!isLoading && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={11} className="px-3 py-10 text-center text-muted-foreground">
-                    <Fuel className="mx-auto mb-2 h-6 w-6 opacity-50" />
+                  <td colSpan={8} className="p-6 text-center text-muted-foreground">
                     No expense entries in this range. Click <strong>Add Entry</strong> to log one.
                   </td>
                 </tr>
               )}
               {pg.pageRows.map((e) => (
-                <tr key={e.id} className="hover:bg-muted/20">
-                  <td className="px-3 py-2.5 whitespace-nowrap">
-                    <div className="font-medium">{fmtDate(e.entry_date)}</div>
-                    {e.entry_time && (
-                      <div className="text-xs text-muted-foreground">
-                        {e.entry_time.slice(0, 5)}
-                      </div>
-                    )}
+                <tr key={e.id} className="border-t border-border transition-colors hover:bg-secondary/60">
+                  <td data-label="Vehicle · date" className="px-4 py-3">
+                    <RegisterNameCell
+                      name={vehMap.get(e.vehicle_id) ?? "—"}
+                      secondary={`${fmtDate(e.entry_date)}${e.entry_time ? ` · ${e.entry_time.slice(0, 5)}` : ""}`}
+                    />
                   </td>
-                  <td className="px-3 py-2.5 font-medium">{vehMap.get(e.vehicle_id) ?? "—"}</td>
-                  <td className="px-3 py-2.5">
-                    <Badge variant="secondary" className="font-normal">
+                  <td data-label="Type" className="px-4 py-3">
+                    <Badge variant="secondary" className="whitespace-nowrap font-normal">
                       {expenseLabel(e.expense_type)}
                       {e.expense_type === "fuel" && e.fuel_type ? ` · ${e.fuel_type}` : ""}
                     </Badge>
                   </td>
-                  <td className="px-3 py-2.5 max-w-[200px]">
-                    <div className="truncate text-xs">{e.description || "—"}</div>
+                  <td data-label="Description" className="max-w-[240px] px-4 py-3">
+                    <div className="truncate text-[13px]">{e.description || "—"}</div>
+                    {e.geo_lat && e.geo_lng ? (
+                      <a
+                        className="inline-flex max-w-full items-center gap-1 text-[12px] text-accent hover:underline"
+                        href={`https://www.google.com/maps?q=${e.geo_lat},${e.geo_lng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <MapPin className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{e.location_text || "View map"}</span>
+                      </a>
+                    ) : e.location_text ? (
+                      <div className="truncate text-[12px] text-muted-foreground">{e.location_text}</div>
+                    ) : null}
                     {e.tags.length > 0 && (
                       <div className="mt-0.5 flex flex-wrap gap-1">
                         {e.tags.slice(0, 3).map((t) => (
-                          <span key={t} className="rounded-full bg-muted px-1.5 py-0.5 text-[10px]">
+                          <span key={t} className="rounded-full bg-secondary px-1.5 py-0.5 text-[10px]">
                             {t}
                           </span>
                         ))}
                       </div>
                     )}
                   </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">
+                  <td data-label="Odometer" className="px-4 py-3 text-right tabular-nums">
                     {e.odometer_km > 0 ? e.odometer_km.toLocaleString() : "—"}
+                    {e.quantity > 0 && <div className="text-[12px] text-muted-foreground">Qty {e.quantity}</div>}
                   </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">
-                    {e.quantity > 0 ? e.quantity : "—"}
-                  </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums font-semibold">
+                  <td data-label="Amount" className="px-4 py-3 text-right whitespace-nowrap tabular-nums font-medium">
                     {inr(e.amount)}
                   </td>
-                  <td className="px-3 py-2.5 text-xs">{e.payment_mode || "—"}</td>
-                  <td className="px-3 py-2.5 text-xs">
-                    {e.geo_lat && e.geo_lng ? (
-                      <a
-                        className="inline-flex items-center gap-1 text-accent hover:underline"
-                        href={`https://www.google.com/maps?q=${e.geo_lat},${e.geo_lng}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        <MapPin className="h-3 w-3" />
-                        {e.location_text || "View map"}
-                      </a>
-                    ) : (
-                      e.location_text || "—"
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5">
+                  <td data-label="Payment" className="px-4 py-3 text-[13px]">{e.payment_mode || "—"}</td>
+                  <td data-label="Proofs" className="px-4 py-3">
                     <div className="flex items-center justify-center gap-1">
                       <ProofThumb url={e.odometer_photo_url} label="Odometer" />
                       <ProofThumb url={e.pump_photo_url} label="Pump" />
@@ -475,7 +478,7 @@ function ExpenseManagerPage() {
                       <ProofThumb url={e.filling_photo_url} label="Filling" />
                     </div>
                   </td>
-                  <td className="px-3 py-2.5 text-right">
+                  <td data-label="Actions" data-col="actions" className="px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-1">
                       <RecordViewButton
                         record={e}
@@ -483,20 +486,12 @@ function ExpenseManagerPage() {
                         onEdit={() => { setEditing(e);
                           setOpen(true); }}
                       />
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="Edit"
-                        onClick={() => {
-                          setEditing(e);
-                          setOpen(true);
-                        }}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" title="Delete" onClick={() => handleDelete(e)}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      <RowActionsMenu
+                        actions={[
+                          { label: "Edit", icon: Pencil, onClick: () => { setEditing(e); setOpen(true); } },
+                          { label: "Delete", icon: Trash2, destructive: true, onClick: () => { void handleDelete(e); } },
+                        ]}
+                      />
                     </div>
                   </td>
                 </tr>
@@ -505,7 +500,7 @@ function ExpenseManagerPage() {
           </table>
         </div>
         <DataPagination {...pg} />
-      </div>
+      </RegisterCard>
 
       <AddEntryDialog
         open={open}
@@ -1174,12 +1169,12 @@ function DonutBreakdown({
   const denom = segments.reduce((s, x) => s + (x.value || 0), 0) || 1;
   let offset = 0;
   return (
-    <div className="rounded-2xl border border-border bg-card p-4">
-      <div className="mb-3 flex items-baseline justify-between">
-        <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+    <div className="rounded-[22px] bg-card p-5">
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 className="text-base font-medium text-foreground">
           {title}
-        </div>
-        <div className="text-xs text-muted-foreground">{entries} entries</div>
+        </h2>
+        <div className="text-[13px] text-muted-foreground">{entries} entries</div>
       </div>
       <div className="flex items-center gap-5">
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0">

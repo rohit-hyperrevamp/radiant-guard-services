@@ -13,15 +13,14 @@ import { useSessionState } from "@/lib/use-session-state";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Building2, ChevronDown, Download, FileCheck2, Gauge, IndianRupee, MapPinned, Receipt, Search, Users, Wallet } from "lucide-react";
-import { CharterTile, CharterTileGrid } from "@/components/CharterTiles";
+import { ChevronDown, Download, FileCheck2, Receipt, Wallet, X } from "lucide-react";
+import { DashStatusBreakdown, DashTile, DashTileGrid, DashTileHeader, DashTileNumber } from "@/components/DashboardTiles";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, type RegisterTab } from "@/components/RegisterCard";
 import { CharterPagination } from "@/components/CharterPagination";
 import { MultiSelectFilter } from "@/components/MultiSelectFilter";
 
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { downloadCsv, writeXlsx } from "@/lib/csv-export";
 import { cn } from "@/lib/utils";
 import { fetchAttendanceEntriesForPeriod } from "@/lib/attendance-fetch";
@@ -274,6 +273,8 @@ export function FinanceCharter({
   statusFilter = "all",
   onStatusFilterChange,
   filterResetKey = 0,
+  filtersActive = false,
+  onClearFilters,
 }: {
   mode: "invoice" | "payroll";
   units: CharterUnitRow[];
@@ -288,6 +289,9 @@ export function FinanceCharter({
   statusFilter?: CharterStatusFilter;
   onStatusFilterChange?: (value: CharterStatusFilter) => void;
   filterResetKey?: number;
+  /** The page's filters/search narrow the list — shows "Clear filters" beside the search. */
+  filtersActive?: boolean;
+  onClearFilters?: () => void;
 }) {
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -404,12 +408,6 @@ export function FinanceCharter({
       return (allStatusQ.data?.get(unit.id)?.payroll ?? "open") === statusFilter;
     });
   }, [allStatusQ.data, mode, inWindowUnits, statusFilter]);
-  // Heading over the list: the chosen filter and how many sites it holds.
-  const statusFilterLabel = (() => {
-    const invoiceNames: Record<string, string> = { all: "All invoices", processed: "Processed", in_progress: "In progress", ready: "Ready", open: "Open" };
-    const payrollNames: Record<string, string> = { all: "All payroll", open: "Payroll open", ready: "Payroll ready", approved: "Payroll approved", processed: "Payroll processed" };
-    return (mode === "invoice" ? invoiceNames : payrollNames)[statusFilter] ?? "Sites";
-  })();
   const pageCount = Math.max(1, Math.ceil(matchedUnits.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   useEffect(() => setPage(0), [query, statusFilter, stateFilter, cityFilter, units.length, monthIdx, year]);
@@ -1224,91 +1222,118 @@ export function FinanceCharter({
 
   if (registerPeriods.error) return <div className="py-6 text-sm text-destructive">Register statuses could not load. Please try again.</div>;
 
+  const fmtCount = (n: number) => n.toLocaleString("en-IN");
+  const countsLoading = allStatusQ.isLoading;
+  const orgCount = organizationCount ?? new Set(units.map((u) => u.customer_id || u.customer_name)).size;
+  const employeeCount = activeEmployees ?? units.reduce((s, u) => s + u.active_employee_count, 0);
+  const statusTabs: RegisterTab[] =
+    mode === "invoice"
+      ? [
+          { value: "all", label: "All invoices", count: countsLoading ? null : registers.total },
+          { value: "open", label: "Open", count: countsLoading ? null : registers.open },
+          { value: "ready", label: "Ready", count: countsLoading ? null : registers.ready },
+          { value: "in_progress", label: "In progress", count: countsLoading ? null : registers.in_progress },
+          { value: "processed", label: "Processed", count: countsLoading ? null : registers.processed },
+        ]
+      : [
+          { value: "all", label: "All payroll", count: countsLoading ? null : registers.total },
+          { value: "open", label: "Open", count: countsLoading ? null : registers.open },
+          { value: "ready", label: "Ready", count: countsLoading ? null : registers.ready },
+          { value: "approved", label: "Approved", count: countsLoading ? null : registers.approved },
+          { value: "processed", label: "Processed", count: countsLoading ? null : registers.processed },
+        ];
+  const stageParts =
+    mode === "invoice"
+      ? [
+          { key: "processed", label: "Processed", value: registers.processed, tone: "ink" as const },
+          { key: "in_progress", label: "In progress", value: registers.in_progress, tone: "navy" as const },
+          { key: "ready", label: "Ready", value: registers.ready, tone: "blue" as const },
+          { key: "open", label: "Open", value: registers.open, tone: "sky" as const },
+        ]
+      : [
+          { key: "processed", label: "Processed", value: registers.processed, tone: "ink" as const },
+          { key: "approved", label: "Approved", value: registers.approved, tone: "navy" as const },
+          { key: "ready", label: "Ready", value: registers.ready, tone: "blue" as const },
+          { key: "open", label: "Open", value: registers.open, tone: "sky" as const },
+        ];
+  // Display only: a negative margin reads as a loss ("−₹60.0K", red); the value is unchanged.
+  const marginAmount = financeSummaryAmount(totals.margin, totals.readyCount);
+  const marginDisplay: ReactNode = savedLoading ? (
+    "…"
+  ) : marginAmount === null ? (
+    "—"
+  ) : marginAmount < 0 ? (
+    <span className="text-destructive">−{fmtMoneyCompact(Math.abs(marginAmount))}</span>
+  ) : (
+    fmtMoneyCompact(marginAmount)
+  );
+  const csvDisabled = mode === "invoice" && (savedLoading || updatingCount > 0 || liveFailedIds.length > 0);
+  const filterCellClass = "grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4";
+
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <CharterTileGrid>
-        <CharterTile
-          label="Organizations"
-          sub={mode === "invoice" ? "clients billed this period" : "clients with payroll this period"}
-          countTo={organizationCount ?? new Set(units.map((u) => u.customer_id || u.customer_name)).size}
-          icon={Building2}
-          accent="violet"
-        />
-        <CharterTile
-          label="Clients"
-          sub="sites in this charter"
-          countTo={units.length}
-          icon={MapPinned}
-          accent="cyan"
-        />
-        <CharterTile
-          label="Active employees"
-          sub="deployed across clients"
-          countTo={activeEmployees ?? units.reduce((s, u) => s + u.active_employee_count, 0)}
-          icon={Users}
-          accent="sky"
-        />
-        <CharterTile
-          label={registerLabel}
-          action={{
-            label: mode === "invoice" ? "View invoices" : "View payroll",
-            onClick: () => {
-              recordsRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
-              recordsRef.current?.focus({ preventScroll: true });
-            },
-          }}
-          sub="all units, by stage"
-          countTo={registers.total}
-          icon={mode === "invoice" ? Receipt : Wallet}
-          accent="lime"
-          segments={mode === "invoice" ? [
-            { label: "Open", value: registers.open, tone: "open" },
-            { label: "Ready", value: registers.ready, tone: "ready" as const },
-            { label: "In progress", value: registers.in_progress, tone: "ready" as const },
-            { label: "Processed", value: registers.processed, tone: "done" },
-          ] : [
-            { label: "Open", value: registers.open, tone: "open" },
-            { label: "Ready", value: registers.ready, tone: "ready" as const },
-            { label: "Approved", value: registers.approved, tone: "ready" as const },
-            { label: "Processed", value: registers.processed, tone: "done" },
-          ]}
-        />
-        {mode === "invoice" && (
+    <div className="space-y-4">
+      {/* Overview: the dashboard's KPI tiles (ink + blue hero, white tiles), at most four. */}
+      <DashTileGrid>
+        {mode === "invoice" ? (
           <>
-            <CharterTile
-              label="Contracted value"
-              sub={financeQ.isSuccess ? `${fmtMoneyCompact(totals.contractedMtd)} till date` : "loading rate cards…"}
-              value={financeQ.isSuccess ? fmtMoneyCompact(totals.monthlyContracted) : "—"}
-              icon={IndianRupee}
-              accent="indigo"
-            />
-            <CharterTile
-              label="Invoice value to date"
-              sub={financeQ.isSuccess ? `${totals.realisationPct}% of contracted till date` : "of contracted: loading…"}
-              value={savedLoading ? "…" : fmtSummary(totals.invoiceAmount, totals.readyCount)}
-              icon={Receipt}
-              accent="emerald"
-            />
-            <CharterTile
-              label="Payroll gross to date"
-              sub={`less ${fmtMoneyCompact(totals.deductionAmount)} deductions`}
-              value={savedLoading ? "…" : fmtSummary(totals.payrollAmount, totals.readyCount)}
-              icon={Wallet}
-              accent="amber"
-            />
-            <CharterTile
-              label="Margin"
-              sub={`${totals.marginPct}% · current payroll periods`}
-              value={savedLoading ? "…" : fmtSummary(totals.margin, totals.readyCount)}
-              icon={Gauge}
-              accent="rose"
-            />
+            <DashTile tone="ink">
+              <DashTileHeader
+                label="Contracted value"
+                sub={financeQ.isSuccess ? `${fmtMoneyCompact(totals.contractedMtd)} till date` : "loading rate cards…"}
+                arrow={false}
+              />
+              <DashTileNumber>{financeQ.isSuccess ? fmtMoneyCompact(totals.monthlyContracted) : "—"}</DashTileNumber>
+            </DashTile>
+            <DashTile tone="brand">
+              <DashTileHeader
+                label="Invoice value to date"
+                sub={financeQ.isSuccess ? `${totals.realisationPct}% of contracted till date` : "of contracted: loading…"}
+                arrow={false}
+              />
+              <DashTileNumber>{savedLoading ? "…" : fmtSummary(totals.invoiceAmount, totals.readyCount)}</DashTileNumber>
+            </DashTile>
+            <DashTile>
+              <DashTileHeader
+                label={(marginAmount ?? 0) < 0 && !savedLoading ? "Loss" : "Margin"}
+                sub={`${totals.marginPct}% · payroll gross ${savedLoading ? "…" : fmtSummary(totals.payrollAmount, totals.readyCount)}`}
+                arrow={false}
+              />
+              <DashTileNumber>{marginDisplay}</DashTileNumber>
+            </DashTile>
+          </>
+        ) : (
+          <>
+            <DashTile tone="ink" to="/admin/customers/customer-manager">
+              <DashTileHeader label="Organizations" sub="clients with payroll this period" />
+              <DashTileNumber>{fmtCount(orgCount)}</DashTileNumber>
+            </DashTile>
+            <DashTile tone="brand" to="/admin/customers/unit-manager">
+              <DashTileHeader label="Clients" sub="sites in this charter" />
+              <DashTileNumber>{fmtCount(units.length)}</DashTileNumber>
+            </DashTile>
+            <DashTile>
+              <DashTileHeader label="Active employees" sub="deployed across clients" arrow={false} />
+              <DashTileNumber>{fmtCount(employeeCount)}</DashTileNumber>
+            </DashTile>
           </>
         )}
-      </CharterTileGrid>
+        <DashTile>
+          <DashTileHeader
+            label={registerLabel}
+            sub={`${countsLoading ? "—" : fmtCount(registers.total)} sites, by stage`}
+            arrow={false}
+          />
+          <DashStatusBreakdown
+            unavailable={countsLoading}
+            active={statusFilter}
+            onPick={onStatusFilterChange ? (k) => onStatusFilterChange(k as CharterStatusFilter) : undefined}
+            parts={stageParts}
+          />
+        </DashTile>
+      </DashTileGrid>
 
       {mode === "invoice" && (savedLoading || updatingCount > 0 || liveFailedIds.length > 0 || unavailableCount > 0) && (
-        <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-2 px-1 text-xs text-muted-foreground">
           {(savedLoading || updatingCount > 0) && (
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 animate-pulse rounded-full bg-primary" aria-hidden="true" />
@@ -1336,134 +1361,102 @@ export function FinanceCharter({
         </div>
       )}
 
-      {mode !== "invoice" && filters}
-
-
-
-
-
-      {mode === "invoice" && (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {filters}
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">State</label>
-            <MultiSelectFilter
-              selected={stateFilter}
-              onChange={(v) => {
-                setStateFilter(v);
-                setCityFilter([]);
-              }}
-              options={stateOptions}
-              allLabel={`All states (${stateOptions.length})`}
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">City</label>
-            <MultiSelectFilter
-              selected={cityFilter}
-              onChange={setCityFilter}
-              options={cityOptions}
-              allLabel={`All cities (${cityOptions.length})`}
-            />
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap">
-        <div className="relative min-w-0 sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-            placeholder="Search…"
-            className="h-9 rounded-xl pl-9"
-          />
-        </div>
-        {onStatusFilterChange && (
-          <Select
-            value={statusFilter}
-            onValueChange={(value) => onStatusFilterChange(value as CharterStatusFilter)}
-          >
-            <SelectTrigger className={cn("h-9 rounded-lg sm:rounded-xl", "w-[132px] sm:w-48")} aria-label={`${mode === "invoice" ? "Invoice" : "Payroll"} status`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {mode === "invoice" ? (
-                <>
-                  <SelectItem value="all">All invoices</SelectItem>
-                  <SelectItem value="processed">Processed</SelectItem>
-                  <SelectItem value="in_progress">In progress</SelectItem>
-                  <SelectItem value="ready">Ready</SelectItem>
-                  <SelectItem value="open">Open</SelectItem>
-                </>
-              ) : (
-                <>
-                  <SelectItem value="all">All payroll</SelectItem>
-                  <SelectItem value="open">Payroll open</SelectItem>
-                  <SelectItem value="ready">Payroll ready</SelectItem>
-                  <SelectItem value="approved">Payroll approved</SelectItem>
-                  <SelectItem value="processed">Payroll processed</SelectItem>
-                </>
-              )}
-            </SelectContent>
-          </Select>
-        )}
-        {mode !== "invoice" && (
+      <RegisterCard
+        title={mode === "invoice" ? "Invoice charter" : "Payroll charter"}
+        subtitle={
+          mode === "invoice"
+            ? `${fmtCount(orgCount)} organizations · ${fmtCount(units.length)} sites · ${fmtCount(employeeCount)} employees deployed`
+            : "Period-to-date payroll by unit. Open any unit for the full payroll register."
+        }
+        actions={
           <>
-            <MultiSelectFilter
-              selected={stateFilter}
-              onChange={(v) => {
-                setStateFilter(v);
-                setCityFilter([]);
-              }}
-              options={stateOptions}
-              allLabel="All states"
-            />
-            <MultiSelectFilter
-              selected={cityFilter}
-              onChange={setCityFilter}
-              options={cityOptions}
-              allLabel="All cities"
-            />
+            {mode === "invoice" && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                disabled={tallyBusy}
+                onClick={() => void exportTallyCombined()}
+              >
+                <Download className="h-4 w-4" /> {tallyBusy ? "Preparing…" : <><span className="sm:hidden">Tally</span><span className="hidden sm:inline">Download Tally · no invoice no.</span></>}
+              </Button>
+            )}
+            {mode === "invoice" && misApplicable && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                disabled={misBusy}
+                onClick={() => void exportMisCombined()}
+              >
+                <Receipt className="mr-1.5 h-4 w-4" /> {misBusy ? "Preparing…" : selectedTargets.length > 0 ? `MIS Format (${selectedTargets.length})` : "MIS Format"}
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              // Invoice CSV carries money: never export while some sites are still updating.
+              disabled={csvDisabled}
+              title={mode === "invoice" && (savedLoading || updatingCount > 0) ? "Totals are still updating" : undefined}
+              onClick={exportCsv}
+            >
+              <Download className="h-4 w-4" /> Export
+            </Button>
           </>
-        )}
-        <div className="hidden flex-1 sm:block" />
-        <div className="col-span-2 flex items-center gap-1.5 overflow-x-auto sm:contents">
-        {mode === "invoice" && (
-          <Button
-            variant="outline"
-            className="h-9 shrink-0 rounded-lg sm:rounded-xl"
-            disabled={tallyBusy}
-            onClick={() => void exportTallyCombined()}
-          >
-            <Download className="h-4 w-4" /> {tallyBusy ? "Preparing…" : <><span className="sm:hidden">Tally</span><span className="hidden sm:inline">Download Tally · no invoice no.</span></>}
-          </Button>
-        )}
-        {mode === "invoice" && misApplicable && (
-          <Button
-            variant="outline"
-            className="h-9 shrink-0 rounded-lg sm:rounded-xl"
-            disabled={misBusy}
-            onClick={() => void exportMisCombined()}
-          >
-            <Receipt className="mr-1.5 h-4 w-4" /> {misBusy ? "Preparing…" : selectedTargets.length > 0 ? `MIS Format (${selectedTargets.length})` : "MIS Format"}
-          </Button>
-        )}
-        <Button
-          variant="outline"
-          className="h-9 shrink-0 rounded-lg sm:rounded-xl"
-          // Invoice CSV carries money: never export while some sites are still updating.
-          disabled={mode === "invoice" && (savedLoading || updatingCount > 0 || liveFailedIds.length > 0)}
-          title={mode === "invoice" && (savedLoading || updatingCount > 0) ? "Totals are still updating" : undefined}
-          onClick={exportCsv}
-        >
-          <Download className="h-4 w-4" /> Export
-        </Button>
-        </div>
-      </div>
-
+        }
+        tabs={
+          onStatusFilterChange ? (
+            <RegisterTabs
+              items={statusTabs}
+              value={statusFilter}
+              onChange={(value) => onStatusFilterChange(value as CharterStatusFilter)}
+              label={`${mode === "invoice" ? "Invoice" : "Payroll"} status`}
+            />
+          ) : undefined
+        }
+        filters={
+          <div className={filterCellClass}>
+            {filters}
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-muted-foreground">State</label>
+              <MultiSelectFilter
+                selected={stateFilter}
+                onChange={(v) => {
+                  setStateFilter(v);
+                  setCityFilter([]);
+                }}
+                options={stateOptions}
+                allLabel={`All states (${stateOptions.length})`}
+                className="rounded-xl border-border/60 bg-background"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-muted-foreground">City</label>
+              <MultiSelectFilter
+                selected={cityFilter}
+                onChange={setCityFilter}
+                options={cityOptions}
+                allLabel={`All cities (${cityOptions.length})`}
+                className="rounded-xl border-border/60 bg-background"
+              />
+            </div>
+          </div>
+        }
+        search={
+          <>
+            <RegisterSearch value={query} onChange={onQueryChange} placeholder="Search site, client or contract…" />
+            {filtersActive && onClearFilters && (
+              <Button variant="ghost" size="sm" className="h-9 gap-1.5 rounded-full text-xs" onClick={onClearFilters}>
+                <X className="h-3.5 w-3.5" /> Clear filters
+              </Button>
+            )}
+          </>
+        }
+        count={loading ? "" : `${fmtCount(matchedUnits.length)} site${matchedUnits.length === 1 ? "" : "s"}`}
+      >
       {canFinalise && selectableRows.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-primary/30 bg-primary/5 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-accent/5 px-4 py-2.5 sm:px-5">
           <Checkbox
             checked={selectedTargets.length > 0 && selectedTargets.length === selectableRows.length}
             onCheckedChange={(v) => {
@@ -1491,7 +1484,7 @@ export function FinanceCharter({
             </Button>
           )}
           <Button
-            className="h-9 rounded-xl"
+            className="h-9 rounded-full"
             disabled={selectedTargets.length === 0 || preparingFinal}
             onClick={() => void openFinal()}
           >
@@ -1500,31 +1493,16 @@ export function FinanceCharter({
         </div>
       )}
 
-      <FinalInvoiceDialog
-        open={finalOpen}
-        onOpenChange={setFinalOpen}
-        targets={finalTargets}
-        onDone={() => setSelected({})}
-      />
-
-
-      <div className="flex items-baseline gap-2 px-1" aria-live="polite">
-        <span className="font-display text-sm font-bold text-foreground sm:text-base">{statusFilterLabel}</span>
-        <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold tabular-nums text-primary">
-          {matchedUnits.length.toLocaleString("en-IN")} site{matchedUnits.length === 1 ? "" : "s"}
-        </span>
-      </div>
-
       {loading ? (
-        <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+        <div className="px-5 py-10 text-center text-sm text-muted-foreground" aria-busy="true">
             Loading period-to-date {mode === "invoice" ? "invoice" : "payroll"} values…
         </div>
       ) : rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+        <div className="px-5 py-10 text-center text-sm text-muted-foreground">
           No units match this search.
         </div>
       ) : (
-        <div ref={recordsRef} tabIndex={-1} aria-label={mode === "invoice" ? "Invoice records" : "Payroll records"} className="space-y-2 scroll-mt-20 outline-none">
+        <div ref={recordsRef} tabIndex={-1} aria-label={mode === "invoice" ? "Invoice records" : "Payroll records"} className="scroll-mt-20 outline-none">
           {rows.map((r) => {
             const isOpen = !!expanded[r.unit.id];
             if (mode === "payroll") {
@@ -1535,17 +1513,13 @@ export function FinanceCharter({
                   params={{ unitId: r.unit.id }}
                   search={{ start: r.period.start, end: r.period.end }}
                   data-panel="true"
-                  className="group grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border/70 bg-card px-3 py-3 transition-colors hover:border-primary/40 sm:px-4"
+                  className="group grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border px-4 py-3 transition-colors first:border-t-0 hover:bg-secondary/70 sm:px-5"
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold group-hover:text-primary">
-                      {r.unit.name || r.unit.code}
-                    </div>
-                    <div className="mt-1 flex min-w-0 items-center gap-2 truncate text-xs tabular-nums text-muted-foreground">
-                      {r.unit.customer_code && <span className="shrink-0 font-medium">{r.unit.customer_code}</span>}
-                      <span className="truncate">{r.contractCode}</span>
-                    </div>
-                  </div>
+                  <RegisterNameCell
+                    name={r.unit.name || r.unit.code}
+                    avatarText={r.unit.customer_name || r.unit.name}
+                    secondary={[r.unit.customer_code, r.contractCode, r.unit.customer_name].filter(Boolean).join(" · ")}
+                  />
                   <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
                     <MoneyStatusBadge kind="payroll" status={r.status.payroll} />
                     <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground">View Payroll <Wallet className="h-3.5 w-3.5" /></span>
@@ -1557,14 +1531,13 @@ export function FinanceCharter({
               <div
                 key={r.unit.id}
                 className={cn(
-                  "group overflow-hidden rounded-lg border border-border/70 bg-card transition-all",
-                  "hover:border-primary/40 hover:shadow-[0_8px_24px_-16px_rgba(0,0,0,0.45)]",
-                  isOpen && "border-primary/40",
+                  "group border-t border-border transition-colors first:border-t-0",
+                  isOpen && "bg-muted/60",
                 )}
               >
-                <div className="flex min-w-0 flex-wrap items-center gap-y-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-y-2 transition-colors hover:bg-secondary/70">
                   {canFinalise && !r.finalInvoice && r.status.attendance === "approved" && (
-                    <div className="flex w-9 shrink-0 items-center justify-center border-r border-border/60">
+                    <div className="flex w-10 shrink-0 items-center justify-center pl-2">
                       <Checkbox
                         disabled={!!lockedState && normalizeState(r.unit.client_state || r.unit.billing_state || "") !== lockedState}
                         checked={!!selected[r.unit.id]}
@@ -1593,21 +1566,21 @@ export function FinanceCharter({
                     to={linkTo}
                     params={{ unitId: r.unit.id }}
                     search={{ start: r.period.start, end: r.period.end }}
-                    className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2.5 sm:gap-3 sm:px-4 sm:py-3"
+                    className="flex min-w-0 flex-1 items-center gap-2 px-3 py-3 sm:gap-3 sm:px-5"
                   >
                     <div className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold group-hover:text-primary">
-                        {r.unit.name || r.unit.code}
-                      </span>
-                      <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground sm:text-xs">
-                        <span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase">
-                          {r.committed == null ? `${r.actual}` : `${r.actual}/${r.committed}`} deployed
-                        </span>
-                        {r.unit.customer_code && (
-                          <span className="shrink-0 font-medium tabular-nums">{r.unit.customer_code}</span>
-                        )}
-                        <span className="truncate tabular-nums">{r.contractCode}</span>
-                      </div>
+                      <RegisterNameCell
+                        name={r.unit.name || r.unit.code}
+                        avatarText={r.unit.customer_name || r.unit.name}
+                        secondary={[
+                          `${r.committed == null ? `${r.actual}` : `${r.actual}/${r.committed}`} deployed`,
+                          r.unit.customer_code,
+                          r.contractCode,
+                          r.unit.customer_name,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      />
                     </div>
 
                     <div className="flex shrink-0 flex-col items-end gap-1.5 pr-1 sm:flex-row sm:items-center">
@@ -1628,7 +1601,7 @@ export function FinanceCharter({
                     aria-label={isOpen ? "Hide breakdown" : "Show breakdown"}
                     aria-expanded={isOpen}
                     onClick={() => setExpanded((p) => ({ ...p, [r.unit.id]: !p[r.unit.id] }))}
-                    className="mr-3 shrink-0 text-xs"
+                    className="mr-3 shrink-0 rounded-full text-xs"
                   >
                     {isOpen ? "Hide Breakdown" : "Breakdown"}
                     <ChevronDown className={cn("h-4 w-4 transition-transform", isOpen && "rotate-180")} />
@@ -1636,7 +1609,7 @@ export function FinanceCharter({
                 </div>
 
                 {isOpen && (
-                    <div className="space-y-3 border-t border-border/60 bg-muted/25 px-2.5 py-2.5 sm:space-y-4 sm:px-4 sm:py-3">
+                    <div className="space-y-3 border-t border-border/60 px-3 py-3 sm:space-y-4 sm:px-5">
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/70 px-3 py-2">
                       <div className="min-w-0 text-[11px] leading-snug text-muted-foreground">
                         {r.status.attendance !== "approved" ? (
@@ -1772,15 +1745,25 @@ export function FinanceCharter({
             );
           })}
 
-          <CharterPagination
-            page={safePage}
-            pageCount={pageCount}
-            total={matchedUnits.length}
-            pageSize={PAGE_SIZE}
-            onPageChange={setPage}
-          />
+          <div className="border-t border-border p-3">
+            <CharterPagination
+              page={safePage}
+              pageCount={pageCount}
+              total={matchedUnits.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setPage}
+            />
+          </div>
         </div>
       )}
+      </RegisterCard>
+
+      <FinalInvoiceDialog
+        open={finalOpen}
+        onOpenChange={setFinalOpen}
+        targets={finalTargets}
+        onDone={() => setSelected({})}
+      />
     </div>
   );
 }

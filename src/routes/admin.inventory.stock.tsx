@@ -4,7 +4,8 @@ import { Search, Download, AlertTriangle, BarChart3, Warehouse, Building2, UserC
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -365,54 +366,65 @@ function StockPage() {
 
   if (scope.isLoading || role.isLoading || permissions.isLoading) return <div className="py-6 text-muted-foreground">Loading stock…</div>;
 
+  const holderTabs = (isFO
+    ? [
+        { value: "field_officer", label: "My stock" },
+        { value: "security_guard", label: "My guards" },
+      ]
+    : [
+        { value: "all", label: "All", count: counts.all },
+        { value: "warehouse", label: "Warehouses", count: counts.warehouse },
+        { value: "branch", label: "Branches", count: counts.branch },
+        { value: "field_officer", label: "Field Officers", count: counts.field_officer },
+        { value: "security_guard", label: "Security Guards", count: counts.security_guard },
+      ]) as { value: string; label: string; count?: number }[];
+  const underStock = isFO ? rows.filter((r) => r.low).length : lowCountGlobal;
+
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title={isFO ? "My Stock" : "Stock Report"}
-        description={isFO ? "Live balances for you and your guards." : "Live balances for all locations."}
-        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: isFO ? "My Stock" : "Stock" }]}
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
+        actions={
+          <>
+            <Button asChild variant="outline" className="rounded-full">
+              <Link to="/admin/inventory/stock-ledger">
+                <FileSpreadsheet className="h-4 w-4" />
+                <span className="hidden sm:inline">Stock Ledger</span>
+              </Link>
+            </Button>
+            <Button variant="outline" className="rounded-full" disabled={!rows.length} onClick={downloadCurrentView}>
+              <Download className="h-4 w-4" />Export view
+            </Button>
+            <Button className="rounded-full" onClick={downloadFullReport}>
+              <FileSpreadsheet className="h-4 w-4" />Full report
+            </Button>
+          </>
+        }
+        kpis={
+          <>
+            <PageStat label="Line items" value={rows.length.toLocaleString("en-IN")} sub={HOLDER_LABEL[holderType]} />
+            <PageStat label="Total qty" value={totalQty.toLocaleString("en-IN")} sub="In this view" />
+            <PageStat label="Under stock" value={underStock.toLocaleString("en-IN")} tone="warning" icon={AlertTriangle} />
+          </>
+        }
       />
 
-      {/* KPI band */}
-      {!isFO ? (
-        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          <KpiCard icon={<Layers className="h-4 w-4" />} label="All locations" value={counts.all} active={holderType === "all"} onClick={() => { setHolderType("all"); setHolderId("all"); }} />
-          <KpiCard icon={<Warehouse className="h-4 w-4" />} label="Warehouses" value={counts.warehouse} active={holderType === "warehouse"} onClick={() => { setHolderType("warehouse"); setHolderId("all"); }} />
-          <KpiCard icon={<Building2 className="h-4 w-4" />} label="Branches" value={counts.branch} active={holderType === "branch"} onClick={() => { setHolderType("branch"); setHolderId("all"); }} />
-          <KpiCard icon={<UserCog className="h-4 w-4" />} label="Field Officers" value={counts.field_officer} active={holderType === "field_officer"} onClick={() => { setHolderType("field_officer"); setHolderId("all"); }} />
-          <KpiCard icon={<Shield className="h-4 w-4" />} label="Security Guards" value={counts.security_guard} active={holderType === "security_guard"} onClick={() => { setHolderType("security_guard"); setHolderId("all"); }} />
-          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4">
-            <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-amber-700"><AlertTriangle className="h-3.5 w-3.5" />Under stock</div>
-            <div className="mt-1 font-display text-2xl font-bold tabular-nums text-amber-700">{lowCountGlobal.toLocaleString("en-IN")}</div>
-          </div>
-        </div>
-      ) : (
-        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <KpiCard icon={<UserCog className="h-4 w-4" />} label="My stock" value={1} active={holderType === "field_officer"} onClick={() => { setHolderType("field_officer"); setHolderId("all"); }} />
-          <KpiCard icon={<Shield className="h-4 w-4" />} label="My guards" value={(visibleHolderIds && holderType === "security_guard" ? visibleHolderIds.size : candidates.filter((c) => (c.role_key === "guard" || c.role_key === "security_guard") && c.reports_to === role.candidateId).length)} active={holderType === "security_guard"} onClick={() => { setHolderType("security_guard"); setHolderId("all"); }} />
-          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4">
-            <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-amber-700"><AlertTriangle className="h-3.5 w-3.5" />Under stock</div>
-            <div className="mt-1 font-display text-2xl font-bold tabular-nums text-amber-700">{rows.filter((r) => r.low).length.toLocaleString("en-IN")}</div>
-          </div>
-        </div>
-      )}
-
-      {/* Controls */}
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <Select value={holderType} onValueChange={(v) => { setHolderType(v as HolderType); setHolderId("all"); }}>
-            <SelectTrigger className="h-10 w-48 rounded-lg"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {!isFO && <SelectItem value="all">All locations</SelectItem>}
-              {!isFO && <SelectItem value="warehouse">Warehouses</SelectItem>}
-              {!isFO && <SelectItem value="branch">Branches</SelectItem>}
-              <SelectItem value="field_officer">{isFO ? "My stock" : "Field Officers"}</SelectItem>
-              <SelectItem value="security_guard">{isFO ? "My guards" : "Security Guards"}</SelectItem>
-            </SelectContent>
-          </Select>
-          {holderType !== "all" && (
+      <RegisterCard
+        title="Balances"
+        subtitle={`${HOLDER_LABEL[holderType]} · ${rows.length.toLocaleString("en-IN")} line items · ${totalQty.toLocaleString("en-IN")} units`}
+        tabs={
+          <RegisterTabs
+            label="Holder type"
+            items={holderTabs}
+            value={holderType}
+            onChange={(v) => { setHolderType(v as HolderType); setHolderId("all"); }}
+          />
+        }
+        filters={
+          holderType !== "all" ? (
             <Select value={holderId} onValueChange={setHolderId}>
-              <SelectTrigger className="h-10 w-64 rounded-lg"><SelectValue placeholder={`All ${HOLDER_LABEL[holderType].toLowerCase()}`} /></SelectTrigger>
+              <SelectTrigger className="h-10 w-full sm:w-72 [&>span]:truncate"><SelectValue placeholder={`All ${HOLDER_LABEL[holderType].toLowerCase()}`} /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All {HOLDER_LABEL[holderType].toLowerCase()}</SelectItem>
                 {holderOptions
@@ -422,75 +434,49 @@ function StockPage() {
                   ))}
               </SelectContent>
             </Select>
-          )}
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search item or holder…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link to="/admin/inventory/stock-ledger" className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 text-sm font-semibold text-primary hover:bg-primary/10">
-            <FileSpreadsheet className="h-4 w-4" />Open Stock Ledger
-          </Link>
-          <Button variant="outline" className="h-10 rounded-lg" disabled={!rows.length} onClick={downloadCurrentView}>
-            <Download className="mr-1.5 h-4 w-4" />Export view
-          </Button>
-          <Button className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90" onClick={downloadFullReport}>
-            <FileSpreadsheet className="mr-1.5 h-4 w-4" />Full report
-          </Button>
-        </div>
-      </div>
-
-
-      {/* Sub-summary line for current bucket */}
-      <div className="mb-3 flex flex-wrap items-center gap-4 rounded-xl border border-border bg-secondary/30 px-4 py-2 text-xs uppercase tracking-wider text-muted-foreground">
-        <span>{HOLDER_LABEL[holderType]} · <span className="font-semibold text-foreground tabular-nums">{rows.length}</span> line items</span>
-        <span>Total qty · <span className="font-semibold text-foreground tabular-nums">{totalQty.toLocaleString("en-IN")}</span></span>
-      </div>
-
-      {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
+          ) : undefined
+        }
+        search={<RegisterSearch value={q} onChange={setQ} placeholder="Search item or holder…" />}
+        count={`${rows.length.toLocaleString("en-IN")} lines`}
+      >
         <div className="overflow-x-auto">
           <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              <tr>
-                <th className="px-5 py-3">Holder</th>
-                <th className="px-5 py-3">Item</th>
-                <th className="px-5 py-3">Size</th>
-                <th className="px-5 py-3 text-right">Qty</th>
-                <th className="px-5 py-3">Client</th>
-                <th className="px-5 py-3 text-right">Reorder</th>
-                {(canEdit || canDelete) && <th className="px-5 py-3 text-right">Actions</th>}
+            <thead className="text-left text-[12px] font-medium text-muted-foreground">
+              <tr className="border-b border-border">
+                <th className="px-5 py-3.5 font-medium">Item</th>
+                <th className="px-5 py-3.5 font-medium">Holder</th>
+                <th className="px-5 py-3.5 font-medium">Size</th>
+                <th className="px-5 py-3.5 text-right font-medium">Qty</th>
+                <th className="px-5 py-3.5 font-medium">Client</th>
+                <th className="px-5 py-3.5 text-right font-medium">Reorder</th>
+                {(canEdit || canDelete) && <th className="px-5 py-3.5" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {pg.pageRows.map((r) => (
-                <tr key={r.key} className={r.low ? "bg-amber-500/5" : "hover:bg-secondary/30"}>
-                  <td className="px-5 py-3 font-medium">{r.holder_label}</td>
-                  <td className="px-5 py-3">
-                    <span className="font-medium">{r.item_name}</span>
-                    <span className="ml-2 font-mono text-[11px] text-muted-foreground">{r.item_code}</span>
-                  </td>
-                  <td className="px-5 py-3 text-xs">{r.size_value || "—"}</td>
-                  <td className={`px-5 py-3 text-right font-semibold tabular-nums ${r.low ? "text-amber-700" : ""}`}>{r.qty.toLocaleString("en-IN")}</td>
-                  <td className="px-5 py-3 text-xs text-muted-foreground">{r.unit}</td>
-                  <td className="px-5 py-3 text-right text-xs text-muted-foreground tabular-nums">{r.reorder || "—"}</td>
-                  {(canEdit || canDelete) && <td data-col="actions" className="px-5 py-3"><div className="flex justify-end gap-2">
+                <tr key={r.key} className={r.low ? "bg-warning/5" : "hover:bg-secondary/70"}>
+                  <td className="px-5 py-3" data-label="Item"><RegisterNameCell name={r.item_name} secondary={r.item_code} /></td>
+                  <td className="max-w-[220px] truncate px-5 py-3" data-label="Holder">{r.holder_label}</td>
+                  <td className="px-5 py-3 text-xs" data-label="Size">{r.size_value || "—"}</td>
+                  <td className={`px-5 py-3 text-right font-medium tabular-nums ${r.low ? "text-warning" : ""}`} data-label="Qty">{r.qty.toLocaleString("en-IN")}</td>
+                  <td className="px-5 py-3 text-xs text-muted-foreground" data-label="Client">{r.unit}</td>
+                  <td className="px-5 py-3 text-right text-xs text-muted-foreground tabular-nums" data-label="Reorder">{r.reorder || "—"}</td>
+                  {(canEdit || canDelete) && <td data-col="actions" className="px-5 py-3"><div className="flex items-center justify-end gap-1">
                     {canEdit && <Button variant="outline" size="icon" title="Correct quantity" aria-label={`Correct quantity for ${r.item_name} at ${r.holder_label}`} onClick={() => { setCorrection({ balance: r.balance, label: `${r.item_name} · ${r.holder_label}`, remove: false }); setTargetQty(String(r.qty)); setReason(""); }}><Pencil className="h-4 w-4" /></Button>}
-                    {canDelete && <Button variant="destructive" size="icon" title="Remove stock" aria-label={`Remove ${r.item_name} stock at ${r.holder_label}`} onClick={() => { setCorrection({ balance: r.balance, label: `${r.item_name} · ${r.holder_label}`, remove: true }); setTargetQty("0"); setReason(""); }}><Trash2 className="h-4 w-4" /></Button>}
+                    {canDelete && <RowActionsMenu label={`More actions for ${r.item_name}`} actions={[{ label: "Remove stock", icon: Trash2, destructive: true, onClick: () => { setCorrection({ balance: r.balance, label: `${r.item_name} · ${r.holder_label}`, remove: true }); setTargetQty("0"); setReason(""); } }]} />}
                   </div></td>}
                 </tr>
               ))}
               {!rows.length && (
-                <tr><td colSpan={canEdit || canDelete ? 7 : 6} className="px-5 py-12 text-center text-sm text-muted-foreground">
-                  <BarChart3 className="mx-auto mb-2 h-8 w-8 opacity-40" />No stock to show for this selection.
+                <tr><td colSpan={canEdit || canDelete ? 7 : 6} className="px-5 py-8 text-center text-sm text-muted-foreground">
+                  No stock to show for this selection.
                 </td></tr>
               )}
             </tbody>
           </table>
         </div>
         <DataPagination {...pg} />
-      </div>
+      </RegisterCard>
       <Dialog open={!!correction} onOpenChange={(open) => { if (!open && !correctionMut.isPending) setCorrection(null); }}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>{correction?.remove ? "Remove stock" : "Correct stock quantity"}</DialogTitle><DialogDescription>{correction?.label} · Size {correction?.balance.size_value || "—"}. {correction?.remove ? "The balance becomes zero; previous receipts and movements remain saved." : "Previous receipts and movements remain saved."}</DialogDescription></DialogHeader>

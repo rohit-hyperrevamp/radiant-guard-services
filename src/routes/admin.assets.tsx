@@ -1,9 +1,8 @@
-import { createFileRoute, Link, Outlet, useLocation } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Home,
-  Banknote,
   Receipt,
   CalendarClock,
   CheckCircle2,
@@ -12,7 +11,7 @@ import {
   Wallet,
   TrendingUp,
 } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { supabase } from "@/integrations/supabase/client";
 import { fmtDate } from "@/lib/vehicle-helpers";
 import { cn } from "@/lib/utils";
@@ -30,6 +29,7 @@ function AssetsLayout() {
 type Row = Record<string, unknown>;
 
 function AssetsDashboard() {
+  const navigate = useNavigate();
   const assetsQ = useQuery({
     queryKey: ["dashboard", "assets"],
     queryFn: async () => {
@@ -170,86 +170,44 @@ function AssetsDashboard() {
         title="Assets"
         description="Immovable assets owned by the company — properties, loans and expenses at a glance."
         crumbs={[{ label: "Assets" }]}
+        kpis={
+          <>
+            <PageStat
+              label="Properties"
+              value={assets.length.toLocaleString("en-IN")}
+              icon={Home}
+              sub={`${activeAssets.length} active · ${Math.round(totalCarpet).toLocaleString("en-IN")} sqft`}
+              onClick={() => void navigate({ to: "/admin/assets/inventory" })}
+            />
+            <PageStat
+              label="Portfolio value"
+              value={`₹${Math.round(totalPortfolioValue).toLocaleString("en-IN")}`}
+              icon={TrendingUp}
+              sub="Current / purchase value"
+              onClick={() => void navigate({ to: "/admin/assets/inventory" })}
+            />
+            <PageStat
+              label="Loan outstanding"
+              value={`₹${Math.round(totalOutstanding).toLocaleString("en-IN")}`}
+              icon={Wallet}
+              tone="warning"
+              sub={`${activeLoans.length} active · EMI ₹${Math.round(totalEmi).toLocaleString("en-IN")}/mo · ${avgInterest.toFixed(2)}% avg`}
+              onClick={() => void navigate({ to: "/admin/assets/loan-manager" })}
+            />
+            <PageStat
+              label="Expenses · month"
+              value={`₹${Math.round(expenseTotal).toLocaleString("en-IN")}`}
+              icon={Receipt}
+              sub={`${expenses.length} entries · YTD ₹${Math.round(expenseYtdTotal).toLocaleString("en-IN")}`}
+              onClick={() => void navigate({ to: "/admin/assets/expense-manager" })}
+            />
+          </>
+        }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Total Properties"
-          value={assets.length}
-          icon={Home}
-          accent="accent"
-          subtle={`${activeAssets.length} active · ${Math.round(totalCarpet).toLocaleString("en-IN")} sqft`}
-          to="/admin/assets/inventory"
-        />
-        <StatCard
-          label="Portfolio Value"
-          value={Math.round(totalPortfolioValue)}
-          valuePrefix="₹"
-          icon={TrendingUp}
-          accent="accent"
-          subtle="Current / purchase value"
-          to="/admin/assets/inventory"
-        />
-        <StatCard
-          label="Active Loans"
-          value={activeLoans.length}
-          icon={Banknote}
-          accent="accent"
-          subtle={`EMI ₹${Math.round(totalEmi).toLocaleString("en-IN")}/mo · ${avgInterest.toFixed(2)}% avg`}
-          to="/admin/assets/loan-manager"
-        />
-        <StatCard
-          label="Loan Outstanding"
-          value={Math.round(totalOutstanding)}
-          valuePrefix="₹"
-          icon={Wallet}
-          accent="warning"
-          subtle={`of ₹${Math.round(totalSanctioned).toLocaleString("en-IN")} sanctioned`}
-          to="/admin/assets/loan-manager"
-        />
-      </div>
-
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Expenses (This Month)"
-          value={Math.round(expenseTotal)}
-          valuePrefix="₹"
-          icon={Receipt}
-          accent="accent"
-          subtle={`${expenses.length} entries`}
-          to="/admin/assets/expense-manager"
-        />
-        <StatCard
-          label="Expenses (YTD)"
-          value={Math.round(expenseYtdTotal)}
-          valuePrefix="₹"
-          icon={Receipt}
-          accent="accent"
-          subtle="Year to date"
-          to="/admin/assets/expense-manager"
-        />
-        <StatCard
-          label="EMI Outflow (Monthly)"
-          value={Math.round(totalEmi)}
-          valuePrefix="₹"
-          icon={CalendarClock}
-          accent="warning"
-          subtle="Across active loans"
-          to="/admin/assets/loan-manager"
-        />
-        <StatCard
-          label="Loans Closing (≤90d)"
-          value={closingSoon.length}
-          icon={CalendarClock}
-          accent={closingSoon.length > 0 ? "warning" : "accent"}
-          subtle="Next 90 days"
-          to="/admin/assets/loan-manager"
-        />
-      </div>
-
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <BreakdownCard
-          title="Expense Mix (This Month)"
+          title="Expense mix · this month"
           icon={Receipt}
           total={expenseTotal}
           rows={Object.entries(expenseByCat)
@@ -259,7 +217,7 @@ function AssetsDashboard() {
           to="/admin/assets/expense-manager"
         />
         <BreakdownCard
-          title="Top Properties by Spend (This Month)"
+          title="Top properties by spend · this month"
           icon={Home}
           total={expenseTotal}
           rows={topSpendByProperty.map((r, i) => ({
@@ -272,32 +230,30 @@ function AssetsDashboard() {
         />
       </div>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-3">
         <MixCard
-          title="Property Mix by City"
+          title="Property mix by city"
           icon={MapPin}
           rows={Object.entries(cityMix).sort((a, b) => b[1] - a[1])}
           total={assets.length}
           empty="No properties yet."
         />
         <MixCard
-          title="Property Mix by Configuration"
+          title="Property mix by configuration"
           icon={Building2}
           rows={Object.entries(configMix).sort((a, b) => b[1] - a[1])}
           total={assets.length}
           empty="No properties yet."
         />
-        <div className="rounded-2xl border border-border bg-card p-5">
-          <div className="flex items-center gap-2">
+        <section className="rounded-[22px] bg-card p-5">
+          <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
             <CalendarClock className="h-4 w-4 text-accent" />
-            <div className="font-display text-sm font-bold tracking-tight">
-              Loans Closing in 90 days
-            </div>
-          </div>
-          <div className="mt-3 max-h-72 overflow-y-auto">
+            Loans closing in 90 days
+          </h2>
+          <div className="mt-2 max-h-72 overflow-y-auto">
             {closingSoon.length === 0 ? (
-              <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+              <div className="flex items-center gap-2 py-1 text-sm text-muted-foreground">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
                 No loans closing in the next 90 days.
               </div>
             ) : (
@@ -311,7 +267,7 @@ function AssetsDashboard() {
                       className="flex items-center justify-between gap-3 py-2.5"
                     >
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold">
+                        <div className="truncate text-sm font-medium text-foreground">
                           {assetMap.get(String(l.property_id)) ?? "—"}
                         </div>
                         <div className="truncate text-xs text-muted-foreground">
@@ -329,7 +285,7 @@ function AssetsDashboard() {
               </ul>
             )}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );
@@ -344,58 +300,6 @@ const PALETTE = [
   "hsl(0 70% 60%)",
   "hsl(180 60% 45%)",
 ];
-
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-  accent,
-  subtle,
-  to,
-  valuePrefix,
-}: {
-  label: string;
-  value: number;
-  icon: React.ComponentType<{ className?: string }>;
-  accent: "accent" | "destructive" | "warning";
-  subtle?: string;
-  to: string;
-  valuePrefix?: string;
-}) {
-  const palette =
-    accent === "destructive"
-      ? "bg-destructive/15 text-destructive"
-      : accent === "warning"
-        ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-        : "bg-accent/15 text-accent";
-  return (
-    <Link
-      to={to}
-      className="group rounded-2xl border border-border bg-card p-5 transition-colors hover:border-accent/50 hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-    >
-      <div className="flex items-start justify-between">
-        <div>
-          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {label}
-          </div>
-          <div className="mt-2 font-display text-2xl font-bold tracking-tight whitespace-nowrap tabular-nums">
-            {valuePrefix}
-            {value.toLocaleString("en-IN")}
-          </div>
-          {subtle && <div className="mt-1 text-xs text-muted-foreground">{subtle}</div>}
-        </div>
-        <div
-          className={cn(
-            "flex h-10 w-10 items-center justify-center rounded-xl transition-transform group-hover:scale-105",
-            palette,
-          )}
-        >
-          <Icon className="h-5 w-5" />
-        </div>
-      </div>
-    </Link>
-  );
-}
 
 function BreakdownCard({
   title,
@@ -415,21 +319,21 @@ function BreakdownCard({
   const body = (
     <div
       className={cn(
-        "rounded-2xl border border-border bg-card p-5",
-        to && "transition-colors hover:border-accent/60 hover:bg-card/80",
+        "rounded-[22px] bg-card p-5",
+        to && "transition-colors hover:bg-secondary/40",
       )}
     >
-      <div className="flex items-baseline justify-between">
-        <div className="flex items-center gap-2">
-          <Icon className="h-4 w-4 text-accent" />
-          <div className="font-display text-sm font-bold tracking-tight">{title}</div>
-        </div>
-        <div className="text-xs tabular-nums text-muted-foreground">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="flex min-w-0 items-center gap-2 text-base font-medium text-foreground">
+          <Icon className="h-4 w-4 shrink-0 text-accent" />
+          <span className="truncate">{title}</span>
+        </h2>
+        <div className="shrink-0 text-sm tabular-nums text-foreground">
           ₹{Math.round(total).toLocaleString("en-IN")}
         </div>
       </div>
-      <ul className="mt-4 space-y-3">
-        {rows.length === 0 && <p className="text-sm text-muted-foreground">{empty}</p>}
+      <ul className={rows.length === 0 ? "mt-2" : "mt-4 space-y-3"}>
+        {rows.length === 0 && <li className="text-sm text-muted-foreground">{empty}</li>}
         {rows.map((r) => {
           const pct = total > 0 ? Math.round((r.value / total) * 100) : 0;
           return (
@@ -443,7 +347,7 @@ function BreakdownCard({
                   ₹{Math.round(r.value).toLocaleString("en-IN")} · {pct}%
                 </span>
               </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
                 <div
                   className="h-full rounded-full"
                   style={{ width: `${pct}%`, background: r.color }}
@@ -473,30 +377,30 @@ function MixCard({
   empty: string;
 }) {
   return (
-    <div className="rounded-2xl border border-border bg-card p-5">
-      <div className="flex items-center gap-2">
-        <Icon className="h-4 w-4 text-accent" />
-        <div className="font-display text-sm font-bold tracking-tight">{title}</div>
-      </div>
-      <div className="mt-4 space-y-3">
+    <section className="rounded-[22px] bg-card p-5">
+      <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
+        <Icon className="h-4 w-4 shrink-0 text-accent" />
+        {title}
+      </h2>
+      <div className={rows.length === 0 ? "mt-2" : "mt-4 space-y-3"}>
         {rows.length === 0 && <p className="text-sm text-muted-foreground">{empty}</p>}
         {rows.map(([k, v]) => {
           const pct = total ? Math.round((v / total) * 100) : 0;
           return (
             <div key={k}>
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-foreground">{k}</span>
+                <span className="text-foreground">{k}</span>
                 <span className="text-muted-foreground">
                   {v} · {pct}%
                 </span>
               </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
                 <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
               </div>
             </div>
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }

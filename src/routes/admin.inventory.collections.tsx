@@ -11,7 +11,8 @@ import { notifyOnboardingApprovers, notifyReportingManagers } from "@/lib/notifi
 import { DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterNameCell, RegisterSearch, initialsOf } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -87,23 +88,19 @@ function CollectionsPage() {
   const isFieldOfficer = !isSuperAdmin && me?.role_key === "field_officer";
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="Collections"
-        description="Collect stock back from guards reporting to you. New employee asset issue stays under Issuances with OTP acknowledgement."
-        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: "Collections" }]}
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
       />
       {meLoading ? (
-        <div className="rounded-2xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">Loading…</div>
+        <div className="rounded-[22px] bg-card px-5 py-6 text-center text-sm text-muted-foreground">Loading…</div>
       ) : !isFieldOfficer || !me ? (
-        <div className="rounded-2xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">
-          <Inbox className="mx-auto mb-2 h-8 w-8 opacity-40" />
+        <div className="rounded-[22px] bg-card px-5 py-6 text-center text-sm text-muted-foreground">
           Collections are available to field officers only.
         </div>
       ) : (
-        <div className="space-y-6">
-          <CollectionsPanel me={me} />
-        </div>
+        <CollectionsPanel me={me} />
       )}
     </div>
   );
@@ -385,58 +382,59 @@ function CollectionsPanel({ me }: { me: Candidate }) {
 
 
   return (
-    <div>
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile icon={Warehouse} label="Units with recovery" value={grouped.length} accent="bg-cyan-600" />
-        <StatTile icon={ShieldCheck} label="Recoveries" value={totalGuards} accent="bg-emerald-600" />
-        <StatTile icon={PackageCheck} label="Guards with stock" value={guardsWithStock} accent="bg-violet-600" />
-        <StatTile icon={Inbox} label="Total items at guards" value={balances.reduce((s, b) => s + Number(b.qty || 0), 0)} accent="bg-amber-500" />
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 [&>*]:min-w-0">
+        <PageStat hero="ink" icon={Warehouse} label="Units with recovery" value={grouped.length.toLocaleString("en-IN")} />
+        <PageStat hero="brand" icon={ShieldCheck} label="Recoveries" value={totalGuards.toLocaleString("en-IN")} />
+        <PageStat icon={PackageCheck} label="Guards with stock" value={guardsWithStock.toLocaleString("en-IN")} />
+        <PageStat icon={Inbox} label="Total items at guards" value={balances.reduce((s, b) => s + Number(b.qty || 0), 0).toLocaleString("en-IN")} />
       </div>
 
-      {pendingOffboardCount > 0 && (
-        <div className="mb-4 flex items-center gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 shadow-sm">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-rose-500/20">
-            <PackageCheck className="h-4 w-4" />
-          </span>
-          <div className="flex-1">
-            <div className="font-semibold">Offboarding collection pending</div>
-            <div className="text-[12px] text-rose-700/80">
-              {pendingOffboardCount} guard{pendingOffboardCount === 1 ? "" : "s"} awaiting your inventory recovery.
-              Their offboarding will complete only after you confirm collection.
+      <section className="min-w-0 rounded-[22px] bg-card p-4 sm:p-6">
+        <h2 className="text-lg font-medium leading-tight text-foreground">Recoveries by unit</h2>
+        <p className="mt-1 text-[13px] text-muted-foreground">Collect stock back from guards reporting to you. New employee asset issue stays under Issuances with OTP acknowledgement.</p>
+
+        {pendingOffboardCount > 0 && (
+          <div className="mt-4 flex items-start gap-3 rounded-[16px] bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <PackageCheck className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">Offboarding collection pending</div>
+              <div className="text-[12px] opacity-80">
+                {pendingOffboardCount} guard{pendingOffboardCount === 1 ? "" : "s"} awaiting your inventory recovery.
+                Their offboarding will complete only after you confirm collection.
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search guard name, code or mobile…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <RegisterSearch value={q} onChange={setQ} placeholder="Search guard name, code or mobile…" />
+          <span className="ml-auto text-[13px] tabular-nums text-muted-foreground">{grouped.length.toLocaleString("en-IN")} unit{grouped.length === 1 ? "" : "s"}</span>
         </div>
-      </div>
 
-
-      {guardsLoading || balancesLoading ? (
-        <div className="rounded-2xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">Loading…</div>
-      ) : grouped.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">
-          <ShieldCheck className="mx-auto mb-2 h-8 w-8 opacity-40" />
-          {q.trim() ? "No recoverable stock matches your search." : "No stock is currently due for recovery."}
+        <div className="mt-4">
+          {guardsLoading || balancesLoading ? (
+            <div className="rounded-[20px] border border-border px-5 py-6 text-center text-sm text-muted-foreground">Loading…</div>
+          ) : grouped.length === 0 ? (
+            <div className="rounded-[20px] border border-border px-5 py-6 text-center text-sm text-muted-foreground">
+              {q.trim() ? "No recoverable stock matches your search." : "No stock is currently due for recovery."}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {grouped.map(({ unit, guards: gList }) => (
+                <UnitBlock
+                  key={unit?.id ?? "__unassigned__"}
+                  unit={unit}
+                  guards={gList}
+                  balByGuard={balByGuard}
+                  itemMap={itemMap}
+                  onCollect={(g) => setOpenGuard(g.id)}
+                />
+              ))}
+            </div>
+          )}
         </div>
-      ) : (
-        <div className="modern-business-form">
-          {grouped.map(({ unit, guards: gList }) => (
-            <UnitBlock
-              key={unit?.id ?? "__unassigned__"}
-              unit={unit}
-              guards={gList}
-              balByGuard={balByGuard}
-              itemMap={itemMap}
-              onCollect={(g) => setOpenGuard(g.id)}
-            />
-          ))}
-        </div>
-      )}
+      </section>
 
       {activeGuard && (
         <CollectDialog
@@ -481,21 +479,17 @@ function UnitBlock({ unit, guards, balByGuard, itemMap, onCollect }: {
 }) {
   const [open, setOpen] = useState(true);
   return (
-    <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
-      <button onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between gap-3 border-b border-border/60 px-5 py-4 text-left transition hover:bg-secondary/30">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-500/10 text-cyan-600">
-            <Warehouse className="h-4 w-4" />
-          </div>
-          <div>
-            <div className="text-sm font-semibold text-foreground">{unit ? `${unit.code} · ${unit.name}` : "Unassigned guards"}</div>
-            <div className="text-[11px] text-muted-foreground">{guards.length} guard{guards.length === 1 ? "" : "s"}</div>
-          </div>
-        </div>
+    <div className="overflow-hidden rounded-[20px] border border-border">
+      <button type="button" data-no-pill onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-secondary/70">
+        <RegisterNameCell
+          name={unit ? `${unit.code} · ${unit.name}` : "Unassigned guards"}
+          avatarText={unit?.name ?? "Unassigned"}
+          secondary={`${guards.length} guard${guards.length === 1 ? "" : "s"}`}
+        />
         {open ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
       </button>
       {open && (
-        <div className="divide-y divide-border/50">
+        <div className="divide-y divide-border border-t border-border">
           {guards.map((g) => {
             const bals = balByGuard.get(g.id) ?? [];
             const totalQty = bals.reduce((s, b) => s + Number(b.qty || 0), 0);
@@ -505,22 +499,22 @@ function UnitBlock({ unit, guards, balByGuard, itemMap, onCollect }: {
             return (
               <div
                 key={g.id}
-                className={`flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${isPendingOff ? "bg-rose-500/5" : ""}`}
+                className={`flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${isPendingOff ? "bg-destructive/5" : ""}`}
               >
-                <div className="flex items-center gap-3">
-                  <div className={`flex h-10 w-10 items-center justify-center rounded-full ${isPendingOff ? "bg-rose-500/15 text-rose-600" : "bg-emerald-500/10 text-emerald-600"}`}>
-                    <ShieldCheck className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-[11px] font-medium ${isPendingOff ? "bg-destructive/15 text-destructive" : "bg-brand-soft text-accent"}`}>
+                    {initialsOf(g.full_name)}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
                       <span>{g.full_name}</span>
                       {isPendingOff && (
-                        <span className="inline-flex items-center rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-700">
+                        <span className="inline-flex items-center rounded-full bg-destructive/15 px-2 py-0.5 text-[11px] font-medium text-destructive">
                           Offboarding · collect pending
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-muted-foreground">{g.employee_code ?? "—"}{g.mobile ? ` · +91 ${g.mobile}` : ""}</div>
+                    <div className="text-[12px] text-muted-foreground">{g.employee_code ?? "—"}{g.mobile ? ` · +91 ${g.mobile}` : ""}</div>
                     <div className="mt-1 flex flex-wrap gap-1.5">
                       {bals.length === 0 && <span className="text-[11px] text-muted-foreground">Nothing assigned</span>}
                       {bals.map((b, i) => (
@@ -539,7 +533,8 @@ function UnitBlock({ unit, guards, balByGuard, itemMap, onCollect }: {
                     size="sm"
                     disabled={bals.length === 0}
                     onClick={() => onCollect(g)}
-                    className={`h-9 rounded-md ${isPendingOff ? "bg-rose-600 text-white hover:bg-rose-700" : ""}`}
+                    variant={isPendingOff ? "destructive" : "default"}
+                    className="h-9 rounded-full"
                   >
                     <PackageCheck className="mr-1.5 h-4 w-4" /> {isPendingOff ? "Confirm collection" : "Recover"}
                   </Button>

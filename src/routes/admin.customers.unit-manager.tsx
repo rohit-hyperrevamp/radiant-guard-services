@@ -1,14 +1,14 @@
 import { matchesSearch, statusRank } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { ScrollingText } from "@/components/ScrollingText";
 import { notifySaved } from "@/components/ConfirmProvider";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { MultiSelectFilter } from "@/components/MultiSelectFilter";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Download, Edit2, MapPin, Plus, Search, Warehouse, X } from "lucide-react";
+import { Download, Edit2, MapPin, Plus, Warehouse, X } from "lucide-react";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Badge } from "@/components/ui/badge";
 import { DeleteGuardButton } from "@/components/DeleteGuardButton";
 import { csvDate, csvJoin, csvMapLink, csvStatus, csvYesNo, downloadCsv } from "@/lib/csv-export";
@@ -321,6 +321,118 @@ function UnitManagerPage() {
 
   const activeCount = scopedUnits.filter((u) => u.status === "active").length;
 
+  const exportClients = () =>
+    downloadCsv(
+      "units",
+      rows.map((u) => ({
+        unitCode: u.code,
+        unitName: u.name,
+        customer: u.customerLabel,
+        branch: u.branchLabel,
+        location: u.location,
+        state: u.stateLabel,
+        city: u.cityLabel,
+        zone: u.zone,
+        branchSapCode: u.branchSapCode,
+        description: u.description,
+        status: csvStatus(u.status),
+        contractStartDate: csvDate(u.contractStartDate),
+        contractEndDate: csvDate(u.contractEndDate),
+        pan: u.panNumber,
+        gstPayable: csvYesNo(u.gstPayable),
+        gstType: u.gstType,
+        gst: u.gstNumber,
+        billingContact: csvJoin([u.billingSalutation, u.billingName], " "),
+        billingAddress: csvJoin(
+          [
+            u.billingAddress1,
+            u.billingAddress2,
+            u.billingCity,
+            u.billingDistrict,
+            u.billingState,
+            u.billingPincode,
+            u.billingCountry,
+          ],
+        ),
+        shippingSameAsBilling: csvYesNo(u.shippingSameAsBilling),
+        shippingSameAsOrganisation: csvYesNo(u.shippingSameAsOrg),
+        shippingContact: csvJoin([u.shippingSalutation, u.shippingName], " "),
+        shippingAddress: csvJoin(
+          [
+            u.shippingAddress1,
+            u.shippingAddress2,
+            u.shippingCity,
+            u.shippingDistrict,
+            u.shippingState,
+            u.shippingPincode,
+            u.shippingCountry,
+          ],
+        ),
+        reportingOfficers: csvJoin(
+          u.reportingOfficers.map((officer) =>
+            csvJoin(
+              [
+                officer.name,
+                officer.isPrimary ? "Primary" : "Secondary",
+                officer.isActive ? "Active" : "Inactive",
+              ],
+              " | ",
+            ),
+          ),
+          " ; ",
+        ),
+        emergencyContact: csvJoin(
+          [u.emergencyContactName, u.emergencyContactMobile],
+          " | ",
+        ),
+        nearbyHospital: csvJoin(
+          [u.nearbyHospitalName, u.nearbyHospitalMobile],
+          " | ",
+        ),
+        ambulance: csvJoin([u.ambulanceName, u.ambulanceMobile], " | "),
+        latitude: u.latitude,
+        longitude: u.longitude,
+        mapLink: csvMapLink(u.latitude, u.longitude),
+      })),
+      [
+        { key: "unitCode", header: "Client code" },
+        { key: "unitName", header: "Client name" },
+        { key: "customer", header: "Organization" },
+        { key: "branch", header: "Branch" },
+        { key: "location", header: "Location" },
+        { key: "state", header: "State" },
+        { key: "city", header: "City" },
+        { key: "zone", header: "Zone" },
+        { key: "branchSapCode", header: "Branch SAP code" },
+        { key: "description", header: "Description" },
+        { key: "status", header: "Status" },
+        { key: "contractStartDate", header: "Contract start" },
+        { key: "contractEndDate", header: "Contract end" },
+        { key: "pan", header: "PAN" },
+        { key: "gstPayable", header: "GST payable" },
+        { key: "gstType", header: "GST type" },
+        { key: "gst", header: "GST" },
+        { key: "billingContact", header: "Billing contact" },
+        { key: "billingAddress", header: "Billing address" },
+        { key: "shippingSameAsBilling", header: "Shipping same as billing" },
+        { key: "shippingSameAsOrganisation", header: "Shipping same as organisation" },
+        { key: "shippingContact", header: "Shipping contact" },
+        { key: "shippingAddress", header: "Shipping / Deployment address" },
+        { key: "reportingOfficers", header: "Reporting officers" },
+        { key: "emergencyContact", header: "Emergency contact" },
+        { key: "nearbyHospital", header: "Nearby hospital" },
+        { key: "ambulance", header: "Ambulance" },
+        { key: "latitude", header: "Latitude" },
+        { key: "longitude", header: "Longitude" },
+        { key: "mapLink", header: "Map link" },
+      ],
+    );
+  const openEdit = (u: Unit) => {
+    setEditing(u);
+    setFormOpen(true);
+  };
+  const stateCount = new Set(scopedUnits.map((u) => (u.clientState || u.billingState || "").trim()).filter(Boolean)).size;
+
   return (
     <div>
       <PageHeader
@@ -328,10 +440,32 @@ function UnitManagerPage() {
         eyebrow="Organizations"
         icon={Warehouse}
         description="Track operational clients deployed across branches."
-        crumbs={[
-          { label: "Organizations", to: "/admin/customers/customer-manager" },
-          { label: "Clients" },
-        ]}
+        crumbs={[{ label: "Organizations", to: "/admin/customers/customer-manager" }]}
+        actions={
+          !isHrExecutive ? (
+            <>
+              <Button
+                variant="outline"
+                className="rounded-full"
+                onClick={exportClients}
+                disabled={rows.length === 0}
+              >
+                <Download className="mr-1.5 h-4 w-4" />
+                Export
+              </Button>
+              <Button
+                className="rounded-full"
+                onClick={() => {
+                  setEditing(null);
+                  setFormOpen(true);
+                }}
+              >
+                <Plus className="mr-1.5 h-4 w-4" />
+                Add client
+              </Button>
+            </>
+          ) : undefined
+        }
         kpis={
           <>
             <PageStat label="Total clients" value={scopedUnits.length} icon={Warehouse} />
@@ -341,231 +475,114 @@ function UnitManagerPage() {
         }
       />
 
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 grid grid-cols-1 gap-1.5 rounded-xl border border-border/60 bg-card/60 p-2 sm:mb-4 sm:flex sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="grid min-w-0 w-full grid-cols-2 gap-1.5 sm:flex sm:flex-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
-          <div className="relative col-span-2 w-full sm:min-w-56 sm:max-w-sm sm:flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={queryInput}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by code, name, branch, organization…"
-              className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30"
+      <RegisterCard
+        title="Client register"
+        subtitle={`${scopedUnits.length.toLocaleString("en-IN")} clients · ${stateCount.toLocaleString("en-IN")} states`}
+        tabs={
+          <RegisterTabs
+            label="Client status"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            items={[
+              { value: "all", label: "All", count: scopedUnits.length },
+              { value: "active", label: "Active", count: activeCount },
+              { value: "inactive", label: "Inactive", count: scopedUnits.length - activeCount },
+            ]}
+          />
+        }
+        filters={
+          <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <MultiSelectFilter
+              options={orgOptions}
+              selected={orgFilter}
+              onChange={(next) => {
+                setOrgFilter(next);
+                const selectedOrganizations = new Set(next);
+                const eligibleUnits = next.length === 0
+                  ? scopedUnits
+                  : scopedUnits.filter((unit) => unit.customerId && selectedOrganizations.has(unit.customerId));
+                const eligibleStates = new Set(
+                  eligibleUnits.map((unit) => (unit.clientState || unit.billingState || "").trim()).filter((value): value is string => Boolean(value)),
+                );
+                const nextStates = stateFilter.filter((state) => eligibleStates.has(state));
+                setStateFilter(nextStates);
+                const selectedStates = new Set(nextStates);
+                const eligibleCities = new Set(
+                  eligibleUnits
+                    .filter((unit) => selectedStates.size === 0 || selectedStates.has((unit.clientState || unit.billingState || "").trim()))
+                    .map((unit) => (unit.clientCity || unit.billingCity || "").trim())
+                    .filter((value): value is string => Boolean(value)),
+                );
+                setCityFilter((current) => current.filter((city) => eligibleCities.has(city)));
+              }}
+              allLabel="All organizations"
+              className="h-10 w-full shrink-0 rounded-full sm:w-auto sm:min-w-52"
+            />
+            <MultiSelectFilter
+              options={stateOptions}
+              selected={stateFilter}
+              onChange={(next) => {
+                setStateFilter(next);
+                const selectedStates = new Set(next);
+                const eligibleCities = new Set(
+                  unitsForSelectedOrganizations
+                    .filter((unit) => selectedStates.size === 0 || selectedStates.has((unit.clientState || unit.billingState || "").trim()))
+                    .map((unit) => (unit.clientCity || unit.billingCity || "").trim())
+                    .filter((value): value is string => Boolean(value)),
+                );
+                setCityFilter((current) => current.filter((city) => eligibleCities.has(city)));
+              }}
+              allLabel="All states"
+              className="h-10 w-full shrink-0 rounded-full sm:w-auto sm:min-w-36"
+            />
+            <MultiSelectFilter
+              options={cityOptions}
+              selected={cityFilter}
+              onChange={setCityFilter}
+              allLabel="All cities"
+              className="h-10 w-full shrink-0 rounded-full sm:w-auto sm:min-w-36"
             />
           </div>
-          <MultiSelectFilter
-            options={orgOptions}
-            selected={orgFilter}
-            onChange={(next) => {
-              setOrgFilter(next);
-              const selectedOrganizations = new Set(next);
-              const eligibleUnits = next.length === 0
-                ? scopedUnits
-                : scopedUnits.filter((unit) => unit.customerId && selectedOrganizations.has(unit.customerId));
-              const eligibleStates = new Set(
-                eligibleUnits.map((unit) => (unit.clientState || unit.billingState || "").trim()).filter((value): value is string => Boolean(value)),
-              );
-              const nextStates = stateFilter.filter((state) => eligibleStates.has(state));
-              setStateFilter(nextStates);
-              const selectedStates = new Set(nextStates);
-              const eligibleCities = new Set(
-                eligibleUnits
-                  .filter((unit) => selectedStates.size === 0 || selectedStates.has((unit.clientState || unit.billingState || "").trim()))
-                  .map((unit) => (unit.clientCity || unit.billingCity || "").trim())
-                  .filter((value): value is string => Boolean(value)),
-              );
-              setCityFilter((current) => current.filter((city) => eligibleCities.has(city)));
-            }}
-            allLabel="All organizations"
-            className="h-10 w-full shrink-0 rounded-xl border-transparent bg-card/80 shadow-sm sm:w-auto sm:min-w-52"
+        }
+        search={
+          <RegisterSearch
+            value={queryInput}
+            onChange={setQuery}
+            placeholder="Search by code, name, branch, organization…"
           />
-          <MultiSelectFilter
-            options={stateOptions}
-            selected={stateFilter}
-            onChange={(next) => {
-              setStateFilter(next);
-              const selectedStates = new Set(next);
-              const eligibleCities = new Set(
-                unitsForSelectedOrganizations
-                  .filter((unit) => selectedStates.size === 0 || selectedStates.has((unit.clientState || unit.billingState || "").trim()))
-                  .map((unit) => (unit.clientCity || unit.billingCity || "").trim())
-                  .filter((value): value is string => Boolean(value)),
-              );
-              setCityFilter((current) => current.filter((city) => eligibleCities.has(city)));
-            }}
-            allLabel="All states"
-            className="h-10 w-full shrink-0 rounded-xl border-transparent bg-card/80 shadow-sm sm:w-auto sm:min-w-36"
-          />
-          <MultiSelectFilter
-            options={cityOptions}
-            selected={cityFilter}
-            onChange={setCityFilter}
-            allLabel="All cities"
-            className="h-10 w-full shrink-0 rounded-xl border-transparent bg-card/80 shadow-sm sm:w-auto sm:min-w-36"
-          />
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-10 w-full shrink-0 rounded-xl border-transparent bg-card/80 shadow-sm sm:w-[140px]">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="inactive">Inactive</SelectItem>
-              <SelectItem value="all">All statuses</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        {!isHrExecutive && <div className="directory-actions grid grid-cols-2 gap-1.5 sm:flex sm:gap-2">
-          <Button
-            variant="outline"
-            onClick={() =>
-              downloadCsv(
-                "units",
-                rows.map((u) => ({
-                  unitCode: u.code,
-                  unitName: u.name,
-                  customer: u.customerLabel,
-                  branch: u.branchLabel,
-                  location: u.location,
-                  state: u.stateLabel,
-                  city: u.cityLabel,
-                  zone: u.zone,
-                  branchSapCode: u.branchSapCode,
-                  description: u.description,
-                  status: csvStatus(u.status),
-                  contractStartDate: csvDate(u.contractStartDate),
-                  contractEndDate: csvDate(u.contractEndDate),
-                  pan: u.panNumber,
-                  gstPayable: csvYesNo(u.gstPayable),
-                  gstType: u.gstType,
-                  gst: u.gstNumber,
-                  billingContact: csvJoin([u.billingSalutation, u.billingName], " "),
-                  billingAddress: csvJoin(
-                    [
-                      u.billingAddress1,
-                      u.billingAddress2,
-                      u.billingCity,
-                      u.billingDistrict,
-                      u.billingState,
-                      u.billingPincode,
-                      u.billingCountry,
-                    ],
-                  ),
-                  shippingSameAsBilling: csvYesNo(u.shippingSameAsBilling),
-                  shippingSameAsOrganisation: csvYesNo(u.shippingSameAsOrg),
-                  shippingContact: csvJoin([u.shippingSalutation, u.shippingName], " "),
-                  shippingAddress: csvJoin(
-                    [
-                      u.shippingAddress1,
-                      u.shippingAddress2,
-                      u.shippingCity,
-                      u.shippingDistrict,
-                      u.shippingState,
-                      u.shippingPincode,
-                      u.shippingCountry,
-                    ],
-                  ),
-                  reportingOfficers: csvJoin(
-                    u.reportingOfficers.map((officer) =>
-                      csvJoin(
-                        [
-                          officer.name,
-                          officer.isPrimary ? "Primary" : "Secondary",
-                          officer.isActive ? "Active" : "Inactive",
-                        ],
-                        " | ",
-                      ),
-                    ),
-                    " ; ",
-                  ),
-                  emergencyContact: csvJoin(
-                    [u.emergencyContactName, u.emergencyContactMobile],
-                    " | ",
-                  ),
-                  nearbyHospital: csvJoin(
-                    [u.nearbyHospitalName, u.nearbyHospitalMobile],
-                    " | ",
-                  ),
-                  ambulance: csvJoin([u.ambulanceName, u.ambulanceMobile], " | "),
-                  latitude: u.latitude,
-                  longitude: u.longitude,
-                  mapLink: csvMapLink(u.latitude, u.longitude),
-                })),
-                [
-                  { key: "unitCode", header: "Client code" },
-                  { key: "unitName", header: "Client name" },
-                  { key: "customer", header: "Organization" },
-                  { key: "branch", header: "Branch" },
-                  { key: "location", header: "Location" },
-                  { key: "state", header: "State" },
-                  { key: "city", header: "City" },
-                  { key: "zone", header: "Zone" },
-                  { key: "branchSapCode", header: "Branch SAP code" },
-                  { key: "description", header: "Description" },
-                  { key: "status", header: "Status" },
-                  { key: "contractStartDate", header: "Contract start" },
-                  { key: "contractEndDate", header: "Contract end" },
-                  { key: "pan", header: "PAN" },
-                  { key: "gstPayable", header: "GST payable" },
-                  { key: "gstType", header: "GST type" },
-                  { key: "gst", header: "GST" },
-                  { key: "billingContact", header: "Billing contact" },
-                  { key: "billingAddress", header: "Billing address" },
-                  { key: "shippingSameAsBilling", header: "Shipping same as billing" },
-                  { key: "shippingSameAsOrganisation", header: "Shipping same as organisation" },
-                  { key: "shippingContact", header: "Shipping contact" },
-                  { key: "shippingAddress", header: "Shipping / Deployment address" },
-                  { key: "reportingOfficers", header: "Reporting officers" },
-                  { key: "emergencyContact", header: "Emergency contact" },
-                  { key: "nearbyHospital", header: "Nearby hospital" },
-                  { key: "ambulance", header: "Ambulance" },
-                  { key: "latitude", header: "Latitude" },
-                  { key: "longitude", header: "Longitude" },
-                  { key: "mapLink", header: "Map link" },
-                ],
-              )
-            }
-            disabled={rows.length === 0}
-            className="h-9 rounded-lg px-2.5 text-xs sm:h-10 sm:rounded-xl sm:px-4 sm:text-sm"
-          >
-            <Download className="mr-1.5 h-4 w-4" />
-            Export
-          </Button>
-          <Button
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-            className="h-9 rounded-lg bg-primary px-2.5 text-xs text-primary-foreground shadow-sm hover:bg-primary/90 sm:h-10 sm:rounded-xl sm:px-4 sm:text-sm"
-          >
-            <Plus className="mr-1.5 h-4 w-4" />
-            Add client
-          </Button>
-        </div>}
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-border/60 bg-card/70 backdrop-blur-xl shadow-[0_1px_0_0_rgba(255,255,255,0.7)_inset,0_18px_40px_-30px_rgba(15,23,42,0.18)]">
-        <div className="flex items-center justify-between border-b border-border/60 bg-gradient-to-r from-accent/[0.08] via-transparent to-transparent px-5 py-2.5 text-xs text-foreground">
-          <span className="inline-flex items-center gap-2"><span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] text-primary-foreground">{rows.length}</span><span className="uppercase tracking-[0.14em] text-muted-foreground">Total {rows.length === 1 ? "row" : "rows"}</span></span>
-        </div>
+        }
+        count={`${rows.length.toLocaleString("en-IN")} ${rows.length === 1 ? "client" : "clients"}`}
+      >
         <div className="overflow-x-auto">
           <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            <thead className="border-b border-border text-left text-[12px] font-medium text-muted-foreground">
               <tr>
-                <th className="px-5 py-3" data-col="code">Client ID</th>
-                <th className="px-5 py-3">Client</th>
-                <th className="px-5 py-3">Location</th>
-                <th className="px-5 py-3">Organisation</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
+                <th className="px-5 py-3.5 font-medium">Client</th>
+                <th className="px-5 py-3.5 font-medium">Location</th>
+                <th className="px-5 py-3.5 font-medium">Status</th>
+                <th className="px-5 py-3.5 text-right font-medium" data-col="actions">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {pg.pageRows.map((u) => (
-                <tr key={u.id} className="hover:bg-secondary/30">
-                  <td data-label="Client ID" data-col="code" className="px-5 py-3"><CopyableId value={u.code} label="Client ID" /></td>
-                  <td data-label="Name" className="px-5 py-3 font-semibold text-foreground"><ScrollingText text={u.name} /></td>
-                  <td data-label="Location" className="px-5 py-3 text-muted-foreground" data-wrap="true">
+                <tr key={u.id} className="hover:bg-secondary/70">
+                  <td data-label="Client" className="px-5 py-3">
+                    <RegisterNameCell
+                      name={u.name || u.code}
+                      avatarText={u.name || u.code}
+                      secondary={
+                        <>
+                          <CopyableId value={u.code} label="Client ID" className="text-[12px]" />
+                          {u.customerLabel !== "—" ? ` · ${u.customerLabel}` : ""}
+                        </>
+                      }
+                    />
+                  </td>
+                  <td data-label="Location" className="px-5 py-3 text-muted-foreground">
                     <div className="flex min-w-0 items-center gap-2">
-                      <ScrollingText text={[u.cityLabel, u.stateLabel].filter(Boolean).join(" · ")} className="flex-1" />
+                      <span className="min-w-0 flex-1 truncate">
+                        {[u.cityLabel, u.stateLabel].filter(Boolean).join(" · ") || "—"}
+                      </span>
                       {(u.latitude != null && u.longitude != null) && (
                         <a
                           href={`https://www.google.com/maps/search/?api=1&query=${u.latitude},${u.longitude}`}
@@ -579,11 +596,6 @@ function UnitManagerPage() {
                         </a>
                       )}
                     </div>
-                    <ScrollingText text={u.location} className="text-xs text-muted-foreground" />
-                  </td>
-                  <td data-label="Organization" className="px-5 py-3 text-foreground">
-                    <ScrollingText text={u.customerLabel} />
-                    <ScrollingText text={u.branchLabel} className="text-xs text-muted-foreground" />
                   </td>
                   <td data-label="Status" className="px-5 py-3">
                     {canEditClients ? (
@@ -597,25 +609,15 @@ function UnitManagerPage() {
                     )}
                   </td>
                   <td data-label="Actions" className="px-5 py-3 text-right" data-col="actions">
-                    <div className="inline-flex gap-1">
+                    <div className="inline-flex items-center gap-1">
                       <RecordViewButton
                         record={u}
                         title="Unit details"
-                        onEdit={() => { setEditing(u);
-                          setFormOpen(true); }}
+                        onEdit={() => openEdit(u)}
                       />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                        onClick={() => {
-                          setEditing(u);
-                          setFormOpen(true);
-                        }}
-                        aria-label="Edit client"
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
+                      <RowActionsMenu
+                        actions={[{ label: "Edit client", icon: Edit2, onClick: () => openEdit(u) }]}
+                      />
                       {!isHrExecutive && <DeleteGuardButton
                         id={u.id}
                         entityLabel="unit"
@@ -626,14 +628,13 @@ function UnitManagerPage() {
                         ]}
                         onDelete={() => setDeleting(u)}
                       />}
-
                     </div>
                   </td>
                 </tr>
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={4} className="px-5 py-12 text-center text-sm text-muted-foreground">
                     <Warehouse className="mx-auto mb-2 h-6 w-6 opacity-50" />
                     {units.length === 0
                       ? "No clients yet. Add your first client to get started."
@@ -643,10 +644,9 @@ function UnitManagerPage() {
               )}
             </tbody>
           </table>
-          <DataPagination {...pg} />
         </div>
-      </div>
-
+        <DataPagination {...pg} />
+      </RegisterCard>
 
       <UnitFormDialog
         open={formOpen}

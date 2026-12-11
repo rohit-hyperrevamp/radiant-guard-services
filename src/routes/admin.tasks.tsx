@@ -2,9 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { format, formatDistanceToNow, isPast } from "date-fns";
-import { CheckCircle2, Clock, Plus, Search } from "lucide-react";
+import { CheckCircle2, Clock, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -238,16 +239,6 @@ function TasksPage() {
   const [prio, setPrio] = useState("all");
   const [st, setSt] = useState("all");
   const tabRows = lists[tab];
-  const rows = tabRows.filter((t) => {
-    return (
-      (prio === "all" || (t.priority ?? "medium") === prio) &&
-      (st === "all" || (st === "pending" ? !done(t) : st === "review" ? taskSubmitted(t) : st === "completed" ? t.status === "completed" && !taskSubmitted(t) : t.status === st)) &&
-      matchesSearch(q, [t.title, t.description, name(t.created_by), name(t.assignee_id), t.department_id ? depts.get(t.department_id) : ''])
-    );
-  });
-  const prioCounts = PRIORITIES.slice()
-    .reverse()
-    .map((p) => ({ p, n: tabRows.filter((t) => (t.priority ?? "medium") === p).length }));
   const current = all.find((t) => t.id === openId);
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['tasks'] });
@@ -255,13 +246,44 @@ function TasksPage() {
     void qc.invalidateQueries({ queryKey: ['task-proofs'] });
     void qc.invalidateQueries({ queryKey: ['tasks-summary-tile'] });
   };
-  const listedGroups = new Set<string>();
-  const groupedRows = tab === 'mine' ? rows : rows.filter(t => { const key = t.assignment_group_id || t.id; if (listedGroups.has(key)) return false; listedGroups.add(key); return true; });
-  const displayRows = groupedRows.filter(t => tab === 'mine' || st !== 'completed' || all.filter(x => (x.assignment_group_id || x.id) === (t.assignment_group_id || t.id)).every(taskFinished));
+  const groupKey = (t: Task) => t.assignment_group_id || t.id;
+  const groupsByKey = useMemo(() => {
+    const m = new Map<string, Task[]>();
+    for (const t of tasksQ.data ?? []) {
+      const k = t.assignment_group_id || t.id;
+      const list = m.get(k);
+      if (list) list.push(t);
+      else m.set(k, [t]);
+    }
+    return m;
+  }, [tasksQ.data]);
+  const statusMatch = (t: Task, s: string) =>
+    s === "all" || (s === "pending" ? !done(t) : s === "review" ? taskSubmitted(t) : s === "completed" ? t.status === "completed" && !taskSubmitted(t) : t.status === s);
+  // Same filtering as the list, for one status value (used for the list and the status tab counts).
+  const displayFor = (s: string) => {
+    const filteredRows = tabRows.filter((t) =>
+      (prio === "all" || (t.priority ?? "medium") === prio) &&
+      statusMatch(t, s) &&
+      matchesSearch(q, [t.title, t.description, name(t.created_by), name(t.assignee_id), t.department_id ? depts.get(t.department_id) : '']),
+    );
+    const listedGroups = new Set<string>();
+    const grouped = tab === 'mine' ? filteredRows : filteredRows.filter(t => { const key = groupKey(t); if (listedGroups.has(key)) return false; listedGroups.add(key); return true; });
+    return grouped.filter(t => tab === 'mine' || s !== 'completed' || (groupsByKey.get(groupKey(t)) ?? []).every(taskFinished));
+  };
+  const displayRows = displayFor(st);
+  const statusOptions = [
+    { value: "all", label: "All" },
+    { value: "pending", label: "Pending" },
+    { value: "review", label: "For review" },
+    ...Object.entries(STATUS).map(([v, x]) => ({ value: v, label: x.label })),
+  ];
+  const statusTabs = statusOptions
+    .map((o) => ({ ...o, count: o.value === st ? displayRows.length : displayFor(o.value).length }))
+    .filter((o) => o.value === "all" || o.value === st || o.count > 0);
   const groupMembers = groupId ? all.filter(t => (t.assignment_group_id || t.id) === groupId) : [];
 
   return (
-    <div className="space-y-4 p-4">
+    <div className="space-y-4">
       <PageHeader
         title="Tasks"
         description="Assign work with a due time, follow it until it is done, and keep the proof in one place."
@@ -270,105 +292,85 @@ function TasksPage() {
             <Plus className="h-4 w-4" /> New Task
           </Button>
         }
+        kpis={
+          <>
+            {[
+              {label: 'Assigned to me', value: summaryQ.data?.mine.total, tab: 'mine', status: 'all'},
+              {label: 'My pending work', value: summaryQ.data?.mine.open, tab: 'mine', status: 'pending'},
+              {label: 'Awaiting my review', value: summaryQ.data?.created.review, tab: 'assigned', status: 'review'},
+              {label: 'Created by me', value: summaryQ.data?.created.total, tab: 'assigned', status: 'all', sub: summaryQ.data ? `${summaryQ.data.created.completed} completed` : undefined},
+            ].map(c => (
+              <PageStat
+                key={c.label}
+                label={c.label}
+                value={summaryQ.error ? '—' : c.value ?? '…'}
+                sub={c.sub}
+                active={tab === c.tab && st === c.status}
+                onClick={() => {setTab(c.tab as 'mine' | 'assigned');setSt(c.status);}}
+              />
+            ))}
+          </>
+        }
       />
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="Task totals">
-        {[
-          {label: 'Created by me', value: summaryQ.data?.created.total, tab: 'assigned', status: 'all'},
-          {label: 'Assigned to me', value: summaryQ.data?.mine.total, tab: 'mine', status: 'all'},
-          {label: 'My pending work', value: summaryQ.data?.mine.open, tab: 'mine', status: 'pending'},
-          {label: 'Awaiting my review', value: summaryQ.data?.created.review, tab: 'assigned', status: 'review'},
-          {label: 'Completed work', value: summaryQ.data?.created.completed, tab: 'assigned', status: 'completed'},
-        ].map(c => <Button key={c.label} data-panel="true" variant="outline" className="h-auto min-h-20 flex-col items-start gap-2 p-3" onClick={() => {setTab(c.tab as 'mine' | 'assigned');setSt(c.status);}}><span className="text-xs text-muted-foreground">{c.label}</span><span className="text-2xl font-semibold">{summaryQ.error ? '—' : c.value ?? '…'}</span></Button>)}
-      </section>
-      <div className="flex flex-wrap gap-2">
-        {tabs.map((t) => (
-          <button
-            key={t.k}
-            onClick={() => setTab(t.k)}
-            className={cn(
-              "rounded-full border px-3 py-1.5 text-sm",
-              tab === t.k
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-card hover:bg-muted/50",
-            )}
-          >
-            {t.l} <span className="ml-1 opacity-70">{t.k === 'mine' ? lists[t.k].length : new Set(lists[t.k].map(x => x.assignment_group_id || x.id)).size}</span>
-          </button>
-        ))}
-      </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {prioCounts.map((c) => (
-          <button
-            key={c.p}
-            data-panel="true"
-            onClick={() => setPrio(prio === c.p ? "all" : c.p)}
-            className={cn(
-              "rounded-xl border border-border bg-card p-3 text-left transition hover:bg-muted/50",
-              prio === c.p && "ring-2 ring-primary",
-            )}
-          >
-            <PriorityBadge p={c.p} />
-            <div className="mt-1 font-display text-2xl font-semibold tabular-nums text-foreground">
-              {c.n}
-            </div>
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            className="pl-8"
-            placeholder="Search task name, person, department…"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
+      <RegisterCard
+        title="Tasks"
+        subtitle={tasksQ.isLoading ? "Loading tasks…" : `${displayRows.length.toLocaleString("en-IN")} shown · ${tabs.find((x) => x.k === tab)?.l ?? ""}`}
+        tabs={
+          <RegisterTabs
+            label="Task view"
+            value={tab}
+            onChange={(v) => setTab(v as typeof tab)}
+            items={tabs.map((t) => ({
+              value: t.k,
+              label: t.l,
+              count: t.k === 'mine' ? lists[t.k].length : new Set(lists[t.k].map(x => x.assignment_group_id || x.id)).size,
+            }))}
           />
-        </div>
-        <SearchSelect
-          className="sm:w-44"
-          value={st}
-          onChange={setSt}
-          options={[
-            { value: "all", label: "All statuses" },
-            { value: "pending", label: "Pending work" },
-            { value: "review", label: "Submitted for review" },
-            ...Object.entries(STATUS).map(([v, s]) => ({ value: v, label: s.label })),
-          ]}
-        />
-        <SearchSelect
-          className="sm:w-40"
-          value={prio}
-          onChange={setPrio}
-          options={[
-            { value: "all", label: "All priorities" },
-            ...PRIORITIES.map((p) => ({ value: p, label: priorityLabel(p) })),
-          ]}
-        />
-      </div>
-      <div className="divide-y divide-border rounded-xl border border-border bg-card">
+        }
+        filters={
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+            <div className="min-w-0 flex-1">
+              <RegisterTabs label="Task status" value={st} onChange={setSt} items={statusTabs} />
+            </div>
+            <SearchSelect
+              className="w-full rounded-full lg:w-44"
+              value={prio}
+              onChange={setPrio}
+              options={[
+                { value: "all", label: "All priorities" },
+                ...PRIORITIES.map((p) => ({ value: p, label: priorityLabel(p) })),
+              ]}
+            />
+          </div>
+        }
+        search={<RegisterSearch value={q} onChange={setQ} placeholder="Search task name, person, department…" />}
+        count={tasksQ.isLoading ? "" : `${displayRows.length.toLocaleString("en-IN")} task${displayRows.length === 1 ? "" : "s"}`}
+      >
+      <div className="divide-y divide-border">
         {tasksQ.isLoading && <div className="p-4 text-sm text-muted-foreground">Loading…</div>}
         {!tasksQ.isLoading && displayRows.length === 0 && (
           <div className="p-6 text-center text-sm text-muted-foreground">No tasks here.</div>
         )}
         {tasksQ.error && <p className="p-4 text-sm text-destructive">Could not load tasks: {tasksQ.error.message}</p>}
         {displayRows.map((t) => {
-          const members = tab === 'mine' ? [t] : all.filter(x => (x.assignment_group_id || x.id) === (t.assignment_group_id || t.id));
+          const members = tab === 'mine' ? [t] : (groupsByKey.get(groupKey(t)) ?? [t]);
           const overdue = t.due_at && !done(t) && isPast(new Date(t.due_at));
           return (
             <button
               key={t.id}
+              type="button"
               data-panel="true"
               onClick={() => members.length > 1 ? setGroupId(t.assignment_group_id || t.id) : setOpenId(t.id)}
-              className="flex w-full items-start justify-between gap-3 p-3 text-left hover:bg-muted/40"
+              className="flex w-full flex-col gap-2 px-4 py-3 text-left transition-colors hover:bg-secondary/60 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5"
             >
-              <div className="min-w-0">
-                <div className="truncate font-medium">{t.title}</div>
-                <div className="mt-0.5 text-xs text-muted-foreground">
-                  {nameRole(t.created_by)} → {members.length > 1 ? `${members.length} employees` : nameRole(t.assignee_id)}
-                  {t.department_id ? ` · ${depts.get(t.department_id) ?? ""}` : ""}
-                </div>
+              <div className="min-w-0 flex-1">
+                <RegisterNameCell
+                  name={t.title}
+                  avatarText={members.length > 1 ? name(t.created_by) : name(t.assignee_id)}
+                  secondary={`${nameRole(t.created_by)} → ${members.length > 1 ? `${members.length} employees` : nameRole(t.assignee_id)}${t.department_id ? ` · ${depts.get(t.department_id) ?? ""}` : ""}`}
+                />
               </div>
-              <div className="flex shrink-0 flex-col items-end gap-1">
+              <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 pl-12 sm:flex-col sm:items-end sm:pl-0">
                 <div className="flex items-center gap-1.5">
                   <PriorityBadge p={t.priority} />
                   <span
@@ -394,6 +396,7 @@ function TasksPage() {
           );
         })}
       </div>
+      </RegisterCard>
 
       {creating && (
         <CreateTaskDialog

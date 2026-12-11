@@ -53,7 +53,7 @@ export function PageHeader({
       className={cn("relative mb-2 pt-[env(safe-area-inset-top,0px)] sm:mb-5 sm:pt-0", className)}
     >
       {/* Mobile: compact glass bar. Desktop: large title straight on the canvas (no box), pill actions on the right. */}
-      <div className="mobile-glass-surface relative overflow-hidden border-b border-border/50 bg-card/55 px-2 pb-2 pt-1 sm:overflow-visible sm:border-0 sm:bg-transparent sm:px-1 sm:pb-1 sm:pt-1">
+      <div className="relative px-1 pb-1 pt-1">
         <div className="relative flex min-w-0 flex-col gap-2.5 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-4">
           <div className="flex min-w-0 items-center gap-2.5 sm:items-start sm:gap-3">
             {Icon && (
@@ -72,7 +72,7 @@ export function PageHeader({
               <h1 className="font-display text-[20px] font-medium leading-tight tracking-[-0.025em] text-foreground sm:truncate sm:text-[30px] sm:leading-[1.1]">
                 {title}
               </h1>
-              {crumbs && crumbs.length > 0 && (
+              {crumbs && dedupeCrumbs([...crumbs, { label: title }]).length > 1 && (
                 <nav aria-label="Breadcrumb" className="mt-1.5 hidden items-center gap-1.5 text-[13px] text-muted-foreground sm:flex">
                   {dedupeCrumbs([...crumbs, { label: title }]).map((c, i, all) => (
                     <span key={`${c.label}-${i}`} className="flex items-center gap-1.5">
@@ -101,7 +101,7 @@ export function PageHeader({
         </div>
 
         {kpis && (
-          <div className="relative mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:gap-3 lg:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] [&>*]:min-w-0">
+          <div className="relative mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:gap-3 lg:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] [&>*]:min-w-0 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2">
             {withHeroTiles(kpis)}
           </div>
         )}

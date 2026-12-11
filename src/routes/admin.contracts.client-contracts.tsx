@@ -41,6 +41,7 @@ import {
   FileSpreadsheet,
   FileText,
   Flag,
+  MoreHorizontal,
   Plus,
   RefreshCcw,
   Search,
@@ -69,12 +70,15 @@ import {
   type FormulaContext,
 } from "@/lib/formula-engine";
 
-import { DeleteGuardButton } from "@/components/DeleteGuardButton";
+import { useDependencyCounts } from "@/components/DeleteGuardButton";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { toast } from "sonner";
 import { CopyableId } from "@/components/CopyableId";
 import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
-import { PageHeader, PageStat } from "@/components/PageHeader";
+import { PageHeader } from "@/components/PageHeader";
+import { DashTile, DashTileGrid, DashTileHeader, DashTileNumber } from "@/components/DashboardTiles";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu, type RegisterTab, type RowAction } from "@/components/RegisterCard";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFormStep } from "@/components/GuidedForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -2910,318 +2914,327 @@ function ClientContractsPage() {
     };
   }, [items, statusCounts]);
 
+  // Status pills over the register (same vocabulary as the old KPI tiles; counts across both record tabs).
+  const statusTabValue = statusFilter.length === 0 ? "all" : statusFilter.length === 1 ? statusFilter[0] : "";
+  const statusTabs: RegisterTab[] = [
+    { value: "all", label: "All", count: isLoading ? null : overview.total },
+    { value: "active", label: "Active", count: isLoading ? null : overview.active },
+    { value: "pending_approval", label: "Pending", count: isLoading ? null : overview.pending_approval },
+    { value: "expired", label: "Expired", count: isLoading ? null : overview.expired },
+    { value: "inactive", label: "Inactive", count: isLoading ? null : overview.inactive },
+    ...(overview.lost > 0 || statusFilter.includes("lost")
+      ? [{ value: "lost", label: "Lost", count: isLoading ? null : overview.lost }]
+      : []),
+  ];
+  const organisationCount = customers.length;
+  const clientCount = units.length;
+
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="Client Contracts"
         eyebrow="Contracts"
         description={isHrReadOnly ? "View contracts across organisations and clients." : "Manage contracts across organisations and clients."}
         crumbs={[{ label: "Contracts" }, { label: "Client Contracts" }]}
-        kpis={
+        className="mb-0 sm:mb-0"
+        actions={
           <>
-            <PageStat label="All contracts" value={isLoading ? "—" : overview.total} />
-            <PageStat
-              label="Active"
-              value={isLoading ? "—" : overview.active}
-              tone="accent"
-              active={statusFilter.length === 1 && statusFilter[0] === "active"}
-              onClick={() => applyStatusTile("active")}
-            />
-            <PageStat
-              label="Renewals ≤ 6 months"
-              value={isLoading ? "—" : renewalCount6m}
-              tone="warning"
-              active={renewalOnly}
-              onClick={() => {
-                setTab("client");
-                setStatusFilter([]);
-                setRenewalOnly((v) => !v);
-              }}
-            />
-            <PageStat
-              label="Inactive"
-              value={isLoading ? "—" : overview.inactive}
-              tone="warning"
-              active={statusFilter.length === 1 && statusFilter[0] === "inactive"}
-              onClick={() => applyStatusTile("inactive")}
-            />
-            <PageStat
-              label="Expired"
-              value={overview.expired}
-              tone="destructive"
-              active={statusFilter.length === 1 && statusFilter[0] === "expired"}
-              onClick={() => applyStatusTile("expired")}
-            />
-            <PageStat
-              label="Pending Approval"
-              value={overview.pending_approval}
-              tone="warning"
-              active={statusFilter.length === 1 && statusFilter[0] === "pending_approval"}
-              onClick={() => applyStatusTile("pending_approval")}
-            />
-
-
+            {canExportContracts && (
+              <Button
+                variant="outline"
+                disabled={items.length === 0}
+                onClick={() => setExportOpen(true)}
+                className="rounded-full"
+              >
+                <Download className="mr-1.5 h-4 w-4" />
+                Export
+              </Button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="rounded-full" aria-label="More contract actions">
+                  <MoreHorizontal className="mr-1.5 h-4 w-4" />
+                  More
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-48">
+                <DropdownMenuItem asChild>
+                  <RouterLink to="/admin/contracts/bulk-rate-revision">
+                    <Copy className="mr-2 h-4 w-4" />
+                    Bulk rate revision
+                  </RouterLink>
+                </DropdownMenuItem>
+                {canEdit && (
+                  <DropdownMenuItem onSelect={() => importInputRef.current?.click()}>
+                    <Upload className="mr-2 h-4 w-4" />
+                    Import contract
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {canEdit && (
+              <Button
+                onClick={() => {
+                  setEditing(null);
+                  setFormOpen(true);
+                }}
+                className="rounded-full bg-primary font-medium text-primary-foreground hover:bg-primary/90"
+              >
+                <Plus className="mr-1.5 h-4 w-4" />
+                Create contract
+              </Button>
+            )}
           </>
         }
       />
 
-
-
-
-
-      <Tabs
-        value={tab}
-        onValueChange={(v) => {
-          setTab(v as RecordType);
-        }}
-        className="mb-4"
-      >
-        <TabsList>
-          <TabsTrigger value="client">
-            Contracts <span className="ml-1.5 text-xs text-muted-foreground">({tabCounts.clients})</span>
-          </TabsTrigger>
-          {!isHrReadOnly && (
-            <TabsTrigger value="prospect">
-              Pending Approval <span className="ml-1.5 text-xs text-muted-foreground">({tabCounts.prospects})</span>
-            </TabsTrigger>
-          )}
-        </TabsList>
-      </Tabs>
-
-      <div className="mobile-directory-toolbar mb-3 grid grid-cols-2 items-center gap-1.5 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex sm:flex-wrap sm:justify-end sm:border-0 sm:bg-transparent sm:p-0">
-        <div className="col-span-2 grid min-w-0 grid-cols-1 items-center gap-2 sm:mr-auto sm:flex">
-          <Select value={windowFilter} onValueChange={setWindowFilter}>
-            <SelectTrigger className="h-10 w-full rounded-xl sm:w-[220px]">
-              <SelectValue placeholder="All payroll windows" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All payroll windows</SelectItem>
-              {payrollWindows.map((w) => (
-                <SelectItem key={w.id} value={w.id}>
-                  {w.label} ({w.windowStartDay}–{w.windowEndDay})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {windowFilter !== "all" && (
-            <span className="hidden rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary sm:inline-flex">
-              {filtered.length} contract{filtered.length === 1 ? "" : "s"} in this window — matches
-              Attendance, Payroll &amp; Invoicing scope
-            </span>
-          )}
-        </div>
-        <Button asChild size="sm" className="h-9 rounded-lg px-2.5 text-xs sm:h-10 sm:px-4 sm:text-sm">
-          <RouterLink to="/admin/contracts/bulk-rate-revision">
-            <Copy className="mr-1.5 h-4 w-4" />
-            <span className="sm:hidden">Bulk rate</span>
-            <span className="hidden sm:inline">Bulk rate revision</span>
-          </RouterLink>
-        </Button>
-        {canExportContracts && <Button
-          variant="outline"
-          disabled={items.length === 0}
-          onClick={() => setExportOpen(true)}
-          className="h-9 rounded-lg px-2.5 text-xs sm:h-10 sm:px-4 sm:text-sm"
-        >
-          <Download className="mr-1.5 h-4 w-4" />
-          <span className="sm:hidden">Export</span><span className="hidden sm:inline">Export Contracts</span>
-        </Button>}
-        <ContractExportDialog
-          open={exportOpen}
-          onOpenChange={setExportOpen}
-          all={items}
-          shown={filtered}
-          onExportList={(rows, label) =>
-            downloadCsv(
-                label,
-                rows.map((c) => ({
-                  code: c.contractCode,
-                  organization: c.orgName,
-                  state: c.stateLabel ?? "",
-                  unit: `${c.unitCode} – ${c.unitName}`,
-                  start: csvDate(c.startDate),
-                  end: csvDate(c.endDate),
-                  description: c.description,
-                  gst: c.gstOption.toUpperCase(),
-                  status: STATUS_LABEL[deriveStatus(c)],
-                })),
-                [
-                  { key: "code", header: "Contract ID" },
-                  { key: "organization", header: "Organization" },
-                  { key: "state", header: "State" },
-                  { key: "unit", header: "Client" },
-                  { key: "start", header: "Start date" },
-                  { key: "end", header: "End date" },
-                  { key: "description", header: "Description" },
-                  { key: "gst", header: "GST option" },
-                  { key: "status", header: "Status" },
-                ],
-              )
+      <ContractExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        all={items}
+        shown={filtered}
+        onExportList={(rows, label) =>
+          downloadCsv(
+              label,
+              rows.map((c) => ({
+                code: c.contractCode,
+                organization: c.orgName,
+                state: c.stateLabel ?? "",
+                unit: `${c.unitCode} – ${c.unitName}`,
+                start: csvDate(c.startDate),
+                end: csvDate(c.endDate),
+                description: c.description,
+                gst: c.gstOption.toUpperCase(),
+                status: STATUS_LABEL[deriveStatus(c)],
+              })),
+              [
+                { key: "code", header: "Contract ID" },
+                { key: "organization", header: "Organization" },
+                { key: "state", header: "State" },
+                { key: "unit", header: "Client" },
+                { key: "start", header: "Start date" },
+                { key: "end", header: "End date" },
+                { key: "description", header: "Description" },
+                { key: "gst", header: "GST option" },
+                { key: "status", header: "Status" },
+              ],
+            )
+        }
+        onExportOne={async (c) => {
+          try {
+            await exportContractToXlsx(c);
+            toast.success(`Exported ${c.contractCode || c.prospectCode}.xlsx`);
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Export failed");
           }
-          onExportOne={async (c) => {
-            try {
-              await exportContractToXlsx(c);
-              toast.success(`Exported ${c.contractCode || c.prospectCode}.xlsx`);
-            } catch (err) {
-              toast.error(err instanceof Error ? err.message : "Export failed");
+        }}
+      />
+      {canEdit && (
+        <input
+          ref={importInputRef}
+          type="file"
+          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          className="hidden"
+          onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) return;
+          try {
+            const buf = await file.arrayBuffer();
+            const peek = await inspectContractWorkbook(buf);
+            if (peek.existing) {
+              const unitLabel = unitById.get(peek.existing.unitId)?.name ?? "";
+              const ok = await confirmAction({
+                title: "Update an existing contract?",
+                description: `Contract ${peek.code}${unitLabel ? ` (${unitLabel})` : ""} already exists and is currently ${peek.existing.status}. Importing this file will OVERWRITE its details and replace all of its resource lines. This cannot be undone.`,
+                confirmText: "Yes, update it",
+                cancelText: "Cancel",
+                destructive: true,
+              });
+              if (!ok) return;
             }
+            const res = await importContractFromXlsx(buf);
+            toast.success(
+              `Contract ${res.contractCode} ${res.action === "created" ? "imported" : "updated"} from Excel`,
+            );
+            await qc.invalidateQueries({ queryKey: QK });
+
+          } catch (err) {
+            console.error("[contract import]", err);
+            toast.error(importErrorMessage(err));
+
+          }
           }}
         />
-        {canEdit && (
-          <input
-            ref={importInputRef}
-            type="file"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            className="hidden"
-            onChange={async (e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (!file) return;
-            try {
-              const buf = await file.arrayBuffer();
-              const peek = await inspectContractWorkbook(buf);
-              if (peek.existing) {
-                const unitLabel = unitById.get(peek.existing.unitId)?.name ?? "";
-                const ok = await confirmAction({
-                  title: "Update an existing contract?",
-                  description: `Contract ${peek.code}${unitLabel ? ` (${unitLabel})` : ""} already exists and is currently ${peek.existing.status}. Importing this file will OVERWRITE its details and replace all of its resource lines. This cannot be undone.`,
-                  confirmText: "Yes, update it",
-                  cancelText: "Cancel",
-                  destructive: true,
-                });
-                if (!ok) return;
-              }
-              const res = await importContractFromXlsx(buf);
-              toast.success(
-                `Contract ${res.contractCode} ${res.action === "created" ? "imported" : "updated"} from Excel`,
-              );
-              await qc.invalidateQueries({ queryKey: QK });
+      )}
 
-            } catch (err) {
-              console.error("[contract import]", err);
-              toast.error(importErrorMessage(err));
+      {/* Overview: dashboard KPI tiles, at most four. */}
+      <DashTileGrid>
+        <DashTile tone="ink">
+          <DashTileHeader label="All contracts" sub="contracts and drafts" arrow={false} />
+          <DashTileNumber>{isLoading ? "—" : overview.total.toLocaleString("en-IN")}</DashTileNumber>
+        </DashTile>
+        <DashTile
+          tone="brand"
+          label="Renewals due in 6 months"
+          onClick={() => {
+            setTab("client");
+            setStatusFilter([]);
+            setRenewalOnly((v) => !v);
+          }}
+        >
+          <DashTileHeader label="Renewals ≤ 6 months" sub={renewalOnly ? "showing renewals — tap to clear" : "tap to list them"} />
+          <DashTileNumber>{isLoading ? "—" : renewalCount6m.toLocaleString("en-IN")}</DashTileNumber>
+        </DashTile>
+        <DashTile>
+          <DashTileHeader label="Organisations" sub="with a contract or draft" arrow={false} />
+          <DashTileNumber>{isLoading ? "—" : organisationCount.toLocaleString("en-IN")}</DashTileNumber>
+        </DashTile>
+        <DashTile>
+          <DashTileHeader label="Clients" sub="sites under contract" arrow={false} />
+          <DashTileNumber>{isLoading ? "—" : clientCount.toLocaleString("en-IN")}</DashTileNumber>
+        </DashTile>
+      </DashTileGrid>
 
-            }
-            }}
-          />
-        )}
-        {canEdit && (
-          <>
-            <Button
-              variant="outline"
-              onClick={() => importInputRef.current?.click()}
-              className="h-9 rounded-lg px-2.5 text-xs sm:h-10 sm:px-4 sm:text-sm"
-            >
-              <Upload className="mr-1.5 h-4 w-4" />
-              <span className="sm:hidden">Import</span><span className="hidden sm:inline">Import Contract</span>
-            </Button>
-            <Button
-              onClick={() => {
-                setEditing(null);
-                setFormOpen(true);
-              }}
-              className="h-9 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 sm:h-10 sm:px-4 sm:text-sm"
-            >
-              <Plus className="mr-1.5 h-4 w-4" />
-              <span className="sm:hidden">Create</span><span className="hidden sm:inline">Create Contract</span>
-            </Button>
-          </>
-        )}
-      </div>
-
-      {/* Filters */}
-      <div className="mobile-directory-filters mb-4 rounded-xl border border-border bg-card p-2 sm:rounded-2xl sm:p-4">
-        <div className="grid grid-cols-2 gap-1.5 sm:gap-3 lg:grid-cols-[minmax(0,1fr)_repeat(5,minmax(0,180px))_auto]">
-          <div className="relative col-span-2 lg:col-span-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={queryInput}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by contract ID, client, organisation…"
-              className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30"
-            />
-          </div>
-          <MultiSelectFilter
-            selected={orgFilter}
-            onChange={(v) => {
-              setOrgFilter(v);
-              setUnitFilter([]);
-            }}
-            options={customers.map((c) => ({ value: c.id, label: c.name }))}
-            allLabel="All organizations"
-          />
-          <MultiSelectFilter
-            selected={unitFilter}
-            onChange={setUnitFilter}
-            options={units
-              .filter((u) => orgFilter.length === 0 || (u.customerId != null && orgFilter.includes(u.customerId)))
-              .map((u) => ({ value: u.id, label: `${u.code} – ${u.name}` }))}
-            allLabel="All units"
-          />
-          <MultiSelectFilter
-            selected={stateFilter}
-            onChange={(v) => {
-              setStateFilter(v);
-              setCityFilter([]);
-            }}
-            options={stateOptions}
-            allLabel="All states"
-          />
-          <MultiSelectFilter
-            selected={cityFilter}
-            onChange={setCityFilter}
-            options={cityOptions}
-            allLabel="All cities"
-          />
-          <MultiSelectFilter
-            selected={statusFilter}
-            onChange={setStatusFilter}
-            options={STATUS_OPTIONS.map((s) => ({ value: s.value, label: s.label }))}
-            allLabel="All statuses"
-          />
-          <Button
-            variant="outline"
-            className="h-9 rounded-lg px-2.5 text-xs sm:h-10 sm:px-4 sm:text-sm"
-            disabled={!hasFilters}
-            onClick={() => {
-              setQuery("");
-              setOrgFilter([]);
-              setUnitFilter([]);
-              setStateFilter([]);
-              setCityFilter([]);
-              setStatusFilter([]);
-              setWindowFilter("all");
-              setRenewalOnly(false);
+      <RegisterCard
+        title={tab === "client" ? "Contracts" : "Pending approval"}
+        subtitle={
+          windowFilter !== "all"
+            ? `${filtered.length} contract${filtered.length === 1 ? "" : "s"} in this window — matches Attendance, Payroll & Invoicing scope`
+            : "Contracts across organisations and clients. Open any row for its full contract."
+        }
+        actions={
+          <Tabs
+            value={tab}
+            onValueChange={(v) => {
+              setTab(v as RecordType);
             }}
           >
-            <X className="mr-1.5 h-4 w-4" /> Clear
-          </Button>
-        </div>
-        <div className="mt-3 text-xs text-muted-foreground">
-          {isLoading ? (
-            "Loading contracts…"
-          ) : error ? (
-            "Contracts could not be loaded."
-          ) : (
-            <>Showing <span className="font-semibold text-foreground">{filtered.length}</span> of {items.length} contracts</>
-          )}
-          {renewalOnly && (
-            <span className="ml-2 rounded-full bg-amber-500/10 px-2 py-0.5 font-semibold text-amber-600">
-              Up for renewal by {renewalWindow.to}
-            </span>
-          )}
-        </div>
-
-      </div>
-
-      <div className="ios-table-card overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="min-w-0 overflow-x-auto overscroll-x-contain">
+            <TabsList>
+              <TabsTrigger value="client">
+                Contracts <span className="ml-1.5 text-xs text-muted-foreground">({tabCounts.clients})</span>
+              </TabsTrigger>
+              {!isHrReadOnly && (
+                <TabsTrigger value="prospect">
+                  Pending Approval <span className="ml-1.5 text-xs text-muted-foreground">({tabCounts.prospects})</span>
+                </TabsTrigger>
+              )}
+            </TabsList>
+          </Tabs>
+        }
+        tabs={
+          <RegisterTabs
+            label="Contract status"
+            items={statusTabs}
+            value={statusTabValue}
+            onChange={(v) => {
+              if (v === "all") {
+                setStatusFilter([]);
+                setRenewalOnly(false);
+                return;
+              }
+              // Same jump as the old status tiles; re-picking the active pill keeps it selected.
+              if (statusFilter.length === 1 && statusFilter[0] === v) return;
+              applyStatusTile(v as UnifiedStatus);
+            }}
+          />
+        }
+        filters={
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            <Select value={windowFilter} onValueChange={setWindowFilter}>
+              <SelectTrigger className="h-10 w-full rounded-xl" aria-label="Payroll window">
+                <SelectValue placeholder="All payroll windows" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All payroll windows</SelectItem>
+                {payrollWindows.map((w) => (
+                  <SelectItem key={w.id} value={w.id}>
+                    {w.label} ({w.windowStartDay}–{w.windowEndDay})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <MultiSelectFilter
+              selected={orgFilter}
+              onChange={(v) => {
+                setOrgFilter(v);
+                setUnitFilter([]);
+              }}
+              options={customers.map((c) => ({ value: c.id, label: c.name }))}
+              allLabel="All organizations"
+            />
+            <MultiSelectFilter
+              selected={unitFilter}
+              onChange={setUnitFilter}
+              options={units
+                .filter((u) => orgFilter.length === 0 || (u.customerId != null && orgFilter.includes(u.customerId)))
+                .map((u) => ({ value: u.id, label: `${u.code} – ${u.name}` }))}
+              allLabel="All units"
+            />
+            <MultiSelectFilter
+              selected={stateFilter}
+              onChange={(v) => {
+                setStateFilter(v);
+                setCityFilter([]);
+              }}
+              options={stateOptions}
+              allLabel="All states"
+            />
+            <MultiSelectFilter
+              selected={cityFilter}
+              onChange={setCityFilter}
+              options={cityOptions}
+              allLabel="All cities"
+            />
+          </div>
+        }
+        search={
+          <>
+            <RegisterSearch
+              value={queryInput}
+              onChange={setQuery}
+              placeholder="Search by contract ID, client, organisation…"
+            />
+            {hasFilters && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-9 gap-1.5 rounded-full text-xs"
+                onClick={() => {
+                  setQuery("");
+                  setOrgFilter([]);
+                  setUnitFilter([]);
+                  setStateFilter([]);
+                  setCityFilter([]);
+                  setStatusFilter([]);
+                  setWindowFilter("all");
+                  setRenewalOnly(false);
+                }}
+              >
+                <X className="h-3.5 w-3.5" /> Clear filters
+              </Button>
+            )}
+            {renewalOnly && (
+              <span className="rounded-full bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning">
+                Up for renewal by {renewalWindow.to}
+              </span>
+            )}
+          </>
+        }
+        count={
+          isLoading
+            ? "Loading contracts…"
+            : error
+              ? "Contracts could not be loaded."
+              : `${filtered.length.toLocaleString("en-IN")} of ${items.length.toLocaleString("en-IN")} contracts`
+        }
+      >
+        <div className="ios-table-card min-w-0 overflow-x-auto overscroll-x-contain">
           <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              <tr>
-                <th className="px-5 py-3" data-col="code">{tab === "client" ? "Contract ID" : "Draft ID"}</th>
-                <th className="px-5 py-3">Organization</th>
+            <thead className="text-left text-[12px] font-medium text-muted-foreground">
+              <tr className="border-b border-border">
                 <th className="px-5 py-3">Client</th>
+                <th className="px-5 py-3" data-col="code">{tab === "client" ? "Contract ID" : "Draft ID"}</th>
                 {tab === "client" ? (
                   <>
                     <th className="px-5 py-3" data-col="date">Start</th>
@@ -3235,159 +3248,118 @@ function ClientContractsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {pg.pageRows.map((c) => (
-                <tr key={c.id} className="hover:bg-secondary/30">
-                  <td className="px-5 py-3" data-col="code">
+              {pg.pageRows.map((c) => {
+                const pendingApproval =
+                  tab === "prospect" && c.approvalStatus === "pending" && c.prospectStage !== "lost" && canApprove;
+                const canResubmit =
+                  tab === "prospect" && c.approvalStatus === "rejected" && c.prospectStage !== "lost" && canEdit;
+                return (
+                <tr key={c.id} className="hover:bg-secondary/70">
+                  <td className="px-5 py-3 text-foreground" data-label="Client">
+                    <RegisterNameCell
+                      name={c.unitName}
+                      avatarText={c.orgName || c.unitName}
+                      secondary={[c.unitCode, c.orgName].filter(Boolean).join(" · ")}
+                    />
+                  </td>
+                  <td className="px-5 py-3" data-col="code" data-label={tab === "client" ? "Contract ID" : "Draft ID"}>
                     <CopyableId value={tab === "client" ? c.contractCode : c.prospectCode} label={tab === "client" ? "Contract ID" : "Draft ID"} />
-                  </td>
-                  <td className="px-5 py-3 font-medium text-foreground">
-                    <ScrollingText text={c.orgName} />
-                  </td>
-                  <td className="px-5 py-3 text-foreground">
-                    <div className="cell-stack">
-                      <span className="cell-secondary font-mono">{c.unitCode}</span>
-                      <ScrollingText text={c.unitName} />
-                    </div>
                   </td>
                   {tab === "client" ? (
                   <>
-                    <td className="px-5 py-3 text-muted-foreground" data-col="date">{c.startDate || "—"}</td>
-                    <td className="px-5 py-3 text-muted-foreground" data-col="date">{c.endDate || "—"}</td>
+                    <td className="px-5 py-3 text-muted-foreground" data-col="date" data-label="Start">{c.startDate || "—"}</td>
+                    <td className="px-5 py-3 text-muted-foreground" data-col="date" data-label="End">{c.endDate || "—"}</td>
                   </>
                 ) : (
-                  <td className="px-5 py-3 text-muted-foreground" data-col="date">
+                  <td className="px-5 py-3 text-muted-foreground" data-col="date" data-label="Start">
                     {c.startDate || "—"}
                   </td>
                 )}
-                <td className="px-5 py-3" data-col="status">
+                <td className="px-5 py-3" data-col="status" data-label="Status">
                     <StatusBadge
                       status={deriveStatus(c)}
                       reason={c.approvalStatus === "rejected" ? c.rejectionReason : ""}
                     />
                   </td>
                   <td className="px-5 py-3 text-right" data-col="actions">
-                    <div className="inline-flex gap-1">
+                    <div className="inline-flex items-center gap-1">
                       <Button
                         size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-accent"
+                        variant="outline"
+                        className="h-8 rounded-full px-3 text-xs"
                         onClick={() => setViewing(c)}
                         aria-label="View contract"
                         title="View contract"
                       >
-                        <Eye className="h-4 w-4" />
+                        <Eye className="mr-1.5 h-3.5 w-3.5" />
+                        View
                       </Button>
-                      {canEdit && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                          onClick={() => {
-                            setEditing(c);
-                            setFormOpen(true);
-                          }}
-                          aria-label="Edit"
-                          title="Edit"
-                        >
-                          <Edit2 className="h-4 w-4" />
-                        </Button>
-                      )}
-                      {canExportContracts && <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-accent"
-                        onClick={async () => {
-                          try {
-                            await exportContractToXlsx(c);
-                            toast.success(`Exported ${c.contractCode || c.prospectCode}.xlsx`);
-                          } catch (err) {
-                            toast.error(err instanceof Error ? err.message : "Export failed");
-                          }
-                        }}
-                        aria-label="Export to Excel"
-                        title="Export to Excel"
-                      >
-                        <FileSpreadsheet className="h-4 w-4" />
-                      </Button>}
-                      {canCopy && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 w-8 p-0 text-muted-foreground hover:text-accent"
-                          disabled={duplicateMut.isPending}
-                          onClick={async () => {
-                            try {
-                              const res = await duplicateMut.mutateAsync(c.id);
-                              toast.success(`Duplicated as ${res.code} (inactive)`);
-                            } catch (err) {
-                              toast.error(err instanceof Error ? err.message : "Duplicate failed");
-                            }
-                          }}
-                          aria-label="Duplicate contract"
-                          title="Duplicate contract"
-                        >
-                          <Copy className="h-4 w-4" />
-                        </Button>
-                      )}
-                      {canDelete && (
-                        <DeleteGuardButton
-                          id={c.id}
-                          entityLabel="contract"
-                          checks={[
-                            { table: "contract_resources", column: "contract_id", label: "resource lines" },
-                          ]}
-                          onDelete={() => setDeleting(c)}
-                        />
-                      )}
-                      {tab === "prospect" &&
-                        c.approvalStatus === "pending" &&
-                        c.prospectStage !== "lost" &&
-                        canApprove && (
-                          <>
-                            <Button
-                              size="icon"
-                              data-variant="success"
-                              className="h-8 w-8 rounded-full bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
-                              onClick={() => setApprovalTarget({ contract: c, mode: "approve" })}
-                              title="Approve & sign contract"
-                              aria-label="Approve"
-                            >
-                              <CheckCircle2 className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              size="icon"
-                              data-variant="danger"
-                              variant="outline"
-                              className="h-8 w-8 rounded-full border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
-                              onClick={() => setApprovalTarget({ contract: c, mode: "reject" })}
-                              title="Reject"
-                              aria-label="Reject"
-                            >
-                              <XCircle className="h-4 w-4" />
-                            </Button>
-                          </>
-                        )}
-                      {tab === "prospect" &&
-                        c.approvalStatus === "rejected" &&
-                        c.prospectStage !== "lost" &&
-                        canEdit && (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="text-muted-foreground hover:text-accent"
-                            onClick={() =>
-                              resubmitMut.mutate({ id: c.id, prospectCode: c.prospectCode })
-                            }
-                            title="Resubmit for approval"
-                            aria-label="Resubmit"
-                          >
-                            <RefreshCcw className="h-4 w-4" />
-                          </Button>
-                        )}
+                      <ContractRowMenu
+                        contractId={c.id}
+                        canDelete={canDelete}
+                        onDelete={() => setDeleting(c)}
+                        actions={[
+                          {
+                            label: "Approve & sign",
+                            icon: CheckCircle2,
+                            hidden: !pendingApproval,
+                            onClick: () => setApprovalTarget({ contract: c, mode: "approve" }),
+                          },
+                          {
+                            label: "Reject",
+                            icon: XCircle,
+                            hidden: !pendingApproval,
+                            onClick: () => setApprovalTarget({ contract: c, mode: "reject" }),
+                          },
+                          {
+                            label: "Resubmit for approval",
+                            icon: RefreshCcw,
+                            hidden: !canResubmit,
+                            onClick: () => resubmitMut.mutate({ id: c.id, prospectCode: c.prospectCode }),
+                          },
+                          {
+                            label: "Edit",
+                            icon: Edit2,
+                            hidden: !canEdit,
+                            onClick: () => {
+                              setEditing(c);
+                              setFormOpen(true);
+                            },
+                          },
+                          {
+                            label: "Export to Excel",
+                            icon: FileSpreadsheet,
+                            hidden: !canExportContracts,
+                            onClick: async () => {
+                              try {
+                                await exportContractToXlsx(c);
+                                toast.success(`Exported ${c.contractCode || c.prospectCode}.xlsx`);
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : "Export failed");
+                              }
+                            },
+                          },
+                          {
+                            label: "Duplicate contract",
+                            icon: Copy,
+                            hidden: !canCopy,
+                            disabled: duplicateMut.isPending,
+                            onClick: async () => {
+                              try {
+                                const res = await duplicateMut.mutateAsync(c.id);
+                                toast.success(`Duplicated as ${res.code} (inactive)`);
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : "Duplicate failed");
+                              }
+                            },
+                          },
+                        ]}
+                      />
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               {isLoading && (
                 <tr>
                   <td colSpan={8} className="px-5 py-12 text-center text-sm text-muted-foreground">
@@ -3422,7 +3394,7 @@ function ClientContractsPage() {
           </table>
           <DataPagination {...pg} />
         </div>
-      </div>
+      </RegisterCard>
 
       <ContractFormDialog
         open={formOpen}
@@ -3541,6 +3513,41 @@ function ClientContractsPage() {
         }}
       />
     </div>
+  );
+}
+
+const CONTRACT_DELETE_CHECKS = [
+  { table: "contract_resources", column: "contract_id", label: "resource lines" },
+];
+
+/**
+ * A contract row's secondary actions in one "⋯" menu. Delete keeps the DeleteGuardButton rule:
+ * it stays disabled while resource lines are still linked to the contract.
+ */
+function ContractRowMenu({
+  contractId,
+  canDelete,
+  onDelete,
+  actions,
+}: {
+  contractId: string;
+  canDelete: boolean;
+  onDelete: () => void;
+  actions: RowAction[];
+}) {
+  const { data } = useDependencyCounts(canDelete ? contractId : undefined, CONTRACT_DELETE_CHECKS);
+  const blocked = (data?.total ?? 0) > 0;
+  const blockedLabel = blocked
+    ? `Delete — remove ${(data?.breakdown ?? []).map((b) => `${b.count} ${b.label}`).join(", ")} first`
+    : "Delete";
+  return (
+    <RowActionsMenu
+      label="More contract actions"
+      actions={[
+        ...actions,
+        { label: blockedLabel, icon: Trash2, destructive: true, hidden: !canDelete, disabled: blocked, onClick: onDelete },
+      ]}
+    />
   );
 }
 

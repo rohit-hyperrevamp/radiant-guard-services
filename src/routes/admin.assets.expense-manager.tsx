@@ -2,7 +2,7 @@ import { LongText } from "@/components/LongText";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
-import { Receipt, Download, Edit2, Plus, Search, Trash2 } from "lucide-react";
+import { Download, Edit2, Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
@@ -10,6 +10,7 @@ import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -194,70 +195,80 @@ function AssetExpenseManagerPage() {
         description="Track maintenance, society, repair, and utility expenses for company properties."
         crumbs={[{ label: "Assets", to: "/admin/assets" }, { label: "Expense Manager" }]}
         actions={
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={exportCsv}><Download className="h-4 w-4" /> Export</Button>
-            <Button size="sm" onClick={openAdd}><Plus className="h-4 w-4" /> Add Expense</Button>
-          </div>
+          <>
+            <Button variant="outline" className="rounded-full" onClick={exportCsv}><Download className="h-4 w-4" /> Export</Button>
+            <Button className="rounded-full" onClick={openAdd}><Plus className="h-4 w-4" /> Add Expense</Button>
+          </>
         }
       />
 
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="relative w-full max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search vendor, notes…" className="pl-9" />
-        </div>
-        <Select value={propFilter} onValueChange={setPropFilter}>
-          <SelectTrigger className="w-52"><SelectValue placeholder="All properties" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All properties</SelectItem>
-            {propertiesData.map((p) => <SelectItem key={p.id} value={p.id}>{p.house_number}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={catFilter} onValueChange={setCatFilter}>
-          <SelectTrigger className="w-44"><SelectValue placeholder="All categories" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All categories</SelectItem>
-            {CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <div className="ml-auto text-sm font-semibold tabular-nums">Total: ₹{Math.round(totalShown).toLocaleString("en-IN")}</div>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
+      <RegisterCard
+        title="Expense register"
+        subtitle={`Total ₹${Math.round(totalShown).toLocaleString("en-IN")} for the expenses shown`}
+        tabs={
+          <RegisterTabs
+            label="Expense category"
+            value={catFilter}
+            onChange={setCatFilter}
+            items={[
+              { value: "all", label: "All categories", count: items.filter((it) => propFilter === "all" || it.property_id === propFilter).length },
+              ...CATEGORIES.map((c) => ({ value: c, label: c, count: items.filter((it) => it.category === c && (propFilter === "all" || it.property_id === propFilter)).length })),
+            ]}
+          />
+        }
+        filters={
+          <Select value={propFilter} onValueChange={setPropFilter}>
+            <SelectTrigger className="h-10 w-full rounded-full sm:w-52"><SelectValue placeholder="All properties" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All properties</SelectItem>
+              {propertiesData.map((p) => <SelectItem key={p.id} value={p.id}>{p.house_number}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        }
+        search={<RegisterSearch value={q} onChange={setQ} placeholder="Search vendor, notes…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} of ${items.length.toLocaleString("en-IN")}`}
+      >
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-              <tr>{["Date", "Property", "Category", "Amount", "Payment", "Vendor", "Notes", "Enabled", ""].map((h) => <th key={h} className="px-5 py-3 whitespace-nowrap">{h}</th>)}</tr>
+          <table className="ios-table w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-[12px] text-muted-foreground">{["Property · date", "Category", "Amount", "Payment · vendor", "Notes", "Enabled", ""].map((h, idx) => <th key={h || idx} className="px-4 py-3 font-medium whitespace-nowrap">{h}</th>)}</tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody>
               {filtered.length === 0 && (
-                <tr><td colSpan={9} className="px-5 py-12 text-center text-muted-foreground">
-                  <Receipt className="mx-auto mb-2 h-6 w-6 opacity-40" /> No expenses recorded.
+                <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">
+                  No expenses recorded.
                 </td></tr>
               )}
               {pg.pageRows.map((it) => (
-                <tr key={it.id} className="hover:bg-muted/30">
-                  <td className="px-5 py-3">{fmtDate(it.expense_date)}</td>
-                  <td className="px-5 py-3 font-semibold">{propMap.get(it.property_id) ?? "—"}</td>
-                  <td className="px-5 py-3"><span className="rounded-full bg-muted px-2 py-0.5 text-xs">{it.category}</span></td>
-                  <td className="px-5 py-3 tabular-nums">₹{Math.round(it.amount).toLocaleString("en-IN")}</td>
-                  <td className="px-5 py-3">{it.payment_mode || "—"}</td>
-                  <td className="px-5 py-3">{it.vendor_name || "—"}</td>
-                  <td className="px-5 py-3" title={it.notes}><LongText text={it.notes} title="Notes" /></td>
-                  <td className="px-5 py-3"><Switch checked={it.enabled} onCheckedChange={async (v) => {
+                <tr key={it.id} className="border-t border-border transition-colors hover:bg-secondary/60">
+                  <td data-label="Property · date" className="px-4 py-3">
+                    <RegisterNameCell name={propMap.get(it.property_id) ?? "—"} secondary={fmtDate(it.expense_date)} />
+                  </td>
+                  <td data-label="Category" className="px-4 py-3"><span className="whitespace-nowrap rounded-full bg-secondary px-2.5 py-0.5 text-[12px]">{it.category}</span></td>
+                  <td data-label="Amount" className="px-4 py-3 whitespace-nowrap tabular-nums">₹{Math.round(it.amount).toLocaleString("en-IN")}</td>
+                  <td data-label="Payment · vendor" className="px-4 py-3">
+                    {it.payment_mode || "—"}
+                    {it.vendor_name && <span className="block max-w-[14rem] truncate text-[12px] text-muted-foreground">{it.vendor_name}</span>}
+                  </td>
+                  <td data-label="Notes" className="px-4 py-3" title={it.notes}><LongText text={it.notes} title="Notes" /></td>
+                  <td data-label="Enabled" className="px-4 py-3"><Switch checked={it.enabled} aria-label={it.enabled ? "Disable expense" : "Enable expense"} onCheckedChange={async (v) => {
                     const { error } = await supabase.from("property_expenses" as never).update({ enabled: v } as never).eq("id", it.id);
                     if (error) { toast.error(error.message); return; }
                     qc.invalidateQueries({ queryKey: QK });
                   }} /></td>
-                  <td className="px-5 py-3 text-right">
+                  <td data-label="Actions" data-col="actions" className="px-4 py-3 text-right">
                     <div className="inline-flex items-center gap-1">
                       <RecordViewButton
                         record={it}
                         title="Expense details"
                         onEdit={() => openEdit(it)}
                       />
-                      <Button variant="ghost" size="icon" onClick={() => openEdit(it)}><Edit2 className="h-4 w-4" /></Button>
-                      <Button variant="ghost" size="icon" onClick={() => onDelete(it)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                      <RowActionsMenu
+                        actions={[
+                          { label: "Edit", icon: Edit2, onClick: () => openEdit(it) },
+                          { label: "Delete", icon: Trash2, destructive: true, onClick: () => { void onDelete(it); } },
+                        ]}
+                      />
                     </div>
                   </td>
                 </tr>
@@ -266,7 +277,7 @@ function AssetExpenseManagerPage() {
           </table>
         </div>
         <DataPagination {...pg} />
-      </div>
+      </RegisterCard>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl">

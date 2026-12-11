@@ -3,14 +3,15 @@ import { matchesVehicleFilters, vehicleCardFilters } from "@/lib/vehicle-invento
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useCallback, useMemo, useState } from "react";
-import { Car, Download, Edit2, Plus, Search, Trash2 } from "lucide-react";
+import { Car, Download, Edit2, Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,7 +21,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { fmtDate } from "@/lib/vehicle-helpers";
-import { MiniStat } from "@/components/MiniStat";
 import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFormStep } from "@/components/GuidedForm";
 import { useSessionState } from "@/lib/use-session-state";
 
@@ -214,214 +214,168 @@ function VehicleInventoryPage() {
         title="Vehicle Inventory"
         description="Master list of company vehicles."
         crumbs={[{ label: "Vehicles", to: "/admin/vehicles" }, { label: "Inventory" }]}
+        actions={
+          <>
+            <Button
+              variant="outline"
+              className="rounded-full"
+              disabled={filtered.length === 0}
+              onClick={() =>
+                downloadCsv(
+                  "vehicles",
+                  filtered.map((i) => ({
+                    vehicle_id: i.vehicle_id,
+                    vehicle_number: i.vehicle_number,
+                    name: i.name,
+                    owner: i.owner,
+                    brand: i.brand,
+                    make: i.make,
+                    type: i.type,
+                    fuel_type: i.fuel_type,
+                    year: i.year ?? "",
+                    color: i.color,
+                    engine_number: i.engine_number,
+                    chassis_number: i.chassis_number,
+                    registration_date: i.registration_date ?? "",
+                    enabled: i.enabled ? "Yes" : "No",
+                  })),
+                  [
+                    { key: "vehicle_id", header: "Vehicle ID" },
+                    { key: "vehicle_number", header: "Vehicle Number" },
+                    { key: "name", header: "Name" },
+                    { key: "owner", header: "Owner" },
+                    { key: "brand", header: "Brand" },
+                    { key: "make", header: "Make" },
+                    { key: "type", header: "Type" },
+                    { key: "fuel_type", header: "Fuel Type" },
+                    { key: "year", header: "Year" },
+                    { key: "color", header: "Color" },
+                    { key: "engine_number", header: "Engine No." },
+                    { key: "chassis_number", header: "Chassis No." },
+                    { key: "registration_date", header: "Registration Date" },
+                    { key: "enabled", header: "Enabled" },
+                  ],
+                )
+              }
+            >
+              <Download className="mr-1.5 h-4 w-4" />Export
+            </Button>
+            <Button onClick={() => setAddOpen(true)} className="rounded-full">
+              <Plus className="mr-1.5 h-4 w-4" />Add Vehicle
+            </Button>
+          </>
+        }
+        kpis={
+          <>
+            <PageStat label="Total vehicles" value={stats.total.toLocaleString("en-IN")} icon={Car} onClick={() => selectCard("all")} active={activeCard === "all"} />
+            <PageStat label="Enabled" value={stats.enabled.toLocaleString("en-IN")} onClick={() => selectCard("enabled")} active={activeCard === "enabled"} />
+            <PageStat label="Disabled" value={(stats.total - stats.enabled).toLocaleString("en-IN")} onClick={() => { selectCard("all"); setStatusFilter("disabled"); }} active={statusFilter === "disabled"} />
+          </>
+        }
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { key: "all", label: "Total Vehicles", value: stats.total },
-          { key: "enabled", label: "Enabled", value: stats.enabled },
-          ...FUEL_TYPES.filter((f) => f !== "LPG" || stats.byFuel[f]).map((f) => ({ key: f, label: f, value: stats.byFuel[f] ?? 0 })),
-        ].map((card) => (
-          <Button
-            key={card.key}
-            variant="ghost"
-            data-panel
-            aria-label={`Show ${card.label.toLowerCase()} vehicles`}
-            aria-pressed={activeCard === card.key}
-            onClick={() => selectCard(card.key)}
-            className={`block h-auto w-full min-w-0 whitespace-normal rounded-2xl p-0 text-left hover:bg-transparent sm:rounded-[26px] ${activeCard === card.key ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : ""}`}
-          >
-            <MiniStat label={card.label} value={card.value} tone={card.key === "enabled" ? "accent" : undefined} />
-          </Button>
-        ))}
-      </div>
-
-
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search vehicles…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
+      <RegisterCard
+        title="Fleet register"
+        subtitle={`${stats.total.toLocaleString("en-IN")} vehicles · ${stats.enabled.toLocaleString("en-IN")} enabled · ${(stats.total - stats.enabled).toLocaleString("en-IN")} disabled`}
+        tabs={
+          <RegisterTabs
+            label="Vehicle filter"
+            value={activeCard ?? ""}
+            onChange={selectCard}
+            items={[
+              { value: "all", label: "All", count: stats.total },
+              { value: "enabled", label: "Enabled", count: stats.enabled },
+              ...FUEL_TYPES.filter((f) => f !== "LPG" || stats.byFuel[f]).map((f) => ({ value: f, label: f, count: stats.byFuel[f] ?? 0 })),
+            ]}
+          />
+        }
+        filters={
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={typeFilter} onValueChange={setTypeFilter}>
+              <SelectTrigger className="h-10 w-full rounded-full sm:w-40"><SelectValue placeholder="All types" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All types</SelectItem>
+                {TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={fuelFilter} onValueChange={setFuelFilter}>
+              <SelectTrigger className="h-10 w-full rounded-full sm:w-40"><SelectValue placeholder="All fuels" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All fuels</SelectItem>
+                {FUEL_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="h-10 w-full rounded-full sm:w-36"><SelectValue placeholder="Status" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All status</SelectItem>
+                <SelectItem value="enabled">Enabled</SelectItem>
+                <SelectItem value="disabled">Disabled</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-          <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger className="h-10 w-full rounded-lg sm:w-40"><SelectValue placeholder="All types" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All types</SelectItem>
-              {TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <Select value={fuelFilter} onValueChange={setFuelFilter}>
-            <SelectTrigger className="h-10 w-full rounded-lg sm:w-40"><SelectValue placeholder="All fuels" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All fuels</SelectItem>
-              {FUEL_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-10 w-full rounded-lg sm:w-36"><SelectValue placeholder="Status" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All status</SelectItem>
-              <SelectItem value="enabled">Enabled</SelectItem>
-              <SelectItem value="disabled">Disabled</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="directory-actions flex flex-wrap gap-2">
-          <Button onClick={() => setAddOpen(true)} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90">
-            <Plus className="mr-1.5 h-4 w-4" />Add Vehicle
-          </Button>
-          <Button
-            variant="outline"
-            disabled={filtered.length === 0}
-            onClick={() =>
-              downloadCsv(
-                "vehicles",
-                filtered.map((i) => ({
-                  vehicle_id: i.vehicle_id,
-                  vehicle_number: i.vehicle_number,
-                  name: i.name,
-                  owner: i.owner,
-                  brand: i.brand,
-                  make: i.make,
-                  type: i.type,
-                  fuel_type: i.fuel_type,
-                  year: i.year ?? "",
-                  color: i.color,
-                  engine_number: i.engine_number,
-                  chassis_number: i.chassis_number,
-                  registration_date: i.registration_date ?? "",
-                  enabled: i.enabled ? "Yes" : "No",
-                })),
-                [
-                  { key: "vehicle_id", header: "Vehicle ID" },
-                  { key: "vehicle_number", header: "Vehicle Number" },
-                  { key: "name", header: "Name" },
-                  { key: "owner", header: "Owner" },
-                  { key: "brand", header: "Brand" },
-                  { key: "make", header: "Make" },
-                  { key: "type", header: "Type" },
-                  { key: "fuel_type", header: "Fuel Type" },
-                  { key: "year", header: "Year" },
-                  { key: "color", header: "Color" },
-                  { key: "engine_number", header: "Engine No." },
-                  { key: "chassis_number", header: "Chassis No." },
-                  { key: "registration_date", header: "Registration Date" },
-                  { key: "enabled", header: "Enabled" },
-                ],
-              )
-            }
-            className="h-10 rounded-lg"
-          >
-            <Download className="mr-1.5 h-4 w-4" />Export
-          </Button>
-        </div>
-      </div>
-
-
-
-
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-accent/10 px-5 py-2.5 text-xs font-medium text-foreground">
-          <span className="inline-flex items-center gap-2">
-            <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">{filtered.length}</span>
-            <span className="uppercase tracking-[0.14em] text-muted-foreground">Total {filtered.length === 1 ? "vehicle" : "vehicles"}</span>
-          </span>
-        </div>
-
-        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((i) => (
-            <div key={i.id} className="group relative flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-4 shadow-sm transition hover:border-primary/40 hover:shadow-md">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-sm font-bold text-primary">{i.vehicle_number || "—"}</span>
-                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${i.enabled ? "bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-400" : "bg-secondary text-muted-foreground border-border"}`}>
-                      {i.enabled ? "Enabled" : "Disabled"}
-                    </span>
-                  </div>
-                  {i.name && (
-                    <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Car className="h-3.5 w-3.5" />
-                      <span className="font-medium">{i.name}</span>
+        }
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search vehicles…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "vehicle" : "vehicles"}`}
+      >
+        <div className="overflow-x-auto">
+          <table className="ios-table w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-[12px] text-muted-foreground">
+                {["Vehicle", "Type · Fuel", "Owner", "Registered", "Enabled", ""].map((h, idx) => (
+                  <th key={h || idx} className="px-4 py-3 font-medium">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((i) => (
+                <tr key={i.id} className="border-t border-border transition-colors hover:bg-secondary/60">
+                  <td data-label="Vehicle" className="px-4 py-3">
+                    <RegisterNameCell
+                      name={i.vehicle_number || "—"}
+                      secondary={[i.name, [i.brand, i.make].filter(Boolean).join(" / "), i.year, i.color].filter(Boolean).join(" · ") || undefined}
+                      avatarText={i.name || i.vehicle_number}
+                    />
+                  </td>
+                  <td data-label="Type · Fuel" className="px-4 py-3 whitespace-nowrap">{[i.type, i.fuel_type].filter(Boolean).join(" · ") || "—"}</td>
+                  <td data-label="Owner" className="px-4 py-3"><span className="block max-w-[14rem] truncate">{i.owner || "—"}</span></td>
+                  <td data-label="Registered" className="px-4 py-3 whitespace-nowrap tabular-nums">{fmtDate(i.registration_date)}</td>
+                  <td data-label="Enabled" className="px-4 py-3">
+                    <Switch
+                      checked={i.enabled}
+                      aria-label={i.enabled ? "Disable vehicle" : "Enable vehicle"}
+                      onCheckedChange={(val) =>
+                        toggleMut.mutate({ id: i.id, enabled: val }, {
+                          onSuccess: () => toast.success(val ? "Enabled" : "Disabled"),
+                          onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+                        })
+                      }
+                    />
+                  </td>
+                  <td data-label="Actions" data-col="actions" className="px-4 py-3">
+                    <div className="list-row flex items-center justify-end gap-1">
+                      <RecordViewButton
+                        record={i}
+                        title="Inventory details"
+                        onEdit={() => setEditing(i)}
+                      />
+                      <RowActionsMenu
+                        actions={[
+                          { label: "Edit vehicle", icon: Edit2, onClick: () => setEditing(i) },
+                          { label: "Delete vehicle", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
+                        ]}
+                      />
                     </div>
-                  )}
-                </div>
-                <Switch
-                  checked={i.enabled}
-                  onCheckedChange={(val) =>
-                    toggleMut.mutate({ id: i.id, enabled: val }, {
-                      onSuccess: () => toast.success(val ? "Enabled" : "Disabled"),
-                      onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
-                    })
-                  }
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 rounded-lg border border-border/60 bg-secondary/30 p-3 text-xs">
-                <div className="min-w-0">
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Owner</div>
-                  <div className="truncate font-semibold text-foreground">{i.owner || "—"}</div>
-                </div>
-                <div className="min-w-0 text-right">
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Brand / Make</div>
-                  <div className="truncate font-semibold text-foreground">{[i.brand, i.make].filter(Boolean).join(" / ") || "—"}</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Type</div>
-                  <div className="font-medium text-foreground/90">{i.type || "—"}</div>
-                </div>
-                <div className="min-w-0 text-right">
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Fuel</div>
-                  <div className="font-medium text-foreground/90">{i.fuel_type || "—"}</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Engine No.</div>
-                  <div className="truncate font-mono font-medium text-foreground/80">{i.engine_number || "—"}</div>
-                </div>
-                <div className="min-w-0 text-right">
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Chassis No.</div>
-                  <div className="truncate font-mono font-medium text-foreground/80">{i.chassis_number || "—"}</div>
-                </div>
-                <div className="min-w-0 col-span-2">
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Registration Date</div>
-                  <div className="font-medium text-foreground/90">{fmtDate(i.registration_date)}</div>
-                </div>
-              </div>
-
-              {i.year && (
-                <div className="text-xs text-muted-foreground">
-                  <span className="uppercase tracking-wider">Year:</span>{" "}
-                  <span className="font-mono text-foreground/80">{i.year}</span>
-                  {i.color && (
-                    <>
-                      <span className="mx-1 text-muted-foreground/50">|</span>
-                      <span className="uppercase tracking-wider">Color:</span>{" "}
-                      <span className="font-medium text-foreground/80">{i.color}</span>
-                    </>
-                  )}
-                </div>
+                  </td>
+                </tr>
+              ))}
+              {filtered.length === 0 && (
+                <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">No vehicles found.</td></tr>
               )}
-
-              <div className="list-row mt-auto flex items-center justify-end gap-1.5 border-t border-border/60 pt-2">
-                <RecordViewButton
-                  record={i}
-                  title="Inventory details"
-                  onEdit={() => setEditing(i)}
-                />
-                <Button size="icon" variant="ghost" aria-label="Edit vehicle" title="Edit vehicle" onClick={() => setEditing(i)}>
-                  <Edit2 className="h-3.5 w-3.5" />
-                </Button>
-                <Button size="icon" variant="ghost" aria-label="Delete vehicle" title="Delete vehicle" onClick={() => setDeleting(i)}>
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          ))}
-          {filtered.length === 0 && (
-            <div className="col-span-full py-12 text-center text-sm text-muted-foreground">No vehicles found.</div>
-          )}
+            </tbody>
+          </table>
         </div>
-      </div>
+      </RegisterCard>
 
       <VehicleFormDialog
         open={addOpen}

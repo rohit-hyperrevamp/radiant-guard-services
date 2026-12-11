@@ -352,14 +352,22 @@ function InsightLabPage() {
           { label: "Vehicles", to: "/admin/vehicles" },
           { label: "Insight Lab" },
         ]}
+        actions={
+          <Button variant="outline" className="rounded-full" onClick={exportCsv} disabled={!aggregated.rows.length}>
+            <Download className="mr-1.5 h-4 w-4" /> Export
+          </Button>
+        }
       />
 
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
         {/* Builder panel */}
-        <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-accent" />
-            <div className="font-display text-sm font-bold tracking-tight">Report Builder</div>
+        <section className="space-y-4 rounded-[22px] bg-card p-5">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
+              <Sparkles className="h-4 w-4 text-accent" />
+              Report builder
+            </h2>
+            <p className="mt-0.5 text-[13px] text-muted-foreground">Dataset, axis, measure and filters</p>
           </div>
 
           <div className="space-y-1.5">
@@ -490,7 +498,7 @@ function InsightLabPage() {
               const ops = fd ? OPS_BY_TYPE[fd.type] : (["eq"] as Op[]);
               const showValue = f.op !== "is_null" && f.op !== "not_null";
               return (
-                <div key={f.id} className="space-y-1.5 rounded-lg border border-border bg-background p-2">
+                <div key={f.id} className="space-y-1.5 rounded-xl bg-secondary/50 p-2">
                   <div className="grid grid-cols-[1fr_auto] gap-1.5">
                     <Select
                       value={f.field}
@@ -527,27 +535,25 @@ function InsightLabPage() {
               );
             })}
           </div>
-        </div>
+        </section>
 
         {/* Result panel */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <BarChart3 className="h-4 w-4 text-accent" />
-              <span>
-                <span className="font-semibold text-foreground">{dataset.label}</span> ·{" "}
-                {agg.toUpperCase()}{agg !== "count" && yField ? `(${labelOf(dataset, yField)})` : ""}{" "}
-                by {labelOf(dataset, xField)}
-                {xDef?.type === "date" ? ` (${xBucket})` : ""}
-                {seriesField !== "__none__" ? ` split by ${labelOf(dataset, seriesField)}` : ""}
-              </span>
-            </div>
-            <Button variant="outline" size="sm" onClick={exportCsv} disabled={!aggregated.rows.length}>
-              <Download className="mr-1.5 h-3.5 w-3.5" /> Export
-            </Button>
+        <section className="min-w-0 rounded-[22px] bg-card p-5">
+          <div className="mb-4 min-w-0">
+            <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
+              <BarChart3 className="h-4 w-4 shrink-0 text-accent" />
+              <span className="truncate">{dataset.label}</span>
+            </h2>
+            <p className="mt-0.5 text-[13px] text-muted-foreground">
+              {agg.toUpperCase()}{agg !== "count" && yField ? `(${labelOf(dataset, yField)})` : ""}{" "}
+              by {labelOf(dataset, xField)}
+              {xDef?.type === "date" ? ` (${xBucket})` : ""}
+              {seriesField !== "__none__" ? ` split by ${labelOf(dataset, seriesField)}` : ""}
+              {" · "}{rows.length.toLocaleString("en-IN")} rows loaded
+            </p>
           </div>
 
-          <div className="rounded-2xl border border-border bg-card p-5">
+          <div className="min-w-0">
             {dataQ.isLoading ? (
               <div className="grid h-80 place-items-center text-sm text-muted-foreground">Loading…</div>
             ) : dataQ.error ? (
@@ -567,7 +573,7 @@ function InsightLabPage() {
               />
             )}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );
@@ -647,22 +653,22 @@ function ChartView({
   const pg = usePagination(rows);
   if (kind === "table") {
     return (
-      <div className="overflow-auto">
+      <div className="overflow-auto rounded-[20px] border border-border">
         <table className="ios-table w-full text-sm">
-          <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2 text-left">{xLabel}</th>
+          <thead>
+            <tr className="border-b border-border text-[12px] text-muted-foreground">
+              <th className="px-4 py-3 text-left font-medium">{xLabel}</th>
               {seriesKeys.map((s) => (
-                <th key={s} className="px-3 py-2 text-right">{s}</th>
+                <th key={s} className="px-4 py-3 text-right font-medium">{s}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {pg.pageRows.map((r, i) => (
-              <tr key={i} className={cn(i % 2 ? "bg-muted/20" : "")}>
-                <td className="px-3 py-2 font-medium">{String(r.x)}</td>
+              <tr key={i} className="border-t border-border transition-colors hover:bg-secondary/60">
+                <td data-label={xLabel} className="px-4 py-3 font-medium">{String(r.x)}</td>
                 {seriesKeys.map((s) => (
-                  <td key={s} className="px-3 py-2 text-right tabular-nums">
+                  <td key={s} data-label={s} className="px-4 py-3 text-right tabular-nums">
                     {Number(r[s] ?? 0).toLocaleString("en-IN")}
                   </td>
                 ))}

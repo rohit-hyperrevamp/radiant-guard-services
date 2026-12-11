@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { Gauge, Building2, UserCog, Pencil, Save, X, Bell } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -38,10 +39,10 @@ function inr(n: number) {
 
 function statusBadge(s: Status) {
   if (s === "red")
-    return <Badge className="bg-rose-500/15 text-rose-600 border border-rose-500/30">Cap reached</Badge>;
+    return <Badge className="border-transparent bg-destructive/15 text-destructive hover:bg-destructive/15">Cap reached</Badge>;
   if (s === "amber")
-    return <Badge className="bg-amber-500/15 text-amber-700 border border-amber-500/30">Nearing cap</Badge>;
-  return <Badge className="bg-emerald-500/15 text-emerald-700 border border-emerald-500/30">Within limits</Badge>;
+    return <Badge className="border-transparent bg-warning/15 text-warning hover:bg-warning/15">Nearing cap</Badge>;
+  return <Badge className="border-transparent bg-success/15 text-success hover:bg-success/15">Within limits</Badge>;
 }
 
 function CapsPage() {
@@ -51,8 +52,8 @@ function CapsPage() {
   if (!isLoading && !isInvAdmin) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Uniform Cap" crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: "Uniform Cap" }]} icon={Gauge} />
-        <div className="rounded-2xl border bg-card p-8 text-sm text-muted-foreground">
+        <PageHeader title="Uniform Cap" crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]} icon={Gauge} />
+        <div className="rounded-[22px] bg-card px-5 py-6 text-sm text-muted-foreground">
           You do not have permission to manage inventory caps.
         </div>
       </div>
@@ -292,14 +293,13 @@ function CapsInner() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title="Uniform Cap"
-        description="Hold-value limits per branch and field officer. Green = safe, amber = nearing cap, red = cap reached."
-        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: "Uniform Cap" }]}
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
         icon={Gauge}
         actions={
-          <Button variant="outline" asChild>
+          <Button variant="outline" className="rounded-full" asChild>
             <Link to="/admin/notifications">
               <Bell className="h-4 w-4 mr-1.5" /> View alerts
             </Link>
@@ -308,7 +308,7 @@ function CapsInner() {
       />
 
       {/* Defaults strip */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <DefaultCard
           icon={Building2}
           label="Branch default cap"
@@ -395,17 +395,17 @@ function CapsInner() {
 
 function DefaultCard({ icon: Icon, label, cap, onEdit }: { icon: React.ComponentType<{ className?: string }>; label: string; cap: Cap | null; onEdit: () => void }) {
   return (
-    <div className="rounded-2xl border bg-card p-5 flex items-center gap-4">
-      <div className="h-12 w-12 rounded-xl bg-primary/10 text-primary grid place-items-center">
-        <Icon className="h-6 w-6" />
+    <div className="flex items-center gap-4 rounded-[22px] bg-card p-4 sm:p-5">
+      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-accent">
+        <Icon className="h-5 w-5" />
       </div>
-      <div className="flex-1">
-        <div className="text-xs uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
-        <div className="mt-0.5 text-base font-medium">
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] text-muted-foreground">{label}</div>
+        <div className="mt-0.5 text-base font-medium tabular-nums">
           Min {inr(cap?.min_value ?? 0)} · Max {inr(cap?.max_value ?? 0)}
         </div>
       </div>
-      <Button variant="outline" size="sm" onClick={onEdit} disabled={!cap}>
+      <Button variant="outline" size="sm" className="rounded-full" onClick={onEdit} disabled={!cap}>
         <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
       </Button>
     </div>
@@ -424,59 +424,56 @@ function CapsTable({
   onResetOverride: (r: Row) => void;
 }) {
   const pg = usePagination(rows);
+  const reached = rows.filter((r) => statusFor(r.value, r.min, r.max) === "red").length;
+  const nearing = rows.filter((r) => statusFor(r.value, r.min, r.max) === "amber").length;
   return (
-    <div className="rounded-2xl border bg-card">
-      <div className="flex items-center gap-2 px-5 py-3 border-b">
-        <Icon className="h-4 w-4 text-muted-foreground" />
-        <div className="font-medium">{title}</div>
-        <Badge variant="outline" className="ml-2">{rows.length}</Badge>
-      </div>
+    <RegisterCard
+      title={title}
+      subtitle={`${rows.length.toLocaleString("en-IN")} · ${reached} cap reached · ${nearing} nearing cap`}
+    >
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground">
-            <tr>
-              <th className="px-5 py-2.5">Name</th>
-              <th className="px-5 py-2.5 text-right">Current value</th>
-              <th className="px-5 py-2.5 text-right">Min cap</th>
-              <th className="px-5 py-2.5 text-right">Max cap</th>
-              <th className="px-5 py-2.5">Utilisation</th>
-              <th className="px-5 py-2.5">Status</th>
-              <th className="px-5 py-2.5 text-right">Actions</th>
+          <thead className="text-left text-[12px] text-muted-foreground">
+            <tr className="border-b border-border">
+              <th className="px-5 py-3.5 font-medium">Name</th>
+              <th className="px-5 py-3.5 text-right font-medium">Current value</th>
+              <th className="px-5 py-3.5 text-right font-medium">Min / Max cap</th>
+              <th className="px-5 py-3.5 font-medium">Utilisation</th>
+              <th className="px-5 py-3.5 font-medium">Status</th>
+              <th className="px-5 py-3.5" data-col="actions" />
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-border">
             {pg.pageRows.map((r) => {
               const s = statusFor(r.value, r.min, r.max);
               const pct = r.max > 0 ? Math.min(100, Math.round((r.value / r.max) * 100)) : 0;
-              const barColor = s === "red" ? "bg-rose-500" : s === "amber" ? "bg-amber-500" : "bg-emerald-500";
+              const barColor = s === "red" ? "bg-destructive" : s === "amber" ? "bg-warning" : "bg-success";
               return (
-                <tr key={`${r.kind}-${r.id}`} className="border-t">
-                  <td className="px-5 py-3">
-                    <div className="font-medium">{r.name}</div>
-                    {r.sub && <div className="text-xs text-muted-foreground">{r.sub}</div>}
-                    {r.isOverride && <div className="text-[10px] uppercase tracking-wider text-primary mt-0.5">Override</div>}
+                <tr key={`${r.kind}-${r.id}`} className="hover:bg-secondary/70">
+                  <td className="px-5 py-3" data-label="Name">
+                    <RegisterNameCell name={r.name} secondary={[r.sub, r.isOverride ? "Override" : null].filter(Boolean).join(" · ") || undefined} />
                   </td>
-                  <td className="px-5 py-3 text-right tabular-nums">{inr(r.value)}</td>
-                  <td className="px-5 py-3 text-right tabular-nums">{inr(r.min)}</td>
-                  <td className="px-5 py-3 text-right tabular-nums">{inr(r.max)}</td>
-                  <td className="px-5 py-3">
+                  <td className="px-5 py-3 text-right tabular-nums" data-label="Current value">{inr(r.value)}</td>
+                  <td className="px-5 py-3 text-right tabular-nums" data-label="Min / Max cap">{inr(r.min)} <span className="text-muted-foreground">/</span> {inr(r.max)}</td>
+                  <td className="px-5 py-3" data-label="Utilisation">
                     <div className="flex items-center gap-2">
-                      <div className="h-2 w-32 rounded-full bg-muted overflow-hidden">
+                      <div className="h-2 w-24 overflow-hidden rounded-full bg-secondary">
                         <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
                       </div>
-                      <div className="text-xs text-muted-foreground tabular-nums w-10 text-right">{pct}%</div>
+                      <div className="w-10 text-right text-xs tabular-nums text-muted-foreground">{pct}%</div>
                     </div>
                   </td>
-                  <td className="px-5 py-3">{statusBadge(s)}</td>
-                  <td className="px-5 py-3 text-right">
-                    <div className="inline-flex gap-2">
-                      <Button variant="outline" size="sm" onClick={() => onEdit(r)}>
-                        <Pencil className="h-3.5 w-3.5 mr-1.5" /> {r.isOverride ? "Edit" : "Override"}
+                  <td className="px-5 py-3" data-label="Status">{statusBadge(s)}</td>
+                  <td className="px-5 py-3 text-right" data-col="actions">
+                    <div className="inline-flex items-center gap-1">
+                      <Button variant="outline" size="sm" className="rounded-full" onClick={() => onEdit(r)}>
+                        <Pencil className="mr-1.5 h-3.5 w-3.5" /> {r.isOverride ? "Edit" : "Override"}
                       </Button>
                       {r.isOverride && (
-                        <Button variant="ghost" size="sm" onClick={() => onResetOverride(r)}>
-                          Reset
-                        </Button>
+                        <RowActionsMenu
+                          label={`More actions for ${r.name}`}
+                          actions={[{ label: "Reset to default", onClick: () => onResetOverride(r) }]}
+                        />
                       )}
                     </div>
                   </td>
@@ -484,12 +481,12 @@ function CapsTable({
               );
             })}
             {rows.length === 0 && (
-              <tr><td colSpan={7} className="px-5 py-6 text-center text-muted-foreground">No rows.</td></tr>
+              <tr><td colSpan={6} className="px-5 py-6 text-center text-sm text-muted-foreground">No rows.</td></tr>
             )}
           </tbody>
         </table>
         <DataPagination {...pg} />
       </div>
-    </div>
+    </RegisterCard>
   );
 }
