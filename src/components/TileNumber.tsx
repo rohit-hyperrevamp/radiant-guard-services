@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { rollIfPlain } from "@/components/viz/RollingNumber";
 
 /** Fit the complete value to the space remaining beside icons and labels. */
 export function TileNumber({
@@ -58,8 +59,16 @@ export function TileNumber({
         className,
       )}
     >
-      <span ref={text} className="inline-block w-max whitespace-nowrap tracking-normal">
-        {children}
+      <span ref={text} className="relative inline-block w-max whitespace-nowrap tracking-normal">
+        {variant === "number" && (typeof children === "string" || typeof children === "number") ? (
+          <>
+            {/* Final value keeps the measured width; the rolling figure sits on top of it. */}
+            <span className="invisible">{children}</span>
+            <span className="absolute inset-y-0 left-0">{rollIfPlain(children)}</span>
+          </>
+        ) : (
+          children
+        )}
       </span>
     </span>
   );

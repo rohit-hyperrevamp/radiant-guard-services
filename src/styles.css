@@ -3302,3 +3302,18 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
   :is([role="tab"][data-state="active"], [role="tab"][aria-selected="true"], button[aria-pressed="true"], [role="radio"][aria-checked="true"]) { animation: none; }
   .btn-sweep:hover { transition-duration: 0ms; }
 }
+
+/* ── Chart entrance (Viz kit): slits fill in order, dots pop, pills rise, waves wipe in ── */
+@keyframes viz-seg-s { from { stroke: var(--vt); } }
+@keyframes viz-seg-b { from { background-color: var(--vt); } }
+@keyframes viz-pop { from { fill: var(--vt); transform: scale(0.35); opacity: 0.4; } }
+@keyframes viz-grow { from { transform: scaleY(0.04); } }
+@keyframes viz-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.viz-seg-s { animation: viz-seg-s 380ms ease-out var(--vd, 0ms) backwards; }
+.viz-seg-b { animation: viz-seg-b 380ms ease-out var(--vd, 0ms) backwards; }
+.viz-pop { transform-box: fill-box; transform-origin: center; animation: viz-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) var(--vd, 0ms) backwards; }
+.viz-grow { transform-origin: bottom; animation: viz-grow 760ms cubic-bezier(0.22, 1, 0.36, 1) var(--vd, 0ms) backwards; }
+.viz-wipe { animation: viz-wipe 1100ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .viz-seg-s, .viz-seg-b, .viz-pop, .viz-grow, .viz-wipe { animation: none; }
+}

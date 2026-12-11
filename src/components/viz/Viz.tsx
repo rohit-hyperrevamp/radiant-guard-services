@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { rollIfPlain } from "@/components/viz/RollingNumber";
 import type { SignatureViz } from "@/components/viz/page-identity";
 
 /**
@@ -37,6 +38,10 @@ export function shade(i: number, n: number): string {
   const mix = Math.round(100 - (i / Math.max(1, n - 1)) * 62);
   return `color-mix(in oklab, ${PAGE} ${mix}%, ${PAGE_SOFT})`;
 }
+
+/** Sequential entrance: item i of n starts at i/n of `total` ms (see .viz-* in styles.css). */
+const seq = (i: number, n: number, total = 800) =>
+  ({ "--vd": `${Math.round((i * total) / Math.max(1, n))}ms`, "--vt": TRACK }) as React.CSSProperties;
 
 const clamp01 = (n: number) => (Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0);
 
@@ -90,7 +95,8 @@ export function SlitDial({
               strokeLinecap="round"
               stroke={on ? (color ?? PAGE) : (track ?? PAGE_SOFT)}
               opacity={on ? 1 : 0.6}
-              style={{ transition: "stroke .4s ease" }}
+              className={on ? "viz-seg-s" : undefined}
+              style={on ? { ...seq(i, segments), "--vt": track ?? PAGE_SOFT } as React.CSSProperties : { transition: "stroke .4s ease" }}
             />
           );
         })}
@@ -158,6 +164,8 @@ export function SlitRing({
               strokeWidth={Math.max(2.4, (2 * Math.PI * r2) / segments / 2.1)}
               strokeLinecap="round"
               stroke={c ?? track ?? TRACK}
+              className={c ? "viz-seg-s" : undefined}
+              style={c ? seq(i, segments) : undefined}
             />
           );
         })}
@@ -189,8 +197,8 @@ export function SlitBar({
       {Array.from({ length: segments }).map((_, i) => (
         <span
           key={i}
-          className="min-w-0 flex-1 rounded-full transition-colors duration-500"
-          style={{ background: i < filled ? (color ?? PAGE) : TRACK }}
+          className={cn("min-w-0 flex-1 rounded-full transition-colors duration-500", i < filled && "viz-seg-b")}
+          style={{ background: i < filled ? (color ?? PAGE) : TRACK, ...(i < filled ? seq(i, segments, 700) : null) }}
         />
       ))}
     </div>
@@ -235,8 +243,9 @@ export function DotMatrix({
         const x = col * (cw + gx);
         const y = row * (ch + gy);
         const fill = c ?? TRACK;
-        if (shape === "dot") return <circle key={i} cx={x + cw / 2} cy={y + ch / 2} r={cw / 2} fill={fill} />;
-        return <rect key={i} x={x} y={y} width={cw} height={ch} rx={shape === "pill" ? cw / 2 : 2.6} fill={fill} />;
+        const anim = c ? { className: "viz-pop", style: seq(i, cells, 900) } : {};
+        if (shape === "dot") return <circle key={i} cx={x + cw / 2} cy={y + ch / 2} r={cw / 2} fill={fill} {...anim} />;
+        return <rect key={i} x={x} y={y} width={cw} height={ch} rx={shape === "pill" ? cw / 2 : 2.6} fill={fill} {...anim} />;
       })}
     </svg>
   );
@@ -277,7 +286,7 @@ export function WaveChart({ series, className }: { series: VizSeries[]; classNam
     return `${smoothPath(p)} L ${W} ${H} L 0 ${H} Z`;
   };
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className={cn("block h-auto w-full", className)} preserveAspectRatio="none" aria-hidden>
+    <svg viewBox={`0 0 ${W} ${H}`} className={cn("viz-wipe block h-auto w-full", className)} preserveAspectRatio="none" aria-hidden>
       <defs>
         <linearGradient id={`w${id}a`} x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" stopColor={PAGE} stopOpacity="0.95" />
@@ -339,8 +348,9 @@ export function PillBars({
           <div key={`${s.label}-${i}`} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5" title={`${s.label}: ${s.value}`}>
             {!chipInside && chip}
             <div
-              className={cn("relative w-full max-w-[56px] overflow-hidden rounded-[14px] transition-[height] duration-700", i % 2 === 1 && "stripes")}
+              className={cn("viz-grow relative w-full max-w-[56px] overflow-hidden rounded-[14px] transition-[height] duration-700", i % 2 === 1 && "stripes")}
               style={{
+                ...seq(i, n, 360),
                 height: `${pct}%`,
                 background: color,
                 ...(stacked
@@ -389,6 +399,8 @@ export function OrbitRings({ series, className }: { series: VizSeries[]; classNa
               strokeWidth={Math.max(1.6, (2 * Math.PI * r2) / seg / 2.3)}
               strokeLinecap="round"
               stroke={i < filled ? sc(s, ri, items.length) : TRACK}
+              className={i < filled ? "viz-seg-s" : undefined}
+              style={i < filled ? seq(i + ri * 4, seg + 12, 900) : undefined}
             />
           );
         });
@@ -418,7 +430,7 @@ export function StepBars({ series, className }: { series: VizSeries[]; className
           <g key={i}>
             <rect x={x} y={0} width={bw} height={H} rx={14} fill={TRACK} opacity={0.5} />
             {Array.from({ length: rows }).map((_, k) => (
-              <rect key={k} x={x + 4} y={H - 4 - (k + 1) * 12 + 2} width={bw - 8} height={8} rx={4} fill={sc(s, i, n)} opacity={0.55 + (0.45 * (k + 1)) / Math.max(1, rows)} />
+              <rect key={k} x={x + 4} y={H - 4 - (k + 1) * 12 + 2} width={bw - 8} height={8} rx={4} fill={sc(s, i, n)} opacity={0.55 + (0.45 * (k + 1)) / Math.max(1, rows)} className="viz-pop" style={seq(k + i * 2, 12, 800)} />
             ))}
           </g>
         );
@@ -517,6 +529,8 @@ export function PillColumns({
                   rx={ph / 2}
                   fill={on ? color : TRACK}
                   opacity={on ? 0.6 + (0.4 * (k + 1)) / Math.max(1, filled) : 1}
+                  className={on ? "viz-pop" : undefined}
+                  style={on ? seq(k + i, rows + n, 800) : undefined}
                 />
               );
             })}
@@ -566,7 +580,7 @@ export function SlitStack({
       aria-hidden={label ? undefined : true}
     >
       {colors.map((c, i) => (
-        <span key={i} className="min-w-0 flex-1 rounded-full transition-colors duration-500" style={{ background: c ?? TRACK }} />
+        <span key={i} className={cn("min-w-0 flex-1 rounded-full transition-colors duration-500", c && "viz-seg-b")} style={{ background: c ?? TRACK, ...(c ? seq(i, segments, 700) : null) }} />
       ))}
     </div>
   );
@@ -609,7 +623,7 @@ export function VizStat({
             />
             <span className="truncate">{label}</span>
           </div>
-          <div className="display-num mt-1 whitespace-nowrap text-[24px] leading-none text-foreground">{value}</div>
+          <div className="display-num mt-1 whitespace-nowrap text-[24px] leading-none tabular-nums text-foreground">{rollIfPlain(value)}</div>
           {sub && <div className="mt-1 truncate text-[11px] text-muted-foreground">{sub}</div>}
         </div>
         {chartSide && chart}
