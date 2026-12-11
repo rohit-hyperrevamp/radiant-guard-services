@@ -71,7 +71,7 @@ begin
   if nullif(o->>'reports_to','') is not null then
     insert into public.candidate_reporting_managers(candidate_id, manager_id, unit_id, is_primary, source)
     select _new, (o->>'reports_to')::uuid, x.unit_id, true, 'recruitment' from public.candidates x where x.id = _new
-    on conflict (candidate_id, manager_id) do nothing;
+    on conflict (candidate_id, manager_id) do update set is_primary = true, source = 'recruitment';
   end if;
   update public.rec_onboarding_requests set status = 'onboarded', decided_by = auth.uid(), decided_at = now(), employee_candidate_id = _new where id = r.id;
   update public.rec_candidates set stage = 'onboarded', employee_candidate_id = _new, onboarded_at = now() where id = c.id;
