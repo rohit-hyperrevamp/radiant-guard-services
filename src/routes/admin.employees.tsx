@@ -3996,7 +3996,7 @@ function EmployeesPage() {
               type: "candidate_rejected",
               title: "Candidate rejected",
               message: `${label} was rejected. Reason: ${reason}`,
-              link: "/admin/employees",
+              link: `/admin/employees?tab=candidate&edit=${c.id}`,
               entityType: "candidate",
               entityId: c.id,
             }),
@@ -4005,7 +4005,7 @@ function EmployeesPage() {
                   type: "candidate_rejected",
                   title: "Your candidate needs changes",
                   message: `${label} was rejected. Reason: ${reason}`,
-                  link: "/admin/employees",
+                  link: `/admin/employees?tab=candidate&edit=${c.id}`,
                   entityType: "candidate",
                   entityId: c.id,
                 })
@@ -7541,7 +7541,7 @@ function CandidateWizard({
           type: "candidate_pending_approval",
           title: "Candidate re-submitted after fixes",
           message: `${payload.full_name || "A candidate"} has been updated and re-submitted for approval.`,
-          link: "/admin/employees",
+          link: `/admin/employees?tab=candidate&edit=${editing.id}`,
           entityType: "candidate",
           entityId: editing.id,
         }).catch((e: unknown) => console.error("notifyOnboardingApprovers resubmit failed", e));
@@ -7594,7 +7594,7 @@ function CandidateWizard({
           type: "candidate_pending_approval",
           title: "New candidate awaiting approval",
           message: `${payload.full_name || "A new candidate"} has been submitted and needs your approval.`,
-          link: "/admin/employees",
+          link: `/admin/employees?tab=candidate&edit=${newId}`,
           entityType: "candidate",
           entityId: newId,
         }).catch((e: unknown) => console.error("notifyOnboardingApprovers submit failed", e));

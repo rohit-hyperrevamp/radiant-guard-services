@@ -1,7 +1,7 @@
 import { PageSkeleton } from "@/components/Skeletons";
 import { EmployeeChangeRequest } from "@/components/EmployeeChangeRequest";
 import { useIsHrHead } from "@/lib/use-hr-head";
-import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
@@ -14,8 +14,6 @@ import {
   ArrowLeft,
   Save,
   CheckCircle2,
-  XCircle,
-  RotateCcw,
   Loader2,
   Activity,
   ShieldCheck,
@@ -38,16 +36,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
 import {
   emptyProof,
   emptyContact,
@@ -174,9 +163,6 @@ function CandidateDetailsPage() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<any>(null);
   const [baselinePayload, setBaselinePayload] = useState<string>("");
-  const [rejectOpen, setRejectOpen] = useState(false);
-  const [rejectReason, setRejectReason] = useState("");
-  const [statusBusy, setStatusBusy] = useState(false);
 
   const selectSection = (section: SectionId) => {
     setActive(section);
@@ -288,57 +274,6 @@ function CandidateDetailsPage() {
   };
 
 
-  // markKyc removed per product decision
-
-  const changeStatus = async (
-    next: "approved" | "rejected" | "pending",
-    reason = "",
-  ) => {
-    setStatusBusy(true);
-    try {
-      // Approval immediately promotes the candidate to an "active" employee
-      // so they appear in attendance rosters and the Active stat tile.
-      const dbStatus = next === "approved" ? "active" : next;
-      const { error } = await supabase
-        .from("candidates")
-        .update({ status: dbStatus, rejection_reason: reason })
-        .eq("id", id);
-      if (error) throw error;
-      setForm((p: any) => {
-        const updated = { ...p, status: dbStatus, rejection_reason: reason };
-        setBaselinePayload(JSON.stringify(buildCandidatePayload(updated)));
-        return updated;
-      });
-      await logActivity({
-        module: MODULE,
-        action: next === "approved" ? "approve" : next === "rejected" ? "reject" : "resubmit",
-        entityType: "candidate",
-        entityId: id,
-        entityLabel: form?.full_name || id,
-        details: reason ? { reason } : undefined,
-      });
-      toast.success(
-        next === "approved" ? "Candidate approved" :
-        next === "rejected" ? "Candidate rejected" :
-        "Candidate resubmitted for review",
-      );
-    } catch (e: any) {
-      toast.error(e.message || "Failed to update status");
-    } finally {
-      setStatusBusy(false);
-    }
-  };
-
-  const submitReject = async () => {
-    if (!rejectReason.trim()) {
-      toast.error("Please provide a rejection reason");
-      return;
-    }
-    await changeStatus("rejected", rejectReason.trim());
-    setRejectOpen(false);
-    setRejectReason("");
-  };
-
   if (isLoading || !form) {
     return (
       <PageSkeleton />
@@ -372,36 +307,14 @@ function CandidateDetailsPage() {
           {(form.status === "active" || form.status === "approved") && (
             <EmployeeChangeRequest candidateId={id} current={form as unknown as Record<string, unknown>} />
           )}
-          {form.status === "pending" && (
-            <Button
-              size="sm"
-              onClick={() => changeStatus("approved")}
-              disabled={statusBusy}
-              className="bg-emerald-600 text-white hover:bg-emerald-700"
-            >
-              {statusBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
-              Approve
-            </Button>
-          )}
-          {form.status === "pending" && (
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={() => setRejectOpen(true)}
-              disabled={statusBusy}
-            >
-              <XCircle className="mr-2 h-4 w-4" /> Reject
-            </Button>
-          )}
-          {form.status === "rejected" && (
-            <Button
-              size="sm"
-              onClick={() => changeStatus("pending", "")}
-              disabled={statusBusy}
-              className="bg-amber-600 text-white hover:bg-amber-700"
-            >
-              {statusBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RotateCcw className="mr-2 h-4 w-4" />}
-              Resubmit for Review
+          {(form.status === "pending" || form.status === "rejected" || form.status === "draft") && (
+            // One approval path: the review on Employees → Candidates runs the checks, issuance hand-off,
+            // Form VII and notifications. This page never changes status on its own.
+            <Button size="sm" asChild className="bg-emerald-600 text-white hover:bg-emerald-700">
+              <Link to="/admin/employees" search={{ tab: "candidate", edit: id }}>
+                <CheckCircle2 className="mr-2 h-4 w-4" />
+                {form.status === "pending" ? "Review & approve" : "Open to fix & resubmit"}
+              </Link>
             </Button>
           )}
 
@@ -530,31 +443,6 @@ function CandidateDetailsPage() {
         </section>
       </div>
 
-      <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Reject candidate</DialogTitle>
-            <DialogDescription>
-              Provide a reason. The candidate can be resubmitted for review after edits.
-            </DialogDescription>
-          </DialogHeader>
-          <Textarea
-            value={rejectReason}
-            onChange={(e) => setRejectReason(e.target.value)}
-            placeholder="Reason for rejection…"
-            rows={4}
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRejectOpen(false)} disabled={statusBusy}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={submitReject} disabled={statusBusy}>
-              {statusBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Confirm Rejection
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

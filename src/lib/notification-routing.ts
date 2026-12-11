@@ -18,6 +18,13 @@ const REDIRECT_TYPES = new Set<string>([
   "attendance_rejected",
   "payroll_ready",
   "payroll_pending_approval",
+  // Interviews: tap opens the interview / candidate straight away.
+  "interview_assigned",
+  "interview_accepted",
+  "interview_declined",
+  "interview_unassigned",
+  "interview_cancelled",
+  "interview_result",
 ]);
 
 // Action verbs (the part after the last `:` in the type) that indicate a
