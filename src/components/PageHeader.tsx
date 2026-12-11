@@ -1,3 +1,4 @@
+import { Children, cloneElement, Fragment, isValidElement, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { TileNumber } from "@/components/TileNumber";
 import {
   Activity,
@@ -19,7 +20,6 @@ import {
 import { cn } from "@/lib/utils";
 import {
   ACCENT_CHIP,
-  ACCENT_TILE_BG,
   accentFromKey,
   accentFromTone,
   type Accent,
@@ -57,7 +57,7 @@ export function PageHeader({
         <div className="relative flex min-w-0 flex-col gap-2.5 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-4">
           <div className="flex min-w-0 items-center gap-2.5 sm:items-start sm:gap-3">
             {Icon && (
-              <div className="mt-0.5 shrink-0">
+              <div className="mt-0.5 shrink-0 sm:hidden">
                 <div className="grid h-8 w-8 place-items-center rounded-full bg-accent/10 text-accent sm:h-12 sm:w-12 sm:bg-card sm:text-foreground">
                   <Icon className="h-4.5 w-4.5 sm:h-[19px] sm:w-[19px]" />
                 </div>
@@ -74,7 +74,7 @@ export function PageHeader({
               </h1>
               {crumbs && crumbs.length > 0 && (
                 <nav aria-label="Breadcrumb" className="mt-1.5 hidden items-center gap-1.5 text-[13px] text-muted-foreground sm:flex">
-                  {[...crumbs, { label: title }].map((c, i, all) => (
+                  {dedupeCrumbs([...crumbs, { label: title }]).map((c, i, all) => (
                     <span key={`${c.label}-${i}`} className="flex items-center gap-1.5">
                       {c.to ? (
                         <a href={c.to} className="hover:text-foreground">{c.label}</a>
@@ -102,13 +102,42 @@ export function PageHeader({
 
         {kpis && (
           <div className="relative mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:gap-3 lg:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] [&>*]:min-w-0">
-            {kpis}
+            {withHeroTiles(kpis)}
           </div>
         )}
       </div>
     </div>
   );
 }
+
+/** "Organizations › Organizations › Organizations" → "Organizations": drop repeated neighbours. */
+function dedupeCrumbs(crumbs: Crumb[]): Crumb[] {
+  return crumbs.filter((c, i) => i === 0 || c.label.trim().toLowerCase() !== crumbs[i - 1].label.trim().toLowerCase());
+}
+
+/** Same tile set as the Attendance and Dashboard pages: ink hero, blue hero, then plain tiles. */
+function withHeroTiles(kpis: ReactNode): ReactNode {
+  const flat: ReactNode[] = [];
+  Children.forEach(kpis, (child) => {
+    if (isValidElement(child) && child.type === Fragment) Children.forEach((child.props as { children?: ReactNode }).children, (c) => flat.push(c));
+    else flat.push(child);
+  });
+  let stat = 0;
+  return flat.map((child, i) => {
+    if (!isValidElement(child) || child.type !== PageStat) return child;
+    const hero = stat === 0 ? "ink" : stat === 1 && flat.length > 2 ? "brand" : undefined;
+    stat += 1;
+    const el = child as ReactElement<{ hero?: "ink" | "brand" }>;
+    return cloneElement(el, { key: el.key ?? i, hero: el.props.hero ?? hero });
+  });
+}
+
+const HERO_VARS = {
+  "--foreground": "oklch(0.99 0 0)",
+  "--muted-foreground": "oklch(1 0 0 / 0.68)",
+  "--card": "oklch(1 0 0 / 0.14)",
+  "--border": "oklch(1 0 0 / 0.18)",
+} as CSSProperties;
 
 /**
  * Compact stat pill used inside <PageHeader kpis={...}>.
@@ -123,7 +152,10 @@ export function PageStat({
   active,
   sub,
   accent,
+  hero,
 }: {
+  /** Set by PageHeader for the first two tiles (ink / blue hero). */
+  hero?: "ink" | "brand";
   label: string;
   value: React.ReactNode;
   tone?: "default" | "accent" | "success" | "warning" | "destructive";
@@ -146,13 +178,20 @@ export function PageStat({
   return (
     <Wrapper
       {...(onClick ? { type: "button", onClick } : {})}
+      style={hero ? HERO_VARS : undefined}
       className={cn(
-        "dashboard-summary-tile group relative flex h-[112px] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border/40 p-3 text-left transition-colors sm:h-[128px] sm:rounded-[26px] sm:p-5",
-        ACCENT_TILE_BG[resolvedAccent],
+        "dashboard-summary-tile group relative flex h-[112px] w-full min-w-0 flex-col overflow-hidden rounded-[22px] p-3 text-left transition-all duration-200 hover:-translate-y-0.5 sm:h-[128px] sm:p-5",
+        hero === "ink" ? "glass-ink" : hero === "brand" ? "glass-brand" : "tile",
         onClick && "cursor-pointer",
         active && "ring-2 ring-accent/40",
       )}
     >
+      {hero && (
+        <span aria-hidden className="pointer-events-none absolute inset-0">
+          <span className="absolute -right-12 -top-14 h-44 w-44 rounded-full bg-gradient-to-br from-white/25 via-white/5 to-transparent" />
+          <span className="absolute right-10 top-12 h-24 w-24 rotate-12 rounded-[26px] bg-gradient-to-br from-white/20 to-white/[0.03]" />
+        </span>
+      )}
       <div className="relative flex items-start justify-between gap-2">
         <div className="min-w-0">
           <TileNumber
@@ -185,7 +224,7 @@ export function PageStat({
         <span
           className={cn(
             "grid h-7 w-7 shrink-0 place-items-center rounded-full ring-1 ring-inset sm:h-9 sm:w-9",
-            ACCENT_CHIP[resolvedAccent],
+            hero ? "bg-white text-neutral-900 ring-transparent" : ACCENT_CHIP[resolvedAccent],
           )}
         >
           <ResolvedIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />

@@ -1310,7 +1310,9 @@ function DashboardPage() {
   // RBAC: commercial figures never reach the render tree for roles without
   // invoicing access — payroll-only roles (HR) get payroll columns zeroed of
   // any client-billing data, so no profit can be derived from what renders.
-  const canSeeCommercial = can("invoice");
+  // Invoice money and profit appear on a dashboard only with the Access Control switch
+  // dashboard::w_commercial (on for Leadership only by default) on top of Invoice access.
+  const canSeeCommercial = can("invoice") && canWidget("commercial");
   // Super Admin and Leadership asked to drop the heavy "Deployments by client
   // site" list from their dashboards.
   const hideDeployments = roleKey === ROLE_KEYS.SUPER_ADMIN || roleKey === ROLE_KEYS.LEADERSHIP;
@@ -1479,7 +1481,7 @@ function DashboardPage() {
                     )}
                     {financeAvailable &&
                       ((can("payroll") && canWidget("payroll_coverage")) ||
-                        (can("invoice") &&
+                        (canSeeCommercial &&
                           (canWidget("invoice_coverage") || canWidget("profitability")))) && (
                         <FinanceReportBar
                           monthLabel={`${MONTH_NAMES[month]} ${year}`}
@@ -1514,13 +1516,13 @@ function DashboardPage() {
                       )}
                     {pnlQuery.data &&
                       ((can("payroll") && canWidget("payroll_coverage")) ||
-                        (can("invoice") && canWidget("invoice_coverage"))) && (
+                        (canSeeCommercial && canWidget("invoice_coverage"))) && (
                         <div className="grid gap-4 xl:grid-cols-2">
                           {can("payroll") && canWidget("payroll_coverage") && <PayrollCoverageCard rows={financeRows} />}
-                          {can("invoice") && canWidget("invoice_coverage") && <InvoiceCoverageCard rows={financeRows} />}
+                          {canSeeCommercial && canWidget("invoice_coverage") && <InvoiceCoverageCard rows={financeRows} />}
                         </div>
                       )}
-                    {pnlQuery.data && can("invoice") && canWidget("profitability") && (
+                    {pnlQuery.data && canSeeCommercial && canWidget("profitability") && (
                       <>
                         <ProfitabilityCard rows={financeRows} />
                       </>
