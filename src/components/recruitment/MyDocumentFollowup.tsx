@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertCircle, CheckCircle2, ChevronRight, Clock, Download, FileClock, Send, Upload } from "lucide-react";
+import { AlertCircle, ArrowUpRight, CheckCircle2, ChevronRight, Clock, Download, FileClock, Send, Upload } from "lucide-react";
+import { CardGeometry, RingDial } from "@/components/Gauge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,11 @@ function Chip({ tone, children }: { tone: "need" | "review" | "ok" | "again"; ch
  * verified, and what must be sent again (with HR's note). Files are uploaded and details typed right here,
  * from the phone; each item then waits for HR verification.
  */
-export function MyDocumentFollowup({ variant = "tile" }: { variant?: "tile" | "banner" } = {}) {
+/**
+ * Variants: "feature" = the square-ish dashboard card (ring of verified items, status chips and a clear
+ * call to action) placed below the operational cards; "tile" = compact card (profile); "banner" = one row.
+ */
+export function MyDocumentFollowup({ variant = "tile", className }: { variant?: "tile" | "banner" | "feature"; className?: string } = {}) {
   const session = useHasSupabaseSession();
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
@@ -156,7 +161,37 @@ export function MyDocumentFollowup({ variant = "tile" }: { variant?: "tile" | "b
   );
   return (
     <>
-      {variant === "banner" ? (
+      {variant === "feature" ? (
+        <button type="button" onClick={() => setOpen(true)} aria-label="Open my documents and details"
+          className={cn("group relative flex h-full min-h-[280px] w-full min-w-0 flex-col overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 text-left transition-transform hover:-translate-y-0.5 sm:p-6", className)}>
+          <CardGeometry />
+          <div className="relative flex items-start gap-3">
+            {icon}
+            <div className="min-w-0 flex-1">
+              <div className="text-lg font-normal leading-tight text-foreground">Your documents &amp; details</div>
+              <div className="mt-0.5 truncate text-xs text-muted-foreground">{subtitle}</div>
+            </div>
+          </div>
+          <div className="relative my-4 flex flex-1 items-center gap-4 sm:gap-5">
+            <RingDial value={verified.length} max={Math.max(1, itemCount)} size={112} thickness={12} tone={total > 0 ? "warn" : "good"}
+              display={`${pct}%`} valueClassName="text-[22px]" label="verified" className="shrink-0" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="display-num text-[28px] leading-none text-foreground">
+                {verified.length}<span className="text-base font-normal text-muted-foreground"> / {itemCount}</span>
+              </div>
+              <div className="text-xs text-muted-foreground">items verified by HR</div>
+              {chips}
+            </div>
+          </div>
+          <span className={cn("relative inline-flex w-full items-center justify-between gap-2 rounded-full py-1.5 pl-4 pr-1.5 text-sm font-medium",
+            total > 0 ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground")}>
+            {total > 0 ? `Send ${total} item${total === 1 ? "" : "s"} now` : "View checklist"}
+            <span className={cn("grid h-8 w-8 place-items-center rounded-full transition-transform group-hover:translate-x-0.5", total > 0 ? "bg-white/20" : "bg-card")}>
+              <ArrowUpRight className="h-4 w-4" />
+            </span>
+          </span>
+        </button>
+      ) : variant === "banner" ? (
         <button type="button" onClick={() => setOpen(true)} aria-label="Open my documents and details"
           className="group flex w-full flex-col gap-3 rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition-colors hover:border-primary/40 sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-1 items-center gap-3">

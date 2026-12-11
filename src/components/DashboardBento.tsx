@@ -1,6 +1,8 @@
+import type * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowDownLeft, ArrowUpRight, ChevronDown, FileText, Printer, Users } from "lucide-react";
 
+import { CardGeometry, RingDial } from "@/components/Gauge";
 import { fmtMoneyCompact } from "@/lib/contract-finance";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +28,7 @@ export type BentoFinance = {
   employer: number;
 };
 
-const card = "rounded-[22px] bg-card p-5 sm:p-6";
+const card = "relative overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 sm:p-6";
 
 function ArrowChip({ to, dark = false, label }: { to: string; dark?: boolean; label: string }) {
   return (
@@ -35,7 +37,7 @@ function ArrowChip({ to, dark = false, label }: { to: string; dark?: boolean; la
       aria-label={label}
       className={cn(
         "grid h-10 w-10 shrink-0 place-items-center rounded-full transition-transform hover:-translate-y-0.5",
-        dark ? "bg-white text-ink" : "bg-card text-foreground ring-1 ring-border",
+        dark ? "bg-white text-neutral-900" : "bg-card text-foreground ring-1 ring-border",
       )}
     >
       <ArrowUpRight className="h-4 w-4" />
@@ -111,7 +113,7 @@ function BreakdownCard({
   const sites = Math.max(0, ...rows.map((r) => r.total));
   return (
     <div className={cn(card, "flex h-full min-h-[300px] flex-col")}>
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <h2 className="text-lg font-normal text-foreground">Workflow Breakdown</h2>
         <div className="flex items-center gap-2">
           <span className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm text-foreground ring-1 ring-border">
@@ -120,28 +122,32 @@ function BreakdownCard({
           <ArrowChip to="/admin/attendance" label="Open attendance" />
         </div>
       </div>
-      <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
-        <div className="display-num text-[32px] text-foreground">
-          {sites.toLocaleString("en-IN")}{" "}
-          <span className="text-base font-normal text-muted-foreground">sites</span>
+      <div className="relative mt-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="display-num text-[32px] text-foreground">
+            {sites.toLocaleString("en-IN")}{" "}
+            <span className="text-base font-normal text-muted-foreground">sites</span>
+          </div>
+          <div className="text-xs text-muted-foreground">Stage completion this period</div>
         </div>
-        <div className="grid grid-cols-2 gap-x-5 gap-y-1 text-[11px] text-muted-foreground">
-          {(
-            [
-              ["ink", "Approved / processed"],
-              ["navy", "Submitted / ready"],
-              ["blue", "Open"],
-              ["empty", "Not started"],
-            ] as Array<[DotTone, string]>
-          ).map(([t, l]) => (
-            <span key={l} className="inline-flex items-center gap-1.5">
-              <span className={cn("h-2.5 w-2.5 rounded-full", DOT_CLASS[t])} />
-              {l}
-            </span>
-          ))}
-        </div>
+        {rows.length > 0 && (
+          <div className="flex flex-wrap gap-3 sm:gap-5">
+            {rows.map((r) => (
+              <RingDial
+                key={r.label}
+                value={r.done}
+                max={Math.max(1, r.total)}
+                tone="auto"
+                size={64}
+                thickness={8}
+                label={r.label}
+                valueClassName="text-[13px]"
+              />
+            ))}
+          </div>
+        )}
       </div>
-      <div className="mt-auto space-y-3 pt-6">
+      <div className="relative mt-auto space-y-3 pt-6">
         {rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">No workflow data for this period yet.</p>
         ) : (
@@ -177,6 +183,21 @@ function BreakdownCard({
             </div>
           </div>
         )}
+        <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[11px] text-muted-foreground">
+          {(
+            [
+              ["ink", "Approved / processed"],
+              ["navy", "Submitted / ready"],
+              ["blue", "Open"],
+              ["empty", "Not started"],
+            ] as Array<[DotTone, string]>
+          ).map(([t, l]) => (
+            <span key={l} className="inline-flex items-center gap-1.5">
+              <span className={cn("h-2.5 w-2.5 rounded-full", DOT_CLASS[t])} />
+              {l}
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -200,6 +221,7 @@ function BarsCard({
           v: finance.committedPayroll,
           tone: "bg-chart-3",
           up: true,
+          striped: false,
         },
         {
           label: "Actual payroll",
@@ -207,6 +229,7 @@ function BarsCard({
           v: finance.actualPayroll,
           tone: "bg-accent-secondary",
           up: finance.actualPayroll >= finance.committedPayroll,
+          striped: true,
         },
         ...(showInvoice
           ? [
@@ -216,6 +239,7 @@ function BarsCard({
                 v: finance.committedInvoice,
                 tone: "bg-accent",
                 up: true,
+                striped: false,
               },
               {
                 label: "Actual invoice",
@@ -223,6 +247,7 @@ function BarsCard({
                 v: finance.actualInvoice,
                 tone: "bg-sky",
                 up: finance.actualInvoice >= finance.committedInvoice,
+                striped: true,
               },
             ]
           : []),
@@ -242,7 +267,7 @@ function BarsCard({
       </div>
       <div className="mt-4 grid flex-1 gap-6 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.6fr)]">
         <div className="flex flex-col">
-          <span className="w-fit rounded-full bg-ink px-3.5 py-1.5 text-xs text-ink-foreground">
+          <span className="w-fit rounded-full bg-secondary px-3.5 py-1.5 text-xs text-foreground">
             {monthLabel}
           </span>
           <div className="display-num mt-5 text-[32px] text-foreground">
@@ -274,12 +299,12 @@ function BarsCard({
             <span className="h-px flex-1 border-t border-dashed border-accent/50" aria-hidden />
           </div>
           <span className="text-xs text-muted-foreground">of the full-month commitment</span>
-          <div className="mt-4 flex min-h-[150px] flex-1 items-end gap-3">
+          <div className="mt-4 flex min-h-[150px] flex-1 items-end gap-2 sm:gap-3">
             {finance
               ? bars.map((b) => (
                   <div key={b.label} className="relative flex h-full flex-1 flex-col justify-end">
                     {(b.v / max) * 100 < 30 && (
-                      <span className="mx-auto mb-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-ink shadow-sm ring-1 ring-border">
+                      <span className="mx-auto mb-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-card px-2 py-0.5 text-[11px] font-medium text-foreground shadow-sm ring-1 ring-border">
                         {b.up ? (
                           <ArrowUpRight className="h-3 w-3" />
                         ) : (
@@ -289,12 +314,12 @@ function BarsCard({
                       </span>
                     )}
                     <div
-                      className={cn("stripes relative rounded-2xl", b.tone)}
+                      className={cn("relative rounded-[var(--r-inner,14px)]", b.tone, b.striped && "stripes")}
                       style={{ height: `${Math.max(10, (b.v / max) * 100)}%` }}
                       title={`${b.label}: ${fmtMoneyCompact(b.v)}`}
                     >
                       {(b.v / max) * 100 >= 30 && (
-                        <span className="absolute left-1/2 top-2 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-ink shadow-sm">
+                        <span className="absolute left-1/2 top-2 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-card px-2 py-0.5 text-[11px] font-medium text-foreground shadow-sm ring-1 ring-border">
                           {b.up ? (
                             <ArrowUpRight className="h-3 w-3" />
                           ) : (
@@ -439,106 +464,154 @@ export function DashboardBento({
   const showRenewals = renewals != null;
   // An employee count alone is not worth a row (the Employees tile below carries it).
   if (!showWorkflow && !showRenewals && !showPayroll && !showFinance) return null;
+  const showEmployees = employees != null;
+
+  const renewalsCard = (
+    <div className="glass-ink relative flex h-full min-h-[160px] flex-col justify-between overflow-hidden rounded-[var(--r-card,22px)] p-4 sm:p-6">
+      <CardGeometry tone="light" className="-right-12 -top-12 h-48 w-48" />
+      <div className="relative flex items-start justify-between gap-3">
+        <div className="text-[20px] leading-tight sm:text-[22px]">
+          <span className="font-normal text-white/80">Contract </span>
+          <span className="font-medium">Renewals</span>
+          <br />
+          <span className="font-normal text-white/80">due in </span>
+          <span className="font-medium">60 days</span>
+        </div>
+        <RingDial
+          value={renewals ?? 0}
+          max={Math.max(1, contractsActive ?? 0)}
+          tone={renewals ? "warn" : "good"}
+          size={68}
+          thickness={8}
+          track="rgb(255 255 255 / 0.14)"
+          display={renewals == null ? "—" : renewals.toLocaleString("en-IN")}
+          valueClassName="text-white text-[18px]"
+          className="shrink-0"
+        />
+      </div>
+      <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3">
+        <span className="text-sm text-white/80">
+          of {contractsActive == null ? "—" : contractsActive.toLocaleString("en-IN")} active contracts
+        </span>
+        <Link
+          to="/admin/contracts/client-contracts"
+          className="inline-flex items-center gap-2 rounded-full bg-accent py-1.5 pl-4 pr-1.5 text-sm text-white"
+        >
+          Review renewals
+          <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20">
+            <ArrowUpRight className="h-4 w-4" />
+          </span>
+        </Link>
+      </div>
+    </div>
+  );
+
+  const employeesCard = (
+    <div className={cn(card, "flex h-full min-h-[150px] flex-col")}>
+      <CardGeometry className="-right-14 -top-14" />
+      <div className="relative flex items-start gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1 ring-border">
+          <Users className="h-4 w-4" />
+        </span>
+        <span className="text-sm leading-tight text-muted-foreground">
+          Active
+          <br />
+          employees
+        </span>
+      </div>
+      <div className="display-num relative mt-auto pt-3 text-[30px] text-foreground">
+        {employees == null ? "—" : employees.toLocaleString("en-IN")}
+      </div>
+      <div className="relative mt-2 flex items-center justify-between gap-2">
+        <span className="text-sm text-muted-foreground">Active &amp; enabled</span>
+        <Link
+          to="/admin/employees"
+          aria-label="Open employees"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-foreground ring-1 ring-border transition hover:bg-secondary"
+        >
+          <ArrowUpRight className="h-4 w-4" />
+        </Link>
+      </div>
+    </div>
+  );
+
+  const payrollCard = (
+    <Link to="/admin/payroll" className="glass-ink relative flex h-full min-h-[150px] flex-col overflow-hidden rounded-[var(--r-card,22px)] p-4 sm:p-5">
+      <CardGeometry tone="light" className="-bottom-12 -right-12 top-auto" />
+      <div className="relative flex items-center gap-2">
+        <span className="mr-auto grid h-9 w-9 place-items-center rounded-full text-white ring-1 ring-white/40">
+          <Printer className="h-4 w-4" />
+        </span>
+        <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-neutral-900">
+          <FileText className="h-4 w-4" />
+        </span>
+        <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-neutral-900">
+          <ArrowUpRight className="h-4 w-4" />
+        </span>
+      </div>
+      <span className="relative mt-auto inline-flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-white/80">
+        Track and print
+      </span>
+      <span className="relative mt-2 text-[20px] font-medium leading-tight text-white">Payroll Register</span>
+    </Link>
+  );
+
+  // Side cards beside the workflow card. Renewals is the wide one; the small cards share a row.
+  const small = [showEmployees && employeesCard, showPayroll && payrollCard].filter(Boolean) as React.ReactNode[];
+  const sideCount = (showRenewals ? 1 : 0) + small.length;
+  // Grid rules (no blank cells for any permission mix):
+  // phones = one column; lg = 12 columns. Workflow 7 + side stack 5 when both exist, else full width.
+  // Without the workflow card the side cards share the row by weight (renewals counts double).
+  const weight = (showRenewals ? 2 : 0) + small.length;
+  const unit = weight > 0 ? 12 / weight : 12;
+  const SPAN: Record<number, string> = { 3: "lg:col-span-3", 4: "lg:col-span-4", 6: "lg:col-span-6", 8: "lg:col-span-8", 12: "lg:col-span-12" };
   return (
-    <div className="grid gap-4 lg:grid-cols-12">
+    <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-12">
       {showWorkflow && (
-      <div className="h-full lg:col-span-7">
-        <BreakdownCard monthLabel={monthLabel} sheet={sheet} run={run} invoice={invoice} />
-      </div>
+        <div className={cn("h-full min-w-0", sideCount > 0 ? "lg:col-span-7" : "lg:col-span-12")}>
+          <BreakdownCard monthLabel={monthLabel} sheet={sheet} run={run} invoice={invoice} />
+        </div>
       )}
-      <div className={cn("grid gap-4", showWorkflow ? "lg:col-span-5 lg:grid-rows-[minmax(0,1fr)_minmax(0,1fr)]" : "sm:grid-cols-2 lg:col-span-12 lg:grid-cols-4")}>
-        {/* Ink promo card (reference: "Join Our Financial Class") */}
-        {showRenewals && (
-        <div className={cn("min-w-0", !showWorkflow && "sm:col-span-2")}>
-        <div className="glass-ink relative flex h-full min-h-[140px] flex-col justify-between overflow-hidden p-5 sm:p-6">
-          <div className="pointer-events-none absolute -right-10 -top-12 h-48 w-48 rounded-full bg-gradient-to-br from-white/25 via-white/5 to-transparent blur-[2px]" />
-          <div className="pointer-events-none absolute right-6 top-10 h-28 w-28 rotate-12 rounded-[28px] bg-gradient-to-br from-white/20 to-white/[0.02]" />
-          <div className="relative text-[22px] leading-tight">
-            <span className="font-normal text-white/80">Contract </span>
-            <span className="font-medium">Renewals</span>
-            <br />
-            <span className="font-normal text-white/80">due in </span>
-            <span className="font-medium">60 days</span>
-          </div>
-          <div className="relative mt-4 flex items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-2 text-sm text-white/80">
-              <span className="rounded-full bg-emerald-400/20 px-2 py-0.5 text-xs font-medium text-emerald-300">
-                {renewals == null ? "—" : renewals.toLocaleString("en-IN")}
-              </span>
-              of {contractsActive == null ? "—" : contractsActive.toLocaleString("en-IN")} active
-            </span>
-            <Link
-              to="/admin/contracts/client-contracts"
-              className="inline-flex items-center gap-2 rounded-full bg-accent py-1.5 pl-4 pr-1.5 text-sm text-white"
+      {showWorkflow && sideCount > 0 && (
+        <div
+          className={cn(
+            "grid min-w-0 gap-3 sm:gap-4 lg:col-span-5",
+            showRenewals && small.length > 0 && "lg:grid-rows-[minmax(0,1fr)_minmax(0,1fr)]",
+            !showRenewals && small.length > 1 && "lg:grid-rows-2",
+          )}
+        >
+          {showRenewals && renewalsCard}
+          {small.length > 0 && (
+            <div
+              className={cn(
+                "grid min-w-0 gap-3 sm:gap-4",
+                small.length > 1 ? "grid-cols-2" : "grid-cols-1",
+                // Stacked vertically (no renewals card): one per row on desktop so the column fills.
+                !showRenewals && small.length > 1 && "lg:contents",
+              )}
             >
-              Review renewals
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20">
-                <ArrowUpRight className="h-4 w-4" />
-              </span>
-            </Link>
-          </div>
-        </div>
-        </div>
-        )}
-        <div className={cn("gap-4", showWorkflow ? cn("grid", showPayroll && employees != null ? "grid-cols-2" : "grid-cols-1") : "contents")}>
-          {/* White stat (reference: "Today Received") */}
-          {employees != null && (
-          <div className={cn(card, "flex h-full min-h-[150px] flex-col")}>
-            <div className="flex items-start gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1 ring-border">
-                <Users className="h-4 w-4" />
-              </span>
-              <span className="text-sm leading-tight text-muted-foreground">
-                Active
-                <br />
-                employees
-              </span>
+              {small.map((node, i) => (
+                <div key={i} className="h-full min-w-0">
+                  {node}
+                </div>
+              ))}
             </div>
-            <div className="display-num mt-auto text-[30px] text-foreground">
-              {employees == null ? "—" : employees.toLocaleString("en-IN")}
-            </div>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-sm text-muted-foreground">Active &amp; enabled</span>
-              <Link
-                to="/admin/employees"
-                aria-label="Open employees"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-foreground ring-1 ring-border transition hover:bg-secondary"
-              >
-                <ArrowUpRight className="h-4 w-4" />
-              </Link>
-            </div>
-          </div>
-          )}
-          {/* Ink report card (reference: "Financial Report") */}
-          {showPayroll && (
-          <Link to="/admin/payroll" className="glass-ink flex h-full min-h-[150px] flex-col p-5">
-            <div className="flex items-center gap-2">
-              <span className="mr-auto grid h-9 w-9 place-items-center rounded-full text-white ring-1 ring-white/40">
-                <Printer className="h-4 w-4" />
-              </span>
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-neutral-900">
-                <FileText className="h-4 w-4" />
-              </span>
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-neutral-900">
-                <ArrowUpRight className="h-4 w-4" />
-              </span>
-            </div>
-            <span className="mt-auto inline-flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-white/80">
-              Track and print
-            </span>
-            <span className="mt-2 text-[20px] font-medium leading-tight text-white">
-              Payroll Register
-            </span>
-          </Link>
           )}
         </div>
-      </div>
+      )}
+      {!showWorkflow && showRenewals && <div className={cn("h-full min-w-0", SPAN[unit * 2] ?? "lg:col-span-12")}>{renewalsCard}</div>}
+      {!showWorkflow &&
+        small.map((node, i) => (
+          <div key={i} className={cn("h-full min-w-0", SPAN[unit] ?? "lg:col-span-12")}>
+            {node}
+          </div>
+        ))}
       {showFinance && (
         <>
-          <div className="h-full lg:col-span-7">
+          <div className="h-full min-w-0 lg:col-span-7">
             <BarsCard finance={finance} showInvoice={showInvoice} monthLabel={monthLabel} />
           </div>
-          <div className="h-full lg:col-span-5">
+          <div className="h-full min-w-0 lg:col-span-5">
             <GaugeCard finance={finance} showInvoice={showInvoice} />
           </div>
         </>

@@ -1,0 +1,650 @@
+/* Native-app layer for phones (<1024px) and the Capacitor app. Owned by the mobile shell.
+ *
+ * Material 3 app structure with the website's colours, fonts and radii:
+ *   top app bar (64px) · large page title · edge-to-edge lists · navigation bar (80px) · extended FAB.
+ * Shell-wide rules are scoped to <html data-mobile-app>, which the admin layout sets only
+ * under 1024px or inside the native app (so desktop is never touched). Components that only
+ * render in the phone shell (data-m3-*) are styled without the scope.
+ */
+
+html[data-mobile-app] {
+  --m3-bar-h: 64px;
+  --m3-nav-h: 80px;
+  --m3-gutter: 16px;
+  --m3-fab-h: 56px;
+  --m3-surface-high: color-mix(in oklab, var(--foreground) 4%, var(--card));
+  --m3-state-hover: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --m3-state-press: color-mix(in oklab, var(--foreground) 10%, transparent);
+  /* Sticky action bars and scroll padding already use this to clear the dock. */
+  --mobile-dock-clearance: calc(var(--m3-nav-h) + env(safe-area-inset-bottom, 0px) + 8px);
+}
+
+/* ------------------------------------------------------------------ */
+/* Page frame: 16px gutters, content clears the nav bar and the FAB.   */
+/* ------------------------------------------------------------------ */
+html[data-mobile-app] main[data-admin-scroll] {
+  margin: 0 !important;
+  border-radius: 0 !important;
+  padding-top: 4px !important;
+  padding-left: max(var(--m3-gutter), env(safe-area-inset-left, 0px)) !important;
+  padding-right: max(var(--m3-gutter), env(safe-area-inset-right, 0px)) !important;
+  padding-bottom: calc(var(--m3-nav-h) + env(safe-area-inset-bottom, 0px) + 24px) !important;
+  background: var(--background);
+  font-size: 15px;
+  overflow-x: clip;
+}
+html[data-mobile-app][data-has-fab] main[data-admin-scroll] {
+  padding-bottom: calc(var(--m3-nav-h) + env(safe-area-inset-bottom, 0px) + var(--m3-fab-h) + 32px) !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Top app bar                                                         */
+/* ------------------------------------------------------------------ */
+header[data-m3-appbar] {
+  padding-top: env(safe-area-inset-top, 0px) !important;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  background: var(--background);
+  border: 0 !important;
+  backdrop-filter: none !important;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+header[data-m3-appbar][data-scrolled="true"] {
+  background: color-mix(in oklab, var(--card) 90%, transparent);
+  backdrop-filter: blur(18px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 1px 0 var(--border);
+}
+[data-m3-appbar-brand] {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+[data-m3-appbar-brand][data-hidden="true"] {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+[data-m3-appbar-title] {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+[data-m3-appbar-title][data-shown="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Navigation bar (overrides the old floating dock rules)              */
+/* ------------------------------------------------------------------ */
+nav[data-bottom-nav][data-m3-nav] {
+  position: fixed !important;
+  inset-inline: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  z-index: 80 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--frame) !important;
+  color: var(--muted-foreground);
+  box-shadow: 0 -1px 0 color-mix(in oklab, var(--foreground) 8%, transparent) !important;
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px) !important;
+  overflow: visible !important;
+  backdrop-filter: none !important;
+  transition: transform 0.25s cubic-bezier(0.2, 0, 0, 1) !important;
+}
+[data-m3-dest] {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  padding: 12px 0 16px;
+  background: transparent;
+  color: var(--muted-foreground);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+[data-m3-indicator] {
+  color: var(--muted-foreground);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+[data-m3-dest]:hover [data-m3-indicator][data-active="false"] { background: var(--m3-state-hover); }
+[data-m3-dest]:active [data-m3-indicator][data-active="false"] { background: var(--m3-state-press); }
+[data-m3-dest]:focus-visible [data-m3-indicator] { box-shadow: 0 0 0 2px var(--ring); }
+[data-m3-indicator][data-active="true"] {
+  background: var(--brand-soft);
+  color: var(--accent);
+}
+[data-m3-label] {
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--muted-foreground);
+}
+[data-m3-dest][aria-current="page"] [data-m3-label],
+[data-m3-dest][aria-expanded="true"] [data-m3-label] {
+  color: var(--foreground);
+  font-weight: 600 !important;
+}
+
+/* A modal sheet covers the nav and the FAB. */
+html[data-m3-sheet-open] nav[data-bottom-nav][data-m3-nav],
+html[data-m3-sheet-open] [data-m3-fab] {
+  transform: translateY(calc(100% + 120px)) !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Extended FAB                                                        */
+/* ------------------------------------------------------------------ */
+[data-m3-fab] {
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px) + 16px);
+  max-width: calc(100vw - 32px);
+  padding: 0 20px 0 16px;
+  border-radius: 18px !important;
+  box-shadow:
+    0 8px 20px -6px color-mix(in oklab, var(--accent) 55%, transparent),
+    0 2px 6px rgb(0 0 0 / 0.14);
+  -webkit-tap-highlight-color: transparent;
+  transition: padding 0.22s cubic-bezier(0.2, 0, 0, 1), gap 0.22s, transform 0.25s cubic-bezier(0.2, 0, 0, 1), filter 0.15s;
+  animation: m3-fab-in 0.28s cubic-bezier(0.2, 0, 0, 1);
+}
+[data-m3-fab]:active { transform: scale(0.96); filter: brightness(0.95); }
+[data-m3-fab-label] {
+  max-width: 220px;
+  overflow: hidden;
+  transition: max-width 0.22s cubic-bezier(0.2, 0, 0, 1), opacity 0.15s;
+}
+[data-m3-fab][data-collapsed="true"] { padding: 0 16px; gap: 0; }
+[data-m3-fab][data-collapsed="true"] [data-m3-fab-label] { max-width: 0; opacity: 0; }
+@keyframes m3-fab-in {
+  from { transform: scale(0.6); opacity: 0; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Large title + header actions                                        */
+/* ------------------------------------------------------------------ */
+[data-m3-page-header] h1 {
+  overflow-wrap: anywhere;
+}
+
+/* "⋯" tray: closed = hidden but mounted (dialogs opened from an action keep their state). */
+[data-m3-tray][data-mode="menu"][data-open="false"],
+[data-m3-tray][data-mode="menu"][data-empty="true"] {
+  display: none !important;
+}
+[data-m3-tray] [data-fab-shown] {
+  display: none !important;
+}
+[data-m3-tray][data-mode="menu"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--r-card, 22px);
+  background: var(--card);
+  animation: m3-tray-in 0.18s cubic-bezier(0.2, 0, 0, 1);
+}
+[data-m3-tray][data-mode="menu"] > * {
+  flex: 1 1 calc(50% - 4px);
+  min-width: 0;
+}
+[data-m3-tray][data-mode="menu"] :is(button, a)[data-slot="button"] {
+  width: 100%;
+  min-height: 48px !important;
+  height: auto !important;
+  justify-content: center;
+  border-radius: var(--r-inner, 14px);
+}
+[data-m3-tray][data-mode="inline"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+[data-m3-tray][data-mode="inline"] > * { min-width: 0; max-width: 100%; }
+[data-m3-tray][data-mode="inline"] :is(button, a)[data-slot="button"] { min-height: 44px; }
+@keyframes m3-tray-in {
+  from { opacity: 0; transform: translateY(-6px); }
+}
+
+/* ------------------------------------------------------------------ */
+/* KPI tiles: snap carousel with the next tile peeking                 */
+/* ------------------------------------------------------------------ */
+[data-m3-kpis] {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--m3-gutter, 16px);
+  margin-inline: calc(-1 * var(--m3-gutter, 16px));
+  padding: 2px var(--m3-gutter, 16px) 6px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+[data-m3-kpis]::-webkit-scrollbar { display: none; }
+[data-m3-kpis] > * {
+  flex: 0 0 auto;
+  width: max(160px, calc((100% - 12px) / 2.2));
+  min-width: 160px;
+  scroll-snap-align: start;
+}
+[data-m3-kpis] > :only-child { width: 100%; }
+[data-m3-kpis] > :first-child:nth-last-child(2),
+[data-m3-kpis] > :first-child:nth-last-child(2) ~ * { width: calc((100% - 12px) / 2); }
+[data-m3-kpis] .dashboard-summary-tile {
+  height: auto !important;
+  min-height: 104px;
+  border-radius: var(--r-card, 22px);
+  transform: none !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* RegisterCard: edge-to-edge app list                                 */
+/* ------------------------------------------------------------------ */
+[data-m3-register] {
+  margin-inline: calc(-1 * var(--m3-gutter, 16px));
+  margin-bottom: 16px;
+  background: transparent;
+}
+[data-m3-search] [data-register-search],
+[data-m3-search] > * { width: 100% !important; }
+[data-m3-search] input {
+  height: 48px !important;
+  min-height: 48px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--card) !important;
+  box-shadow: none !important;
+  font-size: 16px !important;
+  padding-left: 46px !important;
+}
+[data-m3-search] svg.lucide-search { left: 16px !important; width: 20px; height: 20px; }
+
+[data-m3-chips] [data-register-tabs] {
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  gap: 8px !important;
+}
+[data-m3-chip],
+[data-m3-chips] [data-register-tabs] [role="tab"] {
+  height: 36px !important;
+  min-height: 36px !important;
+  padding-inline: 14px !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 999px !important;
+  background: var(--card) !important;
+  color: var(--foreground) !important;
+  font-size: 14px !important;
+  white-space: nowrap !important;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-m3-chips] [data-register-tabs] [role="tab"][aria-selected="true"] {
+  background: var(--brand-soft) !important;
+  border-color: transparent !important;
+  color: var(--accent) !important;
+  font-weight: 600;
+}
+[data-m3-chips] [data-register-tabs] [role="tab"] span { color: inherit !important; opacity: 0.75; }
+[data-m3-chip]:active,
+[data-m3-chips] [data-register-tabs] [role="tab"]:active { filter: brightness(0.96); }
+
+[data-m3-register] .register-list {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--card);
+  box-shadow: 0 -1px 0 var(--border), 0 1px 0 var(--border);
+}
+
+/* Filters bottom sheet: one column of full-width controls. */
+[data-m3-filters] > * {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 12px !important;
+}
+[data-m3-filters] > * > * { width: 100% !important; min-width: 0 !important; max-width: none !important; }
+[data-m3-filters] :is(button[data-slot="button"], [data-slot="select-trigger"], [role="combobox"], input) {
+  width: 100% !important;
+  min-height: 48px !important;
+  justify-content: space-between;
+}
+
+/* ------------------------------------------------------------------ */
+/* Smart lists → Material list items                                   */
+/* ------------------------------------------------------------------ */
+html[data-mobile-app] table[data-m3-list] {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  table-layout: auto !important;
+}
+html[data-mobile-app] table[data-m3-list] thead { display: none !important; }
+html[data-mobile-app] table[data-m3-list] tbody { display: block !important; padding: 0 !important; }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr {
+  position: relative;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-auto-flow: row dense;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  min-height: 64px;
+  padding: 12px 8px 12px 16px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr:has([data-m3-avatar], [data-m3-lead]) {
+  padding-left: 72px !important;
+  min-height: 72px;
+}
+html[data-mobile-app] table[data-m3-list] tbody tr::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+html[data-mobile-app] table[data-m3-list] tbody tr:has([data-m3-avatar], [data-m3-lead])::after { left: 72px; }
+html[data-mobile-app] table[data-m3-list] tbody tr:last-child::after { display: none; }
+html[data-mobile-app] table[data-m3-list] tbody tr[data-m3-tap] { cursor: pointer; }
+html[data-mobile-app] table[data-m3-list] tbody tr[data-m3-tap]:active { background: var(--m3-state-hover) !important; }
+
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td {
+  display: block !important;
+  grid-column: 1;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 100%;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  text-align: left !important;
+  overflow: hidden;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td::before { content: none !important; }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-smart-secondary="true"] { display: none !important; }
+
+/* Headline (first line) */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="headline"] {
+  order: -1;
+  position: static !important;
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  overflow: visible;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--foreground);
+}
+html[data-mobile-app] table[data-m3-list] td[data-m3="headline"] > :not([data-m3-avatar]):not([data-smart-details-host]) {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+/* Leading avatar: generated initials or the RegisterNameCell picture, 40px, left gutter. */
+[data-m3-avatar] { display: none; }
+html[data-mobile-app] table[data-m3-list] [data-m3-avatar],
+html[data-mobile-app] table[data-m3-list] [data-m3-lead] {
+  position: absolute !important;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid !important;
+  place-items: center;
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--brand-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+html[data-mobile-app] table[data-m3-list] [data-m3-lead] > * { width: 40px !important; height: 40px !important; }
+html[data-mobile-app] table[data-m3-list] [data-smart-details-host] {
+  position: static !important;
+  transform: none !important;
+  margin: 0 0 0 auto !important;
+  flex: 0 0 auto;
+}
+html[data-mobile-app] table[data-m3-list] .smart-details-button {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  background: transparent !important;
+  color: var(--muted-foreground) !important;
+}
+
+/* Supporting lines: "Label: value", one line each, muted. */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="support"] {
+  display: flex !important;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="support"]::before {
+  content: attr(data-label) ":" !important;
+  display: inline !important;
+  flex: 0 0 auto;
+  margin: 0 !important;
+  font-size: 12px !important;
+  color: color-mix(in oklab, var(--muted-foreground) 80%, transparent) !important;
+}
+html[data-mobile-app] table[data-m3-list] td[data-m3="support"] > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Trailing: status on the first line, actions under it. */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="status"] {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  font-size: 12px;
+  overflow: visible;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"] {
+  grid-column: 2 !important;
+  justify-self: end;
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  width: auto !important;
+  overflow: visible;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"] > * {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3] :is(button, a)[data-icon-only="true"] {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"] :is(button, a)[data-icon-only="false"] {
+  min-height: 36px !important;
+  height: 36px !important;
+  padding-inline: 12px !important;
+  font-size: 13px;
+}
+html[data-mobile-app] table[data-m3-list] [data-m3-row-primary] { display: none !important; }
+html[data-mobile-app] table[data-m3-list] tr[data-m3-tap] td[data-m3="actions"]::after {
+  content: "";
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  background: var(--muted-foreground);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0.6;
+}
+
+/* ------------------------------------------------------------------ */
+/* Bottom sheets (More menu, Filters)                                  */
+/* ------------------------------------------------------------------ */
+[data-m3-sheet] {
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-radius: 28px 28px 0 0;
+  box-shadow: 0 -10px 40px rgb(0 0 0 / 0.2);
+  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+[data-m3-sheet][data-full="true"] {
+  height: calc(100dvh - env(safe-area-inset-top, 0px) - 12px);
+}
+[data-m3-sheet][data-state="open"] { animation: m3-sheet-in 0.32s cubic-bezier(0.2, 0, 0, 1); }
+[data-m3-sheet][data-state="closed"] { animation: m3-sheet-out 0.2s cubic-bezier(0.3, 0, 1, 1) forwards; }
+[data-m3-scrim][data-state="open"] { animation: m3-fade-in 0.25s ease-out; }
+[data-m3-scrim][data-state="closed"] { animation: m3-fade-out 0.2s ease-in forwards; }
+@keyframes m3-sheet-in { from { transform: translateY(100%); } }
+@keyframes m3-sheet-out { to { transform: translateY(100%); } }
+@keyframes m3-fade-in { from { opacity: 0; } }
+@keyframes m3-fade-out { to { opacity: 0; } }
+[data-m3-sheet-footer] { box-shadow: 0 -1px 0 var(--border); padding-top: 12px; }
+
+[data-m3-more-card] {
+  border-radius: var(--r-card, 22px);
+  background: color-mix(in oklab, var(--foreground) 4%, var(--card));
+}
+[data-m3-more-row] {
+  position: relative;
+  color: var(--foreground);
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease;
+}
+[data-m3-more-row]:hover { background: color-mix(in oklab, var(--foreground) 5%, transparent); }
+[data-m3-more-row]:active { background: color-mix(in oklab, var(--foreground) 9%, transparent); }
+[data-m3-more-row]:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
+[data-m3-more-row] + [data-m3-more-row]::before,
+[data-m3-more-group] + [data-m3-more-group]::before,
+[data-m3-more-group] + [data-m3-more-row]::before,
+[data-m3-more-row] + [data-m3-more-group]::before {
+  content: "";
+  position: absolute;
+  left: 56px;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: var(--border);
+}
+[data-m3-more-group] { position: relative; padding-bottom: 4px; }
+[data-m3-more-group] + [data-m3-more-group]::before,
+[data-m3-more-row] + [data-m3-more-group]::before { left: 16px; }
+[data-m3-more-row][data-active="true"] {
+  background: var(--brand-soft);
+  color: var(--accent);
+  font-weight: 500;
+}
+[data-m3-search-input]::-webkit-search-cancel-button { -webkit-appearance: none; }
+
+/* ------------------------------------------------------------------ */
+/* Forms: 48px fields, labels above, generous spacing (16px text = no iOS zoom). */
+/* Editable tables (attendance matrix etc.) keep their compact cells.  */
+/* ------------------------------------------------------------------ */
+html[data-mobile-app] :is([data-slot="input"], [data-slot="select-trigger"]):not(table *):not([data-m3-search] *):not([data-m3-tray] *):not([type="checkbox"]):not([type="radio"]) {
+  min-height: 48px;
+  font-size: 16px;
+  border-radius: var(--r-inner, 14px);
+}
+html[data-mobile-app] [data-slot="textarea"]:not(table *) {
+  min-height: 96px;
+  font-size: 16px;
+  border-radius: var(--r-inner, 14px);
+}
+html[data-mobile-app] :is(form, [role="dialog"]) label[data-slot="label"]:not(table *) {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+html[data-mobile-app] form .grid:has(> div > label[data-slot="label"]) {
+  row-gap: 16px;
+}
+html[data-mobile-app] form :is(button, a)[data-slot="button"]:not([data-size="icon"]):not([data-size="sm"]):not(table *) {
+  min-height: 48px !important;
+}
+
+/* Motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  [data-m3-fab],
+  [data-m3-fab-label],
+  [data-m3-sheet],
+  [data-m3-tray],
+  [data-m3-appbar-title],
+  [data-m3-appbar-brand],
+  nav[data-bottom-nav][data-m3-nav] {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Keep the text column wide: status sits under the headline (left), the trailing column holds
+   only the action buttons, stacked into at most two per line. Text never breaks per letter. */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="status"] {
+  grid-column: 1 !important;
+  grid-row: auto !important;
+  justify-self: start;
+  order: 1;
+  margin-top: 4px;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"] {
+  grid-row: 1 / span 4 !important;
+  align-self: center;
+  flex-wrap: wrap;
+  width: auto !important;
+  max-width: 92px !important;
+  row-gap: 6px;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"] > div {
+  flex-wrap: wrap !important;
+  justify-content: flex-end;
+  gap: 6px !important;
+  max-width: 92px;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td,
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td * {
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td:first-child {
+  grid-column: 1 !important;
+}
+
+/* Calmer list items: avatar aligned with the headline, no duplicate "details"/View buttons when
+   the whole row opens the record, sentence-case labels, at most two supporting lines. */
+html[data-mobile-app] table[data-m3-list] tbody tr [data-m3-avatar],
+html[data-mobile-app] table[data-m3-list] tbody tr [data-m3-lead] {
+  top: 14px !important;
+  transform: none !important;
+}
+html[data-mobile-app] table[data-m3-list] tbody tr[data-m3-tap] .smart-details-button,
+html[data-mobile-app] table[data-m3-list] tbody tr[data-m3-tap] [data-smart-details-host] { display: none !important; }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="support"]::before {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="support"] ~ td[data-m3="support"] ~ td[data-m3="support"] { display: none !important; }
+html[data-mobile-app] table[data-m3-list] tbody td[data-m3="actions"] :is(button, a)[data-icon-only="true"]:not([role="switch"]) {
+  background: var(--secondary) !important;
+  color: var(--foreground) !important;
+  box-shadow: none !important;
+}

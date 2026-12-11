@@ -1,4 +1,7 @@
-import { Children, cloneElement, Fragment, isValidElement, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, Fragment, isValidElement, useEffect, useId, useRef, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { chrome, useMobileApp } from "@/components/mobile/mobile-app";
+import { useExplicitFab, useMobileActions } from "@/components/mobile/MobileActions";
 import { TileNumber } from "@/components/TileNumber";
 import {
   Activity,
@@ -11,6 +14,7 @@ import {
   Layers3,
   MapPin,
   Package,
+  Plus,
   ReceiptText,
   ShieldCheck,
   Users,
@@ -27,10 +31,19 @@ import {
 
 export type Crumb = { label: string; to?: string };
 
+/** The page's main create action: a header button on desktop, the floating action button on phones. */
+export type PrimaryAction = {
+  label: string;
+  icon?: LucideIcon;
+  onClick: () => void;
+  disabled?: boolean;
+};
+
 export function PageHeader({
   title,
   description,
   actions,
+  primaryAction,
   icon: Icon,
   eyebrow,
   kpis,
@@ -42,12 +55,62 @@ export function PageHeader({
   /** Breadcrumb trail shown under the title on desktop ("Overview › All Reports"). */
   crumbs?: Crumb[];
   actions?: React.ReactNode;
+  /** Optional main action (e.g. "Add client"). Desktop: last header button. Phones: extended FAB. */
+  primaryAction?: PrimaryAction;
   icon?: LucideIcon;
   eyebrow?: string;
   /** Optional KPI/stat row rendered below the title inside the hero */
   kpis?: React.ReactNode;
   className?: string;
 }) {
+  const mobile = useMobileApp();
+  const { toggle, tray } = useMobileActions(actions, { enabled: mobile, priority: 2, detect: !primaryAction });
+  useExplicitFab(primaryAction, mobile);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const owner = useId();
+
+  // Phones: hand the title to the top app bar, which shows it once the large title scrolls away.
+  useEffect(() => {
+    if (!mobile) return;
+    chrome.setTitle(owner, title);
+    return () => chrome.clearTitle(owner);
+  }, [mobile, owner, title]);
+  useEffect(() => {
+    const el = titleRef.current;
+    if (!mobile || !el || typeof IntersectionObserver === "undefined") return;
+    const bar = document.querySelector("header[data-m3-appbar]")?.getBoundingClientRect().bottom ?? 64;
+    const io = new IntersectionObserver(
+      ([entry]) => chrome.setTitleCollapsed(owner, !entry.isIntersecting && entry.boundingClientRect.top < bar + 1),
+      { rootMargin: `-${Math.round(bar)}px 0px 0px 0px`, threshold: 0 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [mobile, owner]);
+
+  if (mobile) {
+    return (
+      <div data-m3-page-header className={cn("relative mb-4", className)}>
+        <div className="flex items-start gap-1">
+          <div className="min-w-0 flex-1 pt-1">
+            <h1
+              ref={titleRef}
+              className="font-display text-[28px] font-medium leading-[1.15] tracking-[-0.02em] text-foreground"
+            >
+              {title}
+            </h1>
+            {description && (
+              <p className="mt-1 truncate text-[14px] leading-5 text-muted-foreground">{description}</p>
+            )}
+          </div>
+          {toggle && <div className="-mr-2 shrink-0">{toggle}</div>}
+        </div>
+        {tray}
+        {kpis && <div data-m3-kpis className="mt-4">{withHeroTiles(kpis)}</div>}
+      </div>
+    );
+  }
+
+  const PrimaryIcon = primaryAction?.icon ?? Plus;
   return (
     <div
       className={cn("relative mb-2 pt-[env(safe-area-inset-top,0px)] sm:mb-5 sm:pt-0", className)}
@@ -93,9 +156,15 @@ export function PageHeader({
               )}
             </div>
           </div>
-          {actions && (
+          {(actions || primaryAction) && (
             <div className="page-header-actions flex min-w-0 flex-wrap items-center gap-2 self-start sm:justify-end [&>*]:h-10 [&>*]:shrink-0">
               {actions}
+              {primaryAction && (
+                <Button type="button" className="rounded-full" onClick={primaryAction.onClick} disabled={primaryAction.disabled}>
+                  <PrimaryIcon className="mr-1.5 h-4 w-4" />
+                  {primaryAction.label}
+                </Button>
+              )}
             </div>
           )}
         </div>

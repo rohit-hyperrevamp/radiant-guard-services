@@ -3065,3 +3065,24 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 [data-smart-list][data-smart-stacked="true"] tbody td:first-child { grid-column: 1 / -1; }
 [data-smart-list][data-smart-stacked="true"] tbody td:first-child::before { display: none; }
 [data-smart-list][data-smart-stacked="true"] tbody td:first-child { overflow-wrap: normal; }
+
+/* Pop-up backdrop: light frosted blur in light mode, dark blur in dark mode. A pop-up opened
+   over another one gets its own scrim, so the lower pop-up dims and blurs behind it too. */
+.modal-scrim {
+  background: rgb(241 241 241 / 0.55);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.1);
+}
+.dark .modal-scrim {
+  background: rgb(0 0 0 / 0.58);
+}
+
+/* Concentric corners: an inner surface's radius = outer radius − the gap between them, so
+   nested cards share one centre of curvature. Use these tokens instead of ad-hoc radii. */
+:root {
+  --r-outer: 28px;      /* page sections / big cards */
+  --r-card: 22px;       /* cards and tiles */
+  --r-inner: 14px;      /* blocks inside a card with ~8px gap */
+  --r-chip: 9999px;     /* pills */
+  --gap-card: 16px;     /* gap between cards in a grid */
+}

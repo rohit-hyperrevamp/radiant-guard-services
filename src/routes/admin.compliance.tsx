@@ -19,6 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
+import { SpeedGauge } from "@/components/Gauge";
 import { ComplianceAccessGate } from "@/components/ComplianceAccessGate";
 import { StatutoryHeadTiles } from "@/components/StatutoryHeadTiles";
 import { ComplianceLedgerScope } from "@/components/ComplianceLedgerScope";
@@ -111,56 +112,14 @@ const SEVERITY_STYLE: Record<Severity, { chip: string; dot: string; label: strin
     },
   };
 
-function scoreTone(score: number) {
-  if (score >= 90)
-    return {
-      text: "text-emerald-600 dark:text-emerald-400",
-      stroke: "stroke-emerald-500",
-      verdict: "Healthy",
-    };
-  if (score >= 75)
-    return {
-      text: "text-amber-600 dark:text-amber-400",
-      stroke: "stroke-amber-500",
-      verdict: "Watchlist",
-    };
-  if (score >= 55)
-    return {
-      text: "text-orange-600 dark:text-orange-400",
-      stroke: "stroke-orange-500",
-      verdict: "At risk",
-    };
-  return { text: "text-destructive", stroke: "stroke-destructive", verdict: "Critical" };
+function scoreVerdict(score: number) {
+  return score >= 90 ? "Healthy" : score >= 75 ? "Watchlist" : score >= 55 ? "At risk" : "Critical";
 }
 
-function ScoreRing({ score }: { score: number }) {
-  const tone = scoreTone(score);
-  const r = 46;
-  const c = 2 * Math.PI * r;
-  return (
-    <div className="relative grid h-[124px] w-[124px] shrink-0 place-items-center">
-      <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
-        <circle cx="60" cy="60" r={r} className="fill-none stroke-border/60" strokeWidth="9" />
-        <circle
-          cx="60"
-          cy="60"
-          r={r}
-          className={cn("fill-none transition-[stroke-dashoffset] duration-700", tone.stroke)}
-          strokeWidth="9"
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c - (c * score) / 100}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-center">
-        <span className={cn("text-[28px] font-semibold leading-none tabular-nums", tone.text)}>
-          {score}
-        </span>
-        <span className="text-[10px] font-semibold uppercase tracking-normal text-muted-foreground">
-          {tone.verdict}
-        </span>
-      </div>
-    </div>
+function showRegister() {
+  if (typeof document === "undefined") return;
+  requestAnimationFrame(() =>
+    document.getElementById("compliance-register")?.scrollIntoView({ behavior: "smooth", block: "start" }),
   );
 }
 
@@ -287,51 +246,51 @@ function CompliancePage() {
         }
       />
 
-      <div className="mb-3 flex justify-end">
-        <ComplianceLedgerScope value={ledgerScope} onChange={setLedgerScope} />
-      </div>
-      {/* Statutory registers */}
-      <StatutoryHeadTiles ym={ym} scope={ledgerScope} />
-
-      {/* Insurance registers */}
-      <InsuranceHeadTiles ym={ym} scope={ledgerScope} />
-
-      <ComplianceFormLibrary month={ym} />
-
+      {/* Most important first: the compliance score (on demand) and where the exceptions sit. */}
+      <div className="mb-4 space-y-3 sm:space-y-4">
       {!showExceptions && (
-        <Button
-          data-panel="true"
-          variant="outline"
-          onClick={() => setShowExceptions(true)}
-          className="mb-4 flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-[22px] border-transparent bg-card p-4 text-left transition-all hover:border-border sm:p-5"
-        >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-amber-500/10 text-amber-600 ring-1 ring-inset ring-amber-500/20">
-            <AlertTriangle className="h-5 w-5" />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-[13px] font-semibold">Run the exception sweep</span>
-            <span className="block text-[11px] text-muted-foreground">
-              Scans every module for open exceptions. Loaded on demand to keep this dashboard fast.
-            </span>
-          </span>
-          <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
-        </Button>
-      )}
-
-      {showExceptions && (
-        <>
-          {/* Hero: score + severity ladder */}
-          <div
+          <Button
             data-panel="true"
-            className="mb-4 overflow-hidden rounded-[22px] bg-card p-4 sm:p-6"
+            variant="outline"
+            onClick={() => setShowExceptions(true)}
+            className="flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-[var(--r-card)] border-transparent bg-card p-4 text-left transition-all hover:border-border sm:p-5"
           >
-            <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
-              <ScoreRing score={isLoading ? 0 : score} />
-              <div className="min-w-0 w-full flex-1">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  Compliance score
-                </p>
-                <p className="mt-1 text-[13px] text-muted-foreground">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-warning/12 text-warning ring-1 ring-inset ring-warning/25">
+              <AlertTriangle className="h-5 w-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block font-display text-[15px] font-medium text-foreground">Run the exception sweep — see the compliance score</span>
+              <span className="block text-[11px] text-muted-foreground">
+                Scans every module for open exceptions. Loaded on demand to keep this dashboard fast.
+              </span>
+            </span>
+            <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
+          </Button>
+        )}
+        {showExceptions && (
+          <>
+          <section
+            data-panel="true"
+            className="relative overflow-hidden rounded-[var(--r-outer)] bg-card p-3.5"
+          >
+            <span
+              aria-hidden
+              className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--accent)_16%,transparent),transparent)]"
+            />
+            <div className="relative flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:gap-6">
+              <div className="flex shrink-0 flex-col items-center px-2 pt-2">
+                <SpeedGauge
+                  value={isLoading ? 0 : score}
+                  max={100}
+                  display={isLoading ? "—" : score}
+                  label="Compliance score"
+                  caption={isLoading ? "Sweeping…" : scoreVerdict(score)}
+                  tone="auto"
+                  size={208}
+                />
+              </div>
+              <div className="w-full min-w-0 flex-1">
+                <p className="px-1.5 text-[13px] text-muted-foreground">
                   {isLoading
                     ? "Sweeping every module for exceptions…"
                     : issues.length === 0
@@ -350,22 +309,25 @@ function CompliancePage() {
                         variant="outline"
                         aria-pressed={active}
                         key={s}
-                        onClick={() => setSeverity(active ? "all" : s)}
+                        onClick={() => {
+                          setSeverity(active ? "all" : s);
+                          if (!active) showRegister();
+                        }}
                         className={cn(
-                          "h-auto w-full flex-col items-start gap-0 border px-3 py-2 text-left transition-all",
+                          "h-auto w-full flex-col items-start gap-0 rounded-[var(--r-inner)] border px-3 py-2.5 text-left transition-all",
                           active
                             ? "border-transparent shadow-sm ring-2 " + style.ring + " " + style.chip
-                            : "border-border/60 bg-background/50 hover:border-border",
+                            : "border-transparent bg-secondary/70 hover:bg-secondary",
                         )}
                       >
                         <span className="flex items-center gap-1.5">
                           <span className={cn("h-1.5 w-1.5 rounded-full", style.dot)} />
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          <span className="text-[11px] font-medium text-muted-foreground">
                             {style.label}
                           </span>
                         </span>
-                        <span className="mt-0.5 block text-xl font-semibold whitespace-nowrap tabular-nums">
-                          {bySeverity[s]}
+                        <span className="mt-0.5 block font-display text-2xl font-medium whitespace-nowrap tabular-nums text-foreground">
+                          {isLoading ? "—" : bySeverity[s]}
                         </span>
                       </Button>
                     );
@@ -373,11 +335,11 @@ function CompliancePage() {
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
           {/* Domain grid */}
 
-          <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
             {(Object.keys(DOMAIN_META) as DomainKey[]).map((key) => {
               const meta = DOMAIN_META[key];
               const stats = byDomain.get(key)!;
@@ -390,18 +352,21 @@ function CompliancePage() {
                   variant="outline"
                   aria-pressed={active}
                   key={key}
-                  onClick={() => setDomain(active ? "all" : key)}
+                  onClick={() => {
+                    setDomain(active ? "all" : key);
+                    if (!active) showRegister();
+                  }}
                   className={cn(
-                    "group relative flex h-auto w-full flex-col items-stretch gap-0 overflow-hidden border p-3 text-left transition-all",
+                    "group relative flex h-auto w-full flex-col items-stretch gap-0 overflow-hidden rounded-[var(--r-card)] border p-3.5 text-left transition-all",
                     active
                       ? "border-accent/40 bg-accent/5 shadow-sm"
-                      : "border-border/60 bg-card/70 backdrop-blur hover:border-border hover:shadow-sm",
+                      : "border-transparent bg-card hover:border-border",
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <span
                       className={cn(
-                        "grid h-8 w-8 place-items-center rounded-xl ring-1 ring-inset",
+                        "grid h-8 w-8 place-items-center rounded-full ring-1 ring-inset",
                         worst
                           ? SEVERITY_STYLE[worst].chip
                           : "bg-emerald-500/10 text-emerald-600 ring-emerald-500/20",
@@ -409,20 +374,20 @@ function CompliancePage() {
                     >
                       <Icon className="h-4 w-4" />
                     </span>
-                    <span className="text-2xl font-semibold leading-none whitespace-nowrap tabular-nums">
+                    <span className="font-display text-2xl font-medium leading-none whitespace-nowrap tabular-nums text-foreground">
                       {stats.total}
                     </span>
                   </div>
-                  <p className="mt-2 truncate text-[12px] font-semibold">{meta.label}</p>
-                  <div className="mt-1.5 flex h-1 overflow-hidden rounded-full bg-border/50">
+                  <p className="mt-2 truncate text-[12px] font-medium text-foreground">{meta.label}</p>
+                  <div className="mt-2 flex h-2 gap-[2px] overflow-hidden rounded-full bg-secondary">
                     {stats.total === 0 ? (
-                      <span className="h-full w-full bg-emerald-500/60" />
+                      <span className="stripes h-full w-full rounded-full bg-success" />
                     ) : (
                       SEVERITY_ORDER.map((s) =>
                         stats.sev[s] ? (
                           <span
                             key={s}
-                            className={cn("h-full", SEVERITY_STYLE[s].dot)}
+                            className={cn("stripes h-full rounded-full", SEVERITY_STYLE[s].dot)}
                             style={{ width: `${(stats.sev[s] / stats.total) * 100}%` }}
                           />
                         ) : null,
@@ -433,7 +398,23 @@ function CompliancePage() {
               );
             })}
           </div>
+          </>
+        )}
+      </div>
 
+      <div className="mb-3 flex justify-end">
+        <ComplianceLedgerScope value={ledgerScope} onChange={setLedgerScope} />
+      </div>
+      {/* Statutory registers */}
+      <StatutoryHeadTiles ym={ym} scope={ledgerScope} />
+
+      {/* Insurance registers */}
+      <InsuranceHeadTiles ym={ym} scope={ledgerScope} />
+
+      <ComplianceFormLibrary month={ym} />
+
+      {showExceptions && (
+        <div id="compliance-register" className="scroll-mt-24">
           {/* Filters */}
           <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -572,7 +553,7 @@ function CompliancePage() {
               by severity. Criticals cost 8× a low-severity item.
             </p>
           )}
-        </>
+        </div>
       )}
     </div>
   );

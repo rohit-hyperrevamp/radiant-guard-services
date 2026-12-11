@@ -10,6 +10,8 @@ import {
 import { useEffect, useState } from "react";
 
 import appCss from "../styles.css?url";
+import mobileAppCss from "../styles/mobile-app.css?url";
+import overlaysCss from "../styles/overlays.css?url";
 import favicon from "../assets/radiant-logo-v2.png";
 import { Button } from "@/components/ui/button";
 import { ConfirmProvider } from "@/components/ConfirmProvider";
@@ -132,6 +134,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
+      // Loaded after the main sheet so the native-app phone layer and pop-up rules win the cascade.
+      { rel: "stylesheet", href: overlaysCss },
+      { rel: "stylesheet", href: mobileAppCss },
     ],
   }),
   shellComponent: RootShell,

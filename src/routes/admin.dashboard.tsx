@@ -47,6 +47,7 @@ import { UnitAttendanceCoverage } from "@/components/UnitAttendanceCoverage";
 import { DashboardShell } from "@/components/LiveFeed";
 import { DashboardBento } from "@/components/DashboardBento";
 import { MiniDotMatrix, MiniSegBar } from "@/components/charts/MiniViz";
+import { CardGeometry, RingDial, SpeedGauge } from "@/components/Gauge";
 import {
   MyUpcomingInterviewsCard as InterviewsOnlyCard,
   usePendingOnboardingCount,
@@ -1069,15 +1070,17 @@ function DashboardPage() {
     if (!opsFocus && data) {
       // Read order a manager scans in: this period's pipeline first, then the
       // follow-ups that are overdue, then the directory counts.
-      t.push({
-        key: "docs",
-        module: "employees" as never,
-        node: (
-          <DeferredMount ready delayMs={SLOW_TILE_DELAY_MS} fallback={<TileSkeleton />}>
-            <DocumentFollowupPanel tile />
-          </DeferredMount>
-        ),
-      });
+      // (The panel renders nothing without Recruitment + its widget, so it gets no grid cell then.)
+      if (can("recruitment") && canWidget("document_followup"))
+        t.push({
+          key: "docs",
+          module: "employees" as never,
+          node: (
+            <DeferredMount ready delayMs={SLOW_TILE_DELAY_MS} fallback={<TileSkeleton />}>
+              <DocumentFollowupPanel tile />
+            </DeferredMount>
+          ),
+        });
       const ORDER = ["att", "pay", "inv2", "tasks", "contracts", "contract-designations", "uan", "docs", "emp", "units", "orgs", "cases", "onb", "veh", "inv"];
       const rank = (k: string) => {
         const i = ORDER.indexOf(k);
@@ -1149,8 +1152,22 @@ function DashboardPage() {
               }}
             />
           </div>
-          <DepartmentTeamCard />
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {rc && (
+            <StageHeroCard
+              title="Payroll this window"
+              to="/admin/payroll"
+              search={{ dashboard: true, window: periodSelection.selectedKey, month, year }}
+              done={rc.processed}
+              total={rc.open + rc.pending + rc.approved + rc.processed}
+              doneLabel="Processed"
+              rings={[
+                { label: "Approved or done", value: rc.approved + rc.processed },
+                { label: "Ready for you", value: rc.pending, tone: "warn" },
+                { label: "Still open", value: rc.open, tone: "bad" },
+              ]}
+            />
+          )}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <MetricTile
               icon={ClipboardList}
               label="Payroll open"
@@ -1188,6 +1205,7 @@ function DashboardPage() {
               search={{ dashboard: true, window: periodSelection.selectedKey, month, year, status: "processed" }}
             />
           </div>
+          <DepartmentTeamCard />
         </div>
       </div>
     );
@@ -1203,8 +1221,8 @@ function DashboardPage() {
             crumbs={[{ label: "Dashboard" }]}
           />
           <MyUpcomingInterviewsCard />
-          <div className="mb-4 grid auto-rows-[minmax(124px,auto)] grid-cols-2 gap-2 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 md:grid-cols-3 xl:grid-cols-4"><DocumentFollowupPanel tile /></div>
           <HrExecutiveDashboard />
+          <div className="my-4 grid min-h-[124px] grid-cols-1 empty:hidden sm:min-h-[172px]"><DocumentFollowupPanel tile /></div>
           <DepartmentTeamCard />
         </div>
       </DashboardShell>
@@ -1313,6 +1331,14 @@ function DashboardPage() {
   // Invoice money and profit appear on a dashboard only with the Access Control switch
   // dashboard::w_commercial (on for Leadership only by default) on top of Invoice access.
   const canSeeCommercial = can("invoice") && canWidget("commercial");
+  // DocumentFollowupPanel renders nothing without these, so it must not hold a grid cell.
+  const showDocsTile = can("recruitment") && canWidget("document_followup");
+  // Column spans that close every row of the tile grid at each breakpoint (2 / 3 / 4 columns),
+  // whatever subset of tiles this person's permissions leave visible.
+  const tileSpans = closeTileRows([
+    ...tiles.map((t, i) => heroTone(t.key, i, opsFocus) === "ink"),
+    ...(opsFocus && showDocsTile ? [false] : []),
+  ]);
   // Super Admin and Leadership asked to drop the heavy "Deployments by client
   // site" list from their dashboards.
   const hideDeployments = roleKey === ROLE_KEYS.SUPER_ADMIN || roleKey === ROLE_KEYS.LEADERSHIP;
@@ -1402,8 +1428,6 @@ function DashboardPage() {
             <PendingTracker hideWhenEmpty limit={4} className="mb-4"
               title={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? "Waiting across the company" : "Waiting on people"} />
           )}
-          {/* Staff see their own pending documents/details too (hidden when nothing is pending). */}
-          <div className="mb-4 empty:hidden"><MyDocumentFollowup variant="banner" /></div>
           {!opsFocus && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}
@@ -1419,8 +1443,9 @@ function DashboardPage() {
               showPayroll={can("payroll")}
             />
           )}
-          {/* What is happening today comes straight after the month overview. */}
-          {!opsFocus && <AttendanceTodayCard />}
+          {/* What is happening today comes straight after the month overview; the person's own
+              documents card sits beside it (below the operational cards, never at the top). */}
+          {!opsFocus && <TodayAndDocumentsRow />}
       </div>
       <DashboardShell
         rightExtras={
@@ -1445,7 +1470,7 @@ function DashboardPage() {
                 scrolls near the viewport. */}
             {canWidget("open_positions") && <LazyMount minHeight={120}><OpenPositionsCard /></LazyMount>}
             <LazyMount minHeight={120}><DepartmentTeamCard /></LazyMount>
-            {opsFocus && <LazyMount minHeight={120}><AttendanceTodayCard /></LazyMount>}
+            {opsFocus && <LazyMount minHeight={120}><TodayAndDocumentsRow /></LazyMount>}
             {canWidget("team_clients") && <LazyMount minHeight={240}><TeamClientsCard /></LazyMount>}
             {opsFocus ? (
               <>
@@ -1551,7 +1576,7 @@ function DashboardPage() {
         {/* Columns follow the tile area's own width (container query), not the
             screen: the sidebar and right rail can leave little room on laptops. */}
         <div className="@container">
-        <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 items-stretch gap-2 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4">
+        <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 items-stretch gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4">
           {isLoading
             ? Array.from({ length: 8 }).map((_, i) => (
                 <div
@@ -1562,14 +1587,7 @@ function DashboardPage() {
             : tiles.map((t, i) => (
                 <TileToneContext.Provider key={t.key} value={heroTone(t.key, i, opsFocus)}>
                 <motion.div
-                  className={
-                    heroTone(t.key, i, opsFocus) === "ink"
-                      ? "col-span-2 h-full @xl:col-span-1 @3xl:col-span-2"
-                      : // Close a 3-of-4 last row on wide screens so the grid never ends with a hole.
-                        i === tiles.length - 1 && (tiles.length + (tiles.some((x, j) => heroTone(x.key, j, opsFocus) === "ink") ? 1 : 0)) % 4 === 3
-                        ? "h-full @3xl:col-span-2"
-                        : "h-full"
-                  }
+                  className={`h-full min-w-0 ${tileSpans[i] ?? ""}`}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.42, delay: i * 0.045, ease: [0.22, 1, 0.36, 1] }}
@@ -1580,16 +1598,125 @@ function DashboardPage() {
               ))}
           {/* document_followup_summary is the slowest read on the page; on the
               main dashboard it is a deferred tile inside the ordered list. */}
-          {opsFocus && (
-            <DeferredMount ready={!isLoading} delayMs={SLOW_TILE_DELAY_MS} fallback={<TileSkeleton />}>
-              <DocumentFollowupPanel tile />
-            </DeferredMount>
+          {opsFocus && showDocsTile && (
+            <div className={`h-full min-w-0 ${tileSpans[tiles.length] ?? ""}`}>
+              <DeferredMount ready={!isLoading} delayMs={SLOW_TILE_DELAY_MS} fallback={<TileSkeleton />}>
+                <DocumentFollowupPanel tile />
+              </DeferredMount>
+            </div>
           )}
         </div>
         </div>
 
         {/* P&L renders full-width below the shell via fullWidthBelow */}
       </DashboardShell>
+    </div>
+  );
+}
+
+/** One hero card: a speedometer for the finished share of a stage and rings for the rest. */
+function StageHeroCard({
+  title,
+  to,
+  search,
+  done,
+  total,
+  doneLabel,
+  rings,
+}: {
+  title: string;
+  to: string;
+  search?: Record<string, unknown>;
+  done: number;
+  total: number;
+  doneLabel: string;
+  rings: Array<{ label: string; value: number; tone?: "good" | "warn" | "bad" | "brand" }>;
+}) {
+  return (
+    <Link
+      to={to}
+      search={search as never}
+      className="relative grid min-w-0 items-center gap-4 overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 transition-transform hover:-translate-y-0.5 sm:grid-cols-[minmax(0,240px)_minmax(0,1fr)] sm:gap-6 sm:p-6"
+    >
+      <CardGeometry />
+      <div className="relative mx-auto w-full max-w-[240px]">
+        <SpeedGauge
+          value={done}
+          max={Math.max(1, total)}
+          tone="auto"
+          size={220}
+          display={total > 0 ? `${Math.round((100 * done) / total)}%` : "—"}
+          label={doneLabel}
+          caption={`${done.toLocaleString("en-IN")} of ${total.toLocaleString("en-IN")} sites`}
+          className="w-full"
+        />
+      </div>
+      <div className="relative min-w-0">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-lg font-normal text-foreground">{title}</h2>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-foreground ring-1 ring-border">
+            <ArrowUpRight className="h-4 w-4" />
+          </span>
+        </div>
+        <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-4">
+          {rings.map((r) => (
+            <RingDial
+              key={r.label}
+              value={r.value}
+              max={Math.max(1, total)}
+              tone={r.tone ?? "good"}
+              size={72}
+              thickness={8}
+              display={r.value.toLocaleString("en-IN")}
+              label={r.label}
+              className="w-full"
+            />
+          ))}
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+/**
+ * Spans for the dashboard tile grid so no row ends with an empty cell. Rows are filled in
+ * order (no dense packing); when a tile would not fit on the current row the tile before it
+ * widens to close the row, and the last tile widens to close the final row. Ink hero tiles
+ * are 2 wide on phones (2 cols) and wide screens (4 cols), 1 wide at 3 columns.
+ */
+function closeTileRows(isInk: boolean[]): string[] {
+  const BASE = ["", "col-span-1", "col-span-2"];
+  const XL = ["", "@xl:col-span-1", "@xl:col-span-2", "@xl:col-span-3"];
+  const WIDE = ["", "@3xl:col-span-1", "@3xl:col-span-2", "@3xl:col-span-3", "@3xl:col-span-4"];
+  const fit = (spans: number[], cols: number) => {
+    const out = spans.map((n) => Math.min(n, cols));
+    let used = 0;
+    out.forEach((n, i) => {
+      if (used > 0 && used + n > cols) {
+        out[i - 1] += cols - used;
+        used = 0;
+      }
+      used = (used + n) % cols;
+    });
+    if (used > 0 && out.length) out[out.length - 1] += cols - used;
+    return out;
+  };
+  const base = fit(isInk.map((ink) => (ink ? 2 : 1)), 2);
+  const xl = fit(isInk.map(() => 1), 3);
+  const wide = fit(isInk.map((ink) => (ink ? 2 : 1)), 4);
+  return isInk.map((_, i) => `${BASE[base[i]]} ${XL[xl[i]]} ${WIDE[wide[i]]}`);
+}
+
+/**
+ * Today's attendance (hero gauge) beside the signed-in person's documents card. Flex row:
+ * either card may be hidden (permission / nothing pending) and the other then fills the row,
+ * so the bento never shows a blank cell. Phones stack them.
+ */
+function TodayAndDocumentsRow() {
+  return (
+    <div className="flex min-w-0 flex-col gap-3 empty:hidden sm:gap-4 lg:flex-row lg:items-stretch">
+      <AttendanceTodayCard className="lg:flex-[3]" />
+      <MyDocumentFollowup variant="feature" className="lg:max-w-none lg:flex-[2]" />
     </div>
   );
 }
@@ -1637,15 +1764,18 @@ function ReadinessCard({
       to: "/admin/invoice",
     });
   return (
-    <section aria-label="Readiness" className="mb-4 rounded-2xl border border-border bg-card p-4">
-      <h2 className="mb-3 text-sm font-semibold text-foreground">Ready vs open — this period</h2>
-      <div className="grid gap-3 sm:grid-cols-3">
+    <section aria-label="Readiness" className="relative mb-4 overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 sm:p-5">
+      <CardGeometry />
+      <h2 className="relative mb-3 text-sm font-semibold text-foreground">Ready vs open — this period</h2>
+      <div className={`relative grid grid-cols-1 gap-2 sm:gap-3 ${rows.length === 3 ? "sm:grid-cols-3" : rows.length === 2 ? "sm:grid-cols-2" : ""}`}>
         {rows.map((r) => (
           <Link
             key={r.label}
             to={r.to}
-            className="rounded-xl border border-border p-3 hover:bg-muted/50"
+            className="flex items-center gap-3 rounded-[var(--r-inner,14px)] bg-secondary/60 p-3 transition-colors hover:bg-secondary"
           >
+            <RingDial value={r.done} max={Math.max(1, r.done + r.open)} tone="auto" size={56} thickness={7} valueClassName="text-[12px]" className="shrink-0" />
+            <div className="min-w-0">
             <div className="text-xs text-muted-foreground">{r.label}</div>
             <div className="mt-1 flex items-baseline gap-4">
               <div>
@@ -1656,6 +1786,7 @@ function ReadinessCard({
                 <span className="text-2xl font-semibold text-destructive">{r.open}</span>{" "}
                 <span className="text-xs text-muted-foreground">Open</span>
               </div>
+            </div>
             </div>
           </Link>
         ))}
@@ -1827,7 +1958,7 @@ function Shell({
       to={to}
       search={scopedSearch as never}
       style={tone === "glass" ? undefined : HERO_VARS}
-      className={`dashboard-summary-tile group relative flex h-[124px] min-w-0 flex-col overflow-hidden ${surface} p-3 transition-all duration-200 hover:-translate-y-0.5 sm:h-[172px] sm:p-5`}
+      className={`dashboard-summary-tile group relative flex h-full min-h-[124px] min-w-0 flex-col overflow-hidden ${surface} p-3 transition-all duration-200 hover:-translate-y-0.5 sm:min-h-[172px] sm:p-5`}
     >
       {tone !== "glass" && (
         // Soft 3D shapes, as on the reference's dark and blue cards.
@@ -1850,11 +1981,14 @@ function TileHeader({
   accent,
   label,
   sub,
+  ring,
 }: {
   Icon?: React.ComponentType<{ className?: string }>;
   accent: Accent;
   label: string;
   sub?: string;
+  /** Completion ring shown in place of the arrow chip from sm up (the whole tile is the link). */
+  ring?: { done: number; total: number };
 }) {
   void Icon;
   void accent;
@@ -1873,7 +2007,19 @@ function TileHeader({
           </div>
         )}
       </div>
-      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--chip-bg,var(--card))] text-[var(--chip-fg,var(--foreground))] ring-1 ring-border transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 sm:h-10 sm:w-10">
+      {ring && (
+        <RingDial
+          value={ring.done}
+          max={Math.max(1, ring.total)}
+          tone="auto"
+          size={52}
+          thickness={6}
+          display={ring.total > 0 ? `${Math.round((100 * ring.done) / ring.total)}%` : "—"}
+          valueClassName="text-[11px]"
+          className="hidden shrink-0 sm:inline-flex"
+        />
+      )}
+      <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--chip-bg,var(--card))] text-[var(--chip-fg,var(--foreground))] ring-1 ring-border transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 sm:h-10 sm:w-10${ring ? " sm:hidden" : ""}`}>
         <ArrowUpRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
       </span>
     </div>
@@ -1997,9 +2143,10 @@ function StatusTile({
   search?: Record<string, unknown>;
 }) {
   const cols = (open != null ? 3 : 2) + (middle ? 1 : 0);
+  const ringTotal = approved + pending + (middle?.value ?? 0) + (open ?? 0);
   return (
     <Shell to={to} search={search} accent={accent}>
-      <TileHeader accent={accent} label={label} />
+      <TileHeader accent={accent} label={label} ring={unavailable ? undefined : { done: approved, total: ringTotal }} />
       <div className="relative mt-auto space-y-2.5">
         <MiniSegBar
           parts={[
@@ -2136,7 +2283,7 @@ function TransportFleetAssetsTiles() {
 
   if (q.isLoading) {
     return (
-      <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 gap-2 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+      <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 md:grid-cols-3">
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
@@ -2163,7 +2310,7 @@ function TransportFleetAssetsTiles() {
   const d = q.data as FleetAssetsSnapshot;
 
   return (
-    <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 items-stretch gap-2 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+    <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 items-stretch gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 md:grid-cols-3">
       <DualTile
         icon={Briefcase}
         label="Vehicles"

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ListFilter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useMobileApp } from "@/components/mobile/mobile-app";
 
 type Detail = { label: string; value: string };
 type RowDetails = { host: HTMLElement; title: string; fields: Detail[] };
@@ -13,6 +14,9 @@ export function SmartListLayout() {
   const anchor = useRef<HTMLSpanElement>(null);
   const [rows, setRows] = useState<RowDetails[]>([]);
   const [selected, setSelected] = useState<RowDetails | null>(null);
+  // Phones: rows become Material list items (headline, up to 2 supporting fields,
+  // trailing status/actions, row tap = the row's visible primary action).
+  const phone = useMobileApp();
 
   useEffect(() => {
     const root = anchor.current?.closest("[data-admin-scroll]");
@@ -22,6 +26,7 @@ export function SmartListLayout() {
     const observed = new Set<HTMLElement>();
     const resize = new ResizeObserver(() => schedule());
     const excluded = /\/(?:attendance|payroll|invoice)\/|bulk-rate-revision/;
+    const avatars = new Set<HTMLElement>();
 
     function refresh() {
       frame = 0;
@@ -30,8 +35,9 @@ export function SmartListLayout() {
       const tables = root.querySelectorAll<HTMLTableElement>("table");
       tables.forEach((table) => {
         // Registers, calendars and editable calculation matrices are tools,
-        // not directory lists. Never collapse their cells.
-        if (excluded.test(window.location.pathname) || table.closest('[role="dialog"], form') || table.hasAttribute("data-payroll-register") || table.hasAttribute("data-stable-directory")) return;
+        // not directory lists. Never collapse their cells. The employee directory keeps its
+        // own desktop layout but uses the shared phone list item in the app view.
+        if (excluded.test(window.location.pathname) || table.closest('[role="dialog"], form') || table.hasAttribute("data-payroll-register") || (table.hasAttribute("data-stable-directory") && !document.documentElement.hasAttribute("data-mobile-app"))) return;
         const header = table.tHead?.rows[0];
         const body = table.tBodies[0];
         if (!header || !body || header.cells.length < 4 || table.querySelector('input:not([type="checkbox"]), textarea, select')) return;
@@ -57,22 +63,67 @@ export function SmartListLayout() {
             : 0;
         }));
         table.style.setProperty("--smart-action-width", `${actionWidth}px`);
-        // Status, key totals and every actionable cell stay in the main row.
-        headings.forEach((label, index) => {
-          if (/status|active|actions?|amount|total|net pay/i.test(label) || bodyRows.some((row) => row.cells[index]?.querySelector('button, a, input, [role="switch"], [role="checkbox"]'))) visible.add(index);
-        });
-        const budget = Math.max(3, Math.min(7, Math.floor((width - actionWidth) / 150) + 1));
-        headings.forEach((_, index) => { if (visible.size < budget) visible.add(index); });
+        const isActionCol = (index: number) => /actions?/i.test(headings[index]) || bodyRows.some((row) => /actions/.test(row.cells[index]?.dataset.col ?? ""));
+        const interactive = (index: number) => bodyRows.some((row) => row.cells[index]?.querySelector('button, a, input, [role="switch"], [role="checkbox"]'));
+        if (phone) {
+          // Phone list item: actions + interactive cells + status always; then fill to 3 key fields.
+          visible.clear();
+          headings.forEach((label, index) => {
+            if (isActionCol(index) || /status|^active$/i.test(label) || interactive(index)) visible.add(index);
+          });
+          const keyFields = () => Array.from(visible).filter((index) => !isActionCol(index)).length;
+          headings.forEach((_, index) => { if (keyFields() < 3) visible.add(index); });
+        } else {
+          // Status, key totals and every actionable cell stay in the main row.
+          headings.forEach((label, index) => {
+            if (/status|active|actions?|amount|total|net pay/i.test(label) || interactive(index)) visible.add(index);
+          });
+          const budget = Math.max(3, Math.min(7, Math.floor((width - actionWidth) / 150) + 1));
+          headings.forEach((_, index) => { if (visible.size < budget) visible.add(index); });
+        }
         const hidden = headings.map((_, index) => index).filter((index) => !visible.has(index));
-        table.setAttribute("data-smart-stacked", String(width < (visible.size - 1) * 115 + actionWidth));
+        table.setAttribute("data-smart-stacked", String(phone || width < (visible.size - 1) * 115 + actionWidth));
+        if (phone) table.setAttribute("data-m3-list", "true");
+        else table.removeAttribute("data-m3-list");
+        // Material roles for the phone layout (ignored by desktop CSS).
+        const visibleFields = Array.from(visible).filter((index) => !isActionCol(index)).sort((a, b) => a - b);
+        const statusIndex = visibleFields.find((index) => /status|^active$/i.test(headings[index])) ?? -1;
+        const nameLike = /name|title|subject|client|employee|organi[sz]ation|vendor|item|product|vehicle|asset|case|task|unit|site|branch|warehouse/i;
+        const idLike = /^(#|id|sr\.?|s\.?\s?no\.?|no\.?|code)$/i;
+        const headlineIndex =
+          visibleFields.find((index) => index !== statusIndex && nameLike.test(headings[index])) ??
+          visibleFields.find((index) => index !== statusIndex && !idLike.test(headings[index])) ??
+          visibleFields[0] ?? 0;
+        const roleOf = (index: number) =>
+          isActionCol(index) ? "actions" : index === headlineIndex ? "headline" : index === statusIndex ? "status" : "support";
         Array.from(header.cells).forEach((cell, index) => cell.setAttribute("data-smart-secondary", String(hidden.includes(index))));
         bodyRows.forEach((row) => {
           Array.from(row.cells).forEach((cell, index) => {
             cell.setAttribute("data-smart-secondary", String(hidden.includes(index)));
             if (!cell.dataset.label) cell.dataset.label = headings[index];
             if (/actions?/i.test(headings[index]) && !cell.dataset.col) cell.dataset.col = "actions";
+            if (phone) cell.dataset.m3 = roleOf(index);
+            else delete cell.dataset.m3;
           });
-          const primary = row.cells[1] ?? row.cells[0];
+          if (phone) {
+            const headline = row.cells[headlineIndex];
+            if (headline && !headline.querySelector('img, [data-m3-avatar], [data-m3-lead], [data-avatar], span.rounded-full.grid, [class*="rounded-full"][class*="h-9"]')) {
+              const badge = document.createElement("span");
+              badge.setAttribute("data-m3-avatar", "true");
+              badge.setAttribute("aria-hidden", "true");
+              const words = (headline.textContent ?? "").replace(/[^A-Za-z0-9 ]/g, " ").trim().split(/\s+/).filter(Boolean);
+              badge.textContent = ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? "")).toUpperCase() || "•";
+              headline.prepend(badge);
+              avatars.add(badge);
+            }
+            const primaryAction = rowPrimaryAction(row);
+            row.toggleAttribute("data-m3-tap", Boolean(primaryAction));
+            row.querySelectorAll("[data-m3-row-primary]").forEach((el) => { if (el !== primaryAction) el.removeAttribute("data-m3-row-primary"); });
+            if (primaryAction && /^(view|open|details?)\b/i.test(((primaryAction.textContent ?? "").trim() || primaryAction.getAttribute("aria-label") || primaryAction.getAttribute("title") || ""))) primaryAction.setAttribute("data-m3-row-primary", "true");
+          } else {
+            row.removeAttribute("data-m3-tap");
+          }
+          const primary = phone ? row.cells[headlineIndex] ?? row.cells[0] : row.cells[1] ?? row.cells[0];
           if (!primary) return;
           let host = primary.querySelector<HTMLElement>(":scope > [data-smart-details-host]");
           if (!host && hidden.length) {
@@ -98,19 +149,33 @@ export function SmartListLayout() {
     const observer = new MutationObserver((records) => {
       if (records.some((record) => {
         const element = record.target instanceof Element ? record.target : record.target.parentElement;
-        if (element?.closest("[data-smart-details-host]")) return false;
+        if (element?.closest("[data-smart-details-host], [data-m3-avatar]")) return false;
+        const touched = [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)];
+        if (touched.length > 0 && touched.every((node) => node instanceof Element && node.hasAttribute("data-m3-avatar"))) return false;
         return Boolean(element?.closest("table") || Array.from(record.addedNodes).some((node) => node instanceof Element && (node.matches("table") || node.querySelector("table"))));
       })) schedule();
     });
     observer.observe(root, { childList: true, subtree: true, characterData: true });
     schedule();
+    // Phone: tapping a list item runs its visible primary action (View / name link / Edit / details).
+    const onRowTap = (event: Event) => {
+      if (!phone) return;
+      const target = event.target as HTMLElement | null;
+      const row = target?.closest<HTMLTableRowElement>("table[data-m3-list] tbody tr[data-m3-tap]");
+      if (!row || target?.closest('button, a, input, select, textarea, label, [role="button"], [role="checkbox"], [role="switch"], [role="menuitem"], [data-smart-details-host]')) return;
+      if (window.getSelection()?.toString()) return;
+      rowPrimaryAction(row)?.click();
+    };
+    root.addEventListener("click", onRowTap);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       resize.disconnect();
+      root.removeEventListener("click", onRowTap);
       hosts.forEach((host) => host.remove());
+      avatars.forEach((badge) => badge.remove());
     };
-  }, []);
+  }, [phone]);
 
   return <>
     <span ref={anchor} hidden />
@@ -124,4 +189,25 @@ export function SmartListLayout() {
       </DialogContent>
     </Dialog>
   </>;
+}
+const DESTRUCTIVE = /delete|remove|deactivate|disable|archive|reject|cancel|block/i;
+
+/** The row's main tap target on phones: View/Open, else the name link, else Edit, else the details button. */
+function rowPrimaryAction(row: HTMLTableRowElement): HTMLElement | null {
+  const usable = (el: HTMLElement) =>
+    !(el as HTMLButtonElement).disabled &&
+    el.getAttribute("aria-disabled") !== "true" &&
+    !el.getAttribute("aria-haspopup")?.match(/menu|listbox|true/) &&
+    el.getAttribute("data-variant") !== "destructive";
+  const name = (el: HTMLElement) => `${el.textContent ?? ""} ${el.getAttribute("aria-label") ?? ""} ${el.getAttribute("title") ?? ""}`.trim();
+  const actions = Array.from(row.querySelectorAll<HTMLElement>('td[data-m3="actions"] :is(button, a[href])')).filter(
+    (el) => usable(el) && !DESTRUCTIVE.test(name(el)),
+  );
+  const view = actions.find((el) => /^(view|open|details?|show)\b/i.test(name(el)));
+  if (view) return view;
+  const link = row.querySelector<HTMLElement>('td[data-m3="headline"] a[href]');
+  if (link) return link;
+  const edit = actions.find((el) => /\bedit\b/i.test(name(el)));
+  if (edit) return edit;
+  return row.querySelector<HTMLElement>("[data-smart-details-host] button");
 }

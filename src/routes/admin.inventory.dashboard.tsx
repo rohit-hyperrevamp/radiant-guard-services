@@ -57,7 +57,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DashTile, DashTileGrid, DashTileHeader, DashTileNumber } from "@/components/DashboardTiles";
+import { CardGrid, HeroBento, HeroGaugeCard, KpiTile } from "@/components/ModuleDashKit";
 import { RegisterNameCell } from "@/components/RegisterCard";
 import {
   Dialog,
@@ -873,6 +873,29 @@ export function InventoryOwnerDashboard() {
     return rows.sort((a, b) => a.qty / Math.max(1, a.reorder) - b.qty / Math.max(1, b.reorder));
   }, [balances, sizes, itemMap, categoryFilter, warehouseFilter]);
 
+  // Stock health (dashboard dial): reorder-tracked warehouse + branch lines, grouped exactly
+  // like lowStock above; healthy = above its reorder level.
+  const stockTracked = useMemo(() => {
+    const grouped = new Map<string, number>();
+    for (const b of balances) {
+      if (!balPasses(b)) continue;
+      if (b.location_type !== "warehouse" && b.location_type !== "branch") continue;
+      const key = `${b.item_id}|${b.size_value}`;
+      grouped.set(key, (grouped.get(key) ?? 0) + Number(b.qty ?? 0));
+    }
+    const sizeMap = new Map(sizes.map((s) => [`${s.item_id}|${s.size_value}`, s.reorder_level]));
+    let tracked = 0;
+    for (const [key] of grouped) {
+      const item = itemMap.get(key.split("|")[0]);
+      if (!item) continue;
+      const reorder = sizeMap.get(key) ?? item.default_reorder_level;
+      if (reorder > 0) tracked += 1;
+    }
+    return tracked;
+  }, [balances, sizes, itemMap, categoryFilter, warehouseFilter]);
+  const healthyLines = Math.max(0, stockTracked - lowStock.length);
+  const criticalLines = lowStock.filter((r) => r.qty / Math.max(1, r.reorder) < 0.25).length;
+
   // Cheapest vendor per item
   const cheapestPerItem = useMemo(() => {
     const map = new Map<string, { vendor_id: string; unit_price: number; count: number }>();
@@ -1050,7 +1073,7 @@ export function InventoryOwnerDashboard() {
   const branchDashboardLoading = scope.isLoading || (scope.isScoped && scopeAssignmentsQ.isLoading);
 
   return (
-    <div data-mobile-dashboard className="space-y-4">
+    <div data-mobile-dashboard className="space-y-3 sm:space-y-4">
       <ScopeBanner />
       {branchDashboardLoading ? (
         <div className="flex min-h-[32vh] items-center justify-center rounded-[22px] bg-card text-sm text-muted-foreground">
@@ -1157,79 +1180,112 @@ export function InventoryOwnerDashboard() {
             </div>
           </div>
 
-          {scope.isScoped ? (
-            <DashTileGrid>
-              {(() => {
-                const capLabel =
-                  myCap?.kind === "field_officer" ? "My Stock Value" : "Branch Stock Value";
-                const capValue = myCap
-                  ? myCap.max > 0
-                    ? `${inr(myCap.used)} / ${inr(myCap.max)}`
-                    : inr(myCap.used)
-                  : inr(stockValue);
-                const pct =
-                  myCap && myCap.max > 0 ? Math.round((myCap.used / myCap.max) * 100) : null;
-                const hint =
-                  myCap && myCap.max > 0
-                    ? `${pct}% of cap${myCap.used >= myCap.max ? " · CAP REACHED" : myCap.min > 0 && myCap.used >= myCap.min ? " · nearing cap" : ""}`
-                    : myCap?.kind === "field_officer"
-                      ? "Stock held against your field officer cap"
-                      : "Your branch and mapped field officers only";
-                return (
-                  <DashTile tone="ink" to="/admin/inventory/stock">
-                    <DashTileHeader label={capLabel} sub={hint} />
-                    <DashTileNumber>{capValue}</DashTileNumber>
-                  </DashTile>
-                );
-              })()}
-              <DashTile tone="brand" to="/admin/inventory/stock">
-                <DashTileHeader label="Branch Stock" sub="In branch holding" />
-                <DashTileNumber>
-                  {branchHoldings.reduce((s, r) => s + r.qty, 0).toLocaleString("en-IN")}
-                </DashTileNumber>
-              </DashTile>
-              <DashTile to="/admin/inventory/stock">
-                <DashTileHeader label="Field Officer Stock" sub="Mapped to your branch" />
-                <DashTileNumber>
-                  {foHoldings.reduce((s, r) => s + r.qty, 0).toLocaleString("en-IN")}
-                </DashTileNumber>
-              </DashTile>
-              <DashTile to="/admin/inventory/stock">
-                <DashTileHeader label="Guard Stock" sub="Under your branch chain" />
-                <DashTileNumber>
-                  {guardHoldings.reduce((s, r) => s + r.qty, 0).toLocaleString("en-IN")}
-                </DashTileNumber>
-              </DashTile>
-            </DashTileGrid>
-          ) : (
-            <DashTileGrid>
-              <DashTile tone="ink">
-                <DashTileHeader
+          {(() => {
+            const loadingStock = balancesQ.isLoading || itemsQ.isLoading;
+            const capHero = scope.isScoped && myCap && myCap.max > 0;
+            const capPct = myCap && myCap.max > 0 ? Math.round((myCap.used / myCap.max) * 100) : 0;
+            const heroCard = capHero && myCap ? (
+              <HeroGaugeCard
+                title={myCap.kind === "field_officer" ? "My stock against cap" : "Branch stock against cap"}
+                subtitle={`${capPct}% of cap${myCap.used >= myCap.max ? " · CAP REACHED" : myCap.min > 0 && myCap.used >= myCap.min ? " · nearing cap" : ""}`}
+                value={myCap.used}
+                max={myCap.max}
+                tone="auto"
+                invert
+                gaugeLabel="Cap used"
+                caption={`${inr(myCap.used)} of ${inr(myCap.max)}`}
+                loading={loadingStock}
+                to="/admin/inventory/stock"
+                facts={[
+                  { label: "Pending actions", value: totalPending.toLocaleString("en-IN"), tone: totalPending > 0 ? "warn" : undefined },
+                  { label: `Past ${SLA_DAYS}-day SLA`, value: totalBreached.toLocaleString("en-IN"), tone: totalBreached > 0 ? "bad" : "good" },
+                  { label: "Low stock lines", value: lowStock.length.toLocaleString("en-IN"), tone: lowStock.length > 0 ? "bad" : undefined, to: "/admin/inventory/stock" },
+                  { label: "Stock value", value: inr(stockValue) },
+                ]}
+              />
+            ) : (
+              <HeroGaugeCard
+                title="Stock health"
+                subtitle={
+                  stockTracked > 0
+                    ? "Warehouse + branch lines above their reorder level"
+                    : "Set reorder levels on items to track stock health"
+                }
+                value={healthyLines}
+                max={Math.max(1, stockTracked)}
+                tone="auto"
+                gaugeLabel="Above reorder"
+                display={stockTracked === 0 ? "—" : undefined}
+                caption={`${healthyLines.toLocaleString("en-IN")} of ${stockTracked.toLocaleString("en-IN")} lines`}
+                loading={loadingStock}
+                to="/admin/inventory/stock"
+                facts={[
+                  { label: "Low stock lines", value: lowStock.length.toLocaleString("en-IN"), tone: lowStock.length > 0 ? "bad" : "good", to: "/admin/inventory/stock" },
+                  { label: "Critical (<25% of reorder)", value: criticalLines.toLocaleString("en-IN"), tone: criticalLines > 0 ? "bad" : undefined, to: "/admin/inventory/stock" },
+                  { label: `Past ${SLA_DAYS}-day SLA`, value: totalBreached.toLocaleString("en-IN"), tone: totalBreached > 0 ? "bad" : "good" },
+                  scope.isScoped
+                    ? { label: "Stock value", value: inr(myCap ? myCap.used : stockValue) }
+                    : { label: "Open POs", value: openPOs.toLocaleString("en-IN"), to: "/admin/inventory/purchase-orders" },
+                ]}
+              />
+            );
+            const pendingRing =
+              totalPending > 0
+                ? { value: totalPending - totalBreached, max: totalPending, tone: "auto" as const, label: "Within SLA" }
+                : undefined;
+            return scope.isScoped ? (
+              <HeroBento hero={heroCard}>
+                <KpiTile
+                  tone="ink"
+                  label="Branch Stock"
+                  sub="In branch holding"
+                  value={branchHoldings.reduce((s, r) => s + r.qty, 0).toLocaleString("en-IN")}
+                  to="/admin/inventory/stock"
+                />
+                <KpiTile
+                  tone="brand"
+                  label="Field Officer Stock"
+                  sub="Mapped to your branch"
+                  value={foHoldings.reduce((s, r) => s + r.qty, 0).toLocaleString("en-IN")}
+                  to="/admin/inventory/stock"
+                />
+                <KpiTile
+                  label="Guard Stock"
+                  sub="Under your branch chain"
+                  value={guardHoldings.reduce((s, r) => s + r.qty, 0).toLocaleString("en-IN")}
+                  to="/admin/inventory/stock"
+                />
+                <KpiTile
+                  tone={totalBreached > 0 ? "bad" : "plain"}
+                  label="Pending actions"
+                  sub={totalBreached > 0 ? `${totalBreached} past ${SLA_DAYS}-day SLA` : "Across the inventory pipeline"}
+                  value={totalPending.toLocaleString("en-IN")}
+                  ring={pendingRing}
+                />
+              </HeroBento>
+            ) : (
+              <HeroBento hero={heroCard}>
+                <KpiTile
+                  tone="ink"
                   label="Stock Value"
                   sub="On-hand + in-transit at standard cost"
-                  arrow={false}
+                  value={inr(stockValue)}
                 />
-                <DashTileNumber>{inr(stockValue)}</DashTileNumber>
-              </DashTile>
-              <DashTile tone="brand" to="/admin/inventory/stock">
-                <DashTileHeader label="Low Stock Lines" sub={`${openPOs} open POs`} />
-                <DashTileNumber>{lowStock.length.toLocaleString("en-IN")}</DashTileNumber>
-              </DashTile>
-              <DashTile>
-                <DashTileHeader
+                <KpiTile
+                  tone="brand"
                   label="Pending actions"
-                  sub={
-                    totalBreached > 0
-                      ? `${totalBreached} past ${SLA_DAYS}-day SLA`
-                      : "Across the inventory pipeline"
-                  }
-                  arrow={false}
+                  sub={totalBreached > 0 ? `${totalBreached} past ${SLA_DAYS}-day SLA` : "Across the inventory pipeline"}
+                  value={totalPending.toLocaleString("en-IN")}
+                  ring={pendingRing}
                 />
-                <DashTileNumber>{totalPending.toLocaleString("en-IN")}</DashTileNumber>
-              </DashTile>
-              {canSub("inventory", "item_master") && (
-                <DashTile to="/admin/inventory/items">
-                  <DashTileHeader
+                <KpiTile
+                  label={`PO spend · ${RANGE_LABEL[range].toLowerCase()}`}
+                  sub={`${posInPeriod} POs · prev ${inr(spendPrev)}`}
+                  value={inr(spendCur)}
+                  to="/admin/inventory/purchase-orders"
+                />
+                {canSub("inventory", "item_master") && (
+                  <KpiTile
                     label="Products"
                     sub={[
                       canSub("inventory", "vendors") ? `${vendors.length} vendors` : null,
@@ -1238,66 +1294,16 @@ export function InventoryOwnerDashboard() {
                     ]
                       .filter(Boolean)
                       .join(" · ")}
+                    value={items.length.toLocaleString("en-IN")}
+                    to="/admin/inventory/items"
                   />
-                  <DashTileNumber>{items.length.toLocaleString("en-IN")}</DashTileNumber>
-                </DashTile>
-              )}
-            </DashTileGrid>
-          )}
+                )}
+              </HeroBento>
+            );
+          })()}
 
-          {/* Inventory Cap Alerts — visible to non-scoped admins (super admin / inventory manager) */}
-          {!scope.isScoped && capAlerts.length > 0 && (
-            <Panel
-              title="Inventory Cap Alerts"
-              subtitle={`${capAlerts.filter((a) => a.status === "red").length} cap reached · ${capAlerts.filter((a) => a.status === "amber").length} nearing cap`}
-              right={
-                <Link
-                  to="/admin/inventory/caps"
-                  className="flex items-center gap-1 text-[13px] text-accent hover:underline"
-                >
-                  Manage caps <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              }
-            >
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {capAlerts.slice(0, 12).map((a) => {
-                  const pct = a.max > 0 ? Math.min(100, Math.round((a.used / a.max) * 100)) : 0;
-                  const barCls = a.status === "red" ? "bg-destructive" : "bg-warning";
-                  return (
-                    <div
-                      key={`${a.kind}:${a.id}`}
-                      className="rounded-[16px] border border-border p-3"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-medium text-foreground">
-                            {a.name}
-                          </div>
-                          <div className="text-[12px] text-muted-foreground">
-                            {a.kind === "branch" ? "Branch" : "Field Officer"}
-                          </div>
-                        </div>
-                        <Badge variant={a.status === "red" ? "destructive" : "secondary"}>
-                          {a.status === "red" ? "Cap reached" : "Nearing"}
-                        </Badge>
-                      </div>
-                      <div className="mt-2 flex items-baseline justify-between text-xs">
-                        <span className="font-medium tabular-nums">
-                          {inr(a.used)}{" "}
-                          <span className="font-normal text-muted-foreground">/ {inr(a.max)}</span>
-                        </span>
-                        <span className="tabular-nums text-muted-foreground">{pct}%</span>
-                      </div>
-                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-secondary">
-                        <div className={`h-full ${barCls}`} style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </Panel>
-          )}
-
+          {/* What needs doing: pending actions (SLA) beside the reorder alerts */}
+          <CardGrid>
           {/* Live Notifications — pending actions across the inventory pipeline */}
           <Panel
             title="Live Notifications"
@@ -1338,63 +1344,13 @@ export function InventoryOwnerDashboard() {
               )
             }
           >
-            <div className="overflow-hidden rounded-[20px] border border-border">
+            <div className="overflow-hidden rounded-[var(--r-inner)] border border-border">
               {notifications.map(({ key, ...n }) => (
                 <NotifTile key={key} {...n} sla={SLA_DAYS} />
               ))}
             </div>
           </Panel>
-
-          {/* Holdings — who holds what, click for breakdown */}
-          <div className="grid gap-4 lg:grid-cols-3">
-            <HoldingsCard
-              title="Branch Holdings"
-              icon={Building2}
-              accent="text-accent"
-              rows={branchHoldings.map((r) => {
-                const b = branchMap.get(r.id);
-                return {
-                  name: b ? `${b.code} · ${b.name}` : r.id.slice(0, 8),
-                  meta: `${r.lines.length} line${r.lines.length !== 1 ? "s" : ""}`,
-                  qty: r.qty,
-                  value: r.value,
-                  lines: r.lines,
-                };
-              })}
-            />
-            <HoldingsCard
-              title="Field Officers"
-              icon={Users}
-              accent="text-accent"
-              rows={foHoldings.map((r) => {
-                const c = candMap.get(r.id);
-                return {
-                  name: c?.full_name ?? r.id.slice(0, 8),
-                  meta: `${c?.employee_code ?? ""} · ${desigMap.get(c?.designation_id ?? "")?.name ?? "Field Officer"}`,
-                  qty: r.qty,
-                  value: r.value,
-                  lines: r.lines,
-                };
-              })}
-            />
-            <HoldingsCard
-              title="Guards"
-              icon={ShieldCheck}
-              accent="text-accent"
-              rows={guardHoldings.map((r) => {
-                const c = candMap.get(r.id);
-                return {
-                  name: c?.full_name ?? r.id.slice(0, 8),
-                  meta: `${c?.employee_code ?? ""} · ${desigMap.get(c?.designation_id ?? "")?.name ?? "Guard"}`,
-                  qty: r.qty,
-                  value: r.value,
-                  lines: r.lines,
-                };
-              })}
-            />
-          </div>
-
-          {!scope.isScoped && (
+            {!scope.isScoped && (
             <Panel
               title="Low Stock Alerts"
               subtitle="Warehouse + Branch combined"
@@ -1441,7 +1397,111 @@ export function InventoryOwnerDashboard() {
                 </DataTable>
               )}
             </Panel>
+            )}
+          </CardGrid>
+
+          {/* Inventory Cap Alerts — visible to non-scoped admins (super admin / inventory manager) */}
+          {!scope.isScoped && capAlerts.length > 0 && (
+            <Panel
+              title="Inventory Cap Alerts"
+              subtitle={`${capAlerts.filter((a) => a.status === "red").length} cap reached · ${capAlerts.filter((a) => a.status === "amber").length} nearing cap`}
+              right={
+                <Link
+                  to="/admin/inventory/caps"
+                  className="flex items-center gap-1 text-[13px] text-accent hover:underline"
+                >
+                  Manage caps <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              }
+            >
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {capAlerts.slice(0, 12).map((a) => {
+                  const pct = a.max > 0 ? Math.min(100, Math.round((a.used / a.max) * 100)) : 0;
+                  const barCls = a.status === "red" ? "bg-destructive" : "bg-warning";
+                  return (
+                    <div
+                      key={`${a.kind}:${a.id}`}
+                      className="rounded-[var(--r-inner)] border border-border p-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-medium text-foreground">
+                            {a.name}
+                          </div>
+                          <div className="text-[12px] text-muted-foreground">
+                            {a.kind === "branch" ? "Branch" : "Field Officer"}
+                          </div>
+                        </div>
+                        <Badge variant={a.status === "red" ? "destructive" : "secondary"}>
+                          {a.status === "red" ? "Cap reached" : "Nearing"}
+                        </Badge>
+                      </div>
+                      <div className="mt-2 flex items-baseline justify-between text-xs">
+                        <span className="font-medium tabular-nums">
+                          {inr(a.used)}{" "}
+                          <span className="font-normal text-muted-foreground">/ {inr(a.max)}</span>
+                        </span>
+                        <span className="tabular-nums text-muted-foreground">{pct}%</span>
+                      </div>
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+                        <div className={`stripes h-full rounded-full ${barCls}`} style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Panel>
           )}
+
+          {/* Holdings — who holds what, click for breakdown */}
+          <CardGrid>
+            <HoldingsCard
+              title="Branch Holdings"
+              icon={Building2}
+              accent="text-accent"
+              rows={branchHoldings.map((r) => {
+                const b = branchMap.get(r.id);
+                return {
+                  name: b ? `${b.code} · ${b.name}` : r.id.slice(0, 8),
+                  meta: `${r.lines.length} line${r.lines.length !== 1 ? "s" : ""}`,
+                  qty: r.qty,
+                  value: r.value,
+                  lines: r.lines,
+                };
+              })}
+            />
+            <HoldingsCard
+              title="Field Officers"
+              icon={Users}
+              accent="text-accent"
+              rows={foHoldings.map((r) => {
+                const c = candMap.get(r.id);
+                return {
+                  name: c?.full_name ?? r.id.slice(0, 8),
+                  meta: `${c?.employee_code ?? ""} · ${desigMap.get(c?.designation_id ?? "")?.name ?? "Field Officer"}`,
+                  qty: r.qty,
+                  value: r.value,
+                  lines: r.lines,
+                };
+              })}
+            />
+            <HoldingsCard
+              title="Guards"
+              icon={ShieldCheck}
+              accent="text-accent"
+              rows={guardHoldings.map((r) => {
+                const c = candMap.get(r.id);
+                return {
+                  name: c?.full_name ?? r.id.slice(0, 8),
+                  meta: `${c?.employee_code ?? ""} · ${desigMap.get(c?.designation_id ?? "")?.name ?? "Guard"}`,
+                  qty: r.qty,
+                  value: r.value,
+                  lines: r.lines,
+                };
+              })}
+            />
+          </CardGrid>
+
         </>
       )}
     </div>
@@ -1539,7 +1599,7 @@ function Panel({
   className?: string;
 }) {
   return (
-    <section className={`min-w-0 rounded-[22px] bg-card p-4 sm:p-6 ${className}`}>
+    <section className={`flex min-w-0 flex-col rounded-[var(--r-card)] bg-card p-4 sm:p-5 ${className}`}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-lg font-medium leading-tight text-foreground">{title}</h2>
@@ -1589,7 +1649,7 @@ function HoldingsCard({
       {rows.length === 0 ? (
         <Empty>Nothing in hand.</Empty>
       ) : (
-        <div className="overflow-hidden rounded-[20px] border border-border">
+        <div className="overflow-hidden rounded-[var(--r-inner)] border border-border">
           {rows.slice(0, 6).map((r, i) => (
             <button
               key={i}
@@ -1654,7 +1714,7 @@ function HoldingsCard({
 
 function DataTable({ head, children }: { head: string[]; children: React.ReactNode }) {
   return (
-    <div className="overflow-auto rounded-[20px] border border-border">
+    <div className="overflow-auto rounded-[var(--r-inner)] border border-border">
       <table className="ios-table w-full text-sm">
         <thead className="text-[12px] text-muted-foreground">
           <tr>

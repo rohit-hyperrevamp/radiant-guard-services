@@ -3,6 +3,7 @@ import {
   Link,
   Outlet,
   useNavigate,
+  useRouter,
   useRouterState,
 } from "@tanstack/react-router";
 import { useMineFilter } from "@/lib/use-manager-scope";
@@ -56,7 +57,12 @@ import {
 import { BrandMark } from "@/components/BrandMark";
 import { SmartListLayout } from "@/components/SmartListLayout";
 import brandLogo from "@/assets/radiant-logo-v2.png";
-import { MobileBottomNav, type BottomNavItem, type BottomNavMoreItem } from "@/components/MobileBottomNav";
+import type { BottomNavItem, BottomNavMoreItem } from "@/components/MobileBottomNav";
+import { useMobileApp, useMobileAppRootFlag } from "@/components/mobile/mobile-app";
+import { MobileTopBar } from "@/components/mobile/MobileTopBar";
+import { MobileNavBar } from "@/components/mobile/MobileNavBar";
+import { MobileFab } from "@/components/mobile/MobileFab";
+import { MobileMoreSheet, type MoreSection } from "@/components/mobile/MobileMoreSheet";
 import { useT } from "@/lib/i18n";
 import { NotificationBell } from "@/components/NotificationBell";
 import { ImpersonationBanner, ViewAsUserButton } from "@/components/ImpersonationControls";
@@ -206,6 +212,19 @@ const controlCenterRadarChildren: LeafItem[] = [
 
 
 
+/** Sidebar categories — shared by the desktop sidebar and the phone "More" sheet. */
+const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
+  { label: "Menu", keys: ["dashboard", "tasks", "my-attendance", "my-inventory", "training"] },
+  { label: "Operations", keys: ["org-manager", "unit-manager", "contracts", "inventory", "vehicles", "assets", "live-staff"] },
+  { label: "HR", keys: ["employees", "recruitment", "attendance", "payroll"] },
+  { label: "Sales & Marketing", keys: ["sales"] },
+  { label: "Finance", keys: ["invoice"] },
+  { label: "Surveillance", keys: ["field-sense"] },
+  { label: "Legal", keys: ["case-desk"] },
+  { label: "Compliance", keys: ["compliance"] },
+  { label: "Admin", keys: ["control"] },
+];
+
 function maskPhone(phone: string) {
   const d = phone.replace(/\D/g, "");
   return `+91 ••• ••• ${d.slice(-4)}`;
@@ -279,6 +298,10 @@ function AdminLayout() {
     });
   const [nativeShell, setNativeShell] = useState(false);
   const { theme, toggle: toggleTheme, mounted: themeMounted } = useTheme();
+  // Phones (<1024px) and the native app get the Material app shell instead of desktop chrome.
+  const mobileApp = useMobileApp();
+  useMobileAppRootFlag(mobileApp);
+  const router = useRouter();
 
   useEffect(() => {
     setNativeShell(isNativePlatform());
@@ -815,17 +838,7 @@ function AdminLayout() {
         )}
         <nav className={cn("scrollbar-hide flex-1 overflow-y-auto pb-3", collapsed ? "px-3" : "px-5")}>
           {(() => {
-            const sections: Array<{ label: string; keys: string[] }> = [
-              { label: "Menu", keys: ["dashboard", "tasks", "my-attendance", "my-inventory", "training"] },
-              { label: "Operations", keys: ["org-manager", "unit-manager", "contracts", "inventory", "vehicles", "assets", "live-staff"] },
-              { label: "HR", keys: ["employees", "recruitment", "attendance", "payroll"] },
-              { label: "Sales & Marketing", keys: ["sales"] },
-              { label: "Finance", keys: ["invoice"] },
-              { label: "Surveillance", keys: ["field-sense"] },
-              { label: "Legal", keys: ["case-desk"] },
-              { label: "Compliance", keys: ["compliance"] },
-              { label: "Admin", keys: ["control"] },
-            ];
+            const sections = NAV_SECTIONS;
             const used = new Set<string>();
             return (
               <div className={collapsed ? "space-y-1.5" : "space-y-3"}>
@@ -881,38 +894,49 @@ function AdminLayout() {
         </div>
       </aside>
 
-      {/* Mobile top bar — compact native-app chrome */}
-      <header data-app-header className={cn(
-        "sticky top-0 z-20 grid min-h-[48px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-1 animate-slide-in-top safe-top safe-x",
-        "border-b border-border/50 bg-card/90 backdrop-blur-2xl",
-        !nativeShell && "lg:hidden",
-      )}>
-        <Link to={dashboardHref} className="flex min-w-0 items-center gap-2">
-          <div className="relative shrink-0">
-            <img src={brandLogo} alt="Radiant" className="h-7 w-7 object-contain" />
-          </div>
-          <div className="truncate text-[14px] font-semibold leading-tight text-foreground">Radiant</div>
-        </Link>
-        <div className="flex shrink-0 items-center">
-          {(isSuperAdmin || roleKey === "leadership") && <ViewAsUserButton />}
-          <NotificationBell />
-          <Link
-            to="/admin/profile"
-            aria-label="Profile"
-            className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-foreground outline-none transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/15"
-          >
-            {me.photoUrl ? (
-              <img
-                src={me.photoUrl}
-                alt={me.fullName || "Profile"}
-                className="absolute inset-1.5 h-8 w-8 rounded-full object-cover object-center ring-1 ring-border/60"
-              />
-            ) : (
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-accent/10 text-[12px] font-bold ring-1 ring-border/60">{me.initials || "U"}</span>
-            )}
-          </Link>
-        </div>
-      </header>
+      {/* Phone / native: Material small top app bar (title slides in from PageHeader on scroll). */}
+      {mobileApp && (() => {
+        const navRoots = new Set<string>([dashboardHref, "/admin/profile", "/admin/notifications", "/admin/my-attendance", "/admin/my-inventory", "/admin/my-training", "/admin/employee-dashboard", "/admin/field-dashboard", "/admin/hr/joiners"]);
+        visibleGroups.forEach((g) => {
+          if (g.to) navRoots.add(g.to);
+          g.children?.forEach((c) => navRoots.add(c.to));
+        });
+        const showBack = !navRoots.has(pathname.replace(/\/+$/, "") || "/");
+        const activeGroup = visibleGroups.find(isGroupActive);
+        return (
+          <MobileTopBar
+            logoSrc={brandLogo}
+            homeHref={dashboardHref}
+            showBack={showBack}
+            onBack={() => {
+              if (window.history.length > 1) router.history.back();
+              else navigate({ to: activeGroup?.to ?? activeGroup?.children?.[0]?.to ?? dashboardHref });
+            }}
+            fallbackTitle={activeGroup?.label}
+            trailing={
+              <>
+                {(isSuperAdmin || roleKey === "leadership") && (
+                  <ViewAsUserButton className="grid h-12 w-12 shrink-0 place-items-center rounded-full text-foreground outline-none transition-colors hover:bg-secondary active:bg-secondary focus-visible:ring-2 focus-visible:ring-ring" />
+                )}
+                <NotificationBell triggerClassName="relative inline-grid h-12 w-12 shrink-0 aspect-square place-items-center rounded-full text-foreground outline-none transition-colors hover:bg-secondary active:bg-secondary focus-visible:ring-2 focus-visible:ring-ring" />
+                <Link
+                  to="/admin/profile"
+                  aria-label="Profile"
+                  className="grid h-12 w-12 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="relative grid h-8 w-8 place-items-center overflow-hidden rounded-full bg-brand-soft text-[12px] font-medium text-accent">
+                    {me.photoUrl ? (
+                      <img src={me.photoUrl} alt={me.fullName || "Profile"} className="absolute inset-0 h-full w-full object-cover object-center" />
+                    ) : (
+                      me.initials || "U"
+                    )}
+                  </span>
+                </Link>
+              </>
+            }
+          />
+        );
+      })()}
 
 
 
@@ -943,8 +967,8 @@ function AdminLayout() {
         </div>
       </main>
 
-      {/* Mobile bottom tab bar — primary destinations + More opens full drawer */}
-      {(() => {
+      {/* Phone / native: Material navigation bar + "More" sheet + FAB */}
+      {mobileApp && (() => {
         const bottomItems: BottomNavItem[] = (() => {
           if (isGuard) {
             const guardBottomKeys = ["dashboard", "my-inventory", "my-attendance", "training"];
@@ -963,7 +987,7 @@ function AdminLayout() {
           // FO gets exactly 3 tiles (Dashboard, Site Visits, Candidates) + More.
           const priorityKeys = isFieldOfficer
             ? ["dashboard", "field-sense", "employees"]
-            : ["dashboard", "employees", "attendance", "payroll", "invoice", "inventory", "organizations"];
+            : ["dashboard", "employees", "attendance", "payroll", "invoice", "inventory", "unit-manager", "tasks"];
           const cap = isFieldOfficer ? 3 : 4;
           const byKey = new Map(visibleGroups.map((g) => [g.key, g]));
           const picked: GroupItem[] = [];
@@ -1012,14 +1036,66 @@ function AdminLayout() {
         if (!isGuard) addMoreItem({ key: "profile", to: "/admin/profile", label: "My Profile", icon: Users, active: isActive("/admin/profile") });
         addMoreItem({ key: "my-attendance", to: "/admin/my-attendance", label: "My Attendance", icon: CalendarClock, active: isActive("/admin/my-attendance") });
         if (!isGuard) addMoreItem({ key: "notifications", to: "/admin/notifications", label: "Notifications", icon: Bell, active: isActive("/admin/notifications") });
+        // "More" sheet: every module grouped like the desktop sidebar, then anything
+        // reachable only from the phone menu (FO shortcuts, profile, notifications …).
+        const bottomLeafKeys = new Set(
+          bottomItems.filter((b) => !visibleGroups.find((g) => g.key === b.key)?.children?.length).map((b) => b.key),
+        );
+        const toMoreGroup = (g: GroupItem) => ({
+          key: g.key,
+          label: g.label,
+          icon: g.icon,
+          to: g.to,
+          active: isGroupActive(g),
+          children: g.children?.map((c) => ({ key: c.to, label: c.label, icon: c.icon, to: c.to, search: c.search, active: isActive(c.to) })),
+        });
+        const usedKeys = new Set<string>();
+        const moreSections: MoreSection[] = NAV_SECTIONS.map((sec) => {
+          const groupsIn = visibleGroups.filter((g) => sec.keys.includes(g.key));
+          groupsIn.forEach((g) => usedKeys.add(g.key));
+          return { label: sec.label, groups: groupsIn.filter((g) => !bottomLeafKeys.has(g.key)).map(toMoreGroup) };
+        });
+        const restGroups = visibleGroups.filter((g) => !usedKeys.has(g.key) && !bottomLeafKeys.has(g.key));
+        if (restGroups.length) moreSections.push({ label: "More", groups: restGroups.map(toMoreGroup) });
+        const covered = new Set<string>();
+        visibleGroups.forEach((g) => {
+          if (g.to) covered.add(g.to);
+          g.children?.forEach((c) => covered.add(c.to));
+        });
+        bottomItems.forEach((b) => b.to && covered.add(b.to));
+        const extras = moreItems.filter((m) => !covered.has(m.to));
+        if (extras.length) {
+          moreSections.push({
+            label: "Shortcuts",
+            groups: extras.map((m) => ({ key: m.key, label: m.label, icon: m.icon, to: m.to, active: m.active })),
+          });
+        }
         return (
-          <MobileBottomNav
-            items={bottomItems}
-            onMore={() => setMobileOpen((open) => !open)}
-            moreActive={mobileOpen}
-            hideMore={isGuard}
-            moreItems={moreItems}
-          />
+          <>
+            <MobileFab />
+            <MobileNavBar
+              items={bottomItems}
+              onMore={() => setMobileOpen((open) => !open)}
+              moreActive={mobileOpen}
+              hideMore={isGuard}
+            />
+            {!isGuard && (
+              <MobileMoreSheet
+                open={mobileOpen}
+                onOpenChange={setMobileOpen}
+                sections={moreSections.filter((sec) => sec.groups.length > 0)}
+                account={{
+                  name: me.fullName || (user?.phone ? maskPhone(user.phone) : "Account"),
+                  subtitle: me.designation || user?.role?.replace("_", " ") || "",
+                  photoUrl: me.photoUrl,
+                  initials: me.initials,
+                  isDark: themeMounted && theme === "dark",
+                  onToggleTheme: toggleTheme,
+                  onLogout: handleLogout,
+                }}
+              />
+            )}
+          </>
         );
       })()}
     </div>

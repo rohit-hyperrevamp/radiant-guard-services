@@ -1,8 +1,9 @@
 import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Car, CheckCircle2, Fuel, HelpCircle, ShieldAlert, Wind } from "lucide-react";
-import { PageHeader, PageStat } from "@/components/PageHeader";
+import { ArrowRight, Car, CheckCircle2, Fuel, HelpCircle, ShieldAlert, Wallet, Wind } from "lucide-react";
+import { PageHeader } from "@/components/PageHeader";
+import { BarList, CardGrid, DashCard, HeroBento, HeroGaugeCard, KpiTile, ShareBar } from "@/components/ModuleDashKit";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { fmtDate } from "@/lib/vehicle-helpers";
@@ -157,6 +158,33 @@ function VehiclesDashboard() {
     () => vehicles.filter((v) => v.enabled !== false && serviceStatusFor(String(v.vehicle_number ?? "")).dueSoon).length,
     [vehicles],
   );
+
+  // Fleet compliance: active vehicles holding a current insurance AND a current PUC (from the rows above).
+  const compliance = useMemo(() => {
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    const current = (iso: unknown) => {
+      if (!iso) return false;
+      const d = new Date(String(iso)); d.setHours(0, 0, 0, 0);
+      return d.getTime() >= t0.getTime();
+    };
+    const insured = new Set(insurances.filter((r) => r.enabled !== false && current(r.end_date)).map((r) => String(r.vehicle_id)));
+    const pucOk = new Set(pucs.filter((r) => r.enabled !== false && current(r.expiry_date)).map((r) => String(r.vehicle_id)));
+    const active = vehicles.filter((v) => v.enabled !== false);
+    let both = 0, noIns = 0, noPuc = 0;
+    for (const v of active) {
+      const id = String(v.id);
+      const i = insured.has(id), p = pucOk.has(id);
+      if (i && p) both++;
+      if (!i) noIns++;
+      if (!p) noPuc++;
+    }
+    return { active: active.length, both, noIns, noPuc };
+  }, [vehicles, insurances, pucs]);
+
+  const loading = vehiclesQ.isLoading || insurancesQ.isLoading || pucsQ.isLoading;
+  const insDue = insExpired.length + insRenewal.length;
+  const pucDue = pucExpiring.length + pucExpired.length;
+
   return (
     <div>
       <PageHeader
@@ -164,153 +192,202 @@ function VehiclesDashboard() {
         description="Overview of fleet, FastTag, insurance, PUC and service status."
         crumbs={[{ label: "Vehicles" }]}
         actions={<TourButton />}
-        kpis={
-          <>
-            <div data-tour="stat-total">
-              <PageStat
-                hero="ink"
-                label="Total vehicles"
-                value={totalVehicles.toLocaleString("en-IN")}
-                icon={Car}
-                sub={`${serviceDueSoon.toLocaleString("en-IN")} service due soon`}
-                onClick={() => void navigate({ to: "/admin/vehicles/inventory" })}
-              />
-            </div>
-            <div data-tour="stat-fuel">
-              <PageStat
-                hero="brand"
-                label="Fuel spend · month"
-                value={`₹${Math.round(fuelSpend.total).toLocaleString("en-IN")}`}
-                icon={Fuel}
-                sub={`${fuelSpend.count} top-ups`}
-                onClick={() => void navigate({ to: "/admin/vehicles/expense-manager" })}
-              />
-            </div>
-            <div data-tour="stat-ins-renewal">
-              <PageStat
-                label="Insurance due ≤60d"
-                value={(insExpired.length + insRenewal.length).toLocaleString("en-IN")}
-                icon={ShieldAlert}
-                tone={insExpired.length > 0 ? "destructive" : "warning"}
-                sub={`${insExpired.length} expired · ${insRenewal.length} renewal`}
-                onClick={() => void navigate({ to: "/admin/vehicles/insurances", search: { status: "due" } as never })}
-              />
-            </div>
-            <div data-tour="stat-puc">
-              <PageStat
-                label="PUC due ≤60d"
-                value={(pucExpiring.length + pucExpired.length).toLocaleString("en-IN")}
-                icon={Wind}
-                tone={pucExpired.length > 0 ? "destructive" : "warning"}
-                sub={pucExpired.length > 0 ? `${pucExpired.length} already expired` : "None expired"}
-                onClick={() => void navigate({ to: "/admin/vehicles/pucs", search: { status: "due" } as never })}
-              />
-            </div>
-          </>
-        }
       />
 
-      {/* Fuel spend breakdown — this month */}
-      <div data-tour="breakdown" className="grid gap-4 sm:grid-cols-2">
-        <BreakdownCard
-          title="Fuel spend by fuel type"
-          total={fuelSpend.total}
-          to="/admin/vehicles/expense-manager"
-          rows={[
-            { label: "Petrol", value: fuelSpend.byFuel.Petrol, color: "hsl(35 92% 55%)" },
-            { label: "Diesel", value: fuelSpend.byFuel.Diesel, color: "hsl(220 70% 55%)" },
-            { label: "CNG",    value: fuelSpend.byFuel.CNG,    color: "hsl(150 65% 45%)" },
-          ]}
-        />
-        <BreakdownCard
-          title="Fuel spend by payment"
-          total={fuelSpend.total}
-          to="/admin/vehicles/expense-manager"
-          rows={[
-            { label: "PetroCard", value: fuelSpend.byPay.PetroCard, color: "hsl(265 70% 60%)" },
-            { label: "Cash",      value: fuelSpend.byPay.Cash,      color: "hsl(150 65% 45%)" },
-            { label: "UPI",       value: fuelSpend.byPay.UPI,       color: "hsl(200 80% 55%)" },
-            { label: "Other",     value: fuelSpend.byPay.Other,     color: "hsl(0 0% 60%)" },
-          ]}
-        />
+      <HeroBento
+        hero={
+          <HeroGaugeCard
+            title="Fleet compliance"
+            subtitle="Active vehicles with a valid insurance and a valid PUC today"
+            value={compliance.both}
+            max={Math.max(1, compliance.active)}
+            gaugeLabel="Road-legal"
+            caption={`${compliance.both.toLocaleString("en-IN")} of ${compliance.active.toLocaleString("en-IN")} vehicles`}
+            loading={loading}
+            to="/admin/vehicles/inventory"
+            facts={[
+              { label: "No valid insurance", value: compliance.noIns.toLocaleString("en-IN"), tone: compliance.noIns > 0 ? "bad" : "good", to: "/admin/vehicles/insurances" },
+              { label: "No valid PUC", value: compliance.noPuc.toLocaleString("en-IN"), tone: compliance.noPuc > 0 ? "bad" : "good", to: "/admin/vehicles/pucs" },
+              { label: "Service due soon", value: serviceDueSoon.toLocaleString("en-IN"), tone: serviceDueSoon > 0 ? "warn" : undefined, to: "/admin/vehicles/inventory" },
+              { label: "Fuel top-ups · month", value: fuelSpend.count.toLocaleString("en-IN"), to: "/admin/vehicles/expense-manager" },
+            ]}
+          />
+        }
+      >
+        <div data-tour="stat-total" className="flex w-full">
+          <KpiTile
+            tone="ink"
+            icon={Car}
+            label="Total vehicles"
+            sub={`${serviceDueSoon.toLocaleString("en-IN")} service due soon`}
+            value={totalVehicles.toLocaleString("en-IN")}
+            onClick={() => void navigate({ to: "/admin/vehicles/inventory" })}
+          />
+        </div>
+        <div data-tour="stat-fuel" className="flex w-full">
+          <KpiTile
+            tone="brand"
+            icon={Fuel}
+            label="Fuel spend · month"
+            sub={`${fuelSpend.count} top-ups`}
+            value={`₹${Math.round(fuelSpend.total).toLocaleString("en-IN")}`}
+            onClick={() => void navigate({ to: "/admin/vehicles/expense-manager" })}
+          />
+        </div>
+        <div data-tour="stat-ins-renewal" className="flex w-full">
+          <KpiTile
+            tone={insExpired.length > 0 ? "bad" : insRenewal.length > 0 ? "warn" : "plain"}
+            icon={ShieldAlert}
+            label="Insurance due ≤60d"
+            sub={`${insExpired.length} expired · ${insRenewal.length} renewal`}
+            value={insDue.toLocaleString("en-IN")}
+            ring={{
+              value: compliance.active - compliance.noIns,
+              max: Math.max(1, compliance.active),
+              tone: "auto",
+              label: "Insured",
+            }}
+            onClick={() => void navigate({ to: "/admin/vehicles/insurances", search: { status: "due" } as never })}
+          />
+        </div>
+        <div data-tour="stat-puc" className="flex w-full">
+          <KpiTile
+            tone={pucExpired.length > 0 ? "bad" : pucExpiring.length > 0 ? "warn" : "plain"}
+            icon={Wind}
+            label="PUC due ≤60d"
+            sub={pucExpired.length > 0 ? `${pucExpired.length} already expired` : "None expired"}
+            value={pucDue.toLocaleString("en-IN")}
+            ring={{
+              value: compliance.active - compliance.noPuc,
+              max: Math.max(1, compliance.active),
+              tone: "auto",
+              label: "PUC valid",
+            }}
+            onClick={() => void navigate({ to: "/admin/vehicles/pucs", search: { status: "due" } as never })}
+          />
+        </div>
+      </HeroBento>
+
+      {/* Documents due first, then this month's fuel spend and the fleet mix */}
+      <div data-tour="due-lists" className="mt-3 sm:mt-4">
+        <CardGrid>
+          <DueListCard
+            title="Insurance — expired & renewals"
+            empty="No insurance items in next 60 days."
+            to="/admin/vehicles/insurances"
+            rows={[
+              ...insExpired.map((r) => ({
+                id: String(r.id),
+                vehicle: vehMap.get(String(r.vehicle_id)) ?? "—",
+                date: String(r.end_date),
+                meta: String(r.insurance_company ?? ""),
+                status: "expired" as const,
+                days: diffDays(String(r.end_date)),
+              })),
+              ...insRenewal.map((r) => ({
+                id: String(r.id),
+                vehicle: vehMap.get(String(r.vehicle_id)) ?? "—",
+                date: String(r.end_date),
+                meta: String(r.insurance_company ?? ""),
+                status: "due" as const,
+                days: diffDays(String(r.end_date)),
+              })),
+            ].sort((a, b) => a.days - b.days)}
+          />
+          <DueListCard
+            title="PUC — expired & expiring"
+            empty="No PUC items in next 60 days."
+            to="/admin/vehicles/pucs"
+            rows={[
+              ...pucExpired.map((r) => ({
+                id: String(r.id),
+                vehicle: vehMap.get(String(r.vehicle_id)) ?? "—",
+                date: String(r.expiry_date),
+                meta: "",
+                status: "expired" as const,
+                days: diffDays(String(r.expiry_date)),
+              })),
+              ...pucExpiring.map((r) => ({
+                id: String(r.id),
+                vehicle: vehMap.get(String(r.vehicle_id)) ?? "—",
+                date: String(r.expiry_date),
+                meta: "",
+                status: "due" as const,
+                days: diffDays(String(r.expiry_date)),
+              })),
+            ].sort((a, b) => a.days - b.days)}
+          />
+        </CardGrid>
       </div>
 
-      {/* Fuel mix + due lists */}
-      <div data-tour="due-lists" className="mt-4 grid items-start gap-4 lg:grid-cols-3">
-        <section className="rounded-[22px] bg-card p-5">
-          <h2 className="text-base font-medium text-foreground">Fleet by fuel type</h2>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">{totalVehicles.toLocaleString("en-IN")} vehicles</p>
-          <div className="mt-4 space-y-3">
-            {(["Petrol", "Diesel", "CNG", "Electric", "Other"] as const).map((k) => {
-              const c = fuelStats[k] ?? 0;
-              const pct = totalVehicles ? Math.round((c / totalVehicles) * 100) : 0;
-              if (!c) return null;
-              return (
-                <div key={k}>
-                  <div className="flex items-center justify-between text-[13px]">
+      <div data-tour="breakdown" className="mt-3 sm:mt-4">
+        <CardGrid>
+          <DashCard
+            title="Fuel spend by fuel type"
+            subtitle={`This month · ₹${Math.round(fuelSpend.total).toLocaleString("en-IN")}`}
+            icon={Fuel}
+            right={<OpenLink to="/admin/vehicles/expense-manager" />}
+          >
+            <BarList
+              total={fuelSpend.total}
+              empty="No spend this month yet."
+              rows={
+                fuelSpend.total === 0
+                  ? []
+                  : [
+                      { label: "Petrol", value: fuelSpend.byFuel.Petrol, color: "var(--warning)" },
+                      { label: "Diesel", value: fuelSpend.byFuel.Diesel, color: "var(--accent)" },
+                      { label: "CNG", value: fuelSpend.byFuel.CNG, color: "var(--success)" },
+                    ].map((r) => ({ ...r, display: `₹${Math.round(r.value).toLocaleString("en-IN")}` }))
+              }
+            />
+          </DashCard>
+          <DashCard
+            title="Fuel spend by payment"
+            subtitle="Share of this month's spend"
+            icon={Wallet}
+            right={<OpenLink to="/admin/vehicles/expense-manager" />}
+          >
+            <ShareBar
+              empty="No spend this month yet."
+              rows={[
+                { label: "PetroCard", value: fuelSpend.byPay.PetroCard, color: "var(--accent-secondary)" },
+                { label: "Cash", value: fuelSpend.byPay.Cash, color: "var(--success)" },
+                { label: "UPI", value: fuelSpend.byPay.UPI, color: "var(--accent)" },
+                { label: "Other", value: fuelSpend.byPay.Other, color: "var(--chart-3)" },
+              ]}
+            />
+            {fuelSpend.total > 0 && (
+              <ul className="mt-4 divide-y divide-border">
+                {(["PetroCard", "Cash", "UPI", "Other"] as const).map((k) => (
+                  <li key={k} className="flex items-center justify-between py-2 text-[13px]">
                     <span className="text-foreground">{k}</span>
-                    <span className="tabular-nums text-muted-foreground">{c} · {pct}%</span>
-                  </div>
-                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
-                    <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-            {totalVehicles === 0 && <p className="text-sm text-muted-foreground">No vehicles yet.</p>}
-          </div>
-        </section>
-
-        {/* Insurance list */}
-        <DueListCard
-          title="Insurance — expired & renewals"
-          empty="No insurance items in next 60 days."
-          rows={[
-            ...insExpired.map((r) => ({
-              id: String(r.id),
-              vehicle: vehMap.get(String(r.vehicle_id)) ?? "—",
-              date: String(r.end_date),
-              meta: String(r.insurance_company ?? ""),
-              status: "expired" as const,
-              days: diffDays(String(r.end_date)),
-            })),
-            ...insRenewal.map((r) => ({
-              id: String(r.id),
-              vehicle: vehMap.get(String(r.vehicle_id)) ?? "—",
-              date: String(r.end_date),
-              meta: String(r.insurance_company ?? ""),
-              status: "due" as const,
-              days: diffDays(String(r.end_date)),
-            })),
-          ].sort((a, b) => a.days - b.days)}
-        />
-
-        {/* PUC list */}
-        <DueListCard
-          title="PUC — expired & expiring"
-          empty="No PUC items in next 60 days."
-          rows={[
-            ...pucExpired.map((r) => ({
-              id: String(r.id),
-              vehicle: vehMap.get(String(r.vehicle_id)) ?? "—",
-              date: String(r.expiry_date),
-              meta: "",
-              status: "expired" as const,
-              days: diffDays(String(r.expiry_date)),
-            })),
-            ...pucExpiring.map((r) => ({
-              id: String(r.id),
-              vehicle: vehMap.get(String(r.vehicle_id)) ?? "—",
-              date: String(r.expiry_date),
-              meta: "",
-              status: "due" as const,
-              days: diffDays(String(r.expiry_date)),
-            })),
-          ].sort((a, b) => a.days - b.days)}
-        />
+                    <span className="tabular-nums text-foreground">₹{Math.round(fuelSpend.byPay[k]).toLocaleString("en-IN")}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </DashCard>
+          <DashCard title="Fleet by fuel type" subtitle={`${totalVehicles.toLocaleString("en-IN")} vehicles`} icon={Car}>
+            <BarList
+              total={totalVehicles}
+              empty="No vehicles yet."
+              rows={(["Petrol", "Diesel", "CNG", "Electric", "Other"] as const)
+                .map((k) => ({ label: k, value: fuelStats[k] ?? 0 }))
+                .filter((r) => r.value > 0)}
+            />
+          </DashCard>
+        </CardGrid>
       </div>
-
     </div>
+  );
+}
+
+function OpenLink({ to }: { to: string }) {
+  return (
+    <Link to={to} className="inline-flex shrink-0 items-center gap-1 text-[13px] text-accent hover:underline">
+      Open <ArrowRight className="h-3.5 w-3.5" />
+    </Link>
   );
 }
 
@@ -324,79 +401,39 @@ function TourButton() {
   );
 }
 
-function BreakdownCard({ title, total, rows, to }: {
-  title: string; total: number; rows: { label: string; value: number; color: string }[]; to?: string;
-}) {
-  const body = (
-    <section className={cn("rounded-[22px] bg-card p-5", to && "transition-colors hover:bg-secondary/40")}>
-      <div className="flex items-baseline justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="truncate text-base font-medium text-foreground">{title}</h2>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">This month</p>
-        </div>
-        <div className="shrink-0 text-sm tabular-nums text-foreground">
-          ₹{Math.round(total).toLocaleString("en-IN")}
-        </div>
-      </div>
-      {total === 0 ? (
-        <p className="mt-3 text-sm text-muted-foreground">No spend this month yet.</p>
-      ) : (
-        <ul className="mt-4 space-y-3">
-          {rows.map((r) => {
-            const pct = total > 0 ? Math.round((r.value / total) * 100) : 0;
-            return (
-              <li key={r.label}>
-                <div className="flex items-center justify-between text-[13px]">
-                  <span className="flex items-center gap-2 text-foreground">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: r.color }} />
-                    {r.label}
-                  </span>
-                  <span className="tabular-nums text-muted-foreground">
-                    ₹{Math.round(r.value).toLocaleString("en-IN")} · {pct}%
-                  </span>
-                </div>
-                <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
-                  <div className="h-full rounded-full" style={{ width: `${pct}%`, background: r.color }} />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-  if (to) return <Link to={to} className="block">{body}</Link>;
-  return body;
-}
-
-
 type DueRow = { id: string; vehicle: string; date: string; meta: string; status: "expired" | "due"; days: number };
 
-function DueListCard({ title, rows, empty }: {
-  title: string; rows: DueRow[]; empty: string;
+function DueListCard({ title, rows, empty, to }: {
+  title: string; rows: DueRow[]; empty: string; to?: string;
 }) {
+  const expired = rows.filter((r) => r.status === "expired").length;
   return (
-    <section className="rounded-[22px] bg-card p-5">
-      <h2 className="text-base font-medium text-foreground">{title}</h2>
-      <p className="mt-0.5 text-[13px] text-muted-foreground">{rows.length === 0 ? "Next 60 days" : `${rows.length} in the next 60 days`}</p>
+    <DashCard
+      title={title}
+      subtitle={rows.length === 0 ? "Next 60 days" : `${rows.length} in the next 60 days${expired ? ` · ${expired} expired` : ""}`}
+      right={to ? <OpenLink to={to} /> : undefined}
+    >
       {rows.length === 0 ? (
-        <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
           {empty}
         </div>
       ) : (
-        <ul className="mt-2 max-h-72 divide-y divide-border overflow-y-auto">
+        <ul className="max-h-72 divide-y divide-border overflow-y-auto">
           {rows.slice(0, 12).map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-3 py-2.5">
-              <div className="min-w-0">
-                <div className="truncate text-sm font-medium text-foreground">{r.vehicle}</div>
-                {r.meta && <div className="truncate text-[12px] text-muted-foreground">{r.meta}</div>}
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className={cn("h-2 w-2 shrink-0 rounded-full", r.status === "expired" ? "bg-destructive" : "bg-warning")} />
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium text-foreground">{r.vehicle}</div>
+                  {r.meta && <div className="truncate text-[12px] text-muted-foreground">{r.meta}</div>}
+                </div>
               </div>
               <div className="shrink-0 text-right">
                 <div className="text-[12px] tabular-nums text-foreground">{fmtDate(r.date)}</div>
                 <div className={cn(
                   "text-[11px] font-medium",
-                  r.status === "expired" ? "text-destructive" : "text-amber-600 dark:text-amber-400",
+                  r.status === "expired" ? "text-destructive" : "text-warning",
                 )}>
                   {r.status === "expired" ? `Expired ${Math.abs(r.days)}d ago` : `In ${r.days}d`}
                 </div>
@@ -405,6 +442,6 @@ function DueListCard({ title, rows, empty }: {
           ))}
         </ul>
       )}
-    </section>
+    </DashCard>
   );
 }

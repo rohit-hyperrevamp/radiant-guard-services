@@ -25,7 +25,7 @@ const HERO_VARS = {
 } as CSSProperties;
 
 const TILE_CLASS =
-  "dashboard-summary-tile group relative flex h-[124px] min-w-0 flex-col overflow-hidden p-3 text-left transition-all duration-200 hover:-translate-y-0.5 sm:h-[172px] sm:p-5";
+  "dashboard-summary-tile group relative flex h-full min-h-[124px] min-w-0 flex-col overflow-hidden p-3 text-left transition-all duration-200 hover:-translate-y-0.5 sm:min-h-[172px] sm:p-5";
 
 export function DashTile({
   tone = "glass",

@@ -1,5 +1,8 @@
-import type { ReactNode } from "react";
-import { MoreHorizontal, Search, type LucideIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { MoreHorizontal, Search, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { useMobileApp } from "@/components/mobile/mobile-app";
+import { useMobileActions } from "@/components/mobile/MobileActions";
+import { MobileSheet } from "@/components/mobile/MobileSheet";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +42,71 @@ export function RegisterCard({
   children: ReactNode;
   className?: string;
 }) {
+  const mobile = useMobileApp();
+  const { toggle, tray } = useMobileActions(actions, { enabled: mobile, priority: 1 });
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  if (mobile) {
+    // Phone: edge-to-edge app list — search bar, title + count, chips (Filters + tabs), list.
+    return (
+      <section data-m3-register className={cn("min-w-0", className)}>
+        {search && <div data-m3-search className="px-4">{search}</div>}
+        {(title || count != null || toggle) && (
+          <div className="flex min-h-12 items-center gap-2 pl-4 pr-2 pt-2">
+            <div className="min-w-0 flex-1">
+              {title && <h2 className="truncate text-[16px] font-medium leading-tight text-foreground">{title}</h2>}
+              {count != null ? (
+                <p className="mt-0.5 truncate text-[12px] tabular-nums text-muted-foreground">{count}</p>
+              ) : (
+                subtitle && <p className="mt-0.5 truncate text-[12px] text-muted-foreground">{subtitle}</p>
+              )}
+            </div>
+            {toggle}
+          </div>
+        )}
+        {tray && <div className="px-4">{tray}</div>}
+        {(filters || tabs) && (
+          <div data-m3-chips className="scrollbar-hide mt-2 flex items-center gap-2 overflow-x-auto px-4 pb-1">
+            {filters && (
+              <button
+                type="button"
+                data-no-pill
+                data-m3-chip
+                onClick={() => setFiltersOpen(true)}
+                aria-haspopup="dialog"
+                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full pl-3 pr-4 text-[14px] font-medium outline-none"
+              >
+                <SlidersHorizontal className="h-[18px] w-[18px]" />
+                Filters
+              </button>
+            )}
+            {tabs && <div className="min-w-0 shrink-0">{tabs}</div>}
+          </div>
+        )}
+        {filters && (
+          <MobileSheet
+            open={filtersOpen}
+            onOpenChange={setFiltersOpen}
+            title="Filters"
+            footer={
+              <button
+                type="button"
+                data-no-pill
+                onClick={() => setFiltersOpen(false)}
+                className="mb-[max(12px,env(safe-area-inset-bottom))] h-12 w-full rounded-full bg-accent text-[15px] font-medium text-accent-foreground outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+              >
+                Show results
+              </button>
+            }
+          >
+            <div data-m3-filters>{filters}</div>
+          </MobileSheet>
+        )}
+        <div className="register-list mt-3 min-w-0 overflow-x-auto">{children}</div>
+      </section>
+    );
+  }
+
   return (
     <section className={cn("min-w-0 rounded-[22px] bg-card p-4 sm:p-6", className)}>
       {(title || subtitle || actions) && (
@@ -78,7 +146,7 @@ export function RegisterTabs({
   label: string;
 }) {
   return (
-    <div className="scrollbar-hide -mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label={label}>
+    <div data-register-tabs className="scrollbar-hide -mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label={label}>
       {items.map((t) => {
         const on = value === t.value;
         return (
@@ -119,7 +187,7 @@ export function RegisterSearch({
   className?: string;
 }) {
   return (
-    <div className={cn("relative w-full min-w-0 sm:w-80", className)}>
+    <div data-register-search className={cn("relative w-full min-w-0 sm:w-80", className)}>
       <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         value={value}
@@ -154,8 +222,10 @@ export function RegisterNameCell({
   const source = avatarText ?? (typeof name === "string" ? name : "");
   return (
     <div className="flex min-w-0 items-center gap-3">
-      {avatar ?? (
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-medium text-accent">
+      {avatar ? (
+        <span data-m3-lead className="contents">{avatar}</span>
+      ) : (
+        <span data-m3-lead className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-medium text-accent">
           {initialsOf(source)}
         </span>
       )}

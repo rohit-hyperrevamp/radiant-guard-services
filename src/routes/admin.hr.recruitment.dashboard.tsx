@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, UserPlus } from "lucide-react";
-import { DashTile, DashTileGrid, DashTileHeader, DashTileNumber } from "@/components/DashboardTiles";
+import { AlertTriangle, ArrowRight, CalendarClock, UserPlus } from "lucide-react";
+import { BarList, CardGrid, DashCard, HeroBento, HeroGaugeCard, KpiTile } from "@/components/ModuleDashKit";
 import { ACCENT_TILE_BG, type Accent } from "@/components/tile-theme";
 
 const STAGE_ACCENTS: Accent[] = ["sky", "cyan", "violet", "indigo", "amber", "emerald"];
@@ -78,7 +78,7 @@ function RecruitmentDashboard() {
   const go = (stage?: string) => navigate({ to: "/admin/hr/recruitment/candidates", search: { stage: stage ?? "" } as never });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <PageHeader
         title="Hiring overview"
         description="Openings to first day in one place — what waits on whom, interviews, documents and joiners."
@@ -89,40 +89,85 @@ function RecruitmentDashboard() {
         </div>}
       />
       <section aria-label="Recruitment summary">
-        <DashTileGrid>
-          <DashTile tone="ink" label="Open candidates" onClick={() => go("open")}>
-            <DashTileHeader label="Open candidates" sub="New & screening" />
-            <DashTileNumber>{cq.isLoading || cq.error ? "—" : s.open.toLocaleString("en-IN")}</DashTileNumber>
-          </DashTile>
-          <DashTile tone="brand" label="In pipeline" onClick={() => go("pipeline")}>
-            <DashTileHeader label="In pipeline" sub="All active stages" />
-            <DashTileNumber>{cq.isLoading || cq.error ? "—" : s.pipeline.toLocaleString("en-IN")}</DashTileNumber>
-          </DashTile>
-          <DashTile label="Joined this month" onClick={() => go("onboarded")}>
-            <DashTileHeader label="Joined this month" sub="Onboarded" />
-            <DashTileNumber>{cq.isLoading || cq.error ? "—" : s.closures.toLocaleString("en-IN")}</DashTileNumber>
-          </DashTile>
-          <DashTile label="Closure rate — open lost candidates" onClick={() => go("lost")}>
-            <DashTileHeader
-              label="Closure rate"
-              sub={cq.isLoading || cq.error ? "Joined ÷ (joined + lost)" : `${s.lost.toLocaleString("en-IN")} lost this month · tap to list`}
+        <HeroBento
+          hero={
+            <HeroGaugeCard
+              title="Closure rate · this month"
+              subtitle="Joined ÷ (joined + lost) this month"
+              value={s.pct}
+              max={100}
+              loading={!!(cq.isLoading || cq.error)}
+              gaugeLabel={s.closures + s.lost > 0 ? `${s.closures} joined of ${s.closures + s.lost} decided` : "No decisions yet this month"}
+              to="/admin/hr/recruitment/candidates"
+              facts={[
+                { label: "Joined this month", value: s.closures.toLocaleString("en-IN"), tone: "good", onClick: () => go("onboarded") },
+                { label: "Lost this month", value: s.lost.toLocaleString("en-IN"), tone: s.lost > 0 ? "bad" : undefined, onClick: () => go("lost") },
+                { label: "In interview rounds", value: ((s.byStage.get("round_1") ?? 0) + (s.byStage.get("round_2") ?? 0) + (s.byStage.get("round_3") ?? 0)).toLocaleString("en-IN") },
+                { label: "Approved, yet to join", value: ((s.byStage.get("hr_approved") ?? 0) + (s.byStage.get("pending_onboarding") ?? 0)).toLocaleString("en-IN") },
+              ]}
             />
-            <DashTileNumber>{cq.isLoading || cq.error ? "—" : `${s.pct}%`}</DashTileNumber>
-          </DashTile>
-        </DashTileGrid>
+          }
+        >
+          <KpiTile
+            tone="ink"
+            label="Open candidates"
+            sub="New & screening"
+            value={cq.isLoading || cq.error ? "—" : s.open.toLocaleString("en-IN")}
+            ring={s.pipeline > 0 && !cq.isLoading && !cq.error ? { value: s.open, max: s.pipeline, label: "Of pipeline" } : undefined}
+            onClick={() => go("open")}
+          />
+          <KpiTile
+            tone="brand"
+            label="In pipeline"
+            sub="All active stages"
+            value={cq.isLoading || cq.error ? "—" : s.pipeline.toLocaleString("en-IN")}
+            onClick={() => go("pipeline")}
+          />
+          <KpiTile
+            icon={CalendarClock}
+            label="Interviews · 7 days"
+            sub="Scheduled ahead"
+            value={iq.isLoading || iq.error ? "—" : s.upcoming.length.toLocaleString("en-IN")}
+            to="/admin/hr/recruitment/interviews"
+          />
+          <KpiTile
+            icon={AlertTriangle}
+            tone={s.overdue.length > 0 ? "bad" : "plain"}
+            label="Feedback overdue"
+            sub="Interview passed, no result"
+            value={iq.isLoading || iq.error ? "—" : s.overdue.length.toLocaleString("en-IN")}
+            to="/admin/hr/recruitment/interviews"
+          />
+        </HeroBento>
       </section>
       {/* First priority: everything waiting on someone (offers, joiners, rehires, interviews) with a Remind button. */}
-      <PendingTracker title="Waiting on people" emptyText="Nothing is waiting on anyone — offers, joiners, rehires and interviews are all moving." className="rounded-[22px]" />
-      <section className="rounded-[22px] bg-card p-4 sm:p-5">
-        <div className="mb-3 flex items-center justify-between gap-2"><h2 className="font-display text-[15px] font-medium">Hiring stages</h2><span className="text-xs text-muted-foreground">Click a stage to open its candidates</span></div>
-        {cq.error?<p className="text-sm text-destructive">Candidate summary unavailable.</p>:<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          {STAGES.map((st,idx)=>{const n=s.byStage.get(st.key)??0;const acc=STAGE_ACCENTS[idx%STAGE_ACCENTS.length];return <button key={st.key} type="button" onClick={()=>go(st.key)} className={`flex min-w-0 flex-col items-start gap-1 rounded-2xl border border-border/40 p-3 text-left transition-transform hover:-translate-y-0.5 ${n>0?ACCENT_TILE_BG[acc]:"bg-muted/40"}`}><span className="w-full truncate text-xs text-muted-foreground">{st.label}</span><span className={`font-display text-2xl font-medium tabular-nums ${n>0?"text-foreground":"text-muted-foreground"}`}>{cq.isLoading?"—":n}</span></button>;})}
-        </div>}
-      </section>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="min-w-0 rounded-[22px] bg-card p-4 sm:p-5">
-          <div className="mb-3 flex items-center justify-between gap-2"><h2 className="text-sm font-semibold">Interviews · next 7 days</h2><Button asChild variant="link" size="sm" className="h-auto p-0"><Link to="/admin/hr/recruitment/interviews">View all<ArrowRight className="ml-1 h-3 w-3"/></Link></Button></div>
-          {iq.isLoading?<p className="text-sm text-muted-foreground">Loading interviews…</p>:iq.error?<p className="text-sm text-destructive">Interviews unavailable.</p>:s.upcoming.length === 0 ? <p className="rounded-lg bg-muted/50 py-6 text-center text-sm text-muted-foreground">No interviews scheduled.</p> : (
+      <PendingTracker title="Waiting on people" emptyText="Nothing is waiting on anyone — offers, joiners, rehires and interviews are all moving." className="rounded-[var(--r-card)]" />
+      <DashCard title="Hiring stages" right={<span className="text-xs text-muted-foreground">Click a stage to open its candidates</span>}>
+        {cq.error ? <p className="text-sm text-destructive">Candidate summary unavailable.</p> : (() => {
+          const maxStage = Math.max(1, ...STAGES.map((st) => s.byStage.get(st.key) ?? 0));
+          return (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+              {STAGES.map((st, idx) => {
+                const n = s.byStage.get(st.key) ?? 0;
+                const acc = STAGE_ACCENTS[idx % STAGE_ACCENTS.length];
+                const lost = LOST.includes(st.key);
+                return (
+                  <button key={st.key} type="button" data-panel="true" onClick={() => go(st.key)} className={`flex min-w-0 flex-col items-start gap-1 rounded-[var(--r-inner)] p-3 text-left transition-transform hover:-translate-y-0.5 ${n > 0 ? ACCENT_TILE_BG[acc] : "bg-secondary/60"}`}>
+                    <span className="w-full truncate text-xs text-muted-foreground">{st.label}</span>
+                    <span className={`font-display text-2xl font-medium tabular-nums ${n > 0 ? "text-foreground" : "text-muted-foreground"}`}>{cq.isLoading ? "—" : n}</span>
+                    <span className="h-1.5 w-full overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--foreground)_10%,transparent)]">
+                      <span className={`stripes block h-full rounded-full ${lost ? "bg-destructive" : st.key === "onboarded" ? "bg-success" : "bg-accent"}`} style={{ width: `${cq.isLoading ? 0 : (n / maxStage) * 100}%` }} />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })()}
+      </DashCard>
+      <CardGrid>
+        <DashCard title="Interviews · next 7 days" icon={CalendarClock} right={<Button asChild variant="link" size="sm" className="h-auto p-0"><Link to="/admin/hr/recruitment/interviews">View all<ArrowRight className="ml-1 h-3 w-3"/></Link></Button>}>
+          {iq.isLoading?<p className="text-sm text-muted-foreground">Loading interviews…</p>:iq.error?<p className="text-sm text-destructive">Interviews unavailable.</p>:s.upcoming.length === 0 ? <p className="rounded-[var(--r-inner)] bg-secondary/60 py-6 text-center text-sm text-muted-foreground">No interviews scheduled.</p> : (
             <ul className="divide-y divide-border">
               {s.upcoming.slice(0, 6).map((i) => (
                 <li key={i.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2 text-sm">
@@ -134,34 +179,33 @@ function RecruitmentDashboard() {
               ))}
             </ul>
           )}
-          {s.overdue.length > 0 && <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">Feedback overdue for {s.overdue.length} interview{s.overdue.length>1?"s":""}</p>}
-        </section>
-        <section className="min-w-0 rounded-[22px] bg-card p-4 sm:p-5">
+          {s.overdue.length > 0 && <p className="mt-3 rounded-[10px] bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">Feedback overdue for {s.overdue.length} interview{s.overdue.length>1?"s":""}</p>}
+        </DashCard>
+        <section className="min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
           <DocumentFollowupPanel compact />
         </section>
-      </div>
-      <section className="grid gap-4 md:grid-cols-3">
+      </CardGrid>
+      <CardGrid>
         <Breakdown title="By opening" data={s.byOpening} />
         <Breakdown title="By department" data={s.byDept} />
         <Breakdown title="By source" data={s.bySource} />
-      </section>
+      </CardGrid>
     </div>
   );
 }
 
 function Breakdown({ title, data }: { title: string; data: Map<string, number> }) {
   const rows = Array.from(data.entries()).sort((a, b) => b[1] - a[1]);
-  const max = rows[0]?.[1] ?? 1;
+  const total = rows.reduce((t, [, v]) => t + v, 0);
   return (
-    <section className="min-w-0 rounded-[22px] bg-card p-4 sm:p-5">
-      <h2 className="mb-3 text-sm font-semibold">{title}</h2>
-      {rows.length === 0 ? <p className="text-sm text-muted-foreground">No active candidates.</p> : (
-        <ul className="space-y-2 text-sm">
-          {rows.slice(0, 5).map(([k, v]) => (
-            <li key={k}><div className="flex justify-between gap-2 text-xs"><span className="truncate">{k}</span><span className="tabular-nums text-muted-foreground">{v}</span></div><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-[999px] bg-accent" style={{width:`${(v/max)*100}%`}}/></div></li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <DashCard title={title} subtitle={total ? `${total} active candidates` : undefined}>
+      <BarList
+        rows={rows.map(([k, v]) => ({ label: k, value: v }))}
+        max={rows[0]?.[1] ?? 1}
+        total={total}
+        limit={5}
+        empty="No active candidates."
+      />
+    </DashCard>
   );
 }

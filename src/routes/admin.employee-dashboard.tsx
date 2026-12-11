@@ -31,6 +31,7 @@ import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
 import { DashboardShell } from "@/components/LiveFeed";
 import { TasksSummaryTile, useTaskSummary } from "@/components/TasksSummaryTile";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
+import { RingDial } from "@/components/Gauge";
 import {
   istMonthRange,
   pickSelfEmployee,
@@ -713,9 +714,9 @@ function EmployeeDashboard() {
             )}
           </div>
           <div className="flex min-w-0 flex-col gap-4 lg:flex-[2]">
-            <div className="empty:hidden"><MyDocumentFollowup /></div>
             <section className="grid flex-1 grid-cols-2 content-start gap-3" aria-label="This month">
-              <HeroStat label="Present" value={attStats.present} icon={ClipboardCheck} tone="mint" to="/admin/my-attendance" />
+              <HeroStat label="Present" value={attStats.present} icon={ClipboardCheck} tone="mint" to="/admin/my-attendance"
+                ring={{ value: attStats.present, max: attStats.present + attStats.absent + attStats.leave }} />
               <HeroStat label="ED days" value={attStats.edDays} icon={CalendarDays} tone="blue" />
               <PastelTile
                 palette="rose"
@@ -855,8 +856,12 @@ function EmployeeDashboard() {
           </div>
         </section>
 
-        <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)]">
-          <div className="rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
+        <section className="grid grid-cols-1 gap-3 sm:gap-4 xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)]">
+          {/* Left column: the person's documents card (only while something is pending/recent) above
+              the reporting manager — below the day's operational cards, never at the top. */}
+          <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
+          <MyDocumentFollowup variant="feature" />
+          <div className="flex-1 rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
             <div className="mb-4 flex items-center gap-3">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
                 <UserRound className="h-5 w-5" />
@@ -900,6 +905,7 @@ function EmployeeDashboard() {
                 </div>
               </div>
             )}
+          </div>
           </div>
 
           <div className="overflow-hidden rounded-3xl border border-border/70 bg-card shadow-sm">
@@ -1066,12 +1072,15 @@ function HeroStat({
   icon: Icon,
   tone,
   to,
+  ring,
 }: {
   label: string;
   value: number | string;
   icon: React.ComponentType<{ className?: string }>;
   tone: "blue" | "mint" | "amber";
   to?: string;
+  /** Share ring beside the number (e.g. present of marked days). */
+  ring?: { value: number; max: number };
 }) {
   const surface = {
     blue: "bg-[rgb(var(--tint-blue))]",
@@ -1094,9 +1103,15 @@ function HeroStat({
         </TileNumber>
         <Icon className="h-4 w-4 shrink-0 text-primary" />
       </div>
-      <TileNumber className="mt-auto font-display text-[22px] font-bold tabular-nums leading-none text-foreground sm:text-3xl">
-        {value}
-      </TileNumber>
+      <div className="mt-auto flex items-end justify-between gap-2">
+        <TileNumber className="font-display text-[22px] font-bold tabular-nums leading-none text-foreground sm:text-3xl">
+          {value}
+        </TileNumber>
+        {ring && ring.max > 0 && (
+          <RingDial value={ring.value} max={ring.max} tone="auto" size={40} thickness={5}
+            display={`${Math.round((100 * ring.value) / ring.max)}%`} valueClassName="text-[10px]" className="shrink-0" />
+        )}
+      </div>
     </div>
   );
   return to ? (

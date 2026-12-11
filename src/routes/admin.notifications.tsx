@@ -1,11 +1,9 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, CheckCheck, Trash2, ExternalLink, Eye } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
+import { CheckCheck, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import {
   listMyNotifications,
@@ -16,9 +14,18 @@ import {
 import { shouldRedirect } from "@/lib/notification-routing";
 import { filterNotificationsByAccess } from "@/lib/notification-access";
 import { useCurrentPermissions } from "@/lib/rbac";
-import { RegisterCard, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
+import { RegisterCard, RowActionsMenu } from "@/components/RegisterCard";
 import { NotificationDetailDialog } from "@/components/NotificationDetailDialog";
 import { useSessionState } from "@/lib/use-session-state";
+import {
+  markReadInCache,
+  NotificationEmpty,
+  NotificationPanes,
+  NotificationRow,
+  NotificationSegmented,
+  splitNotifications,
+  type NotificationTab,
+} from "@/components/NotificationTabs";
 
 export const Route = createFileRoute("/admin/notifications")({
   component: NotificationCenter,
@@ -37,7 +44,7 @@ const NQK = ["notifications", "mine"] as const;
 function NotificationCenter() {
   const qc = useQueryClient();
   const router = useRouter();
-  const [filter, setFilter] = useSessionState<"all" | "unread">("admin.notifications:filter", "all");
+  const [tab, setTab] = useSessionState<NotificationTab>("admin.notifications:tab", "new");
   const [detail, setDetail] = useState<Notification | null>(null);
   const { can } = useCurrentPermissions();
   const { data: raw = [] } = useQuery({
@@ -48,8 +55,8 @@ function NotificationCenter() {
 
   // Only notifications for modules this role can access (RBAC-driven).
   const items = filterNotificationsByAccess(raw, can);
-  const filtered = filter === "unread" ? items.filter((n) => !n.readAt) : items;
-  const unread = items.filter((n) => !n.readAt).length;
+  const { fresh, done } = splitNotifications(items);
+  const unread = fresh.length;
 
   const openLink = (target: string) => {
     if (!target) return;
@@ -57,15 +64,59 @@ function NotificationCenter() {
     else if (typeof window !== "undefined") window.location.href = target;
   };
 
+  const markRead = async (id: string) => {
+    markReadInCache(qc, NQK, [id]);
+    await markNotificationRead(id);
+    qc.invalidateQueries({ queryKey: NQK });
+  };
 
   const openItem = async (n: Notification) => {
-    if (!n.readAt) {
-      await markNotificationRead(n.id);
-      qc.invalidateQueries({ queryKey: NQK });
-    }
+    if (!n.readAt) await markRead(n.id);
     if (shouldRedirect(n.type) && n.link) openLink(n.link);
     else setDetail(n);
   };
+
+  const removeItem = async (id: string) => {
+    await supabase
+      .from("notifications" as never)
+      .delete()
+      .eq("id", id);
+    qc.invalidateQueries({ queryKey: NQK });
+  };
+
+  const paneList = (rows: Notification[], which: NotificationTab) =>
+    rows.length === 0 ? (
+      <NotificationEmpty tab={which} />
+    ) : (
+      <ul className="space-y-1 p-2 sm:p-3">
+        {rows.map((n) => (
+          <NotificationRow
+            key={n.id}
+            n={n}
+            onOpen={(x) => void openItem(x)}
+            actions={
+              <RowActionsMenu
+                label="Notification actions"
+                actions={[
+                  {
+                    label: "Mark read",
+                    icon: CheckCheck,
+                    hidden: !!n.readAt,
+                    onClick: () => void markRead(n.id),
+                  },
+                  {
+                    label: "Delete",
+                    icon: Trash2,
+                    destructive: true,
+                    onClick: () => void removeItem(n.id),
+                  },
+                ]}
+              />
+            }
+          />
+        ))}
+      </ul>
+    );
 
   return (
     <div className="space-y-4">
@@ -77,7 +128,7 @@ function NotificationCenter() {
 
       <RegisterCard
         title="Notifications"
-        subtitle={`${items.length.toLocaleString("en-IN")} total · ${unread.toLocaleString("en-IN")} unread`}
+        subtitle={`${items.length.toLocaleString("en-IN")} total · ${unread.toLocaleString("en-IN")} new`}
         actions={
           <Button
             variant="outline"
@@ -85,6 +136,7 @@ function NotificationCenter() {
             className="rounded-full"
             disabled={unread === 0}
             onClick={async () => {
+              markReadInCache(qc, NQK, "all");
               await markAllRead();
               qc.invalidateQueries({ queryKey: NQK });
             }}
@@ -94,105 +146,21 @@ function NotificationCenter() {
           </Button>
         }
         tabs={
-          <RegisterTabs
-            label="Notification filter"
-            value={filter}
-            onChange={(v) => setFilter(v as "all" | "unread")}
-            items={[
-              { value: "all", label: "All", count: items.length },
-              { value: "unread", label: "Unread", count: unread },
-            ]}
+          <NotificationSegmented
+            className="w-full max-w-xs"
+            value={tab}
+            onChange={setTab}
+            newCount={fresh.length}
+            doneCount={done.length}
           />
         }
       >
-        {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center px-6 py-16 text-center text-sm text-muted-foreground">
-            <Bell className="mb-2 h-6 w-6 opacity-50" />
-            No notifications.
-          </div>
-        ) : (
-          <ul className="divide-y divide-border">
-            {filtered.map((n) => {
-              const redirects = shouldRedirect(n.type) && !!n.link;
-              return (
-                <li
-                  key={n.id}
-                  className={cn(
-                    "group flex items-start gap-2 pr-3 transition-colors hover:bg-secondary/60",
-                    !n.readAt && "bg-accent/5",
-                  )}
-                >
-                  <button
-                    type="button"
-                    data-no-pill
-                    onClick={() => void openItem(n)}
-                    aria-label={`${redirects ? "Open" : "View"}: ${n.title}`}
-                    className="flex min-w-0 flex-1 items-start gap-3 py-4 pl-4 text-left sm:pl-5"
-                  >
-                    <span className="mt-1.5 shrink-0">
-                      <span
-                        className={cn(
-                          "inline-block h-2 w-2 rounded-full",
-                          n.readAt ? "bg-muted" : "bg-accent",
-                        )}
-                      />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                        <span className={cn("min-w-0 text-sm text-foreground", n.readAt ? "font-medium" : "font-semibold")}>
-                          {n.title}
-                        </span>
-                        <span className="shrink-0 text-[11px] text-muted-foreground">
-                          {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
-                        </span>
-                      </span>
-                      {n.message && (
-                        <span className="mt-1 block text-sm text-muted-foreground">
-                          {n.message}
-                        </span>
-                      )}
-                      <span className="mt-1.5 inline-flex items-center gap-1 text-[12px] text-accent">
-                        {redirects ? (
-                          <><ExternalLink className="h-3.5 w-3.5" />Open</>
-                        ) : (
-                          <><Eye className="h-3.5 w-3.5" />View</>
-                        )}
-                      </span>
-                    </span>
-                  </button>
-                  <div className="shrink-0 pt-3" data-col="actions">
-                    <RowActionsMenu
-                      label="Notification actions"
-                      actions={[
-                        {
-                          label: "Mark read",
-                          icon: CheckCheck,
-                          hidden: !!n.readAt,
-                          onClick: async () => {
-                            await markNotificationRead(n.id);
-                            qc.invalidateQueries({ queryKey: NQK });
-                          },
-                        },
-                        {
-                          label: "Delete",
-                          icon: Trash2,
-                          destructive: true,
-                          onClick: async () => {
-                            await supabase
-                              .from("notifications" as never)
-                              .delete()
-                              .eq("id", n.id);
-                            qc.invalidateQueries({ queryKey: NQK });
-                          },
-                        },
-                      ]}
-                    />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <NotificationPanes
+          value={tab}
+          onChange={setTab}
+          newPane={paneList(fresh, "new")}
+          donePane={paneList(done, "done")}
+        />
       </RegisterCard>
       <NotificationDetailDialog
         notification={detail}
@@ -203,4 +171,3 @@ function NotificationCenter() {
     </div>
   );
 }
-
