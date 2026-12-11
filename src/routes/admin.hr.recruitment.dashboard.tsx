@@ -7,6 +7,7 @@ import { ACCENT_TILE_BG, type Accent } from "@/components/tile-theme";
 
 const STAGE_ACCENTS: Accent[] = ["sky", "cyan", "violet", "indigo", "amber", "emerald"];
 import { PageHeader } from "@/components/PageHeader";
+import { PendingTracker } from "@/components/PendingTracker";
 import { Button } from "@/components/ui/button";
 import {
   employeeNames, fetchAllInterviews, fetchCandidates, fetchMasters, fetchOpenings, fmtDateTime,
@@ -79,10 +80,14 @@ function RecruitmentDashboard() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="HR"
-        title="Recruitment Dashboard"
+        eyebrow="Hiring"
+        title="Hiring overview"
+        description="Openings to first day in one place — what waits on whom, interviews, documents and joiners."
         icon={UserPlus}
-        actions={<Button asChild size="sm"><Link to="/admin/hr/recruitment/candidates">Candidates<ArrowRight className="ml-2 h-4 w-4"/></Link></Button>}
+        actions={<div className="flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline"><Link to="/admin/hr/joiners">New joiners & rehire</Link></Button>
+          <Button asChild size="sm"><Link to="/admin/hr/recruitment/candidates">Applicants<ArrowRight className="ml-2 h-4 w-4"/></Link></Button>
+        </div>}
       />
       <section aria-label="Recruitment summary" className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
         {([
@@ -95,6 +100,8 @@ function RecruitmentDashboard() {
         </button>)}
         <CharterTile label="Closure rate" sub="Joined ÷ (joined + lost)" value={cq.isLoading||cq.error?"—":`${s.pct}%`} icon={Percent} accent="amber" />
       </section>
+      {/* First priority: everything waiting on someone (offers, joiners, rehires, interviews) with a Remind button. */}
+      <PendingTracker title="Waiting on people" emptyText="Nothing is waiting on anyone — offers, joiners, rehires and interviews are all moving." className="rounded-[26px]" />
       <section className="rounded-[26px] border border-border/40 bg-card p-4 sm:p-5">
         <div className="mb-3 flex items-center justify-between gap-2"><h2 className="font-display text-[15px] font-medium">Hiring stages</h2><span className="text-xs text-muted-foreground">Click a stage to open its candidates</span></div>
         {cq.error?<p className="text-sm text-destructive">Candidate summary unavailable.</p>:<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">

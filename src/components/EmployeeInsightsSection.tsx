@@ -97,8 +97,8 @@ function RehireList() {
         return (
           <li key={r.id}>
             <Link
-              to="/admin/employees"
-              search={{ tab: "candidate", rehire: r.id } as never}
+              to="/admin/hr/joiners"
+              search={{ rehire: r.id } as never}
               className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-accent/5"
             >
               <div className="min-w-0">
@@ -125,10 +125,11 @@ function RehireList() {
  * clickable headcount / candidate / rehire / 60+ stats with birthdays and
  * work anniversaries always visible, and an inline rehire pipeline.
  */
-export function EmployeeInsightsSection({ showRecruitment = false }: { showRecruitment?: boolean }) {
+export function EmployeeInsightsSection({ showRecruitment = false, showHiring = false }: { showRecruitment?: boolean; showHiring?: boolean }) {
   const counts = useEmployeeCounts();
   const insights = usePeopleInsights();
   const rehire = useRehirePipeline();
+  // Joiner / rehire numbers belong to the hiring team; everyone else sees the workforce only.
   const [showRehire, setShowRehire] = React.useState(false);
   const [view, setView] = React.useState("employees");
 
@@ -137,7 +138,7 @@ export function EmployeeInsightsSection({ showRecruitment = false }: { showRecru
       <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-medium tracking-[-0.01em] text-foreground">People</h2>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">Workforce, joiners and exits at a glance</p>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">{showHiring ? "Workforce, joiners and exits at a glance" : "Workforce, exits and milestones at a glance"}</p>
         </div>
         <Link
           to="/admin/employees"
@@ -150,10 +151,10 @@ export function EmployeeInsightsSection({ showRecruitment = false }: { showRecru
       <Tabs value={view} onValueChange={setView} className="space-y-3">
         <TabsList><TabsTrigger value="employees">Employees</TabsTrigger>{showRecruitment && <TabsTrigger value="recruitment">Recruitment</TabsTrigger>}</TabsList>
         <TabsContent value="employees" className="mt-0 space-y-3">
-      <div className="grid grid-cols-2 gap-y-2 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-border">
+      <div className={`grid grid-cols-2 gap-y-2 sm:grid-cols-3 lg:divide-x lg:divide-border ${showHiring ? "lg:grid-cols-5" : "lg:grid-cols-3"}`}>
         <Stat icon={Users} label="Employees" value={counts.data?.employees ?? 0} hint="Active & enabled" loading={counts.isLoading} tone="accent" to="/admin/employees" search={{ tab: "employee" }} />
-        <Stat icon={UserPlus} label="Candidates" value={counts.data?.candidates ?? 0} hint={`${counts.data?.pendingApproval ?? 0} awaiting approval`} loading={counts.isLoading} to="/admin/employees" search={{ tab: "candidate" }} />
-        <Stat
+        {showHiring && <Stat icon={UserPlus} label="New joiners" value={counts.data?.candidates ?? 0} hint={`${counts.data?.pendingApproval ?? 0} awaiting approval`} loading={counts.isLoading} to="/admin/hr/joiners" />}
+        {showHiring && <Stat
           icon={RefreshCw}
           label="Rehire open"
           value={rehire.data?.pendingCount ?? 0}
@@ -162,12 +163,12 @@ export function EmployeeInsightsSection({ showRecruitment = false }: { showRecru
           tone="amber"
           active={showRehire}
           onClick={() => setShowRehire((v) => !v)}
-        />
+        />}
         <Stat icon={UserMinus} label="Offboarded" value={counts.data?.offboarded ?? 0} hint="Exited / disabled" loading={counts.isLoading} to="/admin/employees" search={{ tab: "employee" }} />
         <Stat icon={ShieldAlert} label="60+ employees" value={insights.sixtyPlus.length} hint="Retirement watchlist" loading={insights.isLoading} to="/admin/employees" search={{ tab: "employee" }} />
       </div>
 
-      {showRehire && (
+      {showHiring && showRehire && (
         <div className="mt-3 overflow-hidden rounded-[20px] border border-border/60 bg-card/80">
           <RehireList />
         </div>

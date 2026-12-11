@@ -904,8 +904,7 @@ function FieldOfficerDashboard() {
               delta={0}
               deltaSuffix=""
               icon={UserCheck}
-              to="/admin/employees"
-              search={{ tab: "candidate" }}
+              to="/admin/hr/joiners"
             />
             <div className="col-span-2 grid grid-cols-2 overflow-hidden rounded-2xl border border-border/50 bg-[rgb(var(--tint-amber))] shadow-sm sm:col-span-2">
               <UanFollowUp

@@ -11,6 +11,9 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { logActivity } from "@/lib/activity-log";
+import { Link } from "@tanstack/react-router";
+import { PendingTracker, PENDING_QK } from "@/components/PendingTracker";
+import { fetchMasters, inr } from "@/lib/recruitment";
 
 type Search = { request?: string };
 export const Route = createFileRoute("/admin/approvals")({
@@ -30,7 +33,7 @@ const db = supabase as any;
 
 type Req = {
   id: string; workflow_key: string; entity_id: string | null; title: string; reason: string;
-  payload: { changes?: Record<string, { from: unknown; to: unknown }> };
+  payload: { changes?: Record<string, { from: unknown; to: unknown }>; offer?: Record<string, unknown>; rec_candidate_id?: string };
   requested_by: string | null; status: string; current_step: number; decided_by: string | null;
   decision_note: string; decided_at: string | null; created_at: string;
 };
@@ -51,15 +54,16 @@ const show = (v: unknown) => (v === null || v === undefined || v === "" ? "—" 
 
 function ApprovalsPage() {
   const { isSuperAdmin, isLoading: permsLoading } = useCurrentPermissions();
-  const allowed = useQuery({ queryKey: ["absence-approval-participant"], enabled: !permsLoading && !isSuperAdmin,
+  // Anyone who approves a step, has asked for something, or oversees approvals.
+  const allowed = useQuery({ queryKey: ["approvals-access"], enabled: !permsLoading && !isSuperAdmin,
     queryFn: async () => {
-      const { data, error } = await db.rpc("current_user_in_workflow", { _workflow_key: "guard_absence_termination" });
+      const { data, error } = await db.rpc("current_user_has_approvals");
       if (error) throw error;
       return data === true;
     },
   });
   if (permsLoading || (!isSuperAdmin && allowed.isPending)) return null;
-  if (!isSuperAdmin && !allowed.data) return <div className="p-6 text-sm text-muted-foreground">You are not assigned to this approval workflow.</div>;
+  if (!isSuperAdmin && !allowed.data) return <div className="p-6 text-sm text-muted-foreground">Nothing needs your approval, and you have no requests.</div>;
   return <ApprovalsInner />;
 }
 
@@ -139,6 +143,7 @@ function ApprovalsInner() {
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4">
       <PageHeader title="Approvals" description="Requests that need a decision. Who approves each step is set in Control Center → Workflow Manager." />
+      <PendingTracker title={isSuper ? "Everything waiting across the company" : "Waiting on people"} limit={6} />
       <div className="flex flex-wrap gap-2">
         {([["todo", `Waiting for me (${lists.todo.length})`], ["mine", `My requests (${lists.mine.length})`], ...(isSuper || all.length ? [["all", `All (${all.length})`]] : [])] as Array<[typeof tab, string]>).map(([k, l]) => (
           <Button key={k} size="sm" variant={tab === k ? "default" : "outline"} onClick={() => setTab(k)}>{l}</Button>
@@ -181,6 +186,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
 }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const qcDialog = useQueryClient();
   const evQ = useQuery({
     queryKey: ["approval-events", r.id, r.status, r.current_step],
     queryFn: async () => {
@@ -190,6 +196,15 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
   });
   const by = person(r.requested_by);
   const target = person(r.entity_id);
+  const stepsQ = useQuery({
+    queryKey: ["approval-wf-steps", r.workflow_key],
+    queryFn: async () => {
+      const { data } = await db.from("workflow_steps").select("step_order,is_active,workflow_definitions!inner(key)").eq("workflow_definitions.key", r.workflow_key);
+      return ((data ?? []) as Array<{ step_order: number; is_active: boolean }>).filter((s) => s.is_active).map((s) => s.step_order);
+    },
+  });
+  const isLastStep = r.current_step >= Math.max(r.current_step, ...(stepsQ.data ?? []));
+  const finalJoinerStep = r.workflow_key === "employee_onboarding" && isLastStep;
   const decide = async (decision: "approve" | "reject" | "cancel") => {
     setBusy(true);
     const { data, error } = await db.rpc("approval_decide", { _id: r.id, _decision: decision, _note: note.trim() });
@@ -197,6 +212,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
     if (error) { toast.error(error.message); return; }
     void logActivity({ module: "Approvals", action: decision, entityType: "approval_request", entityId: r.id, entityLabel: r.title, details: { note: note.trim(), result: data } });
     toast.success(data === "next_step" ? "Approved — sent to the next approver" : `Request ${data}`);
+    void qcDialog.invalidateQueries({ queryKey: PENDING_QK });
     onChanged(); onClose();
   };
   return (
@@ -219,7 +235,13 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
               <div className="text-xs text-muted-foreground">{[target?.designation, target?.department].filter(Boolean).join(" · ")}</div>
             </div>
           </div>
-          {r.reason && <div><span className="text-muted-foreground">Reason: </span>{r.reason}</div>}
+          {r.reason && <div><span className="text-muted-foreground">Note: </span>{r.reason}</div>}
+          {r.workflow_key === "recruitment_onboarding" && <OfferSummary req={r} />}
+          {r.workflow_key === "employee_onboarding" && r.entity_id && (
+            <Link to="/admin/hr/joiners" search={{ review: r.entity_id } as never} className="text-sm font-medium text-accent hover:underline">
+              Open the joiner's full details →
+            </Link>
+          )}
           <table className="w-full text-sm">
             <thead className="text-xs text-muted-foreground"><tr><th className="py-1 text-left">Field</th><th className="text-left">Now</th><th className="text-left">Change to</th></tr></thead>
             <tbody>
@@ -248,9 +270,41 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
         <DialogFooter className="flex-wrap gap-2">
           {isRequester && r.status === "pending" && <Button variant="ghost" disabled={busy} onClick={() => decide("cancel")}>Withdraw</Button>}
           {canAct && <Button variant="outline" disabled={busy} onClick={() => decide("reject")} className="gap-1"><XCircle className="h-4 w-4" /> Reject</Button>}
-          {canAct && <Button disabled={busy} onClick={() => decide("approve")} className="gap-1"><CheckCircle2 className="h-4 w-4" /> Approve</Button>}
+          {canAct && finalJoinerStep && r.entity_id && (
+            <Button asChild className="gap-1"><Link to="/admin/hr/joiners" search={{ review: r.entity_id } as never}><CheckCircle2 className="h-4 w-4" /> Open joiner to approve</Link></Button>
+          )}
+          {canAct && !finalJoinerStep && <Button disabled={busy} onClick={() => decide("approve")} className="gap-1"><CheckCircle2 className="h-4 w-4" /> {isLastStep ? (r.workflow_key === "recruitment_onboarding" ? "Approve & onboard" : "Approve") : "Approve · send to next step"}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The offer a recruiter sent: pay, joining date, role and who the person reports to. */
+function OfferSummary({ req }: { req: Req }) {
+  const o = (req.payload?.offer ?? {}) as Record<string, string | number | undefined>;
+  const mq = useQuery({ queryKey: ["rec", "masters"], queryFn: fetchMasters, staleTime: 600_000 });
+  const mgrQ = useQuery({
+    queryKey: ["approval-offer-mgr", o.reports_to],
+    enabled: !!o.reports_to,
+    queryFn: async () => ((await db.from("candidates").select("full_name").eq("id", String(o.reports_to)).maybeSingle()).data as { full_name?: string } | null)?.full_name ?? "—",
+  });
+  const nm = (list: { id: string; name: string }[] | undefined, id?: unknown): string => (id ? list?.find((x) => x.id === id)?.name : undefined) || "—";
+  const cells: [string, string][] = [
+    ["Monthly CTC", inr(Number(o.monthly_ctc) || 0)], ["Monthly gross", inr(Number(o.monthly_gross) || 0)],
+    ["Joining", String(o.joining_date ?? "—")], ["Designation", nm(mq.data?.designations, o.designation_id)],
+    ["Department", nm(mq.data?.departments, o.department_id)], ["Reports to", o.reports_to ? String(mgrQ.data ?? "…") : "—"],
+  ];
+  return (
+    <div className="space-y-2 rounded-xl border border-border/60 p-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {cells.map(([k, v]) => <div key={k}><div className="text-[11px] text-muted-foreground">{k}</div><div className="truncate text-sm font-medium">{v}</div></div>)}
+      </div>
+      {req.payload?.rec_candidate_id && (
+        <Link to="/admin/hr/recruitment/candidates/$recId" params={{ recId: req.payload.rec_candidate_id }} className="text-sm font-medium text-accent hover:underline">
+          Open candidate — interviews, ratings, resume and documents →
+        </Link>
+      )}
+    </div>
   );
 }

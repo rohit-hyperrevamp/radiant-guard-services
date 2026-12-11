@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, FileText } from "lucide-react";
+import { BadgeCheck, BellRing, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { logActivity } from "@/lib/activity-log";
-import { createNotification, notifyOnboardingApprovers, notifyReportingManagers } from "@/lib/notifications";
+import { supabase } from "@/integrations/supabase/client";
+import { PENDING_QK } from "@/components/PendingTracker";
 import { DocumentChecklist } from "@/components/recruitment/DocumentChecklist";
 import { DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
 import { useSessionState } from "@/lib/use-session-state";
@@ -18,10 +19,10 @@ import { employeeNames, fetchMasters, fetchOnboarding, fmtDateTime, inr, openRes
 export const Route = createFileRoute("/admin/hr/recruitment/onboarding")({
   head: () => ({
     meta: [
-      { title: "Onboarding Requests — Radiant" },
-      { name: "description", content: "HR-approved recruits waiting for the HR Head to onboard and generate an employee ID." },
-      { property: "og:title", content: "Onboarding Requests — Radiant" },
-      { property: "og:description", content: "HR-approved recruits waiting for the HR Head to onboard and generate an employee ID." },
+      { title: "Offer approvals — Radiant" },
+      { name: "description", content: "Offers waiting for approval, step by step, before the employee ID is created." },
+      { property: "og:title", content: "Offer approvals — Radiant" },
+      { property: "og:description", content: "Offers waiting for approval, step by step, before the employee ID is created." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -30,6 +31,10 @@ export const Route = createFileRoute("/admin/hr/recruitment/onboarding")({
 });
 
 type Row = RecOnboarding & { rec_candidates: RecCandidate | null; requested_by?: string | null };
+type ChainState = {
+  entity_id: string; request_id: string; step_order: number; step_name: string | null; action_label: string | null;
+  step_count: number; is_last: boolean; can_act: boolean; waiting_on: string[]; since: string; last_nudged_at: string | null;
+};
 
 function OnboardingQueue() {
   const qc = useQueryClient();
@@ -44,6 +49,23 @@ function OnboardingQueue() {
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const pageRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const namesQ = useQuery({ queryKey: ["rec", "onb-names", pageRows.map((r) => r.offer?.reports_to ?? "").join(",")], queryFn: () => employeeNames(pageRows.map((r) => r.offer?.reports_to ?? "")) });
+  // Each offer follows the "Recruitment onboarding" chain in Workflow Manager (e.g. HR Head → Leadership).
+  const chainQ = useQuery({
+    queryKey: ["rec", "offer-chain"],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("approval_chain_states" as never, { _workflow_key: "recruitment_onboarding" } as never);
+      if (error) throw error;
+      return new Map(((data ?? []) as unknown as ChainState[]).map((x) => [x.entity_id, x]));
+    },
+  });
+  async function remind(st: ChainState) {
+    const { data, error } = await supabase.rpc("pending_nudge" as never, { _kind: "approval", _id: st.request_id } as never);
+    if (error) return toast.error(error.message);
+    toast.success(`Reminder sent to ${Number(data) || st.waiting_on.length} ${Number(data) === 1 ? "person" : "people"}`);
+    void qc.invalidateQueries({ queryKey: ["rec", "offer-chain"] });
+    void qc.invalidateQueries({ queryKey: PENDING_QK });
+  }
   const nm = (list: { id: string; name: string }[] | undefined, id?: string) => (id && list?.find((x) => x.id === id)?.name) || "—";
 
   async function onboard(r: Row) {
@@ -52,7 +74,12 @@ function OnboardingQueue() {
       const { data, error } = await recDb.rpc("rec_onboard_candidate", { _request_id: r.id });
       if (error) throw error;
       void logActivity({ module: REC_MODULE, action: "onboard", entityType: "rec_onboarding_requests", entityId: r.id, entityLabel: `${r.rec_candidates?.full_name ?? ""} → ${data}` });
-      if (r.requested_by) void createNotification({ userId: r.requested_by, type: "recruitment", title: "Candidate onboarded", message: `${r.rec_candidates?.full_name} onboarded as employee ${data}.`, link: `/admin/hr/recruitment/candidates/${r.candidate_id}` }).catch(() => undefined);
+      if (data === "next_step") {
+        toast.success(`${r.rec_candidates?.full_name ?? "Offer"} approved — sent to the next approver`);
+        await qc.invalidateQueries({ queryKey: ["rec"] });
+        void qc.invalidateQueries({ queryKey: PENDING_QK });
+        return;
+      }
       const doj = r.offer?.joining_date;
       const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
       toast.success(`Employee ID ${data} created — ${doj && doj > today ? `goes live on ${doj}` : "live now"}. Set up the salary next.`);
@@ -60,23 +87,8 @@ function OnboardingQueue() {
       void qc.invalidateQueries({ queryKey: DOCUMENT_FOLLOWUP_QK });
       const { data: emp } = await recDb.from("rec_onboarding_requests").select("employee_candidate_id").eq("id", r.id).maybeSingle();
       const empId = (emp as { employee_candidate_id?: string } | null)?.employee_candidate_id;
-      if (empId) {
-        // "New team member": the assigned field officer, plus HR / leadership approvers.
-        const who = r.rec_candidates?.full_name || "A new employee";
-        const when = doj && doj > today ? `joins on ${doj}` : "has joined";
-        const note = {
-          type: "new_team_member",
-          title: `New team member · ${who}`,
-          message: `${who} (employee ${data}) ${when}. Documents still pending are listed on the Recruitment documents page.`,
-          link: `/admin/candidates/${empId}/details`,
-          entityType: "candidate",
-          entityId: empId,
-        };
-        void Promise.all([
-          notifyReportingManagers(empId, note, [r.offer?.reports_to]),
-          notifyOnboardingApprovers(note),
-        ]).catch((e) => console.warn("new team member notifications failed", e));
-      }
+      // The database tells the reporting manager ("New team member") and the recruiter; no page notices needed.
+      void qc.invalidateQueries({ queryKey: PENDING_QK });
       if (empId) void navigate({ to: "/admin/employees", search: { tab: "employee", edit: empId } });
     } catch (e) {
       const err = e as { message?: string; details?: string };
@@ -86,7 +98,7 @@ function OnboardingQueue() {
 
   return (
     <div className="space-y-4">
-      <PageHeader eyebrow="Recruitment" title="Onboarding Requests" description="Review the offer, onboard and set up the salary. The employee ID is generated automatically and the person goes live on the joining date." icon={BadgeCheck} />
+      <PageHeader eyebrow="Hiring" title="Offer approvals" description="Each offer goes through the approval steps set in Workflow Manager. The last step creates the employee ID; the person goes live on the joining date." icon={BadgeCheck} />
       {q.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {!q.isLoading && pageRows.length === 0 && <p className="text-sm text-muted-foreground">No requests.</p>}
       <div className="space-y-3">
@@ -98,15 +110,44 @@ function OnboardingQueue() {
                 <div>
                   <Link to="/admin/hr/recruitment/candidates/$recId" params={{ recId: r.candidate_id }} className="font-display font-semibold hover:text-accent">{c?.full_name}</Link>
                   <div className="text-xs text-muted-foreground">{c?.code} · {c?.mobile} · {c?.email} · sent {fmtDateTime(r.created_at)}</div>
+                  {r.status === "pending" && chainQ.data?.get(r.id) && (() => {
+                    const st = chainQ.data!.get(r.id)!;
+                    return (
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                        <span className="flex gap-1">
+                          {Array.from({ length: st.step_count }, (_, i) => (
+                            <span key={i} className={`h-1.5 w-6 rounded-full ${i + 1 < st.step_order ? "bg-emerald-500" : i + 1 === st.step_order ? "bg-accent" : "bg-muted"}`} />
+                          ))}
+                        </span>
+                        <span className="font-medium">Step {st.step_order} of {st.step_count} · {st.step_name}</span>
+                        <span className="text-muted-foreground">
+                          {st.can_act ? "· waiting on you" : st.waiting_on.length ? `· waiting on ${st.waiting_on.join(", ")}` : "· no approver set — fix in Workflow Manager"}
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {c?.resume_path && <Button size="sm" variant="outline" onClick={() => openResume(c.resume_path).catch((e) => toast.error(e.message))}><FileText className="mr-1 h-4 w-4" />Resume</Button>}
-                  {r.status === "pending" ? (
-                    <>
-                      <Button size="sm" variant="outline" onClick={() => setSendBack(r)}>Send back</Button>
-                      <Button size="sm" disabled={busy === r.id} onClick={() => onboard(r)}>{busy === r.id ? "Onboarding…" : "Onboard & set up salary"}</Button>
-                    </>
-                  ) : r.status === "onboarded" && r.employee_candidate_id ? (
+                  {r.status === "pending" ? (() => {
+                    const st = chainQ.data?.get(r.id);
+                    if (st && !st.can_act) {
+                      const recent = st.last_nudged_at && Date.now() - new Date(st.last_nudged_at).getTime() < 30 * 60_000;
+                      return st.waiting_on.length ? (
+                        <Button size="sm" variant="outline" disabled={!!recent} onClick={() => remind(st)} title="Send a reminder notification">
+                          <BellRing className="mr-1 h-4 w-4" />{recent ? "Reminded" : "Remind"}
+                        </Button>
+                      ) : null;
+                    }
+                    return (
+                      <>
+                        <Button size="sm" variant="outline" onClick={() => setSendBack(r)}>Send back</Button>
+                        <Button size="sm" disabled={busy === r.id} onClick={() => onboard(r)}>
+                          {busy === r.id ? "Saving…" : st && !st.is_last ? `${st.action_label || "Approve"} · send to next step` : "Approve & onboard"}
+                        </Button>
+                      </>
+                    );
+                  })() : r.status === "onboarded" && r.employee_candidate_id ? (
                     <Link to="/admin/candidates/$id/details" params={{ id: r.employee_candidate_id }} className="self-center text-sm font-medium text-accent">Onboarded · open employee →</Link>
                   ) : <span className="self-center text-sm text-destructive">Sent back{r.decision_note ? `: ${r.decision_note}` : ""}</span>}
                 </div>
@@ -149,7 +190,7 @@ function SendBackDialog({ row, onClose }: { row: Row; onClose: () => void }) {
     const { error } = await recDb.rpc("rec_send_back", { _request_id: row.id, _note: note.trim() });
     if (error) return toast.error(error.message);
     void logActivity({ module: REC_MODULE, action: "send_back", entityType: "rec_onboarding_requests", entityId: row.id, entityLabel: row.rec_candidates?.full_name ?? "", details: { note } });
-    if (row.requested_by) void createNotification({ userId: row.requested_by, type: "recruitment", title: "Onboarding sent back", message: `${row.rec_candidates?.full_name}: ${note}`, link: `/admin/hr/recruitment/candidates/${row.candidate_id}` }).catch(() => undefined);
+    // The recruiter who sent the offer is told by the database ("Sent back: …").
     await qc.invalidateQueries({ queryKey: ["rec"] });
     onClose();
   }

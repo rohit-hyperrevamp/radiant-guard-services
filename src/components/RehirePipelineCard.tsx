@@ -54,9 +54,25 @@ export function useRehirePipeline(opts?: { mineOnly?: boolean; requestedByCandid
   });
 }
 
+/** Pending rehire requests the signed-in person decides now (roles, designations, department or people per Workflow Manager). */
+export function useActionableRehireIds() {
+  const q = useQuery({
+    queryKey: ["rehire-actionable"],
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("my_actionable_rehire_ids" as never);
+      if (error) throw error;
+      return new Set(((data ?? []) as unknown as Array<string | { my_actionable_rehire_ids: string }>).map((x) => (typeof x === "string" ? x : x.my_actionable_rehire_ids)));
+    },
+  });
+  return q.data ?? NO_IDS;
+}
+const NO_IDS: ReadonlySet<string> = new Set<string>();
+
 /** candidate id → open rehire request info, for badges in the employee/candidate lists. */
 export function useRehireByCandidate() {
-  const { roleKey, isSuperAdmin } = useCurrentUserRole();
+  const { isSuperAdmin } = useCurrentUserRole();
+  const actionable = useActionableRehireIds();
   const q = useRehirePipeline();
   const steps = q.data?.steps ?? [];
   const pending = q.data?.pending ?? [];
@@ -75,14 +91,14 @@ export function useRehireByCandidate() {
         request: r,
         stepName: step?.name ?? `Step ${r.current_step_order}`,
         isFinal: !!step && step.step_order === maxOrder,
-        canAct: !!step && (isSuperAdmin || (!!roleKey && step.approver_role_key === roleKey)),
+        canAct: !!step && (isSuperAdmin || actionable.has(r.id)),
       };
       for (const id of [r.previous_candidate_id, r.new_candidate_id]) {
         if (id) m.set(id, info);
       }
     }
     return m;
-  }, [steps, pending, roleKey, isSuperAdmin]);
+  }, [steps, pending, actionable, isSuperAdmin]);
 
   return { map, isLoading: q.isLoading };
 }
@@ -178,8 +194,8 @@ export function RehirePipelineCard({
             return (
               <Link
                 key={r.id}
-                to="/admin/employees"
-                search={{ tab: "candidate", rehire: r.id } as never}
+                to="/admin/hr/joiners"
+                search={{ rehire: r.id } as never}
                 className="flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-accent/5 sm:px-4"
               >
                 {content}
@@ -197,14 +213,11 @@ export function RehirePipelineCard({
  * role — i.e. "this is sitting with you right now".
  */
 export function useMyRehireApprovals() {
-  const { roleKey, isSuperAdmin, isLoading: roleLoading } = useCurrentUserRole();
+  const { isLoading: roleLoading } = useCurrentUserRole();
   const q = useRehirePipeline();
   const steps = q.data?.steps ?? [];
-  const mine = (q.data?.pending ?? []).filter((r) => {
-    const step = stepByOrder(steps, r.current_step_order);
-    if (!step) return false;
-    return isSuperAdmin || (!!roleKey && step.approver_role_key === roleKey);
-  });
+  const actionable = useActionableRehireIds();
+  const mine = (q.data?.pending ?? []).filter((r) => actionable.has(r.id));
   return { ...q, steps, mine, count: mine.length, isLoading: q.isLoading || roleLoading };
 }
 
@@ -264,8 +277,8 @@ export function RehireApprovalsCard({ onReview }: { onReview?: (request: RehireR
           return (
             <Link
               key={r.id}
-              to="/admin/employees"
-              search={{ tab: "candidate", rehire: r.id } as never}
+              to="/admin/hr/joiners"
+              search={{ rehire: r.id } as never}
               className="flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-amber-500/10 sm:px-4"
             >
               {content}

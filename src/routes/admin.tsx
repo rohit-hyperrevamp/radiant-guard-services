@@ -112,6 +112,7 @@ type LeafItem = {
   icon: React.ComponentType<{ className?: string }>;
   search?: Record<string, unknown>;
   sub?: string; // optional sub-module key for RBAC filtering
+  module?: string; // RBAC module of this entry when it differs from its group's
   adminOnly?: boolean; // only super admins & inventory managers
 };
 
@@ -135,12 +136,15 @@ const salesChildren: LeafItem[] = [
   { to: "/admin/sales/quotes", label: "Quotes", icon: FileText, sub: "quotes" },
 ];
 
+// Hiring hub: everything from a job opening to the first day (and coming back), in one place.
 const recruitmentChildren: LeafItem[] = [
-  { to: "/admin/hr/recruitment/dashboard", label: "Recruitment Dashboard", icon: LayoutDashboard, sub: "dashboard" },
-  { to: "/admin/hr/recruitment/candidates", label: "Candidates", icon: Users, sub: "candidates" },
+  { to: "/admin/hr/recruitment/dashboard", label: "Hiring overview", icon: LayoutDashboard, sub: "dashboard" },
+  { to: "/admin/hr/joiners", label: "New joiners & rehire", icon: UserPlus, module: "employees", sub: "joiners" },
   { to: "/admin/hr/recruitment/openings", label: "Openings", icon: FileText, sub: "openings" },
-  { to: "/admin/hr/recruitment/interviews", label: "My Interviews", icon: Clock, sub: "interviews" },
-  { to: "/admin/hr/recruitment/onboarding", label: "Onboarding Requests", icon: UserPlus, sub: "onboarding" },
+  { to: "/admin/hr/recruitment/candidates", label: "Applicants", icon: Users, sub: "candidates" },
+  { to: "/admin/hr/recruitment/interviews", label: "Interviews", icon: Clock, sub: "interviews" },
+  { to: "/admin/hr/recruitment/onboarding", label: "Offer approvals", icon: BadgeCheck, sub: "onboarding" },
+  { to: "/admin/hr/recruitment/documents", label: "Joining & exit documents", icon: FileText, sub: "dashboard" },
 ];
 
 
@@ -473,8 +477,8 @@ function AdminLayout() {
       { key: "unit-manager", label: "Clients", hint: "Client sites (units) where staff are deployed", module: "organizations", sub: "unit_manager", icon: Warehouse, to: "/admin/customers/unit-manager", activePrefixes: ["/admin/customers/unit-manager"] },
       { key: "contracts", label: "Contracts", module: "contracts", icon: Files, to: "/admin/contracts/client-contracts", activePrefixes: ["/admin/contracts"] },
       { key: "sales", label: "Sales & Marketing", module: "sales_marketing", icon: TrendingUp, children: salesChildren, activePrefixes: ["/admin/sales"] },
-      { key: "recruitment", label: "Recruitment", module: "recruitment", icon: UserPlus, children: recruitmentChildren, activePrefixes: ["/admin/hr/recruitment"] },
-      { key: "employees", label: isFieldOfficer ? "Candidates" : "Employees", module: "employees", icon: Users, to: "/admin/employees", activePrefixes: ["/admin/employees"] },
+      { key: "recruitment", label: "Hiring", module: "recruitment", icon: UserPlus, children: recruitmentChildren, activePrefixes: ["/admin/hr/recruitment", "/admin/hr/joiners"] },
+      { key: "employees", label: "Employees", module: "employees", icon: Users, to: "/admin/employees", activePrefixes: ["/admin/employees", "/admin/candidates"] },
 
       { key: "attendance", label: "Attendance", module: "attendance", icon: CalendarCheck, to: "/admin/attendance", activePrefixes: ["/admin/attendance"] },
       { key: "payroll", label: "Payroll", module: "payroll", icon: Wallet, to: "/admin/payroll", activePrefixes: ["/admin/payroll", "/admin/additions", "/admin/deductions"] },
@@ -605,7 +609,8 @@ function AdminLayout() {
         // Sales & Marketing CRM: Super Admin only until a role is granted sales_marketing.
         if (g.key === "sales") return isSuperAdmin || can("sales_marketing");
         // Recruitment: Super Admin only until a role is granted the recruitment module.
-        if (g.key === "recruitment") return isSuperAdmin || can("recruitment");
+        // Hiring: recruiters (recruitment module) and anyone handling new joiners (employees::joiners).
+        if (g.key === "recruitment") return isSuperAdmin || can("recruitment") || canSub("employees", "joiners");
         if (g.key === "inventory" && isFieldOfficer) return true;
         if (!g.module) return true;
         if (!can(g.module)) return false;
@@ -628,7 +633,12 @@ function AdminLayout() {
         }
         if (!g.module || !g.children) return g;
         const subModule = g.module;
-        const filtered = g.children.filter((c) => !c.sub || canSub(subModule, c.sub));
+        const filtered = g.children.filter((c) => {
+          if (isSuperAdmin) return true;
+          const m = c.module ?? subModule;
+          if (!can(m)) return false;
+          return !c.sub || canSub(m, c.sub);
+        });
         return { ...g, children: filtered };
       });
 
@@ -978,7 +988,8 @@ function AdminLayout() {
         const moreItems: BottomNavMoreItem[] = isFieldOfficer
           ? [
               { key: "fo-dashboard", to: "/admin/field-dashboard", label: "Dashboard", icon: LayoutDashboard, active: isActive("/admin/field-dashboard") },
-              { key: "fo-candidates", to: "/admin/employees", label: "Candidates", icon: UserPlus, active: isActive("/admin/employees") },
+              { key: "fo-joiners", to: "/admin/hr/joiners", label: "New joiners", icon: UserPlus, active: isActive("/admin/hr/joiners") },
+              { key: "fo-employees", to: "/admin/employees", label: "Employees", icon: Users, active: isActive("/admin/employees") },
               { key: "fo-attendance", to: "/admin/attendance", label: "Attendance", icon: ClipboardList, active: isActive("/admin/attendance") },
                { key: "fo-radar", to: "/admin/field-sense", label: "Site Visits", icon: MapPin, active: isActive("/admin/field-sense") },
               { key: "fo-uniform", to: "/admin/inventory", label: "Uniform", icon: Boxes, active: isActive("/admin/inventory") },

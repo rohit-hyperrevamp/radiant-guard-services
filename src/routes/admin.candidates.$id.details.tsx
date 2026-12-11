@@ -311,7 +311,7 @@ function CandidateDetailsPage() {
             // One approval path: the review on Employees → Candidates runs the checks, issuance hand-off,
             // Form VII and notifications. This page never changes status on its own.
             <Button size="sm" asChild className="bg-emerald-600 text-white hover:bg-emerald-700">
-              <Link to="/admin/employees" search={{ tab: "candidate", edit: id }}>
+              <Link to="/admin/hr/joiners" search={{ review: id }}>
                 <CheckCircle2 className="mr-2 h-4 w-4" />
                 {form.status === "pending" ? "Review & approve" : "Open to fix & resubmit"}
               </Link>

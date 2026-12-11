@@ -107,6 +107,7 @@ import { Route as AdminFieldSenseAttendanceRulesRouteImport } from './routes/adm
 import { Route as AdminFieldSenseExpensesRouteImport } from './routes/admin.field-sense.expenses'
 import { Route as AdminFieldSenseReportsRouteImport } from './routes/admin.field-sense.reports'
 import { Route as AdminFieldSenseTeamRouteImport } from './routes/admin.field-sense.team'
+import { Route as AdminHrJoinersRouteImport } from './routes/admin.hr.joiners'
 import { Route as AdminHrRecruitmentRouteImport } from './routes/admin.hr.recruitment'
 import { Route as AdminInventoryCapsRouteImport } from './routes/admin.inventory.caps'
 import { Route as AdminInventoryCollectionsRouteImport } from './routes/admin.inventory.collections'
@@ -669,6 +670,11 @@ const AdminFieldSenseTeamRoute = AdminFieldSenseTeamRouteImport.update({
   path: '/field-sense/team',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminHrJoinersRoute = AdminHrJoinersRouteImport.update({
+  id: '/hr/joiners',
+  path: '/hr/joiners',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminHrRecruitmentRoute = AdminHrRecruitmentRouteImport.update({
   id: '/hr/recruitment',
   path: '/hr/recruitment',
@@ -1043,6 +1049,7 @@ export interface FileRoutesByFullPath {
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
   '/admin/field-sense/reports': typeof AdminFieldSenseReportsRoute
   '/admin/field-sense/team': typeof AdminFieldSenseTeamRoute
+  '/admin/hr/joiners': typeof AdminHrJoinersRoute
   '/admin/hr/recruitment': typeof AdminHrRecruitmentRouteWithChildren
   '/admin/inventory/caps': typeof AdminInventoryCapsRoute
   '/admin/inventory/collections': typeof AdminInventoryCollectionsRoute
@@ -1190,6 +1197,7 @@ export interface FileRoutesByTo {
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
   '/admin/field-sense/reports': typeof AdminFieldSenseReportsRoute
   '/admin/field-sense/team': typeof AdminFieldSenseTeamRoute
+  '/admin/hr/joiners': typeof AdminHrJoinersRoute
   '/admin/inventory/caps': typeof AdminInventoryCapsRoute
   '/admin/inventory/collections': typeof AdminInventoryCollectionsRoute
   '/admin/inventory/dashboard': typeof AdminInventoryDashboardRoute
@@ -1341,6 +1349,7 @@ export interface FileRoutesById {
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
   '/admin/field-sense/reports': typeof AdminFieldSenseReportsRoute
   '/admin/field-sense/team': typeof AdminFieldSenseTeamRoute
+  '/admin/hr/joiners': typeof AdminHrJoinersRoute
   '/admin/hr/recruitment': typeof AdminHrRecruitmentRouteWithChildren
   '/admin/inventory/caps': typeof AdminInventoryCapsRoute
   '/admin/inventory/collections': typeof AdminInventoryCollectionsRoute
@@ -1494,6 +1503,7 @@ export interface FileRouteTypes {
     | '/admin/field-sense/expenses'
     | '/admin/field-sense/reports'
     | '/admin/field-sense/team'
+    | '/admin/hr/joiners'
     | '/admin/hr/recruitment'
     | '/admin/inventory/caps'
     | '/admin/inventory/collections'
@@ -1641,6 +1651,7 @@ export interface FileRouteTypes {
     | '/admin/field-sense/expenses'
     | '/admin/field-sense/reports'
     | '/admin/field-sense/team'
+    | '/admin/hr/joiners'
     | '/admin/inventory/caps'
     | '/admin/inventory/collections'
     | '/admin/inventory/dashboard'
@@ -1791,6 +1802,7 @@ export interface FileRouteTypes {
     | '/admin/field-sense/expenses'
     | '/admin/field-sense/reports'
     | '/admin/field-sense/team'
+    | '/admin/hr/joiners'
     | '/admin/hr/recruitment'
     | '/admin/inventory/caps'
     | '/admin/inventory/collections'
@@ -2554,6 +2566,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminFieldSenseTeamRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/hr/joiners': {
+      id: '/admin/hr/joiners'
+      path: '/hr/joiners'
+      fullPath: '/admin/hr/joiners'
+      preLoaderRoute: typeof AdminHrJoinersRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/hr/recruitment': {
       id: '/admin/hr/recruitment'
       path: '/hr/recruitment'
@@ -3186,6 +3205,7 @@ interface AdminRouteChildren {
   AdminFieldSenseExpensesRoute: typeof AdminFieldSenseExpensesRoute
   AdminFieldSenseReportsRoute: typeof AdminFieldSenseReportsRoute
   AdminFieldSenseTeamRoute: typeof AdminFieldSenseTeamRoute
+  AdminHrJoinersRoute: typeof AdminHrJoinersRoute
   AdminHrRecruitmentRoute: typeof AdminHrRecruitmentRouteWithChildren
   AdminFieldSenseIndexRoute: typeof AdminFieldSenseIndexRoute
   AdminCandidatesIdDetailsRoute: typeof AdminCandidatesIdDetailsRoute
@@ -3271,6 +3291,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminFieldSenseExpensesRoute: AdminFieldSenseExpensesRoute,
   AdminFieldSenseReportsRoute: AdminFieldSenseReportsRoute,
   AdminFieldSenseTeamRoute: AdminFieldSenseTeamRoute,
+  AdminHrJoinersRoute: AdminHrJoinersRoute,
   AdminHrRecruitmentRoute: AdminHrRecruitmentRouteWithChildren,
   AdminFieldSenseIndexRoute: AdminFieldSenseIndexRoute,
   AdminCandidatesIdDetailsRoute: AdminCandidatesIdDetailsRoute,

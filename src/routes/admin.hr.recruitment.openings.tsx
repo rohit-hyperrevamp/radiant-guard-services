@@ -95,7 +95,7 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
     title: opening?.title ?? "", designation_id: opening?.designation_id ?? "", department_id: opening?.department_id ?? "",
     branch_id: opening?.branch_id ?? "", positions: String(opening?.positions ?? 1), salary_min: String(opening?.salary_min ?? ""),
     salary_max: String(opening?.salary_max ?? ""), description: opening?.description ?? "", status: opening?.status ?? "open",
-    workforce_class: opening?.workforce_class ?? "white_collar", billing_class: opening?.billing_class ?? "non_billable",
+    workforce_class: opening?.workforce_class ?? "white_collar", billing_class: (opening?.billing_class ?? "") as "billable" | "non_billable" | "",
   });
   const initialRounds = [...(opening?.rec_opening_rounds ?? [])].sort((a, b) => a.round_no - b.round_no).map((r) => ({ name: r.name, default_interviewer_id: r.default_interviewer_id ?? "" }));
   const [rounds, setRounds] = useState<RoundDraft[]>(initialRounds.length ? initialRounds : [{ name: "HR Screening", default_interviewer_id: "" }]);
@@ -111,6 +111,7 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
   async function save() {
     if (!f.title.trim()) return toast.error("Enter a title");
     if (rounds.some((r) => !r.name.trim())) return toast.error("Name every round");
+    if (!f.billing_class) return toast.error("Choose billable (client site) or non-billable (internal staff)");
     const salaryMin = Number(f.salary_min || 0);
     const salaryMax = Number(f.salary_max || 0);
     if (salaryMin < 0 || salaryMax < 0) return toast.error("Salary cannot be negative");
@@ -187,10 +188,10 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
               <SelectContent><SelectItem value="blue_collar">Blue collar</SelectItem><SelectItem value="white_collar">White collar</SelectItem></SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5"><Label className="text-xs">Billing</Label>
-            <Select value={f.billing_class} onValueChange={(v) => setF({ ...f, billing_class: v as "billable" | "non_billable" })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="billable">Billable</SelectItem><SelectItem value="non_billable">Non-billable</SelectItem></SelectContent>
+          <div className="space-y-1.5"><Label className="text-xs">Billable or non-billable? *</Label>
+            <Select value={f.billing_class || undefined} onValueChange={(v) => setF({ ...f, billing_class: v as "billable" | "non_billable" })}>
+              <SelectTrigger className={f.billing_class ? "" : "border-amber-400"}><SelectValue placeholder="Choose…" /></SelectTrigger>
+              <SelectContent><SelectItem value="billable">Billable — works at a client site</SelectItem><SelectItem value="non_billable">Non-billable — internal Radiant staff</SelectItem></SelectContent>
             </Select>
           </div>
           <div className="space-y-1.5"><Label className="text-xs">Interview rounds</Label>

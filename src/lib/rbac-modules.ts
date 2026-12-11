@@ -108,7 +108,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "candidates", label: "Candidates", path: "/admin/hr/recruitment/candidates", icon: Users },
       { key: "openings",   label: "Openings", path: "/admin/hr/recruitment/openings", icon: FileText },
       { key: "interviews", label: "Interviews", path: "/admin/hr/recruitment/interviews", icon: Clock },
-      { key: "onboarding", label: "Onboarding Requests", path: "/admin/hr/recruitment/onboarding", icon: UserPlus },
+      { key: "onboarding", label: "Offer approvals", path: "/admin/hr/recruitment/onboarding", icon: UserPlus },
     ],
   },
   {
@@ -124,6 +124,8 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "approvals", label: "Approve onboarding (Approve)",     path: "/admin/employees#approvals", icon: BadgeCheck },
       { key: "mapping",   label: "Manage unit / designation / manager mapping (Edit)", path: "/admin/employees#mapping", icon: Users },
       { key: "employee_id", label: "Change Employee ID (Edit)",       path: "/admin/employees#employee-id", icon: Users },
+      { key: "joiners",   label: "New joiners & rehire (Hiring hub)", path: "/admin/hr/joiners",         icon: UserPlus },
+      { key: "non_billable", label: "Add non-billable (internal) staff (Edit)", path: "/admin/employees#non-billable", icon: UserPlus },
     ],
   },
   {
@@ -297,6 +299,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "w_readiness", label: "Readiness: attendance / payroll / invoices approved vs open", path: "", icon: LayoutDashboard },
       { key: "w_team_clients", label: "Team members & client attendance", path: "", icon: LayoutDashboard },
       { key: "w_open_positions", label: "Open positions (job openings for referrals)", path: "", icon: LayoutDashboard },
+      { key: "w_pending_approvals", label: "Pending approvals tracker (who it waits on, nudge)", path: "", icon: LayoutDashboard },
       { key: "w_team_people_only", label: "Show only own team in Live staff, birthdays & anniversaries (switch on to limit)", path: "", icon: LayoutDashboard },
       { key: "w_live_people", label: "Live now: field officers & staff", path: "", icon: LayoutDashboard },
       { key: "w_attendance_today", label: "Today’s attendance and mapped check-in locations", path: "/admin/live-staff", icon: Users },

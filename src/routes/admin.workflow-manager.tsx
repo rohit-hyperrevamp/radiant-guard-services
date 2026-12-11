@@ -54,6 +54,8 @@ type StepDraft = {
   approver_role_key: string;
   approver_candidate_ids?: string[];
   approver_department_id?: string | null;
+  approver_role_keys?: string[];
+  approver_designation_ids?: string[];
   action_label: string;
   is_active: boolean;
 };
@@ -109,11 +111,23 @@ function WorkflowManagerPage() {
     },
   });
   const [personSearch, setPersonSearch] = useState("");
+  const { data: designations = [] } = useQuery({
+    queryKey: ["admin", "workflow-designations"],
+    queryFn: async () => {
+      const { data } = await supabase.from("designations" as never).select("id,name").eq("enabled" as never, true as never).order("name");
+      return ((data ?? []) as unknown) as Array<{ id: string; name: string }>;
+    },
+  });
+  const [desigSearch, setDesigSearch] = useState("");
+  const stepRoles = (s: { approver_role_key: string; approver_role_keys?: string[] }) =>
+    Array.from(new Set([s.approver_role_key, ...(s.approver_role_keys ?? [])].filter(Boolean)));
   const approverLabel = (s: WorkflowStep) => {
     const names = (s.approver_candidate_ids ?? []).map((id) => people.find((p) => p.id === id)?.full_name ?? "Person");
     const dept = s.approver_department_id ? departments.find((d) => d.id === s.approver_department_id)?.name : null;
-    if (names.length || dept) return [dept ? `${dept} department` : null, ...names].filter(Boolean).join(", ");
-    return roleLabel(s.approver_role_key);
+    const desigs = (s.approver_designation_ids ?? []).map((id) => designations.find((d) => d.id === id)?.name ?? "Designation");
+    if (names.length || dept || desigs.length)
+      return [...desigs.map((d) => `${d} (designation)`), dept ? `${dept} department` : null, ...names].filter(Boolean).join(", ");
+    return stepRoles(s).map(roleLabel).join(", ");
   };
 
   const active: WorkflowDefinition | null = useMemo(() => {
@@ -154,7 +168,9 @@ function WorkflowManagerPage() {
     mutationFn: async (d: StepDraft) => {
       if (!active) throw new Error("No workflow selected");
       if (!d.name.trim()) throw new Error("Step name is required");
-      if (!d.approver_role_key && !(d.approver_candidate_ids?.length) && !d.approver_department_id) throw new Error("Choose an approver role, department or person");
+      const roleKeys = stepRoles(d);
+      if (!roleKeys.length && !(d.approver_candidate_ids?.length) && !d.approver_department_id && !(d.approver_designation_ids?.length))
+        throw new Error("Choose who approves: a role, designation, department or person");
       const nextOrder = steps.length === 0 ? 1 : Math.max(...steps.map((s) => s.step_order)) + 1;
       await upsertWorkflowStep({
         id: d.id,
@@ -162,11 +178,13 @@ function WorkflowManagerPage() {
         name: d.name.trim(),
         key: (d.key || d.name).trim().toLowerCase().replace(/[^a-z0-9]+/g, "_"),
         description: d.description.trim(),
-        approver_role_key: d.approver_role_key,
+        approver_role_key: roleKeys[0] ?? "",
+        approver_role_keys: roleKeys,
         action_label: d.action_label.trim() || "Approve",
         is_active: d.is_active,
         ...(d.approver_candidate_ids !== undefined ? { approver_candidate_ids: d.approver_candidate_ids } : {}),
         ...(d.approver_department_id !== undefined ? { approver_department_id: d.approver_department_id } : {}),
+        ...(d.approver_designation_ids !== undefined ? { approver_designation_ids: d.approver_designation_ids } : {}),
         ...(d.id ? {} : { step_order: nextOrder }),
       } as Partial<WorkflowStep> & { workflow_id: string });
       void logActivity({
@@ -318,6 +336,10 @@ function WorkflowManagerPage() {
                                 key: s.key,
                                 description: s.description,
                                 approver_role_key: s.approver_role_key,
+                                approver_role_keys: s.approver_role_keys ?? [],
+                                approver_candidate_ids: s.approver_candidate_ids ?? [],
+                                approver_department_id: s.approver_department_id ?? null,
+                                approver_designation_ids: s.approver_designation_ids ?? [],
                                 action_label: s.action_label,
                                 is_active: v,
                               })
@@ -360,6 +382,8 @@ function WorkflowManagerPage() {
                                   approver_role_key: s.approver_role_key,
                                   approver_candidate_ids: s.approver_candidate_ids ?? [],
                                   approver_department_id: s.approver_department_id ?? null,
+                                  approver_role_keys: s.approver_role_keys ?? [],
+                                  approver_designation_ids: s.approver_designation_ids ?? [],
                                   action_label: s.action_label,
                                   is_active: s.is_active,
                                 })
@@ -409,7 +433,8 @@ function WorkflowManagerPage() {
           <DialogHeader>
             <DialogTitle>{draft?.id ? "Edit step" : "Add step"}</DialogTitle>
             <DialogDescription>
-              Steps run in order. If you pick people or a department, only they approve this step; otherwise everyone with the role does.
+              Steps run in order. Pick roles — or, more precisely, designations, a department or named people (then only they approve this step).
+              Designations follow the position, so whoever holds it later approves automatically.
             </DialogDescription>
           </DialogHeader>
           {draft && (
@@ -423,22 +448,45 @@ function WorkflowManagerPage() {
                 />
               </div>
               <div>
-                <Label className="text-xs">Approver role</Label>
-                <Select
-                  value={draft.approver_role_key}
-                  onValueChange={(v) => setDraft({ ...draft, approver_role_key: v })}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select role" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {roles.map((r) => (
-                      <SelectItem key={r.key} value={r.key}>
+                <Label className="text-xs">Approver roles (everyone with any of these roles)</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {roles.map((r) => {
+                    const on = stepRoles(draft).includes(r.key);
+                    return (
+                      <button key={r.key} type="button"
+                        onClick={() => {
+                          const next = on ? stepRoles(draft).filter((k) => k !== r.key) : [...stepRoles(draft), r.key];
+                          setDraft({ ...draft, approver_role_key: next[0] ?? "", approver_role_keys: next });
+                        }}
+                        className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${on ? "border-accent bg-accent text-accent-foreground" : "border-border hover:border-accent/60"}`}>
                         {r.name}
-                      </SelectItem>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <Label className="text-xs">Or only these designations (optional — follows the position, not the person)</Label>
+                <div className="mb-2 flex flex-wrap gap-1">
+                  {(draft.approver_designation_ids ?? []).map((id) => (
+                    <Badge key={id} variant="secondary" className="cursor-pointer" onClick={() =>
+                      setDraft({ ...draft, approver_designation_ids: (draft.approver_designation_ids ?? []).filter((x) => x !== id) })}>
+                      {designations.find((d) => d.id === id)?.name ?? "Designation"} ✕
+                    </Badge>
+                  ))}
+                </div>
+                <Input placeholder="Search a designation, e.g. HR Head…" value={desigSearch} onChange={(e) => setDesigSearch(e.target.value)} />
+                {desigSearch.trim().length >= 2 && (
+                  <div className="mt-1 max-h-40 overflow-y-auto rounded-lg border border-border">
+                    {designations.filter((d) => d.name.toLowerCase().includes(desigSearch.toLowerCase()))
+                      .filter((d) => !(draft.approver_designation_ids ?? []).includes(d.id)).slice(0, 20).map((d) => (
+                      <button key={d.id} type="button" className="block w-full px-3 py-1.5 text-left text-sm hover:bg-secondary"
+                        onClick={() => { setDraft({ ...draft, approver_designation_ids: [...(draft.approver_designation_ids ?? []), d.id] }); setDesigSearch(""); }}>
+                        {d.name}
+                      </button>
                     ))}
-                  </SelectContent>
-                </Select>
+                  </div>
+                )}
               </div>
               <div>
                 <Label className="text-xs">Or only this department (optional)</Label>

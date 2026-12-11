@@ -16,8 +16,8 @@ function RehireRedirect() {
 
   useEffect(() => {
     navigate({
-      to: "/admin/employees",
-      search: { tab: "candidate", ...(search.request ? { rehire: search.request } : {}) },
+      to: "/admin/hr/joiners",
+      search: search.request ? { rehire: search.request } : {},
       replace: true,
     });
   }, [navigate, search.request]);

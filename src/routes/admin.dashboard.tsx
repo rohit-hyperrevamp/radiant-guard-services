@@ -152,6 +152,8 @@ function writeDashboardCountsSnapshot(key: string, value: DashboardCounts) {
 }
 
 import { EmployeeInsightsSection } from "@/components/EmployeeInsightsSection";
+import { PendingTracker } from "@/components/PendingTracker";
+import { OpenPositionsCard } from "@/components/recruitment/OpenPositionsCard";
 import { ClientContractPortfolioCard } from "@/components/ClientContractPortfolioCard";
 import {
   PayrollCoverageCard,
@@ -419,7 +421,7 @@ function DashboardPage() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
-  const { can, canWidget, canExplicit, isLoading: permsLoading, roleKey } = useCurrentPermissions();
+  const { can, canSub, canWidget, canExplicit, isLoading: permsLoading, roleKey, isSuperAdmin } = useCurrentPermissions();
   const teamRadarScope = useManagerFieldOfficerScope();
   // People-function dashboards close with their own reporting structure, the
   // same way operations closes with its org tree.
@@ -1430,6 +1432,8 @@ function DashboardPage() {
           <>
             {/* Below the fold: each card mounts (and fetches) only as it
                 scrolls near the viewport. */}
+            {canWidget("pending_approvals") && <PendingTracker hideWhenEmpty={!isSuperAdmin && roleKey !== ROLE_KEYS.LEADERSHIP} title={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? "Waiting across the company" : "Waiting on people"} />}
+            {canWidget("open_positions") && <LazyMount minHeight={120}><OpenPositionsCard /></LazyMount>}
             <LazyMount minHeight={120}><DepartmentTeamCard /></LazyMount>
             {opsFocus && <LazyMount minHeight={120}><AttendanceTodayCard /></LazyMount>}
             {canWidget("team_clients") && <LazyMount minHeight={240}><TeamClientsCard /></LazyMount>}
@@ -1458,6 +1462,7 @@ function DashboardPage() {
                       <LazyMount minHeight={320}>
                         <EmployeeInsightsSection
                           showRecruitment={can("recruitment") || roleKey === ROLE_KEYS.LEADERSHIP}
+                          showHiring={isSuperAdmin || can("recruitment") || canSub("employees", "joiners") || roleKey === ROLE_KEYS.LEADERSHIP}
                         />
                       </LazyMount>
                     )}

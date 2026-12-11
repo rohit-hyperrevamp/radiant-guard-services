@@ -9,7 +9,7 @@ import { employeeLetterFields } from "@/lib/employment-letters";
 import { DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useIsHrHead } from "@/lib/use-hr-head";
-import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { EmployeePostingsDialog } from "@/components/EmployeePostingsDialog";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -173,6 +173,10 @@ import { fetchAllPages } from "@/lib/supabase-batch";
 import { useSessionState } from "@/lib/use-session-state";
 
 type EmployeesSearch = { tab?: "employee" | "candidate"; rehire?: string; edit?: string; mine?: 1 };
+type JoinerApprovalState = {
+  candidate_id: string; request_id: string; step_order: number; step_name: string | null; step_count: number;
+  is_last: boolean; can_act: boolean; waiting_on: string[]; since: string; last_nudged_at: string | null;
+};
 
 const EMPTY_WAGE: ContractResource = {
   designationId: "",
@@ -2144,8 +2148,14 @@ function useRolesLite() {
   });
 }
 
-function EmployeesPage() {
-  const routeSearch = useSearch({ from: "/admin/employees" });
+/**
+ * One people screen, two modes:
+ *  - "employees": everyone who works here (active / inactive), read and manage employees only;
+ *  - "joiners":   the hiring hub's New joiners (add a joiner, approval chain, rehire), at /admin/hr/joiners.
+ */
+export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employees" | "joiners" } = {}) {
+  const routeSearch = useSearch({ strict: false }) as EmployeesSearch & { review?: string };
+  const navigate = useNavigate();
   const [search, setSearch] = useSessionState("admin.employees:search", "");
   const [empStatusTab, setEmpStatusTab] = useState<"active" | "inactive">("active");
   const [filterOffboardReasonEarly, setFilterOffboardReasonEarly] = useSessionState("admin.employees:filterOffboardReasonEarly", false);
@@ -2196,10 +2206,39 @@ function EmployeesPage() {
     isSuperAdmin || ["admin", "super_admin", "hr", "leadership"].includes(roleKey ?? ""),
   );
   const canOffboard = canAction("employees", "offboard", "edit");
+  // Internal (non-billable) staff: HR / leadership by Access Control; field officers add billable guards only.
+  const canAddNonBillable = isSuperAdmin || canAction("employees", "non_billable", "edit", false);
   // Onboarding approval is scoped to the Employees → Approvals sub-module only.
   // Using the module-level `can("employees","approve")` leaked the button to any
   // role holding approve on ANY sub-module (e.g. Field Officers with Rehire approve).
+  // Joiner approval follows the "New joiner approval" chain in Workflow Manager: the person decides
+  // only when the joiner is at their step; the last step completes the hire.
+  const joinerStatesQ = useQuery({
+    queryKey: ["joiner-approval-states"],
+    enabled: pageMode === "joiners",
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("joiner_approval_states" as never);
+      if (error) throw error;
+      return new Map(((data ?? []) as unknown as JoinerApprovalState[]).map((r) => [r.candidate_id, r]));
+    },
+  });
+  const joinerState = (id: string) => joinerStatesQ.data?.get(id);
+  const canDecideJoiner = (id: string) => {
+    const st = joinerState(id);
+    return st ? st.can_act : isSuperAdmin || canSub("employees", "approvals", "approve");
+  };
   const canApproveOnboarding = isSuperAdmin || canSub("employees", "approvals", "approve");
+  const advanceJoinerStep = async (c: { id: string; full_name?: string | null }) => {
+    const st = joinerState(c.id);
+    if (!st) return false;
+    if (st.is_last) return false;
+    const { error } = await supabase.rpc("approval_decide" as never, { _id: st.request_id, _decision: "approve", _note: "" } as never);
+    if (error) { toast.error(error.message); return true; }
+    toast.success(`${c.full_name || "Joiner"} approved at "${st.step_name}" — sent to the next approver`);
+    void qc.invalidateQueries({ queryKey: ["joiner-approval-states"] });
+    return true;
+  };
   const { map: rehireByCandidate } = useRehireByCandidate();
   const [enableRehireTarget, setEnableRehireTarget] = useState<RehireRequest | null>(null);
   const [rehireReviewTarget, setRehireReviewTarget] = useState<RehireRequest | null>(null);
@@ -2215,20 +2254,32 @@ function EmployeesPage() {
     void supabase.auth.getUser().then(({ data }) => setCurrentUserId(data.user?.id ?? null));
   }, []);
 
-  const [tab, setTab] = useSessionState<"employee" | "candidate">("admin.employees:tab", "employee");
+  const tab: "employee" | "candidate" = pageMode === "joiners" ? "candidate" : "employee";
+  // Moving between Employees and New joiners is a page change.
+  const setTab = (next: "employee" | "candidate") => {
+    if (next === tab) return;
+    void navigate(next === "candidate" ? { to: "/admin/hr/joiners" } : { to: "/admin/employees" });
+  };
+  // Old links (notifications, bookmarks) used /admin/employees?tab=candidate — send them to New joiners.
   useEffect(() => {
-    if (isFieldOfficer) setTab("candidate");
-  }, [isFieldOfficer]);
-  useEffect(() => {
-    if (routeSearch.tab) setTab(routeSearch.tab);
-  }, [routeSearch.tab]);
+    if (pageMode === "employees" && routeSearch.tab === "candidate") {
+      void navigate({
+        to: "/admin/hr/joiners",
+        search: { rehire: routeSearch.rehire, review: routeSearch.edit ?? routeSearch.review } as never,
+        replace: true,
+      });
+    }
+  }, [pageMode, routeSearch.tab]);
   useEffect(() => {
     if (!routeSearch.rehire) return;
     const match = Array.from(rehireByCandidate.values()).find(
       (info) => info.request.id === routeSearch.rehire,
     );
     if (match) {
-      setTab("candidate");
+      if (pageMode !== "joiners") {
+        void navigate({ to: "/admin/hr/joiners", search: { rehire: routeSearch.rehire } as never });
+        return;
+      }
       setRehireReviewTarget(match.request);
     }
   }, [routeSearch.rehire, rehireByCandidate]);
@@ -3996,7 +4047,7 @@ function EmployeesPage() {
               type: "candidate_rejected",
               title: "Candidate rejected",
               message: `${label} was rejected. Reason: ${reason}`,
-              link: `/admin/employees?tab=candidate&edit=${c.id}`,
+              link: `/admin/hr/joiners?review=${c.id}`,
               entityType: "candidate",
               entityId: c.id,
             }),
@@ -4005,7 +4056,7 @@ function EmployeesPage() {
                   type: "candidate_rejected",
                   title: "Your candidate needs changes",
                   message: `${label} was rejected. Reason: ${reason}`,
-                  link: `/admin/employees?tab=candidate&edit=${c.id}`,
+                  link: `/admin/hr/joiners?review=${c.id}`,
                   entityType: "candidate",
                   entityId: c.id,
                 })
@@ -4061,12 +4112,12 @@ function EmployeesPage() {
 
   const openedFromSearchRef = useRef<string | null>(null);
   useEffect(() => {
-    const id = routeSearch.edit;
+    const id = routeSearch.edit ?? routeSearch.review;
     if (!id || openedFromSearchRef.current === id) return;
     openedFromSearchRef.current = id;
     void openEditor(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeSearch.edit]);
+  }, [routeSearch.edit, routeSearch.review]);
 
   const employeeActions = (c: CandidateListItem) => <EmployeeRowActions
     id={c.id} canEdit={!isHrExecutive}
@@ -4522,7 +4573,7 @@ function EmployeesPage() {
                   <MapPin className="h-4 w-4" />
                 </Button>
               )}
-              {mode === "candidate" && c.status === "pending" && canApproveOnboarding && (
+              {mode === "candidate" && c.status === "pending" && canDecideJoiner(c.id) && (
                 <>
                   <Button
                     size="icon"
@@ -4908,7 +4959,7 @@ function EmployeesPage() {
 
               {mode === "employee" ? <div className="mt-2 border-t border-border pt-2">{employeeActions(c)}</div> : (
               <div className="mt-1.5 flex items-center justify-end gap-1 border-t border-border/50 pt-1.5">
-                {mode === "candidate" && c.status === "pending" && canApproveOnboarding && (
+                {mode === "candidate" && c.status === "pending" && canDecideJoiner(c.id) && (
                   <>
                     <Button
                       size="icon"
@@ -5103,11 +5154,14 @@ function EmployeesPage() {
   return (
     <div className="space-y-4 sm:space-y-6">
       <PageHeader
-        title={isFieldOfficer ? "Candidates" : "Employees"}
+        eyebrow={pageMode === "joiners" ? "Hiring" : undefined}
+        title={pageMode === "joiners" ? "New joiners" : "Employees"}
         description={
-          isFieldOfficer
-            ? "Manage your candidates."
-            : "Onboard and manage candidates joining client sites."
+          pageMode === "joiners"
+            ? isFieldOfficer
+              ? "Add guards joining your sites and follow their approval."
+              : "Everyone joining or coming back — add, approve step by step, and track who it is waiting on."
+            : "Everyone who works with Radiant. Switch between active and inactive, and filter."
         }
       />
 
@@ -5134,7 +5188,7 @@ function EmployeesPage() {
       />
 
       <div className="scrollbar-hide grid grid-flow-col auto-cols-[minmax(150px,1fr)] gap-2 overflow-x-auto pb-1 sm:grid-flow-row sm:grid-cols-4 sm:overflow-visible lg:grid-cols-5">
-        {(tab === "employee" && !isFieldOfficer
+        {(tab === "employee"
           ? [
               { label: "Total", value: stats.empTotal, accent: "sky" as const },
               { label: "Active", value: stats.empActive, accent: "emerald" as const },
@@ -5164,23 +5218,8 @@ function EmployeesPage() {
         className="space-y-4 sm:space-y-5"
       >
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <TabsList className="inline-flex h-auto w-full rounded-xl border border-border/60 bg-secondary/40 p-1 backdrop-blur-sm sm:w-auto">
-            {!isFieldOfficer && (
-              <TabsTrigger
-                value="employee"
-                className="flex-1 rounded-lg px-3 py-2 text-xs font-medium data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:flex-none sm:px-6 sm:text-sm"
-              >
-                Employees <span className="ml-1.5 text-xs opacity-60">({stats.empTotal})</span>
-              </TabsTrigger>
-            )}
-            <TabsTrigger
-              value="candidate"
-              className="flex-1 rounded-lg px-3 py-2 text-xs font-medium data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:flex-none sm:px-6 sm:text-sm"
-            >
-              {isFieldOfficer ? "My Candidates" : "Candidates"}{" "}
-              <span className="ml-1.5 text-xs opacity-60">({candidateRows.length})</span>
-            </TabsTrigger>
-          </TabsList>
+          {/* Employees and New joiners are separate pages (no tabs). */}
+          <div className="hidden md:block" />
 
           <div
             className={cn(
@@ -5206,7 +5245,7 @@ function EmployeesPage() {
                   }}
                 >
                   <Plus className="h-4 w-4" />
-                  <span className="hidden min-[360px]:inline">Add Candidate</span>
+                  <span className="hidden min-[360px]:inline">Add joiner</span>
                   <span className="min-[360px]:hidden">Add</span>
                 </Button>
               ) : null
@@ -5280,7 +5319,7 @@ function EmployeesPage() {
                     <DropdownMenuTrigger asChild>
                       <Button className="h-10 whitespace-nowrap rounded-xl bg-primary px-3 font-semibold text-primary-foreground shadow-lg shadow-primary/10 transition-all hover:-translate-y-0.5 hover:bg-primary/90 active:translate-y-0 sm:h-11 sm:px-6">
                         <Plus className="mr-1.5 h-4 w-4" />
-                        <span className="hidden sm:inline">Add Candidate</span>
+                        <span className="hidden sm:inline">Add joiner</span>
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-64">
@@ -5304,7 +5343,7 @@ function EmployeesPage() {
                           </span>
                         </div>
                       </DropdownMenuItem>
-                      {canAddEmployee && (
+                      {canAddNonBillable && (
                         <DropdownMenuItem
                           onClick={() => {
                             setEditing(null);
@@ -5709,10 +5748,11 @@ function EmployeesPage() {
         esicBranches={esicBranches}
         offboardReasons={offboardReasons}
         assets={assets}
-        canReview={!!editing && editing.status === "pending" && canApproveOnboarding}
+        canReview={!!editing && editing.status === "pending" && canDecideJoiner(editing.id)}
         isApproving={approveMut.isPending}
-        onApprove={() => {
+        onApprove={async () => {
           if (!editing) return;
+          if (await advanceJoinerStep(editing)) { setOpenWizard(false); setEditing(null); return; }
           approveMut.mutate(editing as unknown as CandidateListItem, {
             onSuccess: () => {
               setOpenWizard(false);
@@ -5968,9 +6008,10 @@ function EmployeesPage() {
             <Button
               className="bg-emerald-600 text-white hover:bg-emerald-700"
               data-force-enabled="true"
-              onClick={() => {
+              onClick={async () => {
                 const c = approvePreview;
                 if (!c) return;
+                if (await advanceJoinerStep(c)) { setApprovePreview(null); return; }
                 approveMut.mutate(c, { onSuccess: () => setApprovePreview(null) });
               }}
               disabled={approveMut.isPending}
@@ -5980,7 +6021,9 @@ function EmployeesPage() {
               ) : (
                 <Check className="mr-1 h-4 w-4" />
               )}
-              Confirm approval
+              {approvePreview && joinerState(approvePreview.id) && !joinerState(approvePreview.id)!.is_last
+                ? `Approve "${joinerState(approvePreview.id)!.step_name}" · send to next step`
+                : "Confirm approval"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -7536,16 +7579,7 @@ function CandidateWizard({
           ensureIdCardForCandidate(editing.id, { force: true }),
         ]);
       }
-      if (isResubmit) {
-        await notifyOnboardingApprovers({
-          type: "candidate_pending_approval",
-          title: "Candidate re-submitted after fixes",
-          message: `${payload.full_name || "A candidate"} has been updated and re-submitted for approval.`,
-          link: `/admin/employees?tab=candidate&edit=${editing.id}`,
-          entityType: "candidate",
-          entityId: editing.id,
-        }).catch((e: unknown) => console.error("notifyOnboardingApprovers resubmit failed", e));
-      }
+      // Approvers of the current step are notified by the database (New joiner approval chain).
     } else {
       const { data: authData } = await supabase.auth.getUser();
       const creatorId = authData.user?.id ?? null;
@@ -7589,16 +7623,7 @@ function CandidateWizard({
         entityLabel: payload.full_name,
         after: { ...(payload as unknown as Record<string, unknown>), unit_ids: form.unit_ids },
       });
-      if (status === "pending") {
-        await notifyOnboardingApprovers({
-          type: "candidate_pending_approval",
-          title: "New candidate awaiting approval",
-          message: `${payload.full_name || "A new candidate"} has been submitted and needs your approval.`,
-          link: `/admin/employees?tab=candidate&edit=${newId}`,
-          entityType: "candidate",
-          entityId: newId,
-        }).catch((e: unknown) => console.error("notifyOnboardingApprovers submit failed", e));
-      }
+      // Approvers of the first step are notified by the database (New joiner approval chain).
     }
 
     // Sync operational mappings → employee_scope_assignments (non-billable

@@ -27,6 +27,8 @@ export type WorkflowStep = {
   approver_role_key: string;
   approver_candidate_ids?: string[];
   approver_department_id?: string | null;
+  approver_role_keys?: string[];
+  approver_designation_ids?: string[];
   action_label: string;
   is_active: boolean;
 };
@@ -72,11 +74,11 @@ export type RehireEvent = {
 
 export const REHIRE_WORKFLOW_KEY = "rehire";
 
-const REHIRE_LINK = "/admin/employees";
+const REHIRE_LINK = "/admin/hr/joiners";
 const ACTIVITY_MODULE = "Rehire Workflow";
 
 function rehireNotificationLink(entityId: string) {
-  return `${REHIRE_LINK}?tab=candidate&rehire=${entityId}`;
+  return `${REHIRE_LINK}?rehire=${entityId}`;
 }
 
 // ---------------------------------- reads ----------------------------------
@@ -103,7 +105,7 @@ export async function fetchWorkflowByKey(key: string): Promise<WorkflowDefinitio
 export async function fetchWorkflowSteps(workflowId: string): Promise<WorkflowStep[]> {
   const { data, error } = await supabase
     .from("workflow_steps")
-    .select("id,workflow_id,step_order,key,name,description,approver_role_key,approver_candidate_ids,approver_department_id,action_label,is_active")
+    .select("id,workflow_id,step_order,key,name,description,approver_role_key,approver_role_keys,approver_designation_ids,approver_candidate_ids,approver_department_id,action_label,is_active")
     .eq("workflow_id", workflowId)
     .order("step_order");
   if (error) throw error;

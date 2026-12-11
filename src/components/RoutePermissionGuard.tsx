@@ -32,6 +32,8 @@ const EXTRA_PATH_TO_MODULE: Record<string, string> = {
   "/admin/rbac": "rbac",
   "/admin/hr/recruitment/candidates": "recruitment",
   "/admin/hr/recruitment/openings": "recruitment",
+  "/admin/hr/recruitment/documents": "recruitment",
+  "/admin/candidates": "employees",
 };
 
 type RequiredPermission = { module: string; sub?: string };
