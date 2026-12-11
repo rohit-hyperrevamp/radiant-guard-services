@@ -5,6 +5,7 @@ import { CalendarClock, UsersRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchMyInterviews, fetchOnboarding, fmtDateTime, QK } from "@/lib/recruitment";
 import { DocumentFollowupPanel } from "./DocumentFollowupPanel";
+import { InterviewResponseBadge } from "./InterviewResponse";
 
 type RecruitmentSummary = {
   pipeline: number;
@@ -92,6 +93,7 @@ function InterviewsCard() {
                 <span className="font-semibold text-foreground">
                   {fmtDateTime(item.scheduled_at)}
                 </span>
+                {new Date(item.scheduled_at) >= new Date() && <InterviewResponseBadge interview={item} />}
                 {new Date(item.scheduled_at) < new Date() && (
                   <span className="rounded-full bg-destructive/10 px-2 py-0.5 font-semibold text-destructive">
                     Feedback pending

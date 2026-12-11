@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, CalendarPlus, Check, MoreHorizontal, FileText, Pause, Send, Upload, UserCheck, UserMinus, X } from "lucide-react";
+import { CalendarClock, CalendarPlus, Check, MoreHorizontal, FileText, Pause, Send, Upload, UserCheck, UserCog, UserMinus, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
 import { EmployeePicker } from "@/components/EmployeePicker";
 import { InterviewResultDialog } from "@/components/recruitment/InterviewResultDialog";
 import { EmployeeDetailsDialog } from "@/components/recruitment/EmployeeDetailsDialog";
 import { CandidateDocumentsSection } from "@/components/recruitment/CandidateDocumentsSection";
+import { CancelInterviewDialog, InterviewResponseBadge, ReassignInterviewDialog } from "@/components/recruitment/InterviewResponse";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { createNotification } from "@/lib/notifications";
@@ -20,7 +21,7 @@ import { logActivity } from "@/lib/activity-log";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  addEvent, employeeNames, fetchCandidate, fetchMasters, fetchOpenings, fmtDateTime, inr, missingEmployeeDetails, notifyEmployee, notifyOnboarders,
+  addEvent, employeeNames, interviewerCanBeNotified, fetchCandidate, fetchMasters, fetchOpenings, fmtDateTime, inr, missingEmployeeDetails, notifyEmployee, notifyOnboarders,
   openResume, PUNE_HOME_UNIT, QK, recDb, REC_MODULE, stageLabel, stageTone, uploadResume,
   type RecCandidate, type RecInterview, type RecOffer,
 } from "@/lib/recruitment";
@@ -59,6 +60,8 @@ function CandidatePage() {
     enabled: !!c,
   });
   const [schedule, setSchedule] = useState(false);
+  const [reassign, setReassign] = useState<RecInterview | null>(null);
+  const [cancelI, setCancelI] = useState<RecInterview | null>(null);
   const [result, setResult] = useState<{ i: RecInterview; d: "approved" | "rejected" } | null>(null);
   const [closeAs, setCloseAs] = useState<"rejected" | "withdrawn" | null>(null);
   const [offerOpen, setOfferOpen] = useState(false);
@@ -115,7 +118,10 @@ function CandidatePage() {
                 <Button variant="outline" onClick={() => setResched(current)}><CalendarClock />Reschedule</Button>
               </>
             )}
-            {pendingForOthers && (
+            {pendingForOthers && pendingForOthers.response === "declined" && (
+              <Button variant="destructive" onClick={() => setReassign(pendingForOthers)}><UserCog />Interviewer declined · reassign round {pendingForOthers.round_no}</Button>
+            )}
+            {pendingForOthers && pendingForOthers.response !== "declined" && (
               <Button variant="outline" onClick={() => setResched(pendingForOthers)}><CalendarClock />Reschedule round {pendingForOthers.round_no}</Button>
             )}
             {isRecruiter && c.stage === "new" && <Button variant="outline" onClick={() => setStage("screening")}><UserCheck />Move to screening</Button>}
@@ -200,14 +206,16 @@ function CandidatePage() {
               {interviews.map((i) => (
                 <li key={i.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 text-sm">
-                    <div className="font-medium">Round {i.round_no}: {i.round_name} <span className={cn("ml-1 rounded-full px-2 py-0.5 text-[11px] capitalize", i.status === "approved" ? "bg-primary/15 text-primary" : i.status === "rejected" ? "bg-destructive/15 text-destructive" : "bg-accent/10 text-accent")}>{i.status}</span></div>
+                    <div className="font-medium">Round {i.round_no}: {i.round_name} <span className={cn("ml-1 rounded-full px-2 py-0.5 text-[11px] capitalize", i.status === "approved" ? "bg-primary/15 text-primary" : i.status === "rejected" ? "bg-destructive/15 text-destructive" : "bg-accent/10 text-accent")}>{i.status}</span> <InterviewResponseBadge interview={i} /></div>
                     <div className="text-xs text-muted-foreground">{fmtDateTime(i.scheduled_at)} · {i.mode.replace("_", " ")}{i.location ? ` · ${i.location}` : ""} · {namesQ.data?.get(i.interviewer_id) ?? "Interviewer"}</div>
+                    {i.status === "scheduled" && i.response === "declined" && i.response_note && <div className="mt-1 text-xs text-destructive">Can't take it: “{i.response_note}”</div>}
                     {i.feedback && <div className="mt-1 whitespace-pre-wrap text-xs">“{i.feedback}” {i.rating ? `· ${i.rating}/5` : ""}</div>}
                   </div>
                   {i.status === "scheduled" && (isRecruiter || i.interviewer_id === meQ.data) && (
                     <div className="flex shrink-0 gap-2">
                       <Button size="sm" variant="outline" onClick={() => setResched(i)}><CalendarClock className="mr-1 h-4 w-4" />Reschedule</Button>
-                      {isRecruiter && <Button size="sm" variant="ghost" onClick={async () => { await recDb.from("rec_interviews").update({ status: "cancelled" }).eq("id", i.id); await addEvent(c.id, "interview_cancelled", `Round ${i.round_no}`); await refresh(); }}>Cancel</Button>}
+                      {isRecruiter && <Button size="sm" variant={i.response === "declined" ? "default" : "outline"} onClick={() => setReassign(i)}><UserCog className="mr-1 h-4 w-4" />Reassign</Button>}
+                      {isRecruiter && <Button size="sm" variant="ghost" onClick={() => setCancelI(i)}>Cancel</Button>}
                     </div>
                   )}
                 </li>
@@ -272,6 +280,8 @@ function CandidatePage() {
       {schedule && <ScheduleDialog candidate={c} roundNo={nextRound} roundName={rounds.find((r) => r.round_no === nextRound)?.name ?? `Round ${nextRound}`} defaultInterviewer={rounds.find((r) => r.round_no === nextRound)?.default_interviewer_id ?? ""} onClose={() => setSchedule(false)} />}
       {result && <InterviewResultDialog interview={result.i} candidateName={c.full_name} decision={result.d} onClose={() => setResult(null)} />}
       {resched && <RescheduleDialog interview={resched} candidate={c} onClose={() => setResched(null)} />}
+      {reassign && <ReassignInterviewDialog interview={reassign} candidateName={c.full_name} onClose={() => setReassign(null)} />}
+      {cancelI && <CancelInterviewDialog interview={cancelI} onClose={() => setCancelI(null)} />}
       {closeAs && <CloseDialog candidate={c} as={closeAs} onClose={() => setCloseAs(null)} />}
       {offerOpen && <OfferDialog candidate={c} openingDefaults={{ designation_id: opening?.designation_id ?? "", department_id: opening?.department_id ?? "", branch_id: opening?.branch_id ?? "" }} masters={mq.data} onClose={() => setOfferOpen(false)} />}
       {detailsOpen && <EmployeeDetailsDialog candidate={c} onClose={() => setDetailsOpen(false)} />}
@@ -299,9 +309,10 @@ function ScheduleDialog({ candidate, roundNo, roundName, defaultInterviewer, onC
       if (candidate.stage !== stage) await recDb.from("rec_candidates").update({ stage }).eq("id", candidate.id);
       await addEvent(candidate.id, "interview_scheduled", `Round ${roundNo} (${f.name}) on ${fmtDateTime(scheduled_at)}`);
       void logActivity({ module: REC_MODULE, action: "schedule", entityType: "rec_interviews", entityId: data.id, entityLabel: `${candidate.code} round ${roundNo}` });
-      void notifyEmployee(f.interviewer, "Interview assigned", `${candidate.full_name} — Round ${roundNo} (${f.name}) on ${fmtDateTime(scheduled_at)}`, "/admin/hr/recruitment/interviews");
+      void notifyEmployee(f.interviewer, "Interview assigned", `${candidate.full_name} — Round ${roundNo} (${f.name}) on ${fmtDateTime(scheduled_at)}. Please confirm.`, "/admin/hr/recruitment/interviews");
       await qc.invalidateQueries({ queryKey: ["rec"] });
-      toast.success("Interview scheduled");
+      if (await interviewerCanBeNotified(f.interviewer)) toast.success("Interview scheduled — the interviewer has been asked to confirm");
+      else toast.warning("Interview scheduled — but this interviewer has never signed in to Radiant, so they won't see the notice. Tell them directly.");
       onClose();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   }

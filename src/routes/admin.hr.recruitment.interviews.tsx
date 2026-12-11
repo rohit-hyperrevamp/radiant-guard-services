@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, ChevronRight, MessageSquareText } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { InterviewReviewSheet } from "@/components/recruitment/InterviewReviewSheet";
+import { InterviewResponseBadge } from "@/components/recruitment/InterviewResponse";
 import { Button } from "@/components/ui/button";
 import { fetchMyInterviews, fmtDateTime, inr, PAGE_SIZE, QK, type RecCandidate, type RecInterview } from "@/lib/recruitment";
 import { cn } from "@/lib/utils";
@@ -51,7 +52,7 @@ function MyInterviews() {
           return (
             <div key={i.id} role="button" tabIndex={0} onClick={() => setReview({ i, c })} onKeyDown={(e) => { if (e.key === "Enter") setReview({ i, c }); }} className="flex cursor-pointer flex-col gap-3 rounded-xl border border-border bg-card p-4 transition hover:border-accent/50 hover:bg-accent/5 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 text-sm">
-                <div className="font-medium">{c?.full_name ?? "Candidate"} <span className="text-xs text-muted-foreground">{c?.code}</span></div>
+                <div className="flex flex-wrap items-center gap-2 font-medium">{c?.full_name ?? "Candidate"} <span className="text-xs text-muted-foreground">{c?.code}</span>{i.status === "scheduled" && i.created_by !== userQ.data && <InterviewResponseBadge interview={i} />}</div>
                 {c?.rec_openings?.title && <div className="text-xs font-medium text-accent">{c.rec_openings.title}</div>}
                 <div className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-accent/10 px-2 py-0.5 text-xs font-semibold text-accent"><CalendarClock className="h-3.5 w-3.5" />{fmtDateTime(i.scheduled_at)}</div>
                 <div className="mt-0.5 text-xs text-muted-foreground">Round {i.round_no}: {i.round_name} · {i.mode.replace("_", " ")}{i.location ? ` · ${i.location}` : ""}</div>
@@ -60,7 +61,7 @@ function MyInterviews() {
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 <Button size="sm" variant={i.status === "scheduled" ? "default" : "outline"} onClick={(e) => { e.stopPropagation(); setReview({ i, c }); }}>
-                  <MessageSquareText className="mr-1 h-4 w-4" />{i.status === "scheduled" ? "Review & give feedback" : "View feedback"}<ChevronRight className="ml-1 h-4 w-4" />
+                  <MessageSquareText className="mr-1 h-4 w-4" />{i.status !== "scheduled" ? "View feedback" : (i.response ?? "pending") === "pending" ? "Open · confirm slot" : "Review & give feedback"}<ChevronRight className="ml-1 h-4 w-4" />
                 </Button>
                 {i.status === "scheduled" && i.created_by === userQ.data && <span className="self-center rounded-full bg-secondary px-2.5 py-1 text-xs text-secondary-foreground">Created by you</span>}
               </div>

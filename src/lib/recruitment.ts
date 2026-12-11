@@ -67,6 +67,8 @@ export function missingEmployeeDetails(d: RecCandidate["employee_details"]): str
 export type RecInterview = {
   id: string; candidate_id: string; round_no: number; round_name: string; interviewer_id: string; scheduled_at: string;
   mode: string; location: string; status: string; feedback: string; rating: number | null; decided_at: string | null; created_by: string | null; created_at: string;
+  /** Interviewer's answer to the slot (scheduled rounds): pending → accepted / declined. */
+  response?: "pending" | "accepted" | "declined"; response_note?: string; responded_at?: string | null;
 };
 export type MyInterview = RecInterview & { rec_candidates: (RecCandidate & { rec_openings?: { title: string } | null }) | null };
 export type RecEvent = { id: string; candidate_id: string; event: string; details: string; created_at: string };
@@ -314,4 +316,10 @@ export async function notifyInterviewResult(
     entityType: "rec_candidate",
     entityId: interview.candidate_id,
   });
+}
+
+/** Warn the recruiter when the chosen interviewer has never signed in, so no notice can reach them. */
+export async function interviewerCanBeNotified(candidateId: string): Promise<boolean> {
+  const { data } = await supabase.rpc("get_user_id_by_candidate_id" as never, { _candidate_id: candidateId } as never);
+  return !!data;
 }

@@ -14,6 +14,8 @@ import {
   notifyInterviewResult,
 } from "@/lib/recruitment";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
+import { InterviewResponseBar } from "./InterviewResponse";
 
 /** Full candidate review for an interviewer: profile, resume preview, previous rounds and the feedback form. */
 export function InterviewReviewSheet({
@@ -32,6 +34,9 @@ export function InterviewReviewSheet({
       return data.signedUrl as string;
     },
   });
+  const canRecruitQ = useQuery({ queryKey: ["rec", "can-recruit"], staleTime: 300_000, queryFn: async () => (await supabase.rpc("current_user_can_recruit" as never)).data === true });
+  const meQ = useQuery({ queryKey: ["auth", "my-candidate-id"], staleTime: 300_000, queryFn: async () => (await supabase.rpc("current_user_candidate_id")).data as string | null });
+  const isMine = !!meQ.data && meQ.data === interview.interviewer_id;
   const [feedback, setFeedback] = useState(interview.feedback ?? "");
   const [rating, setRating] = useState(interview.rating ?? 0);
   const [busy, setBusy] = useState<"" | "approved" | "rejected">("");
@@ -76,6 +81,7 @@ export function InterviewReviewSheet({
         </SheetHeader>
 
         <div className="space-y-6 px-6 py-5">
+          {isMine && <InterviewResponseBar interview={interview} onDone={onClose} />}
           {c && (
             <section className="space-y-3">
               <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
@@ -149,9 +155,9 @@ export function InterviewReviewSheet({
             )}
           </section>
 
-          <Link to="/admin/hr/recruitment/candidates/$recId" params={{ recId: interview.candidate_id }} className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">
+          {canRecruitQ.data && <Link to="/admin/hr/recruitment/candidates/$recId" params={{ recId: interview.candidate_id }} className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">
             Open full candidate page <ExternalLink className="h-3.5 w-3.5" />
-          </Link>
+          </Link>}
         </div>
       </SheetContent>
     </Sheet>
