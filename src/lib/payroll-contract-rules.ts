@@ -113,17 +113,52 @@ export function prepareContractPayrollResource(resource: ContractResourceLike) {
 }
 
 /** One explicit saved PF money cap across an employee's duty lines, not one cap per role. */
-export function applySavedPayrollMonthlyCaps<T extends { id: string; wages: WageComputation | null; calculationIssues: PayrollContractIssue[] }>(rows: T[]): void {
+export function applySavedPayrollMonthlyCaps<T extends { id: string; wages: WageComputation | null; calculationIssues: PayrollContractIssue[]; totals?: { tDays?: number } | null; resource?: ContractResourceLike | null }>(rows: T[]): void {
   const used = new Map<string, number>();
   const caps = new Map<string, number>();
   const monthly = new Map<string, { signature: string; amount: number }>();
+  // An employee who splits the month across roles carries the same monthly charge on
+  // each role's line. Charges already prorated by duty days add up to one month and
+  // stay on every line; a full monthly charge applies once, on the line with the most
+  // duty days (that role's saved amount), so it is neither doubled nor guessed.
+  const settled = new Set<string>();
+  {
+    const savedAmount = (row: T, side: "deductions" | "employerContributions", name: string) =>
+      Number((row.resource?.[side] ?? []).find((l) => l.name === name)?.amount ?? NaN);
+    const byPerson = new Map<string, T[]>();
+    for (const row of rows) if (row.wages) byPerson.set(row.id, [...(byPerson.get(row.id) ?? []), row]);
+    for (const [, lines] of byPerson) {
+      if (lines.length < 2) continue;
+      const main = lines.reduce((a, b) => (Number(b.totals?.tDays) || 0) > (Number(a.totals?.tDays) || 0) ? b : a);
+      for (const side of ["deductions", "employerContributions"] as const) {
+        const groups = new Map<string, { row: T; line: WageComputation["deductions"][number] }[]>();
+        for (const row of lines) for (const line of row.wages![side]) {
+          if (!isMonthlyFlatPayrollLine(line) || !(line.amount > 0)) continue;
+          const k = payrollLiabilityKey(line.name);
+          groups.set(k, [...(groups.get(k) ?? []), { row, line }]);
+        }
+        for (const [liability, hits] of groups) {
+          if (new Set(hits.map((h) => h.row)).size < 2) continue;
+          const prorated = hits.every((h) => { const s = savedAmount(h.row, side, h.line.name); return Number.isFinite(s) && h.line.amount < s - 0.01; });
+          const keepRow = prorated ? null : hits.some((h) => h.row === main) ? main : hits[0].row;
+          for (const h of hits) {
+            settled.add(`${h.row.id}|${side}|${liability}`);
+            if (keepRow && h.row !== keepRow) {
+              h.row.calculationIssues.push({ kind: "exact_duplicate", side, component: h.line.name, detail: "Monthly charge applied once, on this employee's main duty line. Source rates retained.", blocking: false, amount: h.line.amount });
+              h.row.wages![side] = h.row.wages![side].map((l) => (l === h.line ? { ...l, amount: 0 } : l));
+            }
+          }
+        }
+      }
+    }
+  }
   for (const row of rows) {
     const wages = row.wages;
     if (!wages) continue;
     for (const side of ["deductions", "employerContributions"] as const) {
       wages[side] = wages[side].map((line) => {
         const liability = payrollLiabilityKey(line.name);
-        if (isMonthlyFlatPayrollLine(line) && line.amount > 0) {
+        if (isMonthlyFlatPayrollLine(line) && line.amount > 0 && !settled.has(`${row.id}|${side}|${liability}`)) {
           const key = `${row.id}|${side}|${liability}`;
           const previous = monthly.get(key);
           const signature = payrollLineSignature(line);
