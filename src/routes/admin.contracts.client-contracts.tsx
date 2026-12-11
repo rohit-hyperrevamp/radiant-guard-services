@@ -8,7 +8,7 @@ import {
   type InvoiceEdMode,
   type InvoiceEdUnit,
 } from "@/lib/invoice-split";
-import { applyCtcPass, refreshBillingAddOns, formulaReferencesBillingBase } from "@/lib/contract-billing-addons";
+import { applyCtcPass, refreshBillingAddOns, formulaReferencesBillingBase, isBillingAddOn, isMgmtFeeLine, isRelieverLine } from "@/lib/contract-billing-addons";
 import { matchesSearch } from "@/lib/search-match";
 import { applyBillingAddOnRule, applyLineRule, asContractManualAmount, type LineRule, type LineRuleMode } from "@/lib/contract-line-override";
 import { isHiddenAllowanceChoice, mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-names";
@@ -1745,12 +1745,8 @@ function syncResourceComponentMasterFields(
 export function formulaReferencesCtc(expr: string | null | undefined): boolean {
   return formulaReferencesBillingBase(expr);
 }
-export const isMgmtFeeLine = (x: { name?: unknown }) =>
-  /management\s*fee|\bmgmt\s*fee\b/i.test(String(x?.name ?? ""));
-// "Management Fee 10% (CTC + Reliever)" names its base, it is not a reliever.
-export const isRelieverLine = (x: { name?: unknown }) =>
-  /reliever/i.test(String(x?.name ?? "")) && !isMgmtFeeLine(x);
-const isBillingAddOn = (x: { name?: unknown }) => isRelieverLine(x) || isMgmtFeeLine(x);
+// One classifier for the whole app (contract-billing-addons).
+export { isMgmtFeeLine, isRelieverLine };
 const CUSTOM_MANAGEMENT_FEE_ID = "__custom_management_fee__";
 const CUSTOM_RELIEVER_ID = "__custom_reliever_charges__";
 
@@ -6399,7 +6395,10 @@ export function ResourceFormDialog({
       (b) => !isRelieverLine(b) && !isMgmtFeeLine(b),
     );
     if (kind === "reliever") {
-      return computeBenefitAmount(item, components, coreBenefits, [], coreEmployer);
+      // Fixed service charge lines are visible to the formula by name only (isBillingAddOn
+      // keeps them out of Total CTC) — same rule as refreshBillingAddOns.
+      const fixedFees = employerContributions.filter((b) => isMgmtFeeLine(b) && !isComputedLine(b));
+      return computeBenefitAmount(item, components, coreBenefits, [], [...coreEmployer, ...fixedFees]);
     }
     const relieverBase = employerContributions
       .filter(isRelieverLine)

@@ -22,10 +22,13 @@ describe("payrollUnitTotals", () => {
     expect(t.employer).toBe(1800);
   });
 
-  it("employer contribution matches the payroll page total, including management fee and reliever charges", () => {
-    const t = payrollUnitTotals([row("a", 18000, 0, [{ name: "ER EPF", amount: 1800 }, { name: "Management Fee", amount: 1500 }, { name: "Reliever Charges", amount: 900 }])]);
-    expect(t.employerAll).toBe(4200);
+  it("reliever charges and management fee stay out of employer contributions, counted on their own", () => {
+    const r = row("a", 18000, 0, [{ name: "ER EPF", amount: 1800 }]);
+    Object.assign((r as unknown as { wages: object }).wages, { billingAddOns: [{ name: "Management Fee", amount: 1500 }, { name: "Reliever Charges", amount: 900 }], totalBillingAddOns: 2400 });
+    const t = payrollUnitTotals([r]);
+    expect(t.employerAll).toBe(1800);
     expect(t.managementFee).toBe(1500);
+    expect(t.billingAddOns).toBe(2400);
     expect(t.byPerson.get("a")?.employerCost).toBe(1800);
   });
 });

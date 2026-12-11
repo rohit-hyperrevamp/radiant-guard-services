@@ -15,6 +15,7 @@
 // own formula.
 import { normalizeBaseComponents } from "@/lib/base-components";
 import { roundDutyDays } from "./duty-days";
+import { isBillingAddOn } from "./contract-billing-addons";
 import { evaluateExpression, evaluateFormula, looseVarKey, parseFormulaConfig, slugifyVar, type FormulaContext } from "./formula-engine";
 
 export type AttendanceEntryLike = {
@@ -322,6 +323,12 @@ export type WageComputation = {
   benefits: WageComponent[];
   deductions: WageComponent[];
   employerContributions: WageComponent[];
+  /**
+   * Reliever charges and management fee / service charges — Radiant's billed margin. Kept out of
+   * employerContributions, its total, employer cost and the contribution ledger; shown on their own.
+   */
+  billingAddOns?: WageComponent[];
+  totalBillingAddOns?: number;
   totalDeductions: number;
   totalEmployerContributions: number;
   netPay: number;
@@ -1616,7 +1623,7 @@ export function computeWages(
   const finalDeductions = edOnly
     ? deductions.filter((d) => PT_NAME_RE.test(d.name) && !hasConfiguredFormula(d)).map((d) => ({ ...d, amount: 0 }))
     : roundFlagged(applySavedEsiEligibility(clampEpf(deductions, resource.deductions)), resource.deductions);
-  const finalEmployerContributions = edOnly
+  let finalEmployerContributions = edOnly
     ? []
     : roundFlagged(applySavedEsiEligibility(clampEpf(employerContributions, resource.employerContributions)), resource.employerContributions);
 
@@ -1664,6 +1671,10 @@ export function computeWages(
     if (ee) finalDeductions.push(ee);
     if (er) finalEmployerContributions.push(er);
   }
+  // Reliever / management fee (service charges) are computed with the rate card (their formulas
+  // may use Total CTC) but are billed margin — never an employer contribution.
+  const billingAddOns = finalEmployerContributions.filter(isBillingAddOn);
+  finalEmployerContributions = finalEmployerContributions.filter((d) => !isBillingAddOn(d));
   const totalDeductions = finalDeductions.reduce((s, d) => s + d.amount, 0);
   const totalEmployerContributions = finalEmployerContributions.reduce(
     (s, d) => s + d.amount,
@@ -1684,6 +1695,8 @@ export function computeWages(
     benefits,
     deductions: finalDeductions,
     employerContributions: finalEmployerContributions,
+    billingAddOns,
+    totalBillingAddOns: round2(billingAddOns.reduce((s, d) => s + d.amount, 0)),
     totalDeductions: round2(totalDeductions),
     totalEmployerContributions: round2(totalEmployerContributions),
     netPay,

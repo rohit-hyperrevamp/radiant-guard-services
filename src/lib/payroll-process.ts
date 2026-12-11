@@ -13,6 +13,7 @@
 // run is cleared first.
 
 import { statutoryHead } from "@/lib/statutory-heads";
+import { isBillingAddOn } from "@/lib/contract-billing-addons";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages } from "@/lib/supabase-batch";
 
@@ -147,7 +148,8 @@ function buildSnapshots(args: {
     ed_days: Number(r.edDays) || 0,
     gross: Number(r.gross) || 0,
     total_deductions: (r.deductions ?? []).reduce((s, d) => s + (Number(d.amount) || 0), 0),
-    total_employer: (r.employerContributions ?? []).reduce(
+    // Reliever / management fee lines are flagged billing add-ons: kept as a record, never in the total.
+    total_employer: (r.employerContributions ?? []).filter((d) => !isBillingAddOn(d)).reduce(
       (s, d) => s + (Number(d.amount) || 0),
       0,
     ),
@@ -278,6 +280,8 @@ export async function processPayrollRun(args: {
       });
     }
     for (const e of r.employerContributions) {
+      // Billed margin (reliever / management fee / service charges) never enters the contribution ledger.
+      if (isBillingAddOn(e)) continue;
       const amount = Math.round((Number(e.amount) || 0) * 100) / 100;
       if (amount <= 0) continue;
       employerRows.push({
@@ -499,9 +503,11 @@ export async function processPayrollAmendment(args: {
     const deductionDiffs = diffLines(d.deductionsBefore, d.deductionsAfter).filter(
       (l) => Math.abs(l.delta) > 0.004,
     );
-    const employerDiffs = diffLines(d.employerBefore, d.employerAfter).filter(
-      (l) => Math.abs(l.delta) > 0.004,
-    );
+    // Billing add-ons are never contributions, before or after — no ledger delta for them.
+    const employerDiffs = diffLines(
+      (d.employerBefore ?? []).filter((x) => !isBillingAddOn(x)),
+      (d.employerAfter ?? []).filter((x) => !isBillingAddOn(x)),
+    ).filter((l) => Math.abs(l.delta) > 0.004);
 
     const earningDeltaTotal = Math.round(earningDiffs.reduce((s, l) => s + l.delta, 0) * 100) / 100;
     const deductionDeltaTotal =

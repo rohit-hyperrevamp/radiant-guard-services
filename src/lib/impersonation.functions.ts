@@ -86,38 +86,129 @@ export const startImpersonation = createServerFn({ method: "POST" })
 /**
  * Super Admin-only employee search for "View as user". Runs with the admin
  * client so every employee (leadership included) is listed regardless of the
- * caller's own row-level access. Words are matched together first, then any
- * word, so near-miss spellings still surface the person.
+ * caller's own row-level access. Every word must match (any order, name /
+ * employee ID / mobile — serverSearchWords); if nothing matches, any name word
+ * is tried so near-miss spellings still surface the person. Optional role,
+ * department and designation filters narrow the same paged query.
  */
 export const searchImpersonationTargets = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ q: z.string().max(80), page: z.number().int().min(0).max(500) }).parse(input))
+  .inputValidator((input) =>
+    z
+      .object({
+        q: z.string().max(80),
+        page: z.number().int().min(0).max(500),
+        roleKey: z.string().max(80).optional(),
+        departmentId: z.string().uuid().optional(),
+        designationId: z.string().uuid().optional(),
+      })
+      .parse(input),
+  )
   .handler(async ({ data, context }) => {
     const level = await callerLevel(context.claims.email);
     if (!level) throw new Error("Only the Super Admin or Leadership can view as another user.");
     const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
+    const { serverSearchWords } = await import("@/lib/search-match");
     const PAGE = 25;
-    const words = data.q.replace(/[,()%*]/g, " ").trim().split(/\s+/).filter(Boolean);
+    const words = serverSearchWords(data.q);
     const run = async (mode: "all" | "any") => {
       let query = supabaseAdmin
         .from("candidates")
-        .select("id,full_name,employee_code,mobile,role_key")
+        .select("id,full_name,employee_code,mobile,role_key,department_id,designation_id")
         .not("mobile", "is", null)
         .order("full_name")
+        .order("id")
         .range(data.page * PAGE, data.page * PAGE + PAGE);
-      if (words.length === 1) {
-        const w = words[0];
-        query = query.or(`full_name.ilike.%${w}%,employee_code.ilike.%${w}%,mobile.ilike.%${w}%`);
-      } else if (words.length > 1 && mode === "all") {
-        for (const w of words) query = query.ilike("full_name", `%${w}%`);
-      } else if (words.length > 1) {
+      if (data.roleKey) query = query.eq("role_key", data.roleKey);
+      if (data.departmentId) query = query.eq("department_id", data.departmentId);
+      if (data.designationId) query = query.eq("designation_id", data.designationId);
+      if (mode === "all") {
+        for (const w of words) query = query.or(`full_name.ilike.%${w}%,employee_code.ilike.%${w}%,mobile.ilike.%${w}%`);
+      } else {
         query = query.or(words.map((w) => `full_name.ilike.%${w.length > 4 ? w.slice(0, 4) : w}%`).join(","));
       }
       const { data: rows, error } = await query;
       if (error) throw new Error(error.message);
-      return rows ?? [];
+      const list = rows ?? [];
+      // candidates has no designation foreign key, so names are looked up separately.
+      const ids = (k: "department_id" | "designation_id") => [...new Set(list.map((r) => r[k]).filter(Boolean))] as string[];
+      const [deps, desigs] = await Promise.all([
+        ids("department_id").length ? supabaseAdmin.from("departments").select("id,name").in("id", ids("department_id")) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+        ids("designation_id").length ? supabaseAdmin.from("designations").select("id,name").in("id", ids("designation_id")) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+      ]);
+      const depName = new Map((deps.data ?? []).map((d) => [String(d.id), String(d.name)]));
+      const desigName = new Map((desigs.data ?? []).map((d) => [String(d.id), String(d.name)]));
+      return list.map((r) => ({
+        id: r.id as string,
+        full_name: (r.full_name as string | null) ?? null,
+        employee_code: (r.employee_code as string | null) ?? null,
+        mobile: (r.mobile as string | null) ?? null,
+        role_key: (r.role_key as string | null) ?? null,
+        department_name: r.department_id ? depName.get(String(r.department_id)) ?? null : null,
+        designation_name: r.designation_id ? desigName.get(String(r.designation_id)) ?? null : null,
+      }));
     };
     let rows = await run("all");
     if (rows.length === 0 && words.length > 1) rows = await run("any");
     return { rows: rows.slice(0, PAGE), hasMore: rows.length > PAGE };
+  });
+
+/**
+ * Filter options for the "View as user" dialog: roles, departments and
+ * designations that people listed there actually hold, with a count each.
+ * Labels come from the roles / departments / designations tables — nothing
+ * is hard-coded here.
+ */
+export const impersonationFilterOptions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const level = await callerLevel(context.claims.email);
+    if (!level) throw new Error("Only the Super Admin or Leadership can view as another user.");
+    const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
+    const [rolesRes, deptRes, desigRes] = await Promise.all([
+      supabaseAdmin.from("roles").select("key,name,sort_order"),
+      supabaseAdmin.from("departments").select("id,name"),
+      supabaseAdmin.from("designations").select("id,name"),
+    ]);
+    const roleCount = new Map<string, number>();
+    const deptCount = new Map<string, number>();
+    const desigCount = new Map<string, number>();
+    const bump = (m: Map<string, number>, k: unknown) => {
+      if (k) m.set(String(k), (m.get(String(k)) ?? 0) + 1);
+    };
+    const STEP = 1000;
+    for (let from = 0; from < 200_000; from += STEP) {
+      const { data: rows, error } = await supabaseAdmin
+        .from("candidates")
+        .select("id,role_key,department_id,designation_id")
+        .not("mobile", "is", null)
+        .order("id")
+        .range(from, from + STEP - 1);
+      if (error) throw new Error(error.message);
+      for (const r of rows ?? []) {
+        bump(roleCount, r.role_key);
+        bump(deptCount, r.department_id);
+        bump(desigCount, r.designation_id);
+      }
+      if ((rows ?? []).length < STEP) break;
+    }
+    const byName = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
+    const roleRows = rolesRes.data ?? [];
+    const roleName = new Map(roleRows.map((r) => [String(r.key), String(r.name ?? r.key)]));
+    const roleOrder = new Map(roleRows.map((r) => [String(r.key), Number(r.sort_order ?? 0)]));
+    const roles = [...roleCount.entries()]
+      .map(([value, count]) => ({ value, label: roleName.get(value) ?? value.replace(/_/g, " "), count }))
+      .sort((a, b) => (roleOrder.get(a.value) ?? 9999) - (roleOrder.get(b.value) ?? 9999) || byName(a, b));
+    const named = (list: { id: string; name: string }[] | null, counts: Map<string, number>) => {
+      const name = new Map((list ?? []).map((r) => [String(r.id), String(r.name ?? "")]));
+      return [...counts.entries()]
+        .filter(([id]) => name.has(id))
+        .map(([value, count]) => ({ value, label: name.get(value) || "—", count }))
+        .sort(byName);
+    };
+    return {
+      roles,
+      departments: named(deptRes.data, deptCount),
+      designations: named(desigRes.data, desigCount),
+    };
   });

@@ -1,4 +1,5 @@
 import { computePayrollUnitRows, prefetchPayrollUnit, takePayrollPrefetch, type PayrollPrefetchSlot } from "@/lib/payroll-engine";
+import { isBillingAddOn } from "@/lib/contract-billing-addons";
 import { TempIdNotice } from "@/components/TempIdNotice";
 import { InvoiceAttendanceCard } from "@/components/AttendanceCardSection";
 import { withContractEdRule } from "@/lib/ed-rule";
@@ -88,6 +89,13 @@ const searchSchema = z.object({
   end: z.string(),
   candidate: z.string().optional(),
 });
+
+/** Billing add-ons an old snapshot still counted inside total_employer (new ones are flagged and excluded). */
+function legacyAddOnTotal(lines: unknown): number {
+  return ((lines ?? []) as { name?: string; amount?: number; billing_add_on?: boolean }[])
+    .filter((l) => !l.billing_add_on && isBillingAddOn(l))
+    .reduce((s, l) => s + (Number(l.amount) || 0), 0);
+}
 
 export const Route = createFileRoute("/admin/payroll/$unitId")({
   validateSearch: (s) => searchSchema.parse(s),
@@ -710,7 +718,11 @@ function PayrollUnitPage() {
         name: r.name,
         earnings: (r.wages!.components ?? []).map((c) => ({ name: c.name, amount: Number(c.amount) || 0 })),
         deductions: (r.wages!.deductions ?? []).map((d) => ({ name: cleanLedgerName(d.name) || d.name, amount: Number(d.amount) || 0 })),
-        employerContributions: (r.wages!.employerContributions ?? []).map((d) => ({ name: d.name, amount: Number(d.amount) || 0 })),
+        employerContributions: [
+          ...(r.wages!.employerContributions ?? []).map((d) => ({ name: d.name, amount: Number(d.amount) || 0 })),
+          // Reliever / management fee ride along in the snapshot as a record, flagged, never as a contribution.
+          ...(r.wages!.billingAddOns ?? []).map((d) => ({ name: d.name, amount: Number(d.amount) || 0, billing_add_on: true })),
+        ],
         additions: (((r.wages as unknown as { additions?: { name: string; amount: number }[] }).additions) ?? []).map((a) => ({
           name: cleanLedgerName(a.name) || a.name,
           amount: Number(a.amount) || 0,
@@ -781,7 +793,8 @@ function PayrollUnitPage() {
         edDays: Number(p?.ed_days) || 0,
         gross: Number(p?.gross) || 0,
         totalDeductions: Number(p?.total_deductions) || 0,
-        totalEmployer: Number(p?.total_employer) || 0,
+        // Older snapshots counted reliever / management fee inside total_employer; compare without them.
+        totalEmployer: Math.round(((Number(p?.total_employer) || 0) - legacyAddOnTotal(p?.employer_contributions)) * 100) / 100,
         netPay: Number(p?.net_pay) || 0,
       };
       const after = l.after;
@@ -800,7 +813,7 @@ function PayrollUnitPage() {
         earningsAfter: l.earnings,
         deductionsBefore: (p?.deductions ?? []) as { name: string; amount: number }[],
         deductionsAfter: l.deductions,
-        employerBefore: (p?.employer_contributions ?? []) as { name: string; amount: number }[],
+        employerBefore: ((p?.employer_contributions ?? []) as { name: string; amount: number }[]).filter((x) => !isBillingAddOn(x)),
         employerAfter: l.employer,
       });
     }
@@ -2374,6 +2387,8 @@ type PaySheetRow = {
     components: Line[];
     deductions: Line[];
     employerContributions: Line[];
+    billingAddOns?: Line[];
+    totalBillingAddOns?: number;
     additions?: Line[];
   };
   resource: {
@@ -2726,6 +2741,17 @@ function PaySheetPanel({ r: row, versions = [], otherSitesFor }: { r: PaySheetRo
           totalContract={null}
           totalEarned={w.totalEmployerContributions}
         />
+        {(w.billingAddOns?.length ?? 0) > 0 && (
+          <BreakdownSection
+            title="Reliever & management fee (billed to client — not a contribution)"
+            tone="amber"
+            lines={w.billingAddOns ?? []}
+            contractOf={(n) => contractLookup(r.resource.employerContributions, n)}
+            totalLabel="Billing add-ons"
+            totalContract={null}
+            totalEarned={w.totalBillingAddOns ?? 0}
+          />
+        )}
       </div>
 
       <div className="grid gap-2 sm:grid-cols-3">

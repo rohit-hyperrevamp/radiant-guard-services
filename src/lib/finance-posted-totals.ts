@@ -1,4 +1,4 @@
-import { billingMarkupOf, managementFeeOf } from "./contract-billing-addons";
+import { billingMarkupOf, isBillingAddOn, managementFeeOf } from "./contract-billing-addons";
 
 export type PostedPayrollSnapshot = {
   payroll_run_id: string; version: number; unit_id: string;
@@ -16,11 +16,17 @@ export function latestPostedPayrollTotals(snapshots: PostedPayrollSnapshot[]) {
     const t = out.get(s.unit_id) ?? { gross: 0, deductions: 0, net: 0, employer: 0, employerCost: 0, billingAddons: 0, managementFee: 0 };
     t.gross += Number(s.gross) || 0; t.deductions += Number(s.total_deductions) || 0; t.net += Number(s.net_pay) || 0;
     // Zero is a valid posted value, not a reason to borrow a different calculation.
-    const total = s.total_employer == null ? (s.employer_contributions ?? []).reduce((n, l) => n + (Number(l.amount) || 0), 0) : Number(s.total_employer);
-    const addons = total === 0 ? 0 : billingMarkupOf(s.employer_contributions ?? []);
-    t.employer += total;
-    t.billingAddons += addons;
-    t.employerCost += Math.round((total - addons) * 100) / 100;
+    // New snapshots carry reliever / management fee as flagged lines outside total_employer;
+    // older ones counted them inside it. Either way they are billed margin, not a contribution.
+    const lines = s.employer_contributions ?? [];
+    const flagged = lines.filter((l) => (l as { billing_add_on?: boolean }).billing_add_on);
+    const inTotal = lines.filter((l) => !(l as { billing_add_on?: boolean }).billing_add_on);
+    const total = s.total_employer == null ? inTotal.reduce((n, l) => n + (Number(l.amount) || 0), 0) : Number(s.total_employer);
+    const markupIn = total === 0 ? 0 : billingMarkupOf(inTotal);
+    const legacyAddOns = total === 0 ? 0 : inTotal.filter(isBillingAddOn).reduce((n, l) => n + (Number(l.amount) || 0), 0);
+    t.employer += Math.round((total - legacyAddOns) * 100) / 100;
+    t.billingAddons += markupIn + flagged.reduce((n, l) => n + (Number(l.amount) || 0), 0);
+    t.employerCost += Math.round((total - markupIn) * 100) / 100;
     t.managementFee += managementFeeOf(s.employer_contributions ?? []);
     out.set(s.unit_id, t);
   }

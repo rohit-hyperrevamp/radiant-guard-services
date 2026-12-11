@@ -404,6 +404,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
         "wages": {
           "baseDays": 26,
           "benefits": [],
+          "billingAddOns": [],
           "components": [
             {
               "amount": 0,
@@ -430,6 +431,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           "perDayRate": 692.31,
           "perDutyOtAmount": 692.31,
           "ratio": 0,
+          "totalBillingAddOns": 0,
           "totalDeductions": 0,
           "totalEmployerContributions": 0,
           "totalOtAmount": 0,
@@ -539,6 +541,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           ],
           "baseDays": 26,
           "benefits": [],
+          "billingAddOns": [],
           "components": [
             {
               "amount": 1730.77,
@@ -569,6 +572,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           "perDayRate": 692.31,
           "perDutyOtAmount": 692.31,
           "ratio": 0.1538461111111111,
+          "totalBillingAddOns": 0,
           "totalDeductions": 0,
           "totalEmployerContributions": 0,
           "totalOtAmount": 692.31,
@@ -653,6 +657,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           "additions": [],
           "baseDays": 26,
           "benefits": [],
+          "billingAddOns": [],
           "components": [
             {
               "amount": 1384.62,
@@ -675,6 +680,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           "perDayRate": 692.31,
           "perDutyOtAmount": 692.31,
           "ratio": 0.07692333333333333,
+          "totalBillingAddOns": 0,
           "totalDeductions": 200,
           "totalEmployerContributions": 0,
           "totalOtAmount": 0,
@@ -778,6 +784,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
         "wages": {
           "baseDays": 26,
           "benefits": [],
+          "billingAddOns": [],
           "components": [
             {
               "amount": 0,
@@ -804,6 +811,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           "perDayRate": 692.31,
           "perDutyOtAmount": 692.31,
           "ratio": 0,
+          "totalBillingAddOns": 0,
           "totalDeductions": 0,
           "totalEmployerContributions": 0,
           "totalOtAmount": 0,
@@ -908,6 +916,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           "additions": [],
           "baseDays": 26,
           "benefits": [],
+          "billingAddOns": [],
           "components": [
             {
               "amount": 1730.77,
@@ -934,6 +943,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           "perDayRate": 692.31,
           "perDutyOtAmount": 692.31,
           "ratio": 0.11538444444444444,
+          "totalBillingAddOns": 0,
           "totalDeductions": 0,
           "totalEmployerContributions": 0,
           "totalOtAmount": 0,
@@ -1259,6 +1269,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
         "wages": {
           "baseDays": 26,
           "benefits": [],
+          "billingAddOns": [],
           "components": [
             {
               "allowanceId": null,
@@ -1299,6 +1310,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
           "perDayRate": 692.31,
           "perDutyOtAmount": 692.31,
           "ratio": 0.1538461111111111,
+          "totalBillingAddOns": 0,
           "totalDeductions": 0,
           "totalEmployerContributions": 0,
           "totalOtAmount": 692.31,
@@ -1355,6 +1367,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
     "wages": {
       "baseDays": 26,
       "benefits": [],
+      "billingAddOns": [],
       "components": [
         {
           "amount": 1730.77,
@@ -1386,6 +1399,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
       "perDutyOtAmount": 692.31,
       "ratio": 0.1538461111111111,
       "shortfall": 0,
+      "totalBillingAddOns": 0,
       "totalDeductions": 0,
       "totalEmployerContributions": 0,
       "totalOtAmount": 692.31,
@@ -1428,6 +1442,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
         "wages": {
           "baseDays": 26,
           "benefits": [],
+          "billingAddOns": [],
           "components": [
             {
               "allowanceId": null,
@@ -1449,6 +1464,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
           "perDayRate": 692.31,
           "perDutyOtAmount": 692.31,
           "ratio": 0.07692333333333333,
+          "totalBillingAddOns": 0,
           "totalDeductions": 0,
           "totalEmployerContributions": 0,
           "totalOtAmount": 0,
@@ -1496,6 +1512,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
     "wages": {
       "baseDays": 26,
       "benefits": [],
+      "billingAddOns": [],
       "components": [
         {
           "amount": 1384.62,
@@ -1514,6 +1531,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
       "perDutyOtAmount": 692.31,
       "ratio": 0.07692333333333333,
       "shortfall": 0,
+      "totalBillingAddOns": 0,
       "totalDeductions": 0,
       "totalEmployerContributions": 0,
       "totalOtAmount": 0,
@@ -1556,6 +1574,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
         "wages": {
           "baseDays": 26,
           "benefits": [],
+          "billingAddOns": [],
           "components": [
             {
               "allowanceId": null,
@@ -1591,6 +1610,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
           "perDayRate": 692.31,
           "perDutyOtAmount": 692.31,
           "ratio": 0.11538444444444444,
+          "totalBillingAddOns": 0,
           "totalDeductions": 0,
           "totalEmployerContributions": 0,
           "totalOtAmount": 0,
@@ -1647,6 +1667,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
     "wages": {
       "baseDays": 26,
       "benefits": [],
+      "billingAddOns": [],
       "components": [
         {
           "amount": 1730.77,
@@ -1674,6 +1695,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
       "perDutyOtAmount": 692.31,
       "ratio": 0.11538444444444444,
       "shortfall": 0,
+      "totalBillingAddOns": 0,
       "totalDeductions": 0,
       "totalEmployerContributions": 0,
       "totalOtAmount": 0,
@@ -1772,6 +1794,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
       ],
       "baseDays": 26,
       "benefits": [],
+      "billingAddOns": [],
       "components": [
         {
           "amount": 1730.77,
@@ -1803,6 +1826,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
       "perDutyOtAmount": 692.31,
       "ratio": 0.1538461111111111,
       "shortfall": 0,
+      "totalBillingAddOns": 0,
       "totalDeductions": 0,
       "totalEmployerContributions": 0,
       "totalOtAmount": 692.31,
@@ -1880,6 +1904,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
       "additions": [],
       "baseDays": 26,
       "benefits": [],
+      "billingAddOns": [],
       "components": [
         {
           "amount": 1538.46,
@@ -1903,6 +1928,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
       "perDutyOtAmount": 769.23,
       "ratio": 0.076923,
       "shortfall": 0,
+      "totalBillingAddOns": 0,
       "totalDeductions": 200,
       "totalEmployerContributions": 0,
       "totalOtAmount": 0,
@@ -1991,6 +2017,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
       "additions": [],
       "baseDays": 26,
       "benefits": [],
+      "billingAddOns": [],
       "components": [
         {
           "amount": 1730.77,
@@ -2018,6 +2045,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
       "perDutyOtAmount": 692.31,
       "ratio": 0.11538444444444444,
       "shortfall": 0,
+      "totalBillingAddOns": 0,
       "totalDeductions": 0,
       "totalEmployerContributions": 0,
       "totalOtAmount": 0,

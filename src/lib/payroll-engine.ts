@@ -1137,8 +1137,10 @@ export type PayrollUnitTotals = {
   employer: number;
   /** The payroll page's own "Employer contrib" total (every employer line, as shown there). */
   employerAll: number;
-  /** Management fee within employerAll — billed margin, counted as profit on the dashboard. */
+  /** Management fee / service charges (billing add-on, never in employerAll) — counted as profit on the dashboard. */
   managementFee: number;
+  /** Reliever charges + management fee, kept apart from employer contributions. */
+  billingAddOns: number;
   /** Per employee: gross / deductions / profit-side employer cost summed over their lines at this site. */
   byPerson: Map<string, { gross: number; deductions: number; employerCost: number }>;
 };
@@ -1158,7 +1160,7 @@ function payrollDates(start: string, end: string): string[] {
 
 export function payrollUnitTotals(rows: PayrollUnitRow[]): PayrollUnitTotals {
   const byPerson = new Map<string, { gross: number; deductions: number; employerCost: number }>();
-  let gross = 0, deductions = 0, net = 0, employer = 0, employerAll = 0, managementFee = 0;
+  let gross = 0, deductions = 0, net = 0, employer = 0, employerAll = 0, managementFee = 0, billingAddOns = 0;
   for (const r of rows) {
     if (!r.wages) continue;
     gross += Number(r.wages.earnedGross) || 0;
@@ -1166,7 +1168,8 @@ export function payrollUnitTotals(rows: PayrollUnitRow[]): PayrollUnitTotals {
     net += Number(r.wages.netPay) || 0;
     employer += employerCostOnly(r.wages.employerContributions as never);
     employerAll += Number(r.wages.totalEmployerContributions) || 0;
-    managementFee += managementFeeOf(r.wages.employerContributions as never);
+    managementFee += managementFeeOf((r.wages.billingAddOns ?? []) as never);
+    billingAddOns += Number(r.wages.totalBillingAddOns) || 0;
     const p = byPerson.get(r.id) ?? { gross: 0, deductions: 0, employerCost: 0 };
     p.gross += Number(r.wages.earnedGross) || 0;
     p.deductions += Number(r.wages.totalDeductions) || 0;
@@ -1175,7 +1178,7 @@ export function payrollUnitTotals(rows: PayrollUnitRow[]): PayrollUnitTotals {
     byPerson.set(r.id, p);
   }
   const r2 = (n: number) => Math.round(n * 100) / 100;
-  return { gross: r2(gross), deductions: r2(deductions), net: r2(net), employer: r2(employer), employerAll: r2(employerAll), managementFee: r2(managementFee), byPerson };
+  return { gross: r2(gross), deductions: r2(deductions), net: r2(net), employer: r2(employer), employerAll: r2(employerAll), managementFee: r2(managementFee), billingAddOns: r2(billingAddOns), byPerson };
 }
 
 /**

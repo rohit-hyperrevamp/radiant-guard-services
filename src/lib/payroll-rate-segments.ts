@@ -14,7 +14,7 @@ export function computeContractRateSegments(input: {
 }) {
   const breakdown: PayrollRateBreakdown[] = [];
   const issues: PayrollContractIssue[] = [];
-  const amounts = { components: new Map<string, WageComponent>(), benefits: new Map<string, WageComponent>(), deductions: new Map<string, WageComponent>(), employerContributions: new Map<string, WageComponent>() };
+  const amounts = { components: new Map<string, WageComponent>(), benefits: new Map<string, WageComponent>(), deductions: new Map<string, WageComponent>(), employerContributions: new Map<string, WageComponent>(), billingAddOns: new Map<string, WageComponent>() };
   const pfCaps = new Map<string, number>();
   const monthlyAmounts = new Map<string, number>();
   let activeWeight = 0;
@@ -63,8 +63,8 @@ export function computeContractRateSegments(input: {
     first ??= wages;
     totalOt += wages.totalOtAmount;
     totalOtDuties += totals.otDays;
-    for (const side of ["components", "benefits", "deductions", "employerContributions"] as const) {
-      for (const line of wages[side]) {
+    for (const side of ["components", "benefits", "deductions", "employerContributions", "billingAddOns"] as const) {
+      for (const line of wages[side] ?? []) {
         const key = side === "components" || side === "benefits" ? payrollComponentKey(line.name) : payrollLiabilityKey(line.name);
         const previous = amounts[side].get(key);
         const monthly = side !== "components" && isMonthlyFlatPayrollLine(line);
@@ -77,7 +77,7 @@ export function computeContractRateSegments(input: {
   // Fixed monthly items still apply once when the employee only worked in one rate window.
   // Do not accidentally turn a fixed tax/recovery into an attendance-prorated deduction.
   if (activeWeight > 0 && activeWeight < 1) {
-    for (const side of ["benefits", "deductions", "employerContributions"] as const) {
+    for (const side of ["benefits", "deductions", "employerContributions", "billingAddOns"] as const) {
       for (const [key, line] of amounts[side]) {
         const monthly = monthlyAmounts.get(`${side}|${key}`) ?? 0;
         amounts[side].set(key, { ...line, amount: cents(line.amount - monthly + monthly / activeWeight) });
@@ -94,6 +94,7 @@ export function computeContractRateSegments(input: {
   const earnedGross = cents(components.reduce((s, l) => s + l.amount, 0));
   const totalDeductions = cents(deductions.reduce((s, l) => s + l.amount, 0));
   const totalEmployerContributions = cents(employerContributions.reduce((s, l) => s + l.amount, 0));
-  const wages: WageComputation = { ...first, components, benefits, deductions, employerContributions, earnedGross, totalDeductions, totalEmployerContributions, netPay: Math.max(0, cents(earnedGross - totalDeductions)), employerCost: cents(earnedGross + totalEmployerContributions), totalOtAmount: cents(totalOt), otDuties: totalOtDuties };
+  const billingAddOns = [...amounts.billingAddOns.values()];
+  const wages: WageComputation = { ...first, components, benefits, deductions, employerContributions, billingAddOns, totalBillingAddOns: cents(billingAddOns.reduce((s, l) => s + l.amount, 0)), earnedGross, totalDeductions, totalEmployerContributions, netPay: Math.max(0, cents(earnedGross - totalDeductions)), employerCost: cents(earnedGross + totalEmployerContributions), totalOtAmount: cents(totalOt), otDuties: totalOtDuties };
   return { wages, issues, breakdown };
 }

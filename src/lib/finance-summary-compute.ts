@@ -25,7 +25,7 @@ export async function computeFinanceSummaries(periods: Map<string, { start: stri
       committed_strength: inv.committed_strength, actual_strength: inv.actual_strength,
       invoice_amount: inv.invoice_amount, payroll_cost: pay.gross,
       employer_contribution: pay.employerAll, management_fee: pay.managementFee,
-      employer_cost: pay.employer, billing_addons: Math.round((pay.employerAll - pay.employer) * 100) / 100,
+      employer_cost: pay.employer, billing_addons: Math.round((pay.employerAll - pay.employer + (pay.billingAddOns ?? 0)) * 100) / 100,
       deductions: pay.deductions, net_pay: pay.net,
       invoice_parts: inv.parts.map((p) => ({ key: p.key, taxable: p.taxable })),
     });

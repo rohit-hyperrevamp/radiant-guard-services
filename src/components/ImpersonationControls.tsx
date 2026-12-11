@@ -1,17 +1,62 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Eye, Search, Undo2 } from "lucide-react";
+import { Eye, Search, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { startImpersonation, searchImpersonationTargets } from "@/lib/impersonation.functions";
+import { startImpersonation, searchImpersonationTargets, impersonationFilterOptions } from "@/lib/impersonation.functions";
 import { beginImpersonation, endImpersonation, readImpersonation, type ImpersonationState } from "@/lib/impersonation";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDirtyGuardOff, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
-type Row = { id: string; full_name: string | null; employee_code: string | null; mobile: string | null; role_key: string | null };
+type Row = {
+  id: string;
+  full_name: string | null;
+  employee_code: string | null;
+  mobile: string | null;
+  role_key: string | null;
+  department_name: string | null;
+  designation_name: string | null;
+};
+type FilterOption = { value: string; label: string; count: number };
+type FilterOptions = { roles: FilterOption[]; departments: FilterOption[]; designations: FilterOption[] };
 
-const PAGE = 20;
+/** Radix Select needs a non-empty value for the "everyone" choice. */
+const ALL = "__all";
+
+function FilterSelect({
+  label,
+  allLabel,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  allLabel: string;
+  value: string;
+  options: FilterOption[];
+  onChange: (v: string) => void;
+}) {
+  return (
+    <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? "" : v)}>
+      <SelectTrigger aria-label={label} className="h-9 text-sm">
+        <SelectValue placeholder={allLabel} />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ALL} textValue={allLabel}>{allLabel}</SelectItem>
+        {options.map((o) => (
+          <SelectItem key={o.value} value={o.value} textValue={o.label}>
+            <span className="flex w-full items-center justify-between gap-3">
+              <span className="truncate">{o.label}</span>
+              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{o.count}</span>
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
 export function ImpersonationBanner() {
   const [st, setSt] = useState<ImpersonationState | null>(null);
@@ -68,14 +113,32 @@ export function ViewAsUserButton({ className }: { className?: string }) {
 function ViewAsDialog({ onClose }: { onClose: () => void }) {
   const start = useServerFn(startImpersonation);
   const search = useServerFn(searchImpersonationTargets);
+  const loadOptions = useServerFn(impersonationFilterOptions);
   const [q, setQ] = useState("");
+  const [roleKey, setRoleKey] = useState("");
+  const [departmentId, setDepartmentId] = useState("");
+  const [designationId, setDesignationId] = useState("");
+  const [options, setOptions] = useState<FilterOptions>({ roles: [], departments: [], designations: [] });
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState<Row[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
 
-  useEffect(() => setPage(0), [q]);
+  useEffect(() => {
+    let alive = true;
+    loadOptions()
+      .then((res) => alive && setOptions(res))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const roleLabel = useMemo(() => new Map(options.roles.map((o) => [o.value, o.label])), [options.roles]);
+  const filtered = !!(roleKey || departmentId || designationId);
+
+  useEffect(() => setPage(0), [q, roleKey, departmentId, designationId]);
   useEffect(() => {
     let alive = true;
     const h = setTimeout(async () => {
@@ -83,7 +146,15 @@ function ViewAsDialog({ onClose }: { onClose: () => void }) {
       let list: Row[] = [];
       let more = false;
       try {
-        const res = await search({ data: { q: q.trim(), page } });
+        const res = await search({
+          data: {
+            q: q.trim(),
+            page,
+            roleKey: roleKey || undefined,
+            departmentId: departmentId || undefined,
+            designationId: designationId || undefined,
+          },
+        });
         list = res.rows as Row[];
         more = res.hasMore;
       } catch {
@@ -98,7 +169,7 @@ function ViewAsDialog({ onClose }: { onClose: () => void }) {
       alive = false;
       clearTimeout(h);
     };
-  }, [q, page]);
+  }, [q, page, roleKey, departmentId, designationId]);
 
   const pick = async (r: Row) => {
     setSwitching(r.id);
@@ -118,6 +189,8 @@ function ViewAsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
+      {/* A picker, not a form: searching or filtering must not prompt "Discard unsaved changes?". */}
+      <DialogDirtyGuardOff>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>View as user</DialogTitle>
@@ -129,26 +202,58 @@ function ViewAsDialog({ onClose }: { onClose: () => void }) {
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input autoFocus aria-label="Search employees" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, employee ID or mobile" className="pl-9" />
         </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <FilterSelect label="Filter by role" allLabel="All roles" value={roleKey} options={options.roles} onChange={setRoleKey} />
+          <FilterSelect label="Filter by department" allLabel="All departments" value={departmentId} options={options.departments} onChange={setDepartmentId} />
+          <FilterSelect label="Filter by designation" allLabel="All designations" value={designationId} options={options.designations} onChange={setDesignationId} />
+        </div>
+        {filtered && (
+          <div className="-mt-1 flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setRoleKey("");
+                setDepartmentId("");
+                setDesignationId("");
+              }}
+              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-muted-foreground hover:bg-accent/10 hover:text-foreground"
+            >
+              <X className="h-3 w-3" /> Clear filters
+            </button>
+          </div>
+        )}
         <div className="max-h-[50vh] divide-y divide-border overflow-y-auto rounded-lg border border-border">
           {loading && rows.length === 0 && <div className="p-4 text-sm text-muted-foreground">Searching…</div>}
           {!loading && rows.length === 0 && <div className="p-4 text-sm text-muted-foreground">No employees found.</div>}
-          {rows.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              disabled={!!switching || r.role_key === "super_admin"}
-              onClick={() => pick(r)}
-              className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-accent/5 disabled:opacity-50"
-            >
-              <div className="min-w-0">
-                <div className="truncate text-sm font-medium text-foreground">{r.full_name || "—"}</div>
-                <div className="truncate text-xs text-muted-foreground">
-                  {[r.employee_code, r.mobile, r.role_key?.replace(/_/g, " ")].filter(Boolean).join(" · ")}
+          {rows.map((r) => {
+            const role = r.role_key ? (roleLabel.get(r.role_key) ?? r.role_key.replace(/_/g, " ")) : null;
+            const work = [r.designation_name, r.department_name].filter(Boolean).join(" · ");
+            return (
+              <button
+                key={r.id}
+                type="button"
+                disabled={!!switching || r.role_key === "super_admin"}
+                onClick={() => pick(r)}
+                className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-accent/5 disabled:opacity-50"
+              >
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-sm font-medium text-foreground">{r.full_name || "—"}</span>
+                    {role && (
+                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                        {role}
+                      </span>
+                    )}
+                  </div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {[r.employee_code, r.mobile].filter(Boolean).join(" · ")}
+                  </div>
+                  {work && <div className="truncate text-xs text-muted-foreground/80">{work}</div>}
                 </div>
-              </div>
-              <span className="shrink-0 text-xs font-medium text-accent">{switching === r.id ? "Opening…" : "View"}</span>
-            </button>
-          ))}
+                <span className="shrink-0 text-xs font-medium text-accent">{switching === r.id ? "Opening…" : "View"}</span>
+              </button>
+            );
+          })}
         </div>
         <div className="flex items-center justify-between">
           <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => setPage((p) => p - 1)}>Previous</Button>
@@ -156,6 +261,7 @@ function ViewAsDialog({ onClose }: { onClose: () => void }) {
           <Button variant="outline" size="sm" disabled={!hasMore || loading} onClick={() => setPage((p) => p + 1)}>Next</Button>
         </div>
       </DialogContent>
+      </DialogDirtyGuardOff>
     </Dialog>
   );
 }

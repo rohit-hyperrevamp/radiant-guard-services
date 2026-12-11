@@ -39,11 +39,23 @@ export type AddOnResource = {
   [k: string]: unknown;
 };
 
-export const isMgmtFeeLine = (x: { name?: unknown }) =>
-  /management\s*fee|\bmgmt\s*fee\b/i.test(String(x?.name ?? ""));
+/**
+ * Reliever charges and the management fee (also called "Service Charges" / agency fee) are
+ * Radiant's billed margin: they live in the contract's dedicated Reliever / Management Fee
+ * slots and must never count as an employer contribution or a deduction. A statutory line
+ * (EPF / ESI / EDLI / LWF / PT…) that merely names "Reliever" in its wage base stays statutory.
+ */
+const STATUTORY_HEAD = /^\s*(?:(?:ER|EE|Employer|Employee|PFL)\s+)?(?:E?PF|ESI[C]?|EDLI|LWF|PT|Professional\s+Tax|Gratuity)\b/i;
+const lineHead = (name: string) => name.replace(/\([^)]*\)/g, " ").trim() || name;
+export const isStatutoryLine = (x: { name?: unknown }) => STATUTORY_HEAD.test(String(x?.name ?? ""));
+export const isMgmtFeeLine = (x: { name?: unknown }) => {
+  const n = String(x?.name ?? "");
+  if (isStatutoryLine(x)) return false;
+  return /management\s*fee|\bmgmt\s*fee\b/i.test(n) || /management\s*charges?|service\s*(?:fees?|charges?)|agency\s*(?:fees?|charges?)/i.test(lineHead(n));
+};
 // "Management Fee 10% (CTC + Reliever)" names its base, it is not a reliever.
 export const isRelieverLine = (x: { name?: unknown }) =>
-  /reliever/i.test(String(x?.name ?? "")) && !isMgmtFeeLine(x);
+  /reliev/i.test(String(x?.name ?? "")) && !isMgmtFeeLine(x) && !isStatutoryLine(x);
 export const isBillingAddOn = (x: { name?: unknown }) =>
   isRelieverLine(x) || isMgmtFeeLine(x);
 
@@ -128,6 +140,11 @@ export function liveAddOnAmount(
   for (const b of benefits) addAliases(ctx, num(b.amount), [b.name]);
   for (const b of employer) addAliases(ctx, num(b.amount), [b.name]);
   for (const r of relieverLines) addAliases(ctx, num(r.amount), [r.name, "reliever_charges", "reliever"]);
+  // A fixed (formula-less) service charge / management fee can be named by a reliever formula
+  // whose client sheet takes 1/6th of salary + service charge — reference only, never in CTC.
+  if (isRelieverLine(line))
+    for (const m of [...(resource.employerContributions ?? []), ...(resource.benefits ?? [])])
+      if (isMgmtFeeLine(m) && !hasFormula(m)) addAliases(ctx, num(m.amount), [m.name]);
 
   const r = evaluateFormula(cfg, ctx);
   if (r.error) return num(line.amount);
