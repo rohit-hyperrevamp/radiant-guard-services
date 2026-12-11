@@ -80,10 +80,24 @@ afterEach(() => {
 });
 
 describe("ScrollingText animation", () => {
+  it("rests truncated and scrolls only while pointed at", () => {
+    roots.push(mount("Anz Acacia many extra words to overflow the narrow frame"));
+    captures.length = 0;
+    const { frame } = trigger();
+    expect(captures).toHaveLength(0);
+    expect(frame.dataset.overflow).toBe("true");
+    frame.dispatchEvent(new Event("pointerenter"));
+    expect(captures.length).toBeGreaterThanOrEqual(1);
+    expect(frame.dataset.playing).toBe("true");
+    frame.dispatchEvent(new Event("pointerleave"));
+    expect(frame.dataset.playing).toBe("false");
+  });
+
   it("scrolls endlessly in one direction", () => {
     roots.push(mount("Anz Acacia many extra words to overflow the narrow frame"));
     captures.length = 0;
-    const { track } = trigger();
+    const { frame, track } = trigger();
+    frame.dispatchEvent(new Event("pointerenter"));
     expect(captures.length).toBeGreaterThanOrEqual(1);
     expect(track.textContent).toContain("Anz Acacia");
     const { keyframes, options } = captures[captures.length - 1];
