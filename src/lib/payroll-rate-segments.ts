@@ -1,4 +1,5 @@
 import { computeWages, isMissingStandardPayItemVar, isOptionalAllowanceVar, unknownFormulaVariables, type AttendanceTotals, type ContractResourceLike, type WageComponent, type WageComputation } from "./payroll-calc";
+import { isBillingAddOn } from "./contract-billing-addons";
 import { isMonthlyFlatPayrollLine, payrollComponentKey, payrollLiabilityKey, prepareContractPayrollResource, savedPayrollPfCap, type PayrollContractIssue } from "./payroll-contract-rules";
 
 export type PreparedPayrollRateSegment = { from: string; to: string; resource: ContractResourceLike };
@@ -39,7 +40,13 @@ export function computeContractRateSegments(input: {
     for (const side of ["components", "benefits", "deductions", "employerContributions"] as const) {
       for (const line of prepared.resource[side]) {
         const names = prepared.resource.components.map((c) => c.name);
-        const unknown = unknownFormulaVariables(line.formulaExpression, names);
+        // A reliever / management-fee formula may name the role's other billing add-on line
+        // (e.g. reliever = (total_ctc + service_charge_to_the_agency) / 6), exactly as the
+        // contract and invoice resolve it; add-ons never change wages.
+        const addOnNames = isBillingAddOn(line)
+          ? [...prepared.resource.employerContributions, ...prepared.resource.benefits].filter((l) => l !== line && isBillingAddOn(l)).map((l) => l.name)
+          : [];
+        const unknown = unknownFormulaVariables(line.formulaExpression, [...names, ...addOnNames]);
         // An allowance / standard pay item this role doesn't have evaluates to 0 by design → warn only.
         const isOptional = (v: string) => isOptionalAllowanceVar(v) || isMissingStandardPayItemVar(v, names);
         const optional = unknown.filter(isOptional);

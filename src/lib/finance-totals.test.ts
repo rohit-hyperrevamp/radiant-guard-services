@@ -4,8 +4,14 @@ import { checkedQueryData } from "./finance-source";
 
 describe("authoritative finance totals", () => {
   it("requires the rate-segment calculation version rather than the earlier blended payroll", () => {
-    expect(FINANCE_CALCULATION_VERSION).toBe(4);
+    expect(FINANCE_CALCULATION_VERSION).toBe(5);
     const row = { generation: 1, calculated_generation: 1, calculation_version: 3, computed_at: "2026-11-24", totals: { employer_cost: 1800 } } as SavedFinanceRow;
+    expect(financeRowIsCurrent(row)).toBe(false);
+  });
+  it("recalculates totals saved before reliever / management fee left employer contributions (version 4)", () => {
+    // Version-4 totals counted Radiant's billed margin as an employer contribution, so
+    // Client Profitability showed profitable sites as losses; they must be recalculated.
+    const row = { generation: 3, calculated_generation: 3, calculation_version: 4, computed_at: "2026-12-10", totals: { employer_cost: 3417, employer_contribution: 4075, billing_addons: 658 } } as unknown as SavedFinanceRow;
     expect(financeRowIsCurrent(row)).toBe(false);
   });
   it("retains FPL's fee in invoice revenue without adding it a second time", () => {
