@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { logActivity } from "@/lib/activity-log";
-import { createNotification } from "@/lib/notifications";
+import { createNotification, notifyOnboardingApprovers, notifyReportingManagers } from "@/lib/notifications";
 import { DocumentChecklist } from "@/components/recruitment/DocumentChecklist";
 import { DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
 import { useSessionState } from "@/lib/use-session-state";
@@ -60,6 +60,23 @@ function OnboardingQueue() {
       void qc.invalidateQueries({ queryKey: DOCUMENT_FOLLOWUP_QK });
       const { data: emp } = await recDb.from("rec_onboarding_requests").select("employee_candidate_id").eq("id", r.id).maybeSingle();
       const empId = (emp as { employee_candidate_id?: string } | null)?.employee_candidate_id;
+      if (empId) {
+        // "New team member": the assigned field officer, plus HR / leadership approvers.
+        const who = r.rec_candidates?.full_name || "A new employee";
+        const when = doj && doj > today ? `joins on ${doj}` : "has joined";
+        const note = {
+          type: "new_team_member",
+          title: `New team member · ${who}`,
+          message: `${who} (employee ${data}) ${when}. Documents still pending are listed on the Recruitment documents page.`,
+          link: `/admin/candidates/${empId}/details`,
+          entityType: "candidate",
+          entityId: empId,
+        };
+        void Promise.all([
+          notifyReportingManagers(empId, note, [r.offer?.reports_to]),
+          notifyOnboardingApprovers(note),
+        ]).catch((e) => console.warn("new team member notifications failed", e));
+      }
       if (empId) void navigate({ to: "/admin/employees", search: { tab: "employee", edit: empId } });
     } catch (e) {
       const err = e as { message?: string; details?: string };

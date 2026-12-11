@@ -292,3 +292,40 @@ export async function notifyUser(
   if (!userId) return;
   await createNotification({ userId, ...input });
 }
+
+/** Candidate ids of an employee's reporting managers (reports_to + saved reporting-manager lines). */
+export async function getReportingManagerCandidateIds(candidateId: string): Promise<string[]> {
+  if (!candidateId) return [];
+  const [{ data: me }, { data: lines }] = await Promise.all([
+    supabase.from("candidates" as never).select("reports_to").eq("id", candidateId).maybeSingle(),
+    supabase.from("candidate_reporting_managers" as never).select("manager_id").eq("candidate_id", candidateId),
+  ]);
+  const ids = new Set<string>();
+  const top = (me as { reports_to?: string | null } | null)?.reports_to;
+  if (top) ids.add(top);
+  for (const l of ((lines as unknown) as Array<{ manager_id: string | null }> | null) ?? []) if (l.manager_id) ids.add(l.manager_id);
+  ids.delete(candidateId);
+  return [...ids];
+}
+
+/**
+ * Notify an employee's reporting managers (field officers). People who have never
+ * signed in have no login yet and are skipped. Returns how many were notified.
+ */
+export async function notifyReportingManagers(
+  candidateId: string,
+  input: { type: string; title: string; message: string; link?: string; entityType?: string; entityId?: string },
+  extraManagerIds: Array<string | null | undefined> = [],
+): Promise<number> {
+  const managerIds = new Set([...(await getReportingManagerCandidateIds(candidateId)), ...extraManagerIds.filter(Boolean) as string[]]);
+  const actor = await currentUserId();
+  let sent = 0;
+  for (const managerId of managerIds) {
+    const { data } = await supabase.rpc("get_user_id_by_candidate_id" as never, { _candidate_id: managerId } as never);
+    const uid = (data as unknown as string | null) ?? null;
+    if (!uid || uid === actor) continue;
+    await createNotification({ userId: uid, entityType: "candidate", entityId: candidateId, ...input });
+    sent += 1;
+  }
+  return sent;
+}

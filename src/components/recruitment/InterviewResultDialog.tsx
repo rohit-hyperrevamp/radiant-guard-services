@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { logActivity } from "@/lib/activity-log";
-import { recDb, REC_MODULE, stageLabel, type RecInterview } from "@/lib/recruitment";
+import { notifyInterviewResult, recDb, REC_MODULE, stageLabel, type RecInterview } from "@/lib/recruitment";
 import { cn } from "@/lib/utils";
 
 /** Approve/Reject an interview round. Approve advances the candidate to the next round automatically. */
@@ -26,6 +26,7 @@ export function InterviewResultDialog({
       const { data, error } = await recDb.rpc("rec_submit_interview_result", { _interview_id: interview.id, _decision: decision, _feedback: feedback.trim(), _rating: rating });
       if (error) throw error;
       void logActivity({ module: REC_MODULE, action: decision === "approved" ? "approve" : "reject", entityType: "rec_interviews", entityId: interview.id, entityLabel: `${candidateName} round ${interview.round_no}`, details: { next_stage: data, rating } });
+      void notifyInterviewResult(interview, candidateName, decision, String(data), rating).catch(() => undefined);
       await qc.invalidateQueries({ queryKey: ["rec"] });
       toast.success(decision === "approved" ? `Approved — now ${stageLabel(String(data))}` : "Rejected");
       onClose();

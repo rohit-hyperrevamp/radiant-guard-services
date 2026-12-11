@@ -23,7 +23,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useFieldOfficerUnitScope } from "@/lib/use-fo-unit-scope";
 import { isNomansUnit } from "@/lib/business-constants";
-import { createRehireRequest, uploadRehireDocument } from "@/lib/workflows";
+import { createRehireRequest, fetchRehireBlockReason, uploadRehireDocument } from "@/lib/workflows";
 import { DocumentChecklist } from "@/components/recruitment/DocumentChecklist";
 
 export type ExistingCandidateMatch = {
@@ -65,6 +65,14 @@ export function RehireRequestDialog({
   const [designationId, setDesignationId] = useState("");
 
   const { isFieldOfficer, unitIds } = useFieldOfficerUnitScope();
+
+  // Blacklisted ("Do not rehire") people are shown but cannot be sent for rehire.
+  const blockQ = useQuery({
+    queryKey: ["rehire", "block", match?.id],
+    enabled: open && !!match?.id,
+    queryFn: () => fetchRehireBlockReason(match!.id),
+  });
+  const blockReason = blockQ.data ?? null;
 
   const unitsQ = useQuery({
     queryKey: ["rehire", "units-lite"],
@@ -257,10 +265,19 @@ export function RehireRequestDialog({
             <span className="font-medium text-foreground">
               {match?.employee_code || match?.candidate_code || "an existing record"}
             </span>
-            {match?.status ? ` (${match.status})` : ""}. Would you like to re-initiate the hiring
-            process?
+            {match?.status ? ` (${match.status})` : ""}.
+            {blockReason ? "" : " Would you like to re-initiate the hiring process?"}
           </DialogDescription>
         </DialogHeader>
+
+        {blockReason && (
+          <p
+            data-testid="rehire-blocked"
+            className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm font-medium text-rose-700 dark:text-rose-300"
+          >
+            {blockReason}
+          </p>
+        )}
 
         {stage === "docs" && (
           <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
@@ -358,13 +375,15 @@ export function RehireRequestDialog({
           </div>
         )}
 
-        {stage === "docs" && match && <DocumentChecklist id={match.id} purpose="rehire" />}
+        {stage === "docs" && !blockReason && match && <DocumentChecklist id={match.id} purpose="rehire" />}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          {stage === "confirm" ? (
-            <Button onClick={() => setStage("docs")}>Re-initiate hiring</Button>
+          {blockReason ? null : stage === "confirm" ? (
+            <Button disabled={blockQ.isLoading} onClick={() => setStage("docs")}>
+              Re-initiate hiring
+            </Button>
           ) : (
             <Button disabled={mut.isPending} onClick={() => mut.mutate()}>
               {mut.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

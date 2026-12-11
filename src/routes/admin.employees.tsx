@@ -42,7 +42,7 @@ import {
   SalaryBreakdownTable,
 } from "./admin.contracts.client-contracts";
 
-import { notifyOnboardingApprovers, notifyUser, createNotification } from "@/lib/notifications";
+import { notifyOnboardingApprovers, notifyUser, createNotification, notifyReportingManagers } from "@/lib/notifications";
 import { createContext, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -3460,6 +3460,28 @@ function EmployeesPage() {
             "Employee offboarded, but inventory return failed to post. Please review Stock Ledger.",
           );
         }
+      }
+
+      // Tell the team: reporting managers (field officers) and HR / leadership approvers.
+      try {
+        const who = candidate.full_name || candidate.employee_code || "An employee";
+        const what = isDeferred
+          ? `${who}'s exit has started (${reasonName}). Login stays open until the uniform/asset collection is confirmed.`
+          : `${who} has been offboarded (${reasonName}) and can no longer sign in.${noHire ? " Marked Do not rehire." : ""}`;
+        const note = {
+          type: isDeferred ? "employee_offboarding_started" : "employee_offboarded",
+          title: isDeferred ? `Exit started · ${who}` : `Employee offboarded · ${who}`,
+          message: what,
+          link: "/admin/employees",
+          entityType: "candidate",
+          entityId: candidate.id,
+        };
+        await Promise.all([
+          notifyReportingManagers(candidate.id, note),
+          notifyOnboardingApprovers(note),
+        ]);
+      } catch (e) {
+        console.warn("Offboarding notifications failed", e);
       }
 
       await logActivity({

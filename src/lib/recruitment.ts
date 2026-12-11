@@ -290,3 +290,28 @@ export const fmtDateTime = (s: string | null | undefined) =>
   s ? new Date(s).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
 export const monthStartIso = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).toISOString(); };
 export const PAGE_SIZE = 25;
+
+/** Tell the recruiter who scheduled a round how it went (the interviewer may be someone else). */
+export async function notifyInterviewResult(
+  interview: Pick<RecInterview, "id" | "round_no" | "candidate_id" | "created_by">,
+  candidateName: string,
+  decision: "approved" | "rejected",
+  nextStage: string,
+  rating: number,
+) {
+  const { createNotification, currentUserId } = await import("@/lib/notifications");
+  const actor = await currentUserId();
+  if (!interview.created_by || interview.created_by === actor) return;
+  await createNotification({
+    userId: interview.created_by,
+    type: "interview_result",
+    title: `Round ${interview.round_no} ${decision === "approved" ? "cleared" : "rejected"} · ${candidateName}`,
+    message:
+      decision === "approved"
+        ? `${candidateName} cleared round ${interview.round_no} (rating ${rating}/5). Next: ${stageLabel(nextStage)}.`
+        : `${candidateName} was rejected in round ${interview.round_no} (rating ${rating}/5).`,
+    link: `/admin/hr/recruitment/candidates/${interview.candidate_id}`,
+    entityType: "rec_candidate",
+    entityId: interview.candidate_id,
+  });
+}

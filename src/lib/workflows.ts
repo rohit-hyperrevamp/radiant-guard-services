@@ -151,6 +151,21 @@ export async function findCandidateByAadhaar(aadhaar: string) {
   }> | null)?.[0]) ?? null;
 }
 
+/**
+ * Why this person cannot be rehired (blacklisted / "Do not rehire"), or null.
+ * Uses the database helper (visible to field officers too); falls back to the
+ * candidate row while the helper is not deployed.
+ */
+export async function fetchRehireBlockReason(candidateId: string): Promise<string | null> {
+  if (!candidateId) return null;
+  const { data, error } = await supabase.rpc("rehire_block_reason" as never, { _candidate_id: candidateId } as never);
+  if (!error) return ((data as unknown) as string | null) || null;
+  const { data: row } = await supabase.from("candidates").select("no_hire").eq("id", candidateId).maybeSingle();
+  return (row as { no_hire?: boolean } | null)?.no_hire
+    ? 'Blacklisted — marked "Do not rehire". This person cannot be rehired.'
+    : null;
+}
+
 export async function fetchOpenRehireForAadhaar(aadhaar: string): Promise<RehireRequest | null> {
   const clean = (aadhaar ?? "").replace(/\D/g, "");
   if (clean.length !== 12) return null;
@@ -334,6 +349,9 @@ export async function createRehireRequest(input: {
   const approvalStep = nextStep(steps, requestStep.step_order);
   const actor = await currentActor();
 
+  const blocked = await fetchRehireBlockReason(input.previousCandidateId);
+  if (blocked) throw new Error(blocked);
+
   const existing = await fetchOpenRehireForAadhaar(input.aadhaarNumber);
   if (existing) {
     throw new Error(
@@ -406,6 +424,8 @@ async function enableRehiredCandidate(
 ): Promise<string> {
   const candidateId = request.new_candidate_id || request.previous_candidate_id;
   if (!candidateId) throw new Error("No employee record is linked to this rehire request.");
+  const blocked = await fetchRehireBlockReason(candidateId);
+  if (blocked) throw new Error(blocked);
 
   const { data: prev, error: prevErr } = await supabase
     .from("candidates")
@@ -415,21 +435,15 @@ async function enableRehiredCandidate(
   if (prevErr) throw prevErr;
   const existingCode = ((prev as { employee_code?: string | null } | null)?.employee_code ?? "").trim();
 
-  let code = existingCode;
-  if (!keepEmployeeCode || !existingCode) {
-    const { data: seq, error: seqErr } = await supabase.rpc("nextval" as never, {
-      sequence_name: "employee_code_seq",
-    } as never);
-    if (seqErr) throw seqErr;
-    code = `EMP-${String(seq as unknown as number).padStart(3, "0")}`;
-  }
+  // A new ID comes from the one numeric employee ID series: the database
+  // trigger set_employee_code fills an empty code when the row becomes active.
+  const code = keepEmployeeCode && existingCode ? existingCode : "";
 
   const { error } = await supabase
     .from("candidates")
     .update({
       status: "active",
       is_enabled: true,
-      no_hire: false,
       employee_code: code,
       ...(request.unit_id ? { unit_id: request.unit_id } : {}),
       ...(request.role_key ? { role_key: request.role_key } : {}),
@@ -441,6 +455,11 @@ async function enableRehiredCandidate(
     } as never)
     .eq("id", candidateId);
   if (error) throw error;
+  let issuedCode = code;
+  if (!issuedCode) {
+    const { data: after } = await supabase.from("candidates").select("employee_code").eq("id", candidateId).maybeSingle();
+    issuedCode = ((after as { employee_code?: string | null } | null)?.employee_code ?? "").trim();
+  }
 
   // Replace (not merge) the old deployment mapping — a rehire moves the person
   // to the unit chosen at request time; stale rows from the previous stint are
@@ -515,7 +534,7 @@ async function enableRehiredCandidate(
       .eq("id", candidateId);
   }
 
-  return code;
+  return issuedCode;
 }
 
 

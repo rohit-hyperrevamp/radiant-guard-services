@@ -11,6 +11,7 @@ import { logActivity } from "@/lib/activity-log";
 import {
   fetchCandidate, fmtDateTime, inr, recDb, REC_BUCKET, REC_MODULE, stageLabel, stageTone,
   type RecCandidate, type RecInterview,
+  notifyInterviewResult,
 } from "@/lib/recruitment";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +47,7 @@ export function InterviewReviewSheet({
       const { data, error } = await recDb.rpc("rec_submit_interview_result", { _interview_id: interview.id, _decision: decision, _feedback: feedback.trim(), _rating: rating });
       if (error) throw error;
       void logActivity({ module: REC_MODULE, action: decision === "approved" ? "approve" : "reject", entityType: "rec_interviews", entityId: interview.id, entityLabel: `${c?.full_name ?? "Candidate"} round ${interview.round_no}`, details: { next_stage: data, rating } });
+      void notifyInterviewResult(interview, c?.full_name ?? "Candidate", decision, String(data), rating).catch(() => undefined);
       await qc.invalidateQueries({ queryKey: ["rec"] });
       toast.success(decision === "approved" ? `Approved — now ${stageLabel(String(data))}` : "Rejected");
       onClose();
