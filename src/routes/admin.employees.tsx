@@ -12,7 +12,9 @@ import { useIsHrHead } from "@/lib/use-hr-head";
 import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
 import { EmployeePostingsDialog } from "@/components/EmployeePostingsDialog";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
-import { RecordViewButton } from "@/components/RecordViewButton";
+import { SensitiveInput, SensitiveValue } from "@/components/SensitiveValue";
+import { EmployeeRecordView, type EmployeeViewRecord } from "@/components/EmployeeRecordView";
+import { maskSensitive } from "@/lib/sensitive";
 import { useServerFn } from "@tanstack/react-start";
 import { endOffboardedSessions } from "@/lib/offboarding.functions";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -73,6 +75,7 @@ import {
   X,
   Pencil,
   BellRing,
+  Eye,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -2191,7 +2194,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     });
   }, [candidates, qc]);
 
-  const { roleKey, isSuperAdmin, can, canSub, canAction } = useCurrentPermissions();
+  const { roleKey, isSuperAdmin, can, canSub, canAction, canExplicit } = useCurrentPermissions();
   const isFieldOfficer = roleKey === "field_officer" && !isSuperAdmin;
   const isHrExecutive = roleKey === "hr_executive" && !isSuperAdmin;
   const canAddEmployee = canAction(
@@ -2201,6 +2204,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     isSuperAdmin || ["admin", "super_admin", "hr", "leadership"].includes(roleKey ?? ""),
   );
   const canOffboard = canAction("employees", "offboard", "edit");
+  // Edit buttons (row menu, record view, ?edit= links) follow Employees → Edit employee details.
+  const canEditEmployees = isSuperAdmin || canAction("employees", "edit", "edit");
   // Internal (non-billable) staff: HR / leadership by Access Control; field officers add billable guards only.
   const canAddNonBillable = isSuperAdmin || canAction("employees", "non_billable", "edit", false);
   // Onboarding approval is scoped to the Employees → Approvals sub-module only.
@@ -2314,7 +2319,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   const [postingsFor, setPostingsFor] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<CandidateListItem | null>(null);
   const [rejectReason, setRejectReason] = useState("");
-  const [approvePreview, setApprovePreview] = useState<CandidateListItem | null>(null);
+  // Read-only record view (View / eye / ?review= links). Editing only via the explicit Edit.
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const [signTarget, setSignTarget] = useState<{ id: string; docType: DocType } | null>(null);
   const [offboardTarget, setOffboardTargetRaw] = useState<CandidateListItem | null>(null);
   const setOffboardTarget = (c: CandidateListItem | null) => {
@@ -2884,7 +2890,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     employee_code: c.employee_code || "",
     candidate_code: c.candidate_code || "",
     full_name: c.full_name || "",
-    aadhaar_number: c.aadhaar_number || "",
+    // Exports carry Aadhaar masked unless the user may see hidden details (employees::view_sensitive).
+    aadhaar_number: canExplicit("employees", "view_sensitive") ? c.aadhaar_number || "" : maskSensitive("aadhaar_number", c.aadhaar_number),
     mobile: c.mobile || "",
     email: c.email || "",
     role: roleNameOf(c.role_key),
@@ -4139,16 +4146,19 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   };
 
   const openedFromSearchRef = useRef<string | null>(null);
+  // `?review=` (notifications, approvals, "View") opens the read-only view; only `?edit=` opens the editor.
   useEffect(() => {
     const id = routeSearch.edit ?? routeSearch.review;
     if (!id || openedFromSearchRef.current === id) return;
     openedFromSearchRef.current = id;
-    void openEditor(id);
+    if (routeSearch.edit && canEditEmployees) void openEditor(id);
+    else setViewingId(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeSearch.edit, routeSearch.review]);
 
   const employeeActions = (c: CandidateListItem) => <EmployeeRowActions
-    id={c.id} canEdit={!isHrExecutive}
+    id={c.id} canEdit={!isHrExecutive && canEditEmployees}
+    onView={() => setViewingId(c.id)}
     editLocked={c.status === "inactive" && !canEditInactiveProfile}
     opening={openingCandidateId === c.id} hasExit={hasEmployeeOffboarding(c)}
     onEdit={() => void openEditor(c.id)}
@@ -4403,7 +4413,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           )}
           {mode === "employee" && columnsVisible.dob && (
             <td data-label="Date of birth" className="whitespace-nowrap px-4 py-3 text-sm text-muted-foreground">
-              {fmtDate(c.date_of_birth)}
+              <SensitiveValue field="date_of_birth" value={c.date_of_birth ? fmtDate(c.date_of_birth) : null} context="employee list"
+                subject={{ kind: "employee", id: c.id, name: c.full_name }} />
             </td>
           )}
           {mode === "employee" && columnsVisible.doj && (
@@ -4591,7 +4602,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => setApprovePreview(c)}
+                      onClick={() => setViewingId(c.id)}
                       disabled={approveMut.isPending}
                       className="h-8 rounded-full px-3 text-[12px]"
                       title="Review & approve"
@@ -4599,16 +4610,22 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                       <Check className="mr-1 h-3.5 w-3.5" /> Approve
                     </Button>
                   ) : null}
-                  <RecordViewButton
-                    record={c}
-                    title="Employee details"
-                    onEdit={isHrExecutive ? undefined : () => void openEditor(c.id)}
-                  />
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 w-8 p-0 text-muted-foreground hover:text-accent"
+                    onClick={() => setViewingId(c.id)}
+                    aria-label="View"
+                    title="View"
+                    data-no-confirm="true"
+                  >
+                    <Eye className="h-4 w-4" />
+                  </Button>
                   {openingCandidateId === c.id && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Opening editor" />}
                   <RowActionsMenu
                     actions={[
                       {
-                        label: editLocked ? "View profile (read-only)" : "Open full editor",
+                        label: "Full profile",
                         icon: FileText,
                         onClick: () =>
                           void navigate({
@@ -4621,7 +4638,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                         label: editLocked ? lockedTitle : "Quick edit",
                         icon: Edit2,
                         onClick: () => void openEditor(c.id),
-                        hidden: isHrExecutive,
+                        hidden: isHrExecutive || !canEditEmployees,
                         disabled: openingCandidateId === c.id || editLocked,
                       },
                       {
@@ -4629,7 +4646,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                         icon: Check,
                         hidden: !(canDecide && rehire?.canAct),
                         disabled: approveMut.isPending,
-                        onClick: () => setApprovePreview(c),
+                        onClick: () => setViewingId(c.id),
                       },
                       {
                         label: `Client sites (${siteCount})`,
@@ -5440,129 +5457,33 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={!!approvePreview}
-        onOpenChange={(o) => {
-          if (!o) setApprovePreview(null);
+      {/* View means view: every View / eye / approval link opens this read-only record.
+          Edit appears only with Employees → Edit; the joiner's current approver gets Approve / Send back. */}
+      <EmployeeRecordView
+        candidateId={viewingId}
+        onClose={() => setViewingId(null)}
+        onEdit={canEditEmployees ? (r) => {
+          if (r.status === "inactive" && !canEditInactiveProfile) {
+            toast.error("Only leadership or super admin can edit an inactive employee's profile.");
+            return;
+          }
+          void openEditor(r.id);
+        } : undefined}
+        review={{
+          canDecide: (r) => canDecideJoiner(r.id),
+          busy: approveMut.isPending || rejectMut.isPending,
+          approveLabel: (r) => {
+            const st = joinerState(r.id);
+            return st && !st.is_last ? `Approve "${st.step_name}" · send to next step` : "Approve";
+          },
+          onApprove: async (r) => {
+            const c = r as unknown as CandidateListItem;
+            if (await advanceJoinerStep(c)) { setViewingId(null); return; }
+            approveMut.mutate(c, { onSuccess: () => setViewingId(null) });
+          },
+          onSendBack: (r, reason) => rejectMut.mutate({ c: r as unknown as CandidateListItem, reason }),
         }}
-      >
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Review candidate before approval</DialogTitle>
-            <DialogDescription>
-              Confirm the details below. Approving assigns an Employee ID and activates access.
-            </DialogDescription>
-          </DialogHeader>
-          {approvePreview &&
-            (() => {
-              const c = approvePreview;
-              const roleName =
-                rolesList.find((r) => r.key === c.role_key)?.name ?? c.role_key ?? "—";
-              const unit = units.find((u) => u.id === c.unit_id);
-              const unitLabel = unit
-                ? `${unit.customer_name ? unit.customer_name + " — " : ""}${unit.name}${unit.code ? ` (${unit.code})` : ""}`
-                : "—";
-              const desig = designations.find((d) => d.id === c.designation_id);
-              const desigLabel = desig
-                ? `${desig.name}${unit && unit.is_billable === false ? " · Non-billable" : ""}`
-                : "—";
-              const aad = c.aadhaar_number
-                ? `•••• •••• ${String(c.aadhaar_number).slice(-4)}`
-                : "—";
-              const Row = ({ k, v }: { k: string; v: React.ReactNode }) => (
-                <div className="flex items-start justify-between gap-3 py-1.5">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    {k}
-                  </span>
-                  <span className="text-right text-sm font-medium text-foreground">{v || "—"}</span>
-                </div>
-              );
-              return (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-3 rounded-xl border border-border/60 bg-muted/40 p-3">
-                    {c.photo_url ? (
-                      <img loading="lazy" decoding="async"
-                        src={c.photo_url}
-                        alt={c.full_name ?? ""}
-                        className="h-14 w-14 rounded-full object-cover ring-2 ring-border"
-                      />
-                    ) : (
-                      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-lg font-bold text-primary">
-                        {(c.full_name ?? "?").slice(0, 1).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <div className="truncate font-display text-base font-semibold text-foreground">
-                        {c.full_name || "Unnamed"}
-                      </div>
-                      <div className="text-[11px] font-mono text-muted-foreground">
-                        {c.employee_code || c.candidate_code || "—"}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="divide-y divide-border/50 rounded-xl border border-border/60 px-3">
-                    <Row k="Role" v={roleName} />
-                    <Row k="Designation" v={desigLabel} />
-                    <Row k="Client" v={unitLabel} />
-                    <Row k="Mobile" v={c.mobile ?? "—"} />
-                    <Row k="Email" v={c.email ?? "—"} />
-                    <Row k="Aadhaar" v={aad} />
-                    <Row k="DOB" v={fmtDate(c.date_of_birth)} />
-                    <Row k="Joining date" v={fmtDate(c.preferred_joining_date)} />
-                  </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Need to change something? Cancel and open the candidate to edit, or reject with
-                    a reason for the field officer.
-                  </p>
-                </div>
-              );
-            })()}
-          <DialogFooter className="gap-2 sm:gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setApprovePreview(null)}
-              disabled={approveMut.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="outline"
-              className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
-              data-force-enabled="true"
-              onClick={() => {
-                const c = approvePreview;
-                if (!c) return;
-                setApprovePreview(null);
-                setRejectTarget(c);
-                setRejectReason("");
-              }}
-              disabled={approveMut.isPending}
-            >
-              <X className="mr-1 h-4 w-4" /> Reject
-            </Button>
-            <Button
-              className="bg-emerald-600 text-white hover:bg-emerald-700"
-              data-force-enabled="true"
-              onClick={async () => {
-                const c = approvePreview;
-                if (!c) return;
-                if (await advanceJoinerStep(c)) { setApprovePreview(null); return; }
-                approveMut.mutate(c, { onSuccess: () => setApprovePreview(null) });
-              }}
-              disabled={approveMut.isPending}
-            >
-              {approveMut.isPending ? (
-                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
-              ) : (
-                <Check className="mr-1 h-4 w-4" />
-              )}
-              {approvePreview && joinerState(approvePreview.id) && !joinerState(approvePreview.id)!.is_last
-                ? `Approve "${joinerState(approvePreview.id)!.step_name}" · send to next step`
-                : "Confirm approval"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      />
 
       <Dialog
         open={!!rejectTarget}
@@ -6104,12 +6025,6 @@ function StatusBadge({ status }: { status: string }) {
       {label}
     </span>
   );
-}
-
-function maskAadhaar(n: string) {
-  const d = (n ?? "").replace(/\D/g, "");
-  if (d.length < 4) return d || "—";
-  return `XXXX XXXX ${d.slice(-4)}`;
 }
 
 // ---------------- Wizard ---------------- //
@@ -8004,11 +7919,14 @@ function CandidateWizard({
                       <div className="grid grid-cols-1 gap-4">
                         {at("aadhaar") && (
                           <Field label="Aadhaar Number" required>
-                            <Input
-                              format="aadhaar"
+                            {/* A saved Aadhaar stays masked until "Change" (eye reveals, logged). */}
+                            <SensitiveInput
+                              field="aadhaar_number"
+                              subject={editing?.id ? { kind: "employee", id: editing.id, name: editing.full_name } : undefined}
+                              inputProps={{ format: "aadhaar", onBlur: () => void checkAadhaarForRehire(form.aadhaar_number) }}
                               value={form.aadhaar_number}
-                              onChange={(e) => {
-                                const clean = e.target.value.replace(/\D/g, "").slice(0, 12);
+                              onChange={(raw) => {
+                                const clean = raw.replace(/\D/g, "").slice(0, 12);
                                 const savedVerifiedAadhaar = String(
                                   form.other_info?.digilocker_verified_aadhaar ?? "",
                                 ).replace(/\D/g, "");
@@ -8029,7 +7947,6 @@ function CandidateWizard({
                                   void checkAadhaarForRehire(clean);
                                 }
                               }}
-                              onBlur={() => void checkAadhaarForRehire(form.aadhaar_number)}
                             />
                             {aadhaarChecking && (
                               <div className="mt-1 text-[11px] text-muted-foreground">
@@ -8101,11 +8018,13 @@ function CandidateWizard({
                         )}
                         {at("pan") && (
                           <Field label="PAN Number" required anchor="pan_number">
-                            <Input
-                              format="pan"
+                            <SensitiveInput
+                              field="pan_number"
+                              subject={editing?.id ? { kind: "employee", id: editing.id, name: editing.full_name } : undefined}
+                              inputProps={{ format: "pan" }}
                               value={form.pan_number}
-                              onChange={(e) => {
-                                const next = e.target.value.toUpperCase();
+                              onChange={(raw) => {
+                                const next = raw.toUpperCase();
                                 set("pan_number", next);
                                 const savedPan = String(
                                   form.other_info?.pan_verified_number ?? "",
@@ -8727,28 +8646,27 @@ function CandidateWizard({
                           />
                         </Field>
                         <Field label="Account Number" required anchor="bank_account_number">
-                          <Input
+                          <SensitiveInput
+                            field="bank_account_number"
+                            subject={editing?.id ? { kind: "employee", id: editing.id, name: editing.full_name } : undefined}
                             value={form.bank_account_number}
-                            inputMode="numeric"
-                            onChange={(e) => {
+                            inputProps={{ inputMode: "numeric", className: "font-mono" }}
+                            onChange={(raw) => {
                               setBankVerified(false);
-                              set(
-                                "bank_account_number",
-                                e.target.value.replace(/\D/g, "").slice(0, 18),
-                              );
+                              set("bank_account_number", raw.replace(/\D/g, "").slice(0, 18));
                             }}
-                            className="font-mono"
                           />
                         </Field>
                         <Field label="IFSC Code" required anchor="bank_ifsc">
-                          <Input
+                          <SensitiveInput
+                            field="bank_ifsc"
+                            subject={editing?.id ? { kind: "employee", id: editing.id, name: editing.full_name } : undefined}
                             value={form.bank_ifsc}
-                            onChange={(e) => {
+                            inputProps={{ placeholder: "e.g. SBIN0001234", className: "font-mono uppercase" }}
+                            onChange={(raw) => {
                               setBankVerified(false);
-                              set("bank_ifsc", e.target.value.toUpperCase().slice(0, 11));
+                              set("bank_ifsc", raw.toUpperCase().slice(0, 11));
                             }}
-                            placeholder="e.g. SBIN0001234"
-                            className="font-mono uppercase"
                           />
                         </Field>
                         <Field label="Bank Name">
@@ -9446,9 +9364,9 @@ function CandidateWizard({
                             [
                               ["Name", form.full_name],
                               ["Mobile", form.mobile],
-                              ["Aadhaar", form.aadhaar_number],
-                              ["PAN", form.pan_number],
-                              ["Bank A/c", form.bank_account_number],
+                              ["Aadhaar", maskSensitive("aadhaar_number", form.aadhaar_number)],
+                              ["PAN", maskSensitive("pan_number", form.pan_number)],
+                              ["Bank A/c", maskSensitive("bank_account_number", form.bank_account_number)],
                               ["Unit", units.find((u) => u.id === form.unit_ids[0])?.name ?? ""],
                             ] as Array<[string, string]>
                           ).map(([label, value]) => (

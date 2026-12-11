@@ -10,6 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { logActivity } from "@/lib/activity-log";
 import { addEvent, recDb, REC_MODULE, REQUIRED_EMPLOYEE_DETAILS, type RecCandidate } from "@/lib/recruitment";
 import { DocumentChecklist } from "./DocumentChecklist";
+import { SensitiveInput } from "@/components/SensitiveValue";
+import { sensitiveFieldOf } from "@/lib/sensitive";
 
 type D = Record<string, string | boolean>;
 const REQ = new Set(REQUIRED_EMPLOYEE_DETAILS.map(([k]) => k));
@@ -83,6 +85,10 @@ export function EmployeeDetailsDialog({ candidate, onClose }: { candidate: RecCa
                         <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
                         <SelectContent>{OPTS[k].map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}</SelectContent>
                       </Select>
+                    ) : sensitiveFieldOf(k) ? (
+                      // Saved Aadhaar / PAN / bank / UAN / ESIC / DOB stay masked until "Change".
+                      <SensitiveInput field={sensitiveFieldOf(k)!} value={String(d[k] ?? "")} onChange={(v) => set(k, v)}
+                        inputProps={{ type: type ?? "text" }} subject={{ kind: "recruit", id: candidate.id, name: candidate.full_name }} />
                     ) : (
                       <Input type={type ?? "text"} value={String(d[k] ?? "")} onChange={(e) => set(k, e.target.value)} />
                     )}

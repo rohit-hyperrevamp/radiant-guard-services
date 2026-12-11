@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { RehireEnableDialog } from "@/components/RehireEnableDialog";
+import { SensitiveValue } from "@/components/SensitiveValue";
 import { supabase } from "@/integrations/supabase/client";
 import {
   actOnRehireRequest,
@@ -135,7 +136,8 @@ export function RehireReviewDialog({
           {request && (
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Aadhaar" value={request.aadhaar_number} />
+                <Field label="Aadhaar" value={<SensitiveValue field="aadhaar_number" value={request.aadhaar_number} context="rehire review"
+                  subject={request.previous_candidate_id ? { kind: "employee", id: request.previous_candidate_id, name: request.full_name } : undefined} />} />
                 <Field label="Mobile" value={request.mobile || "—"} />
                 <Field label="Previous employee ID" value={prevQ.data?.employee_code || prevQ.data?.candidate_code || "—"} />
                 <Field label="New employee ID" value={request.new_employee_code || "Pending HR"} />
@@ -263,7 +265,7 @@ function DocumentPill({ href, label }: { href: string; label: string }) {
   );
 }
 
-function Field({ label, value }: { label: string; value: string }) {
+function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="rounded-xl border border-border bg-card px-3 py-2">
       <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</div>

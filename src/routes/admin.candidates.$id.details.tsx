@@ -1,5 +1,7 @@
 import { PageSkeleton } from "@/components/Skeletons";
 import { EmployeeChangeRequest } from "@/components/EmployeeChangeRequest";
+import { SensitiveValue } from "@/components/SensitiveValue";
+import type { SensitiveField } from "@/lib/sensitive";
 import { useIsHrHead } from "@/lib/use-hr-head";
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -88,6 +90,8 @@ const SECTIONS = [
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
+// Sections that are plain forms (read-only until Edit).
+const FORM_SECTIONS = new Set<SectionId>(["basic", "units", "physical", "compliance", "knowledge", "contacts", "identification", "criminal", "nominee"]);
 
 const SECTION_GROUPS: { id: string; label: string; icon: typeof Activity; sections: SectionId[] }[] = [
   { id: "profile", label: "Personal", icon: Activity, sections: ["basic", "contacts", "physical", "nominee"] },
@@ -136,8 +140,10 @@ function buildCandidatePayload(form: any) {
 }
 
 export const Route = createFileRoute("/admin/candidates/$id/details")({
-  validateSearch: (search: Record<string, unknown>): { section?: string } => ({
+  // The page opens read-only; `mode=edit` (or the Edit button, with Edit permission) unlocks the forms.
+  validateSearch: (search: Record<string, unknown>): { section?: string; mode?: "edit" } => ({
     section: typeof search.section === "string" ? search.section : undefined,
+    mode: search.mode === "edit" ? "edit" : undefined,
   }),
   head: () => ({
     meta: [
@@ -228,10 +234,18 @@ function CandidateDetailsPage() {
     if (form && active === "offboarding" && !hasExit) setActive("basic");
   }, [form, active, hasExit]);
 
-  const { roleKey, isSuperAdmin } = useCurrentPermissions();
+  const { roleKey, isSuperAdmin, canAction } = useCurrentPermissions();
   const isHrHead = useIsHrHead();
   const canEditInactiveProfile = isSuperAdmin || roleKey === "leadership" || roleKey === "super_admin" || isHrHead;
   const editLocked = form?.status === "inactive" && !canEditInactiveProfile;
+  // View means view: forms stay read-only until Edit, which needs Employees → Edit employee details.
+  const canEditEmployee = isSuperAdmin || canAction("employees", "edit", "edit");
+  const [editing, setEditing] = useState(search.mode === "edit");
+  const isEditing = editing && canEditEmployee && !editLocked;
+  const stopEditing = () => {
+    if (dirty && data) setForm(normalizeCandidate(data));
+    setEditing(false);
+  };
 
   const handleSave = async (closeAfter = false) => {
     if (!form) return;
@@ -264,6 +278,7 @@ function CandidateDetailsPage() {
         toast.success("Saved — company documents updated automatically");
       }
       setBaselinePayload(JSON.stringify(payload));
+      void qc.invalidateQueries({ queryKey: ["candidate-details", id] });
       void qc.invalidateQueries({ queryKey: DOCUMENT_FOLLOWUP_QK });
       if (closeAfter) navigate({ to: "/admin/employees" });
     } catch (e: any) {
@@ -304,7 +319,7 @@ function CandidateDetailsPage() {
           </div>
         </div>
         <div className="mobile-glass-bar sticky-action-bar scrollbar-hide sticky z-20 -mx-2 flex max-w-[calc(100%+1rem)] flex-nowrap items-center justify-start gap-1.5 overflow-x-auto rounded-xl border border-border/60 bg-card/85 p-2 shadow-lg sm:static sm:mx-0 sm:max-w-full sm:flex-wrap sm:justify-end sm:overflow-visible sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
-          {(form.status === "active" || form.status === "approved") && (
+          {canEditEmployee && (form.status === "active" || form.status === "approved") && (
             <EmployeeChangeRequest candidateId={id} current={form as unknown as Record<string, unknown>} />
           )}
           {(form.status === "pending" || form.status === "rejected" || form.status === "draft") && (
@@ -318,10 +333,22 @@ function CandidateDetailsPage() {
             </Button>
           )}
 
-          <Button variant="outline" size="sm" onClick={() => router.history.back()}>
-            Cancel
-          </Button>
-          {dirty && (
+          {!isEditing && canEditEmployee && (
+            <Button size="sm" variant="outline" className="gap-1" onClick={() => setEditing(true)} disabled={editLocked}
+              title={editLocked ? "Only leadership or super admin can edit an inactive profile." : "Edit this profile"}>
+              <Pencil className="h-4 w-4" /> Edit
+            </Button>
+          )}
+          {isEditing ? (
+            <Button variant="outline" size="sm" onClick={stopEditing}>
+              {dirty ? "Discard changes" : "Done"}
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" onClick={() => router.history.back()}>
+              Back
+            </Button>
+          )}
+          {isEditing && dirty && (
             <>
               <Button size="sm" onClick={() => handleSave(false)} disabled={saving || editLocked} title={editLocked ? "Only leadership or super admin can edit an inactive profile." : undefined}>
                 {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
@@ -387,7 +414,14 @@ function CandidateDetailsPage() {
           {active === "documents" && <div className="space-y-6">
             <DocumentChecklist id={id} employee={form} />
           </div>}
+          {!isEditing && FORM_SECTIONS.has(active) && (
+            <p className="mb-4 rounded-lg border border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              Read-only view.{canEditEmployee ? " Press Edit at the top to change details." : ""} Aadhaar, PAN, bank, UAN, ESIC and date of birth stay masked — use the eye.
+            </p>
+          )}
           {active === "basic" && <BasicSection form={form} />}
+          {/* View means view: every form section is read-only (disabled) until Edit. */}
+          <fieldset disabled={!isEditing} className="m-0 min-w-0 border-0 p-0">
           {active === "units" && <UnitMappingSection candidateId={id} candidateName={form.full_name ?? ""} primaryUnitId={form.unit_id ?? null} />}
           {active === "physical" && (
             <PhysicalSection form={form} setSection={setSection} set={set} />
@@ -422,6 +456,7 @@ function CandidateDetailsPage() {
           {active === "nominee" && (
             <NomineeSection form={form} setSection={setSection} set={set} />
           )}
+          </fieldset>
           {active === "company_docs" && (
             <CandidateCompanyDocuments
               candidateId={id}
@@ -475,10 +510,23 @@ function BasicSection({ form }: { form: any }) {
         <Field label="Full Name"><Input value={form.full_name || ""} readOnly /></Field>
         <Field label="Mobile"><Input value={form.mobile || ""} readOnly /></Field>
         <Field label="Email"><Input value={form.email || ""} readOnly /></Field>
-        <Field label="DOB"><Input value={form.date_of_birth || ""} readOnly /></Field>
+        <Field label="DOB"><MaskedBox field="date_of_birth" form={form} /></Field>
         <Field label="Gender"><Input value={form.gender || ""} readOnly /></Field>
-        <Field label="Aadhaar"><Input value={form.aadhaar_number || ""} readOnly /></Field>
+        <Field label="Aadhaar"><MaskedBox field="aadhaar_number" form={form} /></Field>
+        <Field label="PAN"><MaskedBox field="pan_number" form={form} /></Field>
+        <Field label="Bank account"><MaskedBox field="bank_account_number" form={form} /></Field>
+        <Field label="IFSC"><MaskedBox field="bank_ifsc" form={form} /></Field>
       </div>
+    </div>
+  );
+}
+
+/** Read-only box for a hidden detail (masked, eye to reveal / request access). */
+function MaskedBox({ field, form }: { field: SensitiveField; form: any }) {
+  return (
+    <div className="flex h-9 min-w-0 items-center rounded-md border border-input bg-muted/30 px-3 text-sm">
+      <SensitiveValue field={field} value={form[field]} context="employee profile"
+        subject={{ kind: "employee", id: String(form.id), name: form.full_name ?? null }} />
     </div>
   );
 }

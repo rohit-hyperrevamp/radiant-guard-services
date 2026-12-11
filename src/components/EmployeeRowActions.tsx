@@ -45,8 +45,11 @@ export function EmployeeRowActions({
   statusActive,
   statusDisabled,
   onEnableRehire,
+  onView,
 }: {
   id: string;
+  /** Read-only view (preferred). Without it the eye opens the full profile page, which is read-only until Edit. */
+  onView?: () => void;
   canEdit: boolean;
   editLocked: boolean;
   opening: boolean;
@@ -81,19 +84,33 @@ export function EmployeeRowActions({
           aria-label="Opening editor"
         />
       )}
-      <Button
-        asChild
-        variant="ghost"
-        size="icon"
-        data-no-pill
-        title="View employee profile"
-        aria-label="View employee profile"
-        className="h-8 w-8 rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
-      >
-        <Link to="/admin/candidates/$id/details" params={{ id }} search={{ section: "basic" }}>
+      {onView ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          data-no-pill
+          title="View employee"
+          aria-label="View employee"
+          onClick={onView}
+          className="h-8 w-8 rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+        >
           <Eye className="h-4 w-4" />
-        </Link>
-      </Button>
+        </Button>
+      ) : (
+        <Button
+          asChild
+          variant="ghost"
+          size="icon"
+          data-no-pill
+          title="View employee profile"
+          aria-label="View employee profile"
+          className="h-8 w-8 rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+        >
+          <Link to="/admin/candidates/$id/details" params={{ id }} search={{ section: "basic" }}>
+            <Eye className="h-4 w-4" />
+          </Link>
+        </Button>
+      )}
       <RowActionsMenu
         label="More employee actions"
         actions={[

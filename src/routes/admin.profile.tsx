@@ -62,6 +62,7 @@ import {
   type DocType,
 } from "@/lib/company-documents";
 import { logActivity } from "@/lib/activity-log";
+import { SensitiveValue } from "@/components/SensitiveValue";
 import { OffboardingRecordsSection } from "@/components/offboarding-records-section";
 
 export const Route = createFileRoute("/admin/profile")({
@@ -855,6 +856,8 @@ function ProfilePage() {
   }
 
   const lookups = lookupsQ.data;
+  // Own hidden details: masked like everywhere else; the eye reveals them (logged as "self").
+  const me = { kind: "employee" as const, id: profile.id, name: profile.full_name };
   const stockItems = stockBalanceQ.data ?? [];
   const postings = postingsQ.data?.postings ?? [];
   const manager = postingsQ.data?.manager ?? null;
@@ -1189,7 +1192,7 @@ function ProfilePage() {
             <InfoRow label="Email" value={profile.email} />
             <InfoRow
               label="Date of Birth"
-              value={profile.date_of_birth ?? "—"}
+              value={<SensitiveValue field="date_of_birth" value={profile.date_of_birth} subject={me} context="my profile" />}
             />
             <InfoRow label="Gender" value={profile.gender} />
             <InfoRow label="Marital Status" value={profile.marital_status} />
@@ -1235,8 +1238,8 @@ function ProfilePage() {
 
         <Section title="Identification" icon={IdCard}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <InfoRow label="Aadhaar" value={profile.aadhaar_number} />
-            <InfoRow label="PAN" value={profile.pan_number} />
+            <InfoRow label="Aadhaar" value={<SensitiveValue field="aadhaar_number" value={profile.aadhaar_number} subject={me} context="my profile" />} />
+            <InfoRow label="PAN" value={<SensitiveValue field="pan_number" value={profile.pan_number} subject={me} context="my profile" />} />
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             {[
@@ -1275,8 +1278,8 @@ function ProfilePage() {
         <Section title="Bank" icon={ShieldCheck}>
           <div className="grid gap-4 sm:grid-cols-2">
             <InfoRow label="Account Holder" value={profile.bank_account_holder} />
-            <InfoRow label="Account Number" value={profile.bank_account_number} />
-            <InfoRow label="IFSC" value={profile.bank_ifsc} />
+            <InfoRow label="Account Number" value={<SensitiveValue field="bank_account_number" value={profile.bank_account_number} subject={me} context="my profile" />} />
+            <InfoRow label="IFSC" value={<SensitiveValue field="bank_ifsc" value={profile.bank_ifsc} subject={me} context="my profile" />} />
             <InfoRow label="Bank" value={profile.bank_name} />
             <InfoRow label="Branch" value={profile.bank_branch} />
             <InfoRow label="Account Type" value={profile.bank_account_type} />

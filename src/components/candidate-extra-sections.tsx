@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { SensitiveInput, SensitiveValue } from "@/components/SensitiveValue";
 import {
   Select,
   SelectContent,
@@ -149,6 +150,8 @@ export function ComplianceSection({
   const esic = c.esic_enabled ?? true;
   const pt = c.pt_enabled ?? true;
   const branches = esicBranches ?? [];
+  // Saved UAN / ESIC numbers stay masked until "Change" (or the eye, for people allowed to see them).
+  const subject = form.id ? { kind: "employee" as const, id: String(form.id), name: form.full_name ?? null } : undefined;
   const hasUan: boolean | undefined = typeof c.has_uan === "boolean" ? c.has_uan : (String(c.uan ?? "").trim() ? true : undefined);
   
   const toggleRow = (label: string, desc: string, checked: boolean, onChange: (v: boolean) => void) => (
@@ -172,7 +175,8 @@ export function ComplianceSection({
         </Field>
         {hasUan ? (
           <Field label="UAN (Universal Account Number)" required>
-            <Input format="uan" value={c.uan ?? ""} onChange={(e) => setSection("compliance", { uan: e.target.value, has_uan: true })} />
+            <SensitiveInput field="uan" subject={subject} value={c.uan ?? ""} inputProps={{ format: "uan" }}
+              onChange={(v) => setSection("compliance", { uan: v, has_uan: true })} />
             <p className="mt-1 text-[11px] text-muted-foreground">
               12 digits and must start with 1.
               {c.uan && !/^1\d{11}$/.test(String(c.uan).trim()) ? <span className="ml-1 font-medium text-rose-500">Invalid UAN</span> : null}
@@ -214,7 +218,8 @@ export function ComplianceSection({
               )}
             </Field>
             <Field label="ESIC Number">
-              <Input format="esic" value={c.esic_number ?? ""} onChange={(e) => setSection("compliance", { esic_number: e.target.value })} />
+              <SensitiveInput field="esic_number" subject={subject} value={c.esic_number ?? ""} inputProps={{ format: "esic" }}
+                onChange={(v) => setSection("compliance", { esic_number: v })} />
             </Field>
           </div>
         )}
@@ -886,9 +891,9 @@ export function IdentificationSection({ form, set, setSection, hideWeapon = fals
   const weapon = form.other_info?.weapon_license ?? { has_weapon: false, uan: "", number: "", valid_until: "", valid_area: "" };
   const uploaded = [
     { label: "Photo", url: form.photo_url },
-    { label: "Aadhaar (Front)", url: form.aadhaar_image_url, number: form.aadhaar_number },
+    { label: "Aadhaar (Front)", url: form.aadhaar_image_url, number: form.aadhaar_number, field: "aadhaar_number" as const },
     { label: "Aadhaar (Back)", url: form.aadhaar_back_image_url },
-    { label: "PAN Card", url: form.pan_image_url, number: form.pan_number },
+    { label: "PAN Card", url: form.pan_image_url, number: form.pan_number, field: "pan_number" as const },
     { label: "Signature", url: form.signature_url },
   ];
   return (
@@ -906,7 +911,12 @@ export function IdentificationSection({ form, set, setSection, hideWeapon = fals
               <div className="flex h-24 items-center justify-center rounded bg-muted text-xs text-muted-foreground">Not uploaded</div>
             )}
             <p className="mt-2 text-xs font-medium">{u.label}</p>
-            {u.number && <p className="text-[10px] text-muted-foreground">{u.number}</p>}
+            {u.number && u.field && (
+              <p className="text-[10px] text-muted-foreground">
+                <SensitiveValue field={u.field} value={u.number} context="identification"
+                  subject={form.id ? { kind: "employee", id: String(form.id), name: form.full_name ?? null } : undefined} />
+              </p>
+            )}
           </div>
         ))}
       </div>

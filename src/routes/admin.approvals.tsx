@@ -15,6 +15,8 @@ import { logActivity } from "@/lib/activity-log";
 import { Link } from "@tanstack/react-router";
 import { PendingTracker, PENDING_QK } from "@/components/PendingTracker";
 import { fetchMasters, inr } from "@/lib/recruitment";
+import { SensitiveValue } from "@/components/SensitiveValue";
+import { sensitiveFieldOf, SENSITIVE_GRANT_HOURS, type SensitiveField, type SensitiveKind } from "@/lib/sensitive";
 
 type Search = { request?: string };
 export const Route = createFileRoute("/admin/approvals")({
@@ -34,7 +36,11 @@ const db = supabase as any;
 
 type Req = {
   id: string; workflow_key: string; entity_id: string | null; title: string; reason: string;
-  payload: { changes?: Record<string, { from: unknown; to: unknown }>; offer?: Record<string, unknown>; rec_candidate_id?: string };
+  payload: {
+    changes?: Record<string, { from: unknown; to: unknown }>; offer?: Record<string, unknown>; rec_candidate_id?: string;
+    // employee_sensitive_view: which hidden detail of whom
+    kind?: SensitiveKind; field?: string; field_label?: string; employee_name?: string; employee_code?: string; hours?: number;
+  };
   requested_by: string | null; status: string; current_step: number; decided_by: string | null;
   decision_note: string; decided_at: string | null; created_at: string;
 };
@@ -187,7 +193,11 @@ function ApprovalsInner() {
                 <div className="text-xs text-muted-foreground">
                   {wfName(r.workflow_key)}{by?.full_name ? ` · by ${by.full_name}` : ""}{by?.department ? ` (${[by.designation, by.department].filter(Boolean).join(", ")})` : ""} · {new Date(r.created_at).toLocaleString()}
                 </div>
-                <div className="mt-1 text-xs text-foreground/70">{Object.keys(r.payload?.changes ?? {}).map((k) => FIELD_LABELS[k] ?? k).join(", ")}</div>
+                <div className="mt-1 text-xs text-foreground/70">
+                  {r.workflow_key === "employee_sensitive_view"
+                    ? `See ${r.payload?.field_label ?? r.payload?.field ?? "detail"} · ${r.payload?.hours ?? SENSITIVE_GRANT_HOURS} h`
+                    : Object.keys(r.payload?.changes ?? {}).map((k) => FIELD_LABELS[k] ?? k).join(", ")}
+                </div>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
                 <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${STATUS_CLS[r.status] ?? ""}`}>{r.status}</span>
@@ -257,7 +267,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
             </div>
             <div className="rounded-xl bg-secondary/50 p-3">
               <div className="text-xs text-muted-foreground">For employee</div>
-              <div className="font-medium">{target?.full_name ?? "—"} {target?.employee_code ? `(${target.employee_code})` : ""}</div>
+              <div className="font-medium">{target?.full_name ?? r.payload?.employee_name ?? "—"} {target?.employee_code ? `(${target.employee_code})` : r.payload?.employee_code ? `(${r.payload.employee_code})` : ""}</div>
               <div className="text-xs text-muted-foreground">{[target?.designation, target?.department].filter(Boolean).join(" · ")}</div>
             </div>
           </div>
@@ -268,18 +278,29 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
               Open the joiner's full details →
             </Link>
           )}
-          <table className="w-full text-sm">
-            <thead className="text-xs text-muted-foreground"><tr><th className="py-1 text-left">Field</th><th className="text-left">Now</th><th className="text-left">Change to</th></tr></thead>
-            <tbody>
-              {Object.entries(r.payload?.changes ?? {}).map(([k, v]) => (
-                <tr key={k} className="border-t border-border">
-                  <td className="py-1.5 font-medium">{FIELD_LABELS[k] ?? k}</td>
-                  <td className="text-muted-foreground">{show(v.from)}</td>
-                  <td className="font-medium text-foreground">{show(v.to)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {r.workflow_key === "employee_sensitive_view" && <SensitiveViewSummary req={r} isRequester={isRequester} />}
+          {Object.keys(r.payload?.changes ?? {}).length > 0 && (
+            <table className="w-full text-sm">
+              <thead className="text-xs text-muted-foreground"><tr><th className="py-1 text-left">Field</th><th className="text-left">Now</th><th className="text-left">Change to</th></tr></thead>
+              <tbody>
+                {Object.entries(r.payload?.changes ?? {}).map(([k, v]) => {
+                  // Aadhaar / PAN / bank / DOB stay masked here too; the eye reveals (logged) or asks for access.
+                  const hidden = sensitiveFieldOf(k);
+                  const cell = (side: "from" | "to") => hidden
+                    ? <SensitiveValue field={hidden} value={v[side]} approval={{ requestId: r.id, side }} context="approval"
+                        subject={r.entity_id ? { kind: "employee", id: r.entity_id, name: target?.full_name ?? null } : undefined} />
+                    : show(v[side]);
+                  return (
+                    <tr key={k} className="border-t border-border">
+                      <td className="py-1.5 font-medium">{FIELD_LABELS[k] ?? k}</td>
+                      <td className="text-muted-foreground">{cell("from")}</td>
+                      <td className="font-medium text-foreground">{cell("to")}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
           <div>
             <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Timeline</div>
             <ul className="space-y-1">
@@ -303,6 +324,34 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A "see hidden detail" request: what, whose, why — and, once approved, the requester's eye. */
+function SensitiveViewSummary({ req, isRequester }: { req: Req; isRequester: boolean }) {
+  const p = req.payload ?? {};
+  const field = (p.field ? sensitiveFieldOf(p.field) : null) as SensitiveField | null;
+  const hours = p.hours ?? SENSITIVE_GRANT_HOURS;
+  const expires = req.decided_at ? new Date(new Date(req.decided_at).getTime() + hours * 3_600_000) : null;
+  const active = req.status === "approved" && !!expires && expires.getTime() > Date.now();
+  return (
+    <div className="space-y-2 rounded-xl border border-border/60 p-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div><div className="text-[11px] text-muted-foreground">Detail asked for</div><div className="text-sm font-medium">{p.field_label ?? p.field ?? "—"}</div></div>
+        <div><div className="text-[11px] text-muted-foreground">Of</div><div className="truncate text-sm font-medium">{p.employee_name ?? "—"}{p.employee_code ? ` (${p.employee_code})` : ""}</div></div>
+        <div className="col-span-2 sm:col-span-1"><div className="text-[11px] text-muted-foreground">Open for</div><div className="text-sm font-medium">{hours} hours after approval</div></div>
+      </div>
+      {req.status === "approved" && expires && (
+        <p className="text-xs text-muted-foreground">{active ? `Open until ${expires.toLocaleString()}.` : `Expired on ${expires.toLocaleString()}.`} Every look is logged.</p>
+      )}
+      {isRequester && active && field && req.entity_id && (
+        <div className="flex items-center gap-2 rounded-lg bg-secondary/50 px-3 py-2 text-sm">
+          <span className="text-muted-foreground">{p.field_label ?? field}:</span>
+          {/* Placeholder only: the real value comes from the server when the eye is pressed. */}
+          <SensitiveValue field={field} value="XXXXXXXXXXXX" subject={{ kind: p.kind ?? "employee", id: req.entity_id, name: p.employee_name ?? null }} context="approved request" />
+        </div>
+      )}
+    </div>
   );
 }
 

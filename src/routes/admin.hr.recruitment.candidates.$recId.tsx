@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { EmployeePicker } from "@/components/EmployeePicker";
 import { InterviewResultDialog } from "@/components/recruitment/InterviewResultDialog";
 import { EmployeeDetailsDialog } from "@/components/recruitment/EmployeeDetailsDialog";
+import { SensitiveValue } from "@/components/SensitiveValue";
 import { CandidateDocumentsSection } from "@/components/recruitment/CandidateDocumentsSection";
 import { CancelInterviewDialog, InterviewResponseBadge, ReassignInterviewDialog } from "@/components/recruitment/InterviewResponse";
 import { Button } from "@/components/ui/button";
@@ -49,8 +50,10 @@ function CandidatePage() {
   const q = useQuery({ queryKey: QK.candidate(recId), queryFn: () => fetchCandidate(recId) });
   const oq = useQuery({ queryKey: QK.openings, queryFn: fetchOpenings });
   const mq = useQuery({ queryKey: QK.masters, queryFn: fetchMasters, staleTime: 600_000 });
-  const { can } = useCurrentPermissions();
+  const { can, canSub } = useCurrentPermissions();
   const isRecruiter = can("recruitment");
+  // Filling / changing employee details is an edit: Recruitment → Candidates (Edit).
+  const canEditCandidate = canSub("recruitment", "candidates", "edit");
   const meQ = useQuery({ queryKey: ["auth", "my-candidate-id"], queryFn: async () => (await supabase.rpc("current_user_candidate_id")).data as string | null, staleTime: 300_000 });
   const c = q.data?.candidate;
   const interviews = q.data?.interviews ?? [];
@@ -86,6 +89,7 @@ function CandidatePage() {
     const iv = [...interviews].reverse().find((i) => i.round_no === Number(m[1]));
     return iv ? namesQ.data?.get(iv.interviewer_id) ?? "" : "";
   };
+  const recSubject = { kind: "recruit" as const, id: c.id, name: c.full_name };
   const closed = ["onboarded", "rejected", "withdrawn", "pending_onboarding"].includes(c.stage);
   const missing = missingEmployeeDetails(c.employee_details);
 
@@ -232,7 +236,7 @@ function CandidatePage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-sm font-semibold">Offer &amp; onboarding</h2>
             <div className="flex flex-wrap gap-2">
-              {isRecruiter && c.stage !== "onboarded" && <Button size="sm" variant="outline" onClick={() => setDetailsOpen(true)}><FileText className="mr-1 h-4 w-4" />{missing.length ? "Fill employee details" : "Edit employee details"}</Button>}
+              {canEditCandidate && c.stage !== "onboarded" && <Button size="sm" variant="outline" onClick={() => setDetailsOpen(true)}><FileText className="mr-1 h-4 w-4" />{missing.length ? "Fill employee details" : "Edit employee details"}</Button>}
               {isRecruiter && c.stage === "hr_approved" && <Button size="sm" disabled={missing.length > 0} onClick={() => setOfferOpen(true)}><Send className="mr-1 h-4 w-4" />Send to HR Head</Button>}
             </div>
           </div>
@@ -245,10 +249,13 @@ function CandidatePage() {
           )}
           {c.stage !== "hr_approved" && c.employee_details && Object.keys(c.employee_details).length > 0 && (
             <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-4">
-              <Item k="Aadhaar" v={String(c.employee_details.aadhaar_number ?? "")} />
-              <Item k="PAN" v={String(c.employee_details.pan_number ?? "")} />
+              <Item k="Aadhaar" v={<SensitiveValue field="aadhaar_number" value={c.employee_details.aadhaar_number} subject={recSubject} context="recruitment candidate" />} />
+              <Item k="PAN" v={<SensitiveValue field="pan_number" value={c.employee_details.pan_number} subject={recSubject} context="recruitment candidate" />} />
               <Item k="Blood group" v={String(c.employee_details.blood_group ?? "")} />
-              <Item k="Bank / IFSC" v={[c.employee_details.bank_account_number, c.employee_details.bank_ifsc].filter(Boolean).join(" · ")} />
+              <Item k="Bank / IFSC" v={<span className="flex flex-wrap gap-x-2">
+                <SensitiveValue field="bank_account_number" value={c.employee_details.bank_account_number} subject={recSubject} context="recruitment candidate" />
+                <SensitiveValue field="bank_ifsc" value={c.employee_details.bank_ifsc} subject={recSubject} context="recruitment candidate" />
+              </span>} />
             </dl>
           )}
           {c.offer?.monthly_ctc ? (
@@ -289,7 +296,7 @@ function CandidatePage() {
   );
 }
 
-function Item({ k, v }: { k: string; v: string }) {
+function Item({ k, v }: { k: string; v: React.ReactNode }) {
   return <div className="min-w-0"><dt className="text-xs text-muted-foreground">{k}</dt><dd className="truncate">{v || "—"}</dd></div>;
 }
 

@@ -1,6 +1,11 @@
 import { useState } from "react";
+import { useRouterState } from "@tanstack/react-router";
 import { Edit2, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SensitiveValue, type SensitiveSubject } from "@/components/SensitiveValue";
+import { sensitiveFieldOf } from "@/lib/sensitive";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { permissionTargetForPath } from "@/lib/rbac-modules";
 import {
   Dialog,
   DialogContent,
@@ -12,7 +17,9 @@ import {
 
 /**
  * Generic read-only record viewer. Shows every meaningful field of a row so
- * users never have to open the edit form just to read a record.
+ * users never have to open the edit form just to read a record. Hidden details
+ * (Aadhaar, PAN, bank, UAN/ESIC, DOB) are always masked through SensitiveValue,
+ * and Edit shows only when the user may edit the Access Control row owning this page.
  */
 const HIDDEN_KEYS = new Set([
   "id",
@@ -24,6 +31,20 @@ const HIDDEN_KEYS = new Set([
   "orgid",
   "tenantid",
 ]);
+
+// Document photo links are never listed as text in a viewer.
+const HIDDEN_PATTERN = /(aadhaar|pan)(_back)?_image_url$/i;
+const PERSON_KEYS = ["employee_code", "candidate_code", "aadhaar_number", "date_of_birth", "bank_account_holder"];
+
+/** Edit permission for the Access Control row that owns the current page. */
+export function useCanEditHere(): boolean {
+  const pathname = useRouterState({ select: (st) => st.location.pathname });
+  const { can, canSub, isSuperAdmin } = useCurrentPermissions();
+  if (isSuperAdmin) return true;
+  const target = permissionTargetForPath(pathname);
+  if (!target) return true;
+  return target.sub ? canSub(target.module, target.sub, "edit") : can(target.module, "edit");
+}
 
 function humanize(key: string) {
   const spaced = key
@@ -79,6 +100,8 @@ export function RecordViewDialog({
   hide,
   extra,
   onEdit,
+  canEdit,
+  sensitiveSubject,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -92,12 +115,34 @@ export function RecordViewDialog({
   /** Additional read-only content, e.g. related lines. */
   extra?: React.ReactNode;
   onEdit?: () => void;
+  /** Overrides the page's Access Control edit check. */
+  canEdit?: boolean;
+  /** Whose record this is, so masked details can be revealed / requested. */
+  sensitiveSubject?: SensitiveSubject;
 }) {
+  const canEditHere = useCanEditHere();
   if (!record) return null;
+  const showEdit = !!onEdit && (canEdit ?? canEditHere);
+  // A person's record (employee / joiner): mask hidden details and let the eye reveal them.
+  // Company records (a client's PAN, a vendor's bank) are not personal and stay as they are.
+  const rec = record as Record<string, unknown>;
+  const isPerson = !!sensitiveSubject || PERSON_KEYS.some((k) => k in rec);
+  const subject: SensitiveSubject | undefined =
+    sensitiveSubject ?? (isPerson && typeof rec.id === "string" && ("employee_code" in rec || "candidate_code" in rec)
+      ? { kind: "employee", id: rec.id, name: typeof rec.full_name === "string" ? rec.full_name : null }
+      : undefined);
   const hidden = new Set([...HIDDEN_KEYS, ...(hide ?? []).map((k) => k.toLowerCase())]);
   const rows = Object.entries(record as Record<string, unknown>)
-    .filter(([key]) => !hidden.has(key.toLowerCase()) && !/id$/i.test(key))
-    .map(([key, value]) => [labels?.[key] ?? humanize(key), renderValue(value)] as const)
+    .filter(([key]) => !hidden.has(key.toLowerCase()) && !/id$/i.test(key) && !HIDDEN_PATTERN.test(key))
+    .map(([key, value]): readonly [string, React.ReactNode] => {
+      const label = labels?.[key] ?? humanize(key);
+      const field = isPerson ? sensitiveFieldOf(key) : null;
+      const text = renderValue(value);
+      if (field && text !== null) {
+        return [label, <SensitiveValue field={field} value={text} subject={subject} context="record view" />];
+      }
+      return [label, text];
+    })
     .filter(([, value]) => value !== null);
 
   return (
@@ -143,7 +188,7 @@ export function RecordViewDialog({
           >
             Close
           </Button>
-          {onEdit && (
+          {showEdit && onEdit && (
             <Button
               type="button"
               data-no-confirm="true"
@@ -173,6 +218,8 @@ export function RecordViewButton({
   hide,
   extra,
   onEdit,
+  canEdit,
+  sensitiveSubject,
 }: {
   record: object | null;
   title?: string;
@@ -181,6 +228,8 @@ export function RecordViewButton({
   hide?: string[];
   extra?: React.ReactNode;
   onEdit?: () => void;
+  canEdit?: boolean;
+  sensitiveSubject?: SensitiveSubject;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -206,6 +255,8 @@ export function RecordViewButton({
         hide={hide}
         extra={extra}
         onEdit={onEdit}
+        canEdit={canEdit}
+        sensitiveSubject={sensitiveSubject}
       />
     </>
   );

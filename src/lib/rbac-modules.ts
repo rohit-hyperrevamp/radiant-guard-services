@@ -127,6 +127,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "joiners",   label: "New joiners & rehire (Hiring hub)", path: "/admin/hr/joiners",         icon: UserPlus },
       { key: "non_billable", label: "Add non-billable (internal) staff (Edit)", path: "/admin/employees#non-billable", icon: UserPlus },
       { key: "document_review", label: "Verify documents & details sent by employees (Approve)", path: "/admin/hr/recruitment/documents", icon: BadgeCheck },
+      { key: "view_sensitive", label: "See hidden details — Aadhaar, PAN, bank, UAN/ESIC, DOB (View; every look is logged, others must request access)", path: "/admin/employees#view-sensitive", icon: ShieldCheck },
     ],
   },
   {
@@ -431,6 +432,27 @@ export function moduleForPath(pathname: string): string | null {
     }
   }
   return best?.key ?? null;
+}
+
+/**
+ * Access Control row that owns the page at this pathname: the sub-module whose page it is
+ * (longest path wins), else the module. Action switches (paths with "#") never own a page.
+ */
+export function permissionTargetForPath(pathname: string): { module: string; sub: string | null } | null {
+  let best: { module: string; sub: string | null; len: number } | null = null;
+  const consider = (module: string, sub: string | null, path: string) => {
+    if (!path || path.includes("#")) return;
+    // A sub-module wins a tie with its module (same page path).
+    if ((pathname === path || pathname.startsWith(path + "/")) && (!best || path.length > best.len || (sub && path.length === best.len))) {
+      best = { module, sub, len: path.length };
+    }
+  };
+  for (const m of RBAC_MODULES) {
+    consider(m.key, null, m.path);
+    for (const s of m.subModules) consider(m.key, s.key, s.path);
+  }
+  const found = best as { module: string; sub: string | null; len: number } | null;
+  return found ? { module: found.module, sub: found.sub } : null;
 }
 
 export type PermissionAction = "view" | "edit" | "delete" | "approve";

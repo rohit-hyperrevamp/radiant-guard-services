@@ -4,6 +4,8 @@ import radiantLogo from "@/assets/radiant-logo-v2.png";
 
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { maskSensitive } from "@/lib/sensitive";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -171,6 +173,7 @@ export function EmployeeDocumentsExportDialog({
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
+  const showHidden = useCurrentPermissions().canExplicit("employees", "view_sensitive");
 
   const unitOptions = useMemo(
     () => (organization === ALL ? units : units.filter((u) => (u.customerId ?? "") === organization)),
@@ -349,7 +352,8 @@ export function EmployeeDocumentsExportDialog({
           `Role: ${meta.role || "—"}    Designation: ${meta.designation || "—"}`,
           `Organization: ${meta.organization || "—"}    Client: ${meta.unit || "—"}`,
           `Reports to: ${meta.manager || "—"}    Mobile: ${row.mobile || "—"}`,
-          `Aadhaar: ${row.aadhaar_number || "—"}    PAN: ${row.pan_number || "—"}    Documents: ${docs.length}`,
+          // Hidden details stay masked in the PDF unless the user may see them (employees::view_sensitive).
+          `Aadhaar: ${(showHidden ? row.aadhaar_number : maskSensitive("aadhaar_number", row.aadhaar_number)) || "—"}    PAN: ${(showHidden ? row.pan_number : maskSensitive("pan_number", row.pan_number)) || "—"}    Documents: ${docs.length}`,
           `Status: ${active ? "Active" : "Inactive / offboarded"}`,
         ];
         lines.forEach((l, i) => doc.text(l, M + 12, 140 + i * 13));

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { differenceInMonths, format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SensitiveValue } from "@/components/SensitiveValue";
 
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const d = (v?: string | null) => (v ? format(new Date(v), "dd MMM yyyy") : "—");
@@ -55,7 +56,7 @@ export function EmployeeSummaryView({ candidateId }: { candidateId: string }) {
   if (!s) return <div className="p-6 text-sm text-muted-foreground">Employee not found.</div>;
   const latest = s.payslips[0];
   const fo = s.managers.find((m) => m.is_primary) ?? s.managers[0] ?? s.reports_to;
-  const info: [string, string][] = [
+  const info: [string, React.ReactNode][] = [
     ["Employee ID", s.employee_code ?? "—"],
     ["Phone", s.mobile ?? "—"],
     ["Designation", s.designation ?? "—"],
@@ -67,7 +68,8 @@ export function EmployeeSummaryView({ candidateId }: { candidateId: string }) {
     ["Primary unit", s.home_unit ? `${s.home_unit.name}${s.home_unit.code ? ` (${s.home_unit.code})` : ""}` : "—"],
     ["Paid days (all time)", String(s.total_paid_days ?? 0)],
     ["Sites paid at", String(s.units_paid_at ?? 0)],
-    ["Date of birth", d(s.date_of_birth)],
+    ["Date of birth", <SensitiveValue field="date_of_birth" value={s.date_of_birth ? d(s.date_of_birth) : null} context="case desk"
+      subject={{ kind: "employee", id: candidateId, name: s.full_name }} />],
   ];
   return (
     <div className="space-y-4 text-sm">

@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { logActivity } from "@/lib/activity-log";
+import { maskSensitive, sensitiveFieldOf } from "@/lib/sensitive";
+import { SensitiveValue } from "@/components/SensitiveValue";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -41,7 +43,10 @@ export function EmployeeChangeRequest({ candidateId, current }: { candidateId: s
     const changes: Record<string, string | null> = {};
     for (const [k] of FIELDS) {
       const v = vals[k];
-      if (v !== undefined && v.trim() !== String(current[k] ?? "")) changes[k] = v.trim() || null;
+      if (v === undefined) continue;
+      // Hidden details start empty (the current value is only shown masked): blank = keep as is.
+      if (sensitiveFieldOf(k) && !v.trim()) continue;
+      if (v.trim() !== String(current[k] ?? "")) changes[k] = v.trim() || null;
     }
     if (Object.keys(changes).length === 0) { toast.error("Change at least one field"); return; }
     if (!reason.trim()) { toast.error("Please give a reason"); return; }
@@ -67,7 +72,7 @@ export function EmployeeChangeRequest({ candidateId, current }: { candidateId: s
           <DialogHeader>
             <DialogTitle>Request change to legal details</DialogTitle>
             <DialogDescription>
-              Name, date of birth, Aadhaar, PAN and bank details are changed only after approval. Edit the fields to change and give a reason.
+              Name, date of birth, Aadhaar, PAN and bank details are changed only after approval. Hidden details show masked — type the new value only in the fields to change, and give a reason.
             </DialogDescription>
           </DialogHeader>
           {pending.length > 0 && (
@@ -76,13 +81,31 @@ export function EmployeeChangeRequest({ candidateId, current }: { candidateId: s
             </div>
           )}
           <div className="grid gap-3">
-            {FIELDS.map(([k, label, type]) => (
-              <div key={k} className="grid gap-1">
-                <Label className="text-xs">{label}</Label>
-                <Input type={type ?? "text"} value={vals[k] ?? String(current[k] ?? "")}
-                  onChange={(e) => setVals((s) => ({ ...s, [k]: e.target.value }))} />
-              </div>
-            ))}
+            {FIELDS.map(([k, label, type]) => {
+              const hidden = sensitiveFieldOf(k);
+              const now = current[k];
+              return (
+                <div key={k} className="grid gap-1">
+                  <Label className="flex flex-wrap items-center gap-1 text-xs">
+                    {label}
+                    {hidden && String(now ?? "").trim() !== "" && (
+                      <span className="font-normal text-muted-foreground">
+                        · now <SensitiveValue field={hidden} value={now} context="change request"
+                          subject={{ kind: "employee", id: candidateId, name: String(current.full_name ?? "") }} />
+                      </span>
+                    )}
+                  </Label>
+                  {hidden ? (
+                    <Input type={type ?? "text"} value={vals[k] ?? ""} autoComplete="off"
+                      placeholder={String(now ?? "").trim() ? `New ${label.toLowerCase()} (leave blank to keep ${maskSensitive(hidden, now)})` : `Enter ${label.toLowerCase()}`}
+                      onChange={(e) => setVals((s) => ({ ...s, [k]: e.target.value }))} />
+                  ) : (
+                    <Input type={type ?? "text"} value={vals[k] ?? String(now ?? "")}
+                      onChange={(e) => setVals((s) => ({ ...s, [k]: e.target.value }))} />
+                  )}
+                </div>
+              );
+            })}
             <div className="grid gap-1">
               <Label className="text-xs">Reason</Label>
               <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Aadhaar was entered wrongly at joining" />
