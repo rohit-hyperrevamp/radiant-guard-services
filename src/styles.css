@@ -3124,9 +3124,16 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
   position: relative;
   overflow: hidden;
   border-radius: var(--r-card, 22px);
-  background: var(--page-ink, #1d1d1d);
+  /* Light mode: the module colour itself, bright and saturated (white text stays readable). */
+  background:
+    radial-gradient(120% 140% at 100% 0%, oklch(calc(var(--hero-l, 0.56) + 0.08) var(--page-c) var(--page-h)) 0%, transparent 60%),
+    oklch(var(--hero-l, 0.56) var(--page-c) var(--page-h));
   color: #fff;
 }
+/* Yellow/orange hues need a slightly deeper base for white text. */
+[data-page-identity="invoice"], [data-page-identity="training"], [data-page-identity="fleet"], [data-page-identity="inventory"] { --hero-l: 0.52; }
+/* Dark mode: deep panel in the module colour. */
+.dark .page-hero { background: var(--page-ink, #1d1d1d); }
 .page-hero::before {
   content: "";
   position: absolute; inset: 0;
@@ -3135,7 +3142,8 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
   mask-image: linear-gradient(115deg, transparent 35%, black 100%);
   pointer-events: none;
 }
-.page-hero { --foreground: oklch(0.99 0 0); --muted-foreground: oklch(1 0 0 / 0.66); --card: var(--page-ink); --page-soft: oklch(0.4 calc(var(--page-c) * 0.5) var(--page-h)); --page: oklch(0.78 var(--page-c) var(--page-h)); }
+.page-hero { --foreground: oklch(0.99 0 0); --muted-foreground: oklch(1 0 0 / 0.78); --card: oklch(var(--hero-l, 0.56) var(--page-c) var(--page-h)); --page: oklch(0.99 0.015 var(--page-h)); --page-soft: oklch(calc(var(--hero-l, 0.56) + 0.16) calc(var(--page-c) * 0.85) var(--page-h)); --page-strong: #fff; }
+.dark .page-hero { --muted-foreground: oklch(1 0 0 / 0.66); --card: var(--page-ink); --page-soft: oklch(0.4 calc(var(--page-c) * 0.5) var(--page-h)); --page: oklch(0.78 var(--page-c) var(--page-h)); }
 /* Thin identity rail on section cards so every block of a page carries its colour. */
 .page-tile-accent { box-shadow: inset 0 3px 0 0 var(--page, var(--accent)); }
 
@@ -3175,3 +3183,58 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 .rmap .leaflet-popup-content-wrapper { border-radius: 16px; }
 .rmap .leaflet-popup-content { margin: 12px 14px; font: 13px/1.4 var(--font-sans); }
 .rmap .leaflet-popup-close-button { color: var(--muted-foreground) !important; }
+
+/* ── Map people markers + hover card (src/lib/map-people.ts) ─────────────── */
+.rmap-pin-wrap { background: none !important; border: 0 !important; }
+.rmap-pin { --pin: oklch(0.55 0.2 292); position: relative; display: grid; place-items: center; width: 34px; height: 34px; }
+.rmap-pin-field_officer { --pin: oklch(0.55 0.21 292); }   /* violet circle */
+.rmap-pin-guard { --pin: oklch(0.6 0.15 158); }            /* emerald rounded square */
+.rmap-pin-driver { --pin: oklch(0.68 0.16 62); }           /* amber diamond */
+.rmap-pin-shape {
+  display: grid; place-items: center; width: 28px; height: 28px; color: #fff;
+  background: var(--pin); border: 2.5px solid #fff; box-shadow: 0 4px 12px -2px rgb(0 0 0 / .35);
+  transition: transform .15s ease;
+}
+.rmap-pin-shape svg { width: 14px; height: 14px; }
+.rmap-pin-field_officer .rmap-pin-shape { border-radius: 9999px; }
+.rmap-pin-guard .rmap-pin-shape { border-radius: 8px; }
+.rmap-pin-driver .rmap-pin-shape { border-radius: 7px; transform: rotate(45deg) scale(.9); }
+.rmap-pin-driver .rmap-pin-shape svg { transform: rotate(-45deg); }
+.rmap-pin:hover .rmap-pin-shape { transform: scale(1.12); }
+.rmap-pin-driver:hover .rmap-pin-shape { transform: rotate(45deg) scale(1.02); }
+.dark .rmap-pin-shape { border-color: #1b1d21; }
+/* Online now: soft pulsing halo in the kind colour. */
+.rmap-pin.is-online::before {
+  content: ""; position: absolute; inset: -2px; border-radius: 9999px;
+  background: var(--pin); opacity: .35; animation: rmap-pulse 2s ease-out infinite; z-index: -1;
+}
+.rmap-pin.is-warn::after {
+  content: ""; position: absolute; top: 0; right: 0; width: 10px; height: 10px; border-radius: 9999px;
+  background: oklch(0.63 0.22 25); border: 2px solid #fff;
+}
+@keyframes rmap-pulse { 0% { transform: scale(.8); opacity: .45; } 100% { transform: scale(1.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .rmap-pin.is-online::before { animation: none; transform: scale(1.35); opacity: .25; } }
+
+.leaflet-tooltip.rmap-tip {
+  padding: 0; border: 0; border-radius: 16px; background: var(--card); color: var(--foreground);
+  box-shadow: 0 14px 34px -12px rgb(0 0 0 / .4); white-space: normal;
+}
+.leaflet-tooltip.rmap-tip::before { border-top-color: var(--card); }
+.rmap-tip-card { width: 236px; padding: 12px 14px; font: 12px/1.35 var(--font-sans); }
+.rmap-tip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rmap-tip-kind { border-radius: 9999px; padding: 2px 8px; font-size: 10.5px; font-weight: 600; color: #fff; }
+.rmap-tip-kind-field_officer { background: oklch(0.55 0.21 292); }
+.rmap-tip-kind-guard { background: oklch(0.6 0.15 158); }
+.rmap-tip-kind-driver { background: oklch(0.68 0.16 62); }
+.rmap-tip-status { font-size: 11px; color: var(--muted-foreground); display: inline-flex; align-items: center; gap: 5px; }
+.rmap-tip-status.is-online::before { content: ""; width: 7px; height: 7px; border-radius: 9999px; background: oklch(0.68 0.17 150); }
+.rmap-tip-name { margin-top: 8px; font-size: 14px; font-weight: 600; line-height: 1.25; }
+.rmap-tip-code { margin-top: 1px; color: var(--muted-foreground); font-size: 11px; }
+.rmap-tip-rows { margin: 10px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding-top: 9px; border-top: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent); }
+.rmap-tip-rows dt { color: var(--muted-foreground); }
+.rmap-tip-rows dd { margin: 0; text-align: right; font-weight: 500; overflow-wrap: anywhere; }
+.rmap-legend-dot { display: inline-block; width: 10px; height: 10px; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .08); }
+.rmap-legend-field_officer { background: oklch(0.55 0.21 292); border-radius: 9999px; }
+.rmap-legend-guard { background: oklch(0.6 0.15 158); border-radius: 3px; }
+.rmap-legend-driver { background: oklch(0.68 0.16 62); border-radius: 2px; transform: rotate(45deg) scale(.85); }
+.leaflet-tooltip.rmap-tip.leaflet-tooltip-bottom::before { border-bottom-color: var(--card); border-top-color: transparent; }

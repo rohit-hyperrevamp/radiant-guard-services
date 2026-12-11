@@ -7,6 +7,11 @@ import { SlitBar, SlitRing, VizStat } from "@/components/viz/Viz";
 import { supabase } from "@/integrations/supabase/client";
 import { ROLE_KEYS } from "@/lib/role-keys";
 import { useManagerFieldOfficerScope } from "@/lib/use-manager-scope";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { useAuth } from "@/lib/auth";
+import { indiaDate, locationFreshness, validWorkCoordinates, type WorkPeople, type WorkPerson } from "@/lib/work-location";
+import { bindPersonTooltip, clockTime, personPin, personTooltip, timeAgo } from "@/lib/map-people";
+import { MapKindFilter, type MapKindChoice } from "@/components/MapKindFilter";
 
 export type LivePunch = {
   id: string;
@@ -26,11 +31,9 @@ function today(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-function batteryTone(pct: number | null) {
-  if (pct == null) return "#64748b";
-  if (pct <= 15) return "#dc2626";
-  if (pct <= 40) return "#f59e0b";
-  return "#059669";
+function guardLocation(p: WorkPerson) {
+  const state = locationFreshness(p);
+  return state === "check_in" ? "Check-in GPS" : state === "recent" ? "Live device location" : state === "stale" ? "Last known location" : null;
 }
 
 /**
@@ -85,6 +88,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
   const markersRef = useRef<Map<string, any>>(new Map());
   const LRef = useRef<any>(null);
   const [ready, setReady] = useState(false);
+  const fittedRef = useRef(false);
 
   const liveQ = useOperationsRadarLive();
 
@@ -111,6 +115,27 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
     () => (liveQ.data ?? []).filter((r) => r.last_lat != null && r.last_lng != null),
     [liveQ.data],
   );
+
+  // Guards on duty today with a saved check-in location (same scoped source as the Radar map).
+  const { can, isSuperAdmin } = useCurrentPermissions();
+  const { user } = useAuth();
+  const canSeeTeam = isSuperAdmin || can("field_sense");
+  const guardsQ = useQuery({
+    queryKey: ["work-map-people", user?.phone, "radar", indiaDate()],
+    enabled: canSeeTeam,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("work_map_people" as never, { _mode: "radar", _date: indiaDate() } as never);
+      if (error) throw error;
+      return data as unknown as WorkPeople;
+    },
+  });
+  const guards = useMemo(
+    () => (guardsQ.data?.rows ?? []).filter((p) => p.kind === "guard" && p.present && validWorkCoordinates(p.lat, p.lng)),
+    [guardsQ.data],
+  );
+  const [kindFilter, setKindFilter] = useState<MapKindChoice>("all");
 
   useEffect(() => {
     let cancelled = false;
@@ -139,40 +164,81 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
     const L = LRef.current;
     const map = mapRef.current;
     const seen = new Set<string>();
-    for (const r of rows) {
-      seen.add(r.id);
-      const initial = (r.candidate?.full_name ?? "F").trim().charAt(0).toUpperCase();
-      const color = batteryTone(r.battery_pct);
-      const label = `${r.candidate?.full_name ?? "Field officer"} · ${r.candidate?.employee_code ?? ""}`;
-      const icon = L.divIcon({
-        className: "ops-radar-pin",
-        html: `<div style="width:28px;height:28px;border-radius:50%;background:${color};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;border:3px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,0.25);">${initial}</div>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 14],
-      });
-      const existing = markersRef.current.get(r.id);
+    const points: [number, number][] = [];
+    const place = (key: string, lat: number, lng: number, icon: unknown, tip: HTMLElement) => {
+      seen.add(key);
+      points.push([lat, lng]);
+      const existing = markersRef.current.get(key);
       if (existing) {
-        existing.setLatLng([r.last_lat, r.last_lng]);
+        existing.setLatLng([lat, lng]);
         existing.setIcon(icon);
-        existing.setTooltipContent(label);
+        existing.setTooltipContent(tip);
       } else {
-        const m = L.marker([r.last_lat, r.last_lng], { icon }).addTo(map);
-        m.bindTooltip(label, { direction: "top", offset: [0, -14] });
-        markersRef.current.set(r.id, m);
+        const m = L.marker([lat, lng], { icon }).addTo(map);
+        bindPersonTooltip(m, tip);
+        markersRef.current.set(key, m);
       }
-    }
+    };
+    if (kindFilter !== "guard")
+      for (const r of rows) {
+        const online = !!r.last_seen_at && Date.now() - new Date(r.last_seen_at).getTime() <= 5 * 60_000;
+        const lowBattery = r.battery_pct != null && r.battery_pct <= 15;
+        place(
+          `fo:${r.id}`,
+          r.last_lat as number,
+          r.last_lng as number,
+          L.divIcon(personPin("field_officer", { online, warn: lowBattery })),
+          personTooltip({
+            kind: "field_officer",
+            name: r.candidate?.full_name ?? "Field officer",
+            code: r.candidate?.employee_code,
+            online,
+            status: online ? "Online now" : "On duty",
+            rows: [
+              ["Checked in", clockTime(r.check_in_at)],
+              ["Last seen", timeAgo(r.last_seen_at)],
+              ["Battery", r.battery_pct != null ? `${r.battery_pct}%` : null],
+              ["Network", r.network_type],
+            ],
+          }),
+        );
+      }
+    if (kindFilter !== "field_officer")
+      for (const g of guards) {
+        const online = !!g.check_in_at && !g.check_out_at;
+        place(
+          `g:${g.id}`,
+          Number(g.lat),
+          Number(g.lng),
+          L.divIcon(personPin("guard", { online })),
+          personTooltip({
+            kind: "guard",
+            name: g.full_name,
+            code: g.employee_code,
+            online,
+            status: online ? "On duty" : g.check_out_at ? "Checked out" : "Present",
+            rows: [
+              ["Site", g.unit_name],
+              ["Checked in", clockTime(g.check_in_at)],
+              ["Checked out", clockTime(g.check_out_at)],
+              ["Location", guardLocation(g)],
+            ],
+          }),
+        );
+      }
     for (const [id, m] of markersRef.current) {
       if (!seen.has(id)) {
         map.removeLayer(m);
         markersRef.current.delete(id);
       }
     }
-    if (rows.length > 0) {
-      const bounds = L.latLngBounds(rows.map((r) => [r.last_lat as number, r.last_lng as number]));
-      if (rows.length === 1) map.setView(bounds.getCenter(), 13, { animate: true });
+    if (points.length > 0 && !fittedRef.current) {
+      const bounds = L.latLngBounds(points);
+      if (points.length === 1) map.setView(bounds.getCenter(), 13, { animate: true });
       else map.fitBounds(bounds.pad(0.25), { maxZoom: 13, animate: true });
+      fittedRef.current = true;
     }
-  }, [rows, ready]);
+  }, [rows, guards, kindFilter, ready]);
 
   const onDuty = (liveQ.data ?? []).length;
   const charged = rows.filter((r) => (r.battery_pct ?? 100) > 40).length;
@@ -185,7 +251,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
             Radar
           </div>
           <h3 className="mt-0.5 font-display text-[17px] font-medium text-foreground">
-            Field officers live now
+            Field team live now
           </h3>
         </div>
         {!expanded && (
@@ -226,10 +292,23 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
       </div>
 
       <div className="px-4 pb-4 sm:px-5 sm:pb-5">
-        <div
-          ref={mapEl}
-          className={`${expanded ? "h-[min(62vh,620px)] min-h-[440px]" : "h-[300px]"} w-full overflow-hidden rounded-[var(--r-inner,14px)]`}
-        />
+        <div className="relative isolate">
+          <div
+            ref={mapEl}
+            className={`${expanded ? "h-[min(62vh,620px)] min-h-[440px]" : "h-[340px]"} w-full overflow-hidden rounded-[var(--r-inner,14px)]`}
+          />
+          <div className="pointer-events-none absolute bottom-3 left-3 z-[500] max-w-[calc(100%-1.5rem)]">
+            <MapKindFilter
+              value={kindFilter}
+              onChange={(v) => {
+                setKindFilter(v);
+                fittedRef.current = false;
+              }}
+              counts={{ field_officer: rows.length, guard: canSeeTeam ? guards.length : 0 }}
+              kinds={canSeeTeam ? ["field_officer", "guard"] : ["field_officer"]}
+            />
+          </div>
+        </div>
       </div>
     </section>
   );

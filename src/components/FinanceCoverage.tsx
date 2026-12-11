@@ -74,6 +74,8 @@ export type UnitFinanceRow = {
   invoice_sync_gap?: number | null;
   /** Attendance still open for the window — invoice/payroll not ready. */
   attendance_open?: boolean;
+  /** Main final invoice generated for the period (register stage "Processed"). */
+  invoice_processed?: boolean;
   totals_pending?: boolean;
   totals_error?: boolean;
   /** Why totals are missing (e.g. "Payroll blocked — Head Guard: No saved contract rate…"). */
@@ -712,8 +714,9 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
   };
 
   // Internal / non-billable units carry cost with no customer revenue by
-  // design — including them would make P&L negative by construction.
-  const rows = useMemo(() => allRows.filter((r) => !r.internal), [allRows]);
+  // design — including them would make P&L negative by construction. Only clients
+  // whose invoice is generated (stage Processed) are listed, so every row is billed.
+  const rows = useMemo(() => allRows.filter((r) => !r.internal && r.invoice_processed), [allRows]);
 
   const orgOptions = useMemo(
     () =>
@@ -841,7 +844,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
             Client Profitability
           </h2>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            {scopedRows.length} clients · {totals.ready} ready · {totals.open} awaiting updated
+            {scopedRows.length} clients with invoice generated · {totals.ready} ready · {totals.open} awaiting updated
             totals
           </p>
         </div>
@@ -1053,7 +1056,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
             {filtered.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">
-                  No units to report for this cycle.
+                  No clients with a generated invoice for this cycle yet.
                 </td>
               </tr>
             )}

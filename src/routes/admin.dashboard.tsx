@@ -1411,6 +1411,7 @@ function DashboardPage() {
     actual_invoice: canSeeCommercial ? r.invoice_amount : 0,
     invoice_sync_gap: canSeeCommercial ? r.invoice_sync_gap ?? null : null,
     attendance_open: !r.attendance_approved,
+    invoice_processed: lifecycleQuery.data?.get(r.unit_id)?.invoice === "processed",
     totals_pending: r.totals_status !== "ready",
     totals_error: r.totals_status === "failed",
     totals_reason: r.totals_reason ?? null,
