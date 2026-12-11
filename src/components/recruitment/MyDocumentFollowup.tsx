@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertCircle, CheckCircle2, Clock, Download, FileClock, Send, Upload } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronRight, Clock, Download, FileClock, Send, Upload } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,11 +48,12 @@ function Chip({ tone, children }: { tone: "need" | "review" | "ok" | "again"; ch
  * verified, and what must be sent again (with HR's note). Files are uploaded and details typed right here,
  * from the phone; each item then waits for HR verification.
  */
-export function MyDocumentFollowup() {
+export function MyDocumentFollowup({ variant = "tile" }: { variant?: "tile" | "banner" } = {}) {
   const session = useHasSupabaseSession();
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
+  const [open, setOpen] = useState(false);
   const refs = useRef<Record<string, HTMLInputElement | null>>({});
   const pending = useQuery({
     queryKey: ["my-document-followup"], enabled: session, refetchOnWindowFocus: true,
@@ -127,14 +129,69 @@ export function MyDocumentFollowup() {
   }
 
   const total = rows.reduce((n, r) => n + r.missing.length + r.missing_details.length, 0);
+  const dueDates = rows.filter((r) => r.due && r.missing.length + r.missing_details.length > 0).map((r) => r.due!).sort();
+  const itemCount = total + inReview.length + verified.length;
+  const pct = itemCount ? Math.round((verified.length / itemCount) * 100) : 100;
+  const rejectedCount = [...fileState.values(), ...detailState.values()].filter((x) => x.status === "rejected" && missingKeys.has(x.key)).length;
+  const subtitle = total > 0
+    ? `${total} to send${dueDates[0] ? ` · by ${new Date(dueDates[0]).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}`
+    : inReview.length > 0 ? "With HR for verification" : "All verified";
+  const chips = (
+    <div className="flex flex-wrap gap-1.5">
+      {rejectedCount > 0 && <Chip tone="again">{rejectedCount} to redo</Chip>}
+      {total - rejectedCount > 0 && <Chip tone="need">{total - rejectedCount} needed</Chip>}
+      {inReview.length > 0 && <Chip tone="review">{inReview.length} with HR</Chip>}
+      {verified.length > 0 && <Chip tone="ok">{verified.length} verified</Chip>}
+    </div>
+  );
+  const progress = (
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
+      <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
+    </div>
+  );
+  const icon = (
+    <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl", total > 0 ? "bg-amber-500/15 text-amber-600 dark:text-amber-300" : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300")}>
+      <FileClock className="h-5 w-5" />
+    </span>
+  );
   return (
-    <section className="space-y-3 rounded-2xl border border-border/60 bg-card p-4" aria-label="My documents and details">
-      <div className="flex flex-wrap items-center gap-2">
-        <FileClock className="h-5 w-5 text-primary" />
-        <h2 className="font-semibold">Your documents & details</h2>
-        {total > 0 && <Chip tone="need">{total} needed</Chip>}
-        {inReview.length > 0 && <Chip tone="review">{inReview.length} with HR</Chip>}
-      </div>
+    <>
+      {variant === "banner" ? (
+        <button type="button" onClick={() => setOpen(true)} aria-label="Open my documents and details"
+          className="group flex w-full flex-col gap-3 rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition-colors hover:border-primary/40 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            {icon}
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-foreground">Your documents & details</div>
+              <div className="truncate text-xs text-muted-foreground">{subtitle}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 sm:w-[46%]">
+            <div className="min-w-0 flex-1 space-y-2">{chips}{progress}</div>
+            <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+          </div>
+        </button>
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} aria-label="Open my documents and details"
+          className="group flex h-full min-h-[140px] w-full flex-col justify-between gap-3 rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition-colors hover:border-primary/40">
+          <div className="flex items-start gap-3">
+            {icon}
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-foreground">Documents & details</div>
+              <div className="truncate text-xs text-muted-foreground">{subtitle}</div>
+            </div>
+            <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+          </div>
+          <div className="space-y-2">{chips}{progress}</div>
+        </button>
+      )}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Your documents & details</DialogTitle>
+            <DialogDescription>Upload a photo or PDF, or type the detail. HR checks each item; anything sent back shows HR's note.</DialogDescription>
+          </DialogHeader>
+    <section className="space-y-3" aria-label="My documents and details">
       {pending.error && <p className="text-sm text-destructive">Your checklist could not be loaded.</p>}
 
       {rows.map((row, index) => (
@@ -222,7 +279,10 @@ export function MyDocumentFollowup() {
         </div>
       )}
       {letters.error && <p className="text-sm text-destructive">Issued letters could not be loaded.</p>}
-      <Button asChild variant="link" className="h-auto px-0"><Link to="/admin/profile">Open my profile</Link></Button>
+      <Button asChild variant="link" className="h-auto px-0"><Link to="/admin/profile" onClick={() => setOpen(false)}>Open my profile</Link></Button>
     </section>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

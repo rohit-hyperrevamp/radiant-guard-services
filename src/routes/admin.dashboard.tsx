@@ -1401,7 +1401,7 @@ function DashboardPage() {
               title={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? "Waiting across the company" : "Waiting on people"} />
           )}
           {/* Staff see their own pending documents/details too (hidden when nothing is pending). */}
-          <div className="mb-4 empty:hidden"><MyDocumentFollowup /></div>
+          <div className="mb-4 empty:hidden"><MyDocumentFollowup variant="banner" /></div>
           {!opsFocus && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}
@@ -1410,10 +1410,11 @@ function DashboardPage() {
               invoice={can("invoice") && data ? data.invoiceCounts : null}
               employees={data?.employees ?? null}
               contractsActive={data?.contractsActive ?? null}
-              renewals={data ? data.contractsExpiring.length : null}
+              renewals={data && can("contracts") ? data.contractsExpiring.length : null}
               finance={bentoFinance}
               showInvoice={canSeeCommercial}
               showFinance={financeAvailable && (can("payroll") || can("invoice"))}
+              showPayroll={can("payroll")}
             />
           )}
           {/* What is happening today comes straight after the month overview. */}

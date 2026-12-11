@@ -668,19 +668,8 @@ function EmployeeDashboard() {
             </div>
           </header>
 
-          <MyDocumentFollowup />
-          <div className="grid grid-cols-3 gap-3 sm:gap-4">
-            <HeroStat label="Present" value={attStats.present} icon={ClipboardCheck} tone="mint" />
-            <HeroStat label="ED days" value={attStats.edDays} icon={CalendarDays} tone="blue" />
-            <HeroStat
-              label="Uniform"
-              value={issQ.data?.total ?? 0}
-              icon={Package}
-              tone="amber"
-              to="/admin/my-inventory"
-            />
-          </div>
-          <div className="min-w-0 [&>*]:h-full">
+          <div className="flex flex-col gap-4 lg:flex-row">
+          <div className="min-w-0 lg:flex-[3] [&>*]:h-full">
             {isGuard ? (
               <MarkAttendanceCard
                 candidateId={me.id}
@@ -688,7 +677,7 @@ function EmployeeDashboard() {
                 proximityThresholdM={300}
               />
             ) : (
-              <section className="flex h-full min-h-[180px] flex-col justify-between rounded-3xl border border-border/70 bg-[rgb(var(--tint-blue))] p-5 shadow-sm">
+              <section className="flex h-full min-h-[180px] flex-col justify-between gap-5 rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
                     <Building2 className="h-5 w-5" />
@@ -708,30 +697,26 @@ function EmployeeDashboard() {
                     {unit?.site_address || "Your assigned workplace will appear here."}
                   </p>
                 </div>
+                <dl className="grid grid-cols-3 gap-2 text-sm">
+                  {[
+                    ["Starts", unit?.shift_start_time || "—"],
+                    ["Ends", unit?.shift_end_time || "—"],
+                    ["Tenure", tenureYears == null ? "—" : `${tenureYears} yr${tenureYears === 1 ? "" : "s"}`],
+                  ].map(([k, v]) => (
+                    <div key={k} className="rounded-2xl bg-muted/60 p-3">
+                      <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">{k}</dt>
+                      <dd className="mt-1 font-semibold tabular-nums text-foreground">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
               </section>
             )}
           </div>
-        </div>
-
-        <div className="flex flex-col gap-4">
-          <section className="min-w-0">
-            <div className="mb-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
-                Overview
-              </div>
-              <h2 className="mt-1 text-xl font-bold text-foreground">My workspace</h2>
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <PastelTile
-                palette="teal"
-                label="My attendance"
-                value={attStats.total}
-                hint={new Date().toLocaleString("en-IN", { month: "long" })}
-                delta={0}
-                deltaSuffix=""
-                icon={ClipboardCheck}
-                to="/admin/my-attendance"
-              />
+          <div className="flex min-w-0 flex-col gap-4 lg:flex-[2]">
+            <div className="empty:hidden"><MyDocumentFollowup /></div>
+            <section className="grid flex-1 grid-cols-2 content-start gap-3" aria-label="This month">
+              <HeroStat label="Present" value={attStats.present} icon={ClipboardCheck} tone="mint" to="/admin/my-attendance" />
+              <HeroStat label="ED days" value={attStats.edDays} icon={CalendarDays} tone="blue" />
               <PastelTile
                 palette="rose"
                 label="Absent"
@@ -749,14 +734,16 @@ function EmployeeDashboard() {
                 delta={0}
                 deltaSuffix=""
                 icon={CalendarDays}
-                className="col-span-2 sm:col-span-1"
               />
+              <HeroStat label="Uniform" value={issQ.data?.total ?? 0} icon={Package} tone="amber" to="/admin/my-inventory" />
               <TasksSummaryTile summary={taskSummary.data ?? null} />
-            </div>
-          </section>
+            </section>
+          </div>
+          </div>
         </div>
 
-        <section className="grid gap-4 xl:grid-cols-2">
+
+        <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <div className="rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
             <div className="mb-4 flex items-center gap-3">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
@@ -868,7 +855,7 @@ function EmployeeDashboard() {
           </div>
         </section>
 
-        <section className="grid gap-4 xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)]">
+        <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)]">
           <div className="rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
             <div className="mb-4 flex items-center gap-3">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">

@@ -122,7 +122,7 @@ export function LiveFeed({ className }: { className?: string }) {
             data-no-pill
             onClick={() => handleOpen(featured)}
             className={cn(
-              "group relative mx-3 mb-1 mt-1 flex items-start gap-3 rounded-2xl bg-secondary p-3 text-left text-foreground transition-colors hover:bg-secondary/70",
+              "group relative mx-3 mb-1 mt-1 flex shrink-0 items-start gap-3 rounded-2xl bg-secondary p-3 text-left text-foreground transition-colors hover:bg-secondary/70",
             )}
           >
             <span
@@ -259,16 +259,15 @@ export function DashboardShell({
   const tablet = useMediaQuery("(min-width: 768px)");
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-4">
-          {desktop === false && tablet === false && <div className="space-y-3"><LiveFeed className="max-h-[320px]" /></div>}
           {children}
         </div>
         {desktop && <div className="hidden xl:block">
           <div className={cn(
             "flex flex-col gap-3 overflow-y-auto pr-1",
             fixedRightRail
-              ? "fixed bottom-6 right-6 top-6 z-10 w-80 overscroll-contain"
+              ? "fixed bottom-6 right-6 top-[92px] z-10 w-80 overscroll-contain"
               : "sticky top-6 h-fit max-h-[calc(100vh-3rem)]",
           )}>
             <LiveFeed />
@@ -281,7 +280,8 @@ export function DashboardShell({
             {rightExtras && <div className="flex min-w-0 flex-col gap-4">{rightExtras}</div>}
           </div>
         )}
-        {desktop === false && tablet === false && rightExtras && <div className="space-y-3">{rightExtras}</div>}
+        {/* Phones: the page's own content first; activity (also on the bell) and side cards follow. */}
+        {desktop === false && tablet === false && <div className="space-y-3"><LiveFeed className="max-h-[320px]" />{rightExtras}</div>}
       </div>
       {fullWidthBelow && <div className="space-y-4">{fullWidthBelow}</div>}
     </div>

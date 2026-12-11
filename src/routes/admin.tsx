@@ -599,7 +599,9 @@ function AdminLayout() {
         if (g.key === "compliance") {
           if (roleKey === "hr_executive") return false;
           if (isFieldOfficer || (roleKey && OPERATIONS_ROLES.has(roleKey))) return false;
-          return isSuperAdmin || can("contracts") || can("employees");
+          // Compliance registers are built from the payroll ledger (salary money): follow Payroll access
+          // or an explicit Compliance grant in Access Control.
+          return isSuperAdmin || can("payroll") || can("compliance");
         }
         // Client/organization masters are leadership surfaces — never for field officers.
         if (g.key === "org-manager" || g.key === "unit-manager") {

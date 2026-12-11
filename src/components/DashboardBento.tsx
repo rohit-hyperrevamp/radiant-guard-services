@@ -419,6 +419,7 @@ export function DashboardBento({
   finance,
   showInvoice,
   showFinance,
+  showPayroll = true,
 }: {
   monthLabel: string;
   sheet: StatusCounts | null;
@@ -430,14 +431,24 @@ export function DashboardBento({
   finance: BentoFinance | null;
   showInvoice: boolean;
   showFinance: boolean;
+  /** Payroll Register shortcut — only for people with Payroll access. */
+  showPayroll?: boolean;
 }) {
+  // Each card appears only when its data module is visible; the grid closes up around hidden cards.
+  const showWorkflow = !!(sheet || run || invoice);
+  const showRenewals = renewals != null;
+  if (!showWorkflow && !showRenewals && !showPayroll && employees == null && !showFinance) return null;
   return (
     <div className="grid gap-4 lg:grid-cols-12">
+      {showWorkflow && (
       <div className="h-full lg:col-span-7">
         <BreakdownCard monthLabel={monthLabel} sheet={sheet} run={run} invoice={invoice} />
       </div>
-      <div className="grid gap-4 lg:col-span-5 lg:grid-rows-[minmax(0,1fr)_minmax(0,1fr)]">
+      )}
+      <div className={cn("grid gap-4", showWorkflow ? "lg:col-span-5 lg:grid-rows-[minmax(0,1fr)_minmax(0,1fr)]" : "sm:grid-cols-2 lg:col-span-12 lg:grid-cols-4")}>
         {/* Ink promo card (reference: "Join Our Financial Class") */}
+        {showRenewals && (
+        <div className={cn("min-w-0", !showWorkflow && "sm:col-span-2")}>
         <div className="glass-ink relative flex h-full min-h-[140px] flex-col justify-between overflow-hidden p-5 sm:p-6">
           <div className="pointer-events-none absolute -right-10 -top-12 h-48 w-48 rounded-full bg-gradient-to-br from-white/25 via-white/5 to-transparent blur-[2px]" />
           <div className="pointer-events-none absolute right-6 top-10 h-28 w-28 rotate-12 rounded-[28px] bg-gradient-to-br from-white/20 to-white/[0.02]" />
@@ -466,8 +477,11 @@ export function DashboardBento({
             </Link>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        </div>
+        )}
+        <div className={cn("gap-4", showWorkflow ? cn("grid", showPayroll && employees != null ? "grid-cols-2" : "grid-cols-1") : "contents")}>
           {/* White stat (reference: "Today Received") */}
+          {employees != null && (
           <div className={cn(card, "flex h-full min-h-[150px] flex-col")}>
             <div className="flex items-start gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1 ring-border">
@@ -493,16 +507,18 @@ export function DashboardBento({
               </Link>
             </div>
           </div>
+          )}
           {/* Ink report card (reference: "Financial Report") */}
+          {showPayroll && (
           <Link to="/admin/payroll" className="glass-ink flex h-full min-h-[150px] flex-col p-5">
             <div className="flex items-center gap-2">
               <span className="mr-auto grid h-9 w-9 place-items-center rounded-full text-white ring-1 ring-white/40">
                 <Printer className="h-4 w-4" />
               </span>
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-ink">
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-neutral-900">
                 <FileText className="h-4 w-4" />
               </span>
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-ink">
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-neutral-900">
                 <ArrowUpRight className="h-4 w-4" />
               </span>
             </div>
@@ -513,6 +529,7 @@ export function DashboardBento({
               Payroll Register
             </span>
           </Link>
+          )}
         </div>
       </div>
       {showFinance && (
