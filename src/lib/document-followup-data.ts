@@ -37,7 +37,8 @@ export async function fetchPersonDocumentEvidence(id: string, recId?: string) {
   if (!(await supabaseSessionReady())) throw new Error("Sign in to load documents.");
   const { data, error } = await recDb.from("employee_document_receipts").select("*").eq(recId ? "rec_candidate_id" : "candidate_id", recId || id).order("created_at", { ascending: false });
   if (error) throw error;
-  let evidence: string[] = (data ?? []).map((row: any) => row.document_key);
+  // A file HR rejected is not evidence: the person is asked for it again.
+  let evidence: string[] = (data ?? []).filter((row: any) => row.review_status !== "rejected").map((row: any) => row.document_key);
   if (evidence.includes("signed_resignation")) evidence.push("resignation");
   if (recId) {
     const docs = await fetchCandidateDocuments(recId);
@@ -55,7 +56,7 @@ export async function fetchPersonDocumentEvidence(id: string, recId?: string) {
       ]);
       if (linkedReceipts.error) throw linkedReceipts.error;
       evidence.push(...documents.filter(d=>d.file_path).map(d=>REC_CATEGORY_KEYS[d.category]).filter(Boolean));
-      evidence.push(...(linkedReceipts.data??[]).map((r:any)=>r.document_key));
+      evidence.push(...(linkedReceipts.data??[]).filter((r:any)=>r.review_status!=="rejected").map((r:any)=>r.document_key));
       data?.push(...(linkedReceipts.data??[]));
     }
     const { data: rehires, error: rehireError } = await recDb.from("rehire_requests").select("resignation_url,id_card_url").or(`previous_candidate_id.eq.${id},new_candidate_id.eq.${id}`).not("status","in","(rejected,cancelled)");

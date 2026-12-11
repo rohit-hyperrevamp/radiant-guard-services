@@ -153,6 +153,7 @@ function writeDashboardCountsSnapshot(key: string, value: DashboardCounts) {
 
 import { EmployeeInsightsSection } from "@/components/EmployeeInsightsSection";
 import { PendingTracker } from "@/components/PendingTracker";
+import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
 import { OpenPositionsCard } from "@/components/recruitment/OpenPositionsCard";
 import { ClientContractPortfolioCard } from "@/components/ClientContractPortfolioCard";
 import {
@@ -1399,6 +1400,8 @@ function DashboardPage() {
             <PendingTracker hideWhenEmpty limit={4} className="mb-4"
               title={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? "Waiting across the company" : "Waiting on people"} />
           )}
+          {/* Staff see their own pending documents/details too (hidden when nothing is pending). */}
+          <div className="mb-4 empty:hidden"><MyDocumentFollowup /></div>
           {!opsFocus && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}

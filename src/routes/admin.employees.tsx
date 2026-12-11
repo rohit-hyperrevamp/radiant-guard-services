@@ -1251,6 +1251,9 @@ type LanguageLite = { id: string; name: string };
 const QK = ["admin", "candidates"] as const;
 const QK_WORKING = ["admin", "candidates", "working"] as const;
 const QK_INACTIVE = ["admin", "candidates", "inactive"] as const;
+// New joiners page: joiners, staff (managers / field officers for pickers) and people mid-rehire — not the
+// ~7k enabled guards. Shares the QK prefix so every save refreshes it too.
+const QK_JOINERS = ["admin", "candidates", "joiners"] as const;
 const QK_UNITS = ["admin", "units-lite"] as const;
 const QK_DESIG = ["admin", "designations-lite"] as const;
 const QK_EX_SERVICES = ["admin", "ex-services-lite"] as const;
@@ -1535,7 +1538,7 @@ function InlinePicker({
 }
 
 /** Read bounded batches without an exact-count waterfall or an unbounded request burst. */
-async function fetchCandidateSlice(inactive: boolean, signal: AbortSignal): Promise<CandidateListItem[]> {
+async function fetchCandidateSlice(inactive: boolean, signal: AbortSignal, joinersOnly = false): Promise<CandidateListItem[]> {
   const pageSize = 1000;
   const rows: CandidateListItem[] = [];
   const seen = new Set<string>();
@@ -1543,6 +1546,7 @@ async function fetchCandidateSlice(inactive: boolean, signal: AbortSignal): Prom
     const results = await Promise.all([firstPage, firstPage + 1].map((page) => {
       let q = supabase.from("candidates" as never).select(CANDIDATE_LIST_COLUMNS);
       q = inactive ? q.eq("status", "inactive") : q.neq("status", "inactive");
+      if (joinersOnly) q = q.or('status.in.(draft,pending,rejected),non_billable.eq.true,role_key.not.in.(guard,""),is_enabled.eq.false');
       return q.order("created_at", { ascending: false }).order("id", { ascending: true })
         .range(page * pageSize, (page + 1) * pageSize - 1).abortSignal(signal);
     }));
@@ -1563,7 +1567,7 @@ async function fetchCandidateSlice(inactive: boolean, signal: AbortSignal): Prom
  * only when the Inactive tab or an offboarding filter needs it — it used to be fetched
  * and processed on every visit, which made the page slow.
  */
-function useCandidates(includeInactive: boolean) {
+function useCandidates(includeInactive: boolean, joinersOnly = false) {
   const hasSession = useHasSupabaseSession();
   const common = {
     enabled: hasSession,
@@ -1574,8 +1578,8 @@ function useCandidates(includeInactive: boolean) {
   } as const;
   const working = useQuery({
     ...common,
-    queryKey: QK_WORKING,
-    queryFn: () => runWithQueryTimeout("Employees", (signal) => fetchCandidateSlice(false, signal), 90_000),
+    queryKey: joinersOnly ? QK_JOINERS : QK_WORKING,
+    queryFn: () => runWithQueryTimeout(joinersOnly ? "New joiners" : "Employees", (signal) => fetchCandidateSlice(false, signal, joinersOnly), 90_000),
   });
   const inactive = useQuery({
     ...common,
@@ -2161,7 +2165,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   const [empStatusTab, setEmpStatusTab] = useState<"active" | "inactive">("active");
   const [filterOffboardReasonEarly, setFilterOffboardReasonEarly] = useSessionState("admin.employees:filterOffboardReasonEarly", false);
   const candidatesQuery = useCandidates(
-    empStatusTab === "inactive" || filterOffboardReasonEarly,
+    pageMode === "employees" && (empStatusTab === "inactive" || filterOffboardReasonEarly),
+    pageMode === "joiners",
   );
   const unitsQuery = useUnits();
   const designationsQuery = useDesignations();

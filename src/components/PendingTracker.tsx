@@ -1,14 +1,14 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { BellRing, CalendarClock, Hourglass, RotateCcw, UserPlus, Workflow } from "lucide-react";
+import { BellRing, CalendarClock, FileCheck2, Hourglass, RotateCcw, UserPlus, Workflow } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
 export type PendingItem = {
-  kind: "approval" | "interview" | "rehire";
+  kind: "approval" | "interview" | "rehire" | "documents";
   id: string;
   title: string;
   workflow: string;
@@ -51,7 +51,7 @@ const tone = (iso: string) => {
   const h = (Date.now() - new Date(iso).getTime()) / 3_600_000;
   return h >= 72 ? "text-destructive bg-destructive/10" : h >= 24 ? "text-amber-700 bg-amber-500/10 dark:text-amber-300" : "text-muted-foreground bg-muted";
 };
-const KIND_ICON = { approval: Workflow, interview: CalendarClock, rehire: RotateCcw } as const;
+const KIND_ICON = { approval: Workflow, interview: CalendarClock, rehire: RotateCcw, documents: FileCheck2 } as const;
 
 /**
  * Everything waiting on someone: which step, who it waits on, for how long — with a Remind button that

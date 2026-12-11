@@ -126,6 +126,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "employee_id", label: "Change Employee ID (Edit)",       path: "/admin/employees#employee-id", icon: Users },
       { key: "joiners",   label: "New joiners & rehire (Hiring hub)", path: "/admin/hr/joiners",         icon: UserPlus },
       { key: "non_billable", label: "Add non-billable (internal) staff (Edit)", path: "/admin/employees#non-billable", icon: UserPlus },
+      { key: "document_review", label: "Verify documents & details sent by employees (Approve)", path: "/admin/hr/recruitment/documents", icon: BadgeCheck },
     ],
   },
   {
