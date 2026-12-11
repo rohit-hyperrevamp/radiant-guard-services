@@ -18,9 +18,9 @@ import { DocumentFollowupPanel } from "@/components/recruitment/DocumentFollowup
 export const Route = createFileRoute("/admin/hr/recruitment/dashboard")({
   head: () => ({
     meta: [
-      { title: "Recruitment Dashboard — Radiant" },
+      { title: "Hiring overview — Radiant" },
       { name: "description", content: "Open candidates, pipeline, closures, losses and closure rate for staff hiring." },
-      { property: "og:title", content: "Recruitment Dashboard — Radiant" },
+      { property: "og:title", content: "Hiring overview — Radiant" },
       { property: "og:description", content: "Open candidates, pipeline, closures, losses and closure rate for staff hiring." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

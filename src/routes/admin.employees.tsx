@@ -73,6 +73,7 @@ import {
   UserPlus,
   X,
   Pencil,
+  BellRing,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -2239,6 +2240,32 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     void qc.invalidateQueries({ queryKey: ["joiner-approval-states"] });
     return true;
   };
+  // "Step 1 of 2 · waiting on …" with a Remind bell — shown on each pending joiner.
+  const remindJoiner = async (st: JoinerApprovalState) => {
+    const { data, error } = await supabase.rpc("pending_nudge" as never, { _kind: "approval", _id: st.request_id } as never);
+    if (error) { toast.error(error.message); return; }
+    toast.success(`Reminder sent to ${Number(data) || st.waiting_on.length} ${Number(data) === 1 ? "person" : "people"}`);
+    void qc.invalidateQueries({ queryKey: ["joiner-approval-states"] });
+  };
+  const joinerWaitingChip = (c: { id: string; status?: string | null }) => {
+    if (pageMode !== "joiners" || c.status !== "pending") return null;
+    const st = joinerState(c.id);
+    if (!st) return null;
+    const recent = !!st.last_nudged_at && Date.now() - new Date(st.last_nudged_at).getTime() < 30 * 60_000;
+    const who = st.can_act ? "you" : st.waiting_on.length ? st.waiting_on.slice(0, 2).join(", ") + (st.waiting_on.length > 2 ? " +" : "") : "no approver set";
+    return (
+      <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-violet-300/60 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/10 dark:text-violet-300"
+        title={`Step ${st.step_order} of ${st.step_count}: ${st.step_name ?? ""} — waiting on ${st.waiting_on.join(", ") || "nobody (set approvers in Workflow Manager)"}`}>
+        <span className="truncate">{st.step_count > 1 ? `Step ${st.step_order}/${st.step_count} · ` : ""}Waiting on {who}</span>
+        {!st.can_act && st.waiting_on.length > 0 && (
+          <button type="button" data-force-enabled="true" disabled={recent} onClick={(e) => { e.stopPropagation(); void remindJoiner(st); }}
+            className="ml-0.5 rounded-full p-0.5 hover:bg-violet-200/60 disabled:opacity-40 dark:hover:bg-violet-500/20" title={recent ? "Reminded in the last 30 minutes" : "Send a reminder"}>
+            <BellRing className="h-3 w-3" />
+          </button>
+        )}
+      </span>
+    );
+  };
   const { map: rehireByCandidate } = useRehireByCandidate();
   const [enableRehireTarget, setEnableRehireTarget] = useState<RehireRequest | null>(null);
   const [rehireReviewTarget, setRehireReviewTarget] = useState<RehireRequest | null>(null);
@@ -3035,11 +3062,13 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         !supersededEmployeeIds.has(c.id) &&
         !rehireByCandidate.has(c.id),
     );
-    const empTotal = employeeOnly.length;
     const empActive = employeeOnly.filter((c) => c.is_enabled && c.status !== "inactive").length;
-    const empInactive = empTotal - empActive;
-    const empBillable = employeeOnly.filter((c) => !c.non_billable).length;
-    const empNonBillable = empTotal - empBillable;
+    // Inactive people load only when their tab opens — until then use the server count.
+    const loadedInactive = employeeOnly.length - empActive;
+    const empInactive = candidatesQuery.inactiveLoaded ? loadedInactive : Math.max(loadedInactive, candidatesQuery.inactiveCount ?? 0);
+    const empTotal = empActive + empInactive;
+    const empBillable = employeeOnly.filter((c) => !c.non_billable && c.is_enabled && c.status !== "inactive").length;
+    const empNonBillable = empActive - empBillable;
 
     return {
       candTotal,
@@ -3052,7 +3081,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       empBillable,
       empNonBillable,
     };
-  }, [candidates, supersededEmployeeIds, rehireByCandidate]);
+  }, [candidates, supersededEmployeeIds, rehireByCandidate, candidatesQuery.inactiveLoaded, candidatesQuery.inactiveCount]);
 
   const deleteMut = useMutation({
     mutationFn: async (c: CandidateListItem) => {
@@ -4244,6 +4273,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         !!c.offboarding_details?.pending_collection_fo_id;
       const pendingFoName = c.offboarding_details?.pending_collection_fo_name;
       const isPendingIssuance =
+        c.status !== "pending" &&
         c.onboarding_details?.issuance_status === "pending" &&
         !!c.onboarding_details?.pending_issuance_fo_id;
       const pendingIssuanceFoName = c.onboarding_details?.pending_issuance_fo_name;
@@ -4538,6 +4568,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                   <span className="hidden sm:inline">Awaiting issuance</span>
                 </span>
               )}
+              {joinerWaitingChip(c)}
             </div>
           </td>
 
@@ -4767,6 +4798,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             !!c.offboarding_details?.pending_collection_fo_id;
           const pendingFoName = c.offboarding_details?.pending_collection_fo_name;
           const isPendingIssuance =
+            c.status !== "pending" &&
             c.onboarding_details?.issuance_status === "pending" &&
             !!c.onboarding_details?.pending_issuance_fo_id;
           const pendingIssuanceFoName = c.onboarding_details?.pending_issuance_fo_name;
@@ -4901,6 +4933,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                   </span>
                 </div>
               )}
+              {joinerWaitingChip(c) && <div className="mt-2">{joinerWaitingChip(c)}</div>}
 
               {mode === "employee" && columnsVisible.role && !isHrExecutive && (
                 <div className="mt-1.5">
