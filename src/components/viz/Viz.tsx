@@ -12,7 +12,7 @@ import type { SignatureViz } from "@/components/viz/page-identity";
  *   <SlitBar value={7} max={10} />               segmented progress bar
  *   <DotMatrix series={[{label, value}]} />     dot / square / pill matrix
  *   <WaveChart series={…} />                     layered waves with depth
- *   <IsoBars series={…} />                       3D isometric columns
+ *   <PillBars series={…} />                      rounded pill columns, solid + striped
  *   <OrbitRings series={…} />                    concentric slit rings
  *   <StepBars series={…} />                      stepped pill bars
  *   <SignatureChart viz="dots" series={…} />     picks one of the above by page identity
@@ -299,63 +299,69 @@ export function WaveChart({ series, className }: { series: VizSeries[]; classNam
   );
 }
 
-/* ───────────────────────── 3D isometric columns ───────────────────────── */
+/* ───────────────────────── Pill columns (solid + striped) ───────────────────────── */
 
-export function IsoBars({
+const compact = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 });
+
+/**
+ * Rounded pill columns, alternating solid and diagonal-striped fills, value chip on each
+ * column (the reference "Billing vs Payroll" look). Kept under the old IsoBars name so every
+ * chart switched at once; `stacked` adds soft segment lines inside each pill.
+ */
+export function PillBars({
   series,
   stacked = false,
   className,
+  height = 140,
+  showLabels = true,
 }: {
   series: VizSeries[];
-  /** Draw each column as stacked cubes (inventory feel). */
   stacked?: boolean;
   className?: string;
+  height?: number;
+  showLabels?: boolean;
 }) {
   const items = series.length ? series : [{ label: "", value: 0 }];
   const max = Math.max(1, ...items.map((s) => Math.max(0, s.value)));
   const n = items.length;
-  const W = 320;
-  const H = 130;
-  const depth = 12;
-  const gap = 14;
-  const bw = Math.min(46, (W - 20 - gap * (n - 1)) / n);
-  const total = n * bw + (n - 1) * gap;
-  const x0 = (W - total) / 2 - depth / 2;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className={cn("block h-auto w-full", className)} aria-hidden>
-      {/* Floor grid of dots for a geometric base. */}
-      {Array.from({ length: 30 }).map((_, i) => (
-        <circle key={i} cx={8 + i * 10.6} cy={H - 3} r={1.3} fill={TRACK} />
-      ))}
+    <div className={cn("flex w-full items-end gap-2 sm:gap-3", className)} style={{ height }} aria-hidden>
       {items.map((s, i) => {
-        const h = Math.max(6, (Math.max(0, s.value) / max) * (H - depth - 16));
-        const x = x0 + i * (bw + gap);
-        const y = H - 8 - h;
-        const front = sc(s, i, n);
-        const side = `color-mix(in oklab, ${front} 72%, black)`;
-        const top = `color-mix(in oklab, ${front} 70%, white)`;
-        const cubes = stacked ? Math.max(1, Math.round(h / 16)) : 0;
+        const pct = Math.max(12, (Math.max(0, s.value) / max) * 100);
+        const color = sc(s, i, n);
+        const chipInside = pct >= 34;
+        const chip = (
+          <span className="pointer-events-none inline-flex items-center whitespace-nowrap rounded-full bg-card px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-foreground shadow-sm">
+            {compact.format(Math.max(0, s.value))}
+          </span>
+        );
         return (
-          <g key={i}>
-            <path d={`M ${x + bw} ${y} l ${depth} ${-depth * 0.6} v ${h} l ${-depth} ${depth * 0.6} Z`} fill={side} />
-            <path d={`M ${x} ${y} l ${depth} ${-depth * 0.6} h ${bw} l ${-depth} ${depth * 0.6} Z`} fill={top} />
-            <rect x={x} y={y} width={bw} height={h} fill={front} />
-            {stacked &&
-              Array.from({ length: cubes - 1 }).map((_, k) => {
-                const yy = y + ((k + 1) * h) / cubes;
-                return (
-                  <g key={k}>
-                    <line x1={x} x2={x + bw} y1={yy} y2={yy} stroke="var(--card)" strokeOpacity={0.55} strokeWidth={1.4} />
-                    <line x1={x + bw} x2={x + bw + depth} y1={yy} y2={yy - depth * 0.6} stroke="var(--card)" strokeOpacity={0.35} strokeWidth={1.2} />
-                  </g>
-                );
-              })}
-          </g>
+          <div key={`${s.label}-${i}`} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5" title={`${s.label}: ${s.value}`}>
+            {!chipInside && chip}
+            <div
+              className={cn("relative w-full max-w-[56px] overflow-hidden rounded-[14px] transition-[height] duration-700", i % 2 === 1 && "stripes")}
+              style={{
+                height: `${pct}%`,
+                background: color,
+                ...(stacked
+                  ? { backgroundImage: `${i % 2 === 1 ? "repeating-linear-gradient(135deg, rgb(255 255 255 / 0.22) 0 3px, transparent 3px 8px), " : ""}repeating-linear-gradient(to top, transparent 0 16px, color-mix(in oklab, var(--card) 45%, transparent) 16px 18px)` }
+                  : null),
+              }}
+            >
+              {chipInside && <span className="absolute left-1/2 top-1.5 -translate-x-1/2">{chip}</span>}
+            </div>
+            {showLabels && s.label && height >= 110 && (
+              <span className="w-full truncate text-center text-[10.5px] leading-tight text-muted-foreground">{s.label}</span>
+            )}
+          </div>
         );
       })}
-    </svg>
+    </div>
   );
 }
+
+/** @deprecated name kept for existing callers — renders PillBars (no 3D). */
+export const IsoBars = PillBars;
 
 /* ───────────────────────── Orbit rings ───────────────────────── */
 
@@ -447,9 +453,9 @@ export function SignatureChart({ viz, series, className }: { viz: SignatureViz; 
     case "waves":
       return <WaveChart series={series} className={className} />;
     case "iso":
-      return <IsoBars series={series} className={className} />;
+      return <PillBars series={series} className={className} showLabels={false} height={110} />;
     case "cubes":
-      return <IsoBars series={series} stacked className={className} />;
+      return <PillBars series={series} className={className} showLabels={false} height={110} />;
     case "orbit":
       return <OrbitRings series={series} className={cn("mx-auto max-w-[150px]", className)} />;
     case "dial": {

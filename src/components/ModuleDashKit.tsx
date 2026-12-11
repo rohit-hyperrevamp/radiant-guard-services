@@ -534,7 +534,7 @@ export type LegendRow = {
 };
 
 /**
- * Signature card: the module's own chart shape (3D cubes, slit lanes, pill matrix, waves,
+ * Signature card: the module's own chart shape (pill columns, slit lanes, pill matrix, waves,
  * step bars…) over a clickable legend. The chart is passed in, so each page keeps its shape.
  */
 export function SignatureCard({

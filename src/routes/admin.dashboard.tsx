@@ -46,7 +46,7 @@ import { DocumentFollowupPanel } from "@/components/recruitment/DocumentFollowup
 import { UnitAttendanceCoverage } from "@/components/UnitAttendanceCoverage";
 import { DashboardShell } from "@/components/LiveFeed";
 import { DashboardBento } from "@/components/DashboardBento";
-import { DotMatrix, IsoBars, NEGATIVE, PAGE, PAGE_SOFT, SlitBar, SlitDial, SlitRing, SlitStack } from "@/components/viz/Viz";
+import { DotMatrix, PillBars, NEGATIVE, PAGE, PAGE_SOFT, SlitBar, SlitDial, SlitRing, SlitStack } from "@/components/viz/Viz";
 import { CardGeometry, RingDial } from "@/components/Gauge";
 import {
   MyUpcomingInterviewsCard as InterviewsOnlyCard,
@@ -2241,7 +2241,7 @@ function StatusTile({
         {viz === "dots" ? (
           <DotMatrix series={series} cols={30} rows={3} />
         ) : viz === "iso" ? (
-          <IsoBars series={series} className="mx-auto max-h-[64px]" />
+          <PillBars series={series} height={64} showLabels={false} />
         ) : (
           <SlitStack series={series} segments={30} height={12} label={`${label}: ${parts.map((x) => `${x.v} ${x.l}`).join(", ")}`} />
         )}

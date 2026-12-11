@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, ChevronDown, FileText, Printer, Users } from "lucide-react";
 
 import { CardGeometry, RingDial } from "@/components/Gauge";
-import { DotMatrix, IsoBars, NEGATIVE, PAGE, PAGE_SOFT, SlitRing, SlitStack, shade } from "@/components/viz/Viz";
+import { DotMatrix, PillBars, NEGATIVE, PAGE, PAGE_SOFT, SlitRing, SlitStack, shade } from "@/components/viz/Viz";
 import { fmtMoneyCompact } from "@/lib/contract-finance";
 import { cn } from "@/lib/utils";
 
@@ -167,7 +167,7 @@ function BreakdownCard({
   );
 }
 
-/* ---------- 3D columns: committed vs actual ---------- */
+/* ---------- Pill columns (solid + striped): committed vs actual ---------- */
 function BarsCard({
   finance,
   showInvoice,
@@ -221,9 +221,10 @@ function BarsCard({
         </div>
         <div className="flex min-w-0 flex-col justify-end gap-3">
           {finance ? (
-            <IsoBars
+            <PillBars
               series={bars.map((b, i) => ({ label: b.label, value: b.v, color: colorOf(i) }))}
-              className="max-h-[170px]"
+              height={170}
+              showLabels={false}
             />
           ) : (
             <div className="h-[130px] animate-pulse rounded-[var(--r-inner,14px)] bg-secondary" />

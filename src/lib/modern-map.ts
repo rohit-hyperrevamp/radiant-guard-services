@@ -1,28 +1,35 @@
 /**
  * Modern basemap for every Leaflet map in the app (radar, work team map, officer day map,
- * expenses). One call replaces the old OpenStreetMap tiles:
+ * expenses). FREE sources only — no API keys, no paid plans, commercial use allowed with the
+ * credit line shown on the map:
  *
  *   const detach = attachModernBasemap(L, map);   // on unmount: detach()
  *
- * - "Map": clean Esri canvas — light grey in light mode, dark grey in dark mode — switches
- *   by itself when the app theme changes (watches the `dark` class on <html>). No API key.
- * - "Satellite": Esri World Imagery with place labels on top (hybrid).
- * - "Terrain": Esri World Topographic (relief, parks, building shapes).
- * A pill switcher sits in the top-right corner; the choice is remembered per device.
+ * - "Map":       OpenFreeMap vector map — Positron (light) by day, Dark at night; switches by
+ *                itself when the app theme changes (watches the `dark` class on <html>).
+ * - "Streets":   OpenFreeMap Liberty — colourful streets with building shapes.
+ * - "Satellite": EOX Sentinel-2 cloudless 2016 imagery (CC BY 4.0) with OpenFreeMap labels.
+ * - "Terrain":   OpenTopoMap relief map (CC BY-SA).
+ * Vector views are drawn by MapLibre inside Leaflet (loaded on demand). A pill switcher sits
+ * in the top-right corner; the choice is remembered per device.
  */
 import type * as Leaflet from "leaflet";
 
-export type BasemapKind = "map" | "satellite" | "terrain";
+export type BasemapKind = "map" | "streets" | "satellite" | "terrain";
 const KEY = "radiant.map.basemap";
-const CANVAS_ATTR = "Esri, HERE, Garmin, © OpenStreetMap contributors";
-const ESRI_ATTR = "Imagery © Esri, Maxar, Earthstar Geographics";
+const OFM = "https://tiles.openfreemap.org";
+const OFM_ATTR = '<a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>';
+const S2_ATTR = '<a href="https://s2maps.eu" target="_blank" rel="noreferrer">Sentinel-2 cloudless 2016</a> by EOX (Contains modified Copernicus Sentinel data 2016)';
+const TOPO_ATTR = 'Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors, SRTM | Style © <a href="https://opentopomap.org" target="_blank" rel="noreferrer">OpenTopoMap</a> (CC-BY-SA)';
+
+const LABELS: Record<BasemapKind, string> = { map: "Map", streets: "Streets", satellite: "Satellite", terrain: "Terrain" };
 
 const isDark = () => typeof document !== "undefined" && document.documentElement.classList.contains("dark");
 
 function readKind(): BasemapKind {
   try {
     const v = localStorage.getItem(KEY);
-    if (v === "map" || v === "satellite" || v === "terrain") return v;
+    if (v === "map" || v === "streets" || v === "satellite" || v === "terrain") return v;
   } catch {
     /* ignore */
   }
@@ -31,57 +38,87 @@ function readKind(): BasemapKind {
 
 type L = typeof Leaflet;
 
-const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
-
-function layersFor(L: L, kind: BasemapKind, dark: boolean): Leaflet.TileLayer[] {
-  const common = { maxZoom: 19, maxNativeZoom: 16, crossOrigin: true as const };
-  const labels = (path: string) => L.tileLayer(`${ESRI}/${path}/MapServer/tile/{z}/{y}/{x}`, { ...common, pane: "overlayPane", attribution: "" });
-  if (kind === "satellite")
-    return [
-      L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, { ...common, maxNativeZoom: 19, attribution: ESRI_ATTR }),
-      labels("Reference/World_Boundaries_and_Places"),
-    ];
-  if (kind === "terrain")
-    return [
-      L.tileLayer(`${ESRI}/World_Topo_Map/MapServer/tile/{z}/{y}/{x}`, {
-        ...common,
-        maxNativeZoom: 19,
-        attribution: "Tiles © Esri — Esri, HERE, Garmin, FAO, NOAA, USGS, © OpenStreetMap contributors",
-        className: dark ? "rmap-dim" : undefined,
-      }),
-    ];
-  // Clean canvas map: light grey by day, dark grey at night, with labels above.
-  return dark
-    ? [
-        L.tileLayer(`${ESRI}/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`, { ...common, attribution: CANVAS_ATTR }),
-        labels("Canvas/World_Dark_Gray_Reference"),
-      ]
-    : [
-        L.tileLayer(`${ESRI}/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`, { ...common, attribution: CANVAS_ATTR }),
-        labels("Canvas/World_Light_Gray_Reference"),
-      ];
+/* Satellite: Sentinel-2 imagery underneath, OpenFreeMap place/road labels on top. */
+let labelLayers: Promise<unknown[]> | null = null;
+function satelliteLabels(): Promise<unknown[]> {
+  labelLayers ??= fetch(`${OFM}/styles/dark`)
+    .then((r) => r.json())
+    .then((s: { layers: Array<{ type: string }> }) => s.layers.filter((l) => l.type === "symbol"))
+    .catch(() => []);
+  return labelLayers;
 }
 
-const LABELS: Record<BasemapKind, string> = { map: "Map", satellite: "Satellite", terrain: "Terrain" };
+async function vectorLayer(style: string | object, attribution: string): Promise<Leaflet.Layer> {
+  const [{ maplibreGL }] = await Promise.all([
+    import("@maplibre/maplibre-gl-leaflet"),
+    import("maplibre-gl/dist/maplibre-gl.css"),
+  ]);
+  return maplibreGL({ style: style as never, attribution } as never) as unknown as Leaflet.Layer;
+}
+
+async function layerFor(L: L, kind: BasemapKind, dark: boolean): Promise<Leaflet.Layer> {
+  if (kind === "terrain")
+    return L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+      subdomains: "abc",
+      maxZoom: 19,
+      maxNativeZoom: 17,
+      attribution: TOPO_ATTR,
+      className: dark ? "rmap-dim" : undefined,
+    });
+  if (kind === "satellite") {
+    const symbols = await satelliteLabels();
+    return vectorLayer(
+      {
+        version: 8,
+        glyphs: `${OFM}/fonts/{fontstack}/{range}.pbf`,
+        sprite: `${OFM}/sprites/ofm_f384/ofm`,
+        sources: {
+          s2: {
+            type: "raster",
+            tileSize: 256,
+            maxzoom: 15,
+            attribution: S2_ATTR,
+            tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"],
+          },
+          openmaptiles: { type: "vector", url: `${OFM}/planet` },
+        },
+        layers: [{ id: "s2", type: "raster", source: "s2" }, ...symbols],
+      },
+      `${S2_ATTR} · ${OFM_ATTR}`,
+    );
+  }
+  const style = kind === "streets" ? "liberty" : dark ? "dark" : "positron";
+  return vectorLayer(`${OFM}/styles/${style}`, OFM_ATTR);
+}
 
 export function attachModernBasemap(L: L, map: Leaflet.Map, opts: { initial?: BasemapKind; switcher?: boolean } = {}): () => void {
   let kind: BasemapKind = opts.initial ?? readKind();
   let dark = isDark();
-  let active: Leaflet.TileLayer[] = [];
+  let active: Leaflet.Layer | null = null;
+  let token = 0;
+  let detached = false;
   const container = map.getContainer();
   container.classList.add("rmap");
+  const buttons: HTMLButtonElement[] = [];
 
-  const render = () => {
-    active.forEach((l) => l.remove());
-    active = layersFor(L, kind, dark);
-    active.forEach((l) => l.addTo(map));
-    // Keep base tiles under markers/paths.
-    active.forEach((l, i) => (i === 0 ? l.bringToBack() : undefined));
+  const render = async () => {
+    const mine = ++token;
     container.dataset.basemap = kind;
     buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === kind)));
+    let next: Leaflet.Layer;
+    try {
+      next = await layerFor(L, kind, dark);
+    } catch {
+      // Vector rendering unavailable (old browser / no WebGL): fall back to the relief map.
+      next = await layerFor(L, "terrain", dark);
+    }
+    if (detached || mine !== token) return;
+    active?.remove();
+    active = next;
+    next.addTo(map);
+    (next as Leaflet.TileLayer).bringToBack?.();
   };
 
-  const buttons: HTMLButtonElement[] = [];
   let control: Leaflet.Control | null = null;
   if (opts.switcher !== false) {
     const Switcher = L.Control.extend({
@@ -102,7 +139,7 @@ export function attachModernBasemap(L: L, map: Leaflet.Map, opts: { initial?: Ba
             } catch {
               /* ignore */
             }
-            render();
+            void render();
           };
           buttons.push(b);
         });
@@ -115,24 +152,23 @@ export function attachModernBasemap(L: L, map: Leaflet.Map, opts: { initial?: Ba
     control.addTo(map);
   }
 
-  render();
+  void render();
 
   // Follow the app's light / dark mode.
   const observer = new MutationObserver(() => {
     const next = isDark();
     if (next !== dark) {
       dark = next;
-      render();
+      void render();
     }
   });
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
-  let detached = false;
   const detach = () => {
     if (detached) return;
     detached = true;
     observer.disconnect();
-    active.forEach((l) => l.remove());
+    active?.remove();
     control?.remove();
   };
   // map.remove() fires "unload": stop following the theme for maps that are gone.

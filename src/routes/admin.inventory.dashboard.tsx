@@ -58,7 +58,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardFill, CardGrid, EmptyBlock, HeroBento, HeroGaugeCard, KpiTile, SignatureCard } from "@/components/ModuleDashKit";
-import { IsoBars, WaveChart } from "@/components/viz/Viz";
+import { PillBars, WaveChart } from "@/components/viz/Viz";
 import { RegisterNameCell } from "@/components/RegisterCard";
 import {
   Dialog,
@@ -1303,7 +1303,7 @@ export function InventoryOwnerDashboard() {
             );
           })()}
 
-          {/* Signature: stock as 3D cubes by category, then PO spend waves (or who holds the stock) */}
+          {/* Signature: stock as pill columns by category, then PO spend waves (or who holds the stock) */}
           {(() => {
             const catRows = catSplit
               .filter((c) => c.value > 0)
@@ -1335,7 +1335,7 @@ export function InventoryOwnerDashboard() {
                         ? "No stock on hand for this selection."
                         : undefined
                   }
-                  chart={<IsoBars stacked series={catRows} className="max-h-[170px]" />}
+                  chart={<PillBars series={catRows} height={170} />}
                   legend={catRows}
                 />
                 {scope.isScoped ? (
@@ -1344,7 +1344,7 @@ export function InventoryOwnerDashboard() {
                     subtitle="Units in hand under your branch"
                     icon={Users}
                     empty={holdRows.every((r) => r.value === 0) ? "Nothing in hand." : undefined}
-                    chart={<IsoBars stacked series={holdRows} className="max-h-[170px]" />}
+                    chart={<PillBars series={holdRows} height={170} />}
                     legend={holdRows}
                   />
                 ) : (

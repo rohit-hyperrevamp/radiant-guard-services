@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { BarList, CardGrid, DashCard, EmptyBlock, HeroBento, HeroGaugeCard, KpiTile, SignatureCard } from "@/components/ModuleDashKit";
-import { IsoBars } from "@/components/viz/Viz";
+import { PillBars } from "@/components/viz/Viz";
 import { supabase } from "@/integrations/supabase/client";
 import { fmtDate } from "@/lib/vehicle-helpers";
 
@@ -248,7 +248,7 @@ function AssetsDashboard() {
         />
       </HeroBento>
 
-      {/* Signature: 3D cubes for this month's expense mix and the property mix by city */}
+      {/* Signature: pill columns for this month's expense mix and the property mix by city */}
       <CardGrid>
         <SignatureCard
           title="Expense mix · this month"
@@ -256,7 +256,7 @@ function AssetsDashboard() {
           icon={Receipt}
           right={<OpenLink to="/admin/assets/expense-manager" />}
           empty={expenseRows.length === 0 ? "No expenses recorded this month." : undefined}
-          chart={<IsoBars stacked series={expenseRows.slice(0, 6)} className="max-h-[150px]" />}
+          chart={<PillBars series={expenseRows.slice(0, 6)} height={150} />}
           legend={expenseRows.slice(0, 6)}
         />
         <SignatureCard
@@ -264,7 +264,7 @@ function AssetsDashboard() {
           subtitle={`${assets.length} properties`}
           icon={MapPin}
           empty={cityRows.length === 0 ? "No properties yet." : undefined}
-          chart={<IsoBars stacked series={cityRows.slice(0, 6)} className="max-h-[150px]" />}
+          chart={<PillBars series={cityRows.slice(0, 6)} height={150} />}
           legend={cityRows.slice(0, 6)}
         />
         <DashCard title="Property mix by configuration" subtitle={`${assets.length} properties`} icon={Building2}>
