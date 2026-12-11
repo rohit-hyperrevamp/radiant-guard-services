@@ -159,7 +159,7 @@ function ApprovalsInner() {
               <div className="min-w-0">
                 <div className="font-medium text-foreground">{r.title}</div>
                 <div className="text-xs text-muted-foreground">
-                  {wfName(r.workflow_key)} · by {by?.full_name ?? "—"}{by?.department ? ` (${[by.designation, by.department].filter(Boolean).join(", ")})` : ""} · {new Date(r.created_at).toLocaleString()}
+                  {wfName(r.workflow_key)}{by?.full_name ? ` · by ${by.full_name}` : ""}{by?.department ? ` (${[by.designation, by.department].filter(Boolean).join(", ")})` : ""} · {new Date(r.created_at).toLocaleString()}
                 </div>
                 <div className="mt-1 text-xs text-foreground/70">{Object.keys(r.payload?.changes ?? {}).map((k) => FIELD_LABELS[k] ?? k).join(", ")}</div>
               </div>

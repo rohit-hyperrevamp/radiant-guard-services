@@ -1394,6 +1394,11 @@ function DashboardPage() {
             </div>
           </div>
 
+          {/* First priority: approvals waiting on you (and, for leadership, everything stuck), with Remind. */}
+          {canWidget("pending_approvals") && (
+            <PendingTracker hideWhenEmpty limit={4} className="mb-4"
+              title={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? "Waiting across the company" : "Waiting on people"} />
+          )}
           {!opsFocus && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}
@@ -1432,7 +1437,6 @@ function DashboardPage() {
           <>
             {/* Below the fold: each card mounts (and fetches) only as it
                 scrolls near the viewport. */}
-            {canWidget("pending_approvals") && <PendingTracker hideWhenEmpty={!isSuperAdmin && roleKey !== ROLE_KEYS.LEADERSHIP} title={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? "Waiting across the company" : "Waiting on people"} />}
             {canWidget("open_positions") && <LazyMount minHeight={120}><OpenPositionsCard /></LazyMount>}
             <LazyMount minHeight={120}><DepartmentTeamCard /></LazyMount>
             {opsFocus && <LazyMount minHeight={120}><AttendanceTodayCard /></LazyMount>}
