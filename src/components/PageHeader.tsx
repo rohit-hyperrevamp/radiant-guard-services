@@ -101,7 +101,7 @@ export function PageHeader({
         </div>
 
         {kpis && (
-          <div className="scrollbar-hide relative -mx-2 mt-3 flex snap-x gap-2 overflow-x-auto px-2 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 sm:mt-5 sm:gap-3 lg:grid-cols-4 [&>*]:w-[42vw] [&>*]:max-w-44 [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-auto sm:[&>*]:max-w-none sm:[&>*]:shrink">
+          <div className="relative mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:gap-3 lg:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] [&>*]:min-w-0">
             {kpis}
           </div>
         )}
@@ -147,7 +147,7 @@ export function PageStat({
     <Wrapper
       {...(onClick ? { type: "button", onClick } : {})}
       className={cn(
-        "dashboard-summary-tile group relative flex h-[124px] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border/40 p-3 text-left transition-colors sm:h-[172px] sm:rounded-[26px] sm:p-5",
+        "dashboard-summary-tile group relative flex h-[112px] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border/40 p-3 text-left transition-colors sm:h-[128px] sm:rounded-[26px] sm:p-5",
         ACCENT_TILE_BG[resolvedAccent],
         onClick && "cursor-pointer",
         active && "ring-2 ring-accent/40",

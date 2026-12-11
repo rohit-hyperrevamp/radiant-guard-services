@@ -1299,7 +1299,8 @@
     align-items: center;
     justify-content: center;
     flex: 0 0 auto;
-    background: white;
+    /* Theme surface (was plain white: invisible icons in dark mode). */
+    background: var(--card);
     border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
     color: var(--muted-foreground);
     transition: background-color .15s ease, color .15s ease, border-color .15s ease;
@@ -1308,7 +1309,7 @@
   .ios-table tbody td a:where([data-icon-only="true"]):not([data-variant]):not([data-no-pill]):hover {
     background: var(--foreground);
     border-color: var(--foreground);
-    color: white;
+    color: var(--background);
   }
   .ios-table tbody td button:where([data-icon-only="true"]) > svg,
   .ios-table tbody td a:where([data-icon-only="true"]) > svg {
@@ -2366,7 +2367,7 @@ nav[data-bottom-nav] li > * > div > span:last-child {
 .dashboard-summary-tile {
   /* Grows when its content needs more room (phones), never overlapping the tile below. */
   height: auto;
-  min-height: 144px;
+  min-height: 112px;
   padding: 14px;
   border-radius: 22px;
   gap: 8px;
@@ -2399,7 +2400,7 @@ nav[data-bottom-nav] li > * > div > span:last-child {
 @media (min-width: 640px) {
   .dashboard-summary-tile {
     height: auto;
-    min-height: 172px;
+    min-height: 128px;
     padding: 20px;
   }
   .dashboard-summary-tile .dashboard-tile-title {
@@ -2454,7 +2455,10 @@ nav[data-bottom-nav] li > * > div > span:last-child {
 }
 .scrolling-text-item, .scrolling-text-copy { display: inline-block; }
 .scrolling-text-copy { display: none; padding-left: 40px; }
-.scrolling-text[data-overflow="true"]:not([data-static="true"]) .scrolling-text-copy { display: inline-block; }
+.scrolling-text[data-playing="true"] .scrolling-text-copy { display: inline-block; }
+/* At rest a long value is truncated with an ellipsis (full text in the tooltip / on hover). */
+.scrolling-text:not([data-playing="true"]) .scrolling-text-track { width: 100%; min-width: 0; }
+.scrolling-text:not([data-playing="true"]) .scrolling-text-item { display: block; overflow: hidden; text-overflow: ellipsis; }
 @media (prefers-reduced-motion: reduce) { .scrolling-text .scrolling-text-copy { display: none !important; } }
 td .scrolling-text { width: 12rem; max-width: 100%; }
 .scrolling-text.flex-1 { width: 0; }
@@ -3019,3 +3023,25 @@ main .rounded-full.bg-primary:is([class*="h-1"], [class*="h-2"], [class*="h-3"])
 .pnl-table tbody tr > td { background: transparent !important; border-top: 1px solid var(--border); }
 .pnl-table tbody tr:first-child > td { border-top: 0; }
 .pnl-table tbody tr:hover > td { background: color-mix(in oklab, var(--secondary) 70%, transparent) !important; }
+
+/* Dark mode: ink-coloured actions (delete, settings/more) would be white discs with white icons. */
+.dark {
+  --action-delete: oklch(0.42 0.01 260);
+  --action-settings: oklch(0.42 0.01 260);
+}
+
+/* Phone cards for smart lists: details button in flow (not floating over the name),
+   cells never spill into their neighbour, compact action buttons. */
+@media (max-width: 720px) {
+  [data-smart-list][data-smart-stacked="true"] td:has(> [data-smart-details-host]) { padding-right: 10px !important; }
+  [data-smart-list][data-smart-stacked="true"] [data-smart-details-host] { position: static; transform: none; margin-top: 6px; }
+  [data-smart-list][data-smart-stacked="true"] tbody td { min-width: 0; overflow: hidden; }
+  [data-smart-list][data-smart-stacked="true"] tbody td :is(a, span, .cell-pill) { max-width: 100%; }
+  [data-smart-list][data-smart-stacked="true"] tbody td :is(button, a)[data-icon-only="true"] { width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important; }
+  .ios-table tbody td { min-width: 0; }
+  .ios-table tbody td > * { min-width: 0; max-width: 100%; }
+}
+@media (max-width: 720px) {
+  :is(.ios-table, [data-smart-list]) tbody td a:not([data-icon-only="true"]) { display: inline-flex; max-width: 100%; min-width: 0; overflow: hidden; }
+  :is(.ios-table, [data-smart-list]) tbody td a:not([data-icon-only="true"]) > :not(svg) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

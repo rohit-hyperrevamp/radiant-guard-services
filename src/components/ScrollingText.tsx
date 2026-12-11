@@ -23,6 +23,8 @@ export const ScrollingText = memo(function ScrollingText({
     }
     delete element.dataset.static;
     let visible = false;
+    // Long values rest truncated with "…"; they scroll only while pointed at or focused.
+    let active = false;
     let animation: Animation | undefined;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => {
@@ -31,7 +33,9 @@ export const ScrollingText = memo(function ScrollingText({
       const width = item.scrollWidth;
       const distance = width - element.clientWidth;
       element.dataset.overflow = String(distance > 1);
-      if (!visible || motion.matches || distance <= 1) return;
+      element.dataset.playing = "false";
+      if (!active || !visible || motion.matches || distance <= 1) return;
+      element.dataset.playing = "true";
       // Endless marquee in one direction: a copy follows the text, so moving
       // by exactly one copy (text + gap) loops seamlessly — never backwards.
       const loop = width + GAP;
@@ -48,21 +52,21 @@ export const ScrollingText = memo(function ScrollingText({
       update();
     });
     intersection.observe(element);
-    const pause = () => animation?.pause();
-    const resume = () => animation?.play();
-    element.addEventListener("pointerenter", pause);
-    element.addEventListener("pointerleave", resume);
-    element.addEventListener("focusin", pause);
-    element.addEventListener("focusout", resume);
+    const pause = () => { active = false; update(); };
+    const resume = () => { active = true; update(); };
+    element.addEventListener("pointerenter", resume);
+    element.addEventListener("pointerleave", pause);
+    element.addEventListener("focusin", resume);
+    element.addEventListener("focusout", pause);
     motion.addEventListener("change", update);
     return () => {
       animation?.cancel();
       resize.disconnect();
       intersection.disconnect();
-      element.removeEventListener("pointerenter", pause);
-      element.removeEventListener("pointerleave", resume);
-      element.removeEventListener("focusin", pause);
-      element.removeEventListener("focusout", resume);
+      element.removeEventListener("pointerenter", resume);
+      element.removeEventListener("pointerleave", pause);
+      element.removeEventListener("focusin", resume);
+      element.removeEventListener("focusout", pause);
       motion.removeEventListener("change", update);
     };
   }, [value]);

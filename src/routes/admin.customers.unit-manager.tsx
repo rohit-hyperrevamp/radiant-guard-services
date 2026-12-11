@@ -550,7 +550,7 @@ function UnitManagerPage() {
           <table className="ios-table w-full text-sm">
             <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
               <tr>
-                <th className="px-5 py-3">Client ID</th>
+                <th className="px-5 py-3" data-col="code">Client ID</th>
                 <th className="px-5 py-3">Client</th>
                 <th className="px-5 py-3">Location</th>
                 <th className="px-5 py-3">Organisation</th>
@@ -561,7 +561,7 @@ function UnitManagerPage() {
             <tbody className="divide-y divide-border">
               {pg.pageRows.map((u) => (
                 <tr key={u.id} className="hover:bg-secondary/30">
-                  <td data-label="Client ID" className="px-5 py-3"><CopyableId value={u.code} label="Client ID" /></td>
+                  <td data-label="Client ID" data-col="code" className="px-5 py-3"><CopyableId value={u.code} label="Client ID" /></td>
                   <td data-label="Name" className="px-5 py-3 font-semibold text-foreground"><ScrollingText text={u.name} /></td>
                   <td data-label="Location" className="px-5 py-3 text-muted-foreground" data-wrap="true">
                     <div className="flex min-w-0 items-center gap-2">
@@ -751,8 +751,8 @@ function StatusSwitch({ active, label, onRequest }: { active: boolean; label: st
         active ? "bg-accent/15 text-accent hover:bg-accent/25" : "bg-rose-500/15 text-rose-700 hover:bg-rose-500/25",
       )}
     >
-      <span className={cn("relative inline-flex h-4 w-7 items-center rounded-full transition-colors", active ? "bg-accent" : "bg-rose-400/70")}>
-        <span className={cn("absolute h-3 w-3 rounded-full bg-white shadow transition-transform", active ? "translate-x-3.5" : "translate-x-0.5")} />
+      <span className={cn("relative block h-4 w-7 min-w-7 shrink-0 rounded-full transition-colors", active ? "bg-accent" : "bg-rose-400/70")}>
+        <span className={cn("absolute left-0 top-0.5 block h-3 w-3 rounded-full bg-white shadow transition-transform", active ? "translate-x-3.5" : "translate-x-0.5")} />
       </span>
       {active ? "active" : "inactive"}
     </button>
