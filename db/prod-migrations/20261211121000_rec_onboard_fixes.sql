@@ -38,7 +38,7 @@ begin
       bank_account_holder, bank_account_number, bank_ifsc, bank_name, bank_branch, bank_account_type,
       emergency_contact_name, emergency_contact_relation, emergency_contact_mobile,
       compliance, physical_health, other_info)
-  values (c.full_name, c.mobile, c.email,
+  values (c.full_name, coalesce(c.mobile, ''), coalesce(c.email, ''),
       nullif(o->>'designation_id','')::uuid, nullif(o->>'department_id','')::uuid,
       coalesce(nullif(o->>'unit_id','')::uuid, (select u.id from public.units u where upper(u.code) = 'NOMANS' limit 1)),
       nullif(o->>'reports_to','')::uuid, _doj,

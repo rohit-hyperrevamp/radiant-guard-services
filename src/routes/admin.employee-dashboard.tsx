@@ -325,6 +325,9 @@ function EmployeeDashboard() {
     queryKey: ["me-team", myUnitIds.join(","), me?.id],
     enabled: !!me?.id && myUnitIds.length > 0,
     queryFn: async () => {
+      // Names/photos only, through the database helper (staff records are not readable directly).
+      const rpc = await supabase.rpc("my_team_people" as never);
+      if (!rpc.error) return ((rpc.data as unknown) as Teammate[]) ?? [];
       // Guards mapped via candidates.unit_id
       const { data: direct, error } = await supabase
         .from("candidates")
@@ -413,6 +416,12 @@ function EmployeeDashboard() {
     queryKey: ["me-manager", me?.reports_to],
     enabled: !!me?.reports_to,
     queryFn: async () => {
+      // Names/photos only, through the database helper (staff records are not readable directly).
+      const rpc = await supabase.rpc("my_reporting_manager_people" as never);
+      if (!rpc.error) {
+        const list = ((rpc.data as unknown) as Array<Manager & { is_primary: boolean }>) ?? [];
+        return list.find((m) => m.id === me!.reports_to) ?? list.find((m) => m.is_primary) ?? list[0] ?? null;
+      }
       const { data, error } = await supabase
         .from("candidates")
         .select("id,full_name,employee_code,photo_url,mobile,email,role_key,designation_id")
