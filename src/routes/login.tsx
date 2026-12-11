@@ -16,7 +16,7 @@ import {
 import { markNativeAppSessionUnlocked } from "@/lib/native-app-lock";
 import { supabase } from "@/integrations/supabase/client";
 import logo from "@/assets/radiant-logo-v2.png";
-import loginBg from "@/assets/login-bg.jpg";
+import { DotMatrix, SlitDial, WaveChart } from "@/components/viz/Viz";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
@@ -259,150 +259,121 @@ function LoginPage() {
   }
 
   return (
-    <div
-      className="relative min-h-dvh w-full overflow-x-clip bg-slate-950 bg-cover bg-center bg-no-repeat text-foreground"
-      style={{ backgroundImage: `url(${loginBg})` }}
-    >
-      {/* Splash entrance keyframes */}
+    <div className="login-shell relative min-h-dvh w-full overflow-x-clip bg-background text-foreground">
+      {/* Entrance keyframes */}
       <style>{`
-        @keyframes login-splash-fade {
-          from { opacity: 0; transform: scale(0.92); }
-          to { opacity: 1; transform: scale(1); }
-        }
-        @keyframes login-splash-out {
-          from { opacity: 1; }
-          to { opacity: 0; visibility: hidden; }
-        }
-        @keyframes login-panel-in {
-          from { opacity: 0; transform: translateX(48px); }
-          to { opacity: 1; transform: translateX(0); }
-        }
-        @keyframes login-brand-in {
-          from { opacity: 0; transform: translateY(24px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes login-loader-bar {
-          from { width: 0%; }
-          to { width: 100%; }
-        }
+        @keyframes login-splash-fade { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+        @keyframes login-splash-out { from { opacity: 1; } to { opacity: 0; visibility: hidden; } }
+        @keyframes login-panel-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes login-brand-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes login-loader-bar { from { width: 0%; } to { width: 100%; } }
       `}</style>
 
       {/* Splash screen */}
       {!splashGone && (
         <div
           aria-hidden={splashDone}
-          className={`fixed inset-0 z-50 grid place-items-center bg-slate-950 ${
+          className={`fixed inset-0 z-50 grid place-items-center bg-background ${
             splashDone ? "[animation:login-splash-out_0.6s_ease_forwards]" : ""
           }`}
-          style={
-            splashDone
-              ? undefined
-              : { backgroundImage: `url(${loginBg})`, backgroundSize: "cover", backgroundPosition: "center" }
-          }
         >
-          {!splashDone && (
-            <div className="absolute inset-0 bg-slate-950/70" aria-hidden />
-          )}
           <div className="relative flex flex-col items-center gap-6 [animation:login-splash-fade_0.7s_ease-out_both]">
-            <div className="grid h-20 w-20 place-items-center rounded-full bg-white shadow-2xl ring-1 ring-white/40">
+            <div className="grid h-20 w-20 place-items-center rounded-[26px] bg-white shadow-xl ring-1 ring-black/5">
               <img src={logo} alt="Radiant Guard Services" className="h-12 w-12 object-contain" />
             </div>
             <div className="text-center">
-              <div className="font-display text-xl font-semibold tracking-tight text-white">
-                Radiant Guard
-              </div>
-              <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.28em] text-white/70">
+              <div className="font-display text-xl font-semibold tracking-tight text-foreground">Radiant Guard</div>
+              <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">
                 Services Pvt. Ltd.
               </div>
             </div>
-            <div className="h-[3px] w-44 overflow-hidden rounded-full bg-white/20">
+            <div className="h-[3px] w-44 overflow-hidden rounded-full bg-muted">
               <div className="h-full rounded-full bg-brand [animation:login-loader-bar_1.6s_ease-in-out_forwards]" />
             </div>
           </div>
         </div>
       )}
 
-      {/* Subtle dark scrim for text legibility */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-slate-950/45"
-      />
-
-      {/* Soft brand-blue glow anchoring the left content */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -left-32 top-1/3 h-[480px] w-[480px] rounded-full bg-brand/25 blur-[140px]"
-      />
-
       {/* Content wrapper — slides up on successful sign-in to reveal the CRM */}
       <div className={revealing ? "animate-slide-out-up" : ""}>
-        <div className="relative z-10 flex min-h-dvh flex-col lg:flex-row">
-          {/* Left — brand + tagline */}
-          <div
-            className="relative hidden flex-col px-6 pb-6 pt-6 sm:px-10 lg:flex lg:min-h-0 lg:flex-1 lg:px-14 lg:pb-10 lg:pt-10"
+        <div className="relative z-10 grid min-h-dvh gap-3 p-3 sm:gap-4 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(420px,500px)] lg:p-5">
+          {/* Left — brand hero, same look as the dashboards' insight band */}
+          <section
+            aria-label="Radiant Guard"
+            className="login-hero relative hidden overflow-hidden rounded-[28px] p-10 text-white lg:flex lg:flex-col xl:p-12"
             style={{ animation: splashDone ? "login-brand-in 0.7s ease-out both" : "none", opacity: splashDone ? undefined : 0 }}
           >
-            <div className="inline-flex items-center gap-3 self-start rounded-[6px] bg-white px-3.5 py-2.5 shadow-md shadow-black/15 sm:gap-3.5 sm:px-4 sm:py-3">
-              <img
-                src={logo}
-                alt="Radiant Guard Services logo"
-                className="h-11 w-11 shrink-0 object-contain sm:h-12 sm:w-12"
-              />
+            <div className="inline-flex items-center gap-3 self-start rounded-2xl bg-white px-3.5 py-2.5 shadow-lg shadow-black/10">
+              <img src={logo} alt="Radiant Guard Services logo" className="h-10 w-10 shrink-0 object-contain" />
               <div>
-                <div className="font-display text-[15px] font-semibold leading-none tracking-tight text-foreground sm:text-base">
-                  Radiant Guard
-                </div>
-                <div className="mt-1 text-[8px] font-medium uppercase tracking-[0.16em] text-muted-foreground sm:text-[9px]">
-                  Services Pvt. Ltd.
-                </div>
+                <div className="font-display text-[15px] font-semibold leading-none tracking-tight text-neutral-900">Radiant Guard</div>
+                <div className="mt-1 text-[9px] font-medium uppercase tracking-[0.16em] text-neutral-500">Services Pvt. Ltd.</div>
               </div>
             </div>
-            <div className="flex flex-1 items-center">
-              <div className="w-full max-w-xl">
-                <h1 className="font-display text-3xl font-semibold leading-[1.12] tracking-tight text-white sm:text-4xl lg:text-[44px] xl:text-[52px]">
-                  Security operations,
-                  <br />
-                  <span className="text-white/70">managed.</span>
-                </h1>
-                <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/75 lg:text-base">
-                  One portal for attendance, payroll, contracts and field teams
-                  built for the people who keep every site running.
-                </p>
-                <div className="mt-8 flex flex-wrap gap-2.5">
-                  {["Attendance", "Payroll", "Contracts", "Field Teams"].map((label) => (
-                    <span
-                      key={label}
-                      className="rounded-full bg-white/10 px-4 py-1.5 text-[12px] font-semibold tracking-wide text-white/85 ring-1 ring-white/20 backdrop-blur-sm"
-                    >
-                      {label}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
 
-          {/* Right — login panel */}
-          <div
-            className="relative flex min-h-dvh w-full flex-col justify-center bg-white px-5 py-8 shadow-2xl sm:px-12 lg:w-[480px] lg:min-h-dvh lg:py-14"
+            <div className="mt-auto max-w-xl pt-10">
+              <h1 className="font-display text-[44px] font-semibold leading-[1.05] tracking-tight xl:text-[56px]">
+                Security operations,
+                <br />
+                <span className="text-white/65">managed.</span>
+              </h1>
+              <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/75">
+                One portal for attendance, payroll, contracts and field teams — built for the people who keep every site running.
+              </p>
+            </div>
+
+            {/* Module preview tiles — the same slit dial, dot matrix and pill columns used inside */}
+            <div aria-hidden className="mt-8 grid grid-cols-3 gap-3">
+              <div className="login-glass flex flex-col rounded-[22px] p-4">
+                <span className="text-[12px] font-medium text-white/80">Attendance</span>
+                <div className="mt-auto pt-3"><DotMatrix series={[{ label: "Present", value: 86 }, { label: "Leave", value: 14 }]} cols={10} rows={4} /></div>
+              </div>
+              <div className="login-glass flex flex-col rounded-[22px] p-4">
+                <span className="text-[12px] font-medium text-white/80">Payroll</span>
+                <div className="mt-auto pt-2"><SlitDial value={72} segments={22} className="max-w-[170px]" /></div>
+              </div>
+              <div className="login-glass flex flex-col rounded-[22px] p-4">
+                <span className="text-[12px] font-medium text-white/80">Invoices</span>
+                <div className="mt-auto pt-3">
+                  <WaveChart series={[{ label: "a", value: 30 }, { label: "b", value: 52 }, { label: "c", value: 41 }, { label: "d", value: 66 }, { label: "e", value: 58 }, { label: "f", value: 80 }]} className="h-[86px]" />
+                </div>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {["Attendance", "Payroll", "Contracts", "Invoices", "Field teams"].map((label) => (
+                <span key={label} className="rounded-full bg-white/12 px-3.5 py-1.5 text-[12px] font-medium text-white/85 ring-1 ring-white/15">
+                  {label}
+                </span>
+              ))}
+            </div>
+          </section>
+
+          {/* Right — sign-in card */}
+          <section
+            className="relative flex min-h-[calc(100dvh-1.5rem)] flex-col rounded-[28px] bg-card px-6 py-8 shadow-[0_1px_0_rgb(0_0_0/0.02)] sm:min-h-[calc(100dvh-2rem)] sm:px-12 lg:min-h-0 lg:py-12"
             style={{ animation: splashDone ? "login-panel-in 0.7s cubic-bezier(0.22,1,0.36,1) 0.1s both" : "none", opacity: splashDone ? undefined : 0 }}
           >
-            <div className="mx-auto w-full max-w-[380px]">
-              <div className="flex flex-col items-center text-center">
-                <img
-                  src={logo}
-                  alt="Radiant Guard Services"
-                  className="mb-4 h-12 w-12 object-contain lg:hidden"
-                />
-                <div className="mb-5 hidden h-20 w-20 place-items-center rounded-full bg-brand text-white shadow-lg shadow-brand/25 lg:grid">
-                  <UserRound className="h-10 w-10" strokeWidth={1.75} />
+            <div className="flex items-center gap-3">
+              <div className="grid h-11 w-11 place-items-center rounded-2xl bg-white shadow-sm ring-1 ring-black/5">
+                <img src={logo} alt="" className="h-8 w-8 object-contain" />
+              </div>
+              <div className="leading-tight">
+                <div className="font-display text-[15px] font-semibold tracking-tight text-foreground">Radiant Guard</div>
+                <div className="text-[11px] text-muted-foreground">Operations portal</div>
+              </div>
+            </div>
+
+            <div className="mx-auto my-auto w-full max-w-[380px] py-10">
+              <div>
+                <div className="mb-6 grid h-14 w-14 place-items-center rounded-[18px] bg-brand/10 text-brand">
+                  <UserRound className="h-7 w-7" strokeWidth={1.8} />
                 </div>
-                <h2 className="font-display text-[24px] font-semibold leading-[1.1] tracking-tight text-foreground sm:text-[28px]">
-                  {step === "phone" ? "Sign in" : "Verify your number"}
+                <h2 className="font-display text-[30px] font-semibold leading-[1.1] tracking-tight text-foreground">
+                  {step === "phone" ? "Welcome back" : "Verify your number"}
                 </h2>
-                <p className="mt-2 max-w-[300px] text-[14px] leading-relaxed text-muted-foreground">
+                <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
                   {step === "phone"
-                    ? "Enter your mobile number."
+                    ? "Sign in with your registered mobile number."
                     : `Code sent to +91 ••• ••• ${phone.slice(-4)}.`}
                 </p>
               </div>
@@ -411,10 +382,10 @@ function LoginPage() {
                 {step === "phone" ? (
                   <form onSubmit={sendOtp} className="space-y-5">
                     <label className="block">
-                      <span className="mb-2 block text-[12px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                      <span className="mb-2 block text-[13px] font-medium text-muted-foreground">
                         Mobile number
                       </span>
-                      <div className="flex h-13 w-full items-center overflow-hidden rounded-xl border border-border bg-white transition-all focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15">
+                      <div className="flex h-14 w-full items-center overflow-hidden rounded-2xl border border-transparent bg-muted transition-all focus-within:border-brand focus-within:bg-card focus-within:ring-4 focus-within:ring-brand/15">
                         <div className="flex items-center gap-3 pl-4 pr-3">
                           <span className="whitespace-nowrap text-[15px] font-semibold text-foreground">
                             +91
@@ -430,7 +401,7 @@ function LoginPage() {
                           placeholder="98765 43210"
                           value={phone}
                            onChange={(e) => setPhone(normalizeIndianMobile(e.target.value))}
-                           className="h-13 min-w-0 flex-1 bg-transparent pr-4 text-[16px] font-medium tracking-wide text-foreground placeholder:font-normal placeholder:text-muted-foreground/35 focus:outline-none"
+                           className="h-13 min-w-0 flex-1 bg-transparent pr-4 text-[16px] font-medium tracking-wide text-foreground placeholder:font-normal placeholder:text-muted-foreground/60 focus:outline-none"
                         />
                       </div>
                     </label>
@@ -448,7 +419,7 @@ function LoginPage() {
                     <Button
                       type="submit"
                       disabled={!phoneValid || sending}
-                      className="group h-13 w-full rounded-xl bg-brand text-[15px] font-semibold text-white transition-all hover:bg-brand/90 disabled:opacity-50"
+                      className="group h-13 !w-full rounded-full bg-brand text-[15px] font-semibold text-white transition-all hover:bg-brand/90 disabled:opacity-50"
                     >
                       {sending ? (
                         <Loader2 className="h-5 w-5 animate-spin" />
@@ -465,7 +436,7 @@ function LoginPage() {
                         type="button"
                         onClick={handleBiometricLogin}
                         disabled={bioBusy}
-                        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-white text-[14px] font-semibold text-foreground transition hover:bg-muted disabled:opacity-60"
+                        className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-border bg-card text-[14px] font-semibold text-foreground transition hover:bg-muted disabled:opacity-60"
                       >
                         {bioBusy ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -501,7 +472,7 @@ function LoginPage() {
                           setError(null);
                           if (v.length === OTP_LENGTH) handleVerify(v);
                         }}
-                        className="h-14 w-full rounded-xl border border-border bg-background px-4 text-center text-2xl font-semibold tracking-[0.6em] tabular-nums text-foreground outline-none focus:border-brand focus:ring-4 focus:ring-brand/15"
+                        className="h-14 w-full rounded-2xl border border-transparent bg-muted px-4 text-center text-2xl font-semibold tracking-[0.6em] tabular-nums text-foreground outline-none focus:border-brand focus:bg-card focus:ring-4 focus:ring-brand/15"
                       />
 
                       {error ? (
@@ -518,7 +489,7 @@ function LoginPage() {
                     <Button
                       onClick={() => handleVerify()}
                       disabled={otp.length !== OTP_LENGTH || verifying}
-                      className="h-13 w-full rounded-xl bg-brand text-[15px] font-semibold text-white hover:bg-brand/90 disabled:opacity-50"
+                      className="h-13 !w-full rounded-full bg-brand text-[15px] font-semibold text-white hover:bg-brand/90 disabled:opacity-50"
                     >
                       {verifying ? (
                         <Loader2 className="h-5 w-5 animate-spin" />
@@ -555,18 +526,18 @@ function LoginPage() {
             </div>
 
             {/* Footer credit */}
-            <div className="mt-10 text-center text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground lg:absolute lg:inset-x-0 lg:bottom-6 lg:mt-0">
-               Designed &amp; Developed by{" "}
-               <a
-                 href="https://hyperrevamp.com"
-                 target="_blank"
-                 rel="noopener noreferrer"
-                 className="font-semibold text-foreground underline underline-offset-2 hover:text-brand"
-               >
-                 HyperRevamp
-               </a>
+            <div className="text-center text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+              Designed &amp; Developed by{" "}
+              <a
+                href="https://hyperrevamp.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-foreground underline underline-offset-2 hover:text-brand"
+              >
+                HyperRevamp
+              </a>
             </div>
-          </div>
+          </section>
         </div>
       </div>
     </div>
