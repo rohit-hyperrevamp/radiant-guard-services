@@ -433,8 +433,8 @@ function WorkflowManagerPage() {
           <DialogHeader>
             <DialogTitle>{draft?.id ? "Edit step" : "Add step"}</DialogTitle>
             <DialogDescription>
-              Steps run in order. Pick roles — or, more precisely, designations, a department or named people (then only they approve this step).
-              Designations follow the position, so whoever holds it later approves automatically.
+              Steps run in order. Pick roles — or, more precisely, designations, a department or named people (then only they approve).
+              Designation + department means that position in that department (e.g. Head · HR = the HR Head), so whoever holds it later approves automatically.
             </DialogDescription>
           </DialogHeader>
           {draft && (
@@ -489,7 +489,7 @@ function WorkflowManagerPage() {
                 )}
               </div>
               <div>
-                <Label className="text-xs">Or only this department (optional)</Label>
+                <Label className="text-xs">Department (optional — with designations: only that position in this department)</Label>
                 <Select
                   value={draft.approver_department_id ?? "none"}
                   onValueChange={(v) => setDraft({ ...draft, approver_department_id: v === "none" ? null : v })}
