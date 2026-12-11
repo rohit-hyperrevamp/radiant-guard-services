@@ -94,6 +94,7 @@ import { isNativePlatform } from "@/lib/native";
 import { toast } from "sonner";
 import { isAdminConsoleRole, isFieldOfficerRole, OPERATIONS_ROLES } from "@/lib/role-keys";
 import { useSecondaryPostings } from "@/lib/use-secondary-postings";
+import { useCardEntrance } from "@/lib/use-card-entrance";
 
 
 
@@ -248,6 +249,7 @@ function AdminLayout() {
   const { user, logout, isReady } = useAuth();
   const me = useMe();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  useCardEntrance(pathname);
   // Live location beacon: streams an on-duty field officer's position from every
   // screen, so Radar viewers see them move in real time.
   useLiveLocationBeacon();

@@ -29,7 +29,7 @@ const TabsTrigger = React.forwardRef<
     ref={ref}
     data-slot="tabs-trigger"
     className={cn(
-      "inline-flex min-h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-secondary px-4 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/15 disabled:pointer-events-none disabled:opacity-50 hover:text-foreground data-[state=active]:bg-accent data-[state=active]:text-accent-foreground sm:px-3.5 sm:text-sm",
+      "inline-flex min-h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-secondary px-4 py-2 text-xs font-medium transition-[background-color,color,box-shadow,transform] duration-300 ease-out focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/15 disabled:pointer-events-none disabled:opacity-50 hover:text-foreground data-[state=active]:bg-accent data-[state=active]:text-accent-foreground sm:px-3.5 sm:text-sm",
       className,
     )}
     {...props}
@@ -45,7 +45,7 @@ const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      "mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+      "tab-panel-in mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
       className,
     )}
     {...props}
