@@ -109,7 +109,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       { name: "format-detection", content: "telephone=no" },
-      { name: "theme-color", content: "#ffffff" },
+      { name: "theme-color", content: "#f1f1f1" },
       { title: "Radiant Guard Services" },
       { name: "description", content: "Secure portal for Radiant Guard Services Pvt. Ltd." },
       { name: "author", content: "Radiant Guard Services" },
@@ -140,10 +140,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
+const THEME_BOOT = `(function(){try{var t=localStorage.getItem("radiant.theme");var d=t==="dark";var r=document.documentElement;if(d)r.classList.add("dark");r.style.colorScheme=d?"dark":"light";r.style.backgroundColor=d?"#0e0e0f":"#f1f1f1";var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?"#0e0e0f":"#f1f1f1");}catch(e){}})();`;
+
 function RootShell({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Apply the saved theme before the first paint, so a reload never flashes light in dark mode. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         <HeadContent />
       </head>
       <body>

@@ -16,6 +16,8 @@ function apply(theme: Theme) {
   const root = document.documentElement;
   root.classList.toggle("dark", theme === "dark");
   root.style.colorScheme = theme;
+  root.style.backgroundColor = theme === "dark" ? "#0e0e0f" : "#f1f1f1";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0e0e0f" : "#f1f1f1");
 }
 
 export function useTheme() {
