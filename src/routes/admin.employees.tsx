@@ -9,14 +9,13 @@ import { employeeLetterFields } from "@/lib/employment-letters";
 import { DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useIsHrHead } from "@/lib/use-hr-head";
-import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
 import { EmployeePostingsDialog } from "@/components/EmployeePostingsDialog";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useServerFn } from "@tanstack/react-start";
 import { endOffboardedSessions } from "@/lib/offboarding.functions";
 import { DataPagination, usePagination } from "@/components/DataPagination";
-import { EmployeeAvatar } from "@/components/EmployeeAvatar";
 import { ScrollingText } from "@/components/ScrollingText";
 import { NOMANS_UNIT_ID as NOMANS_UNIT_ID_CONST } from "@/lib/business-constants";
 import { autoIssuePostingOrder } from "@/lib/posting-order-auto";
@@ -87,7 +86,6 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import { downloadCsv, csvJoin, csvDate, csvYesNo, csvStatus } from "@/lib/csv-export";
 import { SignDocumentDialog } from "@/components/SignDocumentDialog";
 import type { DocType } from "@/lib/company-documents";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -110,6 +108,8 @@ import { RehireReviewDialog } from "@/components/RehireReviewDialog";
 import { type RehireRequest } from "@/lib/workflows";
 import { fetchWorkflowByKey, fetchWorkflowSteps, REHIRE_WORKFLOW_KEY } from "@/lib/workflows";
 import { PageHeader, PageStat } from "@/components/PageHeader";
+import { EmployeeAvatar } from "@/components/EmployeeAvatar";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1632,18 +1632,7 @@ function EmployeeSearchInput({
     return () => window.clearTimeout(timer);
   }, [draft, onChange]);
 
-  return (
-    <div className="relative flex-1 md:w-80">
-      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-      <Input
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        placeholder="Search name, Aadhaar, mobile, code…"
-        autoComplete="off"
-        className="h-10 rounded-full !pl-10 text-sm"
-      />
-    </div>
-  );
+  return <RegisterSearch value={draft} onChange={setDraft} placeholder="Search name, Aadhaar, mobile, code…" />;
 }
 
 function useUnits() {
@@ -4180,8 +4169,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   />;
 
   const renderRows = (rows: CandidateListItem[], mode: "employee" | "candidate") => {
-    const empCols = 4 + Object.values(columnsVisible).filter(Boolean).length;
-    const candCols = 8;
+    const empCols = 3 + Object.values(columnsVisible).filter(Boolean).length;
+    const candCols = 7;
     if (isLoading) {
       const cols = mode === "employee" ? empCols : candCols;
       return (
@@ -4287,33 +4276,27 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         <tr
           key={c.id}
           className={cn(
-            "group transition-colors hover:bg-amber-50/30 dark:hover:bg-amber-500/5",
+            "group transition-colors hover:bg-secondary/70",
             isDisabled && "opacity-60",
             (isPendingOffboarding || isPendingIssuance) &&
               "bg-amber-500/[0.04] hover:bg-amber-500/[0.07]",
           )}
         >
-          <td className="px-2.5 py-2 align-middle">
-            <CopyableId
-              value={code}
-              label="Employee ID"
-              className="rounded-md bg-secondary px-2 py-1 text-[10px] font-bold uppercase tracking-wide tabular-nums text-muted-foreground"
-            />
-          </td>
-          <td className="px-2.5 py-2 align-middle">
+          <td data-label={mode === "employee" ? "Employee" : "Candidate"} className="px-5 py-3 align-middle">
             <HoverCard openDelay={250} closeDelay={100}>
               <HoverCardTrigger asChild>
-                <div className="grid cursor-default grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5">
-                  <EmployeeAvatar
-                    id={c.id}
-                    photoUrl={c.photo_url}
-                    thumbUrl={c.photo_thumb_url}
-                    className="h-8 w-8 shadow-sm ring-2 ring-card"
+                <div className="min-w-0 cursor-default">
+                  <RegisterNameCell
+                    name={c.full_name || code}
+                    avatarText={c.full_name || code}
+                    avatar={c.photo_url || c.photo_thumb_url ? <EmployeeAvatar id={c.id} photoUrl={c.photo_url} thumbUrl={c.photo_thumb_url} className="h-9 w-9 shrink-0" /> : undefined}
+                    secondary={
+                      <>
+                        <CopyableId value={code} label={mode === "employee" ? "Employee ID" : "Candidate code"} className="text-[12px] tabular-nums" />
+                        {` · ${desig?.name || "No designation"}`}
+                      </>
+                    }
                   />
-
-                  <div className="min-w-0">
-                    <ScrollingText text={c.full_name} className="font-semibold text-foreground" />
-                  </div>
                 </div>
               </HoverCardTrigger>
               <HoverCardContent align="start" className="w-80 rounded-xl p-0 shadow-xl">
@@ -4343,17 +4326,17 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             </HoverCard>
           </td>
           {(mode === "candidate" || columnsVisible.mobile) && (
-            <td className="hidden px-2.5 py-2.5 text-center text-sm font-medium text-muted-foreground md:table-cell">
+            <td data-label="Mobile" className="px-4 py-3 text-sm text-muted-foreground tabular-nums">
               {c.mobile || "—"}
             </td>
           )}
           {mode === "employee" && columnsVisible.email && (
-            <td className="hidden max-w-[180px] px-2.5 py-2.5 text-sm text-muted-foreground md:table-cell">
+            <td data-label="Email" className="max-w-[180px] px-4 py-3 text-sm text-muted-foreground">
               <ScrollingText text={c.email} />
             </td>
           )}
           {(mode === "candidate" || columnsVisible.unit) && (
-            <td className="hidden w-[112px] px-2.5 py-2 md:table-cell">
+            <td data-label="Client ID" className="px-4 py-3">
               {unit ? (
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span
@@ -4383,12 +4366,12 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             </td>
           )}
           {(mode === "candidate" || columnsVisible.designation) && (
-            <td className="hidden px-2.5 py-2.5 md:table-cell">
+            <td data-label="Designation" className="px-4 py-3">
               <ScrollingText text={desig?.name || "No designation"} className="text-sm text-muted-foreground" />
             </td>
           )}
           {(mode === "candidate" || columnsVisible.department) && (
-            <td className="hidden px-2.5 py-2.5 md:table-cell">
+            <td data-label="Department" className="px-4 py-3">
               {mode === "employee" ? (
                 <InlinePicker
                   value={c.department_id}
@@ -4403,7 +4386,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             </td>
           )}
           {mode === "employee" && columnsVisible.reportsTo && (
-            <td className="hidden px-2.5 py-2.5 md:table-cell">
+            <td data-label="Reporting manager" className="px-4 py-3">
               <InlinePicker
                 value={c.reports_to}
                 placeholder="No manager"
@@ -4414,17 +4397,17 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             </td>
           )}
           {mode === "employee" && columnsVisible.dob && (
-            <td className="hidden px-2.5 py-2.5 text-sm whitespace-nowrap text-muted-foreground md:table-cell">
+            <td data-label="Date of birth" className="whitespace-nowrap px-4 py-3 text-sm text-muted-foreground">
               {fmtDate(c.date_of_birth)}
             </td>
           )}
           {mode === "employee" && columnsVisible.doj && (
-            <td className="hidden px-2.5 py-2.5 text-sm whitespace-nowrap text-muted-foreground md:table-cell">
+            <td data-label="Date of joining" className="whitespace-nowrap px-4 py-3 text-sm text-muted-foreground">
               {fmtDate(c.approved_at ?? c.preferred_joining_date)}
             </td>
           )}
           {mode === "employee" && columnsVisible.role && (
-            <td className="hidden px-2.5 py-2.5 md:table-cell">
+            <td data-label="Role" className="px-4 py-3">
               {c.role_key ? (
                 <Select
                   value={c.role_key}
@@ -4486,7 +4469,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             </td>
           )}
           {mode === "employee" && columnsVisible.active && (
-            <td className="hidden w-[92px] px-2.5 py-2.5 align-middle md:table-cell">
+            <td data-label="Active" className="px-4 py-3 align-middle">
               <Switch
                 checked={c.is_enabled && c.status !== "inactive"}
                 onCheckedChange={async (v) => {
@@ -4522,11 +4505,12 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             </td>
           )}
           <td
-            className="w-[110px] min-w-[100px] whitespace-nowrap px-2.5 py-2 align-middle"
+            data-label="Status"
+            className="whitespace-nowrap px-4 py-3 align-middle"
             data-col="status"
           >
             <div
-              className="flex flex-wrap items-center justify-end gap-1.5"
+              className="flex flex-wrap items-center gap-1.5"
               title={
                 c.status === "rejected"
                   ? (c.rejection_reason ?? "Rejected")
@@ -4578,615 +4562,150 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           </td>
 
           <td
-            className="w-[128px] min-w-[128px] whitespace-nowrap px-3 py-2.5 align-middle"
+            data-label="Actions"
+            className="whitespace-nowrap px-5 py-3 text-right align-middle"
             data-col="employee-actions"
           >
-            {mode === "employee" ? employeeActions(c) : (
-            <div className="flex flex-wrap items-center justify-end gap-1.5">
-              {mode === "candidate" && rehire?.canAct && (
-                <Button
-                  size="sm"
-                  onClick={() => setRehireReviewTarget(rehire.request)}
-                  className="h-8 rounded-full bg-violet-600 px-3 text-[11px] font-semibold text-white hover:bg-violet-700"
-                  title={rehire.isFinal ? "Enable this rehire" : "Review this rehire approval"}
-                >
-                  {rehire.isFinal ? "Enable" : "Review"}
-                </Button>
-              )}
-
-              {showSiteMap && (
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => {
-                    setSiteMapSearch("");
-                    setSiteMapTarget(c);
-                  }}
-                  className="h-8 w-8 rounded-full border-primary/25 bg-primary/5 text-primary hover:bg-primary/10"
-                  title={`View site map — ${siteCount} client sites`}
-                  aria-label="View site map"
-                >
-                  <MapPin className="h-4 w-4" />
-                </Button>
-              )}
-              {mode === "candidate" && c.status === "pending" && canDecideJoiner(c.id) && (
-                <>
-                  <Button
-                    size="icon"
-                    data-variant="success"
-                    onClick={() => setApprovePreview(c)}
-                    disabled={approveMut.isPending}
-                    className="h-8 w-8 rounded-full bg-emerald-600 text-white shadow-sm transition-all hover:bg-emerald-700 active:scale-95"
-                    title="Review & approve"
-                    aria-label="Review & approve"
-                  >
-                    <Check className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    size="icon"
-                    data-variant="danger"
-                    variant="outline"
-                    onClick={() => {
-                      setRejectTarget(c);
-                      setRejectReason("");
-                    }}
-                    className="h-8 w-8 rounded-full border-rose-200 bg-rose-50 text-rose-600 transition-all hover:bg-rose-100 hover:text-rose-700 active:scale-95 dark:border-rose-500/40 dark:bg-transparent dark:text-rose-300 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
-                    title="Reject candidate"
-                    aria-label="Reject"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </>
-              )}
-
-              <div className="flex flex-nowrap items-center gap-1">
-                {(() => {
-                  const editLocked = c.status === "inactive" && !canEditInactiveProfile;
-                  const lockedTitle = "Inactive profile — only leadership or super admin can edit.";
-                  return (
-                    <>
-                      <Button
-                        asChild
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        title={
-                          editLocked
-                            ? "View profile & offboarding docs (read-only)"
-                            : "Open the full 10-section editor"
-                        }
-                      >
-                        <Link
-                          to="/admin/candidates/$id/details"
-                          params={{ id: c.id }}
-                          search={
-                            hasEmployeeOffboarding(c)
-                              ? { section: "offboarding" }
-                              : undefined
-                          }
-                        >
-                          <FileText className="h-4 w-4" />
-                        </Link>
-                      </Button>
-
-                      <RecordViewButton
-                        record={c}
-                        title="Employee details"
-                        onEdit={isHrExecutive ? undefined : () => void openEditor(c.id)}
-                      />
-                      {!isHrExecutive && <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => void openEditor(c.id)}
-                        disabled={openingCandidateId === c.id || editLocked}
-                        className="h-7 w-7 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50"
-                        title={editLocked ? lockedTitle : "Quick edit"}
-                        aria-label={editLocked ? lockedTitle : "Quick edit"}
-                      >
-                        {openingCandidateId === c.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Edit2 className="h-4 w-4" />
-                        )}
-                      </Button>}
-                    </>
-                  );
-                })()}
-
-                {mode === "candidate" && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setConfirmDelete(c)}
-                    className="h-7 w-7 rounded-md text-muted-foreground hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"
-                    title="Delete"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                )}
-              </div>
-            </div>
-            )}
+            {mode === "employee" ? employeeActions(c) : (() => {
+              const editLocked = c.status === "inactive" && !canEditInactiveProfile;
+              const lockedTitle = "Inactive profile — only leadership or super admin can edit.";
+              const canDecide = c.status === "pending" && canDecideJoiner(c.id);
+              return (
+                <div className="inline-flex flex-nowrap items-center justify-end gap-1">
+                  {rehire?.canAct ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setRehireReviewTarget(rehire.request)}
+                      className="h-8 rounded-full px-3 text-[12px]"
+                      title={rehire.isFinal ? "Enable this rehire" : "Review this rehire approval"}
+                    >
+                      {rehire.isFinal ? "Enable" : "Review"}
+                    </Button>
+                  ) : canDecide ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setApprovePreview(c)}
+                      disabled={approveMut.isPending}
+                      className="h-8 rounded-full px-3 text-[12px]"
+                      title="Review & approve"
+                    >
+                      <Check className="mr-1 h-3.5 w-3.5" /> Approve
+                    </Button>
+                  ) : null}
+                  <RecordViewButton
+                    record={c}
+                    title="Employee details"
+                    onEdit={isHrExecutive ? undefined : () => void openEditor(c.id)}
+                  />
+                  {openingCandidateId === c.id && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Opening editor" />}
+                  <RowActionsMenu
+                    actions={[
+                      {
+                        label: editLocked ? "View profile (read-only)" : "Open full editor",
+                        icon: FileText,
+                        onClick: () =>
+                          void navigate({
+                            to: "/admin/candidates/$id/details",
+                            params: { id: c.id },
+                            search: hasEmployeeOffboarding(c) ? { section: "offboarding" } : undefined,
+                          }),
+                      },
+                      {
+                        label: editLocked ? lockedTitle : "Quick edit",
+                        icon: Edit2,
+                        onClick: () => void openEditor(c.id),
+                        hidden: isHrExecutive,
+                        disabled: openingCandidateId === c.id || editLocked,
+                      },
+                      {
+                        label: "Review & approve",
+                        icon: Check,
+                        hidden: !(canDecide && rehire?.canAct),
+                        disabled: approveMut.isPending,
+                        onClick: () => setApprovePreview(c),
+                      },
+                      {
+                        label: `Client sites (${siteCount})`,
+                        icon: MapPin,
+                        hidden: !showSiteMap,
+                        onClick: () => {
+                          setSiteMapSearch("");
+                          setSiteMapTarget(c);
+                        },
+                      },
+                      {
+                        label: "Reject",
+                        icon: X,
+                        hidden: !canDecide,
+                        destructive: true,
+                        onClick: () => {
+                          setRejectTarget(c);
+                          setRejectReason("");
+                        },
+                      },
+                      { label: "Delete", icon: Trash2, destructive: true, onClick: () => setConfirmDelete(c) },
+                    ]}
+                  />
+                </div>
+              );
+            })()}
           </td>
         </tr>
       );
     });
   };
 
-  const renderMobileCards = (rows: CandidateListItem[], mode: "employee" | "candidate") => {
-    if (isLoading) {
-      return (
-        <div className="space-y-2.5 md:hidden">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="rounded-2xl border border-border/70 bg-card p-4">
-              <div className="flex items-center gap-3">
-                <Skeleton className="h-10 w-10 rounded-full" />
-                <div className="flex-1 space-y-2">
-                  <Skeleton className="h-4 w-3/5" />
-                  <Skeleton className="h-3 w-2/5" />
-                </div>
-              </div>
-              <div className="mt-3 flex gap-2">
-                <Skeleton className="h-5 w-14 rounded-full" />
-                <Skeleton className="h-5 w-20 rounded-full" />
-              </div>
-            </div>
-          ))}
-        </div>
-      );
-    }
-
-    if (candidatesError) {
-      return (
-        <div className="rounded-2xl border border-border/70 bg-card px-5 py-10 text-center md:hidden">
-          <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-destructive/10 text-destructive ring-1 ring-destructive/15">
-            <UserPlus className="h-6 w-6" />
-          </span>
-          <h3 className="mt-4 text-base font-semibold text-foreground">
-            Candidates could not be loaded
-          </h3>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            Check your connection, then try again.
-          </p>
-          <Button
-            variant="outline"
-            className="mt-5 h-10 rounded-xl px-4"
-            onClick={() => void candidatesQuery.refetch()}
-          >
-            Try Again
-          </Button>
-        </div>
-      );
-    }
-    if (rows.length === 0) {
-      return (
-        <div className="rounded-2xl border border-border/70 bg-card px-5 py-10 text-center md:hidden">
-          <div className="mx-auto flex max-w-sm flex-col items-center">
-            <span className="grid h-14 w-14 place-items-center rounded-full bg-primary/10 text-primary ring-1 ring-primary/15">
-              <UserPlus className="h-6 w-6" />
-            </span>
-            <h3 className="mt-4 text-base font-semibold text-foreground">
-              {mode === "employee" ? "No employees yet" : "No candidates available"}
-            </h3>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-              {mode === "employee"
-                ? "Approved candidates will appear here with their Employee ID."
-                : "Ready to onboard someone? Click Add Candidate to create a new profile."}
-            </p>
-            {mode === "candidate" && (
-              <Button
-                className="mt-5 h-10 rounded-xl px-4 text-sm font-semibold"
-                onClick={() => {
-                  setEditing(null);
-                  setWizardMode("candidate");
-                  setOpenWizard(true);
-                }}
-              >
-                <Plus className="h-4 w-4" />
-                Add Candidate
-              </Button>
-            )}
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="grid gap-2 md:hidden">
-        {rows.map((c) => {
-          const unit = unitOfCandidate(c);
-          const desig = c.designation_id ? desigMap.get(c.designation_id) : undefined;
-          const code = mode === "employee" ? c.employee_code || "—" : c.candidate_code || "—";
-          const isDisabled = mode === "employee" && !c.is_enabled;
-          const isPendingOffboarding =
-            c.offboarding_details?.collection_status === "pending" &&
-            !!c.offboarding_details?.pending_collection_fo_id;
-          const pendingFoName = c.offboarding_details?.pending_collection_fo_name;
-          const isPendingIssuance =
-            c.status !== "pending" &&
-            c.onboarding_details?.issuance_status === "pending" &&
-            !!c.onboarding_details?.pending_issuance_fo_id;
-          const pendingIssuanceFoName = c.onboarding_details?.pending_issuance_fo_name;
-          const editLocked = c.status === "inactive" && !canEditInactiveProfile;
-          const lockedTitle = "Inactive profile — only leadership or super admin can edit.";
-          const rehire = rehireByCandidate.get(c.id);
-          const roleName =
-            rolesList.find((r) => r.key === c.role_key)?.name ?? c.role_key ?? "No role";
-
-          return (
-            <article
-              key={c.id}
-              className={cn(
-                "rounded-xl border border-border/70 bg-card p-2.5 shadow-sm",
-                isDisabled && "opacity-65",
-                isPendingOffboarding && "border-amber-300/70 bg-amber-500/[0.05]",
-              )}
-            >
-              <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2">
-                <EmployeeAvatar
-                  id={c.id}
-                  photoUrl={c.photo_url}
-                  thumbUrl={c.photo_thumb_url}
-                  className="h-10 w-10 shadow-sm ring-1 ring-border/70"
-                />
-
-                <div className="min-w-0">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <h3 className="min-w-0 flex-1 text-sm font-semibold text-foreground">
-                      <ScrollingText text={c.full_name} />
-                    </h3>
-                    <span className="inline-flex shrink-0 items-center rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-muted-foreground">
-                      {code}
-                    </span>
-                  </div>
-                  <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
-                    <span className="truncate">{c.mobile || "No mobile"}</span>
-                    <ScrollingText text={roleName} />
-                    <span
-                      className="truncate font-mono"
-                      title={unit ? `${unit.name}${unit.customer_name ? ` · ${unit.customer_name}` : ""}` : ""}
-                    >
-                      {unit?.code || "No client"}
-                    </span>
-                    <ScrollingText text={desig?.name || "No designation"} />
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 flex-col items-end gap-1.5">
-                  <StatusBadge status={c.status} />
-                  {mode === "employee" && columnsVisible.active && !isHrExecutive && (
-                    <Switch
-                      checked={c.is_enabled && c.status !== "inactive"}
-                      onCheckedChange={async (v) => {
-                        if (!v) {
-                          setOffboardTarget(c);
-                          setOffboardReasonId("");
-                          return;
-                        }
-                        if (c.no_hire) {
-                          toast.error(
-                            "This employee is flagged Do not re-hire and cannot be reactivated.",
-                          );
-                          return;
-                        }
-                        const wasOffboarded = !!c.offboarding_reason_id || !!c.offboarded_at;
-                        if (wasOffboarded) {
-                          setReactivateTarget(c);
-                          return;
-                        }
-                        const ok = await confirmAction({
-                          title: "Activate employee?",
-                          description: `${c.full_name || c.employee_code} will be marked active again.`,
-                          confirmText: "Activate",
-                        });
-                        if (!ok) return;
-                        toggleEnabledMut.mutate({ candidate: c, enabled: true });
-                      }}
-                      disabled={!c.is_enabled && c.no_hire}
-                    />
-                  )}
-                </div>
-              </div>
-
-              {rehire && (
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-violet-300/70 bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/10 dark:text-violet-300">
-                    <Clock className="h-3 w-3 shrink-0" />
-                    <span className="truncate">
-                      {rehire.isFinal ? "Awaiting enablement" : `Rehire · ${rehire.stepName}`}
-                    </span>
-                  </span>
-                  {mode === "candidate" && rehire.canAct && (
-                    <Button
-                      size="sm"
-                      onClick={() => setRehireReviewTarget(rehire.request)}
-                      className="h-7 rounded-full bg-violet-600 px-3 text-[11px] font-semibold text-white hover:bg-violet-700"
-                    >
-                      {rehire.isFinal ? "Enable" : "Review"}
-                    </Button>
-                  )}
-                  {mode === "employee" && rehire.isFinal && rehire.canAct && (
-                    <Button
-                      size="sm"
-                      onClick={() => setEnableRehireTarget(rehire.request)}
-                      className="h-7 rounded-full bg-violet-600 px-3 text-[11px] font-semibold text-white hover:bg-violet-700"
-                    >
-                      Enable
-                    </Button>
-                  )}
-                </div>
-              )}
-              {isPendingOffboarding && (
-                <div
-                  className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300/70 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300"
-                  title={`Offboarding in progress — awaiting inventory collection${pendingFoName ? ` by ${pendingFoName}` : ""}. Employee stays active until the Field Officer confirms recovery.`}
-                >
-                  <Clock className="h-3 w-3 shrink-0" />
-                  <span className="truncate">
-                    Awaiting collection{pendingFoName ? ` · ${pendingFoName}` : ""}
-                  </span>
-                </div>
-              )}
-              {isPendingIssuance && (
-                <div
-                  className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-sky-300/70 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-300"
-                  title={`Approved — awaiting Field Officer${pendingIssuanceFoName ? ` (${pendingIssuanceFoName})` : ""} to issue assets. Activates once issuance is confirmed.`}
-                >
-                  <Clock className="h-3 w-3 shrink-0" />
-                  <span className="truncate">
-                    Awaiting issuance{pendingIssuanceFoName ? ` · ${pendingIssuanceFoName}` : ""}
-                  </span>
-                </div>
-              )}
-              {joinerWaitingChip(c) && <div className="mt-2">{joinerWaitingChip(c)}</div>}
-
-              {mode === "employee" && columnsVisible.role && !isHrExecutive && (
-                <div className="mt-1.5">
-                  {c.role_key ? (
-                    <Select
-                      value={c.role_key}
-                      onValueChange={async (v) => {
-                        if (v === c.role_key) return;
-                        const ok = await confirmAction({
-                          title: "Change role?",
-                          description: `Change role for ${c.full_name || c.employee_code} to ${rolesList.find((r) => r.key === v)?.name ?? v}?`,
-                          confirmText: "Change role",
-                        });
-                        if (!ok) return;
-                        assignRoleMut.mutate({ candidate: c, roleKey: v });
-                      }}
-                    >
-                      <SelectTrigger className="h-8 w-full rounded-lg border-border/60 bg-card text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {rolesList.map((r) => (
-                          <SelectItem key={r.key} value={r.key} className="text-xs">
-                            {r.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <Select
-                      value=""
-                      onValueChange={async (v) => {
-                        const ok = await confirmAction({
-                          title: "Assign role?",
-                          description: `Assign role ${rolesList.find((r) => r.key === v)?.name ?? v} to ${c.full_name || c.employee_code}?`,
-                          confirmText: "Assign",
-                        });
-                        if (!ok) return;
-                        assignRoleMut.mutate({ candidate: c, roleKey: v });
-                      }}
-                    >
-                      <SelectTrigger className="h-8 w-full rounded-lg border-dashed border-border/60 bg-card text-xs text-muted-foreground">
-                        <SelectValue placeholder="Map role" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {rolesList.map((r) => (
-                          <SelectItem key={r.key} value={r.key} className="text-xs">
-                            {r.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                </div>
-              )}
-
-              {mode === "employee" ? <div className="mt-2 border-t border-border pt-2">{employeeActions(c)}</div> : (
-              <div className="mt-1.5 flex items-center justify-end gap-1 border-t border-border/50 pt-1.5">
-                {mode === "candidate" && c.status === "pending" && canDecideJoiner(c.id) && (
-                  <>
-                    <Button
-                      size="icon"
-                      data-variant="success"
-                      onClick={() => setApprovePreview(c)}
-                      disabled={approveMut.isPending}
-                      className="h-8 w-8 rounded-full bg-emerald-600 text-white hover:bg-emerald-700"
-                      title="Review & approve"
-                      aria-label="Review & approve"
-                    >
-                      <Check className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      data-variant="danger"
-                      variant="outline"
-                      onClick={() => {
-                        setRejectTarget(c);
-                        setRejectReason("");
-                      }}
-                      className="h-8 w-8 rounded-full border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
-                      title="Reject"
-                      aria-label="Reject"
-                    >
-                      <X className="h-4 w-4" />
-                    </Button>
-                  </>
-                )}
-
-                <Button
-                  asChild
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  title={
-                    editLocked ? "View profile & offboarding docs (read-only)" : "Open full editor"
-                  }
-                >
-                  <Link
-                    to="/admin/candidates/$id/details"
-                    params={{ id: c.id }}
-                    search={
-                      hasEmployeeOffboarding(c)
-                        ? { section: "offboarding" }
-                        : undefined
-                    }
-                  >
-                    <FileText className="h-4 w-4" />
-                  </Link>
-                </Button>
-
-                <RecordViewButton
-                  record={c}
-                  title="Employee details"
-                  onEdit={isHrExecutive ? undefined : () => void openEditor(c.id)}
-                />
-                {!isHrExecutive && <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => void openEditor(c.id)}
-                  disabled={openingCandidateId === c.id || editLocked}
-                  className="h-8 w-8 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50"
-                  title={editLocked ? lockedTitle : "Quick edit"}
-                  aria-label={editLocked ? lockedTitle : "Quick edit"}
-                >
-                  {openingCandidateId === c.id ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Edit2 className="h-4 w-4" />
-                  )}
-                </Button>}
-                {mode === "candidate" && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setConfirmDelete(c)}
-                    className="h-8 w-8 rounded-md text-muted-foreground hover:bg-rose-50 hover:text-rose-600"
-                    title="Delete"
-                    aria-label="Delete"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                )}
-              </div>
-              )}
-            </article>
-          );
-        })}
-      </div>
-    );
-  };
-
   const renderTable = (
-    rows: CandidateListItem[],
     mode: "employee" | "candidate",
     pg: ReturnType<typeof usePagination<CandidateListItem>>,
   ) => (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex items-center justify-between border-b border-border bg-accent/10 px-3 py-2 text-xs font-medium text-foreground sm:px-5 sm:py-2.5">
-        <span className="inline-flex items-center gap-2">
-          <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">
-            {rows.length}
-          </span>
-          <span className="uppercase tracking-[0.14em] text-muted-foreground">
-            Total {rows.length === 1 ? "row" : "rows"}
-          </span>
-        </span>
-      </div>
-      <div className="p-2.5 md:hidden">{renderMobileCards(pg.pageRows, mode)}</div>
-      <div className="hidden w-full overflow-x-auto md:block">
-        <table data-stable-directory className="ios-table w-full table-fixed text-sm">
-          <thead className="border-b border-border/60 bg-secondary/40">
+    <>
+      <div className="overflow-x-auto">
+        <table data-stable-directory className="ios-table w-full text-sm">
+          <thead className="border-b border-border text-left text-[12px] font-medium text-muted-foreground">
             <tr>
-              <th className="w-[112px] px-3 py-3 text-left text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
-                {mode === "employee" ? "Emp ID" : "Code"}
-              </th>
-              <th className="w-[24%] min-w-0 px-3 py-3 text-left text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
-                {mode === "employee" ? "Employee" : "Candidate"}
-              </th>
+              <th className="px-5 py-3.5 font-medium">{mode === "employee" ? "Employee" : "Candidate"}</th>
               {(mode === "candidate" || columnsVisible.mobile) && (
-                <th className="hidden w-[132px] px-3 py-3 text-center text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground md:table-cell">
-                  Mobile
-                </th>
+                <th className="px-4 py-3.5 font-medium">Mobile</th>
               )}
               {mode === "employee" && columnsVisible.email && (
-                <th className="hidden w-[176px] px-3 py-3 text-left text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground md:table-cell">
-                  Email
-                </th>
+                <th className="px-4 py-3.5 font-medium">Email</th>
               )}
               {(mode === "candidate" || columnsVisible.unit) && (
-                <th className="hidden w-[112px] px-3 py-3 text-left text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground md:table-cell">
-                  Client ID
-                </th>
+                <th className="px-4 py-3.5 font-medium">Client ID</th>
               )}
               {(mode === "candidate" || columnsVisible.designation) && (
-                <th className="hidden w-[168px] px-3 py-3 text-left text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground md:table-cell">
-                  Designation
-                </th>
+                <th className="px-4 py-3.5 font-medium">Designation</th>
               )}
               {(mode === "candidate" || columnsVisible.department) && (
-                <th className="hidden w-[160px] px-3 py-3 text-left text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground md:table-cell">
-                  Department
-                </th>
+                <th className="px-4 py-3.5 font-medium">Department</th>
               )}
               {mode === "employee" && columnsVisible.reportsTo && (
-                <th className="hidden w-[168px] px-3 py-3 text-left text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground md:table-cell">
-                  Reporting manager
-                </th>
+                <th className="px-4 py-3.5 font-medium">Reporting manager</th>
               )}
               {mode === "employee" && columnsVisible.dob && (
-                <th className="hidden w-[124px] px-3 py-3 text-left text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground md:table-cell">
-                  Date of Birth
-                </th>
+                <th className="px-4 py-3.5 font-medium">Date of birth</th>
               )}
               {mode === "employee" && columnsVisible.doj && (
-                <th className="hidden w-[124px] px-3 py-3 text-left text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground md:table-cell">
-                  Date of Joining
-                </th>
+                <th className="px-4 py-3.5 font-medium">Date of joining</th>
               )}
               {mode === "employee" && columnsVisible.role && (
-                <th className="hidden w-[128px] px-3 py-3 text-left text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground md:table-cell">
-                  Role
-                </th>
+                <th className="px-4 py-3.5 font-medium">Role</th>
               )}
-
               {mode === "employee" && columnsVisible.active && (
-                <th className="hidden w-[92px] px-3 py-3 text-left text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground md:table-cell">
-                  Active
-                </th>
+                <th className="px-4 py-3.5 font-medium">Active</th>
               )}
-              <th
-                className="w-[110px] min-w-[100px] whitespace-nowrap px-3 py-3 text-right text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground"
-                data-col="status"
-              >
-                Status
-              </th>
-              <th
-                className="w-[128px] min-w-[128px] whitespace-nowrap px-3 py-3 !text-right text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground"
-                data-col="employee-actions"
-              >
-                Actions
-              </th>
+              <th className="px-4 py-3.5 font-medium" data-col="status">Status</th>
+              <th className="px-5 py-3.5 text-right font-medium" data-col="employee-actions">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/50">{renderRows(pg.pageRows, mode)}</tbody>
+          <tbody className="divide-y divide-border">{renderRows(pg.pageRows, mode)}</tbody>
         </table>
-        <DataPagination {...pg} />
       </div>
-    </div>
+      <DataPagination {...pg} />
+    </>
   );
 
   return (
@@ -5200,6 +4719,26 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
               ? "Add guards joining your sites and follow their approval."
               : "Everyone joining or coming back — add, approve step by step, and track who it is waiting on."
             : "Everyone who works with Radiant. Switch between active and inactive, and filter."
+        }
+        kpis={
+          <>
+            {(tab === "employee"
+              ? [
+                  { label: "Total employees", value: stats.empTotal },
+                  { label: "Active", value: stats.empActive },
+                  { label: "Billable", value: stats.empBillable },
+                  { label: "Non-billable", value: stats.empNonBillable },
+                ]
+              : [
+                  { label: "Joiners", value: stats.candTotal },
+                  { label: "Pending", value: stats.candPending },
+                  { label: "Drafts", value: stats.candDrafts },
+                  { label: "Rejected", value: stats.candRejected },
+                ]
+            ).map((item) => (
+              <PageStat key={item.label} label={item.label} value={item.value.toLocaleString("en-IN")} />
+            ))}
+          </>
         }
       />
 
@@ -5225,57 +4764,23 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         }}
       />
 
-      <div className="scrollbar-hide grid grid-flow-col auto-cols-[minmax(150px,1fr)] gap-2 overflow-x-auto pb-1 sm:grid-flow-row sm:grid-cols-4 sm:overflow-visible lg:grid-cols-5">
-        {(tab === "employee"
-          ? [
-              { label: "Total", value: stats.empTotal, accent: "sky" as const },
-              { label: "Active", value: stats.empActive, accent: "emerald" as const },
-              { label: "Inactive", value: stats.empInactive, accent: "rose" as const },
-              { label: "Billable", value: stats.empBillable, accent: "cyan" as const },
-              { label: "Non-billable", value: stats.empNonBillable, accent: "amber" as const },
-            ]
-          : [
-              { label: "Total", value: stats.candTotal, accent: "sky" as const },
-              { label: "Drafts", value: stats.candDrafts, accent: "amber" as const },
-              { label: "Pending", value: stats.candPending, accent: "violet" as const },
-              { label: "Rejected", value: stats.candRejected, accent: "rose" as const },
-            ]
-        ).map((item) => (
-          <PageStat
-            key={item.label}
-            label={item.label}
-            value={item.value.toLocaleString("en-IN")}
-            accent={item.accent}
-          />
-        ))}
-      </div>
+      {tab === "candidate" && (
+        <RehireApprovalsCard onReview={(request) => setRehireReviewTarget(request)} />
+      )}
 
-      <Tabs
-        value={tab}
-        onValueChange={(v) => setTab(v as "employee" | "candidate")}
-        className="space-y-4 sm:space-y-5"
-      >
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          {/* Employees and New joiners are separate pages (no tabs). */}
-          <div className="hidden md:block" />
-
-          <div
-            className={cn(
-              "grid w-full items-center gap-2 md:flex md:w-auto md:gap-3",
-              isFieldOfficer
-                ? tab === "candidate"
-                  ? "grid-cols-[minmax(0,1fr)_auto]"
-                  : "grid-cols-1"
-                : tab === "candidate"
-                  ? "grid-cols-[minmax(0,1fr)_auto_auto]"
-                  : "grid-cols-[minmax(0,1fr)_auto]",
-            )}
-          >
-            <EmployeeSearchInput value={search} onChange={setSearch} />
+      <RegisterCard
+        title={tab === "employee" ? "Employee register" : "New joiners"}
+        subtitle={
+          tab === "employee"
+            ? `${stats.empActive.toLocaleString("en-IN")} active · ${stats.empInactive.toLocaleString("en-IN")} inactive · ${stats.empBillable.toLocaleString("en-IN")} billable`
+            : `${stats.candPending.toLocaleString("en-IN")} pending · ${stats.candDrafts.toLocaleString("en-IN")} drafts · ${stats.candRejected.toLocaleString("en-IN")} rejected`
+        }
+        actions={
+          <>
             {isFieldOfficer ? (
               tab === "candidate" ? (
                 <Button
-                  className="h-10 whitespace-nowrap rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-none sm:h-11 sm:px-5 sm:text-sm"
+                  className="h-10 whitespace-nowrap rounded-full px-4 font-medium"
                   onClick={() => {
                     setEditing(null);
                     setWizardMode("candidate");
@@ -5355,7 +4860,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                 {tab === "candidate" && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button className="h-10 whitespace-nowrap rounded-xl bg-primary px-3 font-semibold text-primary-foreground shadow-lg shadow-primary/10 transition-all hover:-translate-y-0.5 hover:bg-primary/90 active:translate-y-0 sm:h-11 sm:px-6">
+                      <Button className="h-10 whitespace-nowrap rounded-full px-4 font-medium">
                         <Plus className="mr-1.5 h-4 w-4" />
                         <span className="hidden sm:inline">Add joiner</span>
                       </Button>
@@ -5404,47 +4909,27 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                 )}
               </>
             )}
-          </div>
-        </div>
-
-        {/* Active / Inactive sub-tabs (Employees tab only) */}
-        {tab === "employee" && (
-          <div className="flex items-center gap-2">
-            <div className="inline-flex h-auto w-full rounded-xl border border-border/60 bg-secondary/40 p-1 backdrop-blur-sm sm:w-auto">
-              <button
-                type="button"
-                onClick={() => setEmpStatusTab("active")}
-                className={cn(
-                  "flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors sm:flex-none sm:px-4",
-                  empStatusTab === "active"
-                    ? "bg-accent text-accent-foreground rounded-full"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                Active <span className="ml-1 opacity-60">({stats.empActive})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setEmpStatusTab("inactive")}
-                className={cn(
-                  "flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors sm:flex-none sm:px-4",
-                  empStatusTab === "inactive"
-                    ? "bg-accent text-accent-foreground rounded-full"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                Inactive <span className="ml-1 opacity-60">({stats.empInactive})</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Filter bar (Employees tab only) */}
-        {tab === "employee" && (
-          <div className="mobile-directory-filters grid grid-cols-2 items-center gap-1.5 rounded-xl border border-border/60 bg-card/60 p-2 shadow-sm backdrop-blur-xl sm:flex sm:flex-wrap sm:gap-2 sm:rounded-2xl sm:p-3">
+          </>
+        }
+        tabs={
+          tab === "employee" ? (
+            <RegisterTabs
+              label="Employee status"
+              value={empStatusTab}
+              onChange={(v) => setEmpStatusTab(v as "active" | "inactive")}
+              items={[
+                { value: "active", label: "Active", count: stats.empActive },
+                { value: "inactive", label: "Inactive", count: stats.empInactive },
+              ]}
+            />
+          ) : undefined
+        }
+        filters={
+          tab === "employee" ? (
+            <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
             {filtersVisible.role && (
               <Select value={filterRole} onValueChange={setFilterRole}>
-                <SelectTrigger className="h-9 w-full text-xs sm:w-[150px]">
+                <SelectTrigger className="h-10 w-full rounded-full text-xs sm:w-[150px]">
                   <SelectValue placeholder="Role" />
                 </SelectTrigger>
                 <SelectContent>
@@ -5461,7 +4946,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             )}
             {filtersVisible.designation && (
               <Select value={filterDesignation} onValueChange={setFilterDesignation}>
-                <SelectTrigger className="h-9 w-full text-xs sm:w-[170px]">
+                <SelectTrigger className="h-10 w-full rounded-full text-xs sm:w-[170px]">
                   <SelectValue placeholder="Designation" />
                 </SelectTrigger>
                 <SelectContent>
@@ -5478,7 +4963,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             )}
             {filtersVisible.department && (
               <Select value={filterDepartment} onValueChange={setFilterDepartment}>
-                <SelectTrigger className="h-9 w-full text-xs sm:w-[180px]">
+                <SelectTrigger className="h-10 w-full rounded-full text-xs sm:w-[180px]">
                   <SelectValue placeholder="Department" />
                 </SelectTrigger>
                 <SelectContent>
@@ -5498,7 +4983,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             )}
             {filtersVisible.customer && (
               <Select value={filterCustomer} onValueChange={setFilterCustomer}>
-                <SelectTrigger className="h-9 w-full text-xs sm:w-[180px]">
+                <SelectTrigger className="h-10 w-full rounded-full text-xs sm:w-[180px]">
                   <SelectValue placeholder="Organization" />
                 </SelectTrigger>
                 <SelectContent>
@@ -5515,7 +5000,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             )}
             {filtersVisible.unit && (
               <Select value={filterUnit} onValueChange={setFilterUnit}>
-                <SelectTrigger className="h-9 w-full text-xs sm:w-[180px]">
+                <SelectTrigger className="h-10 w-full rounded-full text-xs sm:w-[180px]">
                   <SelectValue placeholder="Client" />
                 </SelectTrigger>
                 <SelectContent>
@@ -5532,7 +5017,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             )}
             {filtersVisible.manager && (
               <Select value={filterManager} onValueChange={setFilterManager}>
-                <SelectTrigger className="h-9 w-full text-xs sm:w-[180px]">
+                <SelectTrigger className="h-10 w-full rounded-full text-xs sm:w-[180px]">
                   <SelectValue placeholder="Reports to" />
                 </SelectTrigger>
                 <SelectContent>
@@ -5552,7 +5037,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                 value={filterEnabled}
                 onValueChange={(v) => setFilterEnabled(v as "all" | "enabled" | "disabled")}
               >
-                <SelectTrigger className="h-9 w-full text-xs sm:w-[140px]">
+                <SelectTrigger className="h-10 w-full rounded-full text-xs sm:w-[140px]">
                   <SelectValue placeholder="Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -5573,7 +5058,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                 value={filterBillable}
                 onValueChange={(v) => setFilterBillable(v as "all" | "billable" | "nonbillable")}
               >
-                <SelectTrigger className="h-9 w-full text-xs sm:w-[150px]">
+                <SelectTrigger className="h-10 w-full rounded-full text-xs sm:w-[150px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -5591,7 +5076,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             )}
             {filtersVisible.offboardReason && (
               <Select value={filterOffboardReason} onValueChange={setFilterOffboardReason}>
-                <SelectTrigger className="h-9 w-full text-xs sm:w-[170px]">
+                <SelectTrigger className="h-10 w-full rounded-full text-xs sm:w-[170px]">
                   <SelectValue placeholder="Offboarding" />
                 </SelectTrigger>
                 <SelectContent>
@@ -5624,19 +5109,19 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                 setFilterOffboardReason("all");
                 setFilterDepartment("all");
               }}
-              className="h-8 px-2 text-xs text-muted-foreground"
+              className="h-10 rounded-full px-3 text-xs text-muted-foreground"
             >
               Reset
             </Button>
             <div className="col-span-2 ml-auto flex items-center gap-1.5 sm:col-span-1">
-              <div className="flex rounded-lg border border-border/60 bg-secondary/40 p-0.5">
+              <div className="flex rounded-full bg-secondary p-1">
                 <button
                   type="button"
                   onClick={() => setViewMode("list")}
                   className={cn(
-                    "inline-flex h-8 items-center gap-1 rounded-md px-2 py-1 text-[11px]",
+                    "inline-flex h-8 items-center gap-1 rounded-full px-3 py-1 text-[12px]",
                     viewMode === "list"
-                      ? "bg-card shadow-sm text-foreground"
+                      ? "bg-card text-foreground shadow-sm"
                       : "text-muted-foreground",
                   )}
                 >
@@ -5646,7 +5131,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                   type="button"
                   onClick={() => setViewMode("tree")}
                   className={cn(
-                    "inline-flex h-8 items-center gap-1 rounded-md px-2 py-1 text-[11px]",
+                    "inline-flex h-8 items-center gap-1 rounded-full px-3 py-1 text-[12px]",
                     viewMode === "tree"
                       ? "bg-card shadow-sm text-foreground"
                       : "text-muted-foreground",
@@ -5661,8 +5146,10 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                     type="button"
                     variant="outline"
                     size="icon"
-                    className="h-8 w-8"
+                    data-no-pill
+                    className="h-10 w-10 rounded-full"
                     title="Configure filters & columns"
+                    aria-label="Configure filters & columns"
                   >
                     <Settings2 className="h-4 w-4" />
                   </Button>
@@ -5729,10 +5216,19 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
               </Popover>
             </div>
           </div>
-        )}
-
-        <TabsContent value="employee" className="mt-0">
-          {viewMode === "tree" ? (
+          ) : undefined
+        }
+        search={<EmployeeSearchInput value={search} onChange={setSearch} />}
+        count={
+          tab === "employee"
+            ? viewMode === "tree"
+              ? undefined
+              : `${employees.length.toLocaleString("en-IN")} ${employees.length === 1 ? "employee" : "employees"}`
+            : `${candidateRows.length.toLocaleString("en-IN")} ${candidateRows.length === 1 ? "joiner" : "joiners"}`
+        }
+      >
+        {tab === "employee" ? (
+          viewMode === "tree" ? (
             <ManagerTree
               employees={employees}
               fieldOfficers={fieldOfficers}
@@ -5740,16 +5236,12 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
               unitMap={unitMap}
             />
           ) : (
-            renderTable(employees, "employee", pgEmployees)
-          )}
-        </TabsContent>
-        <TabsContent value="candidate" className="mt-0">
-          <div className="mb-4">
-            <RehireApprovalsCard onReview={(request) => setRehireReviewTarget(request)} />
-          </div>
-          {renderTable(candidateRows, "candidate", pgCandidates)}
-        </TabsContent>
-      </Tabs>
+            renderTable("employee", pgEmployees)
+          )
+        ) : (
+          renderTable("candidate", pgCandidates)
+        )}
+      </RegisterCard>
 
       <CandidateWizard
         open={openWizard}
@@ -6587,16 +6079,25 @@ function StatusBadge({ status }: { status: string }) {
     pending: "bg-amber-500/15 text-amber-600",
     rejected: "bg-rose-500/15 text-rose-600",
   };
+  const dot: Record<string, string> = {
+    draft: "bg-slate-500",
+    approved: "bg-emerald-500",
+    active: "bg-emerald-500",
+    inactive: "bg-slate-500",
+    pending: "bg-amber-500",
+    rejected: "bg-rose-500",
+  };
   const label = status === "approved" ? "active" : status;
   return (
-    <Badge
+    <span
       className={cn(
-        "inline-flex shrink-0 border-0 font-semibold capitalize whitespace-nowrap",
+        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider",
         map[status] ?? "bg-secondary text-foreground",
       )}
     >
+      <span className={cn("h-1.5 w-1.5 rounded-full", dot[status] ?? "bg-muted-foreground")} />
       {label}
-    </Badge>
+    </span>
   );
 }
 

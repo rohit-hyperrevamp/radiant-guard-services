@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Calendar, ChevronLeft, ChevronRight, Clock, MapPin, Search, ExternalLink, AlertTriangle } from "lucide-react";
+import { Calendar, CheckCircle2, ChevronLeft, ChevronRight, Clock, MapPin, Plane, Search, ExternalLink, AlertTriangle, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   fetchMonthPunches,
@@ -19,9 +19,8 @@ import {
 } from "@/lib/shift-hours";
 
 import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { selfieUrl } from "@/lib/attendance-selfie";
 import { cn } from "@/lib/utils";
@@ -315,6 +314,13 @@ function MyAttendancePage() {
         title="My Attendance"
         description={me.name ? `${me.name}${me.code ? ` · ${me.code}` : ""}` : "Track your own check-in / check-out"}
         crumbs={[{ label: "Home", to: "/" }, { label: "My Attendance" }]}
+        kpis={
+          <>
+            <PageStat label="Present" value={totals.present} icon={CheckCircle2} sub={monthLabel} />
+            <PageStat label="Absent" value={totals.absent} icon={XCircle} sub={monthLabel} />
+            <PageStat label="Leave" value={totals.leave} icon={Plane} sub={monthLabel} />
+          </>
+        }
       />
 
       <MarkAttendanceCard
@@ -324,29 +330,21 @@ function MyAttendancePage() {
       />
 
 
-      {/* Month picker + totals */}
-      <section className="rounded-3xl border border-border/60 bg-card/95 p-4 shadow-sm backdrop-blur-xl sm:p-5">
+      {/* Month picker + search */}
+      <section className="rounded-[22px] bg-card p-4 shadow-sm ring-1 ring-border/60 sm:p-5">
         <div className="flex items-center justify-between gap-3">
-          <Button variant="outline" size="icon" className="h-10 w-10 rounded-full" onClick={() => shiftMonth(-1)} aria-label="Previous month">
+          <MonthArrow onClick={() => shiftMonth(-1)} label="Previous month">
             <ChevronLeft className="h-4 w-4" />
-          </Button>
+          </MonthArrow>
           <div className="flex flex-col items-center">
-            <div className="flex items-center gap-1.5 font-display text-[15px] font-bold tracking-tight sm:text-lg">
+            <div className="flex items-center gap-1.5 font-display text-[15px] font-medium tracking-tight text-foreground sm:text-lg">
               <Calendar className="h-4 w-4 text-muted-foreground" /> {monthLabel}
             </div>
-            <div className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
-              Monthly attendance
-            </div>
+            <div className="text-[11px] text-muted-foreground">Monthly attendance</div>
           </div>
-          <Button variant="outline" size="icon" className="h-10 w-10 rounded-full" onClick={() => shiftMonth(1)} aria-label="Next month">
+          <MonthArrow onClick={() => shiftMonth(1)} label="Next month">
             <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
-
-        <div className="mt-4 grid grid-cols-3 min-[320px]:grid-cols-3 gap-2 sm:gap-3">
-          <StatBox label="Present" value={totals.present} tone="emerald" />
-          <StatBox label="Absent" value={totals.absent} tone="rose" />
-          <StatBox label="Leave" value={totals.leave} tone="sky" />
+          </MonthArrow>
         </div>
 
         <div className="relative mt-4">
@@ -377,7 +375,7 @@ function MyAttendancePage() {
             : code
             ? { label: `${code.label || code.code}`, tone: code.is_leave ? "sky" : code.counts_as_present ? "emerald" : code.is_paid ? "amber" : "rose" }
             : d.isFuture
-            ? { label: "—", tone: "muted" }
+            ? { label: "Upcoming", tone: "muted" }
             : { label: "Absent", tone: "rose" };
 
           const inUrl = mapsUrl(p?.check_in_lat, p?.check_in_lng);
@@ -396,6 +394,7 @@ function MyAttendancePage() {
               className={cn(
                 "flex items-stretch gap-3 rounded-2xl border border-border/60 bg-card p-3 shadow-sm sm:p-4",
                 d.isToday && "ring-2 ring-primary/40 border-primary/30",
+                d.isFuture && !p && !rec?.entry && "border-dashed bg-card/60 shadow-none opacity-70",
               )}
             >
               {/* Date pill */}
@@ -425,6 +424,7 @@ function MyAttendancePage() {
                   )}
                 </div>
 
+                {!(d.isFuture && !p) && (
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <div className="flex items-center gap-2 rounded-lg bg-secondary/40 px-2.5 py-1.5">
                     <PunchPhoto
@@ -467,6 +467,7 @@ function MyAttendancePage() {
                     </div>
                   </div>
                 </div>
+                )}
 
                 {(inUrl || outUrl || dist != null) && (
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
@@ -557,17 +558,18 @@ function PunchShotViewer({ shot, onClose }: { shot: PunchShot | null; onClose: (
   );
 }
 
-function StatBox({ label, value, tone }: { label: string; value: number; tone: "emerald" | "rose" | "sky" }) {
-  const map = {
-    emerald: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 ring-emerald-500/20",
-    rose: "bg-rose-500/10 text-rose-700 dark:text-rose-400 ring-rose-500/20",
-    sky: "bg-sky-500/10 text-sky-700 dark:text-sky-400 ring-sky-500/20",
-  } as const;
+/** Neutral round month arrow (plain button so the shared icon-button fill doesn't paint it blue). */
+function MonthArrow({ onClick, label, children }: { onClick: () => void; label: string; children: React.ReactNode }) {
   return (
-    <div className={cn("rounded-xl px-3 py-2.5 ring-1", map[tone])}>
-      <div className="text-[10px] font-bold uppercase tracking-wider opacity-80">{label}</div>
-      <div className="mt-0.5 font-display text-xl font-bold tabular-nums">{value}</div>
-    </div>
+    <button
+      type="button"
+      data-icon-only="true"
+      onClick={onClick}
+      aria-label={label}
+      className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-secondary text-foreground transition-colors hover:bg-secondary/70"
+    >
+      {children}
+    </button>
   );
 }
 

@@ -1224,7 +1224,7 @@
     max-width: 100%;
     padding: 4px 10px;
     border-radius: 9999px;
-    background: color-mix(in oklab, var(--accent) 10%, white);
+    background: color-mix(in oklab, var(--accent) 12%, var(--card));
     border: 1px solid color-mix(in oklab, var(--accent) 22%, transparent);
     color: var(--accent);
     font-size: 12px;
@@ -1239,7 +1239,7 @@
   .cell-pill > span { overflow: visible; text-overflow: clip; }
   .cell-pill > svg { flex: 0 0 auto; height: 12px; width: 12px; }
   .cell-pill:hover {
-    background: color-mix(in oklab, var(--accent) 18%, white);
+    background: color-mix(in oklab, var(--accent) 20%, var(--card));
     border-color: color-mix(in oklab, var(--accent) 38%, transparent);
   }
   .ios-table [data-col="actions"],
@@ -2955,8 +2955,8 @@ main input[type="search"]:not([class*="rounded-"]) {
 }
 
 /* Progress / meter bars that use the accent fill pick up the reference stripes. */
-main .rounded-full.bg-accent:is([class*="h-1"], [class*="h-2"], [class*="h-3"]),
-main .rounded-full.bg-primary:is([class*="h-1"], [class*="h-2"], [class*="h-3"]) {
+main :is(div, span).rounded-full.bg-accent:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-3, .h-full):not(:has(*)),
+main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-3, .h-full):not(:has(*)) {
   background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.25) 0 3px, transparent 3px 8px);
 }
 
@@ -3059,3 +3059,9 @@ main .rounded-full.bg-primary:is([class*="h-1"], [class*="h-2"], [class*="h-3"])
   table[data-smart-list] :is(th, td)[data-col="status"] { width: 128px !important; }
   table[data-smart-list] :is(th, td)[data-col="num"] { width: 112px !important; }
 }
+
+/* Stacked phone cards: the name cell spans the card (no "ORGANIZATION" label above it),
+   so names read on one or two lines instead of wrapping word by word in half the width. */
+[data-smart-list][data-smart-stacked="true"] tbody td:first-child { grid-column: 1 / -1; }
+[data-smart-list][data-smart-stacked="true"] tbody td:first-child::before { display: none; }
+[data-smart-list][data-smart-stacked="true"] tbody td:first-child { overflow-wrap: normal; }

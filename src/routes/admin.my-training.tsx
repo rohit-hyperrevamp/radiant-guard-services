@@ -1,14 +1,15 @@
+import { TrainingCategories } from "@/components/TrainingCategories";
 import { ListSkeleton } from "@/components/Skeletons";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, ChevronLeft, FileText, Loader2, RefreshCw } from "lucide-react";
+import { ArrowUpRight, BookOpen, BriefcaseBusiness, ChevronLeft, FileText, Library, Loader2, Package, Radio, RefreshCw, Scale, Shield, Truck, Users, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { TrainingCategories } from "@/components/TrainingCategories";
+import { PageHeader } from "@/components/PageHeader";
 import { ScrollingText } from "@/components/ScrollingText";
-import { TRAINING_CATEGORIES, categoryDocuments } from "@/lib/training-library";
+import { TRAINING_CATEGORIES, categoryDocuments, type TrainingDocument } from "@/lib/training-library";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { Input } from "@/components/ui/input";
 import { matchesSearch } from "@/lib/search-match";
@@ -102,14 +103,14 @@ function MyTrainingPage() {
 
   return (
     <div className="flex h-[calc(100dvh-4rem)] min-h-0 w-full flex-col gap-3 overflow-hidden px-3 pb-2 pt-3 sm:h-[calc(100dvh-5rem)] sm:px-5 sm:pb-4 sm:pt-4 lg:gap-4 lg:px-6">
-      <div className={cn("grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3", selected && "hidden lg:grid")}>
-        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-          <BookOpen className="h-5 w-5" />
-        </div>
-        <div className="min-w-0">
-          <h1 className="truncate text-xl font-black">Training</h1>
-          <p className="text-xs text-muted-foreground sm:text-sm">{category?.name ?? "Department library"} · {modules.length} guides</p>
-        </div>
+      <div className={cn(selected && "hidden lg:block")}>
+        <PageHeader
+          title={category?.name ?? "Training"}
+          icon={BookOpen}
+          description={`${category ? "Department guides" : "Department library"} · ${modules.length} guides`}
+          crumbs={[{ label: "Home", to: "/" }, ...(category ? [{ label: "Training" }] : [])]}
+          className="mb-0 sm:mb-0"
+        />
       </div>
 
       {category && <div className="flex flex-wrap items-center gap-3"><Button variant="outline" size="sm" onClick={() => { setCategoryKey(null); setSelectedId(null); setSearch(""); }}><ChevronLeft className="mr-1 h-4 w-4" />All categories</Button><Input aria-label="Search training guides" placeholder="Search guides" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm" /></div>}
@@ -248,3 +249,7 @@ function MyTrainingPage() {
     </div>
   );
 }
+
+const CATEGORY_ICONS = [BriefcaseBusiness, Users, Wallet, Package, Truck, Scale, Users, Shield, Radio, Library];
+
+/** Category picker in the Attendance style: neutral cards, icon in a small accent-tinted circle. */

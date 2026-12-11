@@ -1203,7 +1203,7 @@ function DashboardPage() {
             crumbs={[{ label: "Dashboard" }]}
           />
           <MyUpcomingInterviewsCard />
-          <div className="mb-4 grid auto-rows-[124px] grid-cols-2 gap-2 sm:auto-rows-[172px] sm:gap-4 md:grid-cols-3 xl:grid-cols-4"><DocumentFollowupPanel tile /></div>
+          <div className="mb-4 grid auto-rows-[minmax(124px,auto)] grid-cols-2 gap-2 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 md:grid-cols-3 xl:grid-cols-4"><DocumentFollowupPanel tile /></div>
           <HrExecutiveDashboard />
           <DepartmentTeamCard />
         </div>
@@ -1551,7 +1551,7 @@ function DashboardPage() {
         {/* Columns follow the tile area's own width (container query), not the
             screen: the sidebar and right rail can leave little room on laptops. */}
         <div className="@container">
-        <div className="grid auto-rows-[124px] grid-cols-2 items-stretch gap-2 sm:auto-rows-[172px] sm:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4">
+        <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 items-stretch gap-2 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4">
           {isLoading
             ? Array.from({ length: 8 }).map((_, i) => (
                 <div
@@ -2136,7 +2136,7 @@ function TransportFleetAssetsTiles() {
 
   if (q.isLoading) {
     return (
-      <div className="grid auto-rows-[124px] grid-cols-2 gap-2 sm:auto-rows-[172px] sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+      <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 gap-2 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
@@ -2163,7 +2163,7 @@ function TransportFleetAssetsTiles() {
   const d = q.data as FleetAssetsSnapshot;
 
   return (
-    <div className="grid auto-rows-[124px] grid-cols-2 items-stretch gap-2 sm:auto-rows-[172px] sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+    <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 items-stretch gap-2 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
       <DualTile
         icon={Briefcase}
         label="Vehicles"

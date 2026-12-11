@@ -183,7 +183,7 @@ export function PageStat({
         "dashboard-summary-tile group relative flex h-[112px] w-full min-w-0 flex-col overflow-hidden rounded-[22px] p-3 text-left transition-all duration-200 hover:-translate-y-0.5 sm:h-[128px] sm:p-5",
         hero === "ink" ? "glass-ink" : hero === "brand" ? "glass-brand" : "tile",
         onClick && "cursor-pointer",
-        active && "ring-2 ring-accent/40",
+        active && (hero ? "ring-2 ring-inset ring-white/45" : "ring-2 ring-accent/40"),
       )}
     >
       {hero && (

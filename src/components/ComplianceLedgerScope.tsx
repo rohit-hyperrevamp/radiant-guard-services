@@ -18,7 +18,7 @@ export function ComplianceLedgerScope({
       value={value}
       onValueChange={(v) => onChange(v === "pending" || v === "all" ? v : "posted")}
     >
-      <SelectTrigger aria-label="Posting status" className="h-9 w-[190px]">
+      <SelectTrigger aria-label="Posting status" className="h-9 w-[250px] max-w-full">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

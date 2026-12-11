@@ -17,7 +17,6 @@ import {
   readNetworkType,
 } from "@/lib/self-attendance";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 
 type Snapshot = {
   lat: number | null;
@@ -84,22 +83,8 @@ export function MyLiveStatusCard() {
 
   const url = mapsUrl(snap.lat, snap.lng);
   const bat = snap.battery;
-  const batTone =
-    bat == null
-      ? "text-muted-foreground"
-      : bat <= 20
-      ? "text-rose-600 dark:text-rose-400"
-      : bat <= 40
-      ? "text-amber-600 dark:text-amber-400"
-      : "text-emerald-700 dark:text-emerald-400";
-  const batBg =
-    bat == null
-      ? "bg-muted"
-      : bat <= 20
-      ? "bg-rose-500/10"
-      : bat <= 40
-      ? "bg-amber-500/10"
-      : "bg-emerald-500/10";
+  // Neutral tiles; only a low battery is called out (text colour, not a pastel fill).
+  const batTone = bat != null && bat <= 20 ? "text-destructive" : "text-foreground";
   const net = snap.network;
   const NetIcon = net === "WiFi" ? Wifi : net === "5G" || net === "4G" ? Signal : Radio;
   const seen = snap.at
@@ -110,10 +95,10 @@ export function MyLiveStatusCard() {
     : "—";
 
   return (
-    <section className="flex h-full min-h-[250px] flex-col overflow-hidden rounded-2xl border border-border/60 bg-card/95 shadow-sm backdrop-blur-xl sm:rounded-3xl">
+    <section className="flex h-full min-h-[250px] flex-col overflow-hidden rounded-[22px] border border-border/60 bg-card shadow-sm">
       <header className="flex items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
             <Smartphone className="h-5 w-5" />
           </span>
           <div className="min-w-0">
@@ -129,27 +114,26 @@ export function MyLiveStatusCard() {
             </span>
             Live · {seen}
           </span>
-          <Button
+          <button
             type="button"
-            variant="ghost"
-            size="icon"
+            data-icon-only="true"
             onClick={() => void refresh()}
             disabled={loading}
             aria-label="Refresh"
-            className="grid h-8 w-8 place-items-center rounded-full bg-muted/60 text-foreground/70 transition hover:bg-muted disabled:opacity-50"
+            className="grid h-9 w-9 place-items-center rounded-full bg-secondary text-foreground transition hover:bg-secondary/70 disabled:opacity-50"
           >
             <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
-          </Button>
+          </button>
         </div>
       </header>
 
       <div className="grid min-h-0 flex-1 grid-cols-3 items-stretch gap-2 p-3">
-        <div className={cn("flex min-h-[112px] flex-col items-start justify-between gap-2 rounded-2xl p-3", batBg)}>
-          <div className={cn("inline-flex items-center gap-1", batTone)}>
+        <div className="flex min-h-[112px] flex-col items-start justify-between gap-2 rounded-2xl bg-secondary/50 p-3 ring-1 ring-inset ring-border/60">
+          <div className="inline-flex items-center gap-1 text-muted-foreground">
             {snap.charging ? <BatteryCharging className="h-4 w-4" /> : <Battery className="h-4 w-4" />}
             <span className="text-[10px] font-bold uppercase tracking-wider">Battery</span>
           </div>
-          <div className={cn("font-display text-lg font-bold tabular-nums leading-none", batTone)}>
+          <div className={cn("font-display text-lg font-medium tabular-nums leading-none", batTone)}>
             {bat == null ? "—" : `${bat}%`}
           </div>
           <div className="text-[10px] font-semibold text-muted-foreground">
@@ -157,12 +141,12 @@ export function MyLiveStatusCard() {
           </div>
         </div>
 
-        <div className="flex min-h-[112px] flex-col items-start justify-between gap-2 rounded-2xl bg-sky-500/10 p-3">
-          <div className="inline-flex items-center gap-1 text-sky-700 dark:text-sky-300">
+        <div className="flex min-h-[112px] flex-col items-start justify-between gap-2 rounded-2xl bg-secondary/50 p-3 ring-1 ring-inset ring-border/60">
+          <div className="inline-flex items-center gap-1 text-muted-foreground">
             <NetIcon className="h-4 w-4" />
             <span className="text-[10px] font-bold uppercase tracking-wider">Network</span>
           </div>
-          <div className="font-display text-lg font-bold leading-none text-sky-700 dark:text-sky-300">
+          <div className="font-display text-lg font-medium leading-none text-foreground">
             {net ?? "—"}
           </div>
           <div className="text-[10px] font-semibold text-muted-foreground">
@@ -170,12 +154,12 @@ export function MyLiveStatusCard() {
           </div>
         </div>
 
-        <div className="flex min-h-[112px] flex-col items-start justify-between gap-2 rounded-2xl bg-violet-500/10 p-3">
-          <div className="inline-flex items-center gap-1 text-violet-700 dark:text-violet-300">
+        <div className="flex min-h-[112px] flex-col items-start justify-between gap-2 rounded-2xl bg-secondary/50 p-3 ring-1 ring-inset ring-border/60">
+          <div className="inline-flex items-center gap-1 text-muted-foreground">
             <MapPin className="h-4 w-4" />
             <span className="text-[10px] font-bold uppercase tracking-wider">GPS</span>
           </div>
-          <div className="font-display text-lg font-bold leading-none text-violet-700 dark:text-violet-300">
+          <div className="font-display text-lg font-medium leading-none text-foreground">
             {snap.lat != null ? "Locked" : "—"}
           </div>
           <div className="text-[10px] font-semibold text-muted-foreground">
@@ -190,14 +174,14 @@ export function MyLiveStatusCard() {
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-bold text-primary-foreground shadow-sm transition hover:bg-primary/90"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-accent text-sm font-semibold text-accent-foreground shadow-sm transition hover:bg-accent/90"
           >
             <MapPin className="h-4 w-4" />
             View my live location
             <ExternalLink className="h-3 w-3 opacity-80" />
           </a>
         ) : (
-          <div className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-muted text-xs font-semibold text-muted-foreground">
+          <div className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-secondary text-xs font-semibold text-muted-foreground">
             <MapPin className="h-4 w-4" />
             {snap.error ?? "Waiting for GPS…"}
           </div>

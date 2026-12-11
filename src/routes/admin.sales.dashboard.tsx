@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { fetchLeads, fetchQuotes, fetchStages, inr, leadProbability, QK, stageTone } from "@/lib/crm";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/admin/sales/dashboard")({
   head: () => ({
@@ -92,24 +93,21 @@ function SalesDashboard() {
   return (
     <div>
       <PageHeader
-        eyebrow="Sales & Marketing"
         title="Sales Dashboard"
         description="Your sales funnel from first contact to signed contract. Tap any tile to open the matching prospects."
         crumbs={[{ label: "Sales & Marketing" }, { label: "Dashboard" }]}
-        actions={<Link to={to} search={{}} className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">Open pipeline</Link>}
+        actions={<Button asChild><Link to={to} search={{}}>Open pipeline</Link></Button>}
         kpis={
           <>
-            <PageStat label="Open prospects" value={stats.open} tone="accent" />
-            <PageStat label="Pipeline / month" value={inr(stats.openValue)} />
-            <PageStat label="Weighted / month" value={inr(stats.weighted)} />
+            <PageStat label="Open prospects" value={stats.open} sub={`${inr(stats.openValue)} pipeline / month`} />
+            <PageStat label="Weighted / month" value={inr(stats.weighted)} sub="Pipeline × stage probability" />
             <PageStat label="Won this month" value={stats.wonMonth} tone="success" sub={inr(stats.wonValueMonth)} />
-            <PageStat label="Lost this month" value={stats.lostMonth} tone="destructive" />
-            <PageStat label="Win rate (month)" value={`${stats.winRate}%`} />
+            <PageStat label="Win rate this month" value={`${stats.winRate}%`} sub={`${stats.lostMonth} lost this month`} />
           </>
         }
       />
 
-      <div className="mb-4 rounded-2xl border border-border bg-card p-4">
+      <div className="mb-4 rounded-[22px] bg-card p-4 sm:p-5">
         <h2 className="mb-3 text-sm font-semibold">Stages</h2>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
           {stages.map((s) => {
@@ -126,7 +124,7 @@ function SalesDashboard() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="rounded-[22px] bg-card p-4 sm:p-5">
           <h2 className="mb-3 text-sm font-semibold">Funnel conversion</h2>
           <div className="space-y-2">
             {stats.reached.map((r, i) => {
@@ -139,7 +137,7 @@ function SalesDashboard() {
                     <span className="tabular-nums text-muted-foreground">{r.count}{i > 0 ? ` · ${conv}% from previous` : ""}</span>
                   </div>
                   <div className="mt-1 h-2 rounded-full bg-muted">
-                    <div className="h-2 rounded-full bg-primary" style={{ width: `${(r.count / maxReached) * 100}%` }} />
+                    <div className="h-2 rounded-[999px] bg-accent" style={{ width: `${(r.count / maxReached) * 100}%` }} />
                   </div>
                 </Link>
               );
@@ -147,38 +145,38 @@ function SalesDashboard() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="rounded-[22px] bg-card p-4 sm:p-5">
           <h2 className="mb-3 text-sm font-semibold">Expected closures &amp; quotes</h2>
           <div className="grid grid-cols-3 gap-2">
             <Stat label="Next 30 days" value={stats.closing.d30} />
             <Stat label="Next 60 days" value={stats.closing.d60} />
             <Stat label="Next 90 days" value={stats.closing.d90} />
           </div>
-          <div className="mt-3 grid grid-cols-4 gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {(["draft", "sent", "signed", "rejected"] as const).map((k) => (
               <Link key={k} to="/admin/sales/quotes" search={{ status: k }} className="rounded-xl border border-border p-3 hover:bg-muted/40">
-                <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Quotes {k}</div>
+                <div className="break-words text-xs leading-snug text-muted-foreground">Quotes {k}</div>
                 <div className="text-lg font-semibold tabular-nums">{quoteStats[k]}</div>
               </Link>
             ))}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="rounded-[22px] bg-card p-4 sm:p-5">
           <h2 className="mb-3 text-sm font-semibold">By source</h2>
           <Breakdown rows={[...stats.bySource.entries()].map(([k, v]) => ({ label: k, value: v }))} />
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="rounded-[22px] bg-card p-4 sm:p-5">
           <h2 className="mb-3 text-sm font-semibold">By owner</h2>
           <Breakdown rows={[...stats.byOwner.entries()].map(([k, v]) => ({ label: k, value: v.count, sub: inr(v.value) }))} />
         </div>
       </div>
 
-      <div className="mt-4 rounded-2xl border border-border bg-card p-4">
+      <div className="mt-4 rounded-[22px] bg-card p-4 sm:p-5">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold">Overdue follow-ups ({stats.overdue.length})</h2>
-          <Link to={to} search={{ overdue: true }} className="text-xs text-primary">View all</Link>
+          <Button asChild variant="link" size="sm" className="h-auto p-0"><Link to={to} search={{ overdue: true }}>View all</Link></Button>
         </div>
         {stats.overdue.length === 0 ? (
           <p className="text-sm text-muted-foreground">No overdue follow-ups.</p>
@@ -205,7 +203,7 @@ function SalesDashboard() {
 function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-xl border border-border p-3">
-      <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="break-words text-xs leading-snug text-muted-foreground">{label}</div>
       <div className="text-lg font-semibold tabular-nums">{value}</div>
     </div>
   );
@@ -220,7 +218,7 @@ function Breakdown({ rows }: { rows: { label: string; value: number; sub?: strin
       {sorted.slice(0, 8).map((r) => (
         <div key={r.label}>
           <div className="flex justify-between text-xs"><span>{r.label}</span><span className="tabular-nums text-muted-foreground">{r.value}{r.sub ? ` · ${r.sub}` : ""}</span></div>
-          <div className="mt-1 h-1.5 rounded-full bg-muted"><div className="h-1.5 rounded-full bg-primary/70" style={{ width: `${(r.value / max) * 100}%` }} /></div>
+          <div className="mt-1 h-1.5 rounded-full bg-muted"><div className="h-1.5 rounded-[999px] bg-accent" style={{ width: `${(r.value / max) * 100}%` }} /></div>
         </div>
       ))}
     </div>

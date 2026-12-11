@@ -165,7 +165,7 @@ export function DashStatusBreakdown({
             <>
               <div className="flex items-center gap-1 text-[9px] text-muted-foreground sm:text-[10px]">
                 <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", DOT[p.tone])} />
-                <span className="truncate">{p.label}</span>
+                <span className="min-w-0 leading-[1.15]" title={p.label}>{p.label}</span>
               </div>
               <TileNumber className="display-num whitespace-nowrap text-[17px] text-foreground sm:text-[20px]">
                 {unavailable ? "—" : p.value.toLocaleString("en-IN")}
@@ -201,7 +201,7 @@ export function DashStatusBreakdown({
 export function DashTileGrid({ children }: { children: ReactNode }) {
   return (
     <div className="@container">
-      <div className="grid auto-rows-[124px] grid-cols-2 items-stretch gap-2 sm:auto-rows-[172px] sm:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4">
+      <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 items-stretch gap-2 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4">
         {children}
       </div>
     </div>

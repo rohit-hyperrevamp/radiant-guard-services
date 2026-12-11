@@ -1,21 +1,38 @@
 import { ArrowUpRight, BookOpen, BriefcaseBusiness, Users, Wallet, Package, Truck, Scale, Shield, Radio, Library } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { ScrollingText } from "@/components/ScrollingText";
 import { TRAINING_CATEGORIES, categoryDocuments, type TrainingDocument } from "@/lib/training-library";
 
 const icons = [BriefcaseBusiness, Users, Wallet, Package, Truck, Scale, Users, Shield, Radio, Library];
 
+/** Training department cards — one neutral card style for the admin library and "My training". */
 export function TrainingCategories({ documents, onSelect, includeEmpty = false }: { documents: TrainingDocument[]; onSelect: (key: string) => void; includeEmpty?: boolean }) {
-  return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-    {TRAINING_CATEGORIES.map((category, index) => {
-      const count = categoryDocuments(documents, category.key).length;
-      if (!includeEmpty && !count) return null;
-      const Icon = icons[index] ?? BookOpen;
-      return <Button key={category.key} data-panel variant="outline" onClick={() => onSelect(category.key)} className={`h-auto min-h-28 justify-start gap-4 rounded-lg p-5 text-left ${category.tint}`}>
-        <span className="tile-icon grid h-11 w-11 shrink-0 place-items-center rounded-lg"><Icon className="h-6 w-6" /></span>
-        <span className="min-w-0 flex-1"><ScrollingText text={category.name} className="block text-base font-semibold" /><span className="mt-2 block text-sm font-normal">{count} guide{count === 1 ? "" : "s"}</span></span>
-        <ArrowUpRight className="h-4 w-4 shrink-0" />
-      </Button>;
-    })}
-  </div>;
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {TRAINING_CATEGORIES.map((category, index) => {
+        const count = categoryDocuments(documents, category.key).length;
+        if (!includeEmpty && !count) return null;
+        const Icon = icons[index] ?? BookOpen;
+        return (
+          <button
+            key={category.key}
+            type="button"
+            data-panel="true"
+            onClick={() => onSelect(category.key)}
+            className="group flex min-h-28 w-full items-center gap-4 rounded-[22px] bg-card p-5 text-left text-foreground shadow-sm ring-1 ring-border/60 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
+              <Icon className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <ScrollingText text={category.name} className="block font-display text-base font-medium" />
+              <span className="mt-1 block text-sm text-muted-foreground">{count} guide{count === 1 ? "" : "s"}</span>
+            </span>
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-secondary text-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5">
+              <ArrowUpRight className="h-4 w-4" />
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
 }

@@ -10,7 +10,7 @@ import {
 import { statutoryHead, complianceMoney, type LedgerScope } from "@/lib/statutory-heads";
 import { complianceMonthQuery } from "@/lib/compliance-month";
 import { cn } from "@/lib/utils";
-import { ACCENT_CHIP, ACCENT_TILE_BG, type Accent } from "@/components/tile-theme";
+import { ACCENT_CHIP, type Accent } from "@/components/tile-theme";
 
 const inr = complianceMoney;
 
@@ -107,12 +107,12 @@ export function InsuranceHeadTiles({ ym, scope = "posted" }: { ym: string; scope
   });
 
   return (
-    <section className="mb-4">
-      <div className="mb-2 flex items-baseline justify-between gap-2">
-        <h2 className="font-display text-[13px] font-semibold">Insurance registers</h2>
-        <p className="text-[11px] text-muted-foreground">{monthLabel}</p>
+    <section className="mb-4 min-w-0 rounded-[22px] bg-card p-4 sm:p-6">
+      <div className="mb-3 flex items-baseline justify-between gap-2">
+        <h2 className="text-lg font-medium leading-tight text-foreground">Insurance registers</h2>
+        <p className="text-[13px] text-muted-foreground">{monthLabel}</p>
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:gap-3 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))] [&>*]:min-w-0 max-lg:min-[420px]:[&>*:last-child:nth-child(odd)]:col-span-2">
         {INSURANCE_HEADS.map((h) => {
           const t = data?.[h.key];
           const Icon = h.icon;
@@ -122,8 +122,7 @@ export function InsuranceHeadTiles({ ym, scope = "posted" }: { ym: string; scope
               to="/admin/compliance-insurance"
               search={{ ym, scope, head: h.key }}
               className={cn(
-                "group relative flex flex-col overflow-hidden rounded-[22px] border border-border/40 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:p-4",
-                ACCENT_TILE_BG[h.accent],
+                "group relative flex min-h-[120px] flex-col overflow-hidden rounded-[20px] bg-muted p-3 text-foreground transition-all duration-200 hover:-translate-y-0.5 sm:p-4",
               )}
             >
               <div className="flex items-start justify-between gap-2">

@@ -237,7 +237,6 @@ function CompliancePage() {
     <div className="page-shell">
       <PageHeader
         icon={ShieldCheck}
-        eyebrow="Governance"
         title="Compliance Command Center"
         description="Every red flag across the operation — organizations, contracts, people, attendance, uniform, fleet, assets and money — in one ranked queue."
         crumbs={[{ label: "Compliance" }]}
@@ -304,7 +303,7 @@ function CompliancePage() {
           data-panel="true"
           variant="outline"
           onClick={() => setShowExceptions(true)}
-          className="mb-4 flex h-auto w-full items-center justify-start gap-3 whitespace-normal border border-border/60 bg-card/70 p-4 text-left backdrop-blur transition-all hover:border-border hover:shadow-sm"
+          className="mb-4 flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-[22px] border-transparent bg-card p-4 text-left transition-all hover:border-border sm:p-5"
         >
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-amber-500/10 text-amber-600 ring-1 ring-inset ring-amber-500/20">
             <AlertTriangle className="h-5 w-5" />
@@ -324,7 +323,7 @@ function CompliancePage() {
           {/* Hero: score + severity ladder */}
           <div
             data-panel="true"
-            className="mb-4 overflow-hidden border border-border/60 bg-card p-4 shadow-sm sm:p-5"
+            className="mb-4 overflow-hidden rounded-[22px] bg-card p-4 sm:p-6"
           >
             <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
               <ScoreRing score={isLoading ? 0 : score} />
@@ -378,7 +377,7 @@ function CompliancePage() {
 
           {/* Domain grid */}
 
-          <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
             {(Object.keys(DOMAIN_META) as DomainKey[]).map((key) => {
               const meta = DOMAIN_META[key];
               const stats = byDomain.get(key)!;
@@ -478,7 +477,7 @@ function CompliancePage() {
 
           {/* Issue register */}
           {isLoading ? (
-            <div className="rounded-2xl border border-border/60 bg-card p-10 text-center text-xs text-muted-foreground">
+            <div className="rounded-[22px] bg-card p-10 text-center text-xs text-muted-foreground">
               Running compliance sweep across all modules…
             </div>
           ) : rows.length === 0 ? (
@@ -496,7 +495,7 @@ function CompliancePage() {
                 return (
                   <section
                     key={key}
-                    className="overflow-hidden rounded-2xl border border-border/60 bg-card/80 backdrop-blur"
+                    className="overflow-hidden rounded-[22px] bg-card"
                   >
                     <header className="flex items-center gap-2 border-b border-border/60 bg-background/40 px-3 py-2 sm:px-4">
                       <Icon className="h-4 w-4 text-muted-foreground" />

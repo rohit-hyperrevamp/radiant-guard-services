@@ -142,8 +142,11 @@ export function RegisterNameCell({
   name,
   secondary,
   avatarText,
+  avatar,
 }: {
   name: ReactNode;
+  /** Optional picture (e.g. an employee photo) shown in place of the initials circle. */
+  avatar?: ReactNode;
   secondary?: ReactNode;
   /** Text the initials come from (defaults to name when it is a string). */
   avatarText?: string | null;
@@ -151,9 +154,11 @@ export function RegisterNameCell({
   const source = avatarText ?? (typeof name === "string" ? name : "");
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-medium text-accent">
-        {initialsOf(source)}
-      </span>
+      {avatar ?? (
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-medium text-accent">
+          {initialsOf(source)}
+        </span>
+      )}
       <div className="min-w-0">
         <span className="block truncate text-sm font-medium text-foreground">{name}</span>
         {secondary && <span className="block truncate text-[12px] text-muted-foreground">{secondary}</span>}

@@ -1,24 +1,17 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Eye,
   Edit2,
-  MoreHorizontal,
   FileText,
   FileSignature,
   Network,
   MapPin,
   Loader2,
+  UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -30,8 +23,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { EmploymentLetters } from "@/components/EmploymentLetters";
 import { Switch } from "@/components/ui/switch";
+import { RowActionsMenu } from "@/components/RegisterCard";
 import { supabase } from "@/integrations/supabase/client";
 
+/**
+ * Employee row actions in the register style: the active switch (primary control), one
+ * View button, and every other action in one "⋯" menu (edit, letters, exit checklist …).
+ */
 export function EmployeeRowActions({
   id,
   canEdit,
@@ -64,8 +62,9 @@ export function EmployeeRowActions({
   onEnableRehire?: () => void;
 }) {
   const [letters, setLetters] = useState<string | null>(null);
+  const navigate = useNavigate();
   return (
-    <div className="flex flex-nowrap items-center justify-end gap-1.5">
+    <div className="flex flex-nowrap items-center justify-end gap-1">
       {canEdit && (
         <Switch
           checked={statusActive}
@@ -73,91 +72,82 @@ export function EmployeeRowActions({
           onCheckedChange={onStatus}
           title={statusLabel}
           aria-label={statusLabel}
+          className="mr-1"
+        />
+      )}
+      {opening && (
+        <Loader2
+          className="h-4 w-4 animate-spin text-muted-foreground"
+          aria-label="Opening editor"
         />
       )}
       <Button
         asChild
-        variant="secondary"
+        variant="ghost"
         size="icon"
+        data-no-pill
         title="View employee profile"
         aria-label="View employee profile"
+        className="h-8 w-8 rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
       >
         <Link to="/admin/candidates/$id/details" params={{ id }} search={{ section: "basic" }}>
-          <Eye />
+          <Eye className="h-4 w-4" />
         </Link>
       </Button>
-      {canEdit && (
-        <Button
-          variant="outline"
-          size="icon"
-          title={editLocked ? "Inactive profile is read-only" : "Edit employee"}
-          aria-label="Edit employee"
-          disabled={editLocked || opening}
-          onClick={onEdit}
-        >
-          {opening ? <Loader2 className="animate-spin" /> : <Edit2 />}
-        </Button>
-      )}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="secondary"
-            size="icon"
-            title="More employee actions"
-            aria-label="More employee actions"
-          >
-            <MoreHorizontal />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          {onEnableRehire && (
-            <DropdownMenuItem onSelect={onEnableRehire}>Enable approved rehire</DropdownMenuItem>
-          )}
-          <DropdownMenuItem onSelect={() => setLetters("hiring")}>
-            <FileText />
-            Hiring letters
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setLetters("confirmation")}>
-            <FileText />
-            Confirmation letter
-          </DropdownMenuItem>
-          {hasExit && (
-            <DropdownMenuItem asChild>
-              <Link
-                to="/admin/candidates/$id/details"
-                params={{ id }}
-                search={{ section: "offboarding" }}
-              >
-                <FileText />
-                Offboarding documents
-              </Link>
-            </DropdownMenuItem>
-          )}
-          {onSites && (
-            <DropdownMenuItem onSelect={onSites}>
-              <MapPin />
-              Client sites
-            </DropdownMenuItem>
-          )}
-          {canEdit && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={onPostings}>
-                <Network />
-                Billing type & postings
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onSign("nda")}>
-                <FileSignature />
-                Sign NDA
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onSign("appointment_letter")}>
-                <FileSignature />
-                Sign appointment letter
-              </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <RowActionsMenu
+        label="More employee actions"
+        actions={[
+          {
+            label: editLocked ? "Edit (inactive profile is read-only)" : "Edit employee",
+            icon: Edit2,
+            onClick: onEdit,
+            hidden: !canEdit,
+            disabled: editLocked || opening,
+          },
+          {
+            label: "Enable approved rehire",
+            icon: UserCheck,
+            onClick: () => onEnableRehire?.(),
+            hidden: !onEnableRehire,
+          },
+          { label: "Hiring letters", icon: FileText, onClick: () => setLetters("hiring") },
+          {
+            label: "Confirmation letter",
+            icon: FileText,
+            onClick: () => setLetters("confirmation"),
+          },
+          {
+            label: "Offboarding documents",
+            icon: FileText,
+            hidden: !hasExit,
+            onClick: () =>
+              void navigate({
+                to: "/admin/candidates/$id/details",
+                params: { id },
+                search: { section: "offboarding" },
+              }),
+          },
+          { label: "Client sites", icon: MapPin, onClick: () => onSites?.(), hidden: !onSites },
+          {
+            label: "Billing type & postings",
+            icon: Network,
+            onClick: onPostings,
+            hidden: !canEdit,
+          },
+          {
+            label: "Sign NDA",
+            icon: FileSignature,
+            onClick: () => onSign("nda"),
+            hidden: !canEdit,
+          },
+          {
+            label: "Sign appointment letter",
+            icon: FileSignature,
+            onClick: () => onSign("appointment_letter"),
+            hidden: !canEdit,
+          },
+        ]}
+      />
       {letters && (
         <EmploymentLetters
           key={letters}

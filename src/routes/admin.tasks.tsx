@@ -330,7 +330,7 @@ function TasksPage() {
         filters={
           <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
             <div className="min-w-0 flex-1">
-              <RegisterTabs label="Task status" value={st} onChange={setSt} items={statusTabs} />
+              {statusTabs.length > 1 && <RegisterTabs label="Task status" value={st} onChange={setSt} items={statusTabs} />}
             </div>
             <SearchSelect
               className="w-full rounded-full lg:w-44"
