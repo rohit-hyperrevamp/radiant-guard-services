@@ -498,9 +498,11 @@ export function downloadCsv<T extends Record<string, unknown>>(
   filename: string,
   rows: T[],
   columns?: { key: keyof T | string; header: string }[],
+  extra?: Pick<ExportRequestPayload, "extraOptions" | "labels">,
 ) {
   if (exportBlocked()) return;
   const payload: ExportRequestPayload = {
+    ...extra,
     filename,
     rows: rows as Array<Record<string, unknown>>,
     columns: resolveColumns(

@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
+import { proofExportChoice } from "@/lib/transport-history-pdf";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader, PageStat } from "@/components/PageHeader";
@@ -21,7 +22,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useResetOnOpen, useVehicleOptions, fmtDate, type VehicleOption } from "@/lib/vehicle-helpers";
 import { useSessionState } from "@/lib/use-session-state";
-import { TRANSPORT, openTransportFile, uploadTransportFile } from "@/lib/transport";
+import { TRANSPORT, openTransportFile, rupees, uploadTransportFile } from "@/lib/transport";
 import { FileText } from "lucide-react";
 import { SortHeader, sortRows, useSort } from "@/components/SortableHeader";
 import { errorText } from "@/lib/form-copy";
@@ -241,7 +242,18 @@ function InsuranceManagerPage() {
               { key: "end_date", header: "End" },
               { key: "premium_amount", header: "Premium" },
               { key: "enabled", header: "Enabled" },
-            ])}><Download className="mr-1.5 h-4 w-4" />Export</Button>
+            ], proofExportChoice({
+              title: TRANSPORT.insurance, subtitle: `${filtered.length} policies`, fileBase: "vehicle-insurances",
+              head: ["Vehicle", "Insurer", "Policy No.", "Start", "End", "Premium"],
+              rows: () => filtered.map((i) => {
+                const vn = vMap.get(i.vehicle_id)?.vehicle_number ?? "-";
+                return {
+                  cells: [vn, i.insurance_company || "-", i.policy_number || "-", i.start_date ? fmtDate(i.start_date) : "-", i.end_date ? fmtDate(i.end_date) : "-", i.premium_amount ? rupees(Number(i.premium_amount)) : "-"],
+                  caption: `${vn} · Insurance ${i.policy_number || ""}`,
+                  proofs: i.policy_file_path ? [{ label: "Policy copy", value: i.policy_file_path }] : [],
+                };
+              }),
+            }))}><Download className="mr-1.5 h-4 w-4" />Export</Button>
             <Button onClick={() => setAddOpen(true)} className="rounded-full"><Plus className="mr-1.5 h-4 w-4" />Add Insurance</Button>
           </>
         }
@@ -337,7 +349,7 @@ function InsuranceManagerPage() {
                         <RecordViewButton record={i} title="Insurance details" onEdit={() => setEditing(i)} />
                         <RowActionsMenu
                           actions={[
-                            { label: "View policy", icon: FileText, hidden: !i.policy_file_path, onClick: () => void openTransportFile(i.policy_file_path).catch(() => toast.error("Could not open the policy copy")) },
+                            { label: "View policy", icon: FileText, hidden: !i.policy_file_path, onClick: () => void openTransportFile(i.policy_file_path, "Policy copy").catch(() => toast.error("Could not open the policy copy")) },
                             { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
                             { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
                           ]}

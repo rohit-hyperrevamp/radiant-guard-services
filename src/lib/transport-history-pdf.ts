@@ -3,6 +3,7 @@ import autoTable from "jspdf-autotable";
 import logo from "@/assets/radiant-logo-v2.png";
 import { transportFileUrl } from "@/lib/transport";
 import { historyTotals, type HistoryDay } from "@/lib/spend-history";
+import type { ExportExtraOption, ExportRequestPayload } from "@/lib/csv-export";
 
 export type HistoryPdfPerson = {
   name: string;
@@ -26,7 +27,7 @@ const dateLabel = (d: string) =>
 const timeOf = (iso: string | null) =>
   iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }) : "";
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : "");
-const ascii = (s: string) => s.replace(/₹/g, "Rs ").replace(/[–—]/g, "-").replace(/→/g, "->").replace(/[^\x20-\x7E\n]/g, "");
+const ascii = (s: string) => s.replace(/₹/g, "Rs ").replace(/[–—]/g, "-").replace(/→/g, "->").replace(/·/g, "-").replace(/[^\x20-\x7E\n]/g, "");
 
 /** Draws an image (any size, any type the browser can open) into a small JPEG data URL. */
 async function shrinkImage(src: string, maxSide: number, background = "#ffffff"): Promise<{ data: string; w: number; h: number } | null> {
@@ -60,22 +61,17 @@ const MAX_PROOF_PHOTOS = 120;
  * travel, visits) and finally every proof photo with its caption. Files that are not photos (PDF bills)
  * are listed so nothing is silently missing.
  */
-export async function downloadTransportHistoryPdf(opts: {
-  title: string;
-  periodLabel: string;
-  from: string;
-  to: string;
-  people: HistoryPdfPerson[];
-  includeProofs: boolean;
-  fileName: string;
-  onProgress?: (msg: string) => void;
-}): Promise<void> {
-  const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+type DocCtx = {
+  doc: jsPDF; W: number; H: number; M: number;
+  header: () => void; footer: () => void; newPage: () => number;
+};
+
+async function startDoc(title: string, subtitle: string, section: string, orientation: "portrait" | "landscape" = "portrait"): Promise<DocCtx> {
+  const doc = new jsPDF({ orientation, unit: "pt", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const M = 32;
   const logoImg = await shrinkImage(logo, 160, "#111111");
-
   const header = () => {
     doc.setFillColor(...INK);
     doc.rect(0, 0, W, 58, "F");
@@ -87,15 +83,15 @@ export async function downloadTransportHistoryPdf(opts: {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
     doc.setTextColor(190, 190, 190);
-    doc.text("Transport  ·  Expense & travel history", M + 54, 41);
+    doc.text(ascii(`Transport  ·  ${section}`), M + 54, 41);
     doc.setTextColor(255, 255, 255);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
-    doc.text(ascii(opts.title), W - M, 27, { align: "right" });
+    doc.text(ascii(title), W - M, 27, { align: "right" });
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
     doc.setTextColor(...GOLD);
-    doc.text(ascii(`${opts.periodLabel} · ${dateLabel(opts.from)} to ${dateLabel(opts.to)}`), W - M, 41, { align: "right" });
+    doc.text(ascii(subtitle), W - M, 41, { align: "right" });
     doc.setDrawColor(...GOLD);
     doc.setLineWidth(1.5);
     doc.line(0, 58, W, 58);
@@ -111,8 +107,113 @@ export async function downloadTransportHistoryPdf(opts: {
     }
   };
   const newPage = () => { doc.addPage(); header(); return 76; };
-
   header();
+  return { doc, W, H, M, header, footer, newPage };
+}
+
+export type ProofRef = { caption: string; value: string };
+
+/** "Proof photos" pages: two photos per row, each with its caption; non-photos are listed by name. */
+async function appendProofPages(ctx: DocCtx, proofs: ProofRef[], onProgress?: (msg: string) => void) {
+  if (!proofs.length) return;
+  const { doc, W, H, M } = ctx;
+  let y = ctx.newPage();
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(13);
+  doc.setTextColor(...INK);
+  doc.text("Proof photos", M, y + 4);
+  doc.setFont("helvetica", "normal");
+  y += 18;
+  const notPhotos: string[] = [];
+  const cw = (W - 2 * M - 14) / 2;
+  const ch = Math.min(250, (H - 120) / 2);
+  let col = 0;
+  const take = proofs.slice(0, MAX_PROOF_PHOTOS);
+  for (let i = 0; i < take.length; i++) {
+    onProgress?.(`Adding proof photos ${i + 1} of ${take.length}…`);
+    const url = await transportFileUrl(take[i].value).catch(() => null);
+    const img = url ? await shrinkImage(url, 900) : null;
+    if (!img) { notPhotos.push(take[i].caption); continue; }
+    if (col === 0 && y + ch + 20 > H - 30) y = ctx.newPage();
+    const x = M + col * (cw + 14);
+    const s = Math.min(cw / img.w, (ch - 18) / img.h);
+    doc.setFillColor(...SOFT);
+    doc.roundedRect(x, y, cw, ch, 6, 6, "F");
+    doc.addImage(img.data, "JPEG", x + (cw - img.w * s) / 2, y + 4, img.w * s, img.h * s);
+    doc.setFontSize(7);
+    doc.setTextColor(...INK);
+    doc.text(doc.splitTextToSize(ascii(take[i].caption), cw - 10).slice(0, 2), x + 5, y + ch - 10);
+    col = (col + 1) % 2;
+    if (col === 0) y += ch + 12;
+  }
+  if (col === 1) y += ch + 12;
+  const missing = [...notPhotos, ...proofs.slice(MAX_PROOF_PHOTOS).map((p) => p.caption)];
+  if (missing.length) {
+    if (y > H - 80) y = ctx.newPage();
+    doc.setFontSize(8.5);
+    doc.setTextColor(...MUTED);
+    const lines = doc.splitTextToSize(ascii(`Open these in the portal (PDF files, or more than ${MAX_PROOF_PHOTOS} photos): ${missing.join("; ")}`), W - 2 * M);
+    doc.text(lines, M, y + 10);
+  }
+}
+
+/**
+ * Any Transport register as a branded PDF table; with `includeProofs` every row's proof files follow as
+ * captioned photos (insurance copies, PUC certificates, service photos, toll screenshots, bills…).
+ */
+export async function downloadProofRegisterPdf(opts: {
+  title: string;
+  subtitle: string;
+  fileName: string;
+  head: string[];
+  rows: { cells: (string | number)[]; caption: string; proofs: { label: string; value: string }[] }[];
+  includeProofs: boolean;
+  onProgress?: (msg: string) => void;
+}): Promise<void> {
+  const ctx = await startDoc(opts.title, opts.subtitle, opts.title, "landscape");
+  const proofs: ProofRef[] = [];
+  autoTable(ctx.doc, {
+    startY: 74,
+    margin: { left: ctx.M, right: ctx.M, top: 76 },
+    head: [[...opts.head.map(ascii), "Proof"]],
+    body: opts.rows.map((r) => [...r.cells.map((c) => ascii(String(c ?? ""))), r.proofs.length ? r.proofs.map((p) => p.label).join(", ") : "-"]),
+    styles: { fontSize: 7.8, cellPadding: 3.5, valign: "top" },
+    headStyles: { fillColor: INK, textColor: GOLD },
+    didDrawPage: () => ctx.header(),
+  });
+  if (opts.includeProofs) {
+    for (const r of opts.rows) for (const p of r.proofs) proofs.push({ caption: `${r.caption} · ${p.label}`, value: p.value });
+    await appendProofPages(ctx, proofs, opts.onProgress);
+  }
+  ctx.footer();
+  ctx.doc.save(opts.fileName);
+}
+
+/** Runs a PDF export with a progress toast. */
+export async function withPdfToast(run: (progress: (msg: string) => void) => Promise<void>) {
+  const { toast } = await import("sonner");
+  const id = toast.loading("Preparing the PDF…");
+  try {
+    await run((msg) => toast.loading(msg, { id }));
+    toast.success("PDF downloaded", { id });
+  } catch (e) {
+    toast.error(e instanceof Error && e.message ? e.message : "Could not make the PDF", { id });
+  }
+}
+
+export async function downloadTransportHistoryPdf(opts: {
+  title: string;
+  periodLabel: string;
+  from: string;
+  to: string;
+  people: HistoryPdfPerson[];
+  includeProofs: boolean;
+  fileName: string;
+  onProgress?: (msg: string) => void;
+}): Promise<void> {
+  const ctx = await startDoc(opts.title, `${opts.periodLabel} · ${dateLabel(opts.from)} to ${dateLabel(opts.to)}`, "Expense & travel history");
+  const { doc, W, H, M, header } = ctx;
+  const newPage = ctx.newPage;
   let y = 78;
 
   // Summary across everyone in the report.
@@ -236,48 +337,35 @@ export async function downloadTransportHistoryPdf(opts: {
     }
   }
 
-  // Proof photos, two per row.
-  if (opts.includeProofs && proofs.length) {
-    y = newPage();
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(13);
-    doc.setTextColor(...INK);
-    doc.text("Proof photos", M, y + 4);
-    doc.setFont("helvetica", "normal");
-    y += 18;
-    const notPhotos: string[] = [];
-    const cw = (W - 2 * M - 14) / 2;
-    const ch = 250;
-    let col = 0;
-    const take = proofs.slice(0, MAX_PROOF_PHOTOS);
-    for (let i = 0; i < take.length; i++) {
-      opts.onProgress?.(`Adding proof photos ${i + 1} of ${take.length}…`);
-      const url = await transportFileUrl(take[i].value).catch(() => null);
-      const img = url ? await shrinkImage(url, 900) : null;
-      if (!img) { notPhotos.push(take[i].caption); continue; }
-      if (col === 0 && y + ch + 20 > H - 30) y = newPage();
-      const x = M + col * (cw + 14);
-      const s = Math.min(cw / img.w, (ch - 18) / img.h);
-      doc.setFillColor(...SOFT);
-      doc.roundedRect(x, y, cw, ch, 6, 6, "F");
-      doc.addImage(img.data, "JPEG", x + (cw - img.w * s) / 2, y + 4, img.w * s, img.h * s);
-      doc.setFontSize(7);
-      doc.setTextColor(...INK);
-      doc.text(doc.splitTextToSize(take[i].caption, cw - 10).slice(0, 2), x + 5, y + ch - 10);
-      col = (col + 1) % 2;
-      if (col === 0) y += ch + 12;
-    }
-    if (col === 1) y += ch + 12;
-    const missing = [...notPhotos, ...proofs.slice(MAX_PROOF_PHOTOS).map((p) => p.caption)];
-    if (missing.length) {
-      if (y > H - 80) y = newPage();
-      doc.setFontSize(8.5);
-      doc.setTextColor(...MUTED);
-      const lines = doc.splitTextToSize(`Open these in the portal (not a photo, or more than ${MAX_PROOF_PHOTOS} photos): ${missing.join("; ")}`, W - 2 * M);
-      doc.text(lines, M, y + 10);
-    }
-  }
+  if (opts.includeProofs) await appendProofPages(ctx, proofs, opts.onProgress);
 
-  footer();
+  ctx.footer();
   doc.save(opts.fileName);
+}
+
+/**
+ * Export chooser extras for a Transport register: the normal PDF is labelled "without proofs" and a
+ * second PDF adds every proof photo. Pass to `downloadCsv(…, extra)`.
+ */
+export function proofExportChoice(opts: {
+  title: string;
+  subtitle: string;
+  fileBase: string;
+  head: string[];
+  rows: () => { cells: (string | number)[]; caption: string; proofs: { label: string; value: string }[] }[];
+}): Pick<ExportRequestPayload, "extraOptions" | "labels"> {
+  const option: ExportExtraOption = {
+    key: "pdf_proofs",
+    title: "PDF with proof photos",
+    desc: "The list followed by every attached photo",
+    icon: "pdf",
+    run: () => withPdfToast((progress) => downloadProofRegisterPdf({
+      title: opts.title, subtitle: opts.subtitle, fileName: `${opts.fileBase}-with-proofs.pdf`,
+      head: opts.head, rows: opts.rows(), includeProofs: true, onProgress: progress,
+    })),
+  };
+  return {
+    labels: { pdf: { title: "PDF without proofs", desc: "Just the list, printable" } },
+    extraOptions: [option],
+  };
 }

@@ -53,7 +53,7 @@ export function dueClass(state: DueState): string {
 
 /** Opens a private transport file; shows a toast when it cannot. */
 export function viewFile(path: string | null | undefined, what: string) {
-  void openTransportFile(path).catch(() => toast.error(`Could not open the ${what}`));
+  void openTransportFile(path, what.charAt(0).toUpperCase() + what.slice(1)).catch(() => toast.error(`Could not open the ${what}`));
 }
 
 /** Everything about one vehicle: details, papers, what is due, recent services and trips. */

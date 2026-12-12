@@ -2,7 +2,10 @@
 // screenshots) and drivers' recharge requests (Acknowledge → Recharged).
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Image as ImageIcon, Plus, X, IndianRupee } from "lucide-react";
+import { Check, Download, Image as ImageIcon, Plus, X, IndianRupee } from "lucide-react";
+import { downloadCsv } from "@/lib/csv-export";
+import { proofExportChoice } from "@/lib/transport-history-pdf";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
@@ -59,13 +62,37 @@ export function FastagLogTab({ tabs, vehicles, canEdit }: { tabs: ReactNode; veh
     matchesSearch(deferred, [vMap.get(t.vehicle_id), t.toll_plaza, t.reference, t.submitter?.full_name, t.submitter?.employee_code])), [logQ.data, kind, vehicle, deferred, vMap]);
   const pg = usePagination(rows, 50);
   const tolls = rows.filter((t) => t.kind === "toll").reduce((s, t) => s + t.amount, 0);
+  const canExport = useCurrentPermissions().canExport("vehicles");
+  const exportLog = () => downloadCsv("fastag-tolls-and-recharges", rows.map((t) => ({
+    vehicle: vMap.get(t.vehicle_id) ?? "", kind: t.kind === "toll" ? "Toll" : "Recharge", amount: t.amount, when: when(t.happened_at),
+    toll_plaza: t.toll_plaza, balance_after: t.balance_after ?? "", by: t.submitter?.full_name ?? "", reference: t.reference,
+  })), [
+    { key: "vehicle", header: "Vehicle" }, { key: "kind", header: "What" }, { key: "amount", header: "Amount" }, { key: "when", header: "When" },
+    { key: "toll_plaza", header: "Toll plaza" }, { key: "balance_after", header: "Balance after" }, { key: "by", header: "By" }, { key: "reference", header: "Reference" },
+  ], proofExportChoice({
+    title: "FASTag tolls & recharges", subtitle: `${rows.length} entries`, fileBase: "fastag-tolls-and-recharges",
+    head: ["Vehicle", "What", "Amount", "When", "Toll plaza / ref", "Balance after", "By"],
+    rows: () => rows.map((t) => {
+      const vn = vMap.get(t.vehicle_id) ?? "-";
+      return {
+        cells: [vn, t.kind === "toll" ? "Toll" : "Recharge", rupees(t.amount), when(t.happened_at), t.toll_plaza || t.reference || "-", t.balance_after == null ? "-" : rupees(t.balance_after), t.submitter?.full_name ?? "-"],
+        caption: `${vn} · ${t.kind === "toll" ? "Toll" : "Recharge"} ${rupees(t.amount)} · ${when(t.happened_at)}`,
+        proofs: t.screenshot_path ? [{ label: "Screenshot", value: t.screenshot_path }] : [],
+      };
+    }),
+  }));
   return (
     <>
       <RegisterCard
         title="Tolls & recharges"
         subtitle={`Tolls ${rupees(tolls)} · recharges ${rupees(rows.filter((t) => t.kind === "recharge").reduce((s, t) => s + t.amount, 0))} in this view`}
         tabs={tabs}
-        actions={canEdit ? <Button className="rounded-full" onClick={() => setAddOpen(true)}><Plus className="mr-1.5 h-4 w-4" />Add toll</Button> : undefined}
+        actions={(canEdit || canExport) ? (
+          <div className="flex flex-wrap gap-2">
+            {canExport && <Button variant="outline" className="rounded-full" disabled={rows.length === 0} onClick={exportLog}><Download className="mr-1.5 h-4 w-4" />Export</Button>}
+            {canEdit && <Button className="rounded-full" onClick={() => setAddOpen(true)}><Plus className="mr-1.5 h-4 w-4" />Add toll</Button>}
+          </div>
+        ) : undefined}
         filters={
           <div className="flex flex-wrap gap-2">
             <Select value={kind} onValueChange={setKind}>
@@ -106,7 +133,7 @@ export function FastagLogTab({ tabs, vehicles, canEdit }: { tabs: ReactNode; veh
                   <td data-label="By" className="px-4 py-3">{t.submitter?.full_name ?? (t.kind === "recharge" ? "Transport Manager" : "Office")}</td>
                   <td data-label="Screenshot" className="px-4 py-3">
                     {t.screenshot_path ? (
-                      <Button size="sm" variant="outline" className="h-8 rounded-full px-2.5 text-[12px]" onClick={() => void openTransportFile(t.screenshot_path).catch(() => toast.error("Screenshot could not be opened"))}>
+                      <Button size="sm" variant="outline" className="h-8 rounded-full px-2.5 text-[12px]" onClick={() => void openTransportFile(t.screenshot_path, "Toll screenshot").catch(() => toast.error("Screenshot could not be opened"))}>
                         <ImageIcon className="mr-1 h-3.5 w-3.5" /> View
                       </Button>
                     ) : <span className="text-[12px] text-muted-foreground">—</span>}

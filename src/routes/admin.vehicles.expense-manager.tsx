@@ -45,6 +45,7 @@ import { FIELD_TRAVEL_EXPENSE_TYPE, fetchClaimsForExpenses, repriceTravelClaim, 
 import { TravelRatesDialog, TravelRouteDialog, travelClaimSummary } from "@/components/transport/expenses/FieldTravel";
 import { PersonHistoryDialog, downloadHistoryPdf, type HistoryPerson } from "@/components/transport/expenses/PersonHistory";
 import type { HistoryExpense } from "@/lib/spend-history";
+import { proofExportChoice } from "@/lib/transport-history-pdf";
 
 type Search = { status?: string; id?: string };
 
@@ -389,7 +390,21 @@ function ExpensesPage() {
     paid_by: ALL_PAYMENT_MODE_LABEL[e.payment_mode] ?? e.payment_mode, status: EXPENSE_STATUS_LABEL[e.status] ?? e.status,
     reject_reason: e.reject_reason, paid_back_on: e.reimbursed_on ?? "", paid_back_by: e.reimbursed_mode, reference: e.reimbursed_ref,
     description: e.description, notes: e.notes,
-  })));
+  })), undefined, proofExportChoice({
+    title: TRANSPORT.expenses,
+    subtitle: `${range.label} · ${fmtDate(range.from)} to ${fmtDate(range.to)}`,
+    fileBase: `fuel-and-expenses-${range.from}-to-${range.to}`,
+    head: ["Date", "Person", "Vehicle", "Type", "Details", "Amount", "Paid by", "Status"],
+    rows: () => rows.map((e) => {
+      const h = toHistory(e);
+      const who = e.submitter?.full_name ?? "Office";
+      return {
+        cells: [`${fmtDate(e.entry_date)}${e.entry_time ? ` ${e.entry_time.slice(0, 5)}` : ""}`, who, h.vehicle, h.label, h.detail || "-", h.amount_known ? rupees(e.amount) : "-", h.payment, h.status_label],
+        caption: `${fmtDate(e.entry_date)} · ${who} · ${h.label} ${rupees(e.amount)}`,
+        proofs: h.proofs,
+      };
+    }),
+  }));
 
   return (
     <div>

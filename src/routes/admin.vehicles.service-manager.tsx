@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, NotebookPen, Plus, Wrench } from "lucide-react";
+import { Download, FileText, NotebookPen, Plus, Wrench } from "lucide-react";
+import { downloadCsv } from "@/lib/csv-export";
+import { proofExportChoice } from "@/lib/transport-history-pdf";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, PageStat } from "@/components/PageHeader";
@@ -99,6 +101,31 @@ function ServiceHistoryPage() {
         description="Every service with odometer photo proof. Kept forever as proof."
         crumbs={[{ label: TRANSPORT.module, to: "/admin/vehicles" }, { label: TRANSPORT.service }]}
         primaryAction={canEdit ? { label: "Add service record", icon: Plus, onClick: () => setAdding(true) } : undefined}
+        actions={perms.canExport("vehicles") ? (
+          <Button variant="outline" className="rounded-full" disabled={shown.length === 0} onClick={() => downloadCsv("vehicle-services", shown.map((r) => ({
+            vehicle: vMap.get(r.vehicle_id)?.vehicle_number ?? "", service_date: r.service_date, odometer_km: r.odometer_km,
+            workshop: r.workshop, cost: r.cost, work_done: r.work_done, notes: r.notes,
+            next_due_km: r.next_due_km ?? "", next_due_date: r.next_due_date ?? "",
+          })), [
+            { key: "vehicle", header: "Vehicle" }, { key: "service_date", header: "Service date" }, { key: "odometer_km", header: "Odometer km" },
+            { key: "workshop", header: "Workshop" }, { key: "cost", header: "Cost" }, { key: "work_done", header: "Work done" },
+            { key: "notes", header: "Notes" }, { key: "next_due_km", header: "Next due km" }, { key: "next_due_date", header: "Next due date" },
+          ], proofExportChoice({
+            title: TRANSPORT.service, subtitle: `${shown.length} service records`, fileBase: "vehicle-services",
+            head: ["Vehicle", "Date", "Odometer", "Workshop", "Work done", "Cost"],
+            rows: () => shown.map((r) => {
+              const vn = vMap.get(r.vehicle_id)?.vehicle_number ?? "-";
+              return {
+                cells: [vn, fmtDate(r.service_date), `${r.odometer_km.toLocaleString("en-IN")} km`, r.workshop || "-", r.work_done || "-", rupees(r.cost)],
+                caption: `${vn} · service ${fmtDate(r.service_date)}`,
+                proofs: [
+                  ...(r.odometer_photo_path ? [{ label: "Odometer photo", value: r.odometer_photo_path }] : []),
+                  ...(r.invoice_photo_path ? [{ label: "Invoice", value: r.invoice_photo_path }] : []),
+                ],
+              };
+            }),
+          }))}><Download className="mr-1.5 h-4 w-4" />Export</Button>
+        ) : undefined}
         kpis={
           <>
             <PageStat label="Overdue" value={overdue.toLocaleString("en-IN")} tone={overdue ? "destructive" : "default"} onClick={() => setTab("due")} />

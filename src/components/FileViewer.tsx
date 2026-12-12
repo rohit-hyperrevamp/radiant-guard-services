@@ -22,6 +22,15 @@ export function useFileViewer() {
   return useContext(Ctx);
 }
 
+// Plain functions (outside React) open files through the mounted viewer too.
+let globalOpen: ((f: FileItem) => void) | null = null;
+/** Shows the file in the in-app pop-up viewer; false when no viewer is mounted. */
+export function openFileInViewer(f: FileItem): boolean {
+  if (!globalOpen) return false;
+  globalOpen(f);
+  return true;
+}
+
 export function isPdfFile(f: { url: string; name?: string; mime?: string | null }) {
   return (
     f.mime === "application/pdf" ||
@@ -243,6 +252,12 @@ export function FileViewerProvider({ children }: { children: ReactNode }) {
     setTurns(0);
     setFile(f);
   }, []);
+  useEffect(() => {
+    globalOpen = open;
+    return () => {
+      if (globalOpen === open) globalOpen = null;
+    };
+  }, [open]);
   const sheet = file ? isSpreadsheetFile(file) : false;
   const pdf = file ? !sheet && isPdfFile(file) : false;
   const img = file

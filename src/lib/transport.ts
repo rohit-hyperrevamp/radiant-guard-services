@@ -263,18 +263,15 @@ export async function transportFileUrl(value: string | null | undefined): Promis
   return data.signedUrl;
 }
 
-/** Opens the proof in a new tab (tab opened first so pop-up blockers allow it). */
-export async function openTransportFile(value: string | null | undefined): Promise<void> {
-  const tab = typeof window !== "undefined" ? window.open("", "_blank") : null;
-  try {
-    const url = await transportFileUrl(value);
-    if (!url) throw new Error("No file");
-    if (tab) tab.location.href = url;
-    else window.location.href = url;
-  } catch (e) {
-    tab?.close();
-    throw e;
-  }
+/** Opens the proof in the in-app pop-up viewer (zoom, rotate, PDF pages); a new tab only if no viewer is mounted. */
+export async function openTransportFile(value: string | null | undefined, label?: string): Promise<void> {
+  const url = await transportFileUrl(value);
+  if (!url) throw new Error("No file");
+  const path = String(value ?? "").split("?")[0];
+  const base = decodeURIComponent(path.split("/").pop() || "Proof");
+  const { openFileInViewer } = await import("@/components/FileViewer");
+  if (openFileInViewer({ url, name: label ? `${label} · ${base}` : base })) return;
+  window.open(url, "_blank", "noopener");
 }
 
 async function shrinkPhoto(file: Blob, maxEdge = 1600, quality = 0.8): Promise<Blob> {

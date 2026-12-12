@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
+import { proofExportChoice } from "@/lib/transport-history-pdf";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader, PageStat } from "@/components/PageHeader";
@@ -206,7 +207,18 @@ function PucManagerPage() {
               { key: "vehicle", header: "Vehicle" },
               { key: "expiry_date", header: "Expires" },
               { key: "enabled", header: "Enabled" },
-            ])}><Download className="mr-1.5 h-4 w-4" />Export</Button>
+            ], proofExportChoice({
+              title: TRANSPORT.puc, subtitle: `${filtered.length} certificates`, fileBase: "vehicle-pucs",
+              head: ["Vehicle", "PUC No.", "Issued by", "Issued", "Expires"],
+              rows: () => filtered.map((i) => {
+                const vn = vMap.get(i.vehicle_id)?.vehicle_number ?? "-";
+                return {
+                  cells: [vn, i.puc_number || "-", i.issuing_authority || "-", i.issued_date ? fmtDate(i.issued_date) : "-", i.expiry_date ? fmtDate(i.expiry_date) : "-"],
+                  caption: `${vn} · PUC ${i.puc_number || ""}`,
+                  proofs: i.certificate_file_path ? [{ label: "Certificate", value: i.certificate_file_path }] : [],
+                };
+              }),
+            }))}><Download className="mr-1.5 h-4 w-4" />Export</Button>
             <Button onClick={() => setAddOpen(true)} className="rounded-full"><Plus className="mr-1.5 h-4 w-4" />Add PUC</Button>
           </>
         }
@@ -297,7 +309,7 @@ function PucManagerPage() {
                         <RecordViewButton record={i} title="Puc details" onEdit={() => setEditing(i)} />
                         <RowActionsMenu
                           actions={[
-                            { label: "View certificate", icon: FileText, hidden: !i.certificate_file_path, onClick: () => void openTransportFile(i.certificate_file_path).catch(() => toast.error("Could not open the certificate")) },
+                            { label: "View certificate", icon: FileText, hidden: !i.certificate_file_path, onClick: () => void openTransportFile(i.certificate_file_path, "PUC certificate").catch(() => toast.error("Could not open the certificate")) },
                             { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
                             { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
                           ]}
