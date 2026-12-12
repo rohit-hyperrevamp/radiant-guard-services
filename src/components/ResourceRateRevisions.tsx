@@ -4,6 +4,7 @@ import { CheckCircle2, Copy, Download, Edit2, GitCompare, History, Loader2, X } 
 import { openExport } from "@/lib/csv-export";
 import { mergePayItems } from "@/lib/pay-item-names";
 import { supabase } from "@/integrations/supabase/client";
+import { contractRoleBilling } from "@/lib/contract-rate-display";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -147,7 +148,8 @@ export function ResourceRateRevisions({
 
   if (!resource.id) return null;
 
-  const billing = (r: ContractResource) => sum(r.components) + sum(r.employerContributions);
+  // Same monthly billing as the resource list, rate editor and invoices.
+  const billing = (r: ContractResource) => contractRoleBilling(r);
 
   async function createCopy() {
     if (!contractId) return;

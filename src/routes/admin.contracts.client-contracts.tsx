@@ -8,7 +8,7 @@ import {
   type InvoiceEdMode,
   type InvoiceEdUnit,
 } from "@/lib/invoice-split";
-import { applyCtcPass, refreshBillingAddOns, formulaReferencesBillingBase, isBillingAddOn, isMgmtFeeLine, isRelieverLine } from "@/lib/contract-billing-addons";
+import { applyCtcPass, refreshBillingAddOns, formulaReferencesBillingBase, isBillingAddOn, isMgmtFeeLine, isRelieverLine, liveAddOnAmount as libLiveAddOnAmount } from "@/lib/contract-billing-addons";
 import { matchesSearch } from "@/lib/search-match";
 import { applyBillingAddOnRule, applyLineRule, asContractManualAmount, type LineRule, type LineRuleMode } from "@/lib/contract-line-override";
 import { isHiddenAllowanceChoice, mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-names";
@@ -127,7 +127,7 @@ import {
 import { fetchAllPages, uniqueRowsById } from "@/lib/supabase-batch";
 import { fetchActiveClientIds } from "@/lib/active-clients";
 import { payrollPeriodForMonth } from "@/lib/payroll-period";
-import { contractMonthlyBilling, contractDailyBilling } from "@/lib/contract-rate-display";
+import { contractBillingTotals, contractMonthlyBilling, contractDailyBilling } from "@/lib/contract-rate-display";
 import { periodDateList } from "@/lib/mis-billing";
 import { generateNextContractCode, generateNextProspectCode, isUniqueViolation } from "@/lib/contract-codes";
 import { useSessionState } from "@/lib/use-session-state";
@@ -435,7 +435,7 @@ function cloneBenefitItem(item: BenefitItem): BenefitItem {
   };
 }
 
-function cloneContractResource(resource: ContractResource): ContractResource {
+export function cloneContractResource(resource: ContractResource): ContractResource {
   return refreshBillingAddOns({
     id: resource.id,
     designationId: resource.designationId,
@@ -1604,13 +1604,104 @@ function canonicalStatutoryMaster(
 // ESI rows fall back to the statutory calc only when no custom formula is set
 // in Cost Component Manager. When a formula IS configured the row uses its own
 // evaluated amount instead of the statutory 0.75% / 3.25% override.
+// Statutory ESI = a percentage ESI line without its own formula. A line with no calculation
+// type (e.g. "ESIC / Medical Insurance" ₹2,000 flat) is a saved amount, never recomputed.
 function isStatutoryEsi(item: { name?: unknown; calcType?: string | null; formulaExpression?: string | null } | null | undefined): boolean {
-  return isEsiItem(item) && item?.calcType !== "fixed" && !hasConfiguredFormula(item ?? {});
+  return isEsiItem(item) && item?.calcType === "percentage" && !hasConfiguredFormula(item ?? {});
 }
 
 function contractTotalAmount(item: { name?: unknown; amount?: unknown; formulaExpression?: string | null }): number {
   if (isStatutoryEsi(item)) return 0;
   return Number(item.amount) || 0;
+}
+
+export type EditorTotalsInput = {
+  components: ResourceComponent[];
+  benefits: BenefitItem[];
+  deductions: BenefitItem[];
+  employerContributions: BenefitItem[];
+  roundOffFinal?: boolean;
+  roundOffTotals?: Record<string, boolean>;
+};
+
+/**
+ * Totals of one contract role as the rate editor shows them. Billing totals come from
+ * `contractBillingTotals` after `refreshBillingAddOns` — the very calculation the resource
+ * list and invoices use — so the figure inside a role always equals the figure outside.
+ * Only statutory ESI lines (percentage, no formula) are filled with the live ESI amount,
+ * and Save stores that same amount (`resolveStatutoryEsiLines`).
+ */
+export function contractEditorTotals(r: EditorTotalsInput) {
+  const resolved = resolveStatutoryEsiLines(r);
+  const refreshed = refreshBillingAddOns({
+    components: resolved.components,
+    benefits: resolved.benefits,
+    deductions: resolved.deductions,
+    employerContributions: resolved.employerContributions,
+  });
+  const totals = contractBillingTotals({
+    components: refreshed.components,
+    benefits: refreshed.benefits,
+    employerContributions: refreshed.employerContributions,
+    roundOffFinal: r.roundOffFinal === true,
+    roundOffTotals: r.roundOffTotals ?? {},
+  });
+  const roundTotals = r.roundOffTotals ?? {};
+  const rt = (k: string, v: number) => (roundTotals[k] ? Math.round(v) : v);
+  const deductions = rt("deductions", resolved.deductions.reduce((s, b) => s + (Number(b.amount) || 0), 0));
+  const net = rt("net", totals.gross - deductions);
+  const addOns = [...refreshed.benefits, ...refreshed.employerContributions];
+  return {
+    ...totals,
+    deductions,
+    net,
+    esiEmployeeAmount: resolved.esiEmployeeAmount,
+    esiEmployerAmount: resolved.esiEmployerAmount,
+    /** Add-on lines with the amounts billing uses (same order as saved). */
+    relieverLines: addOns.filter(isRelieverLine) as BenefitItem[],
+    mgmtFeeLines: addOns.filter(isMgmtFeeLine) as BenefitItem[],
+  };
+}
+
+/** Statutory ESI (percentage line without a formula) filled with the live ESI amount. */
+export function resolveStatutoryEsiLines<T extends EditorTotalsInput>(r: T) {
+  const components = r.components ?? [];
+  const benefits = r.benefits ?? [];
+  const deductions = r.deductions ?? [];
+  const employerContributions = r.employerContributions ?? [];
+  const sumOf = (lines: { amount?: unknown }[]) => lines.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+  const washing = sumOf(components.filter((c) => /\bwashing\b/i.test(c.name)));
+  const conveyance = sumOf(components.filter((c) => /\bconveyance\b|\bconv\.?\b/i.test(c.name)));
+  const esiBase = Math.max(0, sumOf(components) + sumOf(benefits.filter((b) => !isBillingAddOn(b))) - washing - conveyance);
+  const esiEmpItem = deductions.find(isEsiItem);
+  const esiErItem = employerContributions.find(isEsiItem);
+  const esiEmpPct = esiEmpItem && Number(esiEmpItem.percentage) > 0 ? Number(esiEmpItem.percentage) : 0.75;
+  const esiErPct = esiErItem && Number(esiErItem.percentage) > 0 ? Number(esiErItem.percentage) : 3.25;
+  const esiCap =
+    (esiEmpItem && Number(esiEmpItem.capAmount) > 0 && Number(esiEmpItem.capAmount)) ||
+    (esiErItem && Number(esiErItem.capAmount) > 0 && Number(esiErItem.capAmount)) ||
+    21000;
+  const esiEligible = esiBase > 0 && esiBase <= esiCap;
+  const esiEmployeeAmount = esiEligible ? Math.ceil(esiBase * (esiEmpPct / 100)) : 0;
+  const esiEmployerAmount = esiEligible ? Math.ceil(esiBase * (esiErPct / 100)) : 0;
+  const fill = (list: BenefitItem[], amount: number) =>
+    list.map((b) => (isStatutoryEsi(b) && Number(b.amount) !== amount ? { ...b, amount } : b));
+  return {
+    ...r,
+    components,
+    benefits,
+    deductions: fill(deductions, esiEmployeeAmount),
+    employerContributions: fill(employerContributions, esiEmployerAmount),
+    esiEmployeeAmount,
+    esiEmployerAmount,
+  };
+}
+
+/** Editor-normalised copy of a saved role (one reliever + one management fee). */
+export function normalizeResourceForEditor<T extends EditorTotalsInput>(r: T): T {
+  const clone = (x: BenefitItem) => cloneBenefitItem(x);
+  const n = normalizeBillingAddOns((r.benefits ?? []).map(clone), (r.employerContributions ?? []).map(clone));
+  return { ...r, components: (r.components ?? []).map((c) => ({ ...c, amount: Number(c.amount) || 0 })), deductions: (r.deductions ?? []).map(clone), benefits: n.benefits, employerContributions: n.employerContributions };
 }
 
 function addFormulaAliases(ctx: FormulaContext, amount: number, labels: Array<string | null | undefined>) {
@@ -1789,11 +1880,25 @@ function normalizeBillingAddOns(
           formulaExpression: null,
         }
       : managementFee;
+  // Only true duplicates (same master or same name as the kept line) are dropped. A distinct
+  // line that billing also counts as a reliever — e.g. "Increment Hike 8% (on Sub Total B +
+  // Reliever)" — stays, or opening and saving the role would delete billed money.
+  const sameLine = (a: BenefitItem, b: BenefitItem) =>
+    (!!a.costComponentId && a.costComponentId === b.costComponentId) ||
+    a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
+  const extraRelievers: BenefitItem[] = [];
+  for (const line of relievers) {
+    if (line === reliever) continue;
+    if (reliever && sameLine(line, reliever)) continue;
+    if (extraRelievers.some((kept) => sameLine(kept, line))) continue;
+    extraRelievers.push(line);
+  }
   return {
     benefits: benefits.filter((item) => !isBillingAddOn(item)),
     employerContributions: [
       ...employerContributions.filter((item) => !isBillingAddOn(item)),
       ...(reliever ? [reliever] : []),
+      ...extraRelievers,
       ...(canonicalManagementFee ? [canonicalManagementFee] : []),
     ],
   };
@@ -1970,6 +2075,11 @@ function computeBenefitAmountExact(
     for (const b of employerItems) {
       addFormulaAliases(ctx, Number(b.amount) || 0, [b.name]);
     }
+    // The reliever line's own name ("Reliever Charges") also aliases to these
+    // keys and the alias helper adds, so restore the single reliever total —
+    // otherwise "(total_ctc + reliever_charges) * x" counts the reliever twice.
+    ctx.reliever_charges = relieverTotal;
+    ctx.reliever = relieverTotal;
     const r = evaluateFormula(cfg, ctx);
     if (!r.error) return r.amount;
   }
@@ -2262,18 +2372,36 @@ async function exportContractToXlsx(contract: ClientContract): Promise<void> {
   let totalBenefits = 0;
   let totalDeductions = 0;
   let totalEmployer = 0;
+  // Same totals as the resource list, the rate editor and invoices (contractBillingTotals):
+  // reliever charges and management fee are billing add-ons, never employer cost or CTC.
+  const billingOf = (r: (typeof resources)[number]) => {
+    const asLines = (v: unknown) => (Array.isArray(v) ? (v as { name: string; amount: number }[]) : []);
+    const refreshed = refreshBillingAddOns({
+      components: asLines(r.components),
+      benefits: asLines(r.benefits),
+      employerContributions: asLines(r.employer_contributions),
+    });
+    return contractBillingTotals({
+      components: refreshed.components ?? [],
+      benefits: refreshed.benefits,
+      employerContributions: refreshed.employerContributions,
+      roundOffFinal: (r as { round_off_final?: boolean }).round_off_final === true,
+      roundOffTotals: ((r as { round_off_totals?: Record<string, boolean> }).round_off_totals ?? {}),
+    });
+  };
+  let totalBilling = 0;
   resources.forEach((r) => {
     const qty = Number(r.quantity ?? 1) || 1;
-    const wage = sumArr(r.components);
+    const t = billingOf(r);
     const ben = sumArr(r.benefits);
     const ded = sumArr(r.deductions);
-    const emp = sumArr(r.employer_contributions);
     totalHeadcount += qty;
-    totalGross += (wage + ben) * qty;
+    totalGross += t.gross * qty;
     totalBenefits += ben * qty;
     totalDeductions += ded * qty;
-    totalEmployer += emp * qty;
-    totalMonthlyCTC += (wage + ben + emp) * qty;
+    totalEmployer += t.employer * qty;
+    totalMonthlyCTC += t.ctc * qty;
+    totalBilling += t.final * qty;
   });
   summaryRows.push(["", ""]);
   summaryRows.push(["Resource Lines", resources.length]);
@@ -2284,6 +2412,7 @@ async function exportContractToXlsx(contract: ClientContract): Promise<void> {
   summaryRows.push(["Total Monthly Employer Contribution", totalEmployer]);
   summaryRows.push(["Total Monthly CTC (Gross + Employer)", totalMonthlyCTC]);
   summaryRows.push(["Total Monthly Net Payable (Gross - Deductions)", totalGross - totalDeductions]);
+  summaryRows.push(["Total Monthly Billing (CTC + Reliever + Management Fee)", totalBilling]);
 
   const wb = XLSX.utils.book_new();
   const wsSummary = XLSX.utils.aoa_to_sheet([["Field", "Value"], ...summaryRows]);
@@ -2307,15 +2436,20 @@ async function exportContractToXlsx(contract: ClientContract): Promise<void> {
     "Annual CTC",
     "Line Monthly CTC (× Qty)",
     "Line Annual CTC (× Qty)",
+    "Reliever Charges",
+    "Management Fee",
+    "Monthly Billing Rate",
+    "Line Monthly Billing (× Qty)",
   ];
   const resHumanRows = resources.map((r, idx) => {
     const qty = Number(r.quantity ?? 1) || 1;
+    const t = billingOf(r);
     const wage = sumArr(r.components);
     const ben = sumArr(r.benefits);
     const ded = sumArr(r.deductions);
-    const emp = sumArr(r.employer_contributions);
-    const gross = wage + ben;
-    const ctc = gross + emp;
+    const emp = t.employer;
+    const gross = t.gross;
+    const ctc = t.ctc;
     return [
       idx + 1,
       desigMap.get(String(r.designation_id ?? "")) ?? "",
@@ -2332,6 +2466,10 @@ async function exportContractToXlsx(contract: ClientContract): Promise<void> {
       ctc * 12,
       ctc * qty,
       ctc * qty * 12,
+      t.reliever,
+      t.mgmtFee,
+      t.final,
+      t.final * qty,
     ];
   });
   const wsRes = XLSX.utils.aoa_to_sheet([resHeader, ...resHumanRows]);
@@ -3736,6 +3874,7 @@ function ContractViewDialog({
                       componentDescriptions={componentDescriptions}
                       hidePayableAndBelow={hidePayableAndBelow}
                       roundOffFinal={r.roundOffFinal === true}
+                      roundOffTotals={r.roundOffTotals ?? {}}
                     />
                   </div>
                 );
@@ -6387,27 +6526,14 @@ export function ResourceFormDialog({
   // formula-driven is recomputed live against the current Total CTC instead of
   // showing a stale saved figure.
   const liveAddOnAmount = (kind: "reliever" | "mgmt", item: BenefitItem): number => {
-    if (!isComputedLine(item)) {
-      return Number(item.amount) || 0;
-    }
-    const coreBenefits = benefits.filter((b) => !isRelieverLine(b) && !isMgmtFeeLine(b));
-    const coreEmployer = employerContributions.filter(
-      (b) => !isRelieverLine(b) && !isMgmtFeeLine(b),
-    );
-    if (kind === "reliever") {
-      // Fixed service charge lines are visible to the formula by name only (isBillingAddOn
-      // keeps them out of Total CTC) — same rule as refreshBillingAddOns.
-      const fixedFees = employerContributions.filter((b) => isMgmtFeeLine(b) && !isComputedLine(b));
-      return computeBenefitAmount(item, components, coreBenefits, [], [...coreEmployer, ...fixedFees]);
-    }
-    const relieverBase = employerContributions
+    // Same evaluation as billing (lib refreshBillingAddOns): a line without a formula
+    // keeps its amount, a formula line is evaluated against the live Total CTC.
+    const resource = { components, benefits, employerContributions };
+    if (kind === "reliever") return libLiveAddOnAmount(item, resource, []);
+    const relievers = employerContributions
       .filter(isRelieverLine)
-      .slice(0, 1)
-      .map((r) => ({ ...r, amount: liveAddOnAmount("reliever", r) }));
-    return computeBenefitAmount(item, components, coreBenefits, [], [
-      ...coreEmployer,
-      ...relieverBase,
-    ]);
+      .map((r) => ({ ...r, amount: libLiveAddOnAmount(r, resource, []) }));
+    return libLiveAddOnAmount(item, resource, relievers);
   };
 
   const toggleAddOnRoundOff = (kind: "reliever" | "mgmt") => {
@@ -6465,6 +6591,8 @@ export function ResourceFormDialog({
     });
   };
 
+  const savedEsiLines = resolveStatutoryEsiLines({ components, benefits, deductions, employerContributions });
+
   const handleSubmit = () => {
     if (!isWages && !designationId) {
       toast.error("Select a designation");
@@ -6496,7 +6624,9 @@ export function ResourceFormDialog({
       invoicePresentCap,
       benefits,
       deductions,
-      employerContributions,
+      // Store the employer statutory ESI amount the editor shows, so the saved (billed)
+      // figure always equals the figure on screen.
+      employerContributions: savedEsiLines.employerContributions,
       roundOffFinal,
       roundOffTotals: roundTotals,
       otMultiplier: Number(otMultiplier) > 0 ? Number(otMultiplier) : 1,
@@ -6531,7 +6661,9 @@ export function ResourceFormDialog({
       invoicePresentCap,
       benefits,
       deductions,
-      employerContributions,
+      // Store the employer statutory ESI amount the editor shows, so the saved (billed)
+      // figure always equals the figure on screen.
+      employerContributions: savedEsiLines.employerContributions,
       roundOffFinal,
       roundOffTotals: roundTotals,
       otMultiplier: Number(otMultiplier) > 0 ? Number(otMultiplier) : 1,
@@ -6550,63 +6682,34 @@ export function ResourceFormDialog({
 
   const totalBenefits = benefits.reduce((s, b) => s + (Number(b.amount) || 0), 0);
 
-  // Statutory ESI on the contract (full-month) gross. Percentages and the
-  // wage ceiling are driven by the ESI cost components configured in
-  // Control Center → Cost Component Manager (employee & employer entries).
-  // Falls back to statutory defaults (0.75% / 3.25% / ₹21,000) only if not set.
-  const _esiComponentsTotal = components.reduce((s, c) => s + (Number(c.amount) || 0), 0);
-  const _esiBenefitsTotal = benefits.reduce((s, b) => s + (Number(b.amount) || 0), 0);
-  const _esiGross = _esiComponentsTotal + _esiBenefitsTotal;
-  const _esiWashing = components
-    .filter((c) => /\bwashing\b/i.test(c.name))
-    .reduce((s, c) => s + (Number(c.amount) || 0), 0);
-  const _esiConveyance = components
-    .filter((c) => /\bconveyance\b|\bconv\.?\b/i.test(c.name))
-    .reduce((s, c) => s + (Number(c.amount) || 0), 0);
-  const _esiBase = Math.max(0, _esiGross - _esiWashing - _esiConveyance);
-  const _esiEmpItem = deductions.find(isEsiItem);
-  const _esiErItem = employerContributions.find(isEsiItem);
-  const _esiEmpPct =
-    _esiEmpItem && Number(_esiEmpItem.percentage) > 0 ? Number(_esiEmpItem.percentage) : 0.75;
-  const _esiErPct =
-    _esiErItem && Number(_esiErItem.percentage) > 0 ? Number(_esiErItem.percentage) : 3.25;
-  const _esiCap =
-    (_esiEmpItem && Number(_esiEmpItem.capAmount) > 0 && Number(_esiEmpItem.capAmount)) ||
-    (_esiErItem && Number(_esiErItem.capAmount) > 0 && Number(_esiErItem.capAmount)) ||
-    21000;
-  // ESI ceiling applies to ESI wages (gross excluding washing & conveyance),
-  // not raw gross — those allowances are statutorily excluded from ESI wages.
-  const _esiEligible = _esiBase > 0 && _esiBase <= _esiCap;
-  const esiEmployeeAmount = _esiEligible ? Math.ceil(_esiBase * (_esiEmpPct / 100)) : 0;
-  const esiEmployerAmount = _esiEligible ? Math.ceil(_esiBase * (_esiErPct / 100)) : 0;
-
-  const totalDeductions =
-    deductions.reduce((s, b) => s + (isStatutoryEsi(b) ? esiEmployeeAmount : contractTotalAmount(b)), 0);
-  const totalEmployer = employerContributions
-    .filter((b) => !isRelieverLine(b) && !isMgmtFeeLine(b))
-    .reduce((s, b) => s + (isStatutoryEsi(b) ? esiEmployerAmount : contractTotalAmount(b)), 0);
+  // One calculation for every total on this screen — the same one the resource list
+  // and invoices use (contractEditorTotals → contractBillingTotals), so the figure
+  // inside a role can never differ from the figure outside.
+  const editorTotals = contractEditorTotals({
+    components,
+    benefits,
+    deductions,
+    employerContributions,
+    roundOffFinal,
+    roundOffTotals: roundTotals,
+  });
+  const esiEmployeeAmount = editorTotals.esiEmployeeAmount;
+  const esiEmployerAmount = editorTotals.esiEmployerAmount;
+  const totalDeductions = editorTotals.deductions;
+  const totalEmployer = editorTotals.employer;
 
   const selectedDesignation = designations.find((d) => d.id === designationId);
 
-  // Live totals for the summary card shown on top of the rate structure.
-  // Each total can be rounded to the nearest rupee; rounded values flow into later totals.
-  const rt = (k: string, v: number) => (roundTotals[k] ? Math.round(v) : v);
-  const summaryGross = rt("gross", gross + totalBenefits);
-  const summaryDeductions = rt("deductions", totalDeductions);
-  const summaryNetPayable = rt("net", summaryGross - summaryDeductions);
-  const summaryEmployer = rt("employer", totalEmployer);
-  const summaryTotalCtc = rt("ctc", summaryGross + summaryEmployer);
-  const summaryReliever = employerContributions
-    .filter(isRelieverLine)
-    .slice(0, 1)
-    .reduce((s, b) => s + liveAddOnAmount("reliever", b), 0);
-  const summaryBillingRate = rt("billing", summaryTotalCtc + summaryReliever);
-  const summaryMgmtFee = employerContributions
-    .filter(isMgmtFeeLine)
-    .slice(0, 1)
-    .reduce((s, b) => s + liveAddOnAmount("mgmt", b), 0);
-  const summaryFinalRaw = summaryBillingRate + summaryMgmtFee;
-  const summaryFinal = roundOffFinal ? Math.round(summaryFinalRaw) : summaryFinalRaw;
+  const summaryGross = editorTotals.gross;
+  const summaryDeductions = editorTotals.deductions;
+  const summaryNetPayable = editorTotals.net;
+  const summaryEmployer = editorTotals.employer;
+  const summaryTotalCtc = editorTotals.ctc;
+  const summaryReliever = editorTotals.reliever;
+  const summaryBillingRate = editorTotals.billing;
+  const summaryMgmtFee = editorTotals.mgmtFee;
+  const summaryFinalRaw = editorTotals.finalRaw;
+  const summaryFinal = editorTotals.final;
 
   const content = (
         <div className="space-y-4 py-2">
@@ -7726,6 +7829,7 @@ export function ResourceFormDialog({
             employerContributions={employerContributions}
             componentDescriptions={componentDescriptions}
             roundOffFinal={roundOffFinal}
+            roundOffTotals={roundTotals}
           />
 
         </div>
@@ -7823,6 +7927,7 @@ export function SalaryBreakdownTable({
   componentDescriptions,
   hidePayableAndBelow = false,
   roundOffFinal = false,
+  roundOffTotals = {},
 }: {
   designationName: string;
   payrollDayBase: PayrollDayBase | undefined;
@@ -7834,92 +7939,43 @@ export function SalaryBreakdownTable({
   hidePayableAndBelow?: boolean;
   /** Round the Final Billing Rate row to the nearest rupee. */
   roundOffFinal?: boolean;
+  /** Saved per-total rounding (gross, employer, ctc, billing…), as on the summary card. */
+  roundOffTotals?: Record<string, boolean>;
 }) {
   const describeRow = (b: BenefitItem) =>
     describeComponentFormula(b, b.contractOverride ? null : componentDescriptions?.[b.costComponentId] ?? null);
   const payableDays = computePayableDays(payrollDayBase);
   const divisorDays = payableDays;
 
-  const componentsTotal = components.reduce((s, c) => s + (Number(c.amount) || 0), 0);
-  // Reliever charges and management fee are billing add-ons — they sit after
-  // Total CTC, never inside gross.
-  const coreBenefits = benefits.filter((b) => !isRelieverLine(b) && !isMgmtFeeLine(b));
-  const benefitAddOns = benefits.filter((b) => isRelieverLine(b) || isMgmtFeeLine(b));
-  const benefitsTotal = coreBenefits.reduce((s, b) => s + (Number(b.amount) || 0), 0);
-  const gross = componentsTotal + benefitsTotal;
-
-  // Statutory ESI: percentages and the wage ceiling come from the ESI
-  // cost components configured in Control Center → Cost Component Manager
-  // (employee & employer entries). Falls back to statutory defaults
-  // (0.75% / 3.25% / ₹21,000) only if not configured. The ceiling applies
-  // to ESI wages (gross excluding washing & conveyance), NOT raw gross.
-  const washingTotal = components
-    .filter((c) => /\bwashing\b/i.test(c.name))
-    .reduce((s, c) => s + (Number(c.amount) || 0), 0);
-  const conveyanceTotal = components
-    .filter((c) => /\bconveyance\b|\bconv\.?\b/i.test(c.name))
-    .reduce((s, c) => s + (Number(c.amount) || 0), 0);
-  const esiBase = Math.max(0, gross - washingTotal - conveyanceTotal);
-  const esiEmpItem = deductions.find(isEsiItem);
-  const esiErItem = employerContributions.find(isEsiItem);
-  const esiEmpPct =
-    esiEmpItem && Number(esiEmpItem.percentage) > 0 ? Number(esiEmpItem.percentage) : 0.75;
-  const esiErPct =
-    esiErItem && Number(esiErItem.percentage) > 0 ? Number(esiErItem.percentage) : 3.25;
-  const esiCap =
-    (esiEmpItem && Number(esiEmpItem.capAmount) > 0 && Number(esiEmpItem.capAmount)) ||
-    (esiErItem && Number(esiErItem.capAmount) > 0 && Number(esiErItem.capAmount)) ||
-    21000;
-  const esiEligible = esiBase > 0 && esiBase <= esiCap;
-  const esiEmployeeAmount = esiEligible ? Math.ceil(esiBase * (esiEmpPct / 100)) : 0;
-  const esiEmployerAmount = esiEligible ? Math.ceil(esiBase * (esiErPct / 100)) : 0;
-
+  // Every total and add-on row here comes from contractEditorTotals — the same figures as
+  // the Total Summary card, the resource list and invoices (one calculation, never two).
+  const totals = contractEditorTotals({
+    components,
+    benefits,
+    deductions,
+    employerContributions,
+    roundOffFinal,
+    roundOffTotals,
+  });
   const isReliever = (b: BenefitItem) => isRelieverLine(b);
   const isMgmtFee = (b: BenefitItem) => isMgmtFeeLine(b);
   const coreEmployer = employerContributions.filter((b) => !isReliever(b) && !isMgmtFee(b));
-  const relieverItems = [...employerContributions, ...benefitAddOns].filter(isReliever).slice(0, 1);
-  const mgmtFeeItems = [...employerContributions, ...benefitAddOns].filter(isMgmtFee).slice(0, 1);
-
-  // Totals must use exactly the same value each row displays: the statutory
-  // fallback only applies when the ESI component has no configured formula.
-  const deductionsTotal = deductions.reduce(
-    (sum, item) => sum + (isStatutoryEsi(item) ? esiEmployeeAmount : contractTotalAmount(item)),
-    0,
-  );
-  const coreEmployerTotal = coreEmployer.reduce(
-    (sum, item) => sum + (isStatutoryEsi(item) ? esiEmployerAmount : contractTotalAmount(item)),
-    0,
-  );
-  // Always evaluate reliever against the live Total CTC. Saved contract rows
-  // may contain an amount from an older master formula and must not win here.
-  // Exception: a custom / plain-fixed reliever keeps the entered amount — the
-  // breakdown row must use this same helper so it never disagrees with the
-  // Reliever & Management Fee card or the Billing Rate total.
-  const relieverAmountFor = (item: BenefitItem) =>
-    (item.calcType === "fixed" && !hasConfiguredFormula(item))
-      ? Number(item.amount) || 0
-      : computeBenefitAmount(item, components, coreBenefits, [], coreEmployer);
-  const relieverTotal = relieverItems.reduce(
-    (sum, item) => sum + relieverAmountFor(item),
-    0,
-  );
-
-  const totalCTC = gross + coreEmployerTotal;
-  const totalRate = totalCTC + relieverTotal;
-  const managementAmountFor = (item: BenefitItem) =>
-    (item.calcType === "fixed" && !hasConfiguredFormula(item))
-      ? Number(item.amount) || 0
-      : computeBenefitAmount(item, components, coreBenefits, [], [
-          ...coreEmployer,
-          ...relieverItems.map((reliever) => ({
-            ...reliever,
-            amount: relieverAmountFor(reliever),
-          })),
-
-        ]);
-  const mgmtFeeTotal = mgmtFeeItems.reduce((sum, item) => sum + managementAmountFor(item), 0);
-  const grandTotalRaw = totalRate + mgmtFeeTotal;
-  const grandTotal = roundOffFinal ? Math.round(grandTotalRaw) : grandTotalRaw;
+  const coreBenefits = benefits.filter((b) => !isReliever(b) && !isMgmtFee(b));
+  const esiEmployeeAmount = totals.esiEmployeeAmount;
+  const esiEmployerAmount = totals.esiEmployerAmount;
+  const gross = totals.gross;
+  const deductionsTotal = totals.deductions;
+  const coreEmployerTotal = totals.employer;
+  const relieverItems = totals.relieverLines;
+  const mgmtFeeItems = totals.mgmtFeeLines;
+  const relieverAmountFor = (item: BenefitItem) => Number(item.amount) || 0;
+  const managementAmountFor = (item: BenefitItem) => Number(item.amount) || 0;
+  const relieverTotal = totals.reliever;
+  const totalCTC = totals.ctc;
+  const totalRate = totals.billing;
+  const mgmtFeeTotal = totals.mgmtFee;
+  const grandTotalRaw = totals.finalRaw;
+  const grandTotal = totals.final;
 
   const basisLabel = payrollDayBase
     ? payrollDayBase.method === "fixed_days"

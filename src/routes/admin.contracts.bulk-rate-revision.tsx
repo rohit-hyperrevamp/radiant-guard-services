@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/SearchSelect";
 import { supabase } from "@/integrations/supabase/client";
+import { contractRoleBilling } from "@/lib/contract-rate-display";
 import { logActivity } from "@/lib/activity-log";
 import { confirmAction } from "@/components/ConfirmProvider";
 import {
@@ -58,7 +59,8 @@ type Client = {
 };
 
 const sum = (a: { amount?: unknown }[] | undefined) => (a ?? []).reduce((s, c) => s + (Number(c.amount) || 0), 0);
-const billing = (r: ContractResource) => sum(r.components) + sum(r.employerContributions);
+// Same monthly billing as the resource list, rate editor and invoices.
+const billing = (r: ContractResource) => contractRoleBilling(r);
 const fmt = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** Structure fingerprint, order-independent. */
 const signature = (r: ContractResource) => {
