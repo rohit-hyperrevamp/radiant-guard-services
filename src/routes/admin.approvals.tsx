@@ -126,9 +126,18 @@ function ApprovalsInner() {
     queryKey: ["approval-people", ids.join(",")],
     enabled: ids.length > 0,
     queryFn: async () => {
-      const { data } = await db.from("candidates").select("id,full_name,employee_code,designations(name),departments(name)").in("id", ids.slice(0, 300));
-      return new Map(((data ?? []) as Array<{ id: string; full_name: string; employee_code: string | null; designations?: { name: string } | null; departments?: { name: string } | null }>)
-        .map((p) => [p.id, { id: p.id, full_name: p.full_name, employee_code: p.employee_code, designation: p.designations?.name ?? "", department: p.departments?.name ?? "" } as Person]));
+      // candidates has no foreign key to designations, so an embedded designations(name)
+      // made the whole query fail and every request showed "Requested by —".
+      const { data, error } = await db.from("candidates").select("id,full_name,employee_code,designation_id,departments(name)").in("id", ids.slice(0, 300));
+      if (error) throw error;
+      const rows = (data ?? []) as Array<{ id: string; full_name: string; employee_code: string | null; designation_id: string | null; departments?: { name: string } | null }>;
+      const desigIds = [...new Set(rows.map((p) => p.designation_id).filter((x): x is string => !!x))];
+      const desig = new Map<string, string>();
+      if (desigIds.length) {
+        const { data: ds } = await db.from("designations").select("id,name").in("id", desigIds);
+        for (const d of (ds ?? []) as Array<{ id: string; name: string }>) desig.set(d.id, d.name);
+      }
+      return new Map(rows.map((p) => [p.id, { id: p.id, full_name: p.full_name, employee_code: p.employee_code, designation: (p.designation_id && desig.get(p.designation_id)) || "", department: p.departments?.name ?? "" } as Person]));
     },
   });
   const person = (id?: string | null) => (id ? peopleQ.data?.get(id) : undefined);
@@ -230,6 +239,17 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
       return (data ?? []) as Ev[];
     },
   });
+  // Approvers who acted on this request may not be among the names already loaded.
+  const missingActors = [...new Set((evQ.data ?? []).map((e) => e.actor_id).filter((id): id is string => !!id && !person(id)))];
+  const actorsQ = useQuery({
+    queryKey: ["approval-event-actors", missingActors.join(",")],
+    enabled: missingActors.length > 0,
+    queryFn: async () => {
+      const { data } = await db.from("candidates").select("id,full_name").in("id", missingActors);
+      return new Map(((data ?? []) as Array<{ id: string; full_name: string }>).map((p) => [p.id, p.full_name]));
+    },
+  });
+  const actorName = (id?: string | null) => (id ? person(id)?.full_name ?? actorsQ.data?.get(id) : undefined);
   const by = person(r.requested_by);
   const target = person(r.entity_id);
   const stepsQ = useQuery({
@@ -307,7 +327,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
             <ul className="space-y-1">
               {(evQ.data ?? []).map((e) => (
                 <li key={e.id} className="text-xs"><Badge variant="secondary" className="mr-2">{e.action}</Badge>
-                  {person(e.actor_id)?.full_name ?? "Someone"} · {new Date(e.created_at).toLocaleString()}{e.note ? ` — “${e.note}”` : ""}</li>
+                  {actorName(e.actor_id) ?? "Someone"} · {new Date(e.created_at).toLocaleString()}{e.note ? ` — “${e.note}”` : ""}</li>
               ))}
             </ul>
           </div>

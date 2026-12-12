@@ -209,8 +209,11 @@ function PriceListView({ vendors, items, cards, sizeOptions, loading }: {
       }
       void logInv("Inventory Rate Cards", "update", "inv_vendor_rate_cards", vendorId, vendor?.name ?? "Vendor price list");
       toast.success("Prices saved");
-      setRows(null);
+      // Reload the saved prices first, then drop the edit copy: dropping it before the
+      // reload re-seeded it from the old (empty) list and the page showed nothing saved.
       await qc.invalidateQueries({ queryKey: ["rc", "cards"] });
+      setRows(null);
+      setRemoved([]);
       void qc.invalidateQueries({ queryKey: ["inv", "po-rate-cards"] });
       void qc.invalidateQueries({ queryKey: ["inv", "vendor-capabilities"] });
     } catch (e) {
