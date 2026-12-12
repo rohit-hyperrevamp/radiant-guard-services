@@ -102,9 +102,10 @@ export function TrainingStepViewer({ url, title }: { url: string; title: string 
   const label = page === 1 ? "Start" : `Step ${page - 1} of ${Math.max(total - 1, 1)}`;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="relative grid min-h-0 flex-1 place-items-center overflow-auto p-2 sm:p-4">
+      <div className="relative grid min-h-0 flex-1 place-items-center p-2 sm:p-4">
         {image ? (
-          <img src={image} alt={`${title} — ${label}`} className="max-h-full max-w-full rounded-lg border bg-white object-contain shadow-sm" />
+          // Absolute fill + object-contain: the whole page always fits, whatever the reader's size.
+          <img src={image} alt={`${title} — ${label}`} className="absolute inset-2 h-[calc(100%-1rem)] w-[calc(100%-1rem)] object-contain drop-shadow-md sm:inset-4 sm:h-[calc(100%-2rem)] sm:w-[calc(100%-2rem)]" />
         ) : (
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         )}
