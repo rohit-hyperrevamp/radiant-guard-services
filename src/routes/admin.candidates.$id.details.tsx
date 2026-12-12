@@ -1,6 +1,7 @@
 import { PageSkeleton } from "@/components/Skeletons";
 import { EmployeeChangeRequest } from "@/components/EmployeeChangeRequest";
 import { SensitiveValue } from "@/components/SensitiveValue";
+import { EmployeeAvatar } from "@/components/EmployeeAvatar";
 import type { SensitiveField } from "@/lib/sensitive";
 import { useIsHrHead } from "@/lib/use-hr-head";
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
@@ -304,6 +305,15 @@ function CandidateDetailsPage() {
           <Button variant="ghost" size="icon" onClick={() => router.history.back()}>
             <ArrowLeft className="h-4 w-4" />
           </Button>
+          {form.photo_url || form.photo_thumb_url ? (
+            <EmployeeAvatar
+              id={String(form.id)}
+              photoUrl={form.photo_url}
+              thumbUrl={form.photo_thumb_url}
+              className="h-10 w-10"
+              fallbackToPhoto
+            />
+          ) : null}
           <div className="min-w-0">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
               <h1 className="truncate text-xl font-semibold">{form.full_name || "Candidate"}</h1>

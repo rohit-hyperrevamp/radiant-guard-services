@@ -76,6 +76,8 @@ import {
   Pencil,
   BellRing,
   Eye,
+  AlertTriangle,
+  Undo2,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -125,6 +127,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  useDialogPortalContainer,
 } from "@/components/ui/dialog";
 import {
   AlertDialog,
@@ -450,6 +453,7 @@ function InlineWageEditor({
     patch({ employerContributions: [...employerContribs, item] });
   };
 
+  const dialogFrame = useDialogPortalContainer();
   const picker = (
     placeholder: string,
     options: { id: string; label: string }[],
@@ -459,7 +463,12 @@ function InlineWageEditor({
       <SelectTrigger className="h-8 w-full text-xs sm:w-[190px]">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent>
+      {/* The wizard clips anything outside its frame, so keep the list inside the dialog
+          (not just the viewport) and never wider than it. */}
+      <SelectContent
+        collisionBoundary={dialogFrame ?? undefined}
+        className="max-w-[min(22rem,calc(100vw-2rem))]"
+      >
         {options.length === 0 ? (
           <SelectItem value="__empty" disabled className="text-xs">
             All components added
@@ -4609,6 +4618,17 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                     >
                       <Check className="mr-1 h-3.5 w-3.5" /> Approve
                     </Button>
+                  ) : c.status === "rejected" && !isHrExecutive && canEditEmployees && !editLocked ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void openEditor(c.id)}
+                      disabled={openingCandidateId === c.id}
+                      className="h-8 rounded-full px-3 text-[12px]"
+                      title={c.rejection_reason ? `Sent back: ${c.rejection_reason}` : "Sent back — fix and resubmit"}
+                    >
+                      <Undo2 className="mr-1 h-3.5 w-3.5" /> Fix &amp; resubmit
+                    </Button>
                   ) : null}
                   <Button
                     size="sm"
@@ -7122,7 +7142,14 @@ function CandidateWizard({
           const existing = old?.find((row) => row.id === idForCache);
           // Never insert an incomplete new profile; the background read supplies it.
           if (!existing) return old;
-          return patchEmployeeSlice(old, { ...existing, ...patch } as CandidateListItem, inactive);
+          // A new photo makes the old thumbnail stale (the database clears it too); drop it so
+          // the list avatar is rebuilt from the new photo instead of showing the previous one.
+          const photoChanged = "photo_url" in patch && patch.photo_url !== existing.photo_url;
+          return patchEmployeeSlice(
+            old,
+            { ...existing, ...patch, ...(photoChanged ? { photo_thumb_url: null } : {}) } as CandidateListItem,
+            inactive,
+          );
         });
       }
     }
@@ -7905,6 +7932,23 @@ function CandidateWizard({
                 <h3 className="mt-1 text-2xl font-semibold text-foreground">{currentStep.label}</h3>
                 <p className="mt-1 text-sm text-muted-foreground">{currentStep.caption}</p>
               </div>
+              {editing?.status === "rejected" && (
+                <div
+                  role="alert"
+                  className="mx-auto mb-4 flex max-w-4xl items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-semibold">Sent back for changes</p>
+                    <p className="whitespace-pre-wrap break-words">
+                      {editing.rejection_reason?.trim() || "No reason was recorded."}
+                    </p>
+                    <p className="mt-1 text-xs text-destructive/80">
+                      Fix the details, then press “Submit again for approval” on the last step (it goes back to the approvers).
+                    </p>
+                  </div>
+                </div>
+              )}
               {/* ----- Full form (single page) ----- */}
               {true && (
                 <div className="mx-auto max-w-4xl space-y-4 sm:space-y-6">
@@ -9495,7 +9539,7 @@ function CandidateWizard({
                     className="col-span-2 h-10 min-w-0 rounded-lg px-3 sm:order-last sm:col-span-1 sm:flex-none sm:px-4"
                   >
                     {submitting && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-                    {editing ? "Save changes" : "Submit"}
+                    {editing?.status === "rejected" ? "Submit again for approval" : editing ? "Save changes" : "Submit"}
                   </Button>
                 )}
                 {stepIndex > 0 && (

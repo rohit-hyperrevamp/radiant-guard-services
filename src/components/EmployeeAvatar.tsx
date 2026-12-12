@@ -61,7 +61,9 @@ async function makeThumb(candidateId: string, photoUrl: string): Promise<string 
 }
 
 function ensureThumb(candidateId: string, photoUrl: string): Promise<string | null> {
-  const existing = pending.get(candidateId);
+  // Keyed by photo too: a newly uploaded photo must make a new thumbnail, not reuse the old one.
+  const key = `${candidateId}|${photoUrl}`;
+  const existing = pending.get(key);
   if (existing) return existing;
   const p = new Promise<string | null>((resolve) => {
     queue.push(() =>
@@ -71,7 +73,7 @@ function ensureThumb(candidateId: string, photoUrl: string): Promise<string | nu
     );
     pump();
   });
-  pending.set(candidateId, p);
+  pending.set(key, p);
   return p;
 }
 
@@ -80,25 +82,33 @@ export const EmployeeAvatar = memo(function EmployeeAvatar({
   photoUrl,
   thumbUrl,
   className,
+  fallbackToPhoto = false,
 }: {
   id: string;
   photoUrl?: string | null;
   thumbUrl?: string | null;
   className?: string;
+  /**
+   * Single-record headers only (never lists): while no thumbnail exists, or if one cannot be
+   * made, show the uploaded photo itself instead of the empty placeholder.
+   */
+  fallbackToPhoto?: boolean;
 }) {
-  const [made, setMade] = useState<string | null>(null);
-  const src = thumbUrl || made;
+  // Remember which photo the generated thumbnail belongs to, so a new upload replaces it.
+  const [made, setMade] = useState<{ photo: string; url: string } | null>(null);
+  const madeUrl = made && made.photo === photoUrl ? made.url : null;
+  const src = thumbUrl || madeUrl || (fallbackToPhoto ? photoUrl || null : null);
   useEffect(() => {
-    if (src || !photoUrl) return;
+    if (thumbUrl || madeUrl || !photoUrl) return;
     let alive = true;
     const t = window.setTimeout(() => {
-      void ensureThumb(id, photoUrl).then((u) => alive && u && setMade(u));
+      void ensureThumb(id, photoUrl).then((u) => alive && u && setMade({ photo: photoUrl, url: u }));
     }, 400);
     return () => {
       alive = false;
       window.clearTimeout(t);
     };
-  }, [id, photoUrl, src]);
+  }, [id, photoUrl, thumbUrl, madeUrl]);
 
   if (src) {
     return (

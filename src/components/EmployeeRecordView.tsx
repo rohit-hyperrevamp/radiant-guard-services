@@ -130,8 +130,9 @@ export function EmployeeRecordView({
   return (
     <Dialog open={!!candidateId} onOpenChange={(o) => !o && close()}>
       <DialogContent className="dialog-responsive max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{canDecide ? "Review new joiner" : "Employee details"}</DialogTitle>
+        {/* Keep the title clear of the close button (top-right) at every width. */}
+        <DialogHeader className="min-w-0 pr-12 sm:pr-12">
+          <DialogTitle className="break-words">{canDecide ? "Review new joiner" : "Employee details"}</DialogTitle>
           <DialogDescription>
             {canDecide
               ? "Read-only. Check the details, then approve or send back with a reason."
@@ -146,12 +147,12 @@ export function EmployeeRecordView({
         ) : (
           <div className="space-y-3">
             <div className="flex items-center gap-3 rounded-xl border border-border/60 bg-muted/40 p-3">
-              <EmployeeAvatar id={r.id} photoUrl={r.photo_url as string | null} thumbUrl={r.photo_thumb_url as string | null} className="h-12 w-12" />
+              <EmployeeAvatar id={r.id} photoUrl={r.photo_url as string | null} thumbUrl={r.photo_thumb_url as string | null} className="h-12 w-12" fallbackToPhoto />
               <div className="min-w-0 flex-1">
                 <div className="truncate font-display text-base font-semibold text-foreground">{r.full_name || "Unnamed"}</div>
                 <div className="font-mono text-[11px] text-muted-foreground">{String(r.employee_code || r.candidate_code || "—")}</div>
               </div>
-              <Badge variant="secondary" className="shrink-0 capitalize">{r.status === "approved" ? "active" : r.status ?? "—"}</Badge>
+              <Badge variant="secondary" className="max-w-[40%] shrink-0 truncate capitalize">{r.status === "approved" ? "active" : r.status ?? "—"}</Badge>
             </div>
             {r.status === "rejected" && r.rejection_reason ? (
               <div className="flex items-start gap-2 rounded-lg bg-destructive/10 p-2 text-sm text-destructive">
@@ -196,7 +197,7 @@ export function EmployeeRecordView({
           )}
           {r && onEdit && !canDecide && (
             <Button variant="outline" className="gap-1" data-no-confirm="true" onClick={() => { onEdit(r); close(); }}>
-              <Edit2 className="h-4 w-4" /> Edit
+              {r.status === "rejected" ? <><Undo2 className="h-4 w-4" /> Fix &amp; resubmit</> : <><Edit2 className="h-4 w-4" /> Edit</>}
             </Button>
           )}
           {r && canDecide && review && (
@@ -211,7 +212,7 @@ export function EmployeeRecordView({
                   data-force-enabled="true" disabled={review.busy} onClick={() => setSendingBack(true)}>
                   <Undo2 className="h-4 w-4" /> Send back
                 </Button>
-                <Button className="gap-1 bg-emerald-600 text-white hover:bg-emerald-700" data-force-enabled="true" disabled={review.busy}
+                <Button className="h-auto min-h-9 gap-1 whitespace-normal bg-emerald-600 text-left text-white hover:bg-emerald-700" data-force-enabled="true" disabled={review.busy}
                   onClick={() => review.onApprove(r)}>
                   {review.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                   {review.approveLabel?.(r) ?? "Approve"}
