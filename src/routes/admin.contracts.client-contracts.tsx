@@ -2267,10 +2267,15 @@ export function settleStepEmployer(prev: BenefitItem[], components: ResourceComp
       : b,
   );
   const ctcBase = firstPass.filter((b) => !refsCtc(b) && !isBillingAddOn(b));
-  return applyCtcPass(firstPass, ctcBase, (b, base) =>
+  const settled = applyCtcPass(firstPass, ctcBase, (b, base) =>
     computeBenefitAmount(b, components, benefits, allowanceTypes, base),
     (b) => (b.calcType === "percentage" || hasFormula(b)) && refsCtc(b),
   );
+  // Reliever / management fee: the very calculation the resource list and invoices use, so an
+  // edited role still shows the list's figure (it sees other employer lines such as a fixed
+  // "Service Charge to the Agency" — CLI2369 reliever 3816, not 3666).
+  const refreshed = refreshBillingAddOns({ components, benefits, employerContributions: settled } as never) as { employerContributions: BenefitItem[] };
+  return settled.map((b, i) => (isBillingAddOn(b) ? { ...b, amount: refreshed.employerContributions[i].amount } : b));
 }
 
 export function settleStepOverlay(

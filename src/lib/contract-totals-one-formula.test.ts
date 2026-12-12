@@ -203,4 +203,14 @@ describe("contract role total: inside the editor = outside on the resource list"
     const employer = step.employer(r.employerContributions);
     expect(employer.find((b) => b.name === "ESIC / Medical Insurance")?.amount).toBe(2000);
   });
+
+  it("editing a role keeps the list's reliever when it names a fixed service charge (CLI2369)", () => {
+    const r = role([
+      line("PF", 1044),
+      line("Service Charge to the Agency", 900),
+      formula("Reliever Charges 1/6th (Monthly Salary)", 0, "(total_ctc + service_charge_to_the_agency) / 6", { roundOff: true, contractOverride: true }),
+    ]);
+    const employer = settleStepEmployer(r.employerContributions, r.components, r.benefits, []);
+    expect(contractEditorTotals({ ...r, employerContributions: employer }, { liveEsi: true }).final).toBe(outside(r));
+  });
 });
