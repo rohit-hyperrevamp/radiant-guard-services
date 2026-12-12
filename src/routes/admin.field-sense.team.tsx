@@ -418,6 +418,7 @@ function TeamRow({ row }: { row: Row }) {
   const linkProps = {
     to: "/admin/field-sense/officer/$id" as const,
     params: { id: row.id },
+    search: { from: "team" },
   };
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 md:grid-cols-[minmax(160px,1.4fr)_minmax(160px,1.4fr)_minmax(120px,1fr)_100px_100px_110px_100px_44px]">

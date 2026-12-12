@@ -21,9 +21,44 @@ export type FieldVisit = {
   client_photo_url: string | null;
   client_name: string | null;
   distance_from_prev_m: number | null;
+  /** Radar visit flow (20261212230000): why the officer went, how it ended, what happens next. */
+  purpose?: VisitPurpose | null;
+  outcome?: VisitOutcome | null;
+  next_step?: string | null;
   created_at: string;
   updated_at: string;
 };
+
+export type VisitPurpose = "site_visit" | "client_meeting" | "other";
+export type VisitOutcome = "positive" | "neutral" | "follow_up" | "issue";
+
+export const VISIT_PURPOSES: { value: VisitPurpose; label: string; hint: string }[] = [
+  { value: "site_visit", label: "Site visit", hint: "Check the guards and the site" },
+  { value: "client_meeting", label: "Client meeting", hint: "Meet the client or manager" },
+  { value: "other", label: "Other", hint: "Anything else" },
+];
+
+export const VISIT_OUTCOMES: { value: VisitOutcome; label: string }[] = [
+  { value: "positive", label: "Went well" },
+  { value: "neutral", label: "Okay" },
+  { value: "follow_up", label: "Needs follow-up" },
+  { value: "issue", label: "Problem raised" },
+];
+
+export function visitPurposeLabel(p: string | null | undefined): string | null {
+  return VISIT_PURPOSES.find((x) => x.value === p)?.label ?? null;
+}
+export function visitOutcomeLabel(o: string | null | undefined): string | null {
+  return VISIT_OUTCOMES.find((x) => x.value === o)?.label ?? null;
+}
+
+/** The database does not have the new Radar columns / table / RPC yet (migration not applied). */
+export function isMissingSchemaError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string } | null;
+  if (!e) return false;
+  if (["42703", "PGRST204", "42P01", "PGRST205", "PGRST202", "42883"].includes(e.code ?? "")) return true;
+  return /does not exist|could not find the/i.test(e.message ?? "");
+}
 
 export type FieldTrackPoint = {
   id: string;
@@ -225,58 +260,194 @@ export async function createVisit(params: {
   visitSeq: number;
   prevLat: number | null;
   prevLng: number | null;
+  purpose?: VisitPurpose | null;
 }): Promise<FieldVisit> {
   const distFromPrev =
     params.prevLat != null && params.prevLng != null
       ? distanceMeters({ lat: params.prevLat, lng: params.prevLng }, { lat: params.lat, lng: params.lng })
       : null;
-  const { data, error } = await supabase
-    .from("field_visits" as never)
-    .insert({
-      candidate_id: params.candidateId,
-      unit_id: params.unitId,
-      visit_date: today(),
-      visit_seq: params.visitSeq,
-      check_in_at: new Date().toISOString(),
-      check_in_lat: params.lat,
-      check_in_lng: params.lng,
-      check_in_accuracy: params.accuracy,
-      distance_from_prev_m: distFromPrev,
-    } as never)
-    .select("*")
-    .single();
-  if (error) throw error;
-  return data as unknown as FieldVisit;
+  const row: Record<string, unknown> = {
+    candidate_id: params.candidateId,
+    unit_id: params.unitId,
+    visit_date: today(),
+    visit_seq: params.visitSeq,
+    check_in_at: new Date().toISOString(),
+    check_in_lat: params.lat,
+    check_in_lng: params.lng,
+    check_in_accuracy: params.accuracy,
+    distance_from_prev_m: distFromPrev,
+  };
+  if (params.purpose) row.purpose = params.purpose;
+  let res = await supabase.from("field_visits" as never).insert(row as never).select("*").single();
+  if (res.error && params.purpose && isMissingSchemaError(res.error)) {
+    // Purpose column not deployed yet — the visit itself must still be recorded.
+    delete row.purpose;
+    res = await supabase.from("field_visits" as never).insert(row as never).select("*").single();
+  }
+  if (res.error) throw res.error;
+  return res.data as unknown as FieldVisit;
 }
 
-/** Complete a visit (checkout). All 4 required fields must be present. */
+/** Complete a visit (check-out) with the officer's feedback. Photo and signature are optional. */
 export async function completeVisit(params: {
   id: string;
   lat: number;
   lng: number;
   visitNotes: string;
   customerRating: number;
-  clientSignatureUrl: string;
-  clientPhotoUrl: string;
+  clientSignatureUrl?: string | null;
+  clientPhotoUrl?: string | null;
   clientName?: string | null;
+  outcome?: VisitOutcome | null;
+  nextStep?: string | null;
 }): Promise<FieldVisit> {
+  const base: Record<string, unknown> = {
+    check_out_at: new Date().toISOString(),
+    check_out_lat: params.lat,
+    check_out_lng: params.lng,
+    visit_notes: params.visitNotes,
+    customer_rating: params.customerRating,
+    client_signature_url: params.clientSignatureUrl ?? null,
+    client_photo_url: params.clientPhotoUrl ?? null,
+    client_name: params.clientName ?? null,
+  };
+  const extra = { outcome: params.outcome ?? null, next_step: params.nextStep?.trim() || null };
+  let res = await supabase.from("field_visits" as never).update({ ...base, ...extra } as never).eq("id", params.id).select("*").single();
+  if (res.error && isMissingSchemaError(res.error)) {
+    // Outcome / next-step columns not deployed yet: keep them in the saved notes so nothing is lost.
+    const folded = [
+      params.visitNotes,
+      extra.outcome ? `Outcome: ${visitOutcomeLabel(extra.outcome)}` : null,
+      extra.next_step ? `Next step: ${extra.next_step}` : null,
+    ].filter(Boolean).join("\n");
+    res = await supabase.from("field_visits" as never).update({ ...base, visit_notes: folded } as never).eq("id", params.id).select("*").single();
+  }
+  if (res.error) throw res.error;
+  return res.data as unknown as FieldVisit;
+}
+
+// ----------------- "I want to meet" visit plans -----------------
+export type VisitPlanStatus = "planned" | "checked_in" | "cancelled";
+export type VisitPlan = {
+  id: string;
+  candidate_id: string;
+  unit_id: string;
+  plan_date: string;
+  purpose: VisitPurpose;
+  note: string | null;
+  status: VisitPlanStatus;
+  start_lat: number | null;
+  start_lng: number | null;
+  visit_id: string | null;
+  created_at: string;
+  /** Kept on this device only because the plans table is not deployed yet. */
+  local?: boolean;
+};
+
+const localPlanKey = (candidateId: string) => `radiant:radar-plan:${candidateId}`;
+
+function readLocalPlan(candidateId: string, date: string): VisitPlan | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(localPlanKey(candidateId));
+    const plan = raw ? (JSON.parse(raw) as VisitPlan) : null;
+    return plan && plan.plan_date === date && plan.status === "planned" ? plan : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearLocalPlan(candidateId: string) {
+  if (typeof window === "undefined") return;
+  try { window.localStorage.removeItem(localPlanKey(candidateId)); } catch { /* best effort */ }
+}
+
+/** The officer's open plan for the day (planned, not yet checked in), or null. */
+export async function fetchActivePlan(candidateId: string, date = today()): Promise<VisitPlan | null> {
   const { data, error } = await supabase
-    .from("field_visits" as never)
-    .update({
-      check_out_at: new Date().toISOString(),
-      check_out_lat: params.lat,
-      check_out_lng: params.lng,
-      visit_notes: params.visitNotes,
-      customer_rating: params.customerRating,
-      client_signature_url: params.clientSignatureUrl,
-      client_photo_url: params.clientPhotoUrl,
-      client_name: params.clientName ?? null,
-    } as never)
-    .eq("id", params.id)
+    .from("field_visit_plans" as never)
     .select("*")
-    .single();
+    .eq("candidate_id", candidateId)
+    .eq("plan_date", date)
+    .eq("status", "planned")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    if (isMissingSchemaError(error)) return readLocalPlan(candidateId, date);
+    throw error;
+  }
+  return (data as unknown as VisitPlan | null) ?? readLocalPlan(candidateId, date);
+}
+
+/**
+ * Plans on a date (Radar overview / officer day) — for the given officers, or every plan row
+ * security lets the reader see when `candidateIds` is null. Empty if the table is not deployed.
+ */
+export async function fetchPlansForDate(candidateIds: string[] | null, date: string): Promise<VisitPlan[]> {
+  if (candidateIds && !candidateIds.length) return [];
+  let q = supabase.from("field_visit_plans" as never).select("*").eq("plan_date", date);
+  if (candidateIds) q = q.in("candidate_id", candidateIds);
+  const { data, error } = await q.order("created_at", { ascending: true });
+  if (error) {
+    if (isMissingSchemaError(error)) return [];
+    throw error;
+  }
+  return (data ?? []) as unknown as VisitPlan[];
+}
+
+/** "I want to meet": save where the officer is heading and why (one open plan at a time). */
+export async function planVisit(params: {
+  candidateId: string;
+  unitId: string;
+  purpose: VisitPurpose;
+  note?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+}): Promise<VisitPlan> {
+  const { data, error } = await supabase.rpc("radar_plan_visit" as never, {
+    _unit_id: params.unitId,
+    _purpose: params.purpose,
+    _note: params.note?.trim() || null,
+    _lat: params.lat ?? null,
+    _lng: params.lng ?? null,
+  } as never);
+  if (!error) {
+    clearLocalPlan(params.candidateId);
+    return data as unknown as VisitPlan;
+  }
+  if (!isMissingSchemaError(error)) throw error;
+  const plan: VisitPlan = {
+    id: `local-${Date.now()}`,
+    candidate_id: params.candidateId,
+    unit_id: params.unitId,
+    plan_date: today(),
+    purpose: params.purpose,
+    note: params.note?.trim() || null,
+    status: "planned",
+    start_lat: params.lat ?? null,
+    start_lng: params.lng ?? null,
+    visit_id: null,
+    created_at: new Date().toISOString(),
+    local: true,
+  };
+  try { window.localStorage.setItem(localPlanKey(params.candidateId), JSON.stringify(plan)); } catch { /* best effort */ }
+  return plan;
+}
+
+export async function cancelPlan(plan: VisitPlan): Promise<void> {
+  if (plan.local) {
+    clearLocalPlan(plan.candidate_id);
+    return;
+  }
+  const { error } = await supabase.rpc("radar_cancel_plan" as never, { _plan_id: plan.id } as never);
   if (error) throw error;
-  return data as unknown as FieldVisit;
+}
+
+/** Google Maps turn-by-turn directions to a site (opens the native maps app on phones). */
+export function directionsUrl(to: { lat: number; lng: number }, from?: { lat: number; lng: number } | null): string {
+  const origin = from ? `&origin=${from.lat},${from.lng}` : "";
+  return `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}${origin}&travelmode=driving`;
 }
 
 /** Upload a data URL (PNG/JPEG) to field-visit-proofs bucket. Returns storage path. */

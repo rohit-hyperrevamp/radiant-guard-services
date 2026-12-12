@@ -7,18 +7,21 @@ import { useCurrentUserRole } from "@/lib/use-current-user-role";
  * Gate wrapper for Radar admin sub-pages (Day Patrol, Expense Manager,
  * Reports, Officer detail). Field officers are redirected to their own
  * Day Patrol dashboard; other roles must have RBAC access to the given
- * `field_sense` sub-module.
+ * `field_sense` sub-module (any one of them when a list is given).
  */
+type FieldSenseSub = "day_patrol" | "expense_manager" | "reports" | "dashboard";
 export function FieldSenseAdminGuard({
   sub,
   children,
 }: {
-  sub: "day_patrol" | "expense_manager" | "reports" | "dashboard";
+  sub: FieldSenseSub | FieldSenseSub[];
   children: React.ReactNode;
 }) {
   const navigate = useNavigate();
   const { isSuperAdmin, canSub, isLoading } = useCurrentPermissions();
   const { isFieldOfficer } = useCurrentUserRole();
+  const subs = Array.isArray(sub) ? sub : [sub];
+  const allowed = subs.some((s) => canSub("field_sense", s));
 
   useEffect(() => {
     if (isLoading) return;
@@ -27,12 +30,12 @@ export function FieldSenseAdminGuard({
       return;
     }
     if (isSuperAdmin) return;
-    if (!canSub("field_sense", sub)) {
+    if (!allowed) {
       navigate({ to: "/admin/dashboard", replace: true });
     }
-  }, [isLoading, isFieldOfficer, isSuperAdmin, canSub, sub, navigate]);
+  }, [isLoading, isFieldOfficer, isSuperAdmin, allowed, navigate]);
 
   if (isFieldOfficer) return null;
-  if (!isSuperAdmin && !isLoading && !canSub("field_sense", sub)) return null;
+  if (!isSuperAdmin && !isLoading && !allowed) return null;
   return <>{children}</>;
 }

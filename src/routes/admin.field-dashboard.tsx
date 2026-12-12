@@ -1222,10 +1222,10 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
         >
           <div className="min-w-0">
             <div className="text-sm font-bold text-foreground">
-              Complete visit #{openVisit.visit_seq}
+              Finish visit #{openVisit.visit_seq}
             </div>
             <div className="mt-0.5 text-xs text-muted-foreground">
-              Add notes, rating, signature and client photo.
+              Tell us how it went — outcome, who you met and the next step.
             </div>
           </div>
           <ArrowUpRight className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
@@ -1238,10 +1238,10 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
         >
           <div className="min-w-0">
             <div className="text-sm font-bold text-foreground">
-              Start your {nextVisitNumber === 1 ? "first" : "next"} site visit
+              Plan your {nextVisitNumber === 1 ? "first" : "next"} visit — I want to meet
             </div>
             <div className="mt-0.5 text-xs text-muted-foreground">
-              Choose a client unit and confirm your GPS location.
+              Pick a client, follow the route, check in and add feedback.
             </div>
           </div>
           <RouteIcon className="h-5 w-5 shrink-0 text-primary" />
