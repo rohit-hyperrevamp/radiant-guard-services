@@ -41,7 +41,7 @@ const MODES: { value: Mode; label: string; hint: string }[] = [
 ];
 const MODULE = "Attendance Location Rules";
 
-type Policy = { role_key: string; mode: Mode; radius_m: number; capture_missing_coords: boolean; require_selfie: boolean };
+type Policy = { role_key: string; mode: Mode; radius_m: number; capture_missing_coords: boolean; require_selfie: boolean; late_after?: string | null };
 type Role = { key: string; name: string };
 type Override = { candidate_id: string; mode: Mode; require_selfie: boolean | null; notes: string | null; updated_at: string };
 type Cand = { id: string; full_name: string | null; employee_code: string | null; role_key: string | null };
@@ -163,6 +163,7 @@ function AttendanceRulesPage() {
                 <th className="px-4 py-2">Allowed distance (m)</th>
                 <th className="px-4 py-2">Save new site locations</th>
                 <th className="px-4 py-2">Face photo required</th>
+                <th className="px-4 py-2">Late after (IST)</th>
               </tr>
             </thead>
             <tbody>
@@ -210,6 +211,21 @@ function AttendanceRulesPage() {
                         checked={p.require_selfie}
                         disabled={!canEdit}
                         onCheckedChange={(v) => savePolicy.mutate({ ...p, require_selfie: v })}
+                      />
+                    </td>
+                    <td className="px-4 py-2">
+                      {/* Log in after this time shows as Late on Staff Attendance; empty = not tracked. */}
+                      <Input
+                        type="time"
+                        defaultValue={(p.late_after ?? "").slice(0, 5)}
+                        disabled={!canEdit}
+                        aria-label={`Late after time for ${r.name}`}
+                        className="h-9 w-32"
+                        onBlur={(e) => {
+                          const v = e.target.value || null;
+                          if (v === ((p.late_after ?? "").slice(0, 5) || null)) return;
+                          savePolicy.mutate({ ...p, late_after: v });
+                        }}
                       />
                     </td>
                   </tr>
