@@ -52,6 +52,7 @@ const inLang = (m: TrainingModule, lang: Lang) => {
 
 export const Route = createFileRoute("/admin/my-training")({
   ssr: false,
+  validateSearch: (s: Record<string, unknown>): { open?: string } => ({ open: typeof s.open === "string" ? s.open : undefined }),
   component: MyTrainingPage,
   head: () => ({ meta: [
     { title: "Department Training Library | Radiant Guard Services" },
@@ -100,6 +101,18 @@ function MyTrainingPage() {
   });
 
   const modules = useMemo(() => modulesQ.data ?? [], [modulesQ.data]);
+  // "?" help finder links here with ?open=<guide id>: open that guide in its department.
+  const { open: openId } = Route.useSearch();
+  const navigateTo = Route.useNavigate();
+  useEffect(() => {
+    if (!openId || !modules.length) return;
+    const m = modules.find((x) => x.id === openId);
+    if (m) {
+      setCategoryKey(trainingCategory(m.role_key));
+      setSelectedId(m.id);
+    }
+    void navigateTo({ search: {}, replace: true });
+  }, [openId, modules]); // eslint-disable-line react-hooks/exhaustive-deps
   const category = TRAINING_CATEGORIES.find((c) => c.key === categoryKey);
   const visibleModules = useMemo(() => categoryDocuments(modules, categoryKey ?? "").filter((m) => matchesSearch(search, [m.title, m.description, m.title_hi, m.description_hi])), [modules, categoryKey, search]);
   const selected = modules.find((m) => m.id === selectedId) ?? null;

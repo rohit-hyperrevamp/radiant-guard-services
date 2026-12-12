@@ -50,7 +50,7 @@ import { TravelTracker } from "@/components/field/TravelTracker";
 import { cn } from "@/lib/utils";
 import { ListSkeleton } from "@/components/Skeletons";
 import { RADIANT_BILLING_UNIT_ID } from "@/lib/business-constants";
-import { UserCog, UserCheck } from "lucide-react";
+import { UserCog, UserCheck, UserPlus } from "lucide-react";
 import { useRehirePipeline, rehireHolderLabel } from "@/components/RehirePipelineCard";
 import { UnitDesignationSelect } from "@/components/UnitDesignationSelect";
 import { UanFollowUp } from "@/components/UanFollowUp";
@@ -205,7 +205,8 @@ function SecondaryDutyCard() {
 }
 
 function FieldOfficerDashboard() {
-  const { roleKey, isSuperAdmin, canWidget } = useCurrentPermissions();
+  const { roleKey, isSuperAdmin, canWidget, canAction } = useCurrentPermissions();
+  const canAddEmployee = canAction("employees", "create", "edit", false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   // "Team" / "Present" tiles count the same people as the "Today's attendance"
@@ -908,6 +909,14 @@ function FieldOfficerDashboard() {
               </div>
               <h2 className="mt-1 text-xl font-bold text-foreground">My workspace</h2>
             </div>
+            {canAddEmployee ? (
+              <Button asChild className="h-10 rounded-full px-4" data-testid="fo-add-employee">
+                <Link to="/admin/hr/joiners" search={{ add: 1 } as never}>
+                  <UserPlus className="h-4 w-4" />
+                  Add employee
+                </Link>
+              </Button>
+            ) : null}
           </div>
           {/* 2 tiles + the follow-up pair (2 wide) + Tasks: 5 columns on desktop, every row closed. */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">

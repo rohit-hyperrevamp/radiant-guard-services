@@ -67,6 +67,7 @@ import { MobileMoreSheet, type MoreSection } from "@/components/mobile/MobileMor
 import { useT } from "@/lib/i18n";
 import { NotificationBell } from "@/components/NotificationBell";
 import { WorkDayCompanion } from "@/components/WorkDayCompanion";
+import { HelpFinder } from "@/components/HelpFinder";
 import { ImpersonationBanner, ViewAsUserButton } from "@/components/ImpersonationControls";
 import { AppleNativeSetupCard } from "@/components/AppleNativeSetupCard";
 import { Button } from "@/components/ui/button";
@@ -974,6 +975,8 @@ function AdminLayout() {
           </div>
         </div>
       </main>
+
+      {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} /> : null}
 
       {/* Phone / native: Material navigation bar + "More" sheet + FAB */}
       {mobileApp && (() => {

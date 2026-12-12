@@ -181,7 +181,7 @@ import { fetchAllPages } from "@/lib/supabase-batch";
 import { useSessionState } from "@/lib/use-session-state";
 import { errorText } from "@/lib/form-copy";
 
-type EmployeesSearch = { tab?: "employee" | "candidate"; rehire?: string; edit?: string; mine?: 1 };
+type EmployeesSearch = { tab?: "employee" | "candidate"; rehire?: string; edit?: string; mine?: 1; add?: 1 };
 type JoinerApprovalState = {
   candidate_id: string; request_id: string; step_order: number; step_name: string | null; step_count: number;
   is_last: boolean; can_act: boolean; waiting_on: string[]; since: string; last_nudged_at: string | null;
@@ -4165,6 +4165,17 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeSearch.edit, routeSearch.review]);
 
+  // ?add=1 (field officer dashboard "Add employee") opens the joiner form straight away.
+  const addOpenedRef = useRef(false);
+  useEffect(() => {
+    if (pageMode !== "joiners" || !routeSearch.add || !canAddEmployee || addOpenedRef.current) return;
+    addOpenedRef.current = true;
+    setEditing(null);
+    setWizardMode("candidate");
+    setOpenWizard(true);
+    void navigate({ to: "/admin/hr/joiners", search: {} as never, replace: true });
+  }, [pageMode, routeSearch.add, canAddEmployee]);
+
   const employeeActions = (c: CandidateListItem) => <EmployeeRowActions
     id={c.id} canEdit={!isHrExecutive && canEditEmployees}
     onView={() => setViewingId(c.id)}
@@ -4820,7 +4831,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         actions={
           <>
             {isFieldOfficer ? (
-              tab === "candidate" ? (
+              tab === "candidate" && canAddEmployee ? (
                 <Button
                   className="h-10 whitespace-nowrap rounded-full px-4 font-medium"
                   onClick={() => {
@@ -4899,7 +4910,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-                {tab === "candidate" && (
+                {tab === "candidate" && canAddEmployee && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button className="h-10 whitespace-nowrap rounded-full px-4 font-medium">
