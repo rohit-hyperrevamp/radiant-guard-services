@@ -1,0 +1,531 @@
+// Deal-page dialogs. Each one is a single step of the deal with one obvious button; every save is
+// one crm_* database call so nothing is left half done.
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, Download, Mail, Plus, Send, Trash2, X, XCircle } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Picker } from "@/components/OrgUnitChain";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import {
+  crmRpc, fetchDesignations, fetchQuoteLines, inr, QK, structureRates, templateStructure,
+  type CrmLead, type CrmQuote, type CrmQuoteLine, type CrmRequirement, type RateStructure, type RateTemplate,
+} from "@/lib/crm";
+import { printProposal, proposalMailto, proposalTotal, type ProposalDoc } from "@/lib/crm-proposal";
+import { Field } from "@/components/sales/sales-ui";
+import { cn } from "@/lib/utils";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as unknown as { from: (t: string) => any };
+
+type EditLine = {
+  key: number;
+  designation_id: string;
+  site_name: string;
+  quantity: string;
+  shift_hours: string;
+  paid_days: string;
+  gross_salary: string;
+  billing_rate: string;
+  notes: string;
+  structure: RateStructure | null;
+  source_resource_id: string | null;
+};
+
+let keySeq = 1;
+const blankLine = (site = ""): EditLine => ({
+  key: keySeq++, designation_id: "", site_name: site, quantity: "1", shift_hours: "8", paid_days: "26", gross_salary: "",
+  billing_rate: "", notes: "", structure: null, source_resource_id: null,
+});
+
+function useDesignations() {
+  const session = useHasSupabaseSession();
+  return useQuery({ queryKey: QK.designations, queryFn: fetchDesignations, enabled: session, staleTime: 10 * 60_000 });
+}
+
+/** Build or change the proposal. A sent / answered version is never edited: saving makes the next version. */
+export function ProposalEditorDialog({
+  lead, base, requirements, onClose,
+}: { lead: CrmLead; base: CrmQuote | null; requirements: CrmRequirement[]; onClose: () => void }) {
+  const qc = useQueryClient();
+  const designations = useDesignations();
+  const linesQ = useQuery({ queryKey: QK.quoteLines(base?.id ?? "none"), queryFn: () => fetchQuoteLines(base!.id), enabled: !!base });
+  const [lines, setLines] = useState<EditLine[] | null>(null);
+  const [validUntil, setValidUntil] = useState(base?.valid_until ?? "");
+  const [notes, setNotes] = useState(base?.notes ?? "");
+  const [pick, setPick] = useState<EditLine | null>(null);
+
+  useEffect(() => {
+    if (lines) return;
+    if (base && linesQ.data) {
+      setLines(linesQ.data.map((l: CrmQuoteLine) => ({
+        key: keySeq++, designation_id: l.designation_id ?? "", site_name: l.site_name ?? "", quantity: String(l.quantity),
+        shift_hours: String(l.shift_hours), paid_days: String(l.paid_days), gross_salary: l.gross_salary ? String(l.gross_salary) : "",
+        billing_rate: String(l.billing_rate), notes: l.notes ?? "", structure: l.structure, source_resource_id: l.source_resource_id,
+      })));
+    } else if (!base) {
+      setLines(requirements.length
+        ? requirements.map((r) => ({ ...blankLine(r.site_name), designation_id: r.designation_id ?? "", quantity: String(r.quantity), shift_hours: String(r.shift_hours), notes: r.notes }))
+        : [blankLine()]);
+    }
+  }, [base, linesQ.data, requirements, lines]);
+
+  const rows = lines ?? [];
+  const upd = (key: number, patch: Partial<EditLine>) => setLines(rows.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const total = proposalTotal(rows.map((l) => ({ designation_label: "", site_name: "", quantity: Number(l.quantity) || 0, shift_hours: 0, billing_rate: Number(l.billing_rate) || 0 })));
+  const editingDraft = base?.status === "draft";
+
+  const save = useMutation({
+    mutationFn: () => crmRpc<string>("crm_save_proposal", {
+      _lead: lead.id,
+      _quote: editingDraft ? base!.id : null,
+      _lines: rows.map((l) => ({
+        designation_id: l.designation_id, site_name: l.site_name, quantity: Number(l.quantity) || 0, shift_hours: Number(l.shift_hours) || 8,
+        paid_days: Number(l.paid_days) || 26, gross_salary: Number(l.gross_salary) || 0, billing_rate: Number(l.billing_rate) || 0,
+        notes: l.notes, structure: l.structure, source_resource_id: l.source_resource_id,
+      })),
+      _valid_until: validUntil || null,
+      _notes: notes,
+    }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success(editingDraft || !base ? "Proposal saved" : "New version saved"); onClose(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+  });
+  const ready = rows.length > 0 && rows.every((l) => l.designation_id && Number(l.quantity) >= 1 && Number(l.billing_rate) > 0);
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{base && !editingDraft ? `New version of the proposal (v${base.version + 1})` : "Proposal"}</DialogTitle>
+          <DialogDescription>
+            One line per role and site: how many people, shift, and the monthly rate per person.
+            {base?.status === "changes" && base.client_response_note ? ` Client asked: “${base.client_response_note}”.` : ""}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          {rows.map((l, i) => {
+            const fromCard = !!l.structure;
+            return (
+              <div key={l.key} className="rounded-2xl border border-border p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-muted-foreground">Line {i + 1}</span>
+                  {rows.length > 1 && (
+                    <Button size="icon" variant="ghost" aria-label="Remove line" onClick={() => setLines(rows.filter((x) => x.key !== l.key))}><Trash2 className="h-4 w-4" /></Button>
+                  )}
+                </div>
+                <div className="grid gap-2 sm:grid-cols-6">
+                  <Field label="Role" className="sm:col-span-3">
+                    <Select value={l.designation_id || undefined} onValueChange={(v) => upd(l.key, { designation_id: v, structure: null, source_resource_id: null })}>
+                      <SelectTrigger><SelectValue placeholder="Choose role" /></SelectTrigger>
+                      <SelectContent className="max-h-72">{(designations.data ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </Field>
+                  <Field label="Site (if more than one)" className="sm:col-span-3"><Input value={l.site_name} placeholder="e.g. Main gate, Warehouse 2" onChange={(e) => upd(l.key, { site_name: e.target.value })} /></Field>
+                  <Field label="People"><Input inputMode="numeric" value={l.quantity} onChange={(e) => upd(l.key, { quantity: e.target.value.replace(/\D/g, "") })} /></Field>
+                  <Field label="Shift">
+                    <Select value={l.shift_hours} onValueChange={(v) => upd(l.key, { shift_hours: v })}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent><SelectItem value="8">8 hours</SelectItem><SelectItem value="10">10 hours</SelectItem><SelectItem value="12">12 hours</SelectItem></SelectContent>
+                    </Select>
+                  </Field>
+                  <Field label="Paid days"><Input inputMode="numeric" value={l.paid_days} disabled={fromCard} onChange={(e) => upd(l.key, { paid_days: e.target.value.replace(/\D/g, "") })} /></Field>
+                  <Field label="Salary / month"><Input inputMode="decimal" value={l.gross_salary} disabled={fromCard} onChange={(e) => upd(l.key, { gross_salary: e.target.value })} /></Field>
+                  <Field label="Rate / person / month" className="sm:col-span-2">
+                    <Input inputMode="decimal" value={l.billing_rate} disabled={fromCard} onChange={(e) => upd(l.key, { billing_rate: e.target.value })} />
+                  </Field>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                  {fromCard ? (
+                    <>
+                      <span className="rounded-full bg-emerald-500/10 px-2 py-1 text-emerald-700 dark:text-emerald-300">Rate card from {l.structure?.sourceLabel || "an existing contract"}</span>
+                      <button type="button" className="text-muted-foreground underline" onClick={() => upd(l.key, { structure: null, source_resource_id: null })}>Type my own rate</button>
+                    </>
+                  ) : (
+                    <button type="button" disabled={!l.designation_id} className="font-medium text-primary underline disabled:opacity-40" onClick={() => setPick(l)}>
+                      Use the rate card of an existing contract
+                    </button>
+                  )}
+                  <span className="ml-auto tabular-nums text-muted-foreground">= {inr((Number(l.quantity) || 0) * (Number(l.billing_rate) || 0))} / month</span>
+                </div>
+              </div>
+            );
+          })}
+          <Button variant="outline" size="sm" onClick={() => setLines([...rows, blankLine(rows.at(-1)?.site_name ?? "")])}><Plus className="mr-1 h-4 w-4" /> Add line</Button>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Valid until (optional)"><Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></Field>
+            <Field label="Note on the proposal (optional)"><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            A rate card copied from an existing contract goes onto the new contract exactly as saved. A typed rate is what the client sees;
+            the contracts team then fills its rate card in Client Contracts before leadership approves.
+          </p>
+        </div>
+        <DialogFooter className="items-center gap-2 sm:justify-between">
+          <div className="text-sm font-semibold tabular-nums">Total {inr(total)} / month</div>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={onClose}>Cancel</Button>
+            <Button onClick={() => save.mutate()} disabled={!ready || save.isPending}>{save.isPending ? "Saving…" : "Save proposal"}</Button>
+          </div>
+        </DialogFooter>
+        {pick && (
+          <RateTemplateDialog
+            designationId={pick.designation_id}
+            onClose={() => setPick(null)}
+            onPick={(t) => {
+              const s = templateStructure(t);
+              const r = structureRates(s);
+              upd(pick.key, { structure: s, source_resource_id: t.resource_id, billing_rate: String(r.billing), gross_salary: String(r.gross), shift_hours: String(t.shift_hours || pick.shift_hours) });
+              setPick(null);
+            }}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RateTemplateDialog({ designationId, onClose, onPick }: { designationId: string; onClose: () => void; onPick: (t: RateTemplate) => void }) {
+  const q = useQuery({ queryKey: ["crm", "rate-templates", designationId], queryFn: () => crmRpc<RateTemplate[]>("crm_rate_templates", { _designation: designationId }) });
+  const [s, setS] = useState("");
+  const rows = useMemo(() => (q.data ?? []).filter((t) => `${t.contract_code} ${t.unit_code} ${t.unit_name}`.toLowerCase().includes(s.trim().toLowerCase())), [q.data, s]);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+        <DialogHeader><DialogTitle>Choose a rate card</DialogTitle><DialogDescription>Live contracts with this role. The rate is worked out from the saved card.</DialogDescription></DialogHeader>
+        <Input placeholder="Search client or code" value={s} onChange={(e) => setS(e.target.value)} />
+        <ul className="divide-y divide-border">
+          {rows.map((t) => {
+            const r = structureRates(templateStructure(t));
+            return (
+              <li key={t.resource_id}>
+                <button type="button" className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:text-primary" onClick={() => onPick(t)}>
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{t.unit_name}</span>
+                    <span className="block text-xs text-muted-foreground">{t.contract_code} · {t.unit_code} · {t.shift_hours} h · {t.billing_day_base ?? t.payroll_day_base ?? ""}</span>
+                  </span>
+                  <span className="shrink-0 text-right tabular-nums"><b>{inr(r.billing)}</b><span className="block text-xs text-muted-foreground">salary {inr(r.gross)}</span></span>
+                </button>
+              </li>
+            );
+          })}
+          {!q.isLoading && rows.length === 0 && <li className="py-6 text-center text-sm text-muted-foreground">No live contract has this role yet.</li>}
+          {q.isLoading && <li className="py-6 text-center text-sm text-muted-foreground">Loading…</li>}
+        </ul>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function proposalDoc(lead: CrmLead, quote: CrmQuote, lines: CrmQuoteLine[], repName: string): ProposalDoc {
+  return {
+    quoteNo: quote.quote_no, version: quote.version, date: (quote.sent_at ?? quote.updated_at ?? quote.created_at).slice(0, 10),
+    validUntil: quote.valid_until, company: lead.company_name, contactName: lead.contact_name, city: [lead.city, lead.state].filter(Boolean).join(", "),
+    notes: quote.notes, repName,
+    lines: lines.map((l) => ({ designation_label: l.designation_label, site_name: l.site_name, quantity: l.quantity, shift_hours: l.shift_hours, billing_rate: Number(l.billing_rate), notes: l.notes })),
+  };
+}
+
+/** 1 Download PDF · 2 Email it · 3 "I sent it". */
+export function SendProposalDialog({ lead, quote, repName, onClose }: { lead: CrmLead; quote: CrmQuote; repName: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const linesQ = useQuery({ queryKey: QK.quoteLines(quote.id), queryFn: () => fetchQuoteLines(quote.id) });
+  const [to, setTo] = useState(lead.contact_email);
+  const [via, setVia] = useState("email");
+  const doc = linesQ.data ? proposalDoc(lead, quote, linesQ.data, repName) : null;
+  const sent = useMutation({
+    mutationFn: () => crmRpc("crm_mark_proposal_sent", { _quote: quote.id, _sent_to: to.trim(), _via: via }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Marked as sent"); onClose(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Send the proposal</DialogTitle><DialogDescription>{quote.quote_no} v{quote.version} · {inr(quote.total_monthly)} / month</DialogDescription></DialogHeader>
+        <ol className="space-y-3 text-sm">
+          <li className="rounded-2xl border border-border p-3">
+            <div className="mb-2 font-medium">1. Download the PDF</div>
+            <Button variant="outline" className="w-full" disabled={!doc} onClick={() => doc && void printProposal(doc)}><Download className="mr-1.5 h-4 w-4" /> Download PDF</Button>
+            <p className="mt-1 text-xs text-muted-foreground">In the print window choose “Save as PDF”.</p>
+          </li>
+          <li className="rounded-2xl border border-border p-3">
+            <div className="mb-2 font-medium">2. Send it to the client</div>
+            <Input type="email" value={to} placeholder="Client email" onChange={(e) => setTo(e.target.value)} />
+            <Button asChild variant="outline" className="mt-2 w-full" disabled={!doc}>
+              <a href={doc ? proposalMailto(doc, to) : undefined} onClick={() => setVia("email")}><Mail className="mr-1.5 h-4 w-4" /> Open email (attach the PDF)</a>
+            </Button>
+            <Select value={via} onValueChange={setVia}>
+              <SelectTrigger className="mt-2" aria-label="Sent by"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="email">Sent by email</SelectItem><SelectItem value="whatsapp">Sent on WhatsApp</SelectItem><SelectItem value="by hand">Handed over in person</SelectItem></SelectContent>
+            </Select>
+          </li>
+        </ol>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Not yet</Button>
+          <Button onClick={() => sent.mutate()} disabled={sent.isPending}><Send className="mr-1.5 h-4 w-4" /> 3. I sent it</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function ClientAnswerDialog({ quote, onClose }: { quote: CrmQuote; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [answer, setAnswer] = useState<"accepted" | "changes" | "">("");
+  const [note, setNote] = useState("");
+  const save = useMutation({
+    mutationFn: () => crmRpc("crm_client_response", { _quote: quote.id, _response: answer, _note: note.trim() }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success(answer === "accepted" ? "Great — next, build the contract draft" : "Saved — change the proposal and send it again"); onClose(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>What did the client say?</DialogTitle><DialogDescription>Proposal v{quote.version} · {inr(quote.total_monthly)} / month</DialogDescription></DialogHeader>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setAnswer("accepted")} className={cn("rounded-2xl border p-4 text-left", answer === "accepted" ? "border-emerald-500 bg-emerald-500/10" : "border-border")}>
+            <CheckCircle2 className="mb-1 h-5 w-5 text-emerald-600" /><div className="font-medium">Client accepted</div>
+          </button>
+          <button type="button" onClick={() => setAnswer("changes")} className={cn("rounded-2xl border p-4 text-left", answer === "changes" ? "border-amber-500 bg-amber-500/10" : "border-border")}>
+            <XCircle className="mb-1 h-5 w-5 text-amber-600" /><div className="font-medium">Asked for changes</div>
+          </button>
+        </div>
+        <Field label={answer === "changes" ? "What do they want changed? (needed)" : "Note (optional)"}>
+          <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={() => save.mutate()} disabled={!answer || (answer === "changes" && !note.trim()) || save.isPending}>Save</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type Opt = { id: string; label: string };
+async function fetchOpts(table: string, labelCol: string): Promise<Opt[]> {
+  const { data, error } = await db.from(table).select(`id,${labelCol}`).eq("enabled", true).order(labelCol);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Record<string, string>[]).map((r) => ({ id: r.id, label: r[labelCol] }));
+}
+type SiteChoice = { site_name: string; mode: "new" | "existing"; unit_id: string | null; name: string; address: string; city: string; state: string; pincode: string; branch_id: string };
+type OrgOpt = { id: string; code: string; name: string };
+type UnitOpt = { id: string; code: string; name: string; status: string; has_active_contract: boolean };
+
+/** Client + site(s) + contract basics → one pending contract per site, made from the accepted proposal. */
+export function ContractDraftDialog({
+  lead, quote, lines, previous, onClose,
+}: {
+  lead: CrmLead; quote: CrmQuote; lines: CrmQuoteLine[];
+  previous: { unit_id: string | null; site_name: string; customer_id?: string | null; start_date?: string | null; end_date?: string | null }[];
+  onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const session = useHasSupabaseSession();
+  const windows = useQuery({ queryKey: ["crm", "payroll-windows"], queryFn: () => fetchOpts("payroll_windows", "label"), enabled: session });
+  const billing = useQuery({ queryKey: ["crm", "billing-types"], queryFn: () => fetchOpts("billing_types", "name"), enabled: session });
+  const services = useQuery({ queryKey: ["crm", "service-types"], queryFn: () => fetchOpts("service_types", "name"), enabled: session });
+  const branches = useQuery({ queryKey: ["crm", "branches"], queryFn: async () => {
+    const { data, error } = await db.from("branches").select("id,name").order("name");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as { id: string; name: string }[];
+  }, enabled: session });
+  const orgs = useQuery({ queryKey: ["crm", "org-options"], queryFn: () => crmRpc<OrgOpt[]>("crm_org_options"), enabled: session });
+  const prevCustomer = lead.customer_id ?? previous.find((p) => p.customer_id)?.customer_id ?? null;
+  const [orgMode, setOrgMode] = useState<"new" | "existing">(prevCustomer ? "existing" : "new");
+  const [customerId, setCustomerId] = useState<string | null>(prevCustomer);
+  const [org, setOrg] = useState({ name: lead.company_name, address: lead.address, city: lead.city, state: lead.state, pincode: lead.pincode, gstin: lead.gstin, pan: "" });
+  const units = useQuery({ queryKey: ["crm", "unit-options", customerId], queryFn: () => crmRpc<UnitOpt[]>("crm_unit_options", { _customer: customerId }), enabled: session && orgMode === "existing" && !!customerId });
+  const siteNames = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const l of lines) { const k = l.site_name.trim().toLowerCase(); if (!seen.has(k)) seen.set(k, l.site_name.trim()); }
+    return [...seen.values()];
+  }, [lines]);
+  const [sites, setSites] = useState<SiteChoice[]>(() => siteNames.map((s) => {
+    const prev = previous.find((p) => p.site_name.trim().toLowerCase() === s.toLowerCase());
+    return {
+      site_name: s, mode: prev?.unit_id ? "existing" : "new", unit_id: prev?.unit_id ?? null,
+      name: s ? `${lead.company_name} — ${s}` : lead.company_name, address: lead.address, city: lead.city, state: lead.state, pincode: lead.pincode, branch_id: "",
+    };
+  }));
+  const today = new Date().toISOString().slice(0, 10);
+  const [c, setC] = useState({ start: previous[0]?.start_date ?? today, end: previous[0]?.end_date ?? "", window: "", billing: "", service: "", gst: "csgst" });
+  useEffect(() => { if (!c.window && windows.data?.length === 1) setC((x) => ({ ...x, window: windows.data![0].id })); }, [windows.data, c.window]);
+  const updSite = (i: number, p: Partial<SiteChoice>) => setSites(sites.map((s, j) => (j === i ? { ...s, ...p } : s)));
+  // Sites made for an earlier draft of this deal are inactive; they are offered under "Existing".
+  const unitOpts = (units.data ?? []).filter((u) => !u.has_active_contract);
+
+  const build = useMutation({
+    mutationFn: () => crmRpc("crm_build_contract_draft", {
+      _lead: lead.id, _quote: quote.id,
+      _contract: { start_date: c.start, end_date: c.end || null, payroll_window_id: c.window, billing_type_id: c.billing || null, service_type_id: c.service || null, gst_option: c.gst },
+      _org: orgMode === "existing" ? { customer_id: customerId } : { new: org },
+      _sites: sites.map((s) => s.mode === "existing" && orgMode === "existing"
+        ? { site_name: s.site_name, unit_id: s.unit_id }
+        : { site_name: s.site_name, new: { name: s.name, address: s.address, city: s.city, state: s.state, pincode: s.pincode, branch_id: s.branch_id || null } }),
+    }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Contract draft ready"); onClose(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not build the draft"),
+  });
+  const ready = !!c.start && !!c.window && (orgMode === "existing" ? !!customerId : org.name.trim().length > 1)
+    && sites.every((s) => (s.mode === "existing" && orgMode === "existing" ? !!s.unit_id : s.name.trim().length > 1));
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Build the contract draft</DialogTitle>
+          <DialogDescription>From proposal v{quote.version}. The new client and site stay switched off until leadership approves.</DialogDescription>
+        </DialogHeader>
+        <section className="space-y-3 rounded-2xl border border-border p-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm font-semibold">1. Client (organisation)</div>
+            <ModeSwitch value={orgMode} onChange={(m) => setOrgMode(m)} />
+          </div>
+          {orgMode === "existing" ? (
+            <Picker items={orgs.data ?? []} value={customerId} onChange={(id) => { setCustomerId(id); setSites(sites.map((s) => ({ ...s, unit_id: null }))); }} placeholder={orgs.isLoading ? "Loading…" : "Choose the client"} />
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Field label="Name" className="sm:col-span-2"><Input value={org.name} onChange={(e) => setOrg({ ...org, name: e.target.value })} /></Field>
+              <Field label="GSTIN"><Input value={org.gstin} onChange={(e) => setOrg({ ...org, gstin: e.target.value.toUpperCase() })} /></Field>
+              <Field label="PAN"><Input value={org.pan} onChange={(e) => setOrg({ ...org, pan: e.target.value.toUpperCase() })} /></Field>
+              <Field label="Billing address" className="sm:col-span-2"><Input value={org.address} onChange={(e) => setOrg({ ...org, address: e.target.value })} /></Field>
+              <Field label="City"><Input value={org.city} onChange={(e) => setOrg({ ...org, city: e.target.value })} /></Field>
+              <Field label="State"><Input value={org.state} onChange={(e) => setOrg({ ...org, state: e.target.value })} /></Field>
+              <Field label="Pincode"><Input inputMode="numeric" value={org.pincode} onChange={(e) => setOrg({ ...org, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></Field>
+            </div>
+          )}
+        </section>
+        {sites.map((s, i) => (
+          <section key={i} className="space-y-3 rounded-2xl border border-border p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 text-sm font-semibold">2. Site{sites.length > 1 ? ` — ${s.site_name || "main"}` : ""}</div>
+              <ModeSwitch value={orgMode === "new" ? "new" : s.mode} disabledExisting={orgMode === "new"} onChange={(m) => updSite(i, { mode: m })} />
+            </div>
+            {s.mode === "existing" && orgMode === "existing" ? (
+              <Picker items={unitOpts} value={s.unit_id} onChange={(id) => updSite(i, { unit_id: id })} disabled={!customerId}
+                placeholder={customerId ? `Choose the site (${unitOpts.length})` : "Choose the client first"} />
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Field label="Site name" className="sm:col-span-2"><Input value={s.name} onChange={(e) => updSite(i, { name: e.target.value })} /></Field>
+                <Field label="Site address" className="sm:col-span-2"><Input value={s.address} onChange={(e) => updSite(i, { address: e.target.value })} /></Field>
+                <Field label="City"><Input value={s.city} onChange={(e) => updSite(i, { city: e.target.value })} /></Field>
+                <Field label="State"><Input value={s.state} onChange={(e) => updSite(i, { state: e.target.value })} /></Field>
+                <Field label="Pincode"><Input inputMode="numeric" value={s.pincode} onChange={(e) => updSite(i, { pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></Field>
+                <Field label="Our branch">
+                  <Select value={s.branch_id || undefined} onValueChange={(v) => updSite(i, { branch_id: v })}>
+                    <SelectTrigger><SelectValue placeholder="Choose branch" /></SelectTrigger>
+                    <SelectContent>{(branches.data ?? []).map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                </Field>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {lines.filter((l) => l.site_name.trim().toLowerCase() === s.site_name.toLowerCase()).map((l) => `${l.quantity} × ${l.designation_label}`).join(", ")}
+            </p>
+          </section>
+        ))}
+        <section className="space-y-3 rounded-2xl border border-border p-3">
+          <div className="text-sm font-semibold">3. Contract</div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Field label="Start date"><Input type="date" value={c.start} onChange={(e) => setC({ ...c, start: e.target.value })} /></Field>
+            <Field label="End date (optional)"><Input type="date" value={c.end} onChange={(e) => setC({ ...c, end: e.target.value })} /></Field>
+            <Field label="Payroll window"><OptSelect value={c.window} onChange={(v) => setC({ ...c, window: v })} opts={windows.data ?? []} placeholder="Choose" /></Field>
+            <Field label="GST">
+              <Select value={c.gst} onValueChange={(v) => setC({ ...c, gst: v })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="csgst">CGST + SGST (same state)</SelectItem><SelectItem value="igst">IGST (other state)</SelectItem><SelectItem value="none">No GST</SelectItem></SelectContent>
+              </Select>
+            </Field>
+            <Field label="Billing type (optional)"><OptSelect value={c.billing} onChange={(v) => setC({ ...c, billing: v })} opts={billing.data ?? []} placeholder="Choose" /></Field>
+            <Field label="Service (optional)"><OptSelect value={c.service} onChange={(v) => setC({ ...c, service: v })} opts={services.data ?? []} placeholder="Choose" /></Field>
+          </div>
+        </section>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={() => build.mutate()} disabled={!ready || build.isPending}>{build.isPending ? "Building…" : previous.length ? "Build again" : "Build draft"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ModeSwitch({ value, onChange, disabledExisting }: { value: "new" | "existing"; onChange: (m: "new" | "existing") => void; disabledExisting?: boolean }) {
+  return (
+    <div className="flex shrink-0 rounded-lg border border-border p-0.5 text-xs">
+      {(["new", "existing"] as const).map((m) => (
+        <button key={m} type="button" disabled={m === "existing" && disabledExisting} onClick={() => onChange(m)}
+          className={cn("rounded-md px-2.5 py-1 disabled:opacity-40", value === m ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>
+          {m === "new" ? "New" : "Existing"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function OptSelect({ value, onChange, opts, placeholder }: { value: string; onChange: (v: string) => void; opts: Opt[]; placeholder: string }) {
+  return (
+    <Select value={value || undefined} onValueChange={onChange}>
+      <SelectTrigger><SelectValue placeholder={placeholder} /></SelectTrigger>
+      <SelectContent className="max-h-72">{opts.map((o) => <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>)}</SelectContent>
+    </Select>
+  );
+}
+
+export function SubmitDialog({ lead, onClose }: { lead: CrmLead; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [note, setNote] = useState("");
+  const send = useMutation({
+    mutationFn: () => crmRpc("crm_submit_for_approval", { _lead: lead.id, _note: note.trim() }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Sent to leadership"); onClose(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not send"),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Send to leadership</DialogTitle><DialogDescription>They will see the accepted proposal and the contract draft.</DialogDescription></DialogHeader>
+        <Field label="Message (optional)"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything leadership should know" /></Field>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={() => send.mutate()} disabled={send.isPending}><Send className="mr-1.5 h-4 w-4" /> Send</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Leadership decision on the deal (the approval engine applies it). */
+export function DecideDialog({ requestId, company, onClose }: { requestId: string; company: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [note, setNote] = useState("");
+  const decide = useMutation({
+    mutationFn: async (d: "approve" | "reject") => {
+      const { data, error } = await supabase.rpc("approval_decide" as never, { _id: requestId, _decision: d, _note: note.trim() } as never);
+      if (error) throw new Error(error.message);
+      return String(data);
+    },
+    onSuccess: (res) => {
+      qc.invalidateQueries();
+      toast.success(res === "approved" ? "Approved — the contract is live and recruitment has the openings" : res === "next_step" ? "Approved — sent to the next approver" : "Sent back to the rep");
+      onClose();
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Approve this deal?</DialogTitle><DialogDescription>{company}</DialogDescription></DialogHeader>
+        <p className="text-sm text-muted-foreground">Approving makes the client, the site and the contract live, marks the deal Won and sends the job openings to recruitment.</p>
+        <Field label="Message (needed to send back)"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => decide.mutate("reject")} disabled={!note.trim() || decide.isPending}><X className="mr-1 h-4 w-4" /> Send back</Button>
+          <Button onClick={() => decide.mutate("approve")} disabled={decide.isPending}><CheckCircle2 className="mr-1 h-4 w-4" /> Approve</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

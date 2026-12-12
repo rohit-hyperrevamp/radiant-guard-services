@@ -43,6 +43,9 @@ const EXPLICIT: Record<string, string> = {
   customer_manager: "organizations",
   field_visit: "field_sense",
   field_visits: "field_sense",
+  crm: "sales_marketing",
+  crm_lead: "sales_marketing",
+  crm_alert: "sales_marketing",
 };
 
 /** Module key a notification belongs to, or null when it is role-agnostic. */

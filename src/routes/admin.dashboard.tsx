@@ -156,6 +156,7 @@ import { EmployeeInsightsSection } from "@/components/EmployeeInsightsSection";
 import { PendingTracker } from "@/components/PendingTracker";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
 import { OpenPositionsCard } from "@/components/recruitment/OpenPositionsCard";
+import { MySalesCard, SalesTeamCard } from "@/components/sales/SalesDashboardCards";
 import { ClientContractPortfolioCard } from "@/components/ClientContractPortfolioCard";
 import {
   PayrollCoverageCard,
@@ -1504,6 +1505,8 @@ function DashboardPage() {
             {/* Below the fold: each card mounts (and fetches) only as it
                 scrolls near the viewport. */}
             {canWidget("open_positions") && <LazyMount minHeight={120}><OpenPositionsCard /></LazyMount>}
+            {can("sales_marketing") && canWidget("sales_mine") && <LazyMount minHeight={120}><MySalesCard /></LazyMount>}
+            {can("sales_marketing") && canWidget("sales") && <LazyMount minHeight={120}><SalesTeamCard /></LazyMount>}
             <LazyMount minHeight={120}><DepartmentTeamCard /></LazyMount>
             {canWidget("team_clients") && <LazyMount minHeight={240}><TeamClientsCard /></LazyMount>}
             {opsFocus ? (

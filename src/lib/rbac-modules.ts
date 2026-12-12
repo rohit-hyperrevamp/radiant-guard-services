@@ -94,8 +94,9 @@ export const RBAC_MODULES: ModuleDef[] = [
     icon: Sparkles,
     subModules: [
       { key: "dashboard", label: "Sales Dashboard", path: "/admin/sales/dashboard", icon: LayoutDashboard },
-      { key: "prospects", label: "Prospects (add / edit / delete / convert)", path: "/admin/sales/prospects", icon: Users },
-      { key: "quotes",    label: "Quotes", path: "/admin/sales/quotes", icon: FileText },
+      { key: "prospects", label: "Leads (add / edit / delete; reps see their own)", path: "/admin/sales/prospects", icon: Users },
+      { key: "quotes",    label: "Proposals", path: "/admin/sales/quotes", icon: FileText },
+      { key: "view_all",  label: "See every rep's leads, team numbers & send alerts (View)", path: "/admin/sales/prospects#view-all", icon: Users },
     ],
   },
   {
@@ -301,6 +302,8 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "w_team_clients", label: "Team members & client attendance", path: "", icon: LayoutDashboard },
       { key: "w_open_positions", label: "Open positions (job openings for referrals)", path: "", icon: LayoutDashboard },
       { key: "w_pending_approvals", label: "Pending approvals tracker (who it waits on, nudge)", path: "", icon: LayoutDashboard },
+      { key: "w_sales", label: "Sales team: pipeline, stale leads & alerts (needs Sales view-all)", path: "/admin/sales/dashboard", icon: LayoutDashboard },
+      { key: "w_sales_mine", label: "My sales: follow-ups due & alerts to acknowledge", path: "/admin/sales/prospects", icon: LayoutDashboard },
       { key: "w_team_people_only", label: "Show only own team in Live staff, birthdays & anniversaries (switch on to limit)", path: "", icon: LayoutDashboard },
       { key: "w_live_people", label: "Live now: field officers & staff", path: "", icon: LayoutDashboard },
       { key: "w_attendance_today", label: "Today’s attendance and mapped check-in locations", path: "/admin/live-staff", icon: Users },

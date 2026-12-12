@@ -3,7 +3,7 @@
 - Mixed-window charter statuses load via `batch_period_statuses(jsonb)` in one request — no per-window fan-out.
 - Approvals (payroll, onboarding, `approval_requests`) follow `workflow_steps` via `workflow_step_matches` (named people/department override role); sensitive employee fields change only through `approval_decide` — approvers stay configurable.
 - Login OTP SMS is sent and verified by the MSG91 OTP Widget in the browser — server sends get held (211).
-- CRM: `crm_*` gated by `current_user_can_crm()`; prospects convert via `OrgUnitChain` into a pending contract draft — Client Contracts holds contracts only.
+- CRM: `crm_*` gated by `current_user_can_crm()`; reps see own leads (owner_id) unless `sales_marketing::view_all`; every multi-step write is a `crm_*` RPC. Accepted proposal → `crm_build_contract_draft` (pending contract, inactive client/site) → `crm_submit_for_approval` (workflow `sales_deal_approval`) → `approval_apply` activates contract/client/site, marks Won and opens `rec_openings`; Won is never set by hand. Rates: copy a saved contract rate card or let the contracts team fill it — never invent. Client Contracts holds contracts only.
 - "View as user" mints the target session server-side (`startImpersonation`, super-admin verified), admin session kept in localStorage `radiant.impersonator`, sign-out `scope: "local"` — real RLS views.
 - Recruitment: `rec_*` gated by `current_user_can_recruit()`; `rec_onboard_candidate` inserts into `candidates` so one employee ID series is used.
 - Dashboard profitability is unit-level: invoice minus earned gross and employer contribution, posted values overriding computed ones.

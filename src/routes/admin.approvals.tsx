@@ -263,6 +263,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
           </div>
           {r.reason && <div><span className="text-muted-foreground">Note: </span>{r.reason}</div>}
           {r.workflow_key === "recruitment_onboarding" && <OfferSummary req={r} />}
+          {r.workflow_key === "sales_deal_approval" && <DealSummary payload={r.payload} entityId={r.entity_id} />}
           {r.workflow_key === "employee_onboarding" && r.entity_id && (
             <Link to="/admin/hr/joiners" search={{ review: r.entity_id } as never} className="text-sm font-medium text-accent hover:underline">
               Open the joiner's full details →
@@ -329,6 +330,34 @@ function OfferSummary({ req }: { req: Req }) {
       {req.payload?.rec_candidate_id && (
         <Link to="/admin/hr/recruitment/candidates/$recId" params={{ recId: req.payload.rec_candidate_id }} className="text-sm font-medium text-accent hover:underline">
           Open candidate — interviews, ratings, resume and documents →
+        </Link>
+      )}
+    </div>
+  );
+}
+
+type DealPayload = {
+  company?: string; lead_code?: string; quote_no?: string; version?: number; monthly_total?: number;
+  lines?: { designation: string; site: string; quantity: number; shift_hours: number; billing_rate: number }[];
+  contracts?: { prospect_code: string; site: string }[];
+};
+
+/** Sales deal: what the client accepted and which contract drafts go live on approval. */
+function DealSummary({ payload, entityId }: { payload: unknown; entityId: string | null }) {
+  const p = (payload ?? {}) as DealPayload;
+  return (
+    <div className="grid gap-2 rounded-xl bg-secondary/50 p-3">
+      <div className="font-medium">{p.company} · {p.lead_code} · proposal {p.quote_no} v{p.version}</div>
+      <ul className="text-xs text-muted-foreground">
+        {(p.lines ?? []).map((l, i) => (
+          <li key={i}>{l.quantity} × {l.designation}{l.site ? ` at ${l.site}` : ""} · {l.shift_hours} h · {inr(l.billing_rate)} per person / month</li>
+        ))}
+      </ul>
+      <div className="text-sm">Total <b>{inr(p.monthly_total ?? 0)}</b> per month · drafts {(p.contracts ?? []).map((c) => c.prospect_code).join(", ") || "—"}</div>
+      <p className="text-xs text-muted-foreground">Approving makes the client, site and contract live, marks the deal Won and sends the job openings to recruitment.</p>
+      {entityId && (
+        <Link to="/admin/sales/prospects/$leadId" params={{ leadId: entityId }} className="text-sm font-medium text-accent hover:underline">
+          Open the deal →
         </Link>
       )}
     </div>
