@@ -1,4 +1,5 @@
 import type * as React from "react";
+import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, ChevronDown, FileText, Printer, Users } from "lucide-react";
 
@@ -400,6 +401,7 @@ export function DashboardBento({
         </span>
         <Link
           to="/admin/contracts/client-contracts"
+          search={{ renewals: DASHBOARD_RENEWAL_DAYS }}
           className="inline-flex items-center gap-2 rounded-full bg-accent py-1.5 pl-4 pr-1.5 text-sm text-white"
         >
           Review renewals

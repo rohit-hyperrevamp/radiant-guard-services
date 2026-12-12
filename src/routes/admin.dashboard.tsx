@@ -1,4 +1,5 @@
 import { WorkTeamMap } from '@/components/WorkTeamMap';
+import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
 import { DepartmentTeamCard } from '@/components/DepartmentTeamCard';
 import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
 import { readDashboardFinance } from "@/lib/finance-summary-read";
@@ -2354,7 +2355,7 @@ function ContractsTile({
     ? "border-amber-200/70 bg-amber-50 text-amber-800 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-300"
     : "border-emerald-200/70 bg-emerald-50 text-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-300";
   return (
-    <Shell to="/admin/contracts/client-contracts" accent="amber">
+    <Shell to="/admin/contracts/client-contracts" search={hasExpiring ? { renewals: DASHBOARD_RENEWAL_DAYS } : undefined} accent="amber">
       <TileHeader accent="amber" label="Contracts" sub="Active client contracts" />
       <div className="relative mt-3 flex flex-col gap-1.5" title={hasExpiring && soonest?.end_date ? `Soonest: ${soonest.end_date}` : alertText}>
         <DotMatrix

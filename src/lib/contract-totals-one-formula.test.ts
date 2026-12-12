@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   cloneContractResource,
+  computeBenefitAmount,
   contractEditorTotals,
+  loadResourceLinesForEditor,
   normalizeResourceForEditor,
+  settleStepDeductions,
+  settleStepEmployer,
+  settleStepOverlay,
   type BenefitItem,
 } from "@/routes/admin.contracts.client-contracts";
 import { contractMonthlyBilling } from "./contract-rate-display";
@@ -118,5 +123,84 @@ describe("contract role total: inside the editor = outside on the resource list"
     const t = inside(r);
     expect(Number.isInteger(t.ctc)).toBe(true);
     expect(t.final).toBe(outside(r));
+  });
+
+  // CLI911 (CON10667, 12-Dec): list ₹16,489.19, editor ₹16,505.00. The editor read `gross`
+  // as wage components + Uniform Allowance benefit; payroll's `gross` is the wage components
+  // only, so the employer ESIC formula (which adds the uniform itself) counted it twice.
+  const cli911 = () =>
+    cloneContractResource({
+      id: "cli911",
+      designationId: "",
+      serviceTypeId: "",
+      quantity: 3,
+      shiftHours: 8,
+      components: [
+        { name: "Basic", amount: 5000 },
+        { name: "DA", amount: 3645 },
+        { name: "HRA 5% (Basic+DA)", amount: 432.25, formulaMode: "advanced", formulaExpression: "(basic + da) * 0.05" },
+        { name: "Bonus / Exgratia 8.33% (Basic+DA)", amount: 720.1285, formulaMode: "advanced", formulaExpression: "(basic + da) * 0.0833" },
+        { name: "NFH", amount: 518.7, formulaMode: "advanced", formulaExpression: "(basic + da) * 0.06" },
+        { name: "Conveyance Allowance", amount: 100 },
+        { name: "Leave (Paid Leaves @ 1%)", amount: 86.45, formulaMode: "advanced", formulaExpression: "(basic + da) * 0.01" },
+        { name: "Washing Allowance", amount: 100 },
+      ] as never,
+      payrollDayBaseId: null,
+      billingDayBaseId: null,
+      benefits: [formula("Uniform Allowance 3% (Basic+DA)", 259.35, "(basic + da) * 0.03", { contractOverride: true })],
+      deductions: [
+        formula("PF", 1037.4, "(basic + da) * 0.12"),
+        formula("ESIC", 182.28, "(gross - washing_allowance - leave_paid_leaves_1) * 0.0175", { capAmount: 21000 }),
+        line("Professional Tax", 200),
+      ],
+      employerContributions: [
+        line("Govt Labour Welfare Fund", 6),
+        formula("PF", 1123.85, "(basic + da) * 0.13"),
+        formula("ESIC", 511.1892, "(gross - washing_allowance + (basic + da) * 0.03) * 0.0475"),
+        formula("Gratuity 4% (Basic+DA)", 345.8, "(basic + da) * 0.04"),
+        formula("Custom Reliever Charges", 2141.45, "total_ctc / 6", { costComponentId: "__custom_reliever_charges__" }),
+        formula("Management Fee", 1499.02, "(total_ctc + reliever_charges) * 0.1"),
+      ],
+      roundOffFinal: false,
+      roundOffTotals: {},
+    } as never);
+
+  it("formula `gross` is payroll's gross: wage components only (CLI911 employer ESIC)", () => {
+    const r = cli911();
+    const esic = r.employerContributions[2];
+    expect(Math.round(computeBenefitAmount(esic, r.components, r.benefits, [], r.employerContributions) * 100) / 100).toBe(511.19);
+    const ded = settleStepDeductions(r.deductions, r.components, r.benefits, []);
+    expect(Math.round(ded[1].amount * 100) / 100).toBe(182.28);
+  });
+
+  it("opening CLI911 shows the list rate, and re-running its formulas changes nothing", () => {
+    const r = cli911();
+    expect(outside(r)).toBe(16489.19);
+    const opened = { ...r, ...loadResourceLinesForEditor(r, []) };
+    expect(contractEditorTotals(opened).final).toBe(16489.19);
+    const employer = settleStepEmployer(opened.employerContributions, opened.components, opened.benefits, []);
+    expect(contractEditorTotals({ ...opened, employerContributions: employer }).final).toBe(16489.19);
+  });
+
+  it("an opened role shows its saved statutory ESI, never a refilled one", () => {
+    const statutory = line("ESIC", 640, { calcType: "percentage", percentage: 3.25 });
+    const r = role([line("PF", 1950), statutory]);
+    expect(contractEditorTotals(normalizeResourceForEditor(r)).final).toBe(outside(r));
+    // Only after the user changes a line is the live statutory amount used.
+    expect(contractEditorTotals(normalizeResourceForEditor(r), { liveEsi: true }).final).not.toBe(outside(r));
+  });
+
+  it("editing a role never re-links a flat 'ESIC / Medical Insurance' amount (CLI2157)", () => {
+    const flat = line("ESIC / Medical Insurance", 2000, { calcType: null as never, costComponentId: "esi-master" });
+    const master = {
+      id: "esi-master", name: "ESIC / Medical Insurance", code: "ESIEMPLOYERCONTRIBUTIONNET", calcType: "percentage", percentage: 3.25,
+      baseComponents: [{ label: "Gross", operator: "+" }], capAmount: 21000, capFlatAmount: null, amount: null, state: "", description: "",
+      party: "employer", deductionCalcType: "earned_salary", fixedCalcMethod: "flat", fixedDutyComponents: [], fixedDutyDivisor: "base_days",
+      formulaMode: "advanced", formulaExpression: "gross * 0.0325",
+    } as never;
+    const r = role([line("PF", 3250), flat]);
+    const step = settleStepOverlay([master], r.components as never, r.benefits, []);
+    const employer = step.employer(r.employerContributions);
+    expect(employer.find((b) => b.name === "ESIC / Medical Insurance")?.amount).toBe(2000);
   });
 });

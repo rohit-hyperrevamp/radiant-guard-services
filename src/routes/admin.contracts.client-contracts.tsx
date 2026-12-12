@@ -1,4 +1,5 @@
 import { normalizeBaseComponents, normalizeFormulaLineBases } from "@/lib/base-components";
+import { addDaysISO, contractEndsWithin, todayIST } from "@/lib/contract-renewals";
 import {
   INVOICE_ED_MODES,
   INVOICE_ED_UNITS,
@@ -135,10 +136,16 @@ import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/contracts/client-contracts")({
-  validateSearch: (search: Record<string, unknown>): { status?: string; tab?: "prospect" | "client"; renewals?: true; unit?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { status?: string; tab?: "prospect" | "client"; renewals?: true | number; unit?: string } => ({
     status: typeof search.status === "string" ? search.status : undefined,
     tab: search.tab === "prospect" || search.tab === "client" ? search.tab : undefined,
-    renewals: search.renewals === true || search.renewals === "true" ? true : undefined,
+    // renewals=true → the page's own 6-month window; renewals=<days> → the dashboard's "due in N days" rule.
+    renewals:
+      search.renewals === true || search.renewals === "true"
+        ? true
+        : Number(search.renewals) > 0
+          ? Math.round(Number(search.renewals))
+          : undefined,
     unit: typeof search.unit === "string" ? search.unit : undefined,
   }),
   head: () => ({ meta: [
@@ -1308,18 +1315,8 @@ function useRolesList() {
 }
 
 
-export function useAllowanceTypes() {
-  const { data = [] } = useQuery({
-    queryKey: QK_ALW,
-    queryFn: async (): Promise<AllowanceType[]> => {
-      const { data, error } = await supabase
-        .from("allowance_types" as never)
-        .select("id,name,display_name,short_name,is_default,enabled,calc_type,percentage,base_components,cap_amount,include_in_ot,formula_mode,formula_expression,formula_version,fixed_calc_method,fixed_duty_components,fixed_duty_divisor,created_at")
-        .order("created_at", { ascending: true });
-      if (error) throw error;
-      return (data as unknown as Record<string, unknown>[])
-        .filter((r) => r.enabled !== false)
-        .map((r) => ({
+export function mapAllowanceTypeRow(r: Record<string, unknown>): AllowanceType {
+  return ({
           id: String(r.id),
           name: String(r.name),
           displayName: String(r.display_name || r.name),
@@ -1344,7 +1341,21 @@ export function useAllowanceTypes() {
           fixedDutyDivisor: (["base_days","days_in_month","payable_days","fixed_26"].includes(String(r.fixed_duty_divisor))
             ? (r.fixed_duty_divisor as "base_days"|"days_in_month"|"payable_days"|"fixed_26")
             : "base_days"),
-        }));
+        });
+}
+
+export function useAllowanceTypes() {
+  const { data = [] } = useQuery({
+    queryKey: QK_ALW,
+    queryFn: async (): Promise<AllowanceType[]> => {
+      const { data, error } = await supabase
+        .from("allowance_types" as never)
+        .select("id,name,display_name,short_name,is_default,enabled,calc_type,percentage,base_components,cap_amount,include_in_ot,formula_mode,formula_expression,formula_version,fixed_calc_method,fixed_duty_components,fixed_duty_divisor,created_at")
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return (data as unknown as Record<string, unknown>[])
+        .filter((r) => r.enabled !== false)
+        .map(mapAllowanceTypeRow);
     },
   });
   return data;
@@ -1369,7 +1380,15 @@ function useContractResources(contractId: string | null) {
         .eq("contract_id", contractId)
         .order("sort_order");
       if (error) throw error;
-      return (data as unknown as Record<string, unknown>[]).map((r) => ({
+      return (data as unknown as Record<string, unknown>[]).map(mapContractResourceRow);
+    },
+  });
+  return data;
+}
+
+/** One saved contract_resources row → ContractResource (also used by the rate audit). */
+export function mapContractResourceRow(r: Record<string, unknown>): ContractResource {
+  return ({
         id: String(r.id),
         designationId: r.designation_id ? String(r.designation_id) : "",
         roleKey: r.role_key ? String(r.role_key) : null,
@@ -1397,10 +1416,7 @@ function useContractResources(contractId: string | null) {
         invoiceDayRateFormula: (r as { invoice_day_rate_formula?: string | null }).invoice_day_rate_formula ?? null,
         invoiceEdPerHour: (r as { invoice_ed_per_hour?: boolean | null }).invoice_ed_per_hour === true,
         invoiceEdLabel: (r as { invoice_ed_label?: string | null }).invoice_ed_label ?? null,
-      }));
-    },
-  });
-  return data;
+      });
 }
 
 export function useBillingDayBases() {
@@ -1463,19 +1479,8 @@ export function usePayrollDayBases() {
   return data;
 }
 
-export function useCostComponentOptions() {
-  const { data = [] } = useQuery({
-    queryKey: QK_CC,
-    queryFn: async (): Promise<CostComponentOption[]> => {
-      const { data, error } = await supabase
-        .from("cost_components" as never)
-        .select("id,name,code,calc_type,percentage,base_components,cap_amount,cap_flat_amount,amount,state,enabled,sort_order,deduction_calc_type,fixed_calc_method,fixed_duty_components,fixed_duty_divisor,description,formula_mode,formula_expression,formula_version,party")
-        .order("sort_order")
-        .order("name");
-      if (error) throw error;
-      return (data as unknown as Record<string, unknown>[])
-        .filter((r) => r.enabled !== false)
-        .map((r) => ({
+export function mapCostComponentRow(r: Record<string, unknown>): CostComponentOption {
+  return ({
           id: String(r.id),
           name: String(r.name),
           code: String(r.code ?? ""),
@@ -1507,7 +1512,22 @@ export function useCostComponentOptions() {
           formulaMode: r.formula_mode == null ? null : String(r.formula_mode),
           formulaExpression: r.formula_expression == null ? null : String(r.formula_expression),
           formulaVersion: r.formula_version == null ? null : Number(r.formula_version),
-        }));
+        });
+}
+
+export function useCostComponentOptions() {
+  const { data = [] } = useQuery({
+    queryKey: QK_CC,
+    queryFn: async (): Promise<CostComponentOption[]> => {
+      const { data, error } = await supabase
+        .from("cost_components" as never)
+        .select("id,name,code,calc_type,percentage,base_components,cap_amount,cap_flat_amount,amount,state,enabled,sort_order,deduction_calc_type,fixed_calc_method,fixed_duty_components,fixed_duty_divisor,description,formula_mode,formula_expression,formula_version,party")
+        .order("sort_order")
+        .order("name");
+      if (error) throw error;
+      return (data as unknown as Record<string, unknown>[])
+        .filter((r) => r.enabled !== false)
+        .map(mapCostComponentRow);
     },
 
   });
@@ -1632,8 +1652,8 @@ export type EditorTotalsInput = {
  * Only statutory ESI lines (percentage, no formula) are filled with the live ESI amount,
  * and Save stores that same amount (`resolveStatutoryEsiLines`).
  */
-export function contractEditorTotals(r: EditorTotalsInput) {
-  const resolved = resolveStatutoryEsiLines(r);
+export function contractEditorTotals(r: EditorTotalsInput, opts: { liveEsi?: boolean } = {}) {
+  const resolved = resolveStatutoryEsiLines(r, opts.liveEsi === true);
   const refreshed = refreshBillingAddOns({
     components: resolved.components,
     benefits: resolved.benefits,
@@ -1665,7 +1685,7 @@ export function contractEditorTotals(r: EditorTotalsInput) {
 }
 
 /** Statutory ESI (percentage line without a formula) filled with the live ESI amount. */
-export function resolveStatutoryEsiLines<T extends EditorTotalsInput>(r: T) {
+export function resolveStatutoryEsiLines<T extends EditorTotalsInput>(r: T, liveEsi = true) {
   const components = r.components ?? [];
   const benefits = r.benefits ?? [];
   const deductions = r.deductions ?? [];
@@ -1673,7 +1693,8 @@ export function resolveStatutoryEsiLines<T extends EditorTotalsInput>(r: T) {
   const sumOf = (lines: { amount?: unknown }[]) => lines.reduce((s, x) => s + (Number(x.amount) || 0), 0);
   const washing = sumOf(components.filter((c) => /\bwashing\b/i.test(c.name)));
   const conveyance = sumOf(components.filter((c) => /\bconveyance\b|\bconv\.?\b/i.test(c.name)));
-  const esiBase = Math.max(0, sumOf(components) + sumOf(benefits.filter((b) => !isBillingAddOn(b))) - washing - conveyance);
+  // Payroll's statutory ESI base: earned wage components (no benefits) − washing − conveyance.
+  const esiBase = Math.max(0, sumOf(components) - washing - conveyance);
   const esiEmpItem = deductions.find(isEsiItem);
   const esiErItem = employerContributions.find(isEsiItem);
   const esiEmpPct = esiEmpItem && Number(esiEmpItem.percentage) > 0 ? Number(esiEmpItem.percentage) : 0.75;
@@ -1683,8 +1704,11 @@ export function resolveStatutoryEsiLines<T extends EditorTotalsInput>(r: T) {
     (esiErItem && Number(esiErItem.capAmount) > 0 && Number(esiErItem.capAmount)) ||
     21000;
   const esiEligible = esiBase > 0 && esiBase <= esiCap;
-  const esiEmployeeAmount = esiEligible ? Math.ceil(esiBase * (esiEmpPct / 100)) : 0;
-  const esiEmployerAmount = esiEligible ? Math.ceil(esiBase * (esiErPct / 100)) : 0;
+  // A role that has only been opened shows its saved statutory ESI (what the list, view and
+  // invoice use). The live amount is filled in only once the user has changed a line.
+  const savedEsi = (list: BenefitItem[]) => Number(list.find((b) => isStatutoryEsi(b))?.amount) || 0;
+  const esiEmployeeAmount = !liveEsi ? savedEsi(deductions) : esiEligible ? Math.ceil(esiBase * (esiEmpPct / 100)) : 0;
+  const esiEmployerAmount = !liveEsi ? savedEsi(employerContributions) : esiEligible ? Math.ceil(esiBase * (esiErPct / 100)) : 0;
   const fill = (list: BenefitItem[], amount: number) =>
     list.map((b) => (isStatutoryEsi(b) && Number(b.amount) !== amount ? { ...b, amount } : b));
   return {
@@ -1813,7 +1837,10 @@ function syncResourceComponentMasterFields(
   return {
     ...component,
     allowanceId: at.id,
-    name: at.shortName || at.displayName || at.name,
+    // Keep the saved line name: other lines' formulas, payroll and invoices refer to pay
+    // lines by it (e.g. a reliever on `paid_holiday`). Renaming to the master's short name
+    // on open changed those formulas — CLI2949 reliever read Paid Holiday as ₹0.
+    name: component.name?.trim() ? component.name : at.shortName || at.displayName || at.name,
     // Per-resource OT selection — keep the resource's own choice.
     includeInOt: component.includeInOt !== false,
 
@@ -2047,10 +2074,11 @@ function computeBenefitAmountExact(
     const ctx: FormulaContext = {
       basic: 0,
       da: 0,
-      gross: componentsTotal + benefitsTotal,
-      // Earned gross is the wage-component total only. Cost benefits are
-      // included in the broader contract gross above, but must not inflate
-      // statutory ESIC formulas such as earned gross - WA - conveyance.
+      // `gross` means what payroll means: the wage components only (payroll-calc
+      // `baseFormulaCtx.gross`). Benefits such as Uniform Allowance are not in it —
+      // a formula that needs them names them. Billing add-ons keep the wider gross
+      // that `liveAddOnAmount` (list and invoice) uses.
+      gross: isBillingAddOn(benefit as never) ? componentsTotal + benefitsTotal : componentsTotal,
       earned_gross: componentsTotal,
       earnedgross: componentsTotal,
       earned_wages: componentsTotal,
@@ -2098,7 +2126,8 @@ function computeBenefitAmountExact(
   const grossOf = (label: string): number => {
     const l = norm(label);
     if (l === "gross") {
-      return componentsTotal + benefitsTotal;
+      // Payroll's percentage base "Gross" is the wage components (benefitAmountFromConfig).
+      return isBillingAddOn(benefit as never) ? componentsTotal + benefitsTotal : componentsTotal;
     }
     if (l === "ctc" || l === "total ctc") {
       return componentsTotal + benefitsTotal + employerTotal;
@@ -2148,6 +2177,218 @@ function computeBenefitAmountExact(
         : (Number(benefit.percentage) || 0) * benefit.capAmount / 100;
   }
   return Math.round(amt * 100) / 100;
+}
+
+
+// ---- Editor settle steps ---------------------------------------------------
+// Each step is the body of one ResourceEditor effect (pure, so it can be tested).
+// They run only after the user changes a line: a role opens with its saved lines.
+
+export function settleStepComponents(prev: ResourceComponent[], allowanceTypes: AllowanceType[]): ResourceComponent[] {
+      let changed = false;
+      const next = prev.map((c) => {
+        // A source-card amount marked fixed is authoritative. The allowance
+        // master may use a generic formula that is valid for new contracts but
+        // must not recalculate this imported contract line.
+        if (c.calcType === "fixed" && !hasConfiguredFormula(c)) return c;
+        if (c.contractOverride) return c;
+        const at = findAllowanceForResourceComponent(c, allowanceTypes);
+        if (!at) return c;
+        const hasFormula = hasConfiguredFormula(at);
+        if (!hasFormula && at.calcType !== "percentage") return c;
+        const others = prev.filter((x) => x !== c);
+        const newAmt = computeBenefitAmount(
+          {
+            calcType: at.calcType,
+            percentage: at.percentage,
+            baseComponents: at.baseComponents,
+            capAmount: at.capAmount,
+            capFlatAmount: null,
+            amount: 0,
+            formulaMode: at.formulaMode ?? null,
+            formulaExpression: at.formulaExpression ?? null,
+            name: at.shortName || at.displayName || at.name,
+            roundOff: c.roundOff,
+          },
+          others,
+          [],
+          allowanceTypes,
+        );
+        const synced = {
+          ...c,
+          // includeInOt is a per-resource OT choice — never overwritten by the master
+          includeInOt: c.includeInOt !== false,
+          formulaMode: at.formulaMode ?? null,
+          formulaExpression: at.formulaExpression ?? null,
+          formulaVersion: at.formulaVersion ?? null,
+          amount: newAmt,
+        };
+        const metaChanged =
+          c.allowanceId !== synced.allowanceId ||
+          c.name !== synced.name ||
+          c.formulaMode !== synced.formulaMode ||
+          c.formulaExpression !== synced.formulaExpression ||
+          c.formulaVersion !== synced.formulaVersion;
+        if (!metaChanged && Math.abs((Number(c.amount) || 0) - newAmt) < 0.005) return c;
+        changed = true;
+        return synced;
+      });
+      return changed ? next : prev;
+  return changed ? next : prev;
+}
+
+export function settleStepBenefits(prev: BenefitItem[], components: ResourceComponent[], allowanceTypes: AllowanceType[]): BenefitItem[] {
+  return prev.map((b) =>
+    b.calcType === "percentage" || hasConfiguredFormula(b)
+      ? { ...b, amount: computeBenefitAmount(b, components, [], allowanceTypes) }
+      : b,
+  );
+}
+
+export function settleStepDeductions(prev: BenefitItem[], components: ResourceComponent[], benefits: BenefitItem[], allowanceTypes: AllowanceType[]): BenefitItem[] {
+  return prev.map((b) =>
+    b.calcType === "percentage" || hasConfiguredFormula(b)
+      ? { ...b, amount: computeBenefitAmount(b, components, benefits, allowanceTypes) }
+      : b,
+  );
+}
+
+export function settleStepEmployer(prev: BenefitItem[], components: ResourceComponent[], benefits: BenefitItem[], allowanceTypes: AllowanceType[]): BenefitItem[] {
+  const hasFormula = (b: BenefitItem) => hasConfiguredFormula(b);
+  const refsCtc = (b: BenefitItem) =>
+    formulaReferencesCtc(b.formulaExpression) ||
+    b.baseComponents.some((x) => {
+      const l = x.label.trim().toLowerCase();
+      return l === "ctc" || l === "total ctc";
+    });
+  const firstPass = prev.map((b) =>
+    (b.calcType === "percentage" || hasFormula(b)) && !refsCtc(b)
+      ? { ...b, amount: computeBenefitAmount(b, components, benefits, allowanceTypes) }
+      : b,
+  );
+  const ctcBase = firstPass.filter((b) => !refsCtc(b) && !isBillingAddOn(b));
+  return applyCtcPass(firstPass, ctcBase, (b, base) =>
+    computeBenefitAmount(b, components, benefits, allowanceTypes, base),
+    (b) => (b.calcType === "percentage" || hasFormula(b)) && refsCtc(b),
+  );
+}
+
+export function settleStepOverlay(
+  costComponents: CostComponentOption[],
+  components: ResourceComponent[],
+  benefits: BenefitItem[],
+  allowanceTypes: AllowanceType[],
+): {
+  benefits: (prev: BenefitItem[]) => BenefitItem[];
+  deductions: (prev: BenefitItem[]) => BenefitItem[];
+  employer: (prev: BenefitItem[]) => BenefitItem[];
+} {
+  const byId = new Map(costComponents.map((c) => [c.id, c]));
+  const componentNameKey = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  const findMaster = (b: BenefitItem) => {
+    // Lines edited on this contract belong to the contract, not the master.
+    if (b.contractOverride) return undefined;
+    // Do not hydrate source-locked fixed rows from a generic master formula. A saved amount
+    // with no calculation type counts as fixed too — e.g. "ESIC / Medical Insurance" ₹2,000
+    // (CLI2157), which payroll and invoices pay as is; re-linking it made it ₹335 on any edit.
+    if ((b.calcType === "fixed" || !b.calcType) && !hasConfiguredFormula(b)) return undefined;
+    // Custom (manually entered) billing add-ons have synthetic ids and must
+    // never be re-linked to a master formula.
+    if (String(b.costComponentId).startsWith("__")) return undefined;
+    const resolved = (() => {
+      const byStoredId = byId.get(b.costComponentId);
+      if (byStoredId) return byStoredId;
+      const key = componentNameKey(b.name);
+      if (!key) return undefined;
+      const exactName = costComponents.find((c) => componentNameKey(c.name) === key);
+      if (exactName) return exactName;
+      if (isRelieverLine(b)) {
+        return costComponents.find((c) => componentNameKey(c.name) === "relievercharges");
+      }
+      return undefined;
+    })();
+    // EPF without the ₹15,000 ceiling, or ESI without a formula, is upgraded
+    // to the canonical statutory master (capped Gross − HRA EPF / gross-based
+    // ESIC) so the contract shows ₹1,800 / ₹1,950 and the correct ESIC.
+    const canonical = canonicalStatutoryMaster(resolved ?? b, costComponents);
+    return canonical ?? resolved;
+  };
+
+
+  const overlay = (b: BenefitItem): BenefitItem => {
+    // Older contract rows may carry a deleted/replaced component ID. Recover
+    // the current master by its stable display name so formula updates apply.
+    const m = findMaster(b);
+    if (!m) return b;
+    const synced: BenefitItem = {
+      ...b,
+      costComponentId: m.id,
+      name: m.name,
+      calcType: m.calcType,
+      percentage: m.percentage,
+      baseComponents: m.baseComponents,
+      capAmount: m.capAmount,
+      capFlatAmount: m.capFlatAmount,
+      formulaMode: m.formulaMode ?? null,
+      formulaExpression: m.formulaExpression ?? null,
+      formulaVersion: m.formulaVersion ?? null,
+    };
+    const unchanged =
+      b.costComponentId === synced.costComponentId &&
+      b.name === synced.name &&
+      b.calcType === synced.calcType &&
+      b.percentage === synced.percentage &&
+      JSON.stringify(b.baseComponents) === JSON.stringify(synced.baseComponents) &&
+      b.capAmount === synced.capAmount &&
+      b.capFlatAmount === synced.capFlatAmount &&
+      b.formulaMode === synced.formulaMode &&
+      b.formulaExpression === synced.formulaExpression &&
+      b.formulaVersion === synced.formulaVersion;
+    return unchanged ? b : synced;
+  };
+  const benefitsStep = (prev: BenefitItem[]) => {
+    const next = prev.map(overlay);
+    return next.some((b, i) => b !== prev[i]) ? next : prev;
+  };
+  const deductionsStep = (prev: BenefitItem[]) => {
+    const next = prev.map((b) => {
+      const synced = overlay(b);
+      if (synced === b) return b;
+      return synced.calcType === "percentage" || hasConfiguredFormula(synced)
+        ? { ...synced, amount: computeBenefitAmount(synced, components, benefits, allowanceTypes) }
+        : synced;
+    });
+    return next.some((b, i) => b !== prev[i]) ? next : prev;
+  };
+
+  const employerStep = (prev: BenefitItem[]) => {
+    const synced = prev.map(overlay);
+    const referencesCtc = (b: BenefitItem) =>
+      formulaReferencesCtc(b.formulaExpression) ||
+      b.baseComponents.some((base) => /^(total\s+)?ctc$/i.test(base.label.trim()));
+    const firstPass = synced.map((b) =>
+      (b.calcType === "percentage" || hasConfiguredFormula(b)) && !referencesCtc(b)
+        ? { ...b, amount: computeBenefitAmount(b, components, benefits, allowanceTypes) }
+        : b,
+    );
+    const ctcContributions = firstPass.filter((b) => !referencesCtc(b) && !isBillingAddOn(b));
+    const next = applyCtcPass(firstPass, ctcContributions, (b, base) =>
+      computeBenefitAmount(b, components, benefits, allowanceTypes, base),
+      (b) => (b.calcType === "percentage" || hasConfiguredFormula(b)) && referencesCtc(b),
+    );
+    return next.some((b, i) => b !== prev[i]) ? next : prev;
+  };
+  return { benefits: benefitsStep, deductions: deductionsStep, employer: employerStep };
+}
+
+/** Lines a saved role starts with when the editor opens (before the settle steps). */
+export function loadResourceLinesForEditor(initial: ContractResource, allowanceTypes: AllowanceType[]) {
+  const components = initial.components.map((c) => syncResourceComponentMasterFields(c, allowanceTypes));
+  const loadedBenefits = initial.benefits.map(cloneBenefitItem);
+  const deductions = (initial.deductions ?? []).map(cloneBenefitItem);
+  const loadedEmployer = (initial.employerContributions ?? []).map(cloneBenefitItem);
+  const addOns = normalizeBillingAddOns(loadedBenefits, loadedEmployer);
+  return { components, benefits: addOns.benefits, deductions, employerContributions: addOns.employerContributions };
 }
 
 async function persistResources(contractId: string, resources: ContractResource[]) {
@@ -2856,6 +3097,11 @@ function ClientContractsPage() {
     (ClientContract & { unitName?: string; unitCode?: string; orgName?: string }) | null
   >(null);
   const [renewalOnly, setRenewalOnly] = useState(false);
+  // Set only by the dashboard link (?renewals=60): same end-date rule as its count.
+  const [renewalDays, setRenewalDays] = useState<number | null>(null);
+  useEffect(() => {
+    if (!renewalOnly) setRenewalDays(null);
+  }, [renewalOnly]);
 
   const [tab, setTab] = useSessionState<RecordType>("admin.contracts.client-contracts:tab", "client");
   const [approvalTarget, setApprovalTarget] = useState<{
@@ -2876,6 +3122,7 @@ function ClientContractsPage() {
       setTab("client");
       setStatusFilter([]);
       setRenewalOnly(true);
+      if (typeof search.renewals === "number") setRenewalDays(search.renewals);
     }
     if (search.unit) {
       setTab("client");
@@ -2905,7 +3152,10 @@ function ClientContractsPage() {
     return { from: today, to: addMonthsISO(today, 6) };
   }, []);
 
-  const isUpForRenewal = (c: { recordType: RecordType; status: ContractStatus; expiryDate: string; endDate: string }) => {
+  type RenewalCandidate = { recordType: RecordType; status: ContractStatus; expiryDate: string; endDate: string };
+  const isUpForRenewal = (c: RenewalCandidate) =>
+    renewalDays != null ? contractEndsWithin(c, renewalDays) : isUpForRenewal6m(c);
+  const isUpForRenewal6m = (c: RenewalCandidate) => {
     if (c.recordType !== "client") return false;
     if (c.status !== "active") return false;
     const due = c.expiryDate || c.endDate;
@@ -2926,7 +3176,7 @@ function ClientContractsPage() {
         return true;
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enriched, tab, renewalOnly, renewalWindow, statusFilter, orgFilter, unitFilter, windowFilter],
+    [enriched, tab, renewalOnly, renewalDays, renewalWindow, statusFilter, orgFilter, unitFilter, windowFilter],
   );
 
   const stateOptions = useMemo(() => {
@@ -2985,14 +3235,18 @@ function ClientContractsPage() {
       .sort((a, b) => a.r - b.r || a.i - b.i)
       .map((x) => x.c);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enriched, query, statusFilter, orgFilter, unitFilter, stateFilter, cityFilter, windowFilter, tab, renewalOnly, renewalWindow]);
+  }, [enriched, query, statusFilter, orgFilter, unitFilter, stateFilter, cityFilter, windowFilter, tab, renewalOnly, renewalDays, renewalWindow]);
 
   const pg = usePagination(filtered);
 
   const renewalCount6m = useMemo(
-    () => items.filter(isUpForRenewal).length,
+    () => items.filter(isUpForRenewal6m).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [items, renewalWindow],
+  );
+  const renewalCountDays = useMemo(
+    () => (renewalDays == null ? 0 : items.filter((c) => contractEndsWithin(c, renewalDays)).length),
+    [items, renewalDays],
   );
 
   const hasFilters =
@@ -3237,9 +3491,13 @@ function ClientContractsPage() {
         <InsightStrip
           items={[
             {
-              label: "Renewals ≤ 6 months",
-              value: isLoading ? "—" : renewalCount6m.toLocaleString("en-IN"),
-              sub: renewalOnly ? "showing renewals — tap to clear" : "tap to list them",
+              label: renewalDays != null ? `Ending ≤ ${renewalDays} days` : "Renewals ≤ 6 months",
+              value: isLoading ? "—" : (renewalDays != null ? renewalCountDays : renewalCount6m).toLocaleString("en-IN"),
+              sub: renewalOnly
+                ? renewalDays != null
+                  ? `showing contracts ending in ${renewalDays} days — tap to clear`
+                  : "showing renewals — tap to clear"
+                : "tap to list them",
               active: renewalOnly,
               onClick: () => {
                 setTab("client");
@@ -3373,7 +3631,9 @@ function ClientContractsPage() {
             )}
             {renewalOnly && (
               <span className="rounded-full bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning">
-                Up for renewal by {renewalWindow.to}
+                {renewalDays != null
+                  ? `Ending by ${addDaysISO(todayIST(), renewalDays)} (next ${renewalDays} days)`
+                  : `Up for renewal by ${renewalWindow.to}`}
               </span>
             )}
           </>
@@ -5727,6 +5987,14 @@ export function ResourceFormDialog({
   const [employerPickerOpen, setEmployerPickerOpen] = useState(false);
   const [employerQuery, setEmployerQuery] = useState("");
   const [resourceBaselineSnapshot, setResourceBaselineSnapshot] = useState("");
+  /**
+   * The lines the role opened with. While components and benefits are still these exact
+   * arrays the user has changed nothing, so no formula, master sync or ESI refill runs —
+   * the editor shows the saved figures, identical to the resource list, view and invoice.
+   */
+  const loadedLinesRef = useRef<{ components: ResourceComponent[]; benefits: BenefitItem[]; load: number } | null>(null);
+  // Bumped on every load, so effects still holding the previous render's lines are skipped.
+  const [loadNo, setLoadNo] = useState(0);
   /** Which deduction / employer line has its rule editor open. */
   const [ruleEditKey, setRuleEditKey] = useState<string | null>(null);
   const dialogContentRef = useRef<HTMLDivElement | null>(null);
@@ -5746,16 +6014,16 @@ export function ResourceFormDialog({
   useEffect(() => {
     if (!open) return;
     if (initial) {
-      const nextComponents = (() => {
-        return initial.components
-          .map((c) => syncResourceComponentMasterFields(c, allowanceTypes));
-      })();
-      const loadedBenefits = initial.benefits.map(cloneBenefitItem);
-      const nextDeductions = (initial.deductions ?? []).map(cloneBenefitItem);
-      const loadedEmployerContributions = (initial.employerContributions ?? []).map(cloneBenefitItem);
-      const normalizedAddOns = normalizeBillingAddOns(loadedBenefits, loadedEmployerContributions);
-      const nextBenefits = normalizedAddOns.benefits;
-      const nextEmployerContributions = normalizedAddOns.employerContributions;
+      // Open with the saved lines exactly as the resource list, the view and invoices use
+      // them. Nothing is recalculated until the user changes a line (see `linesEdited`).
+      const start = loadResourceLinesForEditor(initial, allowanceTypes);
+      const load = (loadedLinesRef.current?.load ?? loadNo) + 1;
+      loadedLinesRef.current = { components: start.components, benefits: start.benefits, load };
+      setLoadNo(load);
+      const nextComponents = start.components;
+      const nextBenefits = start.benefits;
+      const nextDeductions = start.deductions;
+      const nextEmployerContributions = start.employerContributions;
       setDesignationId(initial.designationId);
       setRoleKey(initial.roleKey ?? "");
       setServiceTypeId(initial.serviceTypeId);
@@ -5782,6 +6050,7 @@ export function ResourceFormDialog({
       setInvoiceEdLabel(initial.invoiceEdLabel ?? "");
       setResourceBaselineSnapshot(serializeContractResources([{ ...initial, otMultiplier: Number(initial.otMultiplier ?? 1) || 1, otBasis: initial.otBasis ?? "components", otFormula: initial.otFormula ?? "", otEsi: initial.otEsi?.enabled ? { ...initial.otEsi } : null, components: nextComponents, benefits: nextBenefits, deductions: nextDeductions, employerContributions: nextEmployerContributions, roundOffFinal: initial.roundOffFinal === true, roundOffTotals: { ...(initial.roundOffTotals ?? {}) } }]));
     } else {
+      loadedLinesRef.current = null;
       const nextComponents = allowanceTypes
         .filter((a) => a.isDefault)
         .map((a) => ({
@@ -5851,6 +6120,12 @@ export function ResourceFormDialog({
   );
   const resourceHasChanges = resourceBaselineSnapshot !== "" && currentResourceSnapshot !== resourceBaselineSnapshot;
 
+  const linesEdited = () => {
+    const loaded = loadedLinesRef.current;
+    if (!loaded) return true; // new role: formulas run as the user builds it
+    if (loaded.load !== loadNo) return false; // this render predates the load
+    return components !== loaded.components || benefits !== loaded.benefits;
+  };
   const gross = components.reduce((s, c) => s + (Number(c.amount) || 0), 0);
   const usedIds = new Set(components.map((c) => c.allowanceId));
   const availableExtras = allowanceTypes.filter((a) => !usedIds.has(a.id) && !isHiddenAllowanceChoice(a.name));
@@ -5864,198 +6139,33 @@ export function ResourceFormDialog({
   // whenever any other component changes. Skips self-reference and no-ops
   // when the amount is unchanged so React doesn't re-render in a loop.
   useEffect(() => {
-    setComponents((prev) => {
-      let changed = false;
-      const next = prev.map((c) => {
-        // A source-card amount marked fixed is authoritative. The allowance
-        // master may use a generic formula that is valid for new contracts but
-        // must not recalculate this imported contract line.
-        if (c.calcType === "fixed" && !hasConfiguredFormula(c)) return c;
-        if (c.contractOverride) return c;
-        const at = findAllowanceForResourceComponent(c, allowanceTypes);
-        if (!at) return c;
-        const hasFormula = hasConfiguredFormula(at);
-        if (!hasFormula && at.calcType !== "percentage") return c;
-        const others = prev.filter((x) => x !== c);
-        const newAmt = computeBenefitAmount(
-          {
-            calcType: at.calcType,
-            percentage: at.percentage,
-            baseComponents: at.baseComponents,
-            capAmount: at.capAmount,
-            capFlatAmount: null,
-            amount: 0,
-            formulaMode: at.formulaMode ?? null,
-            formulaExpression: at.formulaExpression ?? null,
-            name: at.shortName || at.displayName || at.name,
-            roundOff: c.roundOff,
-          },
-          others,
-          [],
-          allowanceTypes,
-        );
-        const synced = {
-          ...c,
-          // includeInOt is a per-resource OT choice — never overwritten by the master
-          includeInOt: c.includeInOt !== false,
-          formulaMode: at.formulaMode ?? null,
-          formulaExpression: at.formulaExpression ?? null,
-          formulaVersion: at.formulaVersion ?? null,
-          amount: newAmt,
-        };
-        const metaChanged =
-          c.allowanceId !== synced.allowanceId ||
-          c.name !== synced.name ||
-          c.formulaMode !== synced.formulaMode ||
-          c.formulaExpression !== synced.formulaExpression ||
-          c.formulaVersion !== synced.formulaVersion;
-        if (!metaChanged && Math.abs((Number(c.amount) || 0) - newAmt) < 0.005) return c;
-        changed = true;
-        return synced;
-      });
-      return changed ? next : prev;
-    });
+    if (!linesEdited()) return;
+    setComponents((prev) => settleStepComponents(prev, allowanceTypes));
   }, [components, allowanceTypes]);
 
   // Recompute percentage/formula benefits whenever wage components change
   const hasFormula = (b: BenefitItem) => hasConfiguredFormula(b);
   useEffect(() => {
-    setBenefits((prev) =>
-      prev.map((b) =>
-        b.calcType === "percentage" || hasFormula(b)
-          ? { ...b, amount: computeBenefitAmount(b, components, [], allowanceTypes) }
-          : b,
-      ),
-    );
+    if (!linesEdited()) return;
+    setBenefits((prev) => settleStepBenefits(prev, components, allowanceTypes));
   }, [components, allowanceTypes]);
 
-  // Deductions/employer contributions also depend on benefits (Gross = components + benefits)
+  // Deductions/employer contributions also depend on benefits (named benefit lines).
   useEffect(() => {
-    setDeductions((prev) =>
-      prev.map((b) =>
-        b.calcType === "percentage" || hasFormula(b)
-          ? { ...b, amount: computeBenefitAmount(b, components, benefits, allowanceTypes) }
-          : b,
-      ),
-    );
-    setEmployerContributions((prev) => {
-      const refsCtc = (b: BenefitItem) =>
-        formulaReferencesCtc(b.formulaExpression) ||
-        b.baseComponents.some((x) => {
-          const l = x.label.trim().toLowerCase();
-          return l === "ctc" || l === "total ctc";
-        });
-      const firstPass = prev.map((b) =>
-        (b.calcType === "percentage" || hasFormula(b)) && !refsCtc(b)
-          ? { ...b, amount: computeBenefitAmount(b, components, benefits, allowanceTypes) }
-          : b,
-      );
-      const ctcBase = firstPass.filter((b) => !refsCtc(b) && !isBillingAddOn(b));
-      return applyCtcPass(firstPass, ctcBase, (b, base) =>
-        computeBenefitAmount(b, components, benefits, allowanceTypes, base),
-        (b) => (b.calcType === "percentage" || hasFormula(b)) && refsCtc(b),
-      );
-    });
+    if (!linesEdited()) return;
+    setDeductions((prev) => settleStepDeductions(prev, components, benefits, allowanceTypes));
+    setEmployerContributions((prev) => settleStepEmployer(prev, components, benefits, allowanceTypes));
   }, [components, benefits, allowanceTypes]);
 
   // Overlay latest formula_mode / formula_expression from Cost Component master
   // onto loaded benefits/deductions/employer rows so existing contracts pick up
   // formula edits made in Control Center without needing to re-save the row.
   useEffect(() => {
-    if (!costComponents.length) return;
-    const byId = new Map(costComponents.map((c) => [c.id, c]));
-    const componentNameKey = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
-    const findMaster = (b: BenefitItem) => {
-      // Lines edited on this contract belong to the contract, not the master.
-      if (b.contractOverride) return undefined;
-      // Do not hydrate source-locked fixed rows from a generic master formula.
-      if (b.calcType === "fixed" && !hasConfiguredFormula(b)) return undefined;
-      // Custom (manually entered) billing add-ons have synthetic ids and must
-      // never be re-linked to a master formula.
-      if (String(b.costComponentId).startsWith("__")) return undefined;
-      const resolved = (() => {
-        const byStoredId = byId.get(b.costComponentId);
-        if (byStoredId) return byStoredId;
-        const key = componentNameKey(b.name);
-        if (!key) return undefined;
-        const exactName = costComponents.find((c) => componentNameKey(c.name) === key);
-        if (exactName) return exactName;
-        if (isRelieverLine(b)) {
-          return costComponents.find((c) => componentNameKey(c.name) === "relievercharges");
-        }
-        return undefined;
-      })();
-      // EPF without the ₹15,000 ceiling, or ESI without a formula, is upgraded
-      // to the canonical statutory master (capped Gross − HRA EPF / gross-based
-      // ESIC) so the contract shows ₹1,800 / ₹1,950 and the correct ESIC.
-      const canonical = canonicalStatutoryMaster(resolved ?? b, costComponents);
-      return canonical ?? resolved;
-    };
-
-
-    const overlay = (b: BenefitItem): BenefitItem => {
-      // Older contract rows may carry a deleted/replaced component ID. Recover
-      // the current master by its stable display name so formula updates apply.
-      const m = findMaster(b);
-      if (!m) return b;
-      const synced: BenefitItem = {
-        ...b,
-        costComponentId: m.id,
-        name: m.name,
-        calcType: m.calcType,
-        percentage: m.percentage,
-        baseComponents: m.baseComponents,
-        capAmount: m.capAmount,
-        capFlatAmount: m.capFlatAmount,
-        formulaMode: m.formulaMode ?? null,
-        formulaExpression: m.formulaExpression ?? null,
-        formulaVersion: m.formulaVersion ?? null,
-      };
-      const unchanged =
-        b.costComponentId === synced.costComponentId &&
-        b.name === synced.name &&
-        b.calcType === synced.calcType &&
-        b.percentage === synced.percentage &&
-        JSON.stringify(b.baseComponents) === JSON.stringify(synced.baseComponents) &&
-        b.capAmount === synced.capAmount &&
-        b.capFlatAmount === synced.capFlatAmount &&
-        b.formulaMode === synced.formulaMode &&
-        b.formulaExpression === synced.formulaExpression &&
-        b.formulaVersion === synced.formulaVersion;
-      return unchanged ? b : synced;
-    };
-    setBenefits((prev) => {
-      const next = prev.map(overlay);
-      return next.some((b, i) => b !== prev[i]) ? next : prev;
-    });
-    setDeductions((prev) => {
-      const next = prev.map((b) => {
-        const synced = overlay(b);
-        if (synced === b) return b;
-        return synced.calcType === "percentage" || hasConfiguredFormula(synced)
-          ? { ...synced, amount: computeBenefitAmount(synced, components, benefits, allowanceTypes) }
-          : synced;
-      });
-      return next.some((b, i) => b !== prev[i]) ? next : prev;
-    });
-
-    setEmployerContributions((prev) => {
-      const synced = prev.map(overlay);
-      const referencesCtc = (b: BenefitItem) =>
-        formulaReferencesCtc(b.formulaExpression) ||
-        b.baseComponents.some((base) => /^(total\s+)?ctc$/i.test(base.label.trim()));
-      const firstPass = synced.map((b) =>
-        (b.calcType === "percentage" || hasConfiguredFormula(b)) && !referencesCtc(b)
-          ? { ...b, amount: computeBenefitAmount(b, components, benefits, allowanceTypes) }
-          : b,
-      );
-      const ctcContributions = firstPass.filter((b) => !referencesCtc(b) && !isBillingAddOn(b));
-      const next = applyCtcPass(firstPass, ctcContributions, (b, base) =>
-        computeBenefitAmount(b, components, benefits, allowanceTypes, base),
-        (b) => (b.calcType === "percentage" || hasConfiguredFormula(b)) && referencesCtc(b),
-      );
-      return next.some((b, i) => b !== prev[i]) ? next : prev;
-    });
+    if (!costComponents.length || !linesEdited()) return;
+    const step = settleStepOverlay(costComponents, components, benefits, allowanceTypes);
+    setBenefits(step.benefits);
+    setDeductions(step.deductions);
+    setEmployerContributions(step.employer);
   }, [allowanceTypes, benefits, components, costComponents]);
 
   const PT_SYNTHETIC_ID = "__pt__";
@@ -6592,7 +6702,8 @@ export function ResourceFormDialog({
     });
   };
 
-  const savedEsiLines = resolveStatutoryEsiLines({ components, benefits, deductions, employerContributions });
+  // Unchanged lines are saved exactly as they were loaded (no silent ESI refill).
+  const savedEsiLines = resolveStatutoryEsiLines({ components, benefits, deductions, employerContributions }, linesEdited());
 
   const handleSubmit = () => {
     if (!isWages && !designationId) {
@@ -6693,7 +6804,7 @@ export function ResourceFormDialog({
     employerContributions,
     roundOffFinal,
     roundOffTotals: roundTotals,
-  });
+  }, { liveEsi: linesEdited() });
   const esiEmployeeAmount = editorTotals.esiEmployeeAmount;
   const esiEmployerAmount = editorTotals.esiEmployerAmount;
   const totalDeductions = editorTotals.deductions;
@@ -7831,6 +7942,7 @@ export function ResourceFormDialog({
             componentDescriptions={componentDescriptions}
             roundOffFinal={roundOffFinal}
             roundOffTotals={roundTotals}
+            liveEsi={linesEdited()}
           />
 
         </div>
@@ -7929,6 +8041,7 @@ export function SalaryBreakdownTable({
   hidePayableAndBelow = false,
   roundOffFinal = false,
   roundOffTotals = {},
+  liveEsi = false,
 }: {
   designationName: string;
   payrollDayBase: PayrollDayBase | undefined;
@@ -7942,6 +8055,8 @@ export function SalaryBreakdownTable({
   roundOffFinal?: boolean;
   /** Saved per-total rounding (gross, employer, ctc, billing…), as on the summary card. */
   roundOffTotals?: Record<string, boolean>;
+  /** Editor only, after a line changed: show the live statutory ESI instead of the saved one. */
+  liveEsi?: boolean;
 }) {
   const describeRow = (b: BenefitItem) =>
     describeComponentFormula(b, b.contractOverride ? null : componentDescriptions?.[b.costComponentId] ?? null);
@@ -7957,7 +8072,7 @@ export function SalaryBreakdownTable({
     employerContributions,
     roundOffFinal,
     roundOffTotals,
-  });
+  }, { liveEsi });
   const isReliever = (b: BenefitItem) => isRelieverLine(b);
   const isMgmtFee = (b: BenefitItem) => isMgmtFeeLine(b);
   const coreEmployer = employerContributions.filter((b) => !isReliever(b) && !isMgmtFee(b));
