@@ -35,6 +35,7 @@ import {
   receivePo, savePo, splitEvenly, submitPo, trancheProgress, useCanViewCosts,
   type PoTimeline, type RequestRow, type TrancheStatus,
 } from "@/lib/inventory-api";
+import { istAddDays, istDate } from "@/lib/dashboard-base";
 
 type PoSearch = { id?: string; request?: string };
 
@@ -87,8 +88,11 @@ const TAB_STATUSES: Record<string, string[]> = {
   cancelled: ["cancelled"],
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
-const addDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+// Calendar dates in India time. Reading a date as local midnight and writing it with
+// toISOString() (UTC) moved every delivery one day earlier, so dates are shifted as UTC days.
+const shiftDate = istAddDays;
+const today = () => istDate();
+const addDays = (days: number) => shiftDate(today(), days);
 function fmtDate(d: string | null | undefined): string {
   if (!d) return "No date";
   const x = new Date(d.length === 10 ? `${d}T00:00:00` : d);
@@ -834,10 +838,10 @@ function DeliveryPlanCard({ line, name, fallbackDate, onChange }: { line: FormLi
   const setTranche = (key: string, patch: Partial<Tranche>) => onChange({ tranches: line.tranches.map((t) => (t.key === key ? { ...t, ...patch } : t)) });
   const evenly = () => {
     const n = Math.max(1, Math.min(line.qty || 1, Math.floor(Number(parts) || 1)));
-    const start = new Date(`${(line.date || fallbackDate || today())}T00:00:00`).getTime();
+    const start = line.date || fallbackDate || today();
     onChange({
       split: true,
-      tranches: splitEvenly(line.qty, n).map((q, i) => ({ key: uid(), qty: q, due_date: new Date(start + i * 7 * 86_400_000).toISOString().slice(0, 10) })),
+      tranches: splitEvenly(line.qty, n).map((q, i) => ({ key: uid(), qty: q, due_date: shiftDate(start, i * 7) })),
     });
   };
   return (
