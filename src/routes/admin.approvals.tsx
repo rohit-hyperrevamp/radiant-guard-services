@@ -127,8 +127,9 @@ function ApprovalsInner() {
     enabled: ids.length > 0,
     queryFn: async () => {
       // candidates has no foreign key to designations, so an embedded designations(name)
-      // made the whole query fail and every request showed "Requested by —".
-      const { data, error } = await db.from("candidates").select("id,full_name,employee_code,designation_id,departments(name)").in("id", ids.slice(0, 300));
+      // made the whole query fail and every request showed "Requested by —". departments needs the
+      // FK hint: departments.head_candidate_id is a second link and makes a bare embed ambiguous (PGRST201).
+      const { data, error } = await db.from("candidates").select("id,full_name,employee_code,designation_id,departments!candidates_department_id_fkey(name)").in("id", ids.slice(0, 300));
       if (error) throw error;
       const rows = (data ?? []) as Array<{ id: string; full_name: string; employee_code: string | null; designation_id: string | null; departments?: { name: string } | null }>;
       const desigIds = [...new Set(rows.map((p) => p.designation_id).filter((x): x is string => !!x))];
