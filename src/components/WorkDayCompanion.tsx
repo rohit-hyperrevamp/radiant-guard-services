@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SelfPunchUnitPicker } from "@/components/SelfPunchUnitPicker";
+import { PresenceCheckAlert } from "@/components/PresenceCheckAlert";
 import { useMyWorkday, useNow } from "@/lib/my-workday";
 import { useSelfPunch } from "@/lib/use-self-punch";
 import { readImpersonation } from "@/lib/impersonation";
@@ -43,7 +44,13 @@ export function WorkDayCompanion({ mobile }: { mobile: boolean }) {
   const [impersonating, setImpersonating] = useState(false);
   useEffect(() => setImpersonating(!!readImpersonation()), []);
   if (impersonating || !wd.data?.eligible || !wd.data.candidate_id) return null;
-  return <CompanionInner mobile={mobile} candidateId={wd.data.candidate_id} />;
+  return (
+    <>
+      <CompanionInner mobile={mobile} candidateId={wd.data.candidate_id} />
+      {/* Random presence checks ring full screen while the app is open. */}
+      <PresenceCheckAlert candidateId={wd.data.candidate_id} name={wd.data.full_name ?? "Employee"} />
+    </>
+  );
 }
 
 function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId: string }) {

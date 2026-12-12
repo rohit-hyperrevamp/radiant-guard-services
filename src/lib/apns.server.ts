@@ -85,6 +85,9 @@ export type ApnsPayload = {
   badge?: number;
   sound?: string;
   link?: string;
+  /** Android only (FCM): notification channel and res/raw sound name. */
+  channelId?: string;
+  androidSound?: string;
 };
 
 export async function sendApnsPush(

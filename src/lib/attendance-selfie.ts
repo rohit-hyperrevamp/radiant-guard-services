@@ -82,15 +82,20 @@ async function stamp(dataUrl: string, info: { name: string; action: string; geo:
 export async function captureAttendanceSelfie(opts: {
   candidateId: string;
   name: string;
-  action: "in" | "out";
+  /** "presence" = random presence check (same capture, stamp and private folder). */
+  action: "in" | "out" | "presence";
   geo: Geo;
 }): Promise<{ path: string; place: string | null }> {
-  const label = opts.action === "in" ? "Log in" : "Log out";
+  const label = opts.action === "in" ? "Log in" : opts.action === "out" ? "Log out" : "Presence check";
   const [photo, place] = await Promise.all([
     capturePhoto({ front: true, title: `Face scan · ${label}`, cameraOnly: true }),
     reversePlace(opts.geo.lat, opts.geo.lng),
   ]);
-  if (!photo) throw new Error("A face photo is required to mark attendance. Please take the photo.");
+  if (!photo) {
+    throw new Error(opts.action === "presence"
+      ? "A face photo is required for the presence check. Please take the photo."
+      : "A face photo is required to mark attendance. Please take the photo.");
+  }
   const at = new Date();
   const blob = await stamp(photo, { name: opts.name, action: label, geo: opts.geo, place, at });
   const d = istDateOf(at); // folder by IST date, matching punch_date

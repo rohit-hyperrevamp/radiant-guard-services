@@ -1,0 +1,207 @@
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BellRing, Camera, CheckCircle2, Loader2, MapPin, VolumeX } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { getCurrentPosition } from "@/lib/self-attendance";
+import { captureAttendanceSelfie } from "@/lib/attendance-selfie";
+import { punchErrorMessage } from "@/lib/use-self-punch";
+import { istTimeLabel } from "@/lib/workday";
+import {
+  fetchMyOpenPresenceChecks,
+  MY_OPEN_PRESENCE_KEY,
+  PRESENCE_EVENT,
+  respondPresenceCheck,
+  startPresenceAlarm,
+  type OpenPresenceCheck,
+} from "@/lib/presence-checks";
+
+/** Only one alert may ring even if the companion is mounted in two layouts. */
+let activeOwner: symbol | null = null;
+
+/**
+ * Full-screen "Presence check" for guards: while the app is open and a random check is
+ * due, it rings (repeating tone + vibration) until the guard takes a selfie with GPS.
+ * The server (presence_check_respond) checks ownership, the open window and the distance.
+ */
+export function PresenceCheckAlert({ candidateId, name }: { candidateId: string; name: string }) {
+  const [owner] = useState(() => Symbol("presence-alert"));
+  const [isOwner, setIsOwner] = useState(false);
+  useEffect(() => {
+    if (activeOwner) return;
+    activeOwner = owner;
+    setIsOwner(true);
+    return () => {
+      if (activeOwner === owner) activeOwner = null;
+    };
+  }, [owner]);
+  if (!isOwner) return null;
+  return <PresenceCheckAlertInner candidateId={candidateId} name={name} />;
+}
+
+function PresenceCheckAlertInner({ candidateId, name }: { candidateId: string; name: string }) {
+  const qc = useQueryClient();
+  const session = useHasSupabaseSession();
+  const q = useQuery({
+    queryKey: MY_OPEN_PRESENCE_KEY,
+    enabled: session,
+    queryFn: fetchMyOpenPresenceChecks,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+
+  // A push received while open, or the app coming back to the front, re-reads at once.
+  useEffect(() => {
+    const refresh = () => void qc.invalidateQueries({ queryKey: MY_OPEN_PRESENCE_KEY });
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    window.addEventListener(PRESENCE_EVENT, refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener(PRESENCE_EVENT, refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [qc]);
+
+  const check: OpenPresenceCheck | null = q.data?.[0] ?? null;
+  const [muted, setMuted] = useState(false);
+  const [result, setResult] = useState<{ status: "passed" | "outside"; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const lastCheckId = useRef<string | null>(null);
+  useEffect(() => {
+    if (check?.id && check.id !== lastCheckId.current) {
+      lastCheckId.current = check.id;
+      setMuted(false);
+      setError(null);
+    }
+  }, [check?.id]);
+
+  const respond = useMutation({
+    mutationFn: async (c: OpenPresenceCheck) => {
+      setError(null);
+      const geo = await getCurrentPosition({ fresh: true });
+      const photo = c.require_selfie
+        ? await captureAttendanceSelfie({ candidateId, name, action: "presence", geo })
+        : null;
+      return respondPresenceCheck({
+        id: c.id,
+        lat: geo.lat,
+        lng: geo.lng,
+        accuracy: geo.accuracy ?? null,
+        photoPath: photo?.path ?? null,
+        place: photo?.place ?? null,
+      });
+    },
+    onSuccess: (res) => {
+      setResult(
+        res.status === "passed"
+          ? {
+              status: "passed",
+              text: `Thank you — presence confirmed${res.unit_name ? ` at ${res.unit_name}` : ""}.`,
+            }
+          : {
+              status: "outside",
+              text: `Saved, but you are ${res.distance_m ?? "?"} m from ${res.unit_name ?? "your site"} (limit ${res.radius_m ?? "?"} m). Your supervisor will see this.`,
+            },
+      );
+      void qc.invalidateQueries({ queryKey: MY_OPEN_PRESENCE_KEY });
+    },
+    onError: (e: unknown) => {
+      setError(punchErrorMessage(e) ?? "Could not save the presence check. Try again.");
+      void qc.invalidateQueries({ queryKey: MY_OPEN_PRESENCE_KEY });
+    },
+  });
+
+  const ringing = !!check && !muted && !respond.isPending;
+  useEffect(() => {
+    if (!ringing) return;
+    return startPresenceAlarm();
+  }, [ringing, check?.id]);
+
+  if (result && !check) {
+    return (
+      <Overlay>
+        <CheckCircle2
+          className={`h-16 w-16 ${result.status === "passed" ? "text-success" : "text-warning"}`}
+        />
+        <h2 className="text-2xl font-bold">
+          {result.status === "passed" ? "Presence confirmed" : "Saved — outside the site"}
+        </h2>
+        <p className="max-w-sm text-base text-muted-foreground">{result.text}</p>
+        <Button
+          size="lg"
+          className="mt-2 h-14 w-full max-w-sm rounded-full text-base"
+          onClick={() => setResult(null)}
+        >
+          Done
+        </Button>
+      </Overlay>
+    );
+  }
+  if (!check) return null;
+
+  return (
+    <Overlay>
+      <div className="grid h-24 w-24 place-items-center rounded-full bg-destructive/15 text-destructive">
+        <BellRing className="h-12 w-12 animate-pulse" />
+      </div>
+      <h2 className="text-2xl font-bold">Presence check</h2>
+      <p className="max-w-sm text-base text-muted-foreground">
+        Take a selfie now to confirm you are at {check.unit_name ?? "your site"}. Your location is
+        saved with it.
+      </p>
+      <p className="flex items-center gap-1.5 text-sm font-medium">
+        <MapPin className="h-4 w-4" aria-hidden />
+        Answer before {istTimeLabel(check.expires_at)}
+      </p>
+      {error && (
+        <p
+          role="alert"
+          className="max-w-sm rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
+          {error}
+        </p>
+      )}
+      <Button
+        size="lg"
+        className="mt-2 h-16 w-full max-w-sm rounded-full text-lg"
+        disabled={respond.isPending}
+        onClick={() => respond.mutate(check)}
+      >
+        {respond.isPending ? (
+          <Loader2 className="h-5 w-5 animate-spin" />
+        ) : (
+          <Camera className="h-5 w-5" />
+        )}
+        {respond.isPending
+          ? "Saving…"
+          : check.require_selfie
+            ? "Take selfie & check in"
+            : "Check in now"}
+      </Button>
+      {!muted && (
+        <Button variant="ghost" className="rounded-full" onClick={() => setMuted(true)}>
+          <VolumeX className="h-4 w-4" /> Silence ringing
+        </Button>
+      )}
+    </Overlay>
+  );
+}
+
+function Overlay({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      role="alertdialog"
+      aria-modal="true"
+      aria-label="Presence check"
+      className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-4 bg-background px-6 text-center text-foreground"
+      style={{
+        paddingTop: "env(safe-area-inset-top)",
+        paddingBottom: "env(safe-area-inset-bottom)",
+      }}
+    >
+      {children}
+    </div>
+  );
+}

@@ -13,6 +13,10 @@ import { playNotificationChime } from "./notification-sound";
 import { saveMyPushTokenViaApi } from "./native-push-api";
 import { openPushLink } from "./push-deeplink";
 import { errorText } from "@/lib/form-copy";
+import { PRESENCE_EVENT } from "@/lib/presence-check-schedule";
+
+/** Android notification channel for presence-check pushes (must match fcm.server.ts). */
+export const PRESENCE_CHANNEL_ID = "radiant_presence";
 
 let initialized = false;
 let initPromise: Promise<void> | null = null;
@@ -208,6 +212,22 @@ async function preparePushNotificationsOnce(): Promise<void> {
           error: errorText(err),
         });
       }
+      // Presence checks ring like a call: own channel with the bundled alarm sound
+      // (res/raw/presence_alarm.wav in the Android app). A channel's sound is fixed
+      // when it is first created, so this id must change if the sound ever changes.
+      try {
+        await PushNotifications.createChannel({
+          id: PRESENCE_CHANNEL_ID,
+          name: "Presence checks",
+          description: "Random on-site presence checks that need a selfie",
+          importance: 5,
+          visibility: 1,
+          vibration: true,
+          sound: "presence_alarm",
+        });
+      } catch (err) {
+        logNativeEvent("push", "presence channel setup failed", { error: errorText(err) });
+      }
     }
     logNativeEvent("push", "preparing listeners", getNativeRuntimeSnapshot());
 
@@ -238,6 +258,12 @@ async function preparePushNotificationsOnce(): Promise<void> {
           body: notif.body,
           data: notif.data,
         });
+        const link = (notif.data as { link?: string } | undefined)?.link;
+        // Presence check: the full-screen alert rings in the app instead of a toast.
+        if (link && link.includes("presence=")) {
+          window.dispatchEvent(new CustomEvent(PRESENCE_EVENT));
+          return;
+        }
         try {
           playNotificationChime();
         } catch {
@@ -245,7 +271,6 @@ async function preparePushNotificationsOnce(): Promise<void> {
         }
         const title = notif.title || "Radiant Guard";
         const body = notif.body || "";
-        const link = (notif.data as { link?: string } | undefined)?.link;
         toast(title, {
           description: body,
           action: link

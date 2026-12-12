@@ -13,6 +13,10 @@ export type FcmPayload = {
   title?: string;
   body?: string;
   link?: string;
+  /** Android channel (default radiant_alerts); presence checks use radiant_presence. */
+  channelId?: string;
+  /** Sound file in res/raw without extension (default = system sound). */
+  androidSound?: string;
 };
 
 type ServiceAccount = {
@@ -122,8 +126,8 @@ function buildMessage(deviceToken: string, payload: FcmPayload) {
       android: {
         priority: "HIGH",
         notification: {
-          channel_id: "radiant_alerts",
-          sound: "default",
+          channel_id: payload.channelId || "radiant_alerts",
+          sound: payload.androidSound || "default",
           default_vibrate_timings: true,
         },
       },

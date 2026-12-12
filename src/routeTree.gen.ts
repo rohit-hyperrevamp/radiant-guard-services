@@ -105,6 +105,7 @@ import { Route as AdminCustomersUnitManagerRouteImport } from './routes/admin.cu
 import { Route as AdminFieldSenseIndexRouteImport } from './routes/admin.field-sense.index'
 import { Route as AdminFieldSenseAttendanceRulesRouteImport } from './routes/admin.field-sense.attendance-rules'
 import { Route as AdminFieldSenseExpensesRouteImport } from './routes/admin.field-sense.expenses'
+import { Route as AdminFieldSensePresenceChecksRouteImport } from './routes/admin.field-sense.presence-checks'
 import { Route as AdminFieldSenseReportsRouteImport } from './routes/admin.field-sense.reports'
 import { Route as AdminFieldSenseTeamRouteImport } from './routes/admin.field-sense.team'
 import { Route as AdminHrJoinersRouteImport } from './routes/admin.hr.joiners'
@@ -156,6 +157,7 @@ import { Route as AdminSalesProspectsLeadIdRouteImport } from './routes/admin.sa
 import { Route as ApiPublicHooksAlertcheckinSyncRouteImport } from './routes/api/public/hooks/alertcheckin-sync'
 import { Route as ApiPublicHooksDailyPeoplePingsRouteImport } from './routes/api/public/hooks/daily-people-pings'
 import { Route as ApiPublicHooksFinanceRefreshRouteImport } from './routes/api/public/hooks/finance-refresh'
+import { Route as ApiPublicHooksPresenceChecksRouteImport } from './routes/api/public/hooks/presence-checks'
 import { Route as ApiPublicHooksSohcmSyncRouteImport } from './routes/api/public/hooks/sohcm-sync'
 import { Route as ApiPublicNativePushRouteImport } from './routes/api/public/native/push'
 import { Route as AdminHrRecruitmentCandidatesIndexRouteImport } from './routes/admin.hr.recruitment.candidates.index'
@@ -661,6 +663,12 @@ const AdminFieldSenseExpensesRoute = AdminFieldSenseExpensesRouteImport.update({
   path: '/field-sense/expenses',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminFieldSensePresenceChecksRoute =
+  AdminFieldSensePresenceChecksRouteImport.update({
+    id: '/field-sense/presence-checks',
+    path: '/field-sense/presence-checks',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AdminFieldSenseReportsRoute = AdminFieldSenseReportsRouteImport.update({
   id: '/field-sense/reports',
   path: '/field-sense/reports',
@@ -936,6 +944,12 @@ const ApiPublicHooksFinanceRefreshRoute =
     path: '/api/public/hooks/finance-refresh',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksPresenceChecksRoute =
+  ApiPublicHooksPresenceChecksRouteImport.update({
+    id: '/api/public/hooks/presence-checks',
+    path: '/api/public/hooks/presence-checks',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksSohcmSyncRoute = ApiPublicHooksSohcmSyncRouteImport.update({
   id: '/api/public/hooks/sohcm-sync',
   path: '/api/public/hooks/sohcm-sync',
@@ -1053,6 +1067,7 @@ export interface FileRoutesByFullPath {
   '/admin/customers/unit-manager': typeof AdminCustomersUnitManagerRoute
   '/admin/field-sense/attendance-rules': typeof AdminFieldSenseAttendanceRulesRoute
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
+  '/admin/field-sense/presence-checks': typeof AdminFieldSensePresenceChecksRoute
   '/admin/field-sense/reports': typeof AdminFieldSenseReportsRoute
   '/admin/field-sense/team': typeof AdminFieldSenseTeamRoute
   '/admin/hr/joiners': typeof AdminHrJoinersRoute
@@ -1105,6 +1120,7 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/alertcheckin-sync': typeof ApiPublicHooksAlertcheckinSyncRoute
   '/api/public/hooks/daily-people-pings': typeof ApiPublicHooksDailyPeoplePingsRoute
   '/api/public/hooks/finance-refresh': typeof ApiPublicHooksFinanceRefreshRoute
+  '/api/public/hooks/presence-checks': typeof ApiPublicHooksPresenceChecksRoute
   '/api/public/hooks/sohcm-sync': typeof ApiPublicHooksSohcmSyncRoute
   '/api/public/native/push': typeof ApiPublicNativePushRoute
   '/admin/hr/recruitment/': typeof AdminHrRecruitmentIndexRoute
@@ -1202,6 +1218,7 @@ export interface FileRoutesByTo {
   '/admin/customers/unit-manager': typeof AdminCustomersUnitManagerRoute
   '/admin/field-sense/attendance-rules': typeof AdminFieldSenseAttendanceRulesRoute
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
+  '/admin/field-sense/presence-checks': typeof AdminFieldSensePresenceChecksRoute
   '/admin/field-sense/reports': typeof AdminFieldSenseReportsRoute
   '/admin/field-sense/team': typeof AdminFieldSenseTeamRoute
   '/admin/hr/joiners': typeof AdminHrJoinersRoute
@@ -1253,6 +1270,7 @@ export interface FileRoutesByTo {
   '/api/public/hooks/alertcheckin-sync': typeof ApiPublicHooksAlertcheckinSyncRoute
   '/api/public/hooks/daily-people-pings': typeof ApiPublicHooksDailyPeoplePingsRoute
   '/api/public/hooks/finance-refresh': typeof ApiPublicHooksFinanceRefreshRoute
+  '/api/public/hooks/presence-checks': typeof ApiPublicHooksPresenceChecksRoute
   '/api/public/hooks/sohcm-sync': typeof ApiPublicHooksSohcmSyncRoute
   '/api/public/native/push': typeof ApiPublicNativePushRoute
   '/admin/hr/recruitment': typeof AdminHrRecruitmentIndexRoute
@@ -1355,6 +1373,7 @@ export interface FileRoutesById {
   '/admin/customers/unit-manager': typeof AdminCustomersUnitManagerRoute
   '/admin/field-sense/attendance-rules': typeof AdminFieldSenseAttendanceRulesRoute
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
+  '/admin/field-sense/presence-checks': typeof AdminFieldSensePresenceChecksRoute
   '/admin/field-sense/reports': typeof AdminFieldSenseReportsRoute
   '/admin/field-sense/team': typeof AdminFieldSenseTeamRoute
   '/admin/hr/joiners': typeof AdminHrJoinersRoute
@@ -1407,6 +1426,7 @@ export interface FileRoutesById {
   '/api/public/hooks/alertcheckin-sync': typeof ApiPublicHooksAlertcheckinSyncRoute
   '/api/public/hooks/daily-people-pings': typeof ApiPublicHooksDailyPeoplePingsRoute
   '/api/public/hooks/finance-refresh': typeof ApiPublicHooksFinanceRefreshRoute
+  '/api/public/hooks/presence-checks': typeof ApiPublicHooksPresenceChecksRoute
   '/api/public/hooks/sohcm-sync': typeof ApiPublicHooksSohcmSyncRoute
   '/api/public/native/push': typeof ApiPublicNativePushRoute
   '/admin/hr/recruitment/': typeof AdminHrRecruitmentIndexRoute
@@ -1510,6 +1530,7 @@ export interface FileRouteTypes {
     | '/admin/customers/unit-manager'
     | '/admin/field-sense/attendance-rules'
     | '/admin/field-sense/expenses'
+    | '/admin/field-sense/presence-checks'
     | '/admin/field-sense/reports'
     | '/admin/field-sense/team'
     | '/admin/hr/joiners'
@@ -1562,6 +1583,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/alertcheckin-sync'
     | '/api/public/hooks/daily-people-pings'
     | '/api/public/hooks/finance-refresh'
+    | '/api/public/hooks/presence-checks'
     | '/api/public/hooks/sohcm-sync'
     | '/api/public/native/push'
     | '/admin/hr/recruitment/'
@@ -1659,6 +1681,7 @@ export interface FileRouteTypes {
     | '/admin/customers/unit-manager'
     | '/admin/field-sense/attendance-rules'
     | '/admin/field-sense/expenses'
+    | '/admin/field-sense/presence-checks'
     | '/admin/field-sense/reports'
     | '/admin/field-sense/team'
     | '/admin/hr/joiners'
@@ -1710,6 +1733,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/alertcheckin-sync'
     | '/api/public/hooks/daily-people-pings'
     | '/api/public/hooks/finance-refresh'
+    | '/api/public/hooks/presence-checks'
     | '/api/public/hooks/sohcm-sync'
     | '/api/public/native/push'
     | '/admin/hr/recruitment'
@@ -1811,6 +1835,7 @@ export interface FileRouteTypes {
     | '/admin/customers/unit-manager'
     | '/admin/field-sense/attendance-rules'
     | '/admin/field-sense/expenses'
+    | '/admin/field-sense/presence-checks'
     | '/admin/field-sense/reports'
     | '/admin/field-sense/team'
     | '/admin/hr/joiners'
@@ -1863,6 +1888,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/alertcheckin-sync'
     | '/api/public/hooks/daily-people-pings'
     | '/api/public/hooks/finance-refresh'
+    | '/api/public/hooks/presence-checks'
     | '/api/public/hooks/sohcm-sync'
     | '/api/public/native/push'
     | '/admin/hr/recruitment/'
@@ -1886,6 +1912,7 @@ export interface RootRouteChildren {
   ApiPublicHooksAlertcheckinSyncRoute: typeof ApiPublicHooksAlertcheckinSyncRoute
   ApiPublicHooksDailyPeoplePingsRoute: typeof ApiPublicHooksDailyPeoplePingsRoute
   ApiPublicHooksFinanceRefreshRoute: typeof ApiPublicHooksFinanceRefreshRoute
+  ApiPublicHooksPresenceChecksRoute: typeof ApiPublicHooksPresenceChecksRoute
   ApiPublicHooksSohcmSyncRoute: typeof ApiPublicHooksSohcmSyncRoute
   ApiPublicNativePushRoute: typeof ApiPublicNativePushRoute
 }
@@ -2564,6 +2591,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminFieldSenseExpensesRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/field-sense/presence-checks': {
+      id: '/admin/field-sense/presence-checks'
+      path: '/field-sense/presence-checks'
+      fullPath: '/admin/field-sense/presence-checks'
+      preLoaderRoute: typeof AdminFieldSensePresenceChecksRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/field-sense/reports': {
       id: '/admin/field-sense/reports'
       path: '/field-sense/reports'
@@ -2921,6 +2955,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksFinanceRefreshRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/presence-checks': {
+      id: '/api/public/hooks/presence-checks'
+      path: '/api/public/hooks/presence-checks'
+      fullPath: '/api/public/hooks/presence-checks'
+      preLoaderRoute: typeof ApiPublicHooksPresenceChecksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/sohcm-sync': {
       id: '/api/public/hooks/sohcm-sync'
       path: '/api/public/hooks/sohcm-sync'
@@ -3224,6 +3265,7 @@ interface AdminRouteChildren {
   AdminContractsClientContractsRoute: typeof AdminContractsClientContractsRoute
   AdminFieldSenseAttendanceRulesRoute: typeof AdminFieldSenseAttendanceRulesRoute
   AdminFieldSenseExpensesRoute: typeof AdminFieldSenseExpensesRoute
+  AdminFieldSensePresenceChecksRoute: typeof AdminFieldSensePresenceChecksRoute
   AdminFieldSenseReportsRoute: typeof AdminFieldSenseReportsRoute
   AdminFieldSenseTeamRoute: typeof AdminFieldSenseTeamRoute
   AdminHrJoinersRoute: typeof AdminHrJoinersRoute
@@ -3310,6 +3352,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminContractsClientContractsRoute: AdminContractsClientContractsRoute,
   AdminFieldSenseAttendanceRulesRoute: AdminFieldSenseAttendanceRulesRoute,
   AdminFieldSenseExpensesRoute: AdminFieldSenseExpensesRoute,
+  AdminFieldSensePresenceChecksRoute: AdminFieldSensePresenceChecksRoute,
   AdminFieldSenseReportsRoute: AdminFieldSenseReportsRoute,
   AdminFieldSenseTeamRoute: AdminFieldSenseTeamRoute,
   AdminHrJoinersRoute: AdminHrJoinersRoute,
@@ -3336,6 +3379,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksAlertcheckinSyncRoute: ApiPublicHooksAlertcheckinSyncRoute,
   ApiPublicHooksDailyPeoplePingsRoute: ApiPublicHooksDailyPeoplePingsRoute,
   ApiPublicHooksFinanceRefreshRoute: ApiPublicHooksFinanceRefreshRoute,
+  ApiPublicHooksPresenceChecksRoute: ApiPublicHooksPresenceChecksRoute,
   ApiPublicHooksSohcmSyncRoute: ApiPublicHooksSohcmSyncRoute,
   ApiPublicNativePushRoute: ApiPublicNativePushRoute,
 }

@@ -200,6 +200,7 @@ const fieldSenseToolChildren: LeafItem[] = [
   { to: "/admin/field-sense/expenses", label: "Field Expenses", icon: Wallet, sub: "expense_manager" },
   { to: "/admin/field-sense/reports", label: "Reports", icon: FileText, sub: "reports" },
   { to: "/admin/field-sense/attendance-rules", label: "Attendance Rules", icon: MapPin, sub: "day_patrol" },
+  { to: "/admin/field-sense/presence-checks", label: "Presence Checks", icon: UserCheck, sub: "day_patrol" },
 ];
 
 // One Radar (Field Sense) menu; only the landing dashboard differs for the

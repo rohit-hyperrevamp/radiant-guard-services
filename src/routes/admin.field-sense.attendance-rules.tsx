@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { FieldSenseAdminGuard } from "@/components/FieldSenseAdminGuard";
 import { PageHeader } from "@/components/PageHeader";
+import { PresenceCheckSettingsSection } from "@/components/PresenceCheckSettings";
 import { EmployeePicker } from "@/components/EmployeePicker";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
@@ -147,7 +148,7 @@ function AttendanceRulesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Attendance Location Rules"
-        description="Where people may mark attendance. Sites without a saved location learn it from the first on-site check-in or client visit."
+        description="Where people may log in and log out (both are checked against the same site and distance). Sites without a saved location learn it from the first on-site check-in or client visit."
       />
 
       <section className="rounded-2xl border border-border/60 bg-card">
@@ -331,6 +332,8 @@ function AttendanceRulesPage() {
         )}
         <DataPagination {...ovPg} label="people" />
       </section>
+
+      <PresenceCheckSettingsSection />
     </div>
   );
 }

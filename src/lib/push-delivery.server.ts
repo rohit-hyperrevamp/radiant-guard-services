@@ -140,7 +140,7 @@ export async function sendNativePushToUsersServer(
   const recipients = uniqueUserIds(userIds);
   if (recipients.length === 0) return { sent: 0, total: 0, failures: [] };
 
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
   const { data, error } = await supabaseAdmin
     .from("device_push_tokens")
     .select("user_id,token,platform,last_seen_at")
@@ -161,7 +161,7 @@ export async function sendNativePushForRecentNotifications(
   const recipients = uniqueUserIds(userIds);
   if (recipients.length === 0) return { sent: 0, total: 0, failures: [] };
 
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
   const notificationIds = uniqueUserIds(options?.notificationIds ?? []);
   const baseNotificationQuery = supabaseAdmin
     .from("notifications")

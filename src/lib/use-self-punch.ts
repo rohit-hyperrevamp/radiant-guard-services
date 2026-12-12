@@ -372,13 +372,25 @@ export function useSelfPunch({
         face = await verifyFaceForAttendance("Attendance logout");
       }
       const geo = await getCurrentPosition({ fresh: true });
-      const nearest = (allowedUnits ?? [])
-        .filter((unit) => unit.latitude != null && unit.longitude != null)
-        .map((unit) => ({
-          unit,
-          distance: distanceMeters({ lat: geo.lat, lng: geo.lng }, { lat: unit.latitude as number, lng: unit.longitude as number }) ?? Number.POSITIVE_INFINITY,
-        }))
-        .sort((a, b) => a.distance - b.distance)[0];
+      // Log out follows the same geofence as log in: the site of today's punch, same
+      // radius (the server trigger enforce_attendance_checkout_location_rule decides).
+      const punchUnit = gated ? (allowedUnits ?? []).find((unit) => unit.id === punch.unit_id) : undefined;
+      if (punchUnit) {
+        const distance =
+          punchUnit.latitude == null || punchUnit.longitude == null
+            ? -1
+            : distanceMeters({ lat: geo.lat, lng: geo.lng }, { lat: punchUnit.latitude, lng: punchUnit.longitude }) ?? Number.POSITIVE_INFINITY;
+        checkOfficeDistance(distance, geo, punchUnit.name);
+      }
+      const nearest = punchUnit
+        ? { unit: punchUnit }
+        : (allowedUnits ?? [])
+            .filter((unit) => unit.latitude != null && unit.longitude != null)
+            .map((unit) => ({
+              unit,
+              distance: distanceMeters({ lat: geo.lat, lng: geo.lng }, { lat: unit.latitude as number, lng: unit.longitude as number }) ?? Number.POSITIVE_INFINITY,
+            }))
+            .sort((a, b) => a.distance - b.distance)[0];
       if (!(await confirmPunch("out", nearest?.unit.name ?? "Current GPS location"))) return null;
       const photo = selfieRequired ? await takeSelfie("out", geo) : null;
       return await checkOut(punch.id, geo, face, photo);
