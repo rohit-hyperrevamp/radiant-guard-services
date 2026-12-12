@@ -287,6 +287,8 @@ function RootComponent() {
 
     promote(document.body);
     const obs = new MutationObserver((muts) => {
+      // The element under the tooltip was removed (menu closed, row re-rendered): no mouseout fires.
+      if (current && !current.isConnected) hide();
       for (const m of muts) {
         m.addedNodes.forEach((n) => {
           if (n.nodeType === 1) promote(n as Element);
@@ -346,6 +348,12 @@ function RootComponent() {
 
     const place = (target: HTMLElement) => {
       const r = target.getBoundingClientRect();
+      // A dropdown option that closed before the delay elapsed is detached (rect 0,0): placing
+      // it pinned its label to the top-left corner ("12 h", "PUNE", "Damaged / torn" stuck there).
+      if (!target.isConnected || (r.width === 0 && r.height === 0)) {
+        hide();
+        return;
+      }
       const label = target.getAttribute("data-tip") ?? "";
       pill.textContent = label;
       // measure
