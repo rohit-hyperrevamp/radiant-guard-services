@@ -347,7 +347,8 @@ export async function fetchOverrides(scope: OverrideScope, scopeId: string, depa
     .select("id,module_key,sub_module_key,can_view,can_edit,can_delete,can_approve")
     .eq("scope_type", scope)
     .eq("scope_id", scopeId);
-  q = departmentId ? q.eq("department_id", departmentId) : q.is("department_id", null);
+  // The database ignores department_id on a person's own rows, so read/replace all of them.
+  if (scope !== "employee") q = departmentId ? q.eq("department_id", departmentId) : q.is("department_id", null);
   const { data, error } = await q;
   if (error) throw error;
   return ((data ?? []) as unknown as PermissionRow[]).map((r) => ({ ...r, role_key: "" }));
@@ -355,7 +356,7 @@ export async function fetchOverrides(scope: OverrideScope, scopeId: string, depa
 
 export async function saveOverrides(scope: OverrideScope, scopeId: string, rows: PermissionRow[], departmentId: string | null = null): Promise<void> {
   let dq = supabase.from("access_overrides" as never).delete().eq("scope_type", scope).eq("scope_id", scopeId);
-  dq = departmentId ? dq.eq("department_id", departmentId) : dq.is("department_id", null);
+  if (scope !== "employee") dq = departmentId ? dq.eq("department_id", departmentId) : dq.is("department_id", null);
   const del = await dq;
   if (del.error) throw del.error;
   if (!rows.length) return;
@@ -373,4 +374,183 @@ export async function saveOverrides(scope: OverrideScope, scopeId: string, rows:
     })) as never,
   );
   if (ins.error) throw ins.error;
+}
+
+// ---------------- Per-person (employee scope) overrides ----------------
+
+export type EmployeeOverrideSummary = {
+  candidate_id: string;
+  full_name: string | null;
+  employee_code: string | null;
+  status: string | null;
+  role_key: string | null;
+  designation: string | null;
+  department: string | null;
+  override_count: number;
+  module_count: number;
+};
+
+/** Everyone with scope 'employee' rows in access_overrides, with their profile and row counts. */
+export async function fetchEmployeeOverrideSummary(): Promise<EmployeeOverrideSummary[]> {
+  const rows: { scope_id: string; module_key: string }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from("access_overrides" as never)
+      .select("id,scope_id,module_key")
+      .eq("scope_type", "employee")
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw error;
+    const page = (data ?? []) as unknown as { scope_id: string; module_key: string }[];
+    rows.push(...page);
+    if (page.length < 1000) break;
+  }
+  const counts = new Map<string, { rows: number; modules: Set<string> }>();
+  for (const r of rows) {
+    const id = String(r.scope_id);
+    const c = counts.get(id) ?? { rows: 0, modules: new Set<string>() };
+    c.rows += 1;
+    c.modules.add(r.module_key);
+    counts.set(id, c);
+  }
+  const ids = [...counts.keys()];
+  if (ids.length === 0) return [];
+
+  type Cand = {
+    id: string;
+    full_name: string | null;
+    employee_code: string | null;
+    status: string | null;
+    role_key: string | null;
+    designation_id: string | null;
+    department_id: string | null;
+  };
+  const people = new Map<string, Cand>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabase
+      .from("candidates")
+      .select("id,full_name,employee_code,status,role_key,designation_id,department_id")
+      .in("id", ids.slice(i, i + 200));
+    if (error) throw error;
+    for (const c of (data ?? []) as unknown as Cand[]) people.set(c.id, c);
+  }
+  const [desigs, depts] = await Promise.all([
+    supabase.from("designations").select("id,name").range(0, 1999),
+    supabase.from("departments").select("id,name").range(0, 999),
+  ]);
+  if (desigs.error) throw desigs.error;
+  if (depts.error) throw depts.error;
+  const desigName = new Map(((desigs.data ?? []) as { id: string; name: string | null }[]).map((d) => [d.id, d.name]));
+  const deptName = new Map(((depts.data ?? []) as { id: string; name: string | null }[]).map((d) => [d.id, d.name]));
+
+  return ids
+    .map((id) => {
+      const c = people.get(id);
+      const n = counts.get(id)!;
+      return {
+        candidate_id: id,
+        full_name: c?.full_name ?? null,
+        employee_code: c?.employee_code ?? null,
+        status: c?.status ?? null,
+        role_key: c?.role_key ?? null,
+        designation: c?.designation_id ? desigName.get(c.designation_id) ?? null : null,
+        department: c?.department_id ? deptName.get(c.department_id) ?? null : null,
+        override_count: n.rows,
+        module_count: n.modules.size,
+      };
+    })
+    .sort((a, b) => (a.full_name ?? "~").localeCompare(b.full_name ?? "~"));
+}
+
+export type AccessSource = "employee" | "designation_in_department" | "designation" | "department" | "role";
+
+export type EffectivePermissionRow = {
+  module_key: string;
+  sub_module_key: string;
+  can_view: boolean;
+  can_edit: boolean;
+  can_delete: boolean;
+  can_approve: boolean;
+  source: AccessSource;
+};
+
+export type EffectiveAccessInputs = {
+  employee: PermissionRow[];
+  designationInDepartment: PermissionRow[];
+  designation: PermissionRow[];
+  department: PermissionRow[];
+  role: PermissionRow[];
+};
+
+/**
+ * Same order as the database (`effective_permissions_for` / `current_user_effective_permissions`):
+ * per module, the most specific override level holding ANY row for it wins outright
+ * (employee > designation-in-department > designation > department); modules with no
+ * override fall back to the role's rows. Levels are never merged inside one module.
+ */
+export function resolveEffectivePermissions(inputs: EffectiveAccessInputs): EffectivePermissionRow[] {
+  const levels: [AccessSource, PermissionRow[]][] = [
+    ["employee", inputs.employee],
+    ["designation_in_department", inputs.designationInDepartment],
+    ["designation", inputs.designation],
+    ["department", inputs.department],
+  ];
+  const winner = new Map<string, AccessSource>();
+  for (const [source, rows] of levels) {
+    for (const r of rows) if (!winner.has(r.module_key)) winner.set(r.module_key, source);
+  }
+  const strip = (r: PermissionRow, source: AccessSource): EffectivePermissionRow => ({
+    module_key: r.module_key,
+    sub_module_key: r.sub_module_key ?? "",
+    can_view: r.can_view,
+    can_edit: r.can_edit,
+    can_delete: r.can_delete,
+    can_approve: r.can_approve,
+    source,
+  });
+  const out: EffectivePermissionRow[] = [];
+  for (const [source, rows] of levels) {
+    for (const r of rows) if (winner.get(r.module_key) === source) out.push(strip(r, source));
+  }
+  for (const r of inputs.role) if (!winner.has(r.module_key)) out.push(strip(r, "role"));
+  return out;
+}
+
+export type EffectiveAccessProfile = {
+  full_name: string | null;
+  employee_code: string | null;
+  role_key: string | null;
+  department_id: string | null;
+  designation_id: string | null;
+};
+
+/**
+ * Everything a person's access is built from except their own rows (the editor supplies
+ * those, so the preview follows unsaved changes). `effective_permissions_for` is revoked
+ * from browser roles, so the admin screen resolves the same tables with the same order.
+ */
+export async function fetchEffectiveAccessBase(candidateId: string): Promise<{
+  profile: EffectiveAccessProfile | null;
+  inputs: Omit<EffectiveAccessInputs, "employee">;
+}> {
+  const { data, error } = await supabase
+    .from("candidates")
+    .select("full_name,employee_code,role_key,department_id,designation_id")
+    .eq("id", candidateId)
+    .maybeSingle();
+  if (error) throw error;
+  const profile = (data ?? null) as EffectiveAccessProfile | null;
+  const empty: PermissionRow[] = [];
+  if (!profile) {
+    return { profile: null, inputs: { designationInDepartment: empty, designation: empty, department: empty, role: empty } };
+  }
+  const [designationInDepartment, designation, department, role] = await Promise.all([
+    profile.designation_id && profile.department_id
+      ? fetchOverrides("designation", profile.designation_id, profile.department_id)
+      : Promise.resolve(empty),
+    profile.designation_id ? fetchOverrides("designation", profile.designation_id, null) : Promise.resolve(empty),
+    profile.department_id ? fetchOverrides("department", profile.department_id, null) : Promise.resolve(empty),
+    profile.role_key ? fetchRolePermissions(profile.role_key) : Promise.resolve(empty),
+  ]);
+  return { profile, inputs: { designationInDepartment, designation, department, role } };
 }

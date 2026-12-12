@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
@@ -13,10 +13,15 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  UserCog,
 } from "lucide-react";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
+import { EmployeePicker } from "@/components/EmployeePicker";
 import { PageHeader } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
+import { matchesSearch } from "@/lib/search-match";
+import { useSessionState } from "@/lib/use-session-state";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -38,13 +43,19 @@ import {
 } from "@/lib/rbac-modules";
 import {
   EMPTY_PERM,
+  fetchEffectiveAccessBase,
+  fetchEmployeeOverrideSummary,
   fetchOverrides,
+  resolveEffectivePermissions,
   fetchRolePermissions,
   fetchRoles,
   saveOverrides,
   normalizePerm,
   permKey,
   saveRolePermissions,
+  type AccessSource,
+  type EffectivePermissionRow,
+  type EmployeeOverrideSummary,
   type PermKey,
   type PermissionRow,
   type RoleRow,
@@ -232,7 +243,10 @@ function RBACPage() {
   );
   const [draft, setDraft] = useState<PermMap>(new Map());
 
-  const [mode, setMode] = useState<"role" | "department" | "designation">("role");
+  const [mode, setMode] = useState<"role" | "department" | "designation" | "employee">("role");
+  const [personSearch, setPersonSearch] = useSessionState("admin.rbac:person-search", "");
+  const [personTab, setPersonTab] = useSessionState("admin.rbac:person-tab", "all");
+  const deferredPersonSearch = useDeferredValue(personSearch);
   const [activeDept, setActiveDept] = useState<string>("");
   const [applyTo, setApplyTo] = useState<"department" | "designation">("department");
   const [activeEmp, setActiveEmp] = useState<{ id: string; label: string } | null>(null);
@@ -281,9 +295,11 @@ function RBACPage() {
     },
   });
 
-  const target: { scope: "role" | "department" | "designation"; id: string; dept: string | null } =
+  const target: { scope: "role" | "department" | "designation" | "employee"; id: string; dept: string | null } =
     mode === "role"
       ? { scope: "role", id: activeRole, dept: null }
+      : mode === "employee"
+        ? { scope: "employee", id: activeEmp?.id ?? "", dept: null }
       : pickDesignation
         ? { scope: "designation", id: activeEmp?.id ?? "", dept: mode === "department" ? deptId : null }
         : { scope: "department", id: deptId, dept: null };
@@ -308,6 +324,80 @@ function RBACPage() {
   const noTarget = !target.id;
   const dirty = !isSuper && !mapsEqual(draft, serverMap);
 
+  // ---- Employees tab: everyone with their own rows, and the chosen person's resulting access ----
+  const personListQuery = useQuery({
+    queryKey: ["rbac", "employee-overrides"],
+    queryFn: fetchEmployeeOverrideSummary,
+    enabled: mode === "employee",
+  });
+  const personList = personListQuery.data ?? [];
+  const personIsActive = (p: EmployeeOverrideSummary) => (p.status ?? "").toLowerCase() === "active";
+  const personTabRows = personList.filter((p) =>
+    personTab === "active" ? personIsActive(p) : personTab === "inactive" ? !personIsActive(p) : true,
+  );
+  const personRows = personTabRows.filter((p) =>
+    matchesSearch(deferredPersonSearch, [p.full_name, p.employee_code, p.designation, p.department, p.role_key]),
+  );
+
+  const personBaseQuery = useQuery({
+    queryKey: ["rbac", "effective-base", activeEmp?.id ?? ""],
+    queryFn: () => fetchEffectiveAccessBase(activeEmp!.id),
+    enabled: mode === "employee" && !!activeEmp?.id,
+  });
+  const personProfile = personBaseQuery.data?.profile ?? null;
+  const personLabel = activeEmp
+    ? activeEmp.label ||
+      (personProfile
+        ? `${personProfile.full_name ?? "Unnamed"}${personProfile.employee_code ? ` · ${personProfile.employee_code}` : ""}`
+        : "")
+    : "";
+  // Follows the editor (unsaved changes included) so the admin sees the outcome before saving.
+  const effectiveRows = useMemo(
+    () =>
+      personBaseQuery.data
+        ? resolveEffectivePermissions({
+            // Saved rows as they are; with edits, exactly what Save would write.
+            employee: dirty ? mapToRows(draft) : (permsQuery.data ?? []),
+            ...personBaseQuery.data.inputs,
+          })
+        : [],
+    [personBaseQuery.data, permsQuery.data, draft, dirty],
+  );
+
+  const removePersonMutation = useMutation({
+    mutationFn: async (p: { id: string; label: string }) => {
+      await saveOverrides("employee", p.id, []);
+      return p;
+    },
+    onSuccess: async (p) => {
+      void logActivity({
+        module: "Role-Based Access Control",
+        action: "delete",
+        entityType: "employee",
+        entityId: p.id,
+        entityLabel: p.label,
+      });
+      toast.success("Personal access removed", { description: `${p.label} now follows their designation, department and role.` });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["rbac", "employee-overrides"] }),
+        queryClient.invalidateQueries({ queryKey: ["rbac", "perms", "employee", p.id] }),
+      ]);
+    },
+    onError: (e) => {
+      toast.error("Could not remove access", { description: e instanceof Error ? e.message : String(e) });
+    },
+  });
+
+  const removePerson = async (p: { id: string; label: string; count: number }) => {
+    const ok = await confirmAction({
+      title: "Remove this person's own access?",
+      description: `${p.label}: ${p.count} switch${p.count === 1 ? "" : "es"} will be deleted. They will follow their designation, department and role access again.`,
+      confirmText: "Remove",
+      destructive: true,
+    });
+    if (ok) removePersonMutation.mutate({ id: p.id, label: p.label });
+  };
+
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (target.scope === "role") await saveRolePermissions(target.id, mapToRows(draft));
@@ -317,6 +407,7 @@ function RBACPage() {
       const role = rolesQuery.data?.find((r) => r.key === activeRole);
       const label =
         target.scope === "role" ? role?.name ?? activeRole
+        : target.scope === "employee" ? personLabel || "Employee"
         : target.scope === "department" ? `${deptName} department`
         : mode === "department" ? `${activeEmp?.label ?? ""} in ${deptName}` : `${activeEmp?.label ?? ""} (all departments)`;
       void logActivity({
@@ -328,6 +419,7 @@ function RBACPage() {
       });
       toast.success("Permissions saved", { description: label });
       await queryClient.invalidateQueries({ queryKey: ["rbac", "perms", target.scope, target.id, target.dept] });
+      if (target.scope === "employee") await queryClient.invalidateQueries({ queryKey: ["rbac", "employee-overrides"] });
     },
     onError: (e) => {
       toast.error("Failed to save permissions", {
@@ -350,7 +442,7 @@ function RBACPage() {
       />
 
       <div className="mb-3 inline-flex rounded-lg border border-border bg-card p-1">
-        {(["role", "department", "designation"] as const).map((m) => (
+        {(["role", "department", "designation", "employee"] as const).map((m) => (
           <button
             key={m}
             type="button"
@@ -360,10 +452,125 @@ function RBACPage() {
               mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {m === "role" ? "Roles" : m === "department" ? "Departments" : "Designations"}
+            {m === "role" ? "Roles" : m === "department" ? "Departments" : m === "designation" ? "Designations" : "Employees"}
           </button>
         ))}
       </div>
+
+      {mode === "employee" && (
+        <div className="mb-4">
+          <RegisterCard
+            title="People with their own access"
+            subtitle="Per-person switches beat designation, department and role access for the modules they cover."
+            actions={
+              <div className="w-full sm:w-72">
+                <EmployeePicker
+                  value={activeEmp?.id ?? ""}
+                  onChange={(id) => setActiveEmp(id ? { id, label: "" } : null)}
+                  placeholder="Set access for any employee…"
+                />
+              </div>
+            }
+            tabs={
+              <RegisterTabs
+                label="Employee status"
+                value={personTab}
+                onChange={setPersonTab}
+                items={[
+                  { value: "all", label: "All", count: personList.length },
+                  { value: "active", label: "Active", count: personList.filter(personIsActive).length },
+                  { value: "inactive", label: "Not active", count: personList.filter((p) => !personIsActive(p)).length },
+                ]}
+              />
+            }
+            search={<RegisterSearch value={personSearch} onChange={setPersonSearch} placeholder="Search name, ID, designation…" />}
+            count={`${personRows.length.toLocaleString("en-IN")} of ${personList.length.toLocaleString("en-IN")}`}
+          >
+            <div className="max-h-[26rem] overflow-auto">
+              <table className="ios-table w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border text-[12px] text-muted-foreground">
+                    {["Employee", "Designation", "Department", "Switches", ""].map((h, idx) => (
+                      <th key={h || idx} className="whitespace-nowrap px-4 py-3 font-medium">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {personListQuery.isLoading && (
+                    <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">Loading…</td></tr>
+                  )}
+                  {personListQuery.error && (
+                    <tr><td colSpan={5} className="p-6 text-center text-destructive">
+                      {personListQuery.error instanceof Error ? personListQuery.error.message : "Could not load per-person access."}
+                    </td></tr>
+                  )}
+                  {!personListQuery.isLoading && !personListQuery.error && personRows.length === 0 && (
+                    <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">
+                      {personList.length === 0 ? "Nobody has their own access yet. Pick an employee above to set some." : "No one matches."}
+                    </td></tr>
+                  )}
+                  {personRows.map((p) => {
+                    const label = `${p.full_name ?? "Unknown employee"}${p.employee_code ? ` · ${p.employee_code}` : ""}`;
+                    const selected = activeEmp?.id === p.candidate_id;
+                    return (
+                      <tr
+                        key={p.candidate_id}
+                        className={cn("border-t border-border transition-colors hover:bg-secondary/60", selected && "bg-accent/10")}
+                      >
+                        <td data-label="Employee" className="px-4 py-3">
+                          <RegisterNameCell
+                            name={p.full_name ?? "Unknown employee"}
+                            secondary={[p.employee_code, personIsActive(p) ? null : p.status || "not found"].filter(Boolean).join(" · ")}
+                          />
+                        </td>
+                        <td data-label="Designation" className="px-4 py-3">{p.designation ?? "—"}</td>
+                        <td data-label="Department" className="px-4 py-3">{p.department ?? "—"}</td>
+                        <td data-label="Switches" className="whitespace-nowrap px-4 py-3 tabular-nums">
+                          {p.override_count}
+                          <span className="ml-1 text-[12px] text-muted-foreground">
+                            in {p.module_count} module{p.module_count === 1 ? "" : "s"}
+                          </span>
+                        </td>
+                        <td data-label="Actions" data-col="actions" className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <Button
+                              size="sm"
+                              variant={selected ? "default" : "outline"}
+                              className="h-8 rounded-full"
+                              onClick={() => setActiveEmp({ id: p.candidate_id, label })}
+                            >
+                              <UserCog className="mr-1.5 h-4 w-4" />
+                              {selected ? "Editing" : "Edit access"}
+                            </Button>
+                            <RowActionsMenu
+                              actions={[
+                                {
+                                  label: "Remove personal access",
+                                  icon: Trash2,
+                                  destructive: true,
+                                  disabled: removePersonMutation.isPending,
+                                  onClick: () => {
+                                    void removePerson({ id: p.candidate_id, label, count: p.override_count });
+                                  },
+                                },
+                              ]}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </RegisterCard>
+          {!activeEmp && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Choose “Edit access” on a person, or pick any employee above, to see and change their own switches.
+            </p>
+          )}
+        </div>
+      )}
 
       {mode === "designation" && (
         <div className="mb-4 space-y-2 rounded-xl border border-border bg-card p-3">
@@ -497,6 +704,8 @@ function RBACPage() {
       </div>
       )}
 
+      {!(mode === "employee" && !activeEmp) && (
+      <>
       {/* Active role banner */}
        <div className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-border bg-card p-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:rounded-2xl sm:p-4">
         <div className="flex items-center gap-3">
@@ -512,12 +721,18 @@ function RBACPage() {
             <div className="font-display text-base font-bold tracking-tight">
               {mode === "role"
                 ? roles.find((r) => r.key === activeRole)?.name ?? activeRole
+                : mode === "employee"
+                  ? personLabel || "Loading…"
                 : pickDesignation
                   ? activeEmp ? `${activeEmp.label}${mode === "department" ? ` · ${deptName}` : " · all departments"}` : "Pick a designation"
                   : `${deptName} department`}
             </div>
             <p className="text-xs text-muted-foreground">
-              {mode !== "role"
+              {mode === "employee"
+                ? (permsQuery.data?.length ?? 0) === 0
+                  ? "No personal switches yet — they use their designation, department and role access. Saving here sets their own access for the modules you tick."
+                  : "Personal access — beats designation, department and role access for each module listed here."
+                : mode !== "role"
                 ? noTarget
                   ? "Search and pick a designation above."
                   : (permsQuery.data?.length ?? 0) === 0
@@ -571,6 +786,20 @@ function RBACPage() {
                 <RotateCcw className="mr-1.5 h-4 w-4" />
                 Reset
               </Button>
+              {mode === "employee" && activeEmp && (permsQuery.data?.length ?? 0) > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 text-destructive hover:text-destructive"
+                  disabled={removePersonMutation.isPending || saveMutation.isPending}
+                  onClick={() => {
+                    void removePerson({ id: activeEmp.id, label: personLabel || "This person", count: permsQuery.data?.length ?? 0 });
+                  }}
+                >
+                  <Trash2 className="mr-1.5 h-4 w-4" />
+                  Remove personal access
+                </Button>
+              )}
             </>
           )}
           <Button
@@ -587,8 +816,17 @@ function RBACPage() {
         </div>
       </div>
 
+      {mode === "employee" && (
+        <p className="mb-3 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
+          <span className="font-semibold text-foreground">How it combines:</span> a module ticked here replaces the person&apos;s
+          designation, department and role access for that whole module. Once any sub-switch of a module is ticked, the
+          sub-switches left unticked count as off. A module with nothing ticked keeps following their other access.
+        </p>
+      )}
+
+      <div className={cn(mode === "employee" && "grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]")}>
       {/* Grid */}
-      <div className="overflow-hidden rounded-xl border border-border bg-card sm:rounded-2xl">
+      <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-card sm:rounded-2xl">
         {/* Header row */}
         <div className="hidden min-w-[590px] grid-cols-[minmax(0,1fr)_repeat(4,72px)] items-center gap-2 border-b border-border bg-secondary/40 px-3 py-2.5 text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground sm:grid sm:grid-cols-[minmax(0,1fr)_repeat(4,96px)] sm:px-4 sm:py-3">
           <div>Module</div>
@@ -726,11 +964,24 @@ function RBACPage() {
           })}
         </div>
       </div>
+      {mode === "employee" && (
+        <EffectiveAccessPanel
+          rows={effectiveRows}
+          loading={personBaseQuery.isLoading || permsQuery.isLoading}
+          error={personBaseQuery.error ?? null}
+          unsaved={dirty}
+          roleName={roles.find((r) => r.key === personProfile?.role_key)?.name ?? personProfile?.role_key ?? null}
+          isSuperAdmin={personProfile?.role_key === "super_admin"}
+        />
+      )}
+      </div>
 
       <p className="mt-3 text-[11px] text-muted-foreground">
         <span className="font-semibold">Note:</span> Edit implies View. Delete implies Edit and
         View. These are enforced automatically.
       </p>
+      </>
+      )}
     </div>
   );
 }
@@ -794,5 +1045,143 @@ function TriBox({
       {state === "some" && <span className="h-0.5 w-3 rounded bg-accent" />}
       {state === "none" && <span className="h-2 w-2 rounded-full border border-current" />}
     </button>
+  );
+}
+
+const SOURCE_LABEL: Record<AccessSource, string> = {
+  employee: "This person",
+  designation_in_department: "Designation in dept.",
+  designation: "Designation",
+  department: "Department",
+  role: "Role",
+};
+
+function grantedActions(r: EffectivePermissionRow): PermissionAction[] {
+  return PERMISSION_ACTIONS.filter((a) =>
+    a === "view" ? r.can_view : a === "edit" ? r.can_edit : a === "delete" ? r.can_delete : r.can_approve,
+  );
+}
+
+/** Read-only outcome for one person: what each module resolves to and which level decided it. */
+function EffectiveAccessPanel({
+  rows,
+  loading,
+  error,
+  unsaved,
+  roleName,
+  isSuperAdmin,
+}: {
+  rows: EffectivePermissionRow[];
+  loading: boolean;
+  error: unknown;
+  unsaved: boolean;
+  roleName: string | null;
+  isSuperAdmin: boolean;
+}) {
+  const groups = useMemo(() => {
+    const byModule = new Map<string, EffectivePermissionRow[]>();
+    for (const r of rows) {
+      const list = byModule.get(r.module_key) ?? [];
+      list.push(r);
+      byModule.set(r.module_key, list);
+    }
+    const known = new Set(RBAC_MODULES.map((m) => m.key));
+    const order = [...RBAC_MODULES.map((m) => m.key), ...[...byModule.keys()].filter((k) => !known.has(k)).sort()];
+    return order
+      .filter((k) => byModule.has(k))
+      .map((k) => {
+        const def = RBAC_MODULES.find((m) => m.key === k);
+        const list = byModule.get(k)!;
+        const moduleRow = list.find((r) => r.sub_module_key === "") ?? null;
+        const subs = list
+          .filter((r) => r.sub_module_key !== "" && grantedActions(r).length > 0)
+          .map((r) => ({ row: r, label: def?.subModules.find((s) => s.key === r.sub_module_key)?.label ?? r.sub_module_key }));
+        const anyOn = list.some((r) => grantedActions(r).length > 0);
+        return { key: k, label: def?.label ?? k, source: list[0].source, moduleRow, subs, anyOn };
+      })
+      .filter((g) => g.anyOn);
+  }, [rows]);
+
+  return (
+    <aside className="min-w-0 rounded-xl border border-border bg-card p-3 sm:rounded-2xl sm:p-4">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-foreground">Resulting access</h3>
+        {unsaved && (
+          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-700 dark:text-amber-300">
+            Includes unsaved changes
+          </span>
+        )}
+      </div>
+      <p className="mb-3 text-[11px] text-muted-foreground">
+        Read-only. Per module the first level that has switches decides: person › designation in department ›
+        designation › department › role{roleName ? ` (${roleName})` : ""} — the same order the server uses. Extra access
+        from secondary billable postings is not shown.
+      </p>
+      {isSuperAdmin && (
+        <p className="mb-3 rounded-lg bg-accent/10 px-3 py-2 text-xs text-accent">
+          Super Admin always has full access, whatever is set here.
+        </p>
+      )}
+      {loading ? (
+        <p className="py-6 text-center text-xs text-muted-foreground">Loading…</p>
+      ) : error ? (
+        <p className="py-6 text-center text-xs text-destructive">
+          {error instanceof Error ? error.message : "Could not load their access."}
+        </p>
+      ) : groups.length === 0 ? (
+        <p className="py-6 text-center text-xs text-muted-foreground">No module access.</p>
+      ) : (
+        <ul className="max-h-[70vh] divide-y divide-border overflow-y-auto">
+          {groups.map((g) => (
+            <li key={g.key} className="py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-sm font-medium text-foreground">{g.label}</span>
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-2 py-0.5 text-[10px]",
+                    g.source === "employee" ? "bg-accent/15 text-accent" : "bg-secondary text-muted-foreground",
+                  )}
+                >
+                  {SOURCE_LABEL[g.source]}
+                </span>
+              </div>
+              {g.subs.length === 0 && g.moduleRow && grantedActions(g.moduleRow).length > 0 && (
+                <ActionChips row={g.moduleRow} />
+              )}
+              {g.subs.length > 0 && (
+                <ul className="mt-1 space-y-1 pl-3">
+                  {g.subs.map(({ row, label }) => (
+                    <li key={row.sub_module_key} className="flex items-center justify-between gap-2 text-[12px] text-foreground/80">
+                      <span className="min-w-0 truncate" title={label}>{label}</span>
+                      <ActionChips row={row} compact />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </aside>
+  );
+}
+
+function ActionChips({ row, compact }: { row: EffectivePermissionRow; compact?: boolean }) {
+  return (
+    <span className={cn("inline-flex shrink-0 gap-1", !compact && "mt-1")}>
+      {grantedActions(row).map((a) => {
+        const Icon = ACTION_META[a].icon;
+        return (
+          <span
+            key={a}
+            title={ACTION_META[a].label}
+            className="inline-flex items-center gap-0.5 rounded-md bg-secondary px-1.5 py-0.5 text-[10px] text-foreground/80"
+          >
+            <Icon className={cn("h-3 w-3", ACTION_META[a].tint)} />
+            {compact ? null : ACTION_META[a].label}
+          </span>
+        );
+      })}
+    </span>
   );
 }
