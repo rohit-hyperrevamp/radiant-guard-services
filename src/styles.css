@@ -2603,11 +2603,13 @@ nav[aria-label="pagination"] :is(a, button),
   --action-add: oklch(0.49 0.14 155);
   --action-icon: oklch(1 0 0);
 }
-[data-smart-list-shell] { min-width: 0; max-width: 100%; overflow-x: clip !important; container-type: inline-size; }
-table[data-smart-list] { display: table !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important; table-layout: fixed !important; }
+[data-smart-list-shell] { min-width: 0; max-width: 100%; overflow-x: auto !important; container-type: inline-size; }
+/* Columns size to their content (names, numbers and pills on one line); hidden columns keep the row narrow. */
+table[data-smart-list] { display: table !important; width: 100% !important; min-width: 0 !important; max-width: none !important; table-layout: auto !important; }
 [data-smart-list] :is(th, td) { min-width: 0 !important; max-width: none !important; width: auto !important; padding: 9px 10px !important; letter-spacing: 0 !important; }
 [data-smart-list] th { font-size: 10px; white-space: normal !important; }
-[data-smart-list] td { font-size: 12px; overflow-wrap: anywhere; }
+[data-smart-list] td { font-size: 12px; overflow-wrap: normal; word-break: normal; }
+[data-smart-list]:not([data-smart-stacked="true"]) td :where(.font-medium, .tabular-nums, time) { white-space: nowrap; }
 [data-smart-list] :is(th, td)[data-smart-secondary="true"] { display: none !important; }
 [data-smart-list] td > .scrolling-text, [data-smart-list] td .scrolling-text { width: 100%; max-width: 100%; }
 [data-smart-list] td:has(> [data-smart-details-host]) { position: relative; padding-right: 40px !important; }
