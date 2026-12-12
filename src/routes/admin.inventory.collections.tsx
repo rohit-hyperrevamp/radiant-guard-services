@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
-import { postMovements, type LocationType } from "@/lib/inv-helpers";
+import { collectFromPerson, newRequestKey } from "@/lib/inventory-api";
 import { useAuth, SUPER_ADMIN_PHONE } from "@/lib/auth";
 
 export const Route = createFileRoute("/admin/inventory/collections")({
@@ -281,6 +281,9 @@ function CollectionsPanel({ me }: { me: Candidate }) {
   const activeGuard = openGuard ? recoverableGuards.find((g) => g.id === openGuard) ?? null : null;
   const activeBalances = openGuard ? balByGuard.get(openGuard) ?? [] : [];
 
+  // One request key per opened collect dialog, so a double click or retry never collects twice.
+  const collectKey = useMemo(() => newRequestKey(), [openGuard]);
+
   const endSessions = useServerFn(endOffboardedSessions);
   const collectMut = useMutation({
     mutationFn: async (payload: {
@@ -289,23 +292,16 @@ function CollectionsPanel({ me }: { me: Candidate }) {
       docs?: ExitDocumentRecord[];
       notes?: ExitAssetNote[];
     }) => {
-      const movs = payload.rows.flatMap((r) => ([
-        {
-          movement_type: "COLLECT_GUARD_OUT",
-          location_type: (payload.guard.role_key === "security_guard" ? "guard" : "guard") as LocationType,
-          location_id: payload.guard.id,
-          item_id: r.item_id, size_value: r.size_value, qty_change: -r.qty,
-          reference_type: "collection", reference_id: payload.guard.id,
-        },
-        {
-          movement_type: "COLLECT_FO_IN",
-          location_type: "field_officer" as LocationType,
-          location_id: me.id,
-          item_id: r.item_id, size_value: r.size_value, qty_change: r.qty,
-          reference_type: "collection", reference_id: payload.guard.id,
-        },
-      ]));
-      if (movs.length) await postMovements(movs);
+      if (payload.rows.length) {
+        // One database call moves the items from the guard to me (atomic, idempotent).
+        await collectFromPerson({
+          request_key: collectKey,
+          person_id: payload.guard.id,
+          holder_type: "field_officer",
+          holder_id: me.id,
+          lines: payload.rows.map((r) => ({ item_id: r.item_id, size_value: r.size_value, qty: r.qty, condition: "good" as const })),
+        });
+      }
 
       // Offboarding handshake — if this guard was flagged pending-offboarding for me,
       // record the exit-document checklist and finalise the offboarding.

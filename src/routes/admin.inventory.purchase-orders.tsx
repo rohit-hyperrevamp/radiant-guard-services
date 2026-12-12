@@ -1,13 +1,18 @@
+// Purchase orders to vendors — the only place goods come in from a vendor.
+//
+// Flow (all server-side RPCs in src/lib/inventory-api.ts): "New purchase order"
+// guides through what / which vendor / delivery plan / check → savePo (draft)
+// → submitPo (open, or waiting for approval above the limit). The timeline sheet
+// (?id=<po>) shows the plan, every delivery (challan) received against it, what
+// is still to come and — for people with the Money switch only — the money.
+// Prices, totals and rate cards are never read without useCanViewCosts().
 import { matchesSearch } from "@/lib/search-match";
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { Plus, Search, Trash2, FileText, Edit2, Eye, AlertTriangle, Download } from "lucide-react";
-import { downloadPOPdf, type POPdfLine } from "@/lib/po-pdf";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
-import { logActivity } from "@/lib/activity-log";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Check, Eye, Pencil, Plus, Printer, Trash2, Truck, Wallet, X, Ban, ThumbsUp, Send, Split, PackageCheck } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
+import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
@@ -16,358 +21,300 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useItemSizeOptions, type ItemSizeOptions } from "@/lib/inv-sizes";
-import { nextSeq, fmtNumber, statusBadgeClass } from "@/lib/inv-helpers";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { GuidedForm, useGuidedFormCloseGuard, type GuidedFormStep } from "@/components/GuidedForm";
 import { SearchSelect } from "@/components/SearchSelect";
 import { useSessionState } from "@/lib/use-session-state";
-import { purchaseOrderVendorItems, purchaseOrderVendorSizes } from "@/lib/purchase-order-vendor-items";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { useItemSizeOptions, type ItemSizeOptions } from "@/lib/inv-sizes";
+import { cn } from "@/lib/utils";
+import {
+  bestVendorPrices, closePo, decidePo, inr, linkRequestPo, listRequests, newRequestKey, poTimeline, productName,
+  receivePo, savePo, splitEvenly, submitPo, trancheProgress, useCanViewCosts,
+  type PoTimeline, type RequestRow, type TrancheStatus,
+} from "@/lib/inventory-api";
 
-// PO status → user-facing delivery label. Legacy "approved" maps to Delivery Open.
-const PO_STATUS_LABEL: Record<string, string> = {
+type PoSearch = { id?: string; request?: string };
+
+export const Route = createFileRoute("/admin/inventory/purchase-orders")({
+  validateSearch: (s: Record<string, unknown>): PoSearch => ({
+    ...(typeof s.id === "string" && s.id ? { id: s.id } : {}),
+    ...(typeof s.request === "string" && s.request ? { request: s.request } : {}),
+  }),
+  component: POPage,
+});
+
+// ------------------------------------------------------------------ types --
+type Vendor = { id: string; name: string; state: string; enabled: boolean };
+type Item = { id: string; name: string; colour: string; item_group: string; item_code: string; is_sized: boolean; unit: string };
+type Warehouse = { id: string; name: string; is_default: boolean };
+type PoRow = { id: string; po_number: string; vendor_id: string | null; po_date: string; status: string; created_at: string; expected_date: string | null };
+type RateCard = { vendor_id: string; item_id: string; size_value: string; unit_price: number; tax_percent: number };
+
+const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
-  open: "Delivery Open",
-  approved: "Delivery Open",
-  partially_received: "Delivery Ongoing",
-  received: "Delivery Completed",
-  closed: "Delivery Completed",
+  pending_approval: "Waiting for approval",
+  open: "Open",
+  approved: "Open",
+  partially_received: "Part delivered",
+  received: "Delivered",
+  closed: "Closed",
   cancelled: "Cancelled",
 };
-const poStatusLabel = (s: string) => PO_STATUS_LABEL[s] ?? s.replace(/_/g, " ");
+const STATUS_CLASS: Record<string, string> = {
+  draft: "bg-secondary text-muted-foreground",
+  pending_approval: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  open: "bg-blue-500/15 text-blue-700 dark:text-blue-300",
+  approved: "bg-blue-500/15 text-blue-700 dark:text-blue-300",
+  partially_received: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  received: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  closed: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  cancelled: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+};
+const statusLabel = (s: string) => STATUS_LABEL[s] ?? s.replace(/_/g, " ");
+function StatusChip({ status }: { status: string }) {
+  return <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS_CLASS[status] ?? "bg-secondary text-muted-foreground")}>{statusLabel(status)}</span>;
+}
+const isReceivable = (s: string) => s === "open" || s === "approved" || s === "partially_received";
 
-// Editable status options shown in the dialog toggle.
-const EDITABLE_STATUSES: Array<{ value: string; label: string }> = [
-  { value: "open", label: "Delivery Open" },
-  { value: "partially_received", label: "Delivery Ongoing" },
-  { value: "received", label: "Delivery Completed" },
-  { value: "cancelled", label: "Cancelled" },
-];
-
-
-export const Route = createFileRoute("/admin/inventory/purchase-orders")({ component: POPage });
-
-const MODULE = "Inventory Purchase Orders";
-const ENTITY = "inv_purchase_orders";
-
-type Vendor = { id: string; name: string; vendor_code: string };
-type Warehouse = { id: string; name: string; warehouse_code: string };
-type Branch = { id: string; name: string; code: string };
-type Item = { id: string; name: string; item_code: string; unit: string; is_sized: boolean };
-type ItemSize = { item_id: string; size_value: string; sort_order: number };
-type POLine = { id?: string; item_id: string; size_value: string; ordered_qty: number; unit_price: number; tax_percent: number; notes: string };
-type RateCard = { vendor_id: string; item_id: string; size_value: string; unit_price: number; tax_percent: number };
-type PO = {
-  id: string;
-  po_number: string;
-  vendor_id: string | null;
-  destination_warehouse_id: string | null;
-  destination_branch_id: string | null;
-  source_warehouse_id: string | null;
-  requesting_branch_id: string | null;
-  po_date: string;
-  expected_date: string | null;
-  status: string;
-  subtotal: number;
-  tax_total: number;
-  grand_total: number;
-  notes: string;
+const TAB_STATUSES: Record<string, string[]> = {
+  draft: ["draft"],
+  approval: ["pending_approval"],
+  delivery: ["open", "approved", "partially_received"],
+  done: ["received", "closed"],
+  cancelled: ["cancelled"],
 };
 
-// Combined location selector encoding: warehouses vs branches share one Select.
-type LocKind = "wh" | "br";
-const encLoc = (k: LocKind, id: string) => `${k}:${id}`;
-const decLoc = (v: string | null | undefined): { kind: LocKind; id: string } | null => {
-  if (!v) return null;
-  const [k, id] = v.split(":");
-  return (k === "wh" || k === "br") && id ? { kind: k, id } : null;
-};
+const today = () => new Date().toISOString().slice(0, 10);
+const addDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+function fmtDate(d: string | null | undefined): string {
+  if (!d) return "No date";
+  const x = new Date(d.length === 10 ? `${d}T00:00:00` : d);
+  return Number.isNaN(x.getTime()) ? d : x.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+const pcs = (n: number) => `${Number(n).toLocaleString("en-IN")} pc${Number(n) === 1 ? "" : "s"}`;
 
+/** Read every row (PostgREST returns 1000 at most per call). */
+async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await page(from, from + 999);
+    if (error) throw new Error(error.message);
+    const rows = (data as T[]) ?? [];
+    out.push(...rows);
+    if (rows.length < 1000) return out;
+  }
+}
+
+// =================================================================== page ==
 function POPage() {
   const qc = useQueryClient();
-  const { data: pos = [] } = useQuery({
+  const sessionReady = useHasSupabaseSession();
+  const { canSub } = useCurrentPermissions();
+  const canCosts = useCanViewCosts();
+  const canEdit = canSub("inventory", "purchase_orders", "edit");
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: "/admin/inventory/purchase-orders" });
+
+  const posQ = useQuery({
     queryKey: ["inv", "pos"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("inv_purchase_orders" as never)
-        .select("id,po_number,vendor_id,destination_warehouse_id,destination_branch_id,source_warehouse_id,requesting_branch_id,po_date,expected_date,status,subtotal,tax_total,grand_total,notes")
-        .eq("po_type", "vendor")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data as unknown as PO[]) ?? [];
-    },
+    enabled: sessionReady,
+    queryFn: () => fetchAll<PoRow>((a, b) => supabase.from("inv_purchase_orders" as never)
+      .select("id,po_number,vendor_id,po_date,status,created_at,expected_date").eq("po_type", "vendor")
+      .order("created_at", { ascending: false }).order("id").range(a, b)),
   });
-  const { data: branches = [] } = useQuery({
-    queryKey: ["inv", "branches-list"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("branches").select("id,name,code").order("name");
-      if (error) throw error;
-      return (data as unknown as Branch[]) ?? [];
-    },
-  });
+  const pos = useMemo(() => posQ.data ?? [], [posQ.data]);
   const { data: vendors = [] } = useQuery({
-    queryKey: ["inv", "vendors-list"],
+    queryKey: ["inv", "po-vendors"],
+    enabled: sessionReady,
     queryFn: async () => {
-      const { data, error } = await supabase.from("inv_vendors" as never).select("id,name,vendor_code").eq("enabled", true).order("name");
+      const { data, error } = await supabase.from("inv_vendors" as never).select("id,name,state,enabled").order("name");
       if (error) throw error;
-      return (data as unknown as Vendor[]) ?? [];
+      return ((data as unknown as Vendor[]) ?? []).map((v) => ({ ...v, state: v.state ?? "" }));
+    },
+  });
+  const { data: items = [] } = useQuery({
+    queryKey: ["inv", "po-items"],
+    enabled: sessionReady,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("inv_items" as never).select("id,name,colour,item_group,item_code,is_sized,unit").eq("enabled", true).order("name");
+      if (error) throw error;
+      return ((data as unknown as Item[]) ?? []).map((i) => ({ ...i, colour: i.colour ?? "", item_group: i.item_group ?? "" }));
     },
   });
   const { data: warehouses = [] } = useQuery({
-    queryKey: ["inv", "warehouses-list"],
+    queryKey: ["inv", "po-warehouses"],
+    enabled: sessionReady,
     queryFn: async () => {
-      const { data, error } = await supabase.from("inv_warehouses" as never).select("id,name,warehouse_code").eq("enabled", true).order("name");
+      const { data, error } = await supabase.from("inv_warehouses" as never).select("id,name,is_default").eq("enabled", true).order("name");
       if (error) throw error;
       return (data as unknown as Warehouse[]) ?? [];
     },
   });
-  const { data: items = [] } = useQuery({
-    queryKey: ["inv", "items-list"],
+  const { data: lineAgg = new Map<string, { ordered: number; accepted: number }>() } = useQuery({
+    queryKey: ["inv", "po-lines-agg"],
+    enabled: sessionReady,
     queryFn: async () => {
-      const { data, error } = await supabase.from("inv_items" as never).select("id,name,item_code,unit,is_sized").eq("enabled", true).order("name");
-      if (error) throw error;
-      return (data as unknown as Item[]) ?? [];
-    },
-  });
-  const { data: rateCards = [] } = useQuery({
-    queryKey: ["inv", "rate-cards-all"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("inv_vendor_rate_cards" as never).select("vendor_id,item_id,size_value,unit_price,tax_percent").eq("enabled", true);
-      if (error) throw error;
-      return (data as unknown as RateCard[]) ?? [];
-    },
-  });
-  const { data: sizeOptions = new Map<string, ItemSizeOptions>() } = useItemSizeOptions();
-  const itemSizes = useMemo<ItemSize[]>(() => {
-    const rows: ItemSize[] = [];
-    for (const [itemId, opt] of sizeOptions) {
-      opt.options.forEach((size_value, i) => rows.push({ item_id: itemId, size_value, sort_order: i }));
-    }
-    return rows;
-  }, [sizeOptions]);
-  const { data: lineAgg = new Map<string, { products: number; qty: number }>() } = useQuery({
-    queryKey: ["inv", "po-line-agg"],
-    queryFn: async () => {
-      // Paginate to bypass Supabase's 1000-row default and aggregate every line.
-      const m = new Map<string, { products: number; qty: number }>();
-      const pageSize = 1000;
-      let from = 0;
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const { data, error } = await supabase
-          .from("inv_po_lines" as never)
-          .select("po_id,ordered_qty")
-          .range(from, from + pageSize - 1);
-        if (error) throw error;
-        const rows = (data as unknown as Array<{ po_id: string; ordered_qty: number | null }>) ?? [];
-        for (const r of rows) {
-          const cur = m.get(r.po_id) ?? { products: 0, qty: 0 };
-          cur.products += 1;
-          cur.qty += Number(r.ordered_qty ?? 0) || 0;
-          m.set(r.po_id, cur);
-        }
-        if (rows.length < pageSize) break;
-        from += pageSize;
+      const rows = await fetchAll<{ po_id: string; ordered_qty: number; accepted_qty: number }>((a, b) =>
+        supabase.from("inv_po_lines" as never).select("po_id,ordered_qty,accepted_qty").order("id").range(a, b));
+      const m = new Map<string, { ordered: number; accepted: number }>();
+      for (const r of rows) {
+        const cur = m.get(r.po_id) ?? { ordered: 0, accepted: 0 };
+        cur.ordered += Number(r.ordered_qty) || 0;
+        cur.accepted += Number(r.accepted_qty) || 0;
+        m.set(r.po_id, cur);
       }
       return m;
     },
   });
-
+  // Money: gated table, read only by people with the Money switch.
+  const { data: moneyMap = new Map<string, number>() } = useQuery({
+    queryKey: ["inv", "po-money"],
+    enabled: sessionReady && canCosts,
+    queryFn: async () => {
+      const rows = await fetchAll<{ po_id: string; grand_total: number }>((a, b) =>
+        supabase.from("inv_po_money" as never).select("po_id,grand_total").order("po_id").range(a, b));
+      return new Map(rows.map((r) => [r.po_id, Number(r.grand_total) || 0]));
+    },
+  });
+  const { data: rateCards = [] } = useQuery({
+    queryKey: ["inv", "po-rate-cards"],
+    enabled: sessionReady && canCosts,
+    queryFn: () => fetchAll<RateCard>((a, b) => supabase.from("inv_vendor_rate_cards" as never)
+      .select("vendor_id,item_id,size_value,unit_price,tax_percent").eq("enabled", true).order("id").range(a, b)),
+  });
+  const { data: sizeOptions = new Map<string, ItemSizeOptions>() } = useItemSizeOptions();
 
   const vendorMap = useMemo(() => new Map(vendors.map((v) => [v.id, v])), [vendors]);
-  const warehouseMap = useMemo(() => new Map(warehouses.map((w) => [w.id, w])), [warehouses]);
-  const branchMap = useMemo(() => new Map(branches.map((b) => [b.id, b])), [branches]);
-  const locationLabel = (whId: string | null, brId: string | null) => {
-    if (whId) return warehouseMap.get(whId)?.name ?? "—";
-    if (brId) return branchMap.get(brId)?.name ?? "—";
-    return "—";
-  };
 
+  // ---- list state
   const [query, setQuery] = useSessionState("admin.inventory.purchase-orders:query", "");
-  const [statusFilter, setStatusFilter] = useSessionState("admin.inventory.purchase-orders:statusFilter", "all");
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<PO | null>(null);
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("new") === "1") {
-      setEditing(null);
-      setOpen(true);
-      url.searchParams.delete("new");
-      window.history.replaceState({}, "", url.pathname + (url.search ? url.search : ""));
-    }
-  }, []);
-
+  const [tab, setTab] = useSessionState("admin.inventory.purchase-orders:tab", "all");
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const allowed = TAB_STATUSES[tab];
     return pos.filter((p) => {
-      if (statusFilter !== "all" && p.status !== statusFilter) return false;
-      if (!q) return true;
-      const v = p.vendor_id ? vendorMap.get(p.vendor_id)?.name ?? "" : "";
-      return matchesSearch(q, [p.po_number, v]);
+      if (allowed && !allowed.includes(p.status)) return false;
+      if (!query.trim()) return true;
+      const v = p.vendor_id ? vendorMap.get(p.vendor_id) : undefined;
+      return matchesSearch(query, [p.po_number, v?.name, v?.state]);
     });
-  }, [pos, query, statusFilter, vendorMap]);
+  }, [pos, tab, query, vendorMap]);
   const pg = usePagination(filtered);
-  const invalidate = () => {
-    qc.invalidateQueries({ queryKey: ["inv", "pos"] });
-    qc.invalidateQueries({ queryKey: ["inv", "po-line-agg"] });
-  };
-
-
-
-  const deleteMut = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("inv_purchase_orders" as never).delete().eq("id", id);
-      if (error) throw error;
-      void logActivity({ module: MODULE, action: "delete", entityType: ENTITY, entityId: id });
-    },
-    onSuccess: invalidate,
-  });
-
-  const itemMap = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-
-  const handleDownloadPO = async (p: PO) => {
-    const [vendorRes, linesRes] = await Promise.all([
-      p.vendor_id
-        ? supabase.from("inv_vendors" as never).select("vendor_code,name,phone,email,gstin,address1,address2,city,state,pincode,country").eq("id", p.vendor_id).maybeSingle()
-        : Promise.resolve({ data: null, error: null }),
-      supabase.from("inv_po_lines" as never).select("item_id,size_value,ordered_qty,unit_price,tax_percent").eq("po_id", p.id).order("sort_order"),
-    ]);
-    if (vendorRes.error) throw vendorRes.error;
-    if (linesRes.error) throw linesRes.error;
-    const lineRows = ((linesRes.data ?? []) as unknown as Array<{ item_id: string; size_value: string; ordered_qty: number; unit_price: number; tax_percent: number }>);
-    const pdfLines: POPdfLine[] = lineRows.map((l) => {
-      const it = itemMap.get(l.item_id);
-      return {
-        item_code: it?.item_code ?? "",
-        item_name: it?.name ?? "",
-        unit: it?.unit ?? "",
-        size_value: l.size_value || undefined,
-        qty: Number(l.ordered_qty) || 0,
-        unit_price: Number(l.unit_price) || 0,
-        tax_percent: Number(l.tax_percent) || 0,
-      };
-    });
-    await downloadPOPdf({
-      po_number: p.po_number,
-      po_date: p.po_date,
-      remarks: p.notes,
-      vendor: vendorRes.data as never,
-      ordering_from: locationLabel(p.source_warehouse_id, p.requesting_branch_id),
-      deliver_to: locationLabel(p.destination_warehouse_id, p.destination_branch_id),
-      lines: pdfLines,
-    });
-    toast.success("PDF downloaded");
-  };
-
-  const statusCount = (v: string) => pos.filter((p) => p.status === v).length;
-  const statusTabs = [
+  const countOf = (key: string) => pos.filter((p) => TAB_STATUSES[key].includes(p.status)).length;
+  const tabs = [
     { value: "all", label: "All", count: pos.length },
-    { value: "open", label: "Delivery Open", count: statusCount("open") },
-    { value: "partially_received", label: "Delivery Ongoing", count: statusCount("partially_received") },
-    { value: "received", label: "Delivery Completed", count: statusCount("received") },
-    { value: "cancelled", label: "Cancelled", count: statusCount("cancelled") },
+    { value: "delivery", label: "Waiting for delivery", count: countOf("delivery") },
+    { value: "approval", label: "Waiting for approval", count: countOf("approval") },
+    { value: "draft", label: "Drafts", count: countOf("draft") },
+    { value: "done", label: "Delivered", count: countOf("done") },
+    { value: "cancelled", label: "Cancelled", count: countOf("cancelled") },
   ];
+
+  // ---- form state
+  const [formOpen, setFormOpen] = useState(false);
+  const [formEditId, setFormEditId] = useState<string | null>(null);
+  const [formRequest, setFormRequest] = useState<RequestRow | null>(null);
+  const [autoReceive, setAutoReceive] = useState(false);
+
+  // ?request=<id>: open "New purchase order" filled from that uniform request.
+  const requestQ = useQuery({
+    queryKey: ["inv", "request-for-po", search.request],
+    enabled: sessionReady && !!search.request,
+    queryFn: async () => (await listRequests("all", "all")).find((r) => r.id === search.request) ?? null,
+  });
+  const handledRequest = useRef<string | null>(null);
+  useEffect(() => {
+    if (!search.request || requestQ.data === undefined || handledRequest.current === search.request) return;
+    handledRequest.current = search.request;
+    if (!requestQ.data) { toast.error("That request was not found"); return; }
+    setFormRequest(requestQ.data);
+    setFormEditId(null);
+    setFormOpen(true);
+  }, [search.request, requestQ.data]);
+
+  const refreshAll = (poId?: string | null) => {
+    void qc.invalidateQueries({ queryKey: ["inv", "pos"] });
+    void qc.invalidateQueries({ queryKey: ["inv", "po-lines-agg"] });
+    void qc.invalidateQueries({ queryKey: ["inv", "po-money"] });
+    if (poId) void qc.invalidateQueries({ queryKey: ["inv", "po-timeline", poId] });
+  };
+  const openTimeline = (id: string, receive = false) => {
+    setAutoReceive(receive);
+    void navigate({ search: { id } });
+  };
+  const closeTimeline = () => { setAutoReceive(false); void navigate({ search: {} }); };
+  const openNew = () => { setFormEditId(null); setFormRequest(null); setFormOpen(true); };
+  const openEdit = (id: string) => { setFormEditId(id); setFormRequest(null); setFormOpen(true); };
+  const closeForm = () => {
+    setFormOpen(false);
+    if (search.request) void navigate({ search: search.id ? { id: search.id } : {}, replace: true });
+  };
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Purchase Orders"
+        title="Purchase orders"
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
+        primaryAction={canEdit ? { label: "New purchase order", icon: Plus, onClick: openNew } : undefined}
         kpis={
           <>
-            <PageStat
-              label="Purchase orders"
-              value={pos.length.toLocaleString("en-IN")}
-              sub="by delivery stage"
-              active={statusFilter === "all"}
-              onClick={() => setStatusFilter("all")}
-            />
-            {statusTabs.slice(1).map((t) => (
-              <PageStat
-                key={t.value}
-                label={t.label}
-                value={t.count.toLocaleString("en-IN")}
-                active={statusFilter === t.value}
-                onClick={() => setStatusFilter(statusFilter === t.value ? "all" : t.value)}
-              />
-            ))}
+            <PageStat label="Purchase orders" value={pos.length.toLocaleString("en-IN")} sub="to vendors" active={tab === "all"} onClick={() => setTab("all")} />
+            <PageStat label="Waiting for delivery" value={countOf("delivery").toLocaleString("en-IN")} active={tab === "delivery"} onClick={() => setTab(tab === "delivery" ? "all" : "delivery")} />
+            <PageStat label="Waiting for approval" value={countOf("approval").toLocaleString("en-IN")} active={tab === "approval"} onClick={() => setTab(tab === "approval" ? "all" : "approval")} />
+            <PageStat label="Delivered" value={countOf("done").toLocaleString("en-IN")} active={tab === "done"} onClick={() => setTab(tab === "done" ? "all" : "done")} />
           </>
-        }
-        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
-        actions={
-          <Button className="rounded-full" onClick={() => { setEditing(null); setOpen(true); }}>
-            <Plus className="h-4 w-4" />Order from Vendor
-          </Button>
         }
       />
 
       <RegisterCard
-        title="Purchase order register"
-        subtitle="Pick the vendor, add items + qty + price and issue it; receive goods against the PO in Goods Receipts."
-        tabs={<RegisterTabs label="PO status" items={statusTabs} value={statusFilter} onChange={setStatusFilter} />}
-        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search PO #, vendor…" />}
-        count={`${filtered.length.toLocaleString("en-IN")} PO${filtered.length === 1 ? "" : "s"}`}
+        title="Orders to vendors"
+        subtitle="Tap an order to see its delivery timeline and to receive a delivery."
+        tabs={<RegisterTabs label="Order status" items={tabs} value={tab} onChange={setTab} />}
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search order no., vendor, state…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} order${filtered.length === 1 ? "" : "s"}`}
       >
         <div className="overflow-x-auto">
           <table className="ios-table w-full text-sm">
             <thead className="text-left text-[12px] text-muted-foreground">
               <tr className="border-b border-border">
-                <th className="px-5 py-3.5 font-medium">PO</th>
-                <th className="px-5 py-3.5 font-medium">Deliver To</th>
+                <th className="px-5 py-3.5 font-medium">Order</th>
                 <th className="px-5 py-3.5 font-medium">Date</th>
                 <th className="px-5 py-3.5 font-medium">Status</th>
-                <th className="px-5 py-3.5 text-right font-medium">Qty</th>
-                <th className="px-5 py-3.5 text-right font-medium">Total</th>
+                <th className="px-5 py-3.5 text-right font-medium">Pieces received</th>
+                {canCosts && <th className="px-5 py-3.5 text-right font-medium">Value</th>}
                 <th className="px-5 py-3.5" data-col="actions" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {pg.pageRows.map((p) => {
-                const agg = lineAgg.get(p.id) ?? { products: 0, qty: 0 };
-                const canEdit = p.status !== "cancelled";
-                const canDownload = p.status !== "draft" && p.status !== "cancelled";
-                const vendorName = p.vendor_id ? vendorMap.get(p.vendor_id)?.name ?? "—" : "—";
+                const v = p.vendor_id ? vendorMap.get(p.vendor_id) : undefined;
+                const agg = lineAgg.get(p.id) ?? { ordered: 0, accepted: 0 };
                 return (
-                  <tr key={p.id} className="hover:bg-secondary/70">
-                    <td className="px-5 py-3" data-label="PO"><RegisterNameCell name={p.po_number} secondary={vendorName} avatarText={vendorName} /></td>
-                    <td className="max-w-[220px] truncate px-5 py-3" data-label="Deliver To">{locationLabel(p.destination_warehouse_id, p.destination_branch_id)}</td>
-                    <td className="px-5 py-3 text-xs text-muted-foreground tabular-nums" data-label="Date">{p.po_date}</td>
-                    <td className="px-5 py-3" data-label="Status">
-                      <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(p.status)}`}>{poStatusLabel(p.status)}</span>
+                  <tr key={p.id} className="cursor-pointer hover:bg-secondary/70" onClick={() => openTimeline(p.id)}>
+                    <td className="px-5 py-3" data-label="Order">
+                      <RegisterNameCell name={p.po_number} avatarText={v?.name ?? p.po_number} secondary={[v?.name ?? "Vendor", v?.state].filter(Boolean).join(" · ")} />
                     </td>
-                    <td className="px-5 py-3 text-right tabular-nums" data-label="Qty">
-                      {agg.qty}
-                      <div className="text-[11px] text-muted-foreground">{agg.products} product{agg.products === 1 ? "" : "s"}</div>
+                    <td className="whitespace-nowrap px-5 py-3 text-xs text-muted-foreground tabular-nums" data-label="Date">{fmtDate(p.po_date)}</td>
+                    <td className="px-5 py-3" data-label="Status"><StatusChip status={p.status} /></td>
+                    <td className="px-5 py-3 text-right tabular-nums" data-label="Pieces received">
+                      {agg.accepted.toLocaleString("en-IN")} <span className="text-muted-foreground">of {agg.ordered.toLocaleString("en-IN")}</span>
                     </td>
-                    <td className="px-5 py-3 text-right font-medium tabular-nums" data-label="Total">₹{Number(p.grand_total ?? 0).toFixed(2)}</td>
-                    <td className="px-5 py-3 text-right" data-col="actions">
+                    {canCosts && <td className="px-5 py-3 text-right font-medium tabular-nums" data-label="Value">{moneyMap.has(p.id) ? inr(moneyMap.get(p.id)) : "—"}</td>}
+                    <td className="px-5 py-3 text-right" data-col="actions" onClick={(e) => e.stopPropagation()}>
                       <div className="inline-flex items-center gap-1">
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="View" aria-label={`View ${p.po_number}`} onClick={() => { setEditing(p); setOpen(true); }}>
-                          <Eye className="h-4 w-4" />
+                        <Button size="sm" variant="ghost" className="h-8 rounded-full px-3" onClick={() => openTimeline(p.id)} aria-label={`Open ${p.po_number}`}>
+                          <Eye className="h-4 w-4" /><span className="ml-1 hidden sm:inline">Open</span>
                         </Button>
                         <RowActionsMenu
                           label={`More actions for ${p.po_number}`}
                           actions={[
-                            { label: "Edit", icon: Edit2, hidden: !canEdit, onClick: () => { setEditing(p); setOpen(true); } },
+                            { label: "Receive a delivery", icon: PackageCheck, hidden: !isReceivable(p.status) || !canSub("inventory", "goods_receipts", "edit"), onClick: () => openTimeline(p.id, true) },
+                            { label: "Edit draft", icon: Pencil, hidden: p.status !== "draft" || !canEdit, onClick: () => openEdit(p.id) },
                             {
-                              label: "Download PO PDF",
-                              icon: Download,
-                              hidden: !canDownload,
-                              onClick: async () => {
-                                try { await handleDownloadPO(p); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed to generate PDF"); }
-                              },
-                            },
-                            {
-                              label: "Delete",
-                              icon: Trash2,
-                              destructive: true,
-                              onClick: async () => {
-                                const isRaised = p.status !== "draft";
-                                const desc = isRaised
-                                  ? `Delete PO ${p.po_number}? One already exists.`
-                                  : `Delete ${p.po_number}?`;
-                                if (!(await confirmAction({ title: "Delete PO?", description: desc, confirmText: "Delete" }))) return;
-                                try { await deleteMut.mutateAsync(p.id); toast.success("Deleted"); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+                              label: "Print", icon: Printer, onClick: async () => {
+                                try { const tl = await poTimeline(p.id); if (tl) printPo(tl); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not print"); }
                               },
                             },
                           ]}
@@ -377,502 +324,1032 @@ function POPage() {
                   </tr>
                 );
               })}
-              {!filtered.length && <tr><td colSpan={7} className="px-5 py-8 text-center text-sm text-muted-foreground">No purchase orders yet. Click <span className="font-medium text-foreground">Order from Vendor</span> to create your first PO.</td></tr>}
+              {!filtered.length && (
+                <tr><td colSpan={canCosts ? 6 : 5} className="px-5 py-10 text-center text-sm text-muted-foreground" data-label="">
+                  {posQ.isLoading ? "Loading…" : pos.length ? "No orders match." : <>No purchase orders yet.{canEdit && <> Tap <span className="font-medium text-foreground">New purchase order</span> to make one.</>}</>}
+                </td></tr>
+              )}
             </tbody>
           </table>
-          <DataPagination {...pg} />
         </div>
+        <DataPagination {...pg} />
       </RegisterCard>
 
-      <POFormDialog
-        open={open}
-        onOpenChange={(o) => { setOpen(o); if (!o) setEditing(null); }}
-        initial={editing}
-        vendors={vendors}
-        warehouses={warehouses}
-        branches={branches}
+      <PoFormDialog
+        open={formOpen}
+        onClose={closeForm}
+        editId={formEditId}
+        request={formRequest}
+        vendors={vendors.filter((v) => v.enabled)}
         items={items}
-        itemSizes={itemSizes}
+        warehouses={warehouses}
         rateCards={rateCards}
-        onSaved={invalidate}
+        sizeOptions={sizeOptions}
+        canCosts={canCosts}
+        onDone={(poId) => {
+          refreshAll(poId);
+          void qc.invalidateQueries({ queryKey: ["inv", "requests"] });
+          setFormOpen(false);
+          setAutoReceive(false);
+          void navigate({ search: { id: poId }, replace: true });
+        }}
+      />
+
+      <PoTimelineSheet
+        poId={search.id ?? null}
+        autoReceive={autoReceive}
+        onAutoReceiveDone={() => setAutoReceive(false)}
+        onClose={closeTimeline}
+        onChanged={(id) => refreshAll(id)}
+        onEdit={(id) => openEdit(id)}
       />
     </div>
   );
 }
 
-function POFormDialog({
-  open, onOpenChange, initial, vendors, warehouses, branches, items, itemSizes, rateCards, onSaved,
-}: {
-  open: boolean; onOpenChange: (o: boolean) => void;
-  initial: PO | null; vendors: Vendor[]; warehouses: Warehouse[]; branches: Branch[]; items: Item[];
-  itemSizes: ItemSize[];
-  rateCards: RateCard[];
-  onSaved: () => void;
-}) {
-  const [vendorId, setVendorId] = useState<string>("");
-  const [orderingFrom, setOrderingFrom] = useState<string>(""); // "wh:<id>" or "br:<id>"
-  const [deliverTo, setDeliverTo] = useState<string>("");
-  const [poDate, setPoDate] = useState(new Date().toISOString().slice(0, 10));
-  const [expectedDate, setExpectedDate] = useState("");
-  const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<POLine[]>([]);
-  const [status, setStatus] = useState<string>("open");
-  const [saving, setSaving] = useState(false);
-  const [stepKey, setStepKey] = useState("supplier");
+// ======================================================= new / edit order ==
+type Tranche = { key: string; due_date: string; qty: number };
+type FormLine = {
+  key: string; item_id: string; size_value: string; qty: number;
+  /** Cost viewers only: typed price / tax; '' = use the vendor price list. */
+  price: string; tax: string;
+  split: boolean; date: string; tranches: Tranche[];
+};
+const uid = () => Math.random().toString(36).slice(2, 10);
+const blankLine = (): FormLine => ({ key: uid(), item_id: "", size_value: "", qty: 0, price: "", tax: "", split: false, date: "", tranches: [] });
 
+function PoFormDialog({
+  open, onClose, editId, request, vendors, items, warehouses, rateCards, sizeOptions, canCosts, onDone,
+}: {
+  open: boolean; onClose: () => void; editId: string | null; request: RequestRow | null;
+  vendors: Vendor[]; items: Item[]; warehouses: Warehouse[]; rateCards: RateCard[];
+  sizeOptions: Map<string, ItemSizeOptions>; canCosts: boolean; onDone: (poId: string) => void;
+}) {
+  const [stepKey, setStepKey] = useState("items");
+  const [lines, setLines] = useState<FormLine[]>([blankLine()]);
+  const [vendorId, setVendorId] = useState("");
+  const [warehouseId, setWarehouseId] = useState("");
+  const [expectedDate, setExpectedDate] = useState(addDays(7));
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState<null | "draft" | "send">(null);
+  const savedId = useRef<string | null>(null);
+  const loadedFor = useRef<string | null>(null);
 
   const itemMap = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  const sizesByItem = useMemo(() => {
-    const m = new Map<string, string[]>();
-    for (const s of itemSizes) {
-      const arr = m.get(s.item_id) ?? [];
-      arr.push(s.size_value);
-      m.set(s.item_id, arr);
-    }
-    return m;
-  }, [itemSizes]);
-  // Only products mapped to this vendor through enabled rate cards are offered.
-  const vendorItems = useMemo(
-    () => purchaseOrderVendorItems(vendorId, items, rateCards),
-    [vendorId, rateCards, items],
-  );
-  const vendorSizes = (itemId: string) => purchaseOrderVendorSizes(
-    vendorId,
-    itemId,
-    rateCards,
-    sizesByItem.get(itemId) ?? [],
-  );
-  // Line/header field edits lock once goods start arriving. Status toggle stays available unless cancelled.
-  const readOnly = !!initial && !(initial.status === "draft" || initial.status === "open" || initial.status === "approved");
+  const vendorMap = useMemo(() => new Map(vendors.map((v) => [v.id, v])), [vendors]);
+  const defaultWarehouse = warehouses.find((w) => w.is_default)?.id ?? warehouses[0]?.id ?? "";
 
-
-
-  // Pick best matching rate card: prefer exact size match, then blank-size fallback.
-  const findRate = (vId: string, itemId: string, sizeValue: string): RateCard | undefined => {
-    if (!vId || !itemId) return undefined;
-    const matches = rateCards.filter((rc) => rc.vendor_id === vId && rc.item_id === itemId);
-    if (!matches.length) return undefined;
-    return matches.find((rc) => rc.size_value === sizeValue) ?? matches.find((rc) => !rc.size_value) ?? matches[0];
-  };
-  const cheapestRate = (itemId: string, sizeValue: string): RateCard | undefined => {
-    const matches = rateCards
-      .filter((rc) => rc.item_id === itemId)
-      .filter((rc) => rc.size_value === sizeValue || !rc.size_value);
-    if (!matches.length) return undefined;
-    return matches.reduce((min, rc) => (rc.unit_price < min.unit_price ? rc : min));
-  };
-  const vendorNameById = (id: string) => vendors.find((v) => v.id === id)?.name ?? "";
-
-  function applyVendorPriceToLines(newVendorId: string) {
-    setLines((ls) => ls.map((l) => {
-      if (!l.item_id) return l;
-      const rc = findRate(newVendorId, l.item_id, l.size_value);
-      if (!rc) return l;
-      // Only overwrite if line price is zero (user hasn't customized)
-      if (l.unit_price === 0) return { ...l, unit_price: rc.unit_price, tax_percent: rc.tax_percent };
-      return l;
-    }));
-  }
-
-  function applyRateToLine(idx: number, itemId: string, sizeValue: string) {
-    const rc = findRate(vendorId, itemId, sizeValue);
-    setLines((ls) => ls.map((x, i) => {
-      if (i !== idx) return x;
-      const next = { ...x, item_id: itemId, size_value: sizeValue };
-      if (rc) {
-        next.unit_price = rc.unit_price;
-        next.tax_percent = rc.tax_percent;
-      }
-      return next;
-    }));
-  }
-
-
-  useResetOnOpen(open, async () => {
-    if (initial) {
-      setVendorId(initial.vendor_id ?? "");
-      setOrderingFrom(
-        initial.source_warehouse_id ? encLoc("wh", initial.source_warehouse_id)
-        : initial.requesting_branch_id ? encLoc("br", initial.requesting_branch_id)
-        : ""
-      );
-      setDeliverTo(
-        initial.destination_warehouse_id ? encLoc("wh", initial.destination_warehouse_id)
-        : initial.destination_branch_id ? encLoc("br", initial.destination_branch_id)
-        : ""
-      );
-      setPoDate(initial.po_date);
-      setExpectedDate(initial.expected_date ?? "");
-      setNotes(initial.notes);
-      // Legacy "approved" maps to "open" in the toggle.
-      setStatus(initial.status === "approved" ? "open" : initial.status);
-      const { data } = await supabase.from("inv_po_lines" as never).select("*").eq("po_id", initial.id).order("sort_order");
-      setLines(((data as unknown as Record<string, unknown>[]) ?? []).map((r) => ({
-        id: String(r.id),
-        item_id: String(r.item_id),
-        size_value: String(r.size_value ?? ""),
-        ordered_qty: Number(r.ordered_qty ?? 0),
-        unit_price: Number(r.unit_price ?? 0),
-        tax_percent: Number(r.tax_percent ?? 0),
-        notes: String(r.notes ?? ""),
-      })));
-    } else {
-      setVendorId(""); setOrderingFrom(""); setDeliverTo("");
-      setPoDate(new Date().toISOString().slice(0, 10));
-      setExpectedDate(""); setNotes(""); setLines([]); setStatus("open");
-    }
-    setStepKey("supplier");
-  });
-
-  const totals = useMemo(() => {
-    let sub = 0, tax = 0;
-    for (const l of lines) {
-      const lt = l.ordered_qty * l.unit_price;
-      sub += lt;
-      tax += lt * (l.tax_percent / 100);
-    }
-    return { sub, tax, grand: sub + tax };
-  }, [lines]);
-
-  async function save(targetStatus: string) {
-
-    if (!vendorId) { toast.error("Vendor required"); return; }
-    const dFrom = decLoc(orderingFrom);
-    const dTo = decLoc(deliverTo);
-    if (!dFrom) { toast.error("Ordering From is required"); return; }
-    if (!dTo) { toast.error("Deliver To is required"); return; }
-    if (!lines.length) { toast.error("Add at least one line"); return; }
-    for (const l of lines) {
-      if (!l.item_id) { toast.error("Pick an item on every line"); return; }
-      if (!Number.isInteger(l.ordered_qty) || l.ordered_qty < 1) { toast.error("Quantity must be a whole number ≥ 1"); return; }
-      const item = itemMap.get(l.item_id);
-      if (item?.is_sized && !l.size_value) { toast.error(`Pick a size for ${item.name}`); return; }
-    }
-    const locationFields = {
-      source_warehouse_id: dFrom.kind === "wh" ? dFrom.id : null,
-      requesting_branch_id: dFrom.kind === "br" ? dFrom.id : null,
-      destination_warehouse_id: dTo.kind === "wh" ? dTo.id : null,
-      destination_branch_id: dTo.kind === "br" ? dTo.id : null,
-    };
-    setSaving(true);
-    try {
-      const linesPayload = lines.map((l, idx) => ({
-        item_id: l.item_id,
-        size_value: l.size_value,
-        ordered_qty: l.ordered_qty,
-        unit_price: l.unit_price,
-        tax_percent: l.tax_percent,
-        line_total: l.ordered_qty * l.unit_price * (1 + l.tax_percent / 100),
-        notes: l.notes,
-        sort_order: idx,
-      }));
-      let poId = initial?.id;
-      if (initial) {
-        const { error } = await supabase.from("inv_purchase_orders" as never).update({
-          vendor_id: vendorId,
-          ...locationFields,
-          po_date: poDate,
-          expected_date: expectedDate || null,
-          notes,
-          subtotal: totals.sub,
-          tax_total: totals.tax,
-          grand_total: totals.grand,
-          status: targetStatus,
-        } as never).eq("id", initial.id);
-
-        if (error) throw error;
-        const { error: delErr } = await supabase.from("inv_po_lines" as never).delete().eq("po_id", initial.id);
-        if (delErr) throw delErr;
-        const { error: insErr } = await supabase.from("inv_po_lines" as never).insert(linesPayload.map((l) => ({ ...l, po_id: initial.id })) as never);
-        if (insErr) throw insErr;
+  // Reset whenever the dialog opens.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setStepKey("items");
+      setVendorId(""); setNotes(""); setExpectedDate(addDays(7)); setWarehouseId(""); setBusy(null);
+      savedId.current = editId; loadedFor.current = null;
+      if (request) {
+        setLines(request.lines.map((l) => ({ ...blankLine(), item_id: l.item_id, size_value: l.size_value ?? "", qty: Number(l.qty) || 0 })));
+        setNotes(`For uniform request ${request.request_number} (${request.requester_name})`);
       } else {
-        const n = await nextSeq("inv_po_number_seq");
-        const po_number = fmtNumber("PO", n);
-        const { data: { user } } = await supabase.auth.getUser();
-        const { data: ins, error } = await supabase.from("inv_purchase_orders" as never).insert({
-          po_number, po_type: "vendor",
-          vendor_id: vendorId,
-          ...locationFields,
-          po_date: poDate,
-          expected_date: expectedDate || null,
-          notes,
-          subtotal: totals.sub,
-          tax_total: totals.tax,
-          grand_total: totals.grand,
-          status: targetStatus,
-
-          created_by: user?.id ?? null,
-        } as never).select("id").single();
-        if (error) throw error;
-        poId = (ins as unknown as { id: string }).id;
-        const { error: insErr } = await supabase.from("inv_po_lines" as never).insert(linesPayload.map((l) => ({ ...l, po_id: poId })) as never);
-        if (insErr) throw insErr;
+        setLines([blankLine()]);
       }
-      void logActivity({
-        module: MODULE,
-        action: initial ? "update" : "create",
-        entityType: ENTITY,
-        entityId: poId,
-        entityLabel: initial?.po_number ?? "PO",
-      });
-      void notifySaved({ title: "Saved", description: targetStatus === "draft" ? "Draft saved" : initial ? "Changes saved" : "PO issued" });
-
-      onSaved();
-      onOpenChange(false);
-    } catch (e) {
-      const msg = (e as { message?: string; details?: string; hint?: string } | null)?.message
-        || (e as { details?: string } | null)?.details
-        || (typeof e === "string" ? e : JSON.stringify(e));
-      // eslint-disable-next-line no-console
-      console.error("PO save failed", e);
-      toast.error(msg || "Failed to save PO");
-    } finally {
-      setSaving(false);
     }
   }
+  if (open && !warehouseId && defaultWarehouse) setWarehouseId(defaultWarehouse);
 
-  const steps: GuidedFormStep[] = [
-    { key: "supplier", label: "Supplier", caption: "Vendor and delivery locations" },
-    { key: "items", label: "Items", caption: "Products, quantities and rates" },
-    { key: "review", label: "Review", caption: "Dates, notes and order total" },
-  ];
-  const validateStep = (key: string) => {
-    if (key === "supplier" && !vendorId) return "Select a vendor";
-    if (key === "supplier" && !orderingFrom) return "Select the ordering location";
-    if (key === "supplier" && !deliverTo) return "Select the delivery location";
-    if (key === "items" && !lines.length) return "Add at least one item";
-    if (key === "items" && lines.some((line) => !line.item_id || line.ordered_qty < 1)) return "Complete every item and quantity";
+  // Editing a draft: fill from its timeline once.
+  const draftQ = useQuery({
+    queryKey: ["inv", "po-timeline", editId],
+    enabled: open && !!editId,
+    queryFn: () => poTimeline(editId as string),
+  });
+  useEffect(() => {
+    const tl = draftQ.data;
+    if (!open || !editId || !tl || loadedFor.current === editId) return;
+    loadedFor.current = editId;
+    setVendorId(tl.po.vendor_id ?? "");
+    setWarehouseId(tl.po.warehouse_id ?? "");
+    setExpectedDate(tl.po.expected_date ?? addDays(7));
+    setNotes(tl.po.notes ?? "");
+    setLines(tl.lines.map((l) => {
+      const sch = tl.schedules.filter((s) => s.po_line_id === l.id).sort((a, b) => a.sort_order - b.sort_order);
+      const split = sch.length > 1;
+      return {
+        key: uid(), item_id: l.item_id, size_value: l.size_value ?? "", qty: Number(l.ordered_qty) || 0,
+        price: canCosts && l.unit_price != null ? String(l.unit_price) : "",
+        tax: canCosts && l.tax_percent != null ? String(l.tax_percent) : "",
+        split,
+        date: !split ? sch[0]?.due_date ?? "" : "",
+        tranches: split ? sch.map((s) => ({ key: uid(), due_date: s.due_date ?? "", qty: Number(s.qty) || 0 })) : [],
+      };
+    }));
+  }, [open, editId, draftQ.data, canCosts]);
+
+  const patchLine = (key: string, patch: Partial<FormLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const lineName = (l: Pick<FormLine, "item_id" | "size_value">) => {
+    const it = itemMap.get(l.item_id);
+    const base = it ? productName(it.name, it.colour) : "Product";
+    return l.size_value ? `${base} · size ${l.size_value}` : base;
+  };
+
+  // ---- vendor prices (cost viewers only)
+  const priceByLine = useMemo(
+    () => lines.map((l) => (l.item_id ? new Map(bestVendorPrices(rateCards, l.item_id, l.size_value).map((p) => [p.vendor_id, p])) : new Map<string, ReturnType<typeof bestVendorPrices>[number]>())),
+    [lines, rateCards],
+  );
+  const compareVendors = useMemo(() => {
+    if (!canCosts) return [];
+    const rows = vendors.filter((v) => priceByLine.some((m) => m.has(v.id))).map((v) => {
+      let total = 0; let covered = 0;
+      lines.forEach((l, i) => { const p = priceByLine[i]?.get(v.id); if (p) { total += p.landed * l.qty; covered += 1; } });
+      return { vendor: v, total: Math.round(total * 100) / 100, covered };
+    });
+    return rows.sort((a, b) => b.covered - a.covered || a.total - b.total);
+  }, [canCosts, vendors, lines, priceByLine]);
+  const cheapestVendor = useMemo(() => {
+    const full = compareVendors.filter((r) => r.covered === lines.length && lines.length > 0);
+    return full.length ? full.reduce((m, r) => (r.total < m.total ? r : m)).vendor.id : null;
+  }, [compareVendors, lines.length]);
+  const lineUnit = (l: FormLine, i: number) => {
+    const rc = vendorId ? priceByLine[i]?.get(vendorId) : undefined;
+    const price = l.price.trim() !== "" ? Number(l.price) || 0 : rc?.unit_price ?? 0;
+    const tax = l.tax.trim() !== "" ? Number(l.tax) || 0 : rc?.tax_percent ?? 0;
+    return { price, tax, total: Math.round(l.qty * price * (1 + tax / 100) * 100) / 100, fromList: !!rc };
+  };
+  const estimate = canCosts ? lines.reduce((s, l, i) => s + lineUnit(l, i).total, 0) : 0;
+
+  // ---- checks
+  const itemsProblem = (): string | null => {
+    if (!lines.length) return "Add at least one item";
+    const seen = new Set<string>();
+    for (const l of lines) {
+      const it = itemMap.get(l.item_id);
+      if (!it) return "Pick a product on every row";
+      if (it.is_sized && !l.size_value.trim()) return `Pick a size for ${productName(it.name, it.colour)}`;
+      if (!Number.isInteger(l.qty) || l.qty < 1) return `Type how many pieces of ${lineName(l)}`;
+      const k = `${l.item_id}|${l.size_value.trim()}`;
+      if (seen.has(k)) return `${lineName(l)} is added twice — change the quantity instead`;
+      seen.add(k);
+    }
     return null;
   };
-  const isStepComplete = (key: string) => key === "review"
-    ? !validateStep("supplier") && !validateStep("items")
-    : !validateStep(key);
+  const vendorProblem = (): string | null => (vendorId ? null : "Pick a vendor");
+  const deliveryProblem = (): string | null => {
+    for (const l of lines) {
+      if (!l.split) continue;
+      const used = l.tranches.filter((t) => t.qty > 0);
+      if (!used.length) return `Add the deliveries for ${lineName(l)}`;
+      if (used.some((t) => !t.due_date)) return `Pick a date for every delivery of ${lineName(l)}`;
+      const sum = used.reduce((s, t) => s + t.qty, 0);
+      if (sum !== l.qty) return `Deliveries for ${lineName(l)} add up to ${sum}, but you are ordering ${l.qty}`;
+    }
+    return null;
+  };
+  const reviewProblem = (): string | null => (warehouseId ? null : "Choose where the goods will be delivered");
+  const steps: GuidedFormStep[] = [
+    { key: "items", label: "What do you need?", caption: "Product, size and how many" },
+    { key: "vendor", label: "Pick vendor", caption: canCosts ? "Compare vendor prices and choose" : "Choose who will supply it" },
+    { key: "delivery", label: "Delivery plan", caption: "When should it arrive?" },
+    { key: "review", label: "Check and send", caption: "Look it over, then send to the vendor" },
+  ];
+  const problemFor = (key: string) => (key === "items" ? itemsProblem() : key === "vendor" ? vendorProblem() : key === "delivery" ? deliveryProblem() : reviewProblem());
+  const isStepComplete = (key: string) => !problemFor(key);
   const requestStep = (key: string) => {
-    const target = steps.findIndex((step) => step.key === key);
-    for (let index = 0; index < target; index += 1) {
-      const problem = validateStep(steps[index].key);
-      if (problem) { toast.warning(`${steps[index].label} is incomplete: ${problem}`); break; }
+    const target = steps.findIndex((s) => s.key === key);
+    const current = steps.findIndex((s) => s.key === stepKey);
+    if (target > current) {
+      for (let i = 0; i < target; i += 1) {
+        const problem = problemFor(steps[i].key);
+        if (problem) { toast.warning(problem); setStepKey(steps[i].key); return; }
+      }
     }
     setStepKey(key);
   };
 
-  const closeGuard = useGuidedFormCloseGuard(() => onOpenChange(false));
+  async function persist(send: boolean) {
+    for (const s of steps) {
+      const problem = problemFor(s.key);
+      if (problem) { toast.error(problem); setStepKey(s.key); return; }
+    }
+    setBusy(send ? "send" : "draft");
+    try {
+      const id = await savePo({
+        id: savedId.current,
+        vendor_id: vendorId,
+        warehouse_id: warehouseId || null,
+        expected_date: expectedDate || null,
+        notes: notes.trim(),
+        lines: lines.map((l) => ({
+          item_id: l.item_id,
+          size_value: l.size_value.trim(),
+          ordered_qty: l.qty,
+          unit_price: canCosts && l.price.trim() !== "" ? Number(l.price) || 0 : null,
+          tax_percent: canCosts && l.tax.trim() !== "" ? Number(l.tax) || 0 : null,
+          schedules: l.split
+            ? l.tranches.filter((t) => t.qty > 0).map((t) => ({ due_date: t.due_date || null, qty: t.qty }))
+            : [{ due_date: (l.date || expectedDate) || null, qty: l.qty }],
+        })),
+      });
+      savedId.current = id;
+      if (send) {
+        const status = await submitPo(id);
+        if (request) {
+          try { await linkRequestPo(request.id, id); }
+          catch (e) { toast.error(`Order made, but could not link it to the request: ${e instanceof Error ? e.message : ""}`); }
+        }
+        if (status === "pending_approval") toast.success("Saved. It needs a manager's approval before it goes to the vendor.");
+        else toast.success("Order sent to the vendor");
+      } else {
+        toast.success("Draft saved — you can send it later");
+      }
+      onDone(id);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save the order");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const closeGuard = useGuidedFormCloseGuard(onClose);
+  const vendor = vendorMap.get(vendorId);
+
   return (
     <Dialog open={open} onOpenChange={closeGuard.onOpenChange}>
       <DialogContent className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-card p-0 sm:h-auto sm:max-h-[94dvh] sm:w-[96vw] sm:max-w-6xl sm:rounded-xl sm:border">
         <DialogHeader className="sr-only">
-          <DialogTitle>{initial ? `Purchase Order ${initial.po_number}` : "New Purchase Order"}</DialogTitle>
-          <DialogDescription>{readOnly ? "Read-only — goods have started arriving, edits are locked." : initial ? "Edit the PO. Available until the first Goods Receipt is posted." : "Order items from a vendor."}</DialogDescription>
-
+          <DialogTitle>{editId ? "Edit purchase order" : "New purchase order"}</DialogTitle>
+          <DialogDescription>Order uniforms from a vendor in four short steps.</DialogDescription>
         </DialogHeader>
+        <GuidedForm
+          closeGuardRef={closeGuard.ref}
+          title={editId ? "Edit purchase order" : "New purchase order"}
+          steps={steps}
+          stepKey={stepKey}
+          onStepChange={requestStep}
+          isStepComplete={isStepComplete}
+          onCancel={onClose}
+          onSaveDraft={() => void persist(false)}
+          savingDraft={busy === "draft"}
+          onSubmit={() => void persist(true)}
+          saving={busy === "send"}
+          submitLabel="Send to vendor"
+        >
+          {editId && draftQ.isLoading && <p className="mb-3 text-sm text-muted-foreground">Loading the draft…</p>}
+          {request && (
+            <div className="mb-4 rounded-xl border border-accent/25 bg-accent/5 px-4 py-3 text-sm">
+              Filled from request <span className="font-medium">{request.request_number}</span> by {request.requester_name}. Change anything you need.
+            </div>
+          )}
 
-        <GuidedForm closeGuardRef={closeGuard.ref} title={initial ? `Purchase order ${initial.po_number}` : "New purchase order"} steps={steps} stepKey={stepKey} onStepChange={requestStep} isStepComplete={isStepComplete} onCancel={() => onOpenChange(false)} onSaveDraft={!initial && !readOnly ? () => void save("draft") : undefined} onSubmit={() => void save(initial ? status : "open")} saving={saving} submitLabel={initial ? "Save changes" : "Issue order"}>
-        <div className="modern-business-form space-y-5">
-          <div className={stepKey === "supplier" ? "block" : "hidden"}>
-          <section className="modern-form-section">
-            <h3 className="modern-form-section-title">Supplier and delivery</h3>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2"><Label>Vendor<span className="ml-0.5 text-destructive">*</span></Label>
-              <Select value={vendorId} onValueChange={(v) => { setVendorId(v); applyVendorPriceToLines(v); }} disabled={readOnly}>
-                <SelectTrigger><SelectValue placeholder="Pick vendor" /></SelectTrigger>
-                <SelectContent>{vendors.map((v) => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}</SelectContent>
-              </Select>
+          {/* ---------------- Step 1: what */}
+          {stepKey === "items" && (
+            <div className="space-y-3">
+              {lines.map((l, idx) => {
+                const it = itemMap.get(l.item_id);
+                const opts = it ? sizeOptions.get(it.id)?.options ?? [] : [];
+                return (
+                  <div key={l.key} className="rounded-xl border border-border p-3">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-xs font-medium text-muted-foreground">Item {idx + 1}</span>
+                      {lines.length > 1 && (
+                        <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-muted-foreground hover:text-destructive" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
+                          <Trash2 className="h-4 w-4" /><span className="ml-1">Remove</span>
+                        </Button>
+                      )}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_8rem]">
+                      <div className="grid gap-1.5">
+                        <Label>Product</Label>
+                        <SearchSelect
+                          ariaLabel={`Product for item ${idx + 1}`}
+                          value={l.item_id}
+                          onChange={(v) => {
+                            const o = sizeOptions.get(v)?.options ?? [];
+                            patchLine(l.key, { item_id: v, size_value: o.length === 1 ? o[0] : "", price: "", tax: "" });
+                          }}
+                          options={items.map((i) => ({ value: i.id, label: productName(i.name, i.colour), hint: [i.item_group, i.item_code].filter(Boolean).join(" · ") }))}
+                          placeholder="Pick product"
+                          searchPlaceholder="Search product or colour"
+                        />
+                      </div>
+                      <div className="grid gap-1.5">
+                        <Label>Size</Label>
+                        {!it || !it.is_sized ? (
+                          <Input disabled value="" placeholder={it ? "One size" : "—"} />
+                        ) : opts.length ? (
+                          <Select value={l.size_value || undefined} onValueChange={(v) => patchLine(l.key, { size_value: v, price: "", tax: "" })}>
+                            <SelectTrigger aria-label="Size"><SelectValue placeholder="Pick size" /></SelectTrigger>
+                            <SelectContent>{opts.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+                          </Select>
+                        ) : (
+                          <Input value={l.size_value} onChange={(e) => patchLine(l.key, { size_value: e.target.value })} placeholder="e.g. 40" />
+                        )}
+                      </div>
+                      <div className="grid gap-1.5">
+                        <Label>How many</Label>
+                        <Input type="number" min={1} step={1} inputMode="numeric" className="text-right" value={l.qty || ""}
+                          onChange={(e) => patchLine(l.key, { qty: Math.max(0, Math.floor(Number(e.target.value) || 0)), split: false, tranches: [] })} placeholder="0" />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              <Button type="button" variant="outline" className="w-full rounded-full sm:w-auto" onClick={() => setLines((ls) => [...ls, blankLine()])}>
+                <Plus className="h-4 w-4" />Add another item
+              </Button>
+              {!items.length && <p className="text-sm text-muted-foreground">No products yet. Add products first in Products.</p>}
             </div>
-            <div className="grid gap-2"><Label>Ordering From</Label>
-              <Select value={orderingFrom} onValueChange={setOrderingFrom} disabled={readOnly}>
-                <SelectTrigger><SelectValue placeholder="Pick warehouse or branch" /></SelectTrigger>
-                <SelectContent className="max-h-[320px]">
-                  {warehouses.length > 0 && <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Warehouses</div>}
-                  {warehouses.map((w) => <SelectItem key={`fw-${w.id}`} value={encLoc("wh", w.id)}>{w.name}</SelectItem>)}
-                  {branches.length > 0 && <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Branches</div>}
-                  {branches.map((b) => <SelectItem key={`fb-${b.id}`} value={encLoc("br", b.id)}>{b.name}{b.code ? ` (${b.code})` : ""}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2"><Label>Deliver To</Label>
-              <Select value={deliverTo} onValueChange={setDeliverTo} disabled={readOnly}>
-                <SelectTrigger><SelectValue placeholder="Pick warehouse or branch" /></SelectTrigger>
-                <SelectContent className="max-h-[320px]">
-                  {warehouses.length > 0 && <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Warehouses</div>}
-                  {warehouses.map((w) => <SelectItem key={`tw-${w.id}`} value={encLoc("wh", w.id)}>{w.name}</SelectItem>)}
-                  {branches.length > 0 && <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Branches</div>}
-                  {branches.map((b) => <SelectItem key={`tb-${b.id}`} value={encLoc("br", b.id)}>{b.name}{b.code ? ` (${b.code})` : ""}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2"><Label>PO Date</Label><Input type="date" value={poDate} onChange={(e) => setPoDate(e.target.value)} disabled={readOnly} /></div>
-            <div className="grid gap-2"><Label>Expected Delivery</Label><Input type="date" value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} disabled={readOnly} /></div>
-            {initial && (
-              <div className="grid gap-2 sm:col-span-2"><Label>Delivery Status</Label>
-                <Select value={status} onValueChange={setStatus}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {EDITABLE_STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-                <p className="text-[11px] text-muted-foreground">Auto-updates as Goods Receipts are posted; override here only when needed.</p>
-              </div>
-            )}
-          </div>
-          </section>
-          </div>
+          )}
 
-          <div className={stepKey === "items" ? "block" : "hidden"}>
-          <section className="modern-form-section">
-          <div>
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <div>
-                <Label className="text-sm font-semibold">Line Items</Label>
-                {vendorId && <span className="ml-2 text-[11px] text-muted-foreground">Showing {vendorItems.length} mapped item{vendorItems.length === 1 ? "" : "s"}</span>}
-                {!vendorId && <span className="ml-2 text-[11px] text-muted-foreground">Pick a vendor to see their items</span>}
+          {/* ---------------- Step 2: vendor */}
+          {stepKey === "vendor" && (
+            <div className="space-y-4">
+              {canCosts && compareVendors.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">Prices from each vendor's price list (tax included). Tap a vendor to choose it. <span className="font-medium text-emerald-700 dark:text-emerald-300">Green</span> = cheapest.</p>
+                  <div className="overflow-x-auto rounded-xl border border-border">
+                    <table className="w-full min-w-max text-sm">
+                      <thead>
+                        <tr className="border-b border-border bg-secondary/50">
+                          <th className="sticky left-0 z-10 bg-secondary px-3 py-2 text-left text-xs font-medium text-muted-foreground">Item</th>
+                          {compareVendors.map(({ vendor: v }) => (
+                            <th key={v.id} className={cn("px-2 py-1.5 text-center", vendorId === v.id && "bg-accent/15")}>
+                              <button type="button" onClick={() => setVendorId(v.id)} className={cn("w-full rounded-lg px-2 py-1.5 text-left hover:bg-accent/10", vendorId === v.id && "ring-2 ring-accent")}>
+                                <span className="block max-w-[10rem] truncate text-[13px] font-medium text-foreground">{v.name}</span>
+                                <span className="block text-[11px] font-normal text-muted-foreground">{v.state || "State not set"}</span>
+                              </button>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {lines.map((l, i) => {
+                          const prices = compareVendors.map(({ vendor: v }) => priceByLine[i]?.get(v.id)?.landed).filter((x): x is number => x != null);
+                          const min = prices.length ? Math.min(...prices) : null;
+                          return (
+                            <tr key={l.key}>
+                              <td className="sticky left-0 z-10 bg-card px-3 py-2">
+                                <span className="block max-w-[11rem] truncate font-medium">{lineName(l)}</span>
+                                <span className="text-[11px] text-muted-foreground">{pcs(l.qty)}</span>
+                              </td>
+                              {compareVendors.map(({ vendor: v }) => {
+                                const p = priceByLine[i]?.get(v.id);
+                                const best = p && min != null && p.landed === min && prices.length > 1;
+                                return (
+                                  <td key={v.id} onClick={() => setVendorId(v.id)} className={cn("cursor-pointer px-3 py-2 text-right tabular-nums", vendorId === v.id && "bg-accent/10", best && "font-semibold text-emerald-700 dark:text-emerald-300")}>
+                                    {p ? <>{inr(p.landed)}<span className="block text-[11px] font-normal text-muted-foreground">{inr(p.landed * l.qty)} total</span></> : <span className="text-muted-foreground">No price</span>}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot>
+                        <tr className="border-t border-border bg-secondary/40">
+                          <td className="sticky left-0 z-10 bg-secondary px-3 py-2 text-xs font-semibold">Total</td>
+                          {compareVendors.map(({ vendor: v, total, covered }) => (
+                            <td key={v.id} onClick={() => setVendorId(v.id)} className={cn("cursor-pointer px-3 py-2 text-right tabular-nums", vendorId === v.id && "bg-accent/15", cheapestVendor === v.id && "text-emerald-700 dark:text-emerald-300")}>
+                              <span className="font-semibold">{inr(total)}</span>
+                              {covered < lines.length && <span className="block text-[11px] text-amber-700 dark:text-amber-300">{lines.length - covered} item{lines.length - covered === 1 ? "" : "s"} without price</span>}
+                              {cheapestVendor === v.id && <span className="block text-[11px]">Cheapest</span>}
+                            </td>
+                          ))}
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              )}
+              {canCosts && !compareVendors.length && (
+                <p className="rounded-xl bg-secondary/60 px-3 py-2 text-sm text-muted-foreground">No vendor has a price list for these items yet. Pick a vendor below and type the prices.</p>
+              )}
+              <div className="grid gap-1.5 sm:max-w-md">
+                <Label>{canCosts && compareVendors.length ? "Or pick any vendor" : "Vendor"}</Label>
+                <SearchSelect
+                  ariaLabel="Vendor"
+                  value={vendorId}
+                  onChange={(v) => { setVendorId(v); setLines((ls) => ls.map((l) => ({ ...l, price: "", tax: "" }))); }}
+                  options={vendors.map((v) => ({ value: v.id, label: v.name, hint: v.state || undefined }))}
+                  placeholder="Pick vendor"
+                  searchPlaceholder="Search vendor or state"
+                  emptyText="No vendors. Add one in Vendors first."
+                />
+                {!canCosts && <p className="text-xs text-muted-foreground">Prices come from the vendor's price list automatically.</p>}
               </div>
-              {!readOnly && (
-                <div className="flex gap-2">
-                  <Button size="sm" type="button" variant="outline" disabled={!vendorId || !vendorItems.length} onClick={() => {
-                    // Add every vendor item that isn't already on the PO. User can trim and set qty.
-                    const existing = new Set(lines.map((l) => l.item_id).filter(Boolean));
-                    const toAdd: POLine[] = [];
-                    for (const it of vendorItems) {
-                      if (existing.has(it.id)) continue;
-                      const sizes = vendorSizes(it.id);
-                      const sizeValue = sizes.length === 1 ? (sizes[0] ?? "") : "";
-                      const rc = findRate(vendorId, it.id, sizeValue);
-                      toAdd.push({ item_id: it.id, size_value: sizeValue, ordered_qty: 1, unit_price: rc?.unit_price ?? 0, tax_percent: rc?.tax_percent ?? 0, notes: "" });
-                    }
-                    if (!toAdd.length) { toast.info("All vendor items already added"); return; }
-                    setLines((ls) => [...ls, ...toAdd]);
-                  }}>
-                    <Plus className="mr-1 h-3.5 w-3.5" />Add all vendor items
-                  </Button>
-                  <Button size="sm" type="button" disabled={!vendorId} onClick={() => setLines((ls) => [...ls, { item_id: "", size_value: "", ordered_qty: 1, unit_price: 0, tax_percent: 0, notes: "" }])}>
-                    <Plus className="mr-1 h-3.5 w-3.5" />Add line
-                  </Button>
+              {canCosts && vendor && (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Prices for {vendor.name} <span className="font-normal text-muted-foreground">— change only if the vendor quoted differently</span></p>
+                  <div className="divide-y divide-border rounded-xl border border-border">
+                    {lines.map((l, i) => {
+                      const rc = priceByLine[i]?.get(vendor.id);
+                      const u = lineUnit(l, i);
+                      return (
+                        <div key={l.key} className="grid gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_8rem_6rem_7rem] sm:items-end">
+                          <div className="min-w-0">
+                            <span className="block truncate font-medium">{lineName(l)}</span>
+                            <span className="text-xs text-muted-foreground">{pcs(l.qty)}{!rc && " · not in price list"}</span>
+                          </div>
+                          <div className="grid gap-1"><Label className="text-xs">Price / piece ₹</Label>
+                            <Input type="number" min={0} step="0.01" inputMode="decimal" className="text-right" value={l.price} placeholder={rc ? String(rc.unit_price) : "0"} onChange={(e) => patchLine(l.key, { price: e.target.value })} />
+                          </div>
+                          <div className="grid gap-1"><Label className="text-xs">Tax %</Label>
+                            <Input type="number" min={0} step="0.01" inputMode="decimal" className="text-right" value={l.tax} placeholder={rc ? String(rc.tax_percent) : "0"} onChange={(e) => patchLine(l.key, { tax: e.target.value })} />
+                          </div>
+                          <div className="text-right text-sm font-medium tabular-nums sm:pb-2">{inr(u.total)}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="text-right text-sm">Order value about <span className="font-semibold tabular-nums">{inr(estimate)}</span></p>
                 </div>
               )}
             </div>
-            {vendorId && !vendorItems.length && (
-              <p className="mb-3 rounded-lg bg-secondary/50 px-3 py-2 text-xs text-muted-foreground">
-                No products are mapped to this vendor. Add its products and sizes in Vendor Rate Cards first.
-              </p>
-            )}
-            <div className="overflow-x-clip rounded-xl border border-border">
-              <table className="ios-table w-full text-sm">
-                <thead className="bg-secondary/60 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <tr>
-                    <th className="px-3 py-2">Item</th>
-                    <th className="px-3 py-2 w-20">Size</th>
-                    <th className="px-3 py-2 w-20 text-right">Qty</th>
-                    <th className="px-3 py-2 w-24 text-right">Client ₹</th>
-                    <th className="px-3 py-2 w-20 text-right">Tax %</th>
-                    <th className="px-3 py-2 w-28 text-right">Total</th>
-                    <th className="px-3 py-2 w-10"></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {lines.map((l, idx) => {
-                    const item = itemMap.get(l.item_id);
-                    const lt = l.ordered_qty * l.unit_price * (1 + l.tax_percent / 100);
-                    const cheap = l.item_id ? cheapestRate(l.item_id, l.size_value) : undefined;
-                    const overpay = cheap && l.unit_price > 0 && l.unit_price > cheap.unit_price * 1.1;
-                    const overpayPct = cheap && cheap.unit_price > 0 ? ((l.unit_price - cheap.unit_price) / cheap.unit_price) * 100 : 0;
-                    return (
-                      <tr key={idx}>
-                        <td className="min-w-56 px-2 py-1.5">
-                          <SearchSelect
-                            ariaLabel={`Item on line ${idx + 1}`}
-                            className="h-9"
-                            value={l.item_id}
-                            disabled={readOnly || !vendorId}
-                            onChange={(itemId) => {
-                              const sizes = vendorSizes(itemId);
-                              applyRateToLine(idx, itemId, sizes.length === 1 ? (sizes[0] ?? "") : "");
-                            }}
-                            options={(item && !vendorItems.some((it) => it.id === item.id) ? [item, ...vendorItems] : vendorItems).map((it) => {
-                              const sizes = vendorSizes(it.id);
-                              return {
-                                value: it.id,
-                                label: it.name,
-                                hint: `${it.item_code}${sizes.length ? ` · Sizes: ${sizes.join(", ")}` : ""}`,
-                              };
-                            })}
-                            placeholder="Pick item"
-                            searchPlaceholder="Search item name, code or size"
-                            emptyText={!vendorId ? "Select a vendor first." : vendorItems.length ? "No matching mapped items." : "No products mapped to this vendor."}
-                          />
-                        </td>
-                        <td className="px-2 py-1.5 align-top">
-                          {item?.is_sized ? (
-                            vendorSizes(l.item_id).length > 0 ? (
-                              <Select value={l.size_value || undefined} onValueChange={(v) => applyRateToLine(idx, l.item_id, v)} disabled={readOnly}>
-                                <SelectTrigger className="h-9"><SelectValue placeholder="Size" /></SelectTrigger>
-                                <SelectContent>
-                                  {vendorSizes(l.item_id).map((sv) => <SelectItem key={sv} value={sv}>{sv}</SelectItem>)}
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              <Input className="h-9" value={l.size_value} onChange={(e) => applyRateToLine(idx, l.item_id, e.target.value)} placeholder="M/L/40" disabled={readOnly} />
-                            )
-                          ) : (
-                            <Input className="h-9" disabled value="" placeholder="—" />
-                          )}
-                        </td>
-                        <td className="px-2 py-1.5 align-top"><Input type="number" min={1} step={1} className="h-9 text-right" value={l.ordered_qty === 0 ? "" : l.ordered_qty} onChange={(e) => { const v = e.target.value === "" ? 0 : Math.max(0, Math.floor(Number(e.target.value) || 0)); setLines((ls) => ls.map((x, i) => i === idx ? { ...x, ordered_qty: v } : x)); }} disabled={readOnly} /></td>
-                        <td className="px-2 py-1.5 align-top">
-                          <Input type="number" min={0} step="0.01" className={`h-9 text-right ${overpay ? "border-amber-500 text-amber-700" : ""}`} value={l.unit_price === 0 ? "" : l.unit_price} onChange={(e) => setLines((ls) => ls.map((x, i) => i === idx ? { ...x, unit_price: e.target.value === "" ? 0 : Number(e.target.value) || 0 } : x))} disabled={readOnly} />
-                          {cheap && (
-                            <div className={`mt-1 truncate text-[10px] leading-tight ${overpay ? "text-amber-600" : "text-muted-foreground"}`} title={`Cheapest: ₹${cheap.unit_price.toFixed(2)} (${vendorNameById(cheap.vendor_id)})${overpay ? ` · +${overpayPct.toFixed(0)}%` : ""}`}>
-                              {overpay && <AlertTriangle className="mr-0.5 inline h-3 w-3" />}
-                              ₹{cheap.unit_price.toFixed(2)}
-                              {overpay && <> · +{overpayPct.toFixed(0)}%</>}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-2 py-1.5 align-top"><Input type="number" min={0} step="0.01" className="h-9 text-right" value={l.tax_percent === 0 ? "" : l.tax_percent} onChange={(e) => setLines((ls) => ls.map((x, i) => i === idx ? { ...x, tax_percent: e.target.value === "" ? 0 : Number(e.target.value) || 0 } : x))} disabled={readOnly} /></td>
-                        <td className="px-3 py-2 text-right text-xs tabular-nums align-top">₹{lt.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</td>
+          )}
 
-                        <td className="px-2 py-1.5">
-                          {!readOnly && (
-                            <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:text-destructive" onClick={() => setLines((ls) => ls.filter((_, i) => i !== idx))}><Trash2 className="h-3.5 w-3.5" /></Button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {!lines.length && <tr><td colSpan={7} className="px-3 py-6 text-center text-xs text-muted-foreground">No lines yet.</td></tr>}
-                </tbody>
-              </table>
+          {/* ---------------- Step 3: delivery plan */}
+          {stepKey === "delivery" && (
+            <div className="space-y-4">
+              <div className="grid gap-1.5 sm:max-w-xs">
+                <Label>Everything arrives by</Label>
+                <Input type="date" value={expectedDate} min={today()} onChange={(e) => setExpectedDate(e.target.value)} />
+                <p className="text-xs text-muted-foreground">Change it per item below, or split an item into several deliveries.</p>
+              </div>
+              {lines.map((l) => (
+                <DeliveryPlanCard key={l.key} line={l} name={lineName(l)} fallbackDate={expectedDate} onChange={(patch) => patchLine(l.key, patch)} />
+              ))}
             </div>
-            <div className="mt-3 flex justify-end gap-6 text-sm">
-              <div className="text-muted-foreground">Subtotal: <span className="font-medium tabular-nums text-foreground">₹{totals.sub.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span></div>
-              <div className="text-muted-foreground">Tax: <span className="font-medium tabular-nums text-foreground">₹{totals.tax.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span></div>
-              <div className="font-display text-base font-bold tabular-nums">Total ₹{totals.grand.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div>
-            </div>
-          </div>
-          </section>
-          </div>
+          )}
 
-          <div className={stepKey === "review" ? "space-y-5" : "hidden"}>
-          <section className="modern-form-section">
-            <h3 className="modern-form-section-title">Order summary</h3>
-            <dl className="grid gap-4 text-sm sm:grid-cols-2">
-              <div><dt className="text-xs text-muted-foreground">Vendor</dt><dd className="mt-1 font-medium">{vendorNameById(vendorId) || "Not selected"}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Items</dt><dd className="mt-1 font-medium">{lines.length}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Order date</dt><dd className="mt-1 font-medium">{poDate}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Expected delivery</dt><dd className="mt-1 font-medium">{expectedDate || "Not set"}</dd></div>
-              <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Total</dt><dd className="mt-1 text-xl font-semibold">₹{totals.grand.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</dd></div>
-            </dl>
-          </section>
-          <div className="grid gap-2"><Label>Notes</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} disabled={readOnly} rows={2} /></div>
-          </div>
-        </div>
+          {/* ---------------- Step 4: review */}
+          {stepKey === "review" && (
+            <div className="space-y-4">
+              <dl className="grid gap-3 rounded-xl border border-border p-4 text-sm sm:grid-cols-2">
+                <div><dt className="text-xs text-muted-foreground">Vendor</dt><dd className="mt-0.5 font-medium">{vendor ? `${vendor.name}${vendor.state ? ` · ${vendor.state}` : ""}` : "Not picked"}</dd></div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Deliver to</dt>
+                  <dd className="mt-0.5">
+                    {warehouses.length > 1 ? (
+                      <Select value={warehouseId || undefined} onValueChange={setWarehouseId}>
+                        <SelectTrigger aria-label="Deliver to"><SelectValue placeholder="Pick store" /></SelectTrigger>
+                        <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
+                      </Select>
+                    ) : <span className="font-medium">{warehouses[0]?.name ?? "No HQ store set up"}</span>}
+                  </dd>
+                </div>
+                {canCosts && <div><dt className="text-xs text-muted-foreground">Order value (about)</dt><dd className="mt-0.5 text-lg font-semibold tabular-nums">{inr(estimate)}</dd></div>}
+              </dl>
+              <div className="divide-y divide-border rounded-xl border border-border">
+                {lines.map((l, i) => (
+                  <div key={l.key} className="flex flex-wrap items-start justify-between gap-2 p-3 text-sm">
+                    <div className="min-w-0">
+                      <span className="block font-medium">{lineName(l)}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {l.split
+                          ? l.tranches.filter((t) => t.qty > 0).map((t) => `${t.qty} on ${fmtDate(t.due_date)}`).join(" · ")
+                          : `All on ${fmtDate(l.date || expectedDate)}`}
+                      </span>
+                    </div>
+                    <div className="text-right tabular-nums">
+                      <span className="font-medium">{pcs(l.qty)}</span>
+                      {canCosts && <span className="block text-xs text-muted-foreground">{inr(lineUnit(l, i).total)}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid gap-1.5"><Label>Note for the vendor (optional)</Label><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+              <p className="text-xs text-muted-foreground">"Send to vendor" places the order. Big orders first go to a manager for approval. "Draft" keeps it for later.</p>
+            </div>
+          )}
         </GuidedForm>
-
       </DialogContent>
     </Dialog>
   );
 }
 
-function useResetOnOpen(open: boolean, reset: () => void) {
-  const [last, setLast] = useState(false);
-  if (open !== last) { setLast(open); if (open) reset(); }
+function DeliveryPlanCard({ line, name, fallbackDate, onChange }: { line: FormLine; name: string; fallbackDate: string; onChange: (patch: Partial<FormLine>) => void }) {
+  const [parts, setParts] = useState("2");
+  const planned = line.tranches.reduce((s, t) => s + (Number(t.qty) || 0), 0);
+  const left = line.qty - planned;
+  const setTranche = (key: string, patch: Partial<Tranche>) => onChange({ tranches: line.tranches.map((t) => (t.key === key ? { ...t, ...patch } : t)) });
+  const evenly = () => {
+    const n = Math.max(1, Math.min(line.qty || 1, Math.floor(Number(parts) || 1)));
+    const start = new Date(`${(line.date || fallbackDate || today())}T00:00:00`).getTime();
+    onChange({
+      split: true,
+      tranches: splitEvenly(line.qty, n).map((q, i) => ({ key: uid(), qty: q, due_date: new Date(start + i * 7 * 86_400_000).toISOString().slice(0, 10) })),
+    });
+  };
+  return (
+    <div className="rounded-xl border border-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0"><span className="block font-medium">{name}</span><span className="text-xs text-muted-foreground">{pcs(line.qty)}</span></div>
+        {!line.split ? (
+          <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={() => onChange({ split: true, tranches: [{ key: uid(), due_date: line.date || fallbackDate, qty: line.qty }] })}>
+            <Split className="h-4 w-4" />Split into deliveries
+          </Button>
+        ) : (
+          <Button type="button" size="sm" variant="ghost" className="rounded-full" onClick={() => onChange({ split: false, tranches: [] })}>One delivery</Button>
+        )}
+      </div>
+      {!line.split ? (
+        <div className="mt-3 grid gap-1.5 sm:max-w-xs">
+          <Label className="text-xs">All {line.qty} arrive on</Label>
+          <Input type="date" value={line.date || fallbackDate} onChange={(e) => onChange({ date: e.target.value })} />
+        </div>
+      ) : (
+        <div className="mt-3 space-y-2">
+          {line.tranches.map((t, i) => (
+            <div key={t.key} className="grid grid-cols-[auto_minmax(0,1fr)_6rem_auto] items-center gap-2">
+              <span className="w-6 text-xs text-muted-foreground">{i + 1}.</span>
+              <Input type="date" aria-label={`Delivery ${i + 1} date`} value={t.due_date} onChange={(e) => setTranche(t.key, { due_date: e.target.value })} />
+              <Input type="number" min={1} step={1} inputMode="numeric" aria-label={`Delivery ${i + 1} quantity`} className="text-right" value={t.qty || ""} onChange={(e) => setTranche(t.key, { qty: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
+              <Button type="button" size="icon" variant="ghost" className="h-9 w-9" aria-label="Remove delivery" onClick={() => onChange({ tranches: line.tranches.filter((x) => x.key !== t.key) })}><X className="h-4 w-4" /></Button>
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={() => onChange({ tranches: [...line.tranches, { key: uid(), due_date: "", qty: Math.max(0, left) }] })}><Plus className="h-4 w-4" />Add delivery</Button>
+            <span className="text-xs text-muted-foreground">or split evenly into</span>
+            <Input type="number" min={1} step={1} inputMode="numeric" aria-label="Number of deliveries" className="h-9 w-16 text-right" value={parts} onChange={(e) => setParts(e.target.value)} />
+            <Button type="button" size="sm" variant="secondary" className="rounded-full" onClick={evenly}>Split</Button>
+          </div>
+          <p className={cn("text-sm font-medium", left === 0 ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300")}>
+            {left === 0 ? <><Check className="mr-1 inline h-4 w-4" />All {line.qty} planned</> : left > 0 ? `Planned ${planned} of ${line.qty} — ${left} still to plan` : `Planned ${planned} — that is ${-left} more than the ${line.qty} ordered`}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ================================================================ timeline ==
+const TRANCHE_CHIP: Record<TrancheStatus["state"], { label: string; cls: string }> = {
+  done: { label: "Done", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
+  part: { label: "Part", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
+  due: { label: "Due", cls: "bg-blue-500/15 text-blue-700 dark:text-blue-300" },
+  late: { label: "Late", cls: "bg-rose-500/15 text-rose-700 dark:text-rose-300" },
+};
+
+function TimelineStep({ tone = "muted", title, when, children }: { tone?: "done" | "muted" | "warn" | "bad"; title: ReactNode; when?: string; children?: ReactNode }) {
+  const dot = { done: "bg-emerald-500", muted: "bg-muted-foreground/40", warn: "bg-amber-500", bad: "bg-rose-500" }[tone];
+  return (
+    <li className="relative pb-5 pl-6 last:pb-0">
+      <span className="absolute left-[3px] top-1.5 bottom-0 w-px bg-border" aria-hidden />
+      <span className={cn("absolute left-0 top-1.5 h-[9px] w-[9px] rounded-full ring-4 ring-card", dot)} aria-hidden />
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <p className="text-sm font-medium">{title}</p>
+        {when && <p className="text-xs text-muted-foreground tabular-nums">{when}</p>}
+      </div>
+      {children && <div className="mt-1 text-sm">{children}</div>}
+    </li>
+  );
+}
+
+function PoTimelineSheet({ poId, autoReceive, onAutoReceiveDone, onClose, onChanged, onEdit }: {
+  poId: string | null; autoReceive: boolean; onAutoReceiveDone: () => void; onClose: () => void;
+  onChanged: (poId: string) => void; onEdit: (poId: string) => void;
+}) {
+  const sessionReady = useHasSupabaseSession();
+  const { canSub } = useCurrentPermissions();
+  const canCosts = useCanViewCosts();
+  const canEdit = canSub("inventory", "purchase_orders", "edit");
+  const canApprove = canSub("inventory", "purchase_orders", "approve");
+  const canReceive = canSub("inventory", "goods_receipts", "edit");
+  const tlQ = useQuery({
+    queryKey: ["inv", "po-timeline", poId],
+    enabled: sessionReady && !!poId,
+    queryFn: () => poTimeline(poId as string),
+  });
+  const tl = tlQ.data ?? null;
+  const [receiveOpen, setReceiveOpen] = useState(false);
+  const [reason, setReason] = useState<null | "reject" | "close">(null);
+  const [costOpen, setCostOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (autoReceive && tl && isReceivable(tl.po.status)) { setReceiveOpen(true); onAutoReceiveDone(); }
+  }, [autoReceive, tl, onAutoReceiveDone]);
+
+  const lineLabel = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const l of tl?.lines ?? []) m.set(l.id, `${productName(l.item_name, l.colour)}${l.size_value ? ` · ${l.size_value}` : ""}`);
+    return m;
+  }, [tl]);
+  const tranches = useMemo(() => (tl ? trancheProgress(tl.schedules, tl.lines) : []), [tl]);
+  const byDate = useMemo(() => {
+    const m = new Map<string, TrancheStatus[]>();
+    for (const t of tranches) { const k = t.due_date ?? ""; m.set(k, [...(m.get(k) ?? []), t]); }
+    return Array.from(m.entries());
+  }, [tranches]);
+  const stillToCome = (tl?.lines ?? []).filter((l) => Number(l.pending_qty) > 0);
+  const totalAccepted = (tl?.lines ?? []).reduce((s, l) => s + Number(l.accepted_qty || 0), 0);
+  const anyReceived = (tl?.lines ?? []).some((l) => Number(l.received_qty) > 0);
+
+  const run = async (key: string, fn: () => Promise<unknown>, ok: string) => {
+    if (!poId) return;
+    setBusy(key);
+    try { await fn(); toast.success(ok); onChanged(poId); await tlQ.refetch(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Something went wrong"); }
+    finally { setBusy(null); }
+  };
+
+  const st = tl?.po.status ?? "";
+  return (
+    <Sheet open={!!poId} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <SheetContent side="right" className="w-full sm:max-w-xl">
+        <SheetHeader className="text-left">
+          <SheetTitle className="flex flex-wrap items-center gap-2">{tl?.po.po_number ?? "Purchase order"} {tl && <StatusChip status={st} />}</SheetTitle>
+          <SheetDescription className="block">
+            {tl ? <>{tl.po.vendor_name ?? "Vendor"}{tl.po.vendor_state ? ` · ${tl.po.vendor_state}` : ""} → {tl.po.warehouse_name ?? "HQ store"}</> : "Loading…"}
+          </SheetDescription>
+        </SheetHeader>
+
+        {tlQ.isLoading && <p className="py-6 text-sm text-muted-foreground">Loading…</p>}
+        {tlQ.error && <p className="py-6 text-sm text-destructive">{(tlQ.error as Error).message}</p>}
+        {!tlQ.isLoading && !tl && !tlQ.error && <p className="py-6 text-sm text-muted-foreground">This order was not found.</p>}
+
+        {tl && (
+          <div className="mt-4 space-y-5">
+            {/* main action(s) */}
+            <div className="flex flex-wrap gap-2">
+              {isReceivable(st) && canReceive && (
+                <Button className="rounded-full" onClick={() => setReceiveOpen(true)}><PackageCheck className="h-4 w-4" />Receive a delivery</Button>
+              )}
+              {st === "pending_approval" && canApprove && (
+                <>
+                  <Button className="rounded-full" disabled={!!busy} onClick={() => void run("approve", () => decidePo(tl.po.id, true), "Approved — the order is open")}><ThumbsUp className="h-4 w-4" />{busy === "approve" ? "Approving…" : "Approve"}</Button>
+                  <Button variant="outline" className="rounded-full" disabled={!!busy} onClick={() => setReason("reject")}><X className="h-4 w-4" />Reject</Button>
+                </>
+              )}
+              {st === "draft" && canEdit && (
+                <>
+                  <Button className="rounded-full" disabled={!!busy} onClick={() => void run("send", async () => {
+                    const res = await submitPo(tl.po.id);
+                    if (res === "pending_approval") toast.info("It needs a manager's approval before it goes to the vendor.");
+                  }, "Order saved")}><Send className="h-4 w-4" />{busy === "send" ? "Sending…" : "Send to vendor"}</Button>
+                  <Button variant="outline" className="rounded-full" onClick={() => onEdit(tl.po.id)}><Pencil className="h-4 w-4" />Edit</Button>
+                </>
+              )}
+              <Button variant="outline" className="rounded-full" onClick={() => printPo(tl)}><Printer className="h-4 w-4" />Print</Button>
+              {canCosts && !["draft", "cancelled"].includes(st) && (
+                <Button variant="outline" className="rounded-full" onClick={() => setCostOpen(true)}><Truck className="h-4 w-4" />Add transport / other cost</Button>
+              )}
+              {canEdit && !["cancelled", "closed", "received"].includes(st) && (
+                <Button variant="ghost" className="rounded-full text-destructive hover:text-destructive" onClick={() => setReason("close")}><Ban className="h-4 w-4" />{anyReceived ? "Close — stop waiting" : "Cancel order"}</Button>
+              )}
+            </div>
+
+            {/* summary numbers */}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="rounded-xl bg-secondary/60 p-3"><p className="text-xs text-muted-foreground">Ordered</p><p className="text-lg font-semibold tabular-nums">{tl.lines.reduce((s, l) => s + Number(l.ordered_qty), 0).toLocaleString("en-IN")}</p></div>
+              <div className="rounded-xl bg-secondary/60 p-3"><p className="text-xs text-muted-foreground">Stock added to HQ</p><p className="text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{totalAccepted.toLocaleString("en-IN")}</p></div>
+              <div className="col-span-2 rounded-xl bg-secondary/60 p-3 sm:col-span-1"><p className="text-xs text-muted-foreground">Still to come</p><p className="text-lg font-semibold tabular-nums">{stillToCome.reduce((s, l) => s + Number(l.pending_qty), 0).toLocaleString("en-IN")}</p></div>
+            </div>
+
+            {/* timeline */}
+            <ol className="list-none">
+              <TimelineStep tone="done" title="Order made" when={fmtDate(tl.po.created_at)}>
+                <span className="text-muted-foreground">{tl.po.created_by_name ? `by ${tl.po.created_by_name}` : ""}{tl.po.notes ? ` · ${tl.po.notes}` : ""}</span>
+              </TimelineStep>
+              {tl.po.approval_status === "pending" && <TimelineStep tone="warn" title="Waiting for a manager's approval" />}
+              {tl.po.approval_status === "approved" && <TimelineStep tone="done" title="Approved" />}
+              {tl.po.approval_status === "rejected" && <TimelineStep tone="bad" title="Rejected">{tl.po.rejection_reason}</TimelineStep>}
+              {st === "draft" && <TimelineStep tone="muted" title="Not sent to the vendor yet" />}
+
+              <TimelineStep tone={tranches.every((t) => t.state === "done") && tranches.length ? "done" : tranches.some((t) => t.state === "late") ? "bad" : "muted"} title="Planned deliveries">
+                <div className="space-y-2">
+                  {byDate.map(([date, list]) => (
+                    <div key={date || "nodate"} className="rounded-lg border border-border p-2">
+                      <p className="mb-1 text-xs font-medium text-muted-foreground">{date ? fmtDate(date) : "No date"}</p>
+                      {list.map((t) => (
+                        <div key={t.id} className="flex items-center justify-between gap-2 py-0.5">
+                          <span className="min-w-0 truncate">{lineLabel.get(t.po_line_id) ?? "Item"} <span className="text-muted-foreground">× {t.qty}</span></span>
+                          <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", TRANCHE_CHIP[t.state].cls)}>
+                            {t.state === "part" ? `${t.delivered} of ${t.qty}` : TRANCHE_CHIP[t.state].label}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                  {!byDate.length && <span className="text-muted-foreground">No plan saved.</span>}
+                </div>
+              </TimelineStep>
+
+              {tl.receipts.map((r) => (
+                <TimelineStep key={r.id} tone="done" title={<>Delivery received · Challan {r.challan_number || "—"}</>} when={fmtDate(r.receipt_date)}>
+                  <p className="text-xs text-muted-foreground">{[r.grn_number, r.invoice_number && `Invoice ${r.invoice_number}`, r.vehicle_number && `Vehicle ${r.vehicle_number}`].filter(Boolean).join(" · ")}</p>
+                  <div className="mt-1 space-y-0.5">
+                    {(r.lines ?? []).map((l, i) => (
+                      <div key={i} className="flex flex-wrap items-baseline justify-between gap-x-2">
+                        <span className="min-w-0 truncate">{lineLabel.get(l.po_line_id) ?? "Item"}</span>
+                        <span className="text-xs tabular-nums">
+                          {Number(l.accepted_qty) > 0 && <span className="text-emerald-700 dark:text-emerald-300">{l.accepted_qty} accepted</span>}
+                          {Number(l.rejected_qty) > 0 && <span className="ml-2 text-rose-700 dark:text-rose-300">{l.rejected_qty} rejected{l.reject_reason ? ` — ${l.reject_reason}` : ""}</span>}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </TimelineStep>
+              ))}
+
+              {(st === "closed" || st === "cancelled") && (
+                <TimelineStep tone={st === "cancelled" ? "bad" : "done"} title={st === "cancelled" ? "Cancelled" : "Closed"} when={tl.po.closed_at ? fmtDate(tl.po.closed_at) : undefined}>
+                  {tl.po.close_reason && <span className="text-muted-foreground">{tl.po.close_reason}</span>}
+                </TimelineStep>
+              )}
+              {st === "received" && <TimelineStep tone="done" title="Everything delivered" />}
+            </ol>
+
+            {/* still to come */}
+            {stillToCome.length > 0 && !["closed", "cancelled"].includes(st) && (
+              <div className="rounded-xl border border-border p-3">
+                <p className="mb-1 text-sm font-medium">Still to come</p>
+                {stillToCome.map((l) => (
+                  <div key={l.id} className="flex justify-between gap-2 py-0.5 text-sm">
+                    <span className="min-w-0 truncate">{lineLabel.get(l.id)}</span>
+                    <span className="shrink-0 tabular-nums">{pcs(Number(l.pending_qty))}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* money — only when the server returned it (Money switch) */}
+            {tl.po.money && (
+              <div className="rounded-xl border border-border p-3 text-sm">
+                <p className="mb-2 flex items-center gap-1.5 font-medium"><Wallet className="h-4 w-4" />Money</p>
+                <div className="space-y-0.5">
+                  {tl.lines.map((l) => (
+                    <div key={l.id} className="flex justify-between gap-2 text-xs">
+                      <span className="min-w-0 truncate text-muted-foreground">{lineLabel.get(l.id)} · {l.ordered_qty} × {inr(l.unit_price)}{Number(l.tax_percent) ? ` + ${l.tax_percent}%` : ""}</span>
+                      <span className="shrink-0 tabular-nums">{inr(l.line_total)}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-2 space-y-0.5 border-t border-border pt-2">
+                  <div className="flex justify-between"><span className="text-muted-foreground">Items</span><span className="tabular-nums">{inr(tl.po.money.subtotal)}</span></div>
+                  <div className="flex justify-between"><span className="text-muted-foreground">Tax</span><span className="tabular-nums">{inr(tl.po.money.tax_total)}</span></div>
+                  <div className="flex justify-between font-semibold"><span>Order total</span><span className="tabular-nums">{inr(tl.po.money.grand_total)}</span></div>
+                  <div className="flex justify-between"><span className="text-muted-foreground">Transport / other costs</span><span className="tabular-nums">{inr(tl.po.extra_costs)}</span></div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {tl && (
+          <>
+            <ReceiveDialog open={receiveOpen} onOpenChange={setReceiveOpen} tl={tl} lineLabel={lineLabel} onDone={() => { onChanged(tl.po.id); void tlQ.refetch(); }} />
+            <ReasonDialog
+              open={reason !== null}
+              onOpenChange={(o) => { if (!o) setReason(null); }}
+              title={reason === "reject" ? "Reject this order?" : anyReceived ? "Close this order?" : "Cancel this order?"}
+              description={reason === "reject" ? "The order is cancelled and the person who made it is told why." : anyReceived ? "Stop waiting for the rest. What was received stays in stock." : "Nothing has arrived yet, so the order is cancelled."}
+              confirmLabel={reason === "reject" ? "Reject" : anyReceived ? "Close order" : "Cancel order"}
+              onConfirm={async (text) => {
+                if (reason === "reject") await decidePo(tl.po.id, false, text);
+                else await closePo(tl.po.id, text);
+                toast.success(reason === "reject" ? "Order rejected" : anyReceived ? "Order closed" : "Order cancelled");
+                setReason(null);
+                onChanged(tl.po.id);
+                void tlQ.refetch();
+              }}
+            />
+            {canCosts && <CostDialog open={costOpen} onOpenChange={setCostOpen} poId={tl.po.id} onDone={() => { onChanged(tl.po.id); void tlQ.refetch(); }} />}
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------- receive dialog --
+const RECEIVE_REJECT_REASONS = ["Damaged / torn", "Wrong size", "Wrong item", "Wrong colour", "Bad quality", "Other"] as const;
+type RecvLine = { accepted: number; rejected: number; reason: string };
+
+function ReceiveDialog({ open, onOpenChange, tl, lineLabel, onDone }: {
+  open: boolean; onOpenChange: (o: boolean) => void; tl: NonNullable<PoTimeline>; lineLabel: Map<string, string>; onDone: () => void;
+}) {
+  const [challan, setChallan] = useState("");
+  const [invoice, setInvoice] = useState("");
+  const [vehicle, setVehicle] = useState("");
+  const [date, setDate] = useState(today());
+  const [rows, setRows] = useState<Record<string, RecvLine>>({});
+  const [saving, setSaving] = useState(false);
+  const key = useRef(newRequestKey());
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setChallan(""); setInvoice(""); setVehicle(""); setDate(today()); setSaving(false);
+      setRows(Object.fromEntries(tl.lines.map((l) => [l.id, { accepted: 0, rejected: 0, reason: "" }])));
+      key.current = newRequestKey();
+    }
+  }
+  const open_lines = tl.lines.filter((l) => Number(l.pending_qty) > 0);
+  const set = (id: string, patch: Partial<RecvLine>) => setRows((r) => ({ ...r, [id]: { ...(r[id] ?? { accepted: 0, rejected: 0, reason: "" }), ...patch } }));
+  const totalAcc = Object.values(rows).reduce((s, r) => s + r.accepted, 0);
+  const totalRej = Object.values(rows).reduce((s, r) => s + r.rejected, 0);
+
+  async function submit() {
+    if (!challan.trim()) { toast.error("Type the vendor challan number"); return; }
+    for (const l of open_lines) {
+      const r = rows[l.id];
+      if (!r) continue;
+      if (r.accepted > Number(l.pending_qty)) { toast.error(`${lineLabel.get(l.id)}: only ${l.pending_qty} still to come`); return; }
+      if (r.rejected > 0 && !r.reason) { toast.error(`${lineLabel.get(l.id)}: pick why pieces were rejected`); return; }
+    }
+    if (totalAcc + totalRej === 0) { toast.error("Type how many pieces came for at least one item"); return; }
+    setSaving(true);
+    try {
+      await receivePo(tl.po.id, {
+        request_key: key.current,
+        challan_number: challan.trim(),
+        invoice_number: invoice.trim(),
+        vehicle_number: vehicle.trim(),
+        receipt_date: date,
+        lines: open_lines.map((l) => ({ po_line_id: l.id, accepted_qty: rows[l.id]?.accepted ?? 0, rejected_qty: rows[l.id]?.rejected ?? 0, reject_reason: rows[l.id]?.reason ?? "" }))
+          .filter((x) => x.accepted_qty + x.rejected_qty > 0),
+      });
+      toast.success(`Delivery saved — ${totalAcc} added to ${tl.po.warehouse_name ?? "HQ"}`);
+      onDone();
+      onOpenChange(false);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save the delivery");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!saving) onOpenChange(o); }}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Receive a delivery · {tl.po.po_number}</DialogTitle>
+          <DialogDescription>Count what came. Good pieces go into {tl.po.warehouse_name ?? "the HQ store"}; rejected pieces stay pending for the vendor to replace.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-1.5"><Label>Vendor challan no.<span className="ml-0.5 text-destructive">*</span></Label><Input value={challan} onChange={(e) => setChallan(e.target.value)} placeholder="On the vendor's slip" /></div>
+          <div className="grid gap-1.5"><Label>Date</Label><Input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></div>
+          <div className="grid gap-1.5"><Label>Invoice no. (optional)</Label><Input value={invoice} onChange={(e) => setInvoice(e.target.value)} /></div>
+          <div className="grid gap-1.5"><Label>Vehicle no. (optional)</Label><Input value={vehicle} onChange={(e) => setVehicle(e.target.value.toUpperCase())} /></div>
+        </div>
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-medium">What came</p>
+          <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={() => setRows((r) => {
+            const next = { ...r };
+            for (const l of open_lines) next[l.id] = { ...(next[l.id] ?? { rejected: 0, reason: "" }), accepted: Number(l.pending_qty) } as RecvLine;
+            return next;
+          })}>All arrived fine</Button>
+        </div>
+        <div className="divide-y divide-border rounded-xl border border-border">
+          {open_lines.map((l) => {
+            const r = rows[l.id] ?? { accepted: 0, rejected: 0, reason: "" };
+            return (
+              <div key={l.id} className="space-y-2 p-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="font-medium">{lineLabel.get(l.id)}</span>
+                  <span className="text-xs text-muted-foreground">Still to come: {Number(l.pending_qty)}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-[7rem_7rem_minmax(0,1fr)]">
+                  <div className="grid gap-1"><Label className="text-xs text-emerald-700 dark:text-emerald-300">Good (accept)</Label>
+                    <Input type="number" min={0} max={Number(l.pending_qty)} step={1} inputMode="numeric" className="text-right" value={r.accepted || ""} placeholder="0"
+                      onChange={(e) => set(l.id, { accepted: Math.min(Number(l.pending_qty), Math.max(0, Math.floor(Number(e.target.value) || 0))) })} />
+                  </div>
+                  <div className="grid gap-1"><Label className="text-xs text-rose-700 dark:text-rose-300">Rejected</Label>
+                    <Input type="number" min={0} step={1} inputMode="numeric" className="text-right" value={r.rejected || ""} placeholder="0"
+                      onChange={(e) => set(l.id, { rejected: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
+                  </div>
+                  {r.rejected > 0 && (
+                    <div className="col-span-2 grid gap-1 sm:col-span-1"><Label className="text-xs">Why rejected?</Label>
+                      <Select value={r.reason || undefined} onValueChange={(v) => set(l.id, { reason: v })}>
+                        <SelectTrigger aria-label="Why rejected"><SelectValue placeholder="Pick reason" /></SelectTrigger>
+                        <SelectContent>{RECEIVE_REJECT_REASONS.map((x) => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          {!open_lines.length && <p className="p-3 text-sm text-muted-foreground">Nothing is pending on this order.</p>}
+        </div>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Back</Button>
+          <Button onClick={() => void submit()} disabled={saving || !open_lines.length}>{saving ? "Saving…" : `Save delivery (${totalAcc} good${totalRej ? `, ${totalRej} rejected` : ""})`}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReasonDialog({ open, onOpenChange, title, description, confirmLabel, onConfirm }: {
+  open: boolean; onOpenChange: (o: boolean) => void; title: string; description: string; confirmLabel: string; onConfirm: (reason: string) => Promise<void>;
+}) {
+  const [text, setText] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) { setWasOpen(open); if (open) { setText(""); setSaving(false); } }
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!saving) onOpenChange(o); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
+        <div className="grid gap-1.5"><Label>Reason</Label><Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a short reason" /></div>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Back</Button>
+          <Button variant="destructive" disabled={saving || text.trim().length < 3} onClick={async () => {
+            setSaving(true);
+            try { await onConfirm(text.trim()); } catch (e) { toast.error(e instanceof Error ? e.message : "Something went wrong"); } finally { setSaving(false); }
+          }}>{saving ? "Saving…" : confirmLabel}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CostDialog({ open, onOpenChange, poId, onDone }: { open: boolean; onOpenChange: (o: boolean) => void; poId: string; onDone: () => void }) {
+  const [kind, setKind] = useState<"transport" | "other">("transport");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(today());
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) { setWasOpen(open); if (open) { setKind("transport"); setAmount(""); setDate(today()); setNote(""); setSaving(false); } }
+  async function save() {
+    const amt = Number(amount);
+    if (!(amt > 0)) { toast.error("Type the amount"); return; }
+    setSaving(true);
+    try {
+      const { error } = await supabase.from("inv_cost_entries" as never).insert({ entry_date: date, kind, amount: amt, note: note.trim(), ref_type: "po", ref_id: poId } as never);
+      if (error) throw new Error(error.message);
+      toast.success("Cost added");
+      onDone();
+      onOpenChange(false);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not add the cost");
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!saving) onOpenChange(o); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader><DialogTitle>Add transport / other cost</DialogTitle><DialogDescription>Money spent to get this order in (freight, loading, courier…).</DialogDescription></DialogHeader>
+        <div className="grid gap-3">
+          <div className="grid gap-1.5"><Label>What for</Label>
+            <Select value={kind} onValueChange={(v) => setKind(v as "transport" | "other")}>
+              <SelectTrigger aria-label="What for"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="transport">Transport</SelectItem><SelectItem value="other">Other</SelectItem></SelectContent>
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5"><Label>Amount ₹</Label><Input type="number" min={0} step="0.01" inputMode="decimal" className="text-right" value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
+            <div className="grid gap-1.5"><Label>Date</Label><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+          </div>
+          <div className="grid gap-1.5"><Label>Note (optional)</Label><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Tempo from Bhiwandi" /></div>
+        </div>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Back</Button>
+          <Button onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Add cost"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ------------------------------------------------------------------- print --
+function esc(s: unknown): string {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
+}
+
+/** A clean printable purchase order in its own window (prices only when the server sent them). */
+function printPo(tl: NonNullable<PoTimeline>) {
+  const showMoney = !!tl.po.money;
+  const plan = (lineId: string) => tl.schedules.filter((s) => s.po_line_id === lineId)
+    .map((s) => `${esc(s.qty)} by ${esc(fmtDate(s.due_date))}`).join("<br/>");
+  const rows = tl.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(productName(l.item_name, l.colour))}</td><td>${esc(l.size_value || "—")}</td>
+    <td class="r">${esc(l.ordered_qty)}</td>${showMoney ? `<td class="r">${esc(inr(l.unit_price))}</td><td class="r">${esc(l.tax_percent ?? 0)}%</td><td class="r">${esc(inr(l.line_total))}</td>` : ""}
+    <td>${plan(l.id)}</td></tr>`).join("");
+  const money = showMoney && tl.po.money ? `<table class="tot"><tr><td>Items</td><td class="r">${esc(inr(tl.po.money.subtotal))}</td></tr>
+    <tr><td>Tax</td><td class="r">${esc(inr(tl.po.money.tax_total))}</td></tr><tr><th>Total</th><th class="r">${esc(inr(tl.po.money.grand_total))}</th></tr></table>` : "";
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(tl.po.po_number)}</title><style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111;margin:32px;font-size:13px}
+    h1{font-size:20px;margin:0 0 4px} .muted{color:#555} table{border-collapse:collapse;width:100%;margin-top:16px}
+    th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top} th{background:#f3f3f3} .r{text-align:right}
+    .grid{display:flex;gap:32px;margin-top:16px} .tot{width:auto;margin-left:auto} @media print{body{margin:12mm}}
+  </style></head><body>
+    <h1>Purchase order ${esc(tl.po.po_number)}</h1>
+    <div class="muted">Date ${esc(fmtDate(tl.po.po_date))}${tl.po.expected_date ? ` · Deliver by ${esc(fmtDate(tl.po.expected_date))}` : ""}</div>
+    <div class="grid"><div><b>To (vendor)</b><br/>${esc(tl.po.vendor_name)}${tl.po.vendor_state ? `<br/>${esc(tl.po.vendor_state)}` : ""}</div>
+    <div><b>Deliver to</b><br/>${esc(tl.po.warehouse_name ?? "HQ store")}</div></div>
+    <table><thead><tr><th>#</th><th>Item</th><th>Size</th><th class="r">Qty</th>${showMoney ? `<th class="r">Price</th><th class="r">Tax</th><th class="r">Amount</th>` : ""}<th>Delivery plan</th></tr></thead><tbody>${rows}</tbody></table>
+    ${money}
+    ${tl.po.notes ? `<p><b>Note:</b> ${esc(tl.po.notes)}</p>` : ""}
+    <p class="muted" style="margin-top:40px">Please write our PO number on every delivery challan.</p>
+    <script>window.onload=function(){window.print();}</script>
+  </body></html>`;
+  const w = window.open("", "_blank", "width=900,height=700");
+  if (!w) { toast.error("Allow pop-ups to print"); return; }
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
 }

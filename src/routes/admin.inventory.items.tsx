@@ -7,7 +7,7 @@ import { RecordViewButton } from "@/components/RecordViewButton";
 import { ScrollingText } from "@/components/ScrollingText";
 import { useCallback, useMemo, useState } from "react";
 import { Download, Edit2, Plus, Search, Trash2, PackageOpen, History, PackagePlus } from "lucide-react";
-import { postMovements } from "@/lib/inv-helpers";
+import { adjustStock, itemCostList, productName, useCanViewCosts } from "@/lib/inventory-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
@@ -53,13 +53,16 @@ type Item = {
   default_reorder_level: number;
   description: string;
   enabled: boolean;
-  standard_cost: number;
+  /** Colour is part of the product ("Shirt" · "Blue"); sizes stay the variant. */
+  colour: string;
+  /** Joins the colours of one garment (e.g. all "Shirt" colours). */
+  item_group: string;
+  /** What officers/guards are charged — not secret. */
   standard_issue_price: number;
-  last_purchase_price: number | null;
-  last_purchase_vendor_id: string | null;
-  last_purchase_at: string | null;
 };
-type Payload = Omit<Item, "id" | "item_code" | "last_purchase_price" | "last_purchase_vendor_id" | "last_purchase_at">;
+type Payload = Omit<Item, "id" | "item_code">;
+/** Purchase cost lives in the gated inv_item_costs table (Money switch only). */
+type ItemCost = { item_id: string; standard_cost: number; last_purchase_price: number | null; last_purchase_vendor_id: string | null; last_purchase_at: string | null };
 
 const MODULE = "Inventory Items";
 const ENTITY = "inv_items";
@@ -79,17 +82,24 @@ function rowToItem(r: Record<string, unknown>): Item {
     default_reorder_level: Number(r.default_reorder_level ?? 0),
     description: String(r.description ?? ""),
     enabled: Boolean(r.enabled ?? true),
-    standard_cost: Number(r.standard_cost ?? 0),
+    colour: String(r.colour ?? ""),
+    item_group: String(r.item_group ?? ""),
     standard_issue_price: Number(r.standard_issue_price ?? 0),
-    last_purchase_price: r.last_purchase_price == null ? null : Number(r.last_purchase_price),
-    last_purchase_vendor_id: r.last_purchase_vendor_id ? String(r.last_purchase_vendor_id) : null,
-    last_purchase_at: r.last_purchase_at ? String(r.last_purchase_at) : null,
   };
 }
 
 function ItemsPage() {
   const qc = useQueryClient();
   const sessionReady = useHasSupabaseSession();
+  const canCosts = useCanViewCosts();
+  const { data: costRows = [] } = useQuery({
+    queryKey: ["inv", "item-costs"],
+    enabled: sessionReady && canCosts,
+    queryFn: async (): Promise<ItemCost[]> => (await itemCostList()).map((c) => ({
+      ...c, standard_cost: Number(c.standard_cost ?? 0), last_purchase_price: c.last_purchase_price == null ? null : Number(c.last_purchase_price),
+    })),
+  });
+  const costMap = useMemo(() => new Map(costRows.map((c) => [c.item_id, c])), [costRows]);
   const [vendorFilter, setVendorFilter] = useSessionState("admin.inventory.items:vendorFilter", "all");
   const { data: vendors = [], isPending: vendorsLoading, error: vendorsError } = useQuery({
     queryKey: ["inv", "vendors", "product-filter"],
@@ -129,6 +139,7 @@ function ItemsPage() {
   const linkedVendorIds = useMemo(() => vendorProductIds(vendorFilter, vendorLinks), [vendorFilter, vendorLinks]);
   const { data: items = [] } = useQuery({
     queryKey: QK,
+    enabled: sessionReady,
     queryFn: async () => {
       const { data, error } = await supabase.from("inv_items" as never).select("*").order("name");
       if (error) throw error;
@@ -137,6 +148,7 @@ function ItemsPage() {
   });
   const { data: categories = [] } = useQuery({
     queryKey: CQK,
+    enabled: sessionReady,
     queryFn: async (): Promise<Category[]> => {
       const { data, error } = await supabase.from("inv_item_categories" as never).select("id,name").eq("enabled", true).order("sort_order");
       if (error) throw error;
@@ -158,11 +170,11 @@ function ItemsPage() {
     const q = query.trim().toLowerCase();
     return items.filter((i) => {
       if (catFilter !== "all" && i.category_id !== catFilter) return false;
-      if (!matchesProductVendor(i, vendorFilter, linkedVendorIds)) return false;
+      if (!matchesProductVendor({ id: i.id, last_purchase_vendor_id: costMap.get(i.id)?.last_purchase_vendor_id ?? null }, vendorFilter, linkedVendorIds)) return false;
       if (!q) return true;
-      return matchesSearch(q, [i.name, i.item_code, i.hsn_code]);
+      return matchesSearch(q, [i.name, i.colour, i.item_group, i.item_code, i.hsn_code]);
     });
-  }, [items, query, catFilter, vendorFilter, linkedVendorIds]);
+  }, [items, query, catFilter, vendorFilter, linkedVendorIds, costMap]);
   const pg = usePagination(filtered);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: QK });
@@ -175,19 +187,22 @@ function ItemsPage() {
     default_reorder_level: p.default_reorder_level,
     description: p.description.trim(),
     enabled: p.enabled,
-    standard_cost: p.standard_cost,
+    colour: p.colour.trim(),
+    item_group: p.item_group.trim(),
     standard_issue_price: p.standard_issue_price,
   });
+  const groups = useMemo(() => Array.from(new Set(items.map((i) => i.item_group.trim()).filter(Boolean))).sort(), [items]);
 
   const addMut = useMutation({
-    mutationFn: async (p: Payload) => {
+    mutationFn: async (p: Payload): Promise<string> => {
       if (!p.name.trim()) throw new Error("Name is required");
       const { data: seq } = await supabase.rpc("nextval" as never, { sequence_name: "inv_item_code_seq" } as never);
       const n = Number(seq ?? 0);
       const code = `ITM-${String(n || items.length + 1).padStart(3, "0")}`;
-      const { error } = await supabase.from("inv_items" as never).insert({ ...toRow(p), item_code: code } as never);
+      const { data, error } = await supabase.from("inv_items" as never).insert({ ...toRow(p), item_code: code } as never).select("id").single();
       if (error) throw error;
-      void logActivity({ module: MODULE, action: "create", entityType: ENTITY, entityLabel: p.name });
+      void logActivity({ module: MODULE, action: "create", entityType: ENTITY, entityLabel: productName(p.name, p.colour) });
+      return (data as unknown as { id: string }).id;
     },
     onSuccess: invalidate,
   });
@@ -195,7 +210,7 @@ function ItemsPage() {
     mutationFn: async ({ id, p }: { id: string; p: Payload }) => {
       const { error } = await supabase.from("inv_items" as never).update(toRow(p) as never).eq("id", id);
       if (error) throw error;
-      void logActivity({ module: MODULE, action: "update", entityType: ENTITY, entityId: id, entityLabel: p.name });
+      void logActivity({ module: MODULE, action: "update", entityType: ENTITY, entityId: id, entityLabel: productName(p.name, p.colour) });
     },
     onSuccess: invalidate,
   });
@@ -245,7 +260,7 @@ function ItemsPage() {
         }
         actions={
           <>
-            <Button variant="outline" className="rounded-full" disabled={!filtered.length} onClick={() => downloadCsv("inventory-items", filtered.map((i) => ({ code: i.item_code, name: i.name, category: catMap.get(i.category_id ?? "") ?? "", unit: i.unit, sized: i.is_sized ? "Yes" : "No", hsn: i.hsn_code, reorder: i.default_reorder_level, enabled: i.enabled ? "Yes" : "No" })))}><Download className="h-4 w-4" />Export</Button>
+            <Button variant="outline" className="rounded-full" disabled={!filtered.length} onClick={() => downloadCsv("inventory-items", filtered.map((i) => ({ code: i.item_code, name: i.name, colour: i.colour, group: i.item_group, category: catMap.get(i.category_id ?? "") ?? "", unit: i.unit, sized: i.is_sized ? "Yes" : "No", hsn: i.hsn_code, reorder: i.default_reorder_level, enabled: i.enabled ? "Yes" : "No" })))}><Download className="h-4 w-4" />Export</Button>
             <Button className="rounded-full" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" />Add Item</Button>
           </>
         }
@@ -284,23 +299,25 @@ function ItemsPage() {
                 <th className="px-5 py-3.5 font-medium">Product</th>
                 <th className="px-5 py-3.5 font-medium">Category</th>
                 <th className="px-5 py-3.5 font-medium">Unit</th>
-                <th className="px-5 py-3.5 text-right font-medium">Purchase Cost</th>
-                <th className="px-5 py-3.5 text-right font-medium">Std Issue Price</th>
-                <th className="px-5 py-3.5 text-right font-medium">Last Buy</th>
+                {canCosts && <th className="px-5 py-3.5 text-right font-medium">Purchase cost</th>}
+                <th className="px-5 py-3.5 text-right font-medium">Issue price</th>
+                {canCosts && <th className="px-5 py-3.5 text-right font-medium">Last bought at</th>}
                 <th className="px-5 py-3.5 text-right font-medium">Reorder</th>
                 <th className="px-5 py-3.5 font-medium">Enabled</th>
                 <th className="px-5 py-3.5" data-col="actions" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {pg.pageRows.map((i) => (
+              {pg.pageRows.map((i) => {
+                const cost = costMap.get(i.id);
+                return (
                 <tr key={i.id} className="hover:bg-secondary/70">
-                  <td className="max-w-[280px] px-5 py-3" data-label="Product"><RegisterNameCell name={<ScrollingText text={i.name} />} avatarText={i.name} secondary={`${i.item_code}${i.hsn_code ? ` · HSN ${i.hsn_code}` : ""}`} /></td>
+                  <td className="max-w-[280px] px-5 py-3" data-label="Product"><RegisterNameCell name={<ScrollingText text={productName(i.name, i.colour)} />} avatarText={i.name} secondary={[i.item_code, i.item_group && i.item_group !== i.name ? `Group ${i.item_group}` : "", i.hsn_code ? `HSN ${i.hsn_code}` : ""].filter(Boolean).join(" · ")} /></td>
                   <td className="px-5 py-3 text-muted-foreground" data-label="Category">{catMap.get(i.category_id ?? "") ?? "—"}</td>
                   <td className="px-5 py-3" data-label="Unit">{i.unit}{i.is_sized && <span className="ml-1 text-[11px] text-muted-foreground">· sized</span>}</td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Purchase Cost">{i.standard_cost > 0 ? `₹${i.standard_cost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Std Issue Price">{i.standard_issue_price > 0 ? `₹${i.standard_issue_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Last Buy">{i.last_purchase_price != null ? <><div>₹{i.last_purchase_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div><div className="text-[11px] text-muted-foreground">{i.last_purchase_at ? new Date(i.last_purchase_at).toLocaleDateString() : ""}</div></> : "—"}</td>
+                  {canCosts && <td className="px-5 py-3 text-right tabular-nums" data-label="Purchase cost">{cost && cost.standard_cost > 0 ? `₹${cost.standard_cost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</td>}
+                  <td className="px-5 py-3 text-right tabular-nums" data-label="Issue price">{i.standard_issue_price > 0 ? `₹${i.standard_issue_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</td>
+                  {canCosts && <td className="px-5 py-3 text-right tabular-nums" data-label="Last bought at">{cost?.last_purchase_price != null ? <><div>₹{cost.last_purchase_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div><div className="text-[11px] text-muted-foreground">{cost.last_purchase_at ? new Date(cost.last_purchase_at).toLocaleDateString("en-IN") : ""}</div></> : "—"}</td>}
                   <td className="px-5 py-3 text-right tabular-nums" data-label="Reorder">{i.default_reorder_level}</td>
                   <td className="px-5 py-3" data-label="Enabled"><Switch checked={i.enabled} onCheckedChange={(v) => toggleMut.mutate({ id: i.id, enabled: v }, { onSuccess: () => toast.success(v ? "Enabled" : "Disabled") })} /></td>
                   <td className="px-5 py-3 text-right" data-col="actions">
@@ -314,7 +331,7 @@ function ItemsPage() {
                         label={`More actions for ${i.name}`}
                         actions={[
                           { label: "Add stock", icon: PackagePlus, onClick: () => setStockFor(i) },
-                          { label: "Price history", icon: History, onClick: () => setHistoryFor(i) },
+                          { label: "Price history", icon: History, hidden: !canCosts, onClick: () => setHistoryFor(i) },
                           { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
                           { label: "Delete", icon: Trash2, destructive: true, onClick: () => { setDeleteFailure(null); setDeleting(i); } },
                         ]}
@@ -322,16 +339,17 @@ function ItemsPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
-              {!filtered.length && <tr><td colSpan={9} className="px-5 py-8 text-center text-sm text-muted-foreground">{vendorLinksLoading ? "Loading vendor products…" : "No products match the selected filters."}</td></tr>}
+                );
+              })}
+              {!filtered.length && <tr><td colSpan={canCosts ? 9 : 7} className="px-5 py-8 text-center text-sm text-muted-foreground">{vendorLinksLoading ? "Loading vendor products…" : "No products match the selected filters."}</td></tr>}
             </tbody>
           </table>
           <DataPagination {...pg} />
         </div>
       </RegisterCard>
 
-      <ItemFormDialog open={addOpen} onOpenChange={setAddOpen} title="Add Item" categories={categories} onSubmit={async (p) => { try { await addMut.mutateAsync(p); void notifySaved({ title: "Saved", description: "Item added" }); return null; } catch (e) { return e instanceof Error ? e.message : "Failed"; } }} />
-      <ItemFormDialog open={!!editing} initial={editing} onOpenChange={(o) => !o && setEditing(null)} title="Edit Item" categories={categories} onSubmit={async (p) => { if (!editing) return null; try { await updateMut.mutateAsync({ id: editing.id, p }); void notifySaved({ title: "Saved", description: "Updated" }); setEditing(null); return null; } catch (e) { return e instanceof Error ? e.message : "Failed"; } }} />
+      <ItemFormDialog open={addOpen} onOpenChange={setAddOpen} title="Add product" categories={categories} groups={groups} canCosts={canCosts} onSubmit={async (p) => { try { const id = await addMut.mutateAsync(p); void notifySaved({ title: "Saved", description: "Product added" }); return { error: null, id }; } catch (e) { return { error: e instanceof Error ? e.message : "Failed" }; } }} />
+      <ItemFormDialog open={!!editing} initial={editing} initialCost={editing ? costMap.get(editing.id) ?? null : null} onOpenChange={(o) => !o && setEditing(null)} title="Edit product" categories={categories} groups={groups} canCosts={canCosts} onSubmit={async (p) => { if (!editing) return { error: null }; try { await updateMut.mutateAsync({ id: editing.id, p }); void notifySaved({ title: "Saved", description: "Updated" }); return { error: null, id: editing.id }; } catch (e) { return { error: e instanceof Error ? e.message : "Failed" }; } }} />
 
       <AlertDialog open={!!deleting} onOpenChange={(o) => { if (!o && !deleteMut.isPending && !toggleMut.isPending) { setDeleting(null); setDeleteFailure(null); } }}>
         <AlertDialogContent>
@@ -362,7 +380,7 @@ function ItemsPage() {
 
 type SizeRow = { id?: string; size_value: string; reorder_level: number; enabled: boolean };
 
-function ItemFormDialog({ open, onOpenChange, title, initial, categories, onSubmit }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; initial?: Item | null; categories: Category[]; onSubmit: (p: Payload) => Promise<string | null> }) {
+function ItemFormDialog({ open, onOpenChange, title, initial, initialCost, categories, groups, canCosts, onSubmit }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; initial?: Item | null; initialCost?: ItemCost | null; categories: Category[]; groups: string[]; canCosts: boolean; onSubmit: (p: Payload) => Promise<{ error: string | null; id?: string }> }) {
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState<string>("");
@@ -372,6 +390,8 @@ function ItemFormDialog({ open, onOpenChange, title, initial, categories, onSubm
   const [reorder, setReorder] = useState(0);
   const [description, setDescription] = useState("");
   const [enabled, setEnabled] = useState(true);
+  const [colour, setColour] = useState("");
+  const [itemGroup, setItemGroup] = useState("");
   const [stdCost, setStdCost] = useState(0);
   const [issuePrice, setIssuePrice] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -388,7 +408,9 @@ function ItemFormDialog({ open, onOpenChange, title, initial, categories, onSubm
     setReorder(initial?.default_reorder_level ?? 0);
     setDescription(initial?.description ?? "");
     setEnabled(initial?.enabled ?? true);
-    setStdCost(initial?.standard_cost ?? 0);
+    setColour(initial?.colour ?? "");
+    setItemGroup(initial?.item_group ?? "");
+    setStdCost(initialCost?.standard_cost ?? 0);
     setIssuePrice(initial?.standard_issue_price ?? 0);
     setSizes([]); setOrigSizes([]);
     setStepKey("details");
@@ -432,6 +454,7 @@ function ItemFormDialog({ open, onOpenChange, title, initial, categories, onSubm
     }
   }
 
+  // Drafts live in browser storage: never put the secret purchase cost in them.
   type ItemDraft = Payload & { sizes: SizeRow[] };
   const draftValue = useMemo<ItemDraft>(() => ({
     name,
@@ -442,14 +465,16 @@ function ItemFormDialog({ open, onOpenChange, title, initial, categories, onSubm
     default_reorder_level: reorder,
     description,
     enabled,
-    standard_cost: stdCost,
+    colour,
+    item_group: itemGroup,
     standard_issue_price: issuePrice,
     sizes,
-  }), [name, categoryId, unit, isSized, hsn, reorder, description, enabled, stdCost, issuePrice, sizes]);
+  }), [name, categoryId, unit, isSized, hsn, reorder, description, enabled, colour, itemGroup, issuePrice, sizes]);
   const restoreDraft = useCallback((value: ItemDraft) => {
     setName(value.name); setCategoryId(value.category_id ?? ""); setUnit(value.unit);
     setIsSized(value.is_sized); setHsn(value.hsn_code); setReorder(value.default_reorder_level);
-    setDescription(value.description); setEnabled(value.enabled); setStdCost(value.standard_cost);
+    setDescription(value.description); setEnabled(value.enabled);
+    setColour(value.colour ?? ""); setItemGroup(value.item_group ?? "");
     setIssuePrice(value.standard_issue_price); setSizes(value.sizes ?? []);
   }, []);
   const meaningfulDraft = useCallback((value: ItemDraft) => Boolean(value.name || value.hsn_code || value.sizes.length), []);
@@ -485,21 +510,25 @@ function ItemFormDialog({ open, onOpenChange, title, initial, categories, onSubm
     if (!isStepComplete("details")) { toast.error("Enter the product name, category and unit"); setStepKey("details"); return; }
     if (!isStepComplete("pricing")) { toast.error("Complete each added size"); setStepKey("pricing"); return; }
     setSaving(true);
-    const err = await onSubmit({ name, category_id: categoryId || null, unit, is_sized: isSized, hsn_code: hsn, default_reorder_level: reorder, description, enabled, standard_cost: stdCost, standard_issue_price: issuePrice });
-    if (err) { setSaving(false); toast.error(err); return; }
+    const res = await onSubmit({ name, category_id: categoryId || null, unit, is_sized: isSized, hsn_code: hsn, default_reorder_level: reorder, description, enabled, colour, item_group: itemGroup, standard_issue_price: issuePrice });
+    if (res.error) { setSaving(false); toast.error(res.error); return; }
+    const targetId = res.id ?? initial?.id;
     try {
-      let targetId = initial?.id;
-      if (!targetId) {
-        const { data } = await supabase.from("inv_items" as never).select("id").eq("name", name).order("created_at", { ascending: false }).limit(1).maybeSingle();
-        targetId = (data as { id?: string } | null)?.id;
-      }
       if (targetId && isSized) await persistSizes(targetId);
       if (targetId && !isSized && origSizes.length) await supabase.from("inv_item_sizes" as never).delete().eq("item_id", targetId);
       qc.invalidateQueries({ queryKey: ["rc"] });
+      qc.invalidateQueries({ queryKey: ["inv", "item-size-options"] });
     } catch (e) {
       setSaving(false);
-      toast.error("Item saved but sizes failed: " + (e instanceof Error ? e.message : "Unknown"));
+      toast.error("Product saved but sizes failed: " + (e instanceof Error ? e.message : "Unknown"));
       return;
+    }
+    // Purchase cost is secret: only cost viewers see or change it (gated table).
+    if (canCosts && targetId && stdCost !== (initialCost?.standard_cost ?? 0)) {
+      const { error } = await supabase.from("inv_item_costs" as never)
+        .upsert({ item_id: targetId, standard_cost: stdCost, updated_at: new Date().toISOString() } as never, { onConflict: "item_id" });
+      if (error) toast.error("Product saved but purchase cost failed: " + error.message);
+      qc.invalidateQueries({ queryKey: ["inv", "item-costs"] });
     }
     draft.clear();
     setSaving(false);
@@ -515,6 +544,10 @@ function ItemFormDialog({ open, onOpenChange, title, initial, categories, onSubm
         {draft.hasDraft && !initial && stepKey === "details" && <div className="mb-4 flex items-center justify-between rounded-xl border border-accent/25 bg-accent/5 px-4 py-3 text-sm"><span className="text-muted-foreground">Saved draft available</span><Button size="sm" variant="outline" onClick={draft.restore}>Restore</Button></div>}
         {stepKey === "details" && <div className="modern-form-section">
           <div className="grid gap-2"><Label>Name<span className="ml-0.5 text-destructive">*</span></Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Security Shirt — Half Sleeve" /></div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-2"><Label>Colour</Label><Input value={colour} onChange={(e) => setColour(e.target.value)} placeholder="e.g. Blue (leave empty if one colour)" /><div className="text-[11px] text-muted-foreground">Each colour is its own product. Sizes stay inside the product.</div></div>
+            <div className="grid gap-2"><Label>Group</Label><Input value={itemGroup} onChange={(e) => setItemGroup(e.target.value)} list="inv-item-groups" placeholder="e.g. Shirt" /><datalist id="inv-item-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist><div className="text-[11px] text-muted-foreground">Puts the colours of one garment together.</div></div>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-2"><Label>Category</Label>
               <Select value={categoryId} onValueChange={setCategoryId}>
@@ -535,8 +568,8 @@ function ItemFormDialog({ open, onOpenChange, title, initial, categories, onSubm
             <div className="grid gap-2"><Label>Reorder Level</Label><Input type="number" min={0} inputMode="numeric" value={reorder === 0 ? "" : reorder} onChange={(e) => setReorder(Number(e.target.value.replace(/^0+(?=\d)/, "")) || 0)} placeholder="0" /></div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2"><Label>Purchase Cost ₹</Label><Input type="number" min={0} step="0.01" inputMode="decimal" value={stdCost === 0 ? "" : stdCost} onChange={(e) => setStdCost(Number(e.target.value.replace(/^0+(?=\d)/, "")) || 0)} placeholder="0.00" /><div className="text-[10px] text-muted-foreground">Auto-updated on GRN as weighted avg.</div></div>
-            <div className="grid gap-2"><Label>Standard Issue Price ₹</Label><Input type="number" min={0} step="0.01" inputMode="decimal" value={issuePrice === 0 ? "" : issuePrice} onChange={(e) => setIssuePrice(Number(e.target.value.replace(/^0+(?=\d)/, "")) || 0)} placeholder="0.00" /><div className="text-[10px] text-muted-foreground">Used when issuing to staff/guards.</div></div>
+            {canCosts && <div className="grid gap-2"><Label>Purchase cost ₹</Label><Input type="number" min={0} step="0.01" inputMode="decimal" value={stdCost === 0 ? "" : stdCost} onChange={(e) => setStdCost(Number(e.target.value.replace(/^0+(?=\d)/, "")) || 0)} placeholder="0.00" /><div className="text-[10px] text-muted-foreground">Secret — only people with the Money permission see it. Updates itself on every vendor delivery.</div></div>}
+            <div className="grid gap-2"><Label>Issue price ₹</Label><Input type="number" min={0} step="0.01" inputMode="decimal" value={issuePrice === 0 ? "" : issuePrice} onChange={(e) => setIssuePrice(Number(e.target.value.replace(/^0+(?=\d)/, "")) || 0)} placeholder="0.00" /><div className="text-[10px] text-muted-foreground">What a guard / officer is charged for one piece.</div></div>
           </div>
           <div className="modern-form-toggle"><div><div className="text-sm font-medium">Sized item</div><div className="text-xs text-muted-foreground">Has size variants (S/M/L, shoe numbers, etc.)</div></div><Switch checked={isSized} onCheckedChange={setIsSized} /></div>
           {isSized && (
@@ -572,7 +605,7 @@ function ItemFormDialog({ open, onOpenChange, title, initial, categories, onSubm
             </div>
           )}
         </div>}
-        {stepKey === "review" && <div className="modern-form-section"><h3 className="modern-form-section-title">Review product</h3><dl className="grid gap-4 text-sm sm:grid-cols-2"><div><dt className="text-xs text-muted-foreground">Name</dt><dd className="mt-1 font-medium">{name}</dd></div><div><dt className="text-xs text-muted-foreground">Unit</dt><dd className="mt-1 font-medium">{unit}</dd></div><div><dt className="text-xs text-muted-foreground">Purchase cost</dt><dd className="mt-1 font-medium">₹{stdCost.toLocaleString("en-IN")}</dd></div><div><dt className="text-xs text-muted-foreground">Issue price</dt><dd className="mt-1 font-medium">₹{issuePrice.toLocaleString("en-IN")}</dd></div><div><dt className="text-xs text-muted-foreground">Sizes</dt><dd className="mt-1 font-medium">{isSized ? sizes.map((size) => size.size_value).filter(Boolean).join(", ") || "Not added" : "Not applicable"}</dd></div></dl></div>}
+        {stepKey === "review" && <div className="modern-form-section"><h3 className="modern-form-section-title">Review product</h3><dl className="grid gap-4 text-sm sm:grid-cols-2"><div><dt className="text-xs text-muted-foreground">Name</dt><dd className="mt-1 font-medium">{productName(name, colour)}</dd></div><div><dt className="text-xs text-muted-foreground">Unit</dt><dd className="mt-1 font-medium">{unit}</dd></div><div><dt className="text-xs text-muted-foreground">Colour</dt><dd className="mt-1 font-medium">{colour || "—"}</dd></div>{canCosts && <div><dt className="text-xs text-muted-foreground">Purchase cost</dt><dd className="mt-1 font-medium">₹{stdCost.toLocaleString("en-IN")}</dd></div>}<div><dt className="text-xs text-muted-foreground">Issue price</dt><dd className="mt-1 font-medium">₹{issuePrice.toLocaleString("en-IN")}</dd></div><div><dt className="text-xs text-muted-foreground">Sizes</dt><dd className="mt-1 font-medium">{isSized ? sizes.map((size) => size.size_value).filter(Boolean).join(", ") || "Not added" : "Not applicable"}</dd></div></dl></div>}
         </GuidedForm>
       </DialogContent>
     </Dialog>
@@ -592,9 +625,12 @@ function PriceHistoryDialog({ item, open, onOpenChange }: { item: Item | null; o
     enabled: !!item,
     queryFn: async (): Promise<HistoryRow[]> => {
       if (!item) return [];
-      const { data: lines } = await supabase.from("inv_po_lines" as never).select("po_id,size_value,ordered_qty,received_qty,unit_price,tax_percent").eq("item_id", item.id);
+      const { data: lines } = await supabase.from("inv_po_lines" as never).select("id,po_id,size_value,ordered_qty,received_qty").eq("item_id", item.id);
       const list = (lines as unknown as Record<string, unknown>[]) ?? [];
       if (!list.length) return [];
+      // PO prices live in the gated inv_po_line_prices table (Money switch only).
+      const { data: priceRows } = await supabase.from("inv_po_line_prices" as never).select("po_line_id,unit_price,tax_percent").in("po_line_id", list.map((l) => String(l.id)));
+      const priceMap = new Map(((priceRows as unknown as { po_line_id: string; unit_price: number; tax_percent: number }[]) ?? []).map((p) => [p.po_line_id, p]));
       const poIds = Array.from(new Set(list.map((l) => String(l.po_id))));
       const { data: pos } = await supabase.from("inv_purchase_orders" as never).select("id,po_number,po_date,vendor_id").in("id", poIds);
       const poMap = new Map(((pos as unknown as Record<string, unknown>[]) ?? []).map((p) => [String(p.id), p]));
@@ -610,8 +646,8 @@ function PriceHistoryDialog({ item, open, onOpenChange }: { item: Item | null; o
           size_value: String(l.size_value ?? ""),
           ordered_qty: Number(l.ordered_qty ?? 0),
           received_qty: Number(l.received_qty ?? 0),
-          unit_price: Number(l.unit_price ?? 0),
-          tax_percent: Number(l.tax_percent ?? 0),
+          unit_price: Number(priceMap.get(String(l.id))?.unit_price ?? 0),
+          tax_percent: Number(priceMap.get(String(l.id))?.tax_percent ?? 0),
         };
       }).sort((a, b) => (b.po_date || "").localeCompare(a.po_date || ""));
     },
@@ -654,7 +690,7 @@ function PriceHistoryDialog({ item, open, onOpenChange }: { item: Item | null; o
                 <th className="px-3 py-2">Size</th>
                 <th className="px-3 py-2 text-right">Ordered</th>
                 <th className="px-3 py-2 text-right">Received</th>
-                <th className="px-3 py-2 text-right">Client ₹</th>
+                <th className="px-3 py-2 text-right">Price ₹</th>
                 <th className="px-3 py-2 text-right">Tax %</th>
               </tr>
             </thead>
@@ -734,16 +770,12 @@ function AddStockDialog({ item, open, onOpenChange, onDone }: { item: Item | nul
     if (!qty || qty <= 0) { toast.error("Enter quantity greater than zero"); return; }
     setSaving(true);
     try {
-      await postMovements([{
-        movement_type: "OPENING_STOCK_IN",
+      await adjustStock({
         location_type: "warehouse",
         location_id: warehouseId,
-        item_id: item.id,
-        size_value: item.is_sized ? sizeValue : "",
-        qty_change: qty,
-        reference_type: "manual_adjust",
-        notes: notes || "Manual stock add",
-      }]);
+        reason: notes.trim() || "Opening stock",
+        lines: [{ item_id: item.id, size_value: item.is_sized ? sizeValue : "", qty_change: qty }],
+      });
       void logActivity({ module: MODULE, action: "create", entityType: "inv_stock_movements", entityLabel: `+${qty} ${item.unit} of ${item.name}${item.is_sized ? ` (${sizeValue})` : ""}` });
       toast.success(`Added ${qty} ${item.unit} to stock`);
       onDone();
@@ -792,8 +824,8 @@ function AddStockDialog({ item, open, onOpenChange, onDone }: { item: Item | nul
             <Input type="number" min={1} step={1} inputMode="numeric" value={qty === 0 ? "" : qty} onChange={(e) => setQty(Number(e.target.value.replace(/^0+(?=\d)/, "")) || 0)} placeholder="e.g. 100" />
           </div>
           <div className="grid gap-2">
-            <Label>Notes (optional)</Label>
-            <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Opening balance, manual adjustment, etc." />
+            <Label>Reason</Label>
+            <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Opening stock (default) or stock count" />
           </div>
         </div>
         <DialogFooter>

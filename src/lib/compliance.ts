@@ -136,7 +136,7 @@ export async function fetchComplianceIssues(ym?: string): Promise<ComplianceIssu
     supabase.from("attendance_sheets").select("id, unit_id, status, period_start, period_end").gte("period_start", monthStart),
     supabase.from("payroll_runs").select("id, unit_id, status, payroll_status, invoice_status, period_start, period_end").gte("period_start", monthStart),
     supabase.from("inv_issuances").select("id, issuance_number, status, issuance_date, acknowledged_at, destination_type"),
-    supabase.from("inv_stock_balances").select("id, qty, item_id, size_value, location_type, location_id, inv_items(name, code)"),
+    supabase.from("inv_stock_balances").select("id, qty, item_id, size_value, location_type, location_id, inv_items(name, item_code)"),
     supabase.from("vehicles").select("id, vehicle_number, name, enabled"),
     supabase.from("vehicle_pucs").select("id, vehicle_id, expiry_date, puc_number, enabled").eq("enabled", true),
     supabase.from("vehicle_insurances").select("id, vehicle_id, end_date, policy_number, insurance_company, enabled").eq("enabled", true),
@@ -273,7 +273,7 @@ export async function fetchComplianceIssues(ym?: string): Promise<ComplianceIssu
   }
   for (const s of rows(stockR)) {
     if (num(s.qty) < 0) {
-      const item = (Array.isArray(s.inv_items) ? s.inv_items[0] : s.inv_items) as { name?: string; code?: string } | null;
+      const item = (Array.isArray(s.inv_items) ? s.inv_items[0] : s.inv_items) as { name?: string; item_code?: string } | null;
       push({ id: `stk-neg-${s.id}`, domain: "uniform", check: "Negative stock", severity: "critical", subject: `${item?.name ?? "Item"}${s.size_value ? ` · ${str(s.size_value)}` : ""}`, detail: `Balance is ${num(s.qty)} — issuance recorded without receipt.`, href: "/admin/inventory/stock" });
     }
   }

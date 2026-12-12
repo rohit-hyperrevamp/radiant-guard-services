@@ -60,6 +60,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { CONTROL_CENTER_ROLES, ROLE_KEYS } from "@/lib/role-keys";
 import { InventoryOwnerDashboard } from "./admin.inventory.dashboard";
+import { dashboardCard, inr as inrWhole } from "@/lib/inventory-api";
 import { fmtINR } from "@/lib/payroll-calc";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { PeopleInsightsCard } from "@/components/PeopleInsightsCard";
@@ -996,6 +997,13 @@ function DashboardPage() {
             />
           ),
         });
+      // Uniform summary (widget dashboard::w_inventory_summary via widgetOf below).
+      if (can("inventory"))
+        t.push({
+          key: "inventory-summary",
+          module: "inventory",
+          node: <UniformSummaryTile />,
+        });
       if (can("attendance"))
         t.push({
           key: "att",
@@ -1109,7 +1117,7 @@ function DashboardPage() {
             </DeferredMount>
           ),
         });
-      const ORDER = ["att", "pay", "inv2", "tasks", "contracts", "contract-designations", "uan", "docs", "emp", "units", "orgs", "cases", "onb", "veh", "inv"];
+      const ORDER = ["att", "pay", "inv2", "tasks", "contracts", "contract-designations", "uan", "docs", "emp", "units", "orgs", "cases", "onb", "veh", "inv", "inventory-summary"];
       const rank = (k: string) => {
         const i = ORDER.indexOf(k);
         return i < 0 ? ORDER.length : i;
@@ -2140,6 +2148,41 @@ function MetricTile({
         </TileNumber>
       </div>
       {viz && <div className="relative">{viz}</div>}
+    </Shell>
+  );
+}
+
+/** Uniform card: stock, requests, low stock, on the way (value only with the See costs grant). */
+function UniformSummaryTile() {
+  const hasSession = useHasSupabaseSession();
+  const q = useQuery({
+    queryKey: ["inv", "dashboard-card"],
+    enabled: hasSession,
+    queryFn: dashboardCard,
+    staleTime: 60_000,
+  });
+  const c = q.data ?? null;
+  const facts: { label: string; value: string }[] = [
+    { label: "Requests waiting", value: c ? c.open_requests.toLocaleString("en-IN") : "—" },
+    { label: "Low stock", value: c ? c.low_stock.toLocaleString("en-IN") : "—" },
+    { label: "On the way", value: c ? c.in_transit.toLocaleString("en-IN") : "—" },
+  ];
+  return (
+    <Shell to="/admin/inventory" accent="amber">
+      <TileHeader accent="amber" label="Uniform" sub={c?.stock_value != null ? `Stock worth ${inrWhole(c.stock_value)}` : "Pieces in stock"} />
+      <div className="relative mt-auto min-w-0">
+        <TileNumber className="min-w-0 whitespace-nowrap display-num text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
+          {c ? Number(c.stock_pieces).toLocaleString("en-IN") : "—"}
+        </TileNumber>
+        <div className="mt-2 grid min-w-0 grid-cols-3 gap-2">
+          {facts.map((f) => (
+            <div key={f.label} className="min-w-0">
+              <div className="truncate text-[10px] uppercase tracking-[0.08em] text-muted-foreground">{f.label}</div>
+              <TileNumber className="font-display text-sm font-medium text-foreground">{f.value}</TileNumber>
+            </div>
+          ))}
+        </div>
+      </div>
     </Shell>
   );
 }

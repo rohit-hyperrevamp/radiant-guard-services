@@ -21,6 +21,10 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSessionState } from "@/lib/use-session-state";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { productName, useCanViewCosts } from "@/lib/inventory-api";
+import { INDIAN_STATES_AND_UTS } from "@/lib/org-wizard";
+import { gstinStateName } from "@/lib/gstin";
 
 const NET_DAY_OPTIONS = ["0", "7", "15", "30", "45", "60", "75", "90", "120"];
 function parsePaymentTerms(s: string): { mode: "single" | "window"; from: string; to: string } {
@@ -77,8 +81,12 @@ function rowToVendor(r: Record<string, unknown>): Vendor {
 
 function VendorsPage() {
   const qc = useQueryClient();
+  const sessionReady = useHasSupabaseSession();
+  // Vendor price lists are purchase prices: only people with the Money switch can read them.
+  const canCosts = useCanViewCosts();
   const { data: vendors = [] } = useQuery({
     queryKey: QK,
+    enabled: sessionReady,
     queryFn: async () => {
       const { data, error } = await supabase.from("inv_vendors" as never).select("*").order("name");
       if (error) throw error;
@@ -93,6 +101,7 @@ function VendorsPage() {
 
   const capsQ = useQuery({
     queryKey: ["inv", "vendor-capabilities"],
+    enabled: sessionReady && canCosts,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("inv_vendor_rate_cards" as never)
@@ -104,10 +113,11 @@ function VendorsPage() {
   });
   const itemsQ = useQuery({
     queryKey: ["inv", "items-min"],
+    enabled: sessionReady && canCosts,
     queryFn: async () => {
-      const { data, error } = await supabase.from("inv_items" as never).select("id,item_code,name").order("name");
+      const { data, error } = await supabase.from("inv_items" as never).select("id,item_code,name,colour").order("name");
       if (error) throw error;
-      return (data as unknown as Array<{ id: string; item_code: string; name: string }>) ?? [];
+      return (data as unknown as Array<{ id: string; item_code: string; name: string; colour: string | null }>) ?? [];
     },
   });
   const itemMap = useMemo(() => new Map((itemsQ.data ?? []).map((i) => [i.id, i])), [itemsQ.data]);
@@ -124,7 +134,7 @@ function VendorsPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return vendors;
-    return vendors.filter((v) => matchesSearch(q, [v.name, v.vendor_code, v.gstin]) || v.phone.includes(q));
+    return vendors.filter((v) => matchesSearch(q, [v.name, v.vendor_code, v.gstin, v.state, v.city]) || v.phone.includes(q));
   }, [vendors, query]);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: QK });
@@ -178,7 +188,7 @@ function VendorsPage() {
   });
 
   const enabledCount = useMemo(() => vendors.filter((v) => v.enabled).length, [vendors]);
-  const cityCount = useMemo(() => new Set(vendors.map((v) => v.city).filter(Boolean)).size, [vendors]);
+  const stateCount = useMemo(() => new Set(vendors.map((v) => v.state.trim()).filter(Boolean)).size, [vendors]);
   const mappedItems = useMemo(() => new Set((capsQ.data ?? []).map((c) => c.item_id)).size, [capsQ.data]);
   const pg = usePagination(filtered);
 
@@ -207,8 +217,8 @@ function VendorsPage() {
           <>
             <PageStat label="Total vendors" value={vendors.length.toLocaleString("en-IN")} icon={Truck} />
             <PageStat label="Active" value={enabledCount.toLocaleString("en-IN")} icon={CheckCircle2} />
-            <PageStat label="Cities" value={cityCount.toLocaleString("en-IN")} icon={MapPin} />
-            <PageStat label="Mapped items" value={mappedItems.toLocaleString("en-IN")} icon={Package} />
+            <PageStat label="States" value={stateCount.toLocaleString("en-IN")} icon={MapPin} />
+            {canCosts && <PageStat label="Products with prices" value={mappedItems.toLocaleString("en-IN")} icon={Package} />}
           </>
         }
       />
@@ -224,7 +234,8 @@ function VendorsPage() {
             <thead>
               <tr>
                 <th>Vendor</th>
-                <th>Products</th>
+                <th>State</th>
+                {canCosts && <th>Products</th>}
                 <th>Contact</th>
                 <th>GSTIN</th>
                 <th>City</th>
@@ -239,7 +250,8 @@ function VendorsPage() {
                 return (
                 <tr key={v.id} className="group transition-colors hover:bg-secondary/70">
                   <td data-label="Vendor"><RegisterNameCell name={v.name} secondary={[v.vendor_code, v.payment_terms].filter(Boolean).join(" · ")} /></td>
-                  <td data-label="Products">
+                  <td data-label="State">{v.state || <span className="text-muted-foreground">Not set</span>}</td>
+                  {canCosts && <td data-label="Products">
                     <button
                       type="button"
                       onClick={() => setCapVendor(v)}
@@ -247,7 +259,7 @@ function VendorsPage() {
                     >
                       <Package className="h-3 w-3" />{distinctItems} item{distinctItems === 1 ? "" : "s"}
                     </button>
-                  </td>
+                  </td>}
                   <td data-label="Contact">
                     <div className="text-foreground">{v.contact_person || <span className="text-muted-foreground">—</span>}</div>
                     {v.phone && <div className="text-[12px] tabular-nums text-muted-foreground">{v.phone}</div>}
@@ -267,7 +279,7 @@ function VendorsPage() {
                       <RowActionsMenu
                         label={`More actions for ${v.name}`}
                         actions={[
-                          { label: "Products supplied", icon: Package, onClick: () => setCapVendor(v) },
+                          { label: "Products supplied", icon: Package, hidden: !canCosts, onClick: () => setCapVendor(v) },
                           { label: "Edit", icon: Edit2, onClick: () => setEditing(v) },
                           { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(v) },
                         ]}
@@ -279,7 +291,7 @@ function VendorsPage() {
               })}
               {!filtered.length && (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-sm text-muted-foreground">
+                  <td colSpan={canCosts ? 8 : 7} className="py-8 text-center text-sm text-muted-foreground">
                     {query ? "No vendors match your search." : "No vendors yet — add your first supplier to start raising purchase orders."}
                   </td>
                 </tr>
@@ -304,14 +316,14 @@ function VendorsPage() {
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Products supplied by {capVendor?.name}</DialogTitle>
-            <DialogDescription>Active rate cards define what this vendor can sell. Add or edit them in Rate Cards.</DialogDescription>
+            <DialogDescription>What this vendor sells and at what price. Change prices in Vendor price lists.</DialogDescription>
           </DialogHeader>
           {(() => {
             const caps = capVendor ? (capsByVendor.get(capVendor.id) ?? []) : [];
             if (!caps.length) {
               return (
                 <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                  No products mapped yet. Open <Link to="/admin/inventory/rate-cards" className="font-semibold text-primary underline">Rate Cards</Link> to declare what this vendor can supply.
+                  No products mapped yet. Open <Link to="/admin/inventory/rate-cards" className="font-semibold text-primary underline">Vendor price lists</Link> to add what this vendor sells.
                 </div>
               );
             }
@@ -336,7 +348,7 @@ function VendorsPage() {
                       const lead = Math.max(...list.map((c) => c.lead_time_days));
                       return (
                         <tr key={itemId} className="border-t border-border/60">
-                          <td className="p-3 font-medium">{item ? `${item.name}` : itemId}<div className="text-[10px] text-muted-foreground">{item?.item_code}</div></td>
+                          <td className="p-3 font-medium">{item ? productName(item.name, item.colour) : itemId}<div className="text-[10px] text-muted-foreground">{item?.item_code}</div></td>
                           <td className="p-3 text-xs">{sizes.length ? sizes.join(", ") : "—"}</td>
                           <td className="p-3 text-right tabular-nums font-semibold">{min === max ? `₹${min}` : `₹${min} – ₹${max}`}</td>
                           <td className="p-3 text-right tabular-nums text-xs">{lead}d</td>
@@ -349,7 +361,7 @@ function VendorsPage() {
             );
           })()}
           <DialogFooter>
-            <Link to="/admin/inventory/rate-cards"><Button variant="outline">Manage in Rate Cards</Button></Link>
+            <Link to="/admin/inventory/rate-cards"><Button variant="outline">Open price list</Button></Link>
             <Button onClick={() => setCapVendor(null)}>Close</Button>
           </DialogFooter>
         </DialogContent>
@@ -375,13 +387,27 @@ function VendorFormDialog({ open, onOpenChange, title, initial, onSubmit }: { op
             <div className="grid gap-2"><Label>Contact Person</Label><Input value={p.contact_person} onChange={(e) => set("contact_person", e.target.value)} /></div>
             <div className="grid gap-2"><Label>Phone</Label><Input format="mobile" value={p.phone} onChange={(e) => set("phone", e.target.value)} /></div>
             <div className="grid gap-2"><Label>Email</Label><Input value={p.email} onChange={(e) => set("email", e.target.value)} /></div>
-            <div className="grid gap-2"><Label>GSTIN <span className="text-destructive">*</span></Label><Input format="gstin" value={p.gstin} onChange={(e) => set("gstin", e.target.value.toUpperCase())} placeholder="27ABCDE1234F1Z5" /></div>
+            <div className="grid gap-2"><Label>GSTIN <span className="text-destructive">*</span></Label><Input format="gstin" value={p.gstin} onChange={(e) => {
+              const g = e.target.value.toUpperCase();
+              set("gstin", g);
+              // GSTIN starts with the state code — fill State when it is still empty.
+              const st = gstinStateName(g);
+              if (!p.state && st && INDIAN_STATES_AND_UTS.includes(st)) set("state", st);
+            }} placeholder="27ABCDE1234F1Z5" /></div>
             <div className="grid gap-2"><Label>PAN <span className="text-destructive">*</span></Label><Input format="pan" value={p.pan} onChange={(e) => set("pan", e.target.value.toUpperCase())} placeholder="ABCDE1234F" /></div>
           </div>
           <div className="grid gap-2"><Label>Address</Label><Input value={p.address1} onChange={(e) => set("address1", e.target.value)} /></div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="grid gap-2"><Label>City</Label><Input value={p.city} onChange={(e) => set("city", e.target.value)} /></div>
-            <div className="grid gap-2"><Label>State</Label><Input value={p.state} onChange={(e) => set("state", e.target.value)} /></div>
+            <div className="grid gap-2"><Label>State</Label>
+              <Select value={p.state || undefined} onValueChange={(v) => set("state", v)}>
+                <SelectTrigger aria-label="State"><SelectValue placeholder="Pick state" /></SelectTrigger>
+                <SelectContent searchable searchPlaceholder="Search states…">
+                  {p.state && !INDIAN_STATES_AND_UTS.includes(p.state) && <SelectItem value={p.state}>{p.state}</SelectItem>}
+                  {INDIAN_STATES_AND_UTS.map((st) => <SelectItem key={st} value={st}>{st}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="grid gap-2"><Label>Pincode</Label><Input format="pincode" value={p.pincode} onChange={(e) => set("pincode", e.target.value)} /></div>
           </div>
           <PaymentTermsField value={p.payment_terms} onChange={(v) => set("payment_terms", v)} />

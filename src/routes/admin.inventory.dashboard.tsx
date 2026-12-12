@@ -27,7 +27,8 @@ import {
 } from "lucide-react";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { useUserBranchScope } from "@/lib/use-user-branch-scope";
-import { useCurrentUserRole } from "@/lib/use-current-user-role";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { dashboardCard, itemCostList, useCanViewCosts } from "@/lib/inventory-api";
 
 import {
   ResponsiveContainer,
@@ -90,27 +91,20 @@ type Item = {
   name: string;
   default_reorder_level: number;
   is_sized: boolean;
-  standard_cost: number;
+  /** Internal price charged to staff (not secret). Purchase cost lives in inv_item_costs. */
+  standard_issue_price: number | null;
   category_id: string | null;
 };
 type Category = { id: string; name: string };
 type ItemSize = { item_id: string; size_value: string; reorder_level: number };
 type Vendor = { id: string; name: string; vendor_code: string; city: string };
-type RateCard = { vendor_id: string; item_id: string; size_value: string; unit_price: number };
-type POLine = {
-  po_id: string;
-  item_id: string;
-  ordered_qty: number;
-  accepted_qty: number;
-  line_total: number;
-  unit_price: number;
-};
 type PO = {
   id: string;
   po_number: string;
   vendor_id: string;
   status: string;
   po_date: string;
+  /** From inv_po_money — cost viewers only, else 0. */
   grand_total: number;
   destination_warehouse_id: string | null;
   created_at: string;
@@ -143,17 +137,18 @@ type ScopedMovement = {
   destination_id: string;
   created_at: string;
 };
+/** Uniform request (inv_requests): waits at its current holder until filled. */
 type Demand = {
   id: string;
-  demand_number: string;
   status: string;
-  branch_id: string | null;
-  warehouse_id: string | null;
-  requester_candidate_id: string | null;
-  demand_date: string;
+  holder_type: string;
+  holder_id: string;
+  requester_type: string;
+  requester_id: string;
   created_at: string;
-  submitted_at: string | null;
 };
+
+const OPEN_PO = ["draft", "pending_approval", "approved", "partial", "open", "partially_received"];
 
 type Range = "this_month" | "last_month" | "last_quarter" | "custom";
 
@@ -231,7 +226,8 @@ const inr = (n: number) =>
 
 export function InventoryOwnerDashboard() {
   const scope = useUserBranchScope();
-  const role = useCurrentUserRole();
+  const hasSession = useHasSupabaseSession();
+  const canCosts = useCanViewCosts();
   const [range, setRange] = useState<Range>("this_month");
   // India calendar dates: toISOString() shifted the month start to the previous day.
   const [customFrom, setCustomFrom] = useState<string>(() => `${istDate().slice(0, 8)}01`);
@@ -272,7 +268,7 @@ export function InventoryOwnerDashboard() {
   const itemsQ = useQuery({
     queryKey: ["dash2", "items"],
     queryFn: async () => {
-      const { data, error } = await readAllRows("inv_items", "id,item_code,name,default_reorder_level,is_sized,standard_cost,category_id");
+      const { data, error } = await readAllRows("inv_items", "id,item_code,name,default_reorder_level,is_sized,standard_issue_price,category_id");
       if (error) throw error;
       return (data as unknown as Item[]) ?? [];
     },
@@ -302,32 +298,33 @@ export function InventoryOwnerDashboard() {
       return (data as unknown as Vendor[]) ?? [];
     },
   });
-  const rateCardsQ = useQuery({
-    queryKey: ["dash2", "rate-cards"],
-    enabled: !scope.isLoading && !scope.isScoped,
-    queryFn: async () => {
-      const { data, error } = await readAllRows("inv_vendor_rate_cards", "vendor_id,item_id,size_value,unit_price", (q) => q.eq("enabled",true));
-      if (error) throw error;
-      return (data as unknown as RateCard[]) ?? [];
-    },
-  });
   const poQ = useQuery({
     queryKey: ["dash2", "pos"],
     enabled: !scope.isLoading && !scope.isScoped,
     queryFn: async () => {
-      const { data, error } = await readAllRows("inv_purchase_orders", "id,po_number,vendor_id,status,po_date,grand_total,destination_warehouse_id,created_at");
+      const { data, error } = await readAllRows("inv_purchase_orders", "id,po_number,vendor_id,status,po_date,destination_warehouse_id,created_at");
       if (error) throw error;
-      return (data as unknown as PO[]) ?? [];
+      return (data as unknown as Omit<PO, "grand_total">[]) ?? [];
     },
   });
-  const poLinesQ = useQuery({
-    queryKey: ["dash2", "po-lines"],
-    enabled: !scope.isLoading && !scope.isScoped,
+  // PO money and item purchase cost: explicit "See costs" grant only.
+  const poMoneyQ = useQuery({
+    queryKey: ["dash2", "po-money"],
+    enabled: hasSession && canCosts && !scope.isLoading && !scope.isScoped,
     queryFn: async () => {
-      const { data, error } = await readAllRows("inv_po_lines", "po_id,item_id,ordered_qty,accepted_qty,line_total,unit_price");
-      if (error) throw error;
-      return (data as unknown as POLine[]) ?? [];
+      const { data } = await supabase.from("inv_po_money" as never).select("po_id,grand_total").range(0, 9999);
+      return (data as unknown as { po_id: string; grand_total: number }[]) ?? [];
     },
+  });
+  const itemCostsQ = useQuery({
+    queryKey: ["inv", "item-costs"],
+    enabled: hasSession && canCosts,
+    queryFn: itemCostList,
+  });
+  const todayQ = useQuery({
+    queryKey: ["inv", "dashboard-card"],
+    enabled: hasSession,
+    queryFn: dashboardCard,
   });
   const candsQ = useQuery({
     queryKey: ["dash2", "cands"],
@@ -403,9 +400,9 @@ export function InventoryOwnerDashboard() {
     },
   });
   const demandsQ = useQuery({
-    queryKey: ["dash2", "demands"],
+    queryKey: ["dash2", "requests"],
     queryFn: async () => {
-      const { data, error } = await readAllRows("inv_demands", "id,demand_number,status,branch_id,warehouse_id,requester_candidate_id,demand_date,created_at,submitted_at");
+      const { data, error } = await readAllRows("inv_requests", "id,status,holder_type,holder_id,requester_type,requester_id,created_at", (q) => q.in("status", ["open", "on_the_way"]));
       if (error) throw error;
       return (data as unknown as Demand[]) ?? [];
     },
@@ -431,9 +428,11 @@ export function InventoryOwnerDashboard() {
   const sizes = sizesQ.data ?? [];
   const balancesRaw = balancesQ.data ?? [];
   const vendorsRaw = vendorsQ.data ?? [];
-  const rateCardsRaw = rateCardsQ.data ?? [];
-  const posRaw = poQ.data ?? [];
-  const poLines = poLinesQ.data ?? [];
+  const poMoney = useMemo(() => new Map((poMoneyQ.data ?? []).map((m) => [m.po_id, Number(m.grand_total || 0)])), [poMoneyQ.data]);
+  const posRaw: PO[] = useMemo(() => (poQ.data ?? []).map((p) => ({ ...p, grand_total: poMoney.get(p.id) ?? 0 })), [poQ.data, poMoney]);
+  const costMap = useMemo(() => new Map((itemCostsQ.data ?? []).map((c) => [c.item_id, Number(c.standard_cost || 0)])), [itemCostsQ.data]);
+  /** Purchase cost per piece (0 without the See costs grant — money is then hidden). */
+  const costOf = (itemId: string) => costMap.get(itemId) ?? 0;
   const cands = candsQ.data ?? [];
   const desigs = desigQ.data ?? [];
   const branchesRaw = branchesQ.data ?? [];
@@ -459,7 +458,6 @@ export function InventoryOwnerDashboard() {
     );
   }, [balancesRaw, scope.isScoped, scope.branchId, allowedFoIds]);
   const vendors = scope.isScoped ? [] : vendorsRaw;
-  const rateCards = scope.isScoped ? [] : rateCardsRaw;
   const pos = scope.isScoped ? [] : posRaw;
   const grns = useMemo(() => {
     if (!scope.isScoped || !scope.branchId) return grnsRaw;
@@ -504,8 +502,10 @@ export function InventoryOwnerDashboard() {
     if (!canUseScopedData) return [];
     return demandsRaw.filter(
       (d) =>
-        d.branch_id === scope.branchId ||
-        (d.requester_candidate_id && allowedFoIds.has(d.requester_candidate_id)),
+        (d.holder_type === "branch" && d.holder_id === scope.branchId) ||
+        (d.requester_type === "branch" && d.requester_id === scope.branchId) ||
+        (d.holder_type === "field_officer" && allowedFoIds.has(d.holder_id)) ||
+        (d.requester_type === "field_officer" && allowedFoIds.has(d.requester_id)),
     );
   }, [demandsRaw, scope.isScoped, scope.branchId, canUseScopedData, allowedFoIds]);
 
@@ -517,9 +517,7 @@ export function InventoryOwnerDashboard() {
   );
 
   const poSplit = useMemo(() => {
-    const open = pos.filter((p) =>
-      ["draft", "approved", "partial", "open", "partially_received"].includes(p.status),
-    ).length;
+    const open = pos.filter((p) => OPEN_PO.includes(p.status)).length;
     const closed = pos.filter((p) => ["received", "closed"].includes(p.status)).length;
     return { total: pos.length, open, closed };
   }, [pos]);
@@ -558,20 +556,16 @@ export function InventoryOwnerDashboard() {
     return { breached, oldest };
   };
   const notifications = useMemo(() => {
-    const openPOsAll = pos.filter((p) =>
-      ["draft", "approved", "partial", "open", "partially_received"].includes(p.status),
-    );
-    const pendingDemands = demands.filter(
-      (d) => !["fulfilled", "cancelled", "rejected"].includes(d.status),
-    );
+    const openPOsAll = pos.filter((p) => OPEN_PO.includes(p.status));
+    const pendingDemands = demands.filter((d) => d.status === "open" || d.status === "on_the_way");
     const pendingGRNs = grns.filter((g) => g.status === "received" || g.status === "draft");
     const inTransit = transfers.filter((t) => ["in_transit", "dispatched"].includes(t.status));
     const pendingAck = issuances.filter((i) => i.status === "issued");
     return [
       {
         key: "demands",
-        label: "Open Demands",
-        hint: "Submitted, awaiting fulfilment",
+        label: "Requests waiting",
+        hint: "Asked, not yet filled",
         to: "/admin/inventory/demands",
         icon: ClipboardList,
         accent: "text-accent",
@@ -582,8 +576,8 @@ export function InventoryOwnerDashboard() {
         ? [
             {
               key: "pos",
-              label: "Open Purchase Orders",
-              hint: "Draft / Approved / Partial",
+              label: "Open purchase orders",
+              hint: "Not fully delivered",
               to: "/admin/inventory/purchase-orders",
               icon: FileText,
               accent: "text-accent",
@@ -594,7 +588,7 @@ export function InventoryOwnerDashboard() {
         : []),
       {
         key: "grns",
-        label: "Delivery Challans to Post",
+        label: "Deliveries not finished",
         hint: "Received but not posted",
         to: "/admin/inventory/goods-receipts",
         icon: ClipboardCheck,
@@ -604,8 +598,8 @@ export function InventoryOwnerDashboard() {
       },
       {
         key: "transfers",
-        label: "Transfers In-Transit",
-        hint: "Dispatched, awaiting receipt",
+        label: "On the way",
+        hint: "Sent, not yet received",
         to: "/admin/inventory/transfers",
         icon: Truck,
         accent: "text-accent",
@@ -614,8 +608,8 @@ export function InventoryOwnerDashboard() {
       },
       {
         key: "issuances",
-        label: "Issuances Awaiting Ack",
-        hint: "Issued, awaiting confirmation",
+        label: "Waiting for guard's code",
+        hint: "Given, guard has not confirmed",
         to: "/admin/inventory/issuances",
         icon: UserPlus,
         accent: "text-accent",
@@ -685,7 +679,7 @@ export function InventoryOwnerDashboard() {
       if (!balPasses(b)) continue;
       const it = itemMap.get(b.item_id);
       if (!it) continue;
-      v += Number(b.qty) * Number(it.standard_cost || 0);
+      v += Number(b.qty) * costOf(it.id);
     }
     for (const l of transferLines) {
       if (!inTransitTransferIds.has(l.transfer_id)) continue;
@@ -693,12 +687,13 @@ export function InventoryOwnerDashboard() {
       const it = itemMap.get(l.item_id);
       if (!it) continue;
       const outstanding = Math.max(0, Number(l.dispatched_qty || 0) - Number(l.received_qty || 0));
-      v += outstanding * Number(it.standard_cost || 0);
+      v += outstanding * costOf(it.id);
     }
     return v;
   }, [
     balances,
     itemMap,
+    costMap,
     categoryFilter,
     warehouseFilter,
     transferLines,
@@ -720,36 +715,25 @@ export function InventoryOwnerDashboard() {
     const def = kind === "branch" ? capLookup.branchDefault : capLookup.foDefault;
     return { min: ov?.min_value ?? def?.min_value ?? 0, max: ov?.max_value ?? def?.max_value ?? 0 };
   };
-  // Value at a specific location only (matches Caps page math)
+  // Value at a specific location, at the internal issue price (matches the Caps page and the daily cap alerts).
   const locValue = (locType: "branch" | "field_officer" | "guard", locId: string) => {
     let v = 0;
     for (const b of balancesRaw) {
       if (b.location_type !== locType || b.location_id !== locId) continue;
       const it = itemMap.get(b.item_id);
       if (!it) continue;
-      v += Number(b.qty) * Number(it.standard_cost || 0);
+      v += Math.max(0, Number(b.qty)) * Number(it.standard_issue_price || 0);
     }
     return v;
   };
-  // Scoped user's primary cap (branch for branch-roles, FO for field officers)
+  // Branch-limited user's cap (field officers use their own field dashboard).
   const myCap = useMemo(() => {
-    if (role.isFieldOfficer && role.candidateId) {
-      const { min, max } = getCap("field_officer", role.candidateId);
-      return {
-        kind: "field_officer" as const,
-        max,
-        min,
-        used: locValue("field_officer", role.candidateId),
-      };
-    }
     if (scope.isScoped && scope.branchId) {
       const { min, max } = getCap("branch", scope.branchId);
       return { kind: "branch" as const, max, min, used: locValue("branch", scope.branchId) };
     }
     return null;
   }, [
-    role.isFieldOfficer,
-    role.candidateId,
     scope.isScoped,
     scope.branchId,
     caps,
@@ -795,7 +779,10 @@ export function InventoryOwnerDashboard() {
           status,
         });
     }
-    for (const c of cands.filter((c) => c.role_key === "field_officer")) {
+    // Officers holding stock (holder type comes from the stock place, not a role name).
+    const officerIds = new Set(balancesRaw.filter((b) => b.location_type === "field_officer" && Number(b.qty) > 0).map((b) => b.location_id));
+    for (const id of officerIds) {
+      const c = candMap.get(id) ?? { id, full_name: "Field officer", employee_code: "" };
       const { min, max } = getCap("field_officer", c.id);
       if (max <= 0 && min <= 0) continue;
       const used = locValue("field_officer", c.id);
@@ -848,7 +835,7 @@ export function InventoryOwnerDashboard() {
     () => grns.filter((g) => inPrevPeriod(g.receipt_date)).length,
     [grns, w],
   );
-  const openPOs = pos.filter((p) => ["draft", "approved", "partial"].includes(p.status)).length;
+  const openPOs = pos.filter((p) => OPEN_PO.includes(p.status)).length;
 
   // Low stock
   const lowStock = useMemo(() => {
@@ -897,46 +884,7 @@ export function InventoryOwnerDashboard() {
   const healthyLines = Math.max(0, stockTracked - lowStock.length);
   const criticalLines = lowStock.filter((r) => r.qty / Math.max(1, r.reorder) < 0.25).length;
 
-  // Cheapest vendor per item
-  const cheapestPerItem = useMemo(() => {
-    const map = new Map<string, { vendor_id: string; unit_price: number; count: number }>();
-    for (const rc of rateCards) {
-      if (!itemPasses(rc.item_id)) continue;
-      const cur = map.get(rc.item_id);
-      if (!cur)
-        map.set(rc.item_id, { vendor_id: rc.vendor_id, unit_price: rc.unit_price, count: 1 });
-      else {
-        cur.count += 1;
-        if (rc.unit_price < cur.unit_price) {
-          cur.vendor_id = rc.vendor_id;
-          cur.unit_price = rc.unit_price;
-        }
-      }
-    }
-    return Array.from(map.entries())
-      .map(([item_id, v]) => ({
-        item: itemMap.get(item_id),
-        vendor: vendorMap.get(v.vendor_id),
-        unit_price: v.unit_price,
-        vendor_count: v.count,
-      }))
-      .filter((r) => r.item && r.vendor);
-  }, [rateCards, itemMap, vendorMap, categoryFilter]);
 
-  // Vendor spend (period)
-  const vendorSpend = useMemo(() => {
-    const poVendor = new Map(
-      pos
-        .filter((p) => inPeriod(p.po_date))
-        .map((p) => [p.id, { vendor_id: p.vendor_id, total: Number(p.grand_total || 0) }]),
-    );
-    const tally = new Map<string, number>();
-    for (const [, v] of poVendor) tally.set(v.vendor_id, (tally.get(v.vendor_id) ?? 0) + v.total);
-    return Array.from(tally.entries())
-      .map(([vid, total]) => ({ vendor: vendorMap.get(vid), total }))
-      .filter((r) => r.vendor)
-      .sort((a, b) => b.total - a.total);
-  }, [pos, vendorMap, w]);
 
   // Spend over time (chart)
   const spendSeries = useMemo(() => {
@@ -961,22 +909,6 @@ export function InventoryOwnerDashboard() {
     return Array.from(buckets.values());
   }, [pos, w]);
 
-  // Top items by current stock value
-  const topItems = useMemo(() => {
-    const tally = new Map<string, { item: Item; qty: number; value: number }>();
-    for (const b of balances) {
-      if (!balPasses(b)) continue;
-      const it = itemMap.get(b.item_id);
-      if (!it) continue;
-      const cur = tally.get(b.item_id) ?? { item: it, qty: 0, value: 0 };
-      cur.qty += Number(b.qty);
-      cur.value += Number(b.qty) * Number(it.standard_cost || 0);
-      tally.set(b.item_id, cur);
-    }
-    return Array.from(tally.values())
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 8);
-  }, [balances, itemMap, categoryFilter, warehouseFilter]);
 
   // Category split
   const catSplit = useMemo(() => {
@@ -986,10 +918,11 @@ export function InventoryOwnerDashboard() {
       const it = itemMap.get(b.item_id);
       if (!it) continue;
       const cName = (it.category_id && catMap.get(it.category_id)) || "Uncategorised";
-      tally.set(cName, (tally.get(cName) ?? 0) + Number(b.qty) * Number(it.standard_cost || 0));
+      // Value at purchase cost for cost viewers; pieces for everyone else.
+      tally.set(cName, (tally.get(cName) ?? 0) + Number(b.qty) * (canCosts ? costOf(it.id) : 1));
     }
     return Array.from(tally.entries()).map(([name, value]) => ({ name, value }));
-  }, [balances, itemMap, catMap, categoryFilter, warehouseFilter]);
+  }, [balances, itemMap, catMap, categoryFilter, warehouseFilter, canCosts, costMap]);
 
   // Holdings — per location, with item breakdown
   type HoldingLine = {
@@ -1020,7 +953,7 @@ export function InventoryOwnerDashboard() {
         value: 0,
       };
       cur.qty += Number(b.qty);
-      cur.value += Number(b.qty) * Number(it.standard_cost || 0);
+      cur.value += Number(b.qty) * costOf(b.item_id);
       m.set(key, cur);
       byLoc.set(b.location_id, m);
     }
@@ -1038,37 +971,17 @@ export function InventoryOwnerDashboard() {
   };
   const guardHoldings = useMemo(
     () => buildHoldings("guard"),
-    [balances, itemMap, categoryFilter, warehouseFilter],
+    [balances, itemMap, costMap, categoryFilter, warehouseFilter],
   );
   const foHoldings = useMemo(
     () => buildHoldings("field_officer"),
-    [balances, itemMap, categoryFilter, warehouseFilter],
+    [balances, itemMap, costMap, categoryFilter, warehouseFilter],
   );
   const branchHoldings = useMemo(
     () => buildHoldings("branch"),
-    [balances, itemMap, categoryFilter, warehouseFilter],
+    [balances, itemMap, costMap, categoryFilter, warehouseFilter],
   );
 
-  // Recent activity
-  const recent = useMemo(() => {
-    const events: { ts: string; type: string; label: string; value?: string; href: string }[] = [];
-    for (const p of pos)
-      events.push({
-        ts: p.po_date,
-        type: "PO",
-        label: `${p.po_number} · ${vendorMap.get(p.vendor_id)?.name ?? "vendor"}`,
-        value: inr(Number(p.grand_total || 0)),
-        href: "/admin/inventory/purchase-orders",
-      });
-    for (const g of grns)
-      events.push({
-        ts: g.receipt_date,
-        type: "GRN",
-        label: `Goods received`,
-        href: "/admin/inventory/goods-receipts",
-      });
-    return events.sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()).slice(0, 10);
-  }, [pos, grns, vendorMap]);
 
   const filter = (s: string) => !q || s.toLowerCase().includes(q.toLowerCase());
   const branchDashboardLoading = scope.isLoading || (scope.isScoped && scopeAssignmentsQ.isLoading);
@@ -1082,6 +995,8 @@ export function InventoryOwnerDashboard() {
         </div>
       ) : (
         <>
+          <TodayStrip card={todayQ.data ?? null} loading={todayQ.isLoading} />
+
           {/* Filter row: search, location, category, period (one scrollable pill row) */}
           <div className="flex flex-wrap items-center gap-2">
             <Input
@@ -1187,7 +1102,7 @@ export function InventoryOwnerDashboard() {
             const capPct = myCap && myCap.max > 0 ? Math.round((myCap.used / myCap.max) * 100) : 0;
             const heroCard = capHero && myCap ? (
               <HeroGaugeCard
-                title={myCap.kind === "field_officer" ? "My stock against cap" : "Branch stock against cap"}
+                title="Branch stock against cap"
                 subtitle={`${capPct}% of cap${myCap.used >= myCap.max ? " · CAP REACHED" : myCap.min > 0 && myCap.used >= myCap.min ? " · nearing cap" : ""}`}
                 value={myCap.used}
                 max={myCap.max}
@@ -1201,7 +1116,7 @@ export function InventoryOwnerDashboard() {
                   { label: "Pending actions", value: totalPending.toLocaleString("en-IN"), tone: totalPending > 0 ? "warn" : undefined },
                   { label: `Past ${SLA_DAYS}-day SLA`, value: totalBreached.toLocaleString("en-IN"), tone: totalBreached > 0 ? "bad" : "good" },
                   { label: "Low stock lines", value: lowStock.length.toLocaleString("en-IN"), tone: lowStock.length > 0 ? "bad" : undefined, to: "/admin/inventory/stock" },
-                  { label: "Stock value", value: inr(stockValue) },
+                  canCosts ? { label: "Stock value", value: inr(stockValue) } : { label: "Damaged pieces", value: (todayQ.data?.damaged_pieces ?? 0).toLocaleString("en-IN") },
                 ]}
               />
             ) : (
@@ -1225,7 +1140,7 @@ export function InventoryOwnerDashboard() {
                   { label: "Critical (<25% of reorder)", value: criticalLines.toLocaleString("en-IN"), tone: criticalLines > 0 ? "bad" : undefined, to: "/admin/inventory/stock" },
                   { label: `Past ${SLA_DAYS}-day SLA`, value: totalBreached.toLocaleString("en-IN"), tone: totalBreached > 0 ? "bad" : "good" },
                   scope.isScoped
-                    ? { label: "Stock value", value: inr(myCap ? myCap.used : stockValue) }
+                    ? { label: "Held (at issue price)", value: inr(myCap ? myCap.used : 0) }
                     : { label: "Open POs", value: openPOs.toLocaleString("en-IN"), to: "/admin/inventory/purchase-orders" },
                 ]}
               />
@@ -1266,12 +1181,22 @@ export function InventoryOwnerDashboard() {
               </HeroBento>
             ) : (
               <HeroBento hero={heroCard}>
-                <KpiTile
-                  tone="ink"
-                  label="Stock Value"
-                  sub="On-hand + in-transit at standard cost"
-                  value={inr(stockValue)}
-                />
+                {canCosts ? (
+                  <KpiTile
+                    tone="ink"
+                    label="Stock value"
+                    sub="On hand + on the way, at purchase cost"
+                    value={inr(stockValue)}
+                  />
+                ) : (
+                  <KpiTile
+                    tone="ink"
+                    label="Pieces in stock"
+                    sub="HQ, branches and field officers"
+                    value={(todayQ.data?.stock_pieces ?? totalStockQty).toLocaleString("en-IN")}
+                    to="/admin/inventory/stock"
+                  />
+                )}
                 <KpiTile
                   tone="brand"
                   label="Pending actions"
@@ -1279,12 +1204,21 @@ export function InventoryOwnerDashboard() {
                   value={totalPending.toLocaleString("en-IN")}
                   ring={pendingRing}
                 />
-                <KpiTile
-                  label={`PO spend · ${RANGE_LABEL[range].toLowerCase()}`}
-                  sub={`${posInPeriod} POs · prev ${inr(spendPrev)}`}
-                  value={inr(spendCur)}
-                  to="/admin/inventory/purchase-orders"
-                />
+                {canCosts ? (
+                  <KpiTile
+                    label={`PO spend · ${RANGE_LABEL[range].toLowerCase()}`}
+                    sub={`${posInPeriod} POs · prev ${inr(spendPrev)}`}
+                    value={inr(spendCur)}
+                    to="/admin/inventory/purchase-orders"
+                  />
+                ) : (
+                  <KpiTile
+                    label={`Purchase orders · ${RANGE_LABEL[range].toLowerCase()}`}
+                    sub={`${openPOs} still open`}
+                    value={posInPeriod.toLocaleString("en-IN")}
+                    to="/admin/inventory/purchase-orders"
+                  />
+                )}
                 {canSub("inventory", "item_master") && (
                   <KpiTile
                     label="Products"
@@ -1309,7 +1243,7 @@ export function InventoryOwnerDashboard() {
               .filter((c) => c.value > 0)
               .sort((a, b) => b.value - a.value)
               .slice(0, 7)
-              .map((c) => ({ label: c.name, value: c.value, display: inr(c.value) }));
+              .map((c) => ({ label: c.name, value: c.value, display: canCosts ? inr(c.value) : c.value.toLocaleString("en-IN") }));
             const holdRows = [
               { label: "Branches", value: branchHoldings.reduce((t, r) => t + r.qty, 0) },
               { label: "Field officers", value: foHoldings.reduce((t, r) => t + r.qty, 0) },
@@ -1321,7 +1255,7 @@ export function InventoryOwnerDashboard() {
               <CardGrid>
                 <SignatureCard
                   title="Stock by category"
-                  subtitle="On-hand value at standard cost"
+                  subtitle={canCosts ? "Value on hand at purchase cost" : "Pieces on hand"}
                   icon={Boxes}
                   right={
                     <Link to="/admin/inventory/stock" className="flex items-center gap-1 text-[13px] text-accent hover:underline">
@@ -1338,10 +1272,10 @@ export function InventoryOwnerDashboard() {
                   chart={<PillBars series={catRows} height={170} />}
                   legend={catRows}
                 />
-                {scope.isScoped ? (
+                {scope.isScoped || !canCosts ? (
                   <SignatureCard
                     title="Who holds the stock"
-                    subtitle="Units in hand under your branch"
+                    subtitle={scope.isScoped ? "Units in hand under your branch" : "Units in hand outside HQ"}
                     icon={Users}
                     empty={holdRows.every((r) => r.value === 0) ? "Nothing in hand." : undefined}
                     chart={<PillBars series={holdRows} height={170} />}
@@ -1398,11 +1332,11 @@ export function InventoryOwnerDashboard() {
               )
             }
             right={
-              scope.isScoped || role.isFieldOfficer || role.isBranchManager ? (
+              scope.isScoped ? (
                 <Button asChild size="sm" className="h-9 shrink-0 rounded-full px-3 text-[13px]">
-                  <Link to="/admin/inventory/demands" search={{ new: "1" } as never}>
+                  <Link to="/admin/inventory/demands">
                     <Zap className="h-3.5 w-3.5" />
-                    Raise Demand
+                    Ask for stock
                   </Link>
                 </Button>
               ) : (
@@ -1425,7 +1359,7 @@ export function InventoryOwnerDashboard() {
             {!scope.isScoped && (
             <Panel
               title="Low Stock Alerts"
-              subtitle="Warehouse + Branch combined"
+              subtitle="Warehouse + branch combined"
               right={
                 <Link
                   to="/admin/inventory/stock"
@@ -1476,7 +1410,7 @@ export function InventoryOwnerDashboard() {
           {!scope.isScoped && capAlerts.length > 0 && (
             <Panel
               title="Inventory Cap Alerts"
-              subtitle={`${capAlerts.filter((a) => a.status === "red").length} cap reached · ${capAlerts.filter((a) => a.status === "amber").length} nearing cap`}
+              subtitle={`${capAlerts.filter((a) => a.status === "red").length} cap reached · ${capAlerts.filter((a) => a.status === "amber").length} nearing cap · valued at issue price`}
               right={
                 <Link
                   to="/admin/inventory/caps"
@@ -1531,6 +1465,7 @@ export function InventoryOwnerDashboard() {
               title="Branch Holdings"
               icon={Building2}
               accent="text-accent"
+              showValue={canCosts}
               rows={branchHoldings.map((r) => {
                 const b = branchMap.get(r.id);
                 return {
@@ -1546,6 +1481,7 @@ export function InventoryOwnerDashboard() {
               title="Field Officers"
               icon={Users}
               accent="text-accent"
+              showValue={canCosts}
               rows={foHoldings.map((r) => {
                 const c = candMap.get(r.id);
                 return {
@@ -1561,6 +1497,7 @@ export function InventoryOwnerDashboard() {
               title="Guards"
               icon={ShieldCheck}
               accent="text-accent"
+              showValue={canCosts}
               rows={guardHoldings.map((r) => {
                 const c = candMap.get(r.id);
                 return {
@@ -1707,11 +1644,13 @@ function HoldingsCard({
   icon: Icon,
   accent,
   rows,
+  showValue,
 }: {
   title: string;
   icon: React.ComponentType<{ className?: string }>;
   accent: string;
   rows: HoldingRow[];
+  showValue: boolean;
 }) {
   const [openIdx, setOpenIdx] = useState<number | null>(null);
   const total = rows.reduce((s, r) => s + r.qty, 0);
@@ -1760,22 +1699,22 @@ function HoldingsCard({
               {active?.name}
             </DialogTitle>
             <DialogDescription>
-              {active?.meta} · {active?.qty.toLocaleString("en-IN")} units ·{" "}
-              {active ? inr(active.value) : ""}
+              {active?.meta} · {active?.qty.toLocaleString("en-IN")} units
+              {showValue && active ? ` · ${inr(active.value)}` : ""}
             </DialogDescription>
           </DialogHeader>
           {active && (
             <div className="max-h-[60vh] overflow-auto">
-              <DataTable head={["Item", "Code", "Size", "Qty", "Value"]}>
+              <DataTable head={showValue ? ["Item", "Code", "Size", "Qty", "Value"] : ["Item", "Code", "Size", "Qty"]}>
                 {active.lines.map((l, i) => (
                   <tr key={i} className="border-t border-border/60">
-                    <td className="p-2 font-medium">{l.item_name}</td>
-                    <td className="p-2 text-xs text-muted-foreground">{l.item_code}</td>
-                    <td className="p-2 text-muted-foreground">{l.size_value || "—"}</td>
-                    <td className="p-2 tabular-nums font-semibold">
+                    <td className="p-2 font-medium" data-label="Item">{l.item_name}</td>
+                    <td className="p-2 text-xs text-muted-foreground" data-label="Code">{l.item_code}</td>
+                    <td className="p-2 text-muted-foreground" data-label="Size">{l.size_value || "—"}</td>
+                    <td className="p-2 tabular-nums font-semibold" data-label="Qty">
                       {l.qty.toLocaleString("en-IN")}
                     </td>
-                    <td className="p-2 tabular-nums text-muted-foreground">{inr(l.value)}</td>
+                    {showValue && <td className="p-2 tabular-nums text-muted-foreground" data-label="Value">{inr(l.value)}</td>}
                   </tr>
                 ))}
               </DataTable>
@@ -1998,6 +1937,64 @@ function NotifTile({
       )}
       <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50 transition group-hover:translate-x-0.5 group-hover:text-accent" />
     </Link>
+  );
+}
+
+/** "Today" — what is waiting right now (inv_dashboard_card), plus the main jobs as big buttons. */
+function TodayStrip({ card, loading }: { card: NonNullable<Awaited<ReturnType<typeof dashboardCard>>> | null; loading: boolean }) {
+  const { canSub } = useCurrentPermissions();
+  const tiles: { label: string; value: number; to: string; search?: Record<string, unknown>; show: boolean }[] = [
+    { label: "Requests waiting", value: card?.open_requests ?? 0, to: "/admin/inventory/demands", show: canSub("inventory", "demands") },
+    { label: "Waiting for guard's code", value: card?.waiting_handovers ?? 0, to: "/admin/inventory/issuances", show: canSub("inventory", "issuances") },
+    { label: "On the way", value: card?.in_transit ?? 0, to: "/admin/inventory/transfers", show: canSub("inventory", "transfers") },
+    { label: "Low stock at HQ", value: card?.low_stock ?? 0, to: "/admin/inventory/stock", search: { low: 1 }, show: canSub("inventory", "stock_report") },
+    { label: "Open purchase orders", value: card?.open_pos ?? 0, to: "/admin/inventory/purchase-orders", show: canSub("inventory", "purchase_orders") },
+  ];
+  const jobs: { label: string; to: string; icon: React.ComponentType<{ className?: string }>; show: boolean }[] = [
+    { label: "Give to guard", to: "/admin/inventory/issuances", icon: UserPlus, show: canSub("inventory", "issuances", "edit") },
+    { label: "Send stock", to: "/admin/inventory/transfers", icon: Truck, show: canSub("inventory", "transfers", "edit") },
+    { label: "Receive delivery", to: "/admin/inventory/purchase-orders", icon: PackageOpen, show: canSub("inventory", "purchase_orders") },
+    { label: "Requests", to: "/admin/inventory/demands", icon: ClipboardList, show: canSub("inventory", "demands") },
+  ];
+  const visibleTiles = tiles.filter((t) => t.show);
+  const visibleJobs = jobs.filter((j) => j.show);
+  if (!card && !loading && !visibleJobs.length) return null;
+  return (
+    <section className="min-w-0 space-y-3 rounded-[22px] bg-card p-4 sm:p-5">
+      {visibleJobs.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {visibleJobs.map((j) => (
+            <Button key={j.label} asChild size="lg" className="h-14 min-w-0 rounded-2xl text-[15px]">
+              <Link to={j.to as "/admin/inventory/issuances"}>
+                <j.icon className="h-5 w-5 shrink-0" />
+                <span className="truncate">{j.label}</span>
+              </Link>
+            </Button>
+          ))}
+        </div>
+      )}
+      {card && visibleTiles.length > 0 && (
+        <>
+          <h2 className="text-[13px] font-medium text-muted-foreground">Today</h2>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {visibleTiles.map((t) => (
+              <Link
+                key={t.label}
+                to={t.to as "/admin/inventory/stock"}
+                search={(t.search ?? {}) as never}
+                data-panel
+                className={`flex min-h-[84px] min-w-0 flex-col justify-between rounded-2xl border border-border p-3 transition hover:bg-secondary/60 ${t.value > 0 ? "" : "opacity-80"}`}
+              >
+                <span className="line-clamp-2 text-[12px] text-muted-foreground">{t.label}</span>
+                <TileNumber className={`font-display text-2xl font-semibold tabular-nums ${t.value > 0 ? "text-foreground" : "text-muted-foreground"}`}>
+                  {t.value.toLocaleString("en-IN")}
+                </TileNumber>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
