@@ -52,6 +52,7 @@ export const MY_PENDING_GROUPS: { kind: string; label: string }[] = [
   { kind: "approval", label: "Approvals waiting on you" },
   { kind: "document_review", label: "Documents to verify" },
   { kind: "interview", label: "Interviews" },
+  { kind: "hire_request", label: "Hiring requests" },
   { kind: "presence", label: "Presence checks" },
   { kind: "handover", label: "Uniform hand-over" },
   { kind: "document", label: "My documents" },

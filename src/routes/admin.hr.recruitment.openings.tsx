@@ -17,6 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { logActivity } from "@/lib/activity-log";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { plainDbError } from "@/lib/form-copy";
+import { HireRequestsInbox } from "@/components/recruitment/HireRequestsInbox";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { employeeNames, fetchCandidates, fetchMasters, fetchOpenings, inr, QK, recDb, REC_MODULE, type RecOpening } from "@/lib/recruitment";
 
 export const Route = createFileRoute("/admin/hr/recruitment/openings")({
@@ -46,6 +48,8 @@ function OpeningsPage() {
   const dept = new Map((mq.data?.departments ?? []).map((d) => [d.id, d.name]));
   const desig = new Map((mq.data?.designations ?? []).map((d) => [d.id, d.name]));
   const countFor = (id: string) => (cq.data ?? []).filter((c) => c.opening_id === id);
+  const { can } = useCurrentPermissions();
+  const canDecide = can("recruitment", "edit");
 
   return (
     <div className="space-y-4">
@@ -60,6 +64,7 @@ function OpeningsPage() {
           </>
         }
       />
+      <HireRequestsInbox canDecide={canDecide} />
       <InsightStrip
         items={[
           { label: "Positions", value: openings.reduce((t, o) => t + (o.positions || 0), 0).toLocaleString("en-IN"), sub: "across all openings" },

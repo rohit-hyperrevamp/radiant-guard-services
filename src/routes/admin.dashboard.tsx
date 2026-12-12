@@ -160,6 +160,7 @@ import { PendingTracker } from "@/components/PendingTracker";
 import { MyPendingItems } from "@/components/MyPendingItems";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
 import { OpenPositionsCard } from "@/components/recruitment/OpenPositionsCard";
+import { HireRequestCard } from "@/components/recruitment/HireRequestCard";
 import { MySalesCard, SalesTeamCard } from "@/components/sales/SalesDashboardCards";
 import { ClientContractPortfolioCard } from "@/components/ClientContractPortfolioCard";
 import {
@@ -1284,7 +1285,14 @@ function DashboardPage() {
   if (showTransportDashboard) {
     return (
       <div className="px-0 py-1 sm:p-6">
-        <DashboardShell>
+        <DashboardShell
+          rightExtras={
+            <>
+              {/* Team side panel: my team's birthdays and work anniversaries, like every staff dashboard. */}
+              <PeopleInsightsSection hideLive />
+            </>
+          }
+        >
           <PageHeader
             title="Transport & Assets"
             description="Vehicles, drivers and assets in one view — vehicles in use, running spend, insurance / PUC renewals, asset value and loans."
@@ -1293,6 +1301,8 @@ function DashboardPage() {
           <MyPendingAndInterviews />
           <TransportFleetAssetsTiles />
           {canWidget("transport") && <div className="my-4"><TransportSummaryCard /></div>}
+          {canWidget("hire_requests") && <HireRequestCard defaultDesignation="Driver" />}
+          {canWidget("open_positions") && <OpenPositionsCard />}
           <DepartmentTeamCard />
           <WorkTeamMap mode="transport" />
           <AttendanceTodayCard />

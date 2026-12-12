@@ -15,6 +15,7 @@ import {
   PackageCheck,
   Route as RouteIcon,
   Target,
+  UserPlus,
   Workflow,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,6 +35,7 @@ const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   sales: Target,
   transport: Car,
   travel: RouteIcon,
+  hire_request: UserPlus,
   notification: Bell,
 };
 
