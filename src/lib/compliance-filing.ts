@@ -1,0 +1,205 @@
+/**
+ * Monthly statutory filing helpers — one place for "what is due, by when, and what file to upload".
+ *
+ * Source of every amount: the payroll snapshot posted when a site's payroll is Processed
+ * (payroll_run_snapshots). Nothing here recalculates pay; wage bases are read back from the
+ * posted contribution (EPF 12%, ESIC 0.75% / 3.25%) so the file always matches what was deducted.
+ */
+import { statutoryHead } from "@/lib/statutory-heads";
+
+/** Statutory rates and ceilings used only to read wage bases back from posted amounts. */
+export const EPF_EE_RATE = 0.12;
+export const EPS_RATE = 0.0833;
+export const EPS_WAGE_CEILING = 15000;
+export const ESIC_EE_RATE = 0.0075;
+export const ESIC_ER_RATE = 0.0325;
+
+export type FilingHead = "epf" | "esic" | "pt" | "lwf" | "levy";
+
+/** Months (1-12) in which Maharashtra LWF is deducted (June and December wages). */
+export const LWF_DEDUCTION_MONTHS_MH = [6, 12];
+
+function nextMonth(ym: string): { y: number; m: number } {
+  const [y, m] = ym.split("-").map(Number);
+  return m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 };
+}
+const iso = (y: number, m: number, d: number) =>
+  `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+
+export function daysInMonth(ym: string): number {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+/**
+ * Due date (ISO) for paying a month's contribution, or null when it depends on the state.
+ * EPF and ESIC: 15th of the following month (EPF Scheme para 38, ESI (Central) Regulations 31).
+ * LWF (Maharashtra): June wages by 15 July, December wages by 15 January; other months nothing is due.
+ */
+export function filingDueDate(head: FilingHead, ym: string): string | null {
+  const n = nextMonth(ym);
+  if (head === "epf" || head === "esic") return iso(n.y, n.m, 15);
+  if (head === "lwf") {
+    const m = Number(ym.slice(5, 7));
+    return LWF_DEDUCTION_MONTHS_MH.includes(m) ? iso(n.y, n.m, 15) : null;
+  }
+  return null;
+}
+
+export type SnapshotLine = { name?: string | null; amount?: number | string | null };
+export type FilingSnapshot = {
+  candidate_id: string;
+  paid_days: number | null;
+  gross: number | null;
+  deductions: SnapshotLine[] | null;
+  employer_contributions: SnapshotLine[] | null;
+};
+export type FilingPerson = {
+  id: string;
+  full_name: string | null;
+  employee_code: string | null;
+  uan: string | null;
+  esic_number: string | null;
+};
+
+const num = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** Sum of lines that are this head's statutory contribution (admin/EDLI charges excluded for EPF). */
+export function headAmount(lines: SnapshotLine[] | null | undefined, head: FilingHead): number {
+  let total = 0;
+  for (const l of lines ?? []) {
+    const name = String(l.name ?? "");
+    if (statutoryHead(name) !== head) continue;
+    if (head === "epf" && /\badmin|\bedli\b|\beps\b/i.test(name)) continue;
+    total += num(l.amount);
+  }
+  return Math.round(total * 100) / 100;
+}
+
+export type EcrRow = {
+  candidateId: string;
+  uan: string;
+  name: string;
+  employeeCode: string;
+  grossWages: number;
+  epfWages: number;
+  epsWages: number;
+  edliWages: number;
+  eeShare: number;
+  epsShare: number;
+  erShare: number;
+  ncpDays: number;
+  problems: string[];
+};
+
+/**
+ * One ECR line per person (several sites in the month are added together, as the EPFO portal
+ * expects one row per UAN). EPF wages = posted employee share ÷ 12%; EPS wages capped at ₹15,000;
+ * EPS 8.33% and employer difference = employee share − EPS. Whole rupees, as ECR requires.
+ */
+export function buildEcrRows(ym: string, snaps: FilingSnapshot[], people: Map<string, FilingPerson>): EcrRow[] {
+  const byPerson = new Map<string, { gross: number; ee: number; days: number }>();
+  for (const s of snaps) {
+    const ee = headAmount(s.deductions, "epf");
+    if (ee <= 0) continue;
+    const cur = byPerson.get(s.candidate_id) ?? { gross: 0, ee: 0, days: 0 };
+    cur.gross += num(s.gross);
+    cur.ee += ee;
+    cur.days += num(s.paid_days);
+    byPerson.set(s.candidate_id, cur);
+  }
+  const month = daysInMonth(ym);
+  const rows: EcrRow[] = [];
+  for (const [id, v] of byPerson) {
+    const p = people.get(id);
+    const eeShare = Math.round(v.ee);
+    const epfWages = Math.round(v.ee / EPF_EE_RATE);
+    const epsWages = Math.min(epfWages, EPS_WAGE_CEILING);
+    const epsShare = Math.round(epsWages * EPS_RATE);
+    const problems: string[] = [];
+    const uan = (p?.uan ?? "").replace(/\D/g, "");
+    if (!uan) problems.push("UAN missing");
+    else if (uan.length !== 12) problems.push("UAN is not 12 digits");
+    rows.push({
+      candidateId: id,
+      uan,
+      name: (p?.full_name ?? "").trim().toUpperCase(),
+      employeeCode: p?.employee_code ?? "",
+      grossWages: Math.round(Math.max(v.gross, epfWages)),
+      epfWages,
+      epsWages,
+      edliWages: epsWages,
+      eeShare,
+      epsShare,
+      erShare: Math.max(0, eeShare - epsShare),
+      ncpDays: Math.max(0, Math.round(month - Math.min(month, v.days))),
+      problems,
+    });
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** EPFO ECR 2.0 text: fields joined by #~#, one member per line, no header. */
+export function ecrText(rows: EcrRow[]): string {
+  return rows
+    .filter((r) => r.problems.length === 0)
+    .map((r) =>
+      [r.uan, r.name, r.grossWages, r.epfWages, r.epsWages, r.edliWages, r.eeShare, r.epsShare, r.erShare, r.ncpDays, 0].join("#~#"),
+    )
+    .join("\n");
+}
+
+export type EsicRow = {
+  candidateId: string;
+  ipNumber: string;
+  name: string;
+  employeeCode: string;
+  days: number;
+  wages: number;
+  eeShare: number;
+  erShare: number;
+  problems: string[];
+};
+
+/**
+ * ESIC monthly contribution rows (the portal's upload: IP number, IP name, days, wages).
+ * Wages are read back from the posted employer share (3.25%), which exists even when the
+ * employee share is exempt for low daily wages.
+ */
+export function buildEsicRows(snaps: FilingSnapshot[], people: Map<string, FilingPerson>): EsicRow[] {
+  const byPerson = new Map<string, { ee: number; er: number; days: number }>();
+  for (const s of snaps) {
+    const ee = headAmount(s.deductions, "esic");
+    const er = headAmount(s.employer_contributions, "esic");
+    if (ee <= 0 && er <= 0) continue;
+    const cur = byPerson.get(s.candidate_id) ?? { ee: 0, er: 0, days: 0 };
+    cur.ee += ee;
+    cur.er += er;
+    cur.days += num(s.paid_days);
+    byPerson.set(s.candidate_id, cur);
+  }
+  const rows: EsicRow[] = [];
+  for (const [id, v] of byPerson) {
+    const p = people.get(id);
+    const ip = (p?.esic_number ?? "").replace(/\D/g, "");
+    const problems: string[] = [];
+    if (!ip) problems.push("ESIC IP number missing");
+    else if (ip.length !== 10) problems.push("IP number is not 10 digits");
+    const wages = v.er > 0 ? v.er / ESIC_ER_RATE : v.ee / ESIC_EE_RATE;
+    rows.push({
+      candidateId: id,
+      ipNumber: ip,
+      name: (p?.full_name ?? "").trim().toUpperCase(),
+      employeeCode: p?.employee_code ?? "",
+      days: Math.round(v.days),
+      wages: Math.round(wages),
+      eeShare: Math.round(v.ee * 100) / 100,
+      erShare: Math.round(v.er * 100) / 100,
+      problems,
+    });
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
+}

@@ -20,6 +20,7 @@ import { Pf2Form } from "@/components/statutory/Pf2Form";
 import { printStatutorySheets } from "@/components/statutory/print-forms";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { withoutHiddenDetails } from "@/lib/sensitive";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { statutoryForms, type FormId } from "@/lib/statutory-form-schema";
 import { prefillStatutoryForm, missingStatutoryFields, type DraftValues, type EmployeeFormSource } from "@/lib/statutory-form-data";
@@ -40,8 +41,9 @@ export function StatutoryForms({ renderLauncher, initialMonth }: { renderLaunche
   const [familyCount, setFamilyCount] = useState(1);
   const allowed = !permissions.isLoading && session && permissions.can("employees", "view");
   const exportAllowed = allowed && permissions.canExport("employees");
+  const canViewHidden = permissions.canExplicit("employees", "view_sensitive");
   const data = useQuery({
-    queryKey: ["statutory-form-source", employeeId],
+    queryKey: ["statutory-form-source", employeeId, canViewHidden],
     enabled: allowed && !!formId && !!employeeId,
     queryFn: async () => {
       const [employee, org] = await Promise.all([
@@ -50,7 +52,9 @@ export function StatutoryForms({ renderLauncher, initialMonth }: { renderLaunche
       ]);
       if (employee.error) throw employee.error;
       if (org.error) throw org.error;
-      return {employee: employee.data as unknown as EmployeeFormSource, employer: (org.data ?? {}) as unknown as EmployeeFormSource};
+      // Hidden details (Aadhaar, PAN, bank, UAN, ESIC no., DOB) fill the form only for people allowed to see them.
+      const person = canViewHidden ? employee.data : withoutHiddenDetails(employee.data as unknown as Record<string, unknown>);
+      return {employee: person as unknown as EmployeeFormSource, employer: (org.data ?? {}) as unknown as EmployeeFormSource};
     },
     staleTime: 0,
   });

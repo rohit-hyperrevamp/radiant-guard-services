@@ -44,7 +44,7 @@ export const Route = createFileRoute("/admin/compliance-pt")({
   component: PtRegisterPageGated,
   validateSearch: (search: Record<string, unknown>): { ym?: string; scope?: LedgerScope } => ({
     ym: typeof search.ym === "string" ? search.ym : undefined,
-    scope: search.scope === "pending" || search.scope === "posted" ? search.scope : "all",
+    scope: search.scope === "pending" || search.scope === "all" ? search.scope : "posted",
   }),
   head: () => ({
     meta: [
@@ -157,9 +157,20 @@ function usePtData(ym: string, scope: LedgerScope) {
           state,
           unit: u?.name ?? "Unknown original site",
           amount,
-          slabId: null,
-          band: "Posted amount — slab not recorded",
-          bandOrder: 9_999_999,
+          // Postings keep the amount, not the slab: match it back to the one slab of this state
+          // (and gender) charging that amount; ambiguous or unmatched amounts stay labelled by amount.
+          ...(() => {
+            const st = state.toLowerCase();
+            const hits = slabs.filter(
+              (s) =>
+                (s.state ?? "").trim().toLowerCase() === st &&
+                Math.abs(s.tax_per_month - amount) < 0.005 &&
+                (!s.gender || /^(all|any|both)$/i.test(s.gender) || normGender(s.gender) === gender),
+            );
+            return hits.length === 1
+              ? { slabId: hits[0].id, band: bandLabel(hits[0].salary_min, hits[0].salary_max), bandOrder: hits[0].salary_min }
+              : { slabId: null, band: `${inr(amount)} a month — slab not identified`, bandOrder: 9_999_999 };
+          })(),
           date: r.deduction_date,
           stage: ledgerStage(r),
           sourceName: r.deduction_name ?? "",
@@ -173,7 +184,7 @@ function usePtData(ym: string, scope: LedgerScope) {
 function PtRegisterPage() {
   const now = new Date();
   const { ym: ymParam, scope: scopeParam } = Route.useSearch();
-  const scope = scopeParam ?? "all";
+  const scope = scopeParam ?? "posted";
   const ym = ymParam ?? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const navigate = useNavigate({ from: "/admin/compliance-pt" });
   const setYm = (next: string) => navigate({ search: { ym: next, scope } });

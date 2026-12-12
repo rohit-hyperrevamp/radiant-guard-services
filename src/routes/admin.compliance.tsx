@@ -21,10 +21,8 @@ import {
 import { PageHeader } from "@/components/PageHeader";
 import { SlitDial, StepBars, NEGATIVE } from "@/components/viz/Viz";
 import { ComplianceAccessGate } from "@/components/ComplianceAccessGate";
-import { StatutoryHeadTiles } from "@/components/StatutoryHeadTiles";
-import { ComplianceLedgerScope } from "@/components/ComplianceLedgerScope";
+import { ComplianceMonthGuide } from "@/components/ComplianceMonthGuide";
 import { ComplianceFormLibrary } from "@/components/ComplianceFormLibrary";
-import type { LedgerScope } from "@/lib/statutory-heads";
 import { InsuranceHeadTiles } from "@/components/InsuranceHeadTiles";
 import { MonthYearPicker } from "@/components/MonthYearPicker";
 import { Button } from "@/components/ui/button";
@@ -54,7 +52,7 @@ export const Route = createFileRoute("/admin/compliance")({
   component: CompliancePageGated,
   head: () => ({
     meta: [
-      { title: "Compliance Command Center — Radiant Guard" },
+      { title: "Compliance — Radiant Guard" },
       {
         name: "description",
         content:
@@ -128,7 +126,6 @@ function CompliancePage() {
   const now = new Date();
   const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const [ym, setYm] = useState(currentYm);
-  const [ledgerScope, setLedgerScope] = useState<LedgerScope>("all");
   const [showExceptions, setShowExceptions] = useState(false);
   const [domain, setDomain] = useState<DomainKey | "all">("all");
   const [severity, setSeverity] = useState<Severity | "all">("all");
@@ -196,8 +193,8 @@ function CompliancePage() {
     <div className="page-shell">
       <PageHeader
         icon={ShieldCheck}
-        title="Compliance Command Center"
-        description="Every red flag across the operation — organizations, contracts, people, attendance, uniform, fleet, assets and money — in one ranked queue."
+        title="Compliance"
+        description="Pick a month: see what PF, ESIC, PT and LWF to pay, by when, and download the upload files. Amounts come from processed payroll."
         crumbs={[{ label: "Compliance" }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -246,6 +243,17 @@ function CompliancePage() {
         }
       />
 
+      {/* 1. The month's statutory checklist: what to pay, by when, and the upload files. */}
+      <ComplianceMonthGuide ym={ym} />
+
+      {/* 2. Insurance registers (GPAIP, ESIC, WC) from processed payroll. */}
+      <InsuranceHeadTiles ym={ym} scope="posted" />
+
+      {/* 3. Employee forms (EPF Form 11, PF Form 2, ESIC 37, registers) — one employee at a time. */}
+      <ComplianceFormLibrary month={ym} />
+
+      {/* 4. Not statutory: operational exceptions across modules, on demand. */}
+      <h2 className="mb-2 mt-6 text-[13px] font-medium text-muted-foreground">Operations health check — not part of statutory compliance</h2>
       {/* Most important first: the compliance score (on demand) and where the exceptions sit. */}
       <div className="mb-4 space-y-3 sm:space-y-4">
       {!showExceptions && (
@@ -259,9 +267,9 @@ function CompliancePage() {
               <AlertTriangle className="h-5 w-5" />
             </span>
             <span className="min-w-0">
-              <span className="block font-display text-[15px] font-medium text-foreground">Run the exception sweep — see the compliance score</span>
+              <span className="block font-display text-[15px] font-medium text-foreground">Run the operations health check</span>
               <span className="block text-[11px] text-muted-foreground">
-                Scans every module for open exceptions. Loaded on demand to keep this dashboard fast.
+                Optional. Looks for open problems in other modules (documents, vehicles, contracts, attendance). It does not affect PF, ESIC, PT or LWF.
               </span>
             </span>
             <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
@@ -275,7 +283,7 @@ function CompliancePage() {
                 <SlitDial
                   value={isLoading ? 0 : score}
                   max={100}
-                  label="Compliance score"
+                  label="Health score"
                   color={!isLoading && score < 50 ? NEGATIVE : undefined}
                   className="max-w-[260px]"
                 >
@@ -284,7 +292,7 @@ function CompliancePage() {
                   </div>
                 </SlitDial>
                 <div className="mt-2.5 text-center">
-                  <div className="text-[13px] font-medium text-foreground">Compliance score</div>
+                  <div className="text-[13px] font-medium text-foreground">Health score</div>
                   <div className="mt-0.5 text-[12px] text-muted-foreground">
                     {isLoading ? "Sweeping…" : scoreVerdict(score)}
                   </div>
@@ -415,16 +423,6 @@ function CompliancePage() {
         )}
       </div>
 
-      <div className="mb-3 flex justify-end">
-        <ComplianceLedgerScope value={ledgerScope} onChange={setLedgerScope} />
-      </div>
-      {/* Statutory registers */}
-      <StatutoryHeadTiles ym={ym} scope={ledgerScope} />
-
-      {/* Insurance registers */}
-      <InsuranceHeadTiles ym={ym} scope={ledgerScope} />
-
-      <ComplianceFormLibrary month={ym} />
 
       {showExceptions && (
         <div id="compliance-register" className="scroll-mt-24">

@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { buildEcrRows, buildEsicRows, ecrText, filingDueDate, headAmount, type FilingPerson } from "./compliance-filing";
+
+const people = new Map<string, FilingPerson>([
+  ["a", { id: "a", full_name: "Ravi Kumar", employee_code: "1001", uan: "1012 3456 7890", esic_number: "3112345678" }],
+  ["b", { id: "b", full_name: "Asha", employee_code: "1002", uan: "", esic_number: "" }],
+]);
+
+describe("compliance filing", () => {
+  it("due dates: EPF/ESIC 15th of next month, LWF only for June and December", () => {
+    expect(filingDueDate("epf", "2026-09")).toBe("2026-10-15");
+    expect(filingDueDate("esic", "2026-12")).toBe("2027-01-15");
+    expect(filingDueDate("lwf", "2026-09")).toBeNull();
+    expect(filingDueDate("lwf", "2026-06")).toBe("2026-07-15");
+    expect(filingDueDate("pt", "2026-09")).toBeNull();
+  });
+
+  it("EPF amount skips admin and EDLI charges", () => {
+    expect(
+      headAmount(
+        [
+          { name: "ER EPF 12% (Basic+DA, cap 15000)", amount: 1800 },
+          { name: "EPF Admin 1% (Basic+DA, cap 15000)", amount: 150 },
+          { name: "ER ESI 3.25%", amount: 352 },
+        ],
+        "epf",
+      ),
+    ).toBe(1800);
+  });
+
+  it("ECR reads wages back from the posted 12%, caps EPS at 15,000, adds two sites for one person", () => {
+    const rows = buildEcrRows(
+      "2026-09",
+      [
+        { candidate_id: "a", paid_days: 20, gross: 15000, deductions: [{ name: "EE EPF 12%", amount: 1440 }], employer_contributions: [] },
+        { candidate_id: "a", paid_days: 6, gross: 6000, deductions: [{ name: "PF", amount: 360 }], employer_contributions: [] },
+        { candidate_id: "b", paid_days: 30, gross: 9000, deductions: [{ name: "PF", amount: 1080 }], employer_contributions: [] },
+      ],
+      people,
+    );
+    const a = rows.find((r) => r.candidateId === "a")!;
+    expect(a).toMatchObject({ uan: "101234567890", epfWages: 15000, epsWages: 15000, eeShare: 1800, epsShare: 1250, erShare: 550, ncpDays: 4, grossWages: 21000 });
+    expect(rows.find((r) => r.candidateId === "b")!.problems).toContain("UAN missing");
+    // only complete rows go into the upload file
+    expect(ecrText(rows)).toBe("101234567890#~#RAVI KUMAR#~#21000#~#15000#~#15000#~#15000#~#1800#~#1250#~#550#~#4#~#0");
+  });
+
+  it("ESIC wages come from the employer 3.25% share", () => {
+    const rows = buildEsicRows(
+      [{ candidate_id: "a", paid_days: 26, gross: 16000, deductions: [{ name: "EE ESI 0.75%", amount: 120 }], employer_contributions: [{ name: "ER ESI 3.25%", amount: 520 }] }],
+      people,
+    );
+    expect(rows[0]).toMatchObject({ ipNumber: "3112345678", days: 26, wages: 16000, eeShare: 120, erShare: 520, problems: [] });
+  });
+});

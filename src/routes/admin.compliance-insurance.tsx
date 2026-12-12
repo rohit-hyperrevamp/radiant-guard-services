@@ -52,7 +52,7 @@ export const Route = createFileRoute("/admin/compliance-insurance")({
     search: Record<string, unknown>,
   ): { ym?: string; head?: string; scope?: LedgerScope } => ({
     ym: typeof search.ym === "string" ? search.ym : undefined,
-    scope: search.scope === "pending" || search.scope === "posted" ? search.scope : "all",
+    scope: search.scope === "pending" || search.scope === "all" ? search.scope : "posted",
     head: typeof search.head === "string" ? search.head : undefined,
   }),
   head: () => ({
@@ -225,7 +225,7 @@ function useInsuranceRegister(ym: string, head: InsuranceHeadKey, scope: LedgerS
 function InsuranceRegisterPage() {
   const now = new Date();
   const { ym: ymParam, head: headParam, scope: scopeParam } = Route.useSearch();
-  const scope = scopeParam ?? "all";
+  const scope = scopeParam ?? "posted";
   const ym = ymParam ?? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const head: InsuranceHeadKey =
     headParam === "wc" ? "wc" : headParam === "esic" ? "esic" : "gpaip";

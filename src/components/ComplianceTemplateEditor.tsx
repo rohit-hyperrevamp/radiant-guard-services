@@ -14,6 +14,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
 import { complianceMonthQuery } from '@/lib/compliance-month';
 import { useCurrentPermissions } from '@/lib/rbac';
+import { withoutHiddenDetails } from '@/lib/sensitive';
 import { useHasSupabaseSession } from '@/lib/supabase-ready';
 import { ComplianceFormControls, type FormClient } from './ComplianceFormControls';
 import { ComplianceFieldEditor } from './ComplianceFieldEditor';
@@ -39,7 +40,7 @@ export function ComplianceTemplateEditor({ template, close, canExport, initialMo
   const [profileFacts,setProfileFacts]=useState<Record<string,string>>({});
   const [birthDate,setBirthDate]=useState('');
   const [fontRevision,setFontRevision]=useState(0);
-  const permissions=useCurrentPermissions();const session=useHasSupabaseSession();
+  const permissions=useCurrentPermissions();const session=useHasSupabaseSession();const canViewHidden=permissions.canExplicit('employees','view_sensitive');
   const ledger=useQuery({...complianceMonthQuery(month,'posted'),enabled:session&&permissions.can('compliance','view')&&!!employee});
   const measure=useMemo(()=>{if(typeof document==='undefined')return undefined;const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d');if(!ctx)return undefined;return (text:string,size:number)=>{ctx.font=`${size}px ${ANSWER_FONT}`;return ctx.measureText(text).width;};},[fontRevision]);
   useEffect(()=>{let live=true;void document.fonts.ready.then(()=>{if(live)setFontRevision(n=>n+1);});return()=>{live=false;};},[]);
@@ -69,10 +70,12 @@ export function ComplianceTemplateEditor({ template, close, canExport, initialMo
       const designationId=person.data?.designation_id??posted?.data?.designation_id??null;
       const designation=designationId?await recDb.from('designations').select('name').eq('id',designationId).maybeSingle():null;
       if(request.current!==current)return;
-      const facts=employeeAutofillFacts({...person.data,designation:designation?.data?.name??''},org.data??{});
-      setProfileFacts(facts);setBirthDate(String(person.data?.date_of_birth??''));setSourceBusy(false);
+      // Hidden details fill forms only for people allowed to see them (employees::view_sensitive).
+      const source=person.data&&!canViewHidden?withoutHiddenDetails(person.data as Record<string,unknown>):person.data;
+      const facts=employeeAutofillFacts({...source,designation:designation?.data?.name??''},org.data??{});
+      setProfileFacts(facts);setBirthDate(String((source as {date_of_birth?:unknown}|null)?.date_of_birth??''));setSourceBusy(false);
     }).catch(()=>{if(request.current===current){setSourceBusy(false);toast.error('Saved details could not be loaded');}});return()=>{request.current++;};
-  },[employee,form,session,imported]);
+  },[employee,form,session,imported,canViewHidden]);
   useEffect(()=>{
     if(!form||imported)return;
     const facts={...profileFacts,...contextualAutofillFacts(month,client?{name:client.name,code:client.code,address:[client.shipping_address1,client.shipping_address2].filter(Boolean).join(', ')}:null,ledger.data?.deds??[],ledger.data?.contribs??[],employee,client?.id),age:ageAtMonthEnd(birthDate,month)};

@@ -142,3 +142,32 @@ export function sensitiveAccessFor(opts: {
   if (latest?.status === "rejected") return { state: "rejected", note: latest.decision_note ?? "" };
   return { state: "none" };
 }
+
+/**
+ * A copy of an employee record with every hidden detail removed (left blank, not masked, so forms
+ * never print "XXXX" as if it were the value). Used where a record feeds printable forms or files
+ * for someone without `employees::view_sensitive`. UAN / ESIC numbers inside `compliance` too.
+ */
+export function withoutHiddenDetails<T extends Record<string, unknown>>(record: T): T {
+  const out: Record<string, unknown> = { ...record };
+  for (const key of Object.keys(out)) if (isSensitiveField(key)) out[key] = null;
+  const compliance = out.compliance;
+  if (compliance && typeof compliance === "object" && !Array.isArray(compliance)) {
+    const c: Record<string, unknown> = { ...(compliance as Record<string, unknown>) };
+    for (const key of Object.keys(c)) if (isSensitiveField(key) || /^(pages_)?(uan|esic(_no|_number)?|esi(_no|_number)?)$/i.test(key)) delete c[key];
+    out.compliance = c;
+  }
+  const other = out.other_info;
+  if (other && typeof other === "object" && !Array.isArray(other)) {
+    const o: Record<string, unknown> = { ...(other as Record<string, unknown>) };
+    for (const key of Object.keys(o)) if (isSensitiveField(key) || /^pages_(uan|esic|aadha|pan|bank|ifsc|dob|birth)/i.test(key)) delete o[key];
+    const prof = o.pages_profile;
+    if (prof && typeof prof === "object" && !Array.isArray(prof)) {
+      const p: Record<string, unknown> = { ...(prof as Record<string, unknown>) };
+      for (const key of Object.keys(p)) if (isSensitiveField(key) || /uan|esic|esi_|aadha|\bpan|bank|ifsc|dob|birth/i.test(key)) delete p[key];
+      o.pages_profile = p;
+    }
+    out.other_info = o;
+  }
+  return out as T;
+}
