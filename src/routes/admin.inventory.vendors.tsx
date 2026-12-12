@@ -323,7 +323,7 @@ function VendorsPage() {
             if (!caps.length) {
               return (
                 <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                  No products mapped yet. Open <Link to="/admin/inventory/rate-cards" className="font-semibold text-primary underline">Vendor price lists</Link> to add what this vendor sells.
+                  No products mapped yet. Open <Link to="/admin/inventory/rate-cards" search={capVendor ? { vendor: capVendor.id } : {}} className="font-semibold text-primary underline">Vendor price lists</Link> to add what this vendor sells.
                 </div>
               );
             }
@@ -361,7 +361,7 @@ function VendorsPage() {
             );
           })()}
           <DialogFooter>
-            <Link to="/admin/inventory/rate-cards"><Button variant="outline">Open price list</Button></Link>
+            <Link to="/admin/inventory/rate-cards" search={capVendor ? { vendor: capVendor.id } : {}}><Button variant="outline">Open price list</Button></Link>
             <Button onClick={() => setCapVendor(null)}>Close</Button>
           </DialogFooter>
         </DialogContent>

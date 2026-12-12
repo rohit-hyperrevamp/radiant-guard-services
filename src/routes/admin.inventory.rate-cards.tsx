@@ -5,7 +5,7 @@
 // "Compare vendors" lines vendors up side by side via bestVendorPrices.
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Lock, Plus, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,6 +27,9 @@ import { logInv } from "@/lib/inv-helpers";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/inventory/rate-cards")({
+  // ?vendor=<id> opens that vendor's price list (link from Vendors → products).
+  validateSearch: (search: Record<string, unknown>): { vendor?: string } =>
+    typeof search.vendor === "string" && search.vendor ? { vendor: search.vendor } : {},
   component: RateCardsPage,
 });
 
@@ -54,6 +57,11 @@ function RateCardsPage() {
   const canCosts = useCanViewCosts();
   const sessionReady = useHasSupabaseSession();
   const [view, setView] = useSessionState<"list" | "compare">("admin.inventory.rate-cards:view", "list");
+  const { vendor: linkedVendor } = Route.useSearch();
+  useEffect(() => {
+    if (linkedVendor) setView("list");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedVendor]);
 
   const vendorsQ = useQuery({
     queryKey: ["rc", "vendors"],
@@ -130,20 +138,25 @@ function RateCardsPage() {
         onChange={(v) => setView(v as "list" | "compare")}
       />
       {view === "list"
-        ? <PriceListView vendors={vendors} items={items} cards={cards} sizeOptions={sizeOptions} loading={cardsQ.isLoading} />
+        ? <PriceListView vendors={vendors} items={items} cards={cards} sizeOptions={sizeOptions} loading={cardsQ.isLoading} linkedVendor={linkedVendor} />
         : <CompareView vendors={vendors} items={items} cards={activeCards} />}
     </div>
   );
 }
 
 // -------------------------------------------------------------- price list --
-function PriceListView({ vendors, items, cards, sizeOptions, loading }: {
+function PriceListView({ vendors, items, cards, sizeOptions, loading, linkedVendor }: {
   vendors: Vendor[]; items: Item[]; cards: RateCard[]; sizeOptions: Map<string, ItemSizeOptions>; loading: boolean;
+  linkedVendor?: string;
 }) {
   const qc = useQueryClient();
   const { canSub } = useCurrentPermissions();
   const canEdit = canSub("inventory", "rate_cards", "edit");
   const [vendorId, setVendorId] = useSessionState("admin.inventory.rate-cards:vendor", "");
+  useEffect(() => {
+    if (linkedVendor && linkedVendor !== vendorId) { setVendorId(linkedVendor); setRows(null); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedVendor]);
   const [query, setQuery] = useSessionState("admin.inventory.rate-cards:query", "");
   const [rows, setRows] = useState<DraftRow[] | null>(null);
   const [removed, setRemoved] = useState<string[]>([]);

@@ -70,6 +70,8 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
   const [muted, setMuted] = useState<boolean>(() => isNotificationSoundMuted());
   const [detail, setDetail] = useState<Notification | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Desktop popover: closes once a notice is opened, like the phone drawer.
+  const [popoverOpen, setPopoverOpen] = useState(false);
   const [tab, setTab] = useState<NotificationTab>("new");
 
   useEffect(() => {
@@ -112,6 +114,7 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
   const openLink = (target: string) => {
     if (!target) return;
     setMobileOpen(false);
+    setPopoverOpen(false);
     if (target.startsWith("/")) router.history.push(target);
     else if (typeof window !== "undefined") window.location.href = target;
   };
@@ -125,6 +128,7 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
       openLink(n.link);
     } else {
       setMobileOpen(false);
+      setPopoverOpen(false);
       setDetail(n);
     }
   };
@@ -231,7 +235,7 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
         donePane={paneList(done, "done")}
       />
       <div className="border-t border-border/60 px-3 pb-2 pt-2">
-        <Button asChild variant="secondary" size="sm" className="h-10 w-full justify-center rounded-[14px] text-xs font-medium" onClick={() => setMobileOpen(false)}>
+        <Button asChild variant="secondary" size="sm" className="h-10 w-full justify-center rounded-[14px] text-xs font-medium" onClick={() => { setMobileOpen(false); setPopoverOpen(false); }}>
           <Link to="/admin/notifications">View all notifications</Link>
         </Button>
       </div>
@@ -287,7 +291,7 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
   }
 
   return (
-    <Popover>
+    <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
       <PopoverTrigger asChild>
         {trigger}
       </PopoverTrigger>

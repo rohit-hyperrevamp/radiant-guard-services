@@ -390,6 +390,9 @@ function PoFormDialog({
   sizeOptions: Map<string, ItemSizeOptions>; canCosts: boolean; onDone: (poId: string) => void;
 }) {
   const [stepKey, setStepKey] = useState("items");
+  // Furthest step reached: a step is ticked only after the person has moved past it,
+  // so a new order never opens with later steps (default dates, review) already ticked.
+  const [reachedStep, setReachedStep] = useState(0);
   const [lines, setLines] = useState<FormLine[]>([blankLine()]);
   const [vendorId, setVendorId] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
@@ -409,6 +412,7 @@ function PoFormDialog({
     setWasOpen(open);
     if (open) {
       setStepKey("items");
+      setReachedStep(0);
       setVendorId(""); setNotes(""); setExpectedDate(addDays(7)); setWarehouseId(""); setBusy(null);
       savedId.current = editId; loadedFor.current = null;
       if (request) {
@@ -517,7 +521,9 @@ function PoFormDialog({
     { key: "review", label: "Check and send", caption: "Look it over, then send to the vendor" },
   ];
   const problemFor = (key: string) => (key === "items" ? itemsProblem() : key === "vendor" ? vendorProblem() : key === "delivery" ? deliveryProblem() : reviewProblem());
-  const isStepComplete = (key: string) => !problemFor(key);
+  const stepIndexOf = (key: string) => steps.findIndex((s) => s.key === key);
+  const isStepComplete = (key: string) =>
+    (!!editId || stepIndexOf(key) < reachedStep) && !problemFor(key);
   const requestStep = (key: string) => {
     const target = steps.findIndex((s) => s.key === key);
     const current = steps.findIndex((s) => s.key === stepKey);
@@ -529,6 +535,11 @@ function PoFormDialog({
     }
     setStepKey(key);
   };
+  useEffect(() => {
+    const i = steps.findIndex((s) => s.key === stepKey);
+    setReachedStep((r) => Math.max(r, i));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepKey]);
 
   async function persist(send: boolean) {
     for (const s of steps) {
