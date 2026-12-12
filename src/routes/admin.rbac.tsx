@@ -448,7 +448,7 @@ function RBACPage() {
     <div>
       <PageHeader
         title="Role-Based Access Control"
-        description="Pick a role and grant View, Edit, or Delete on every module and sub-module."
+        description="Pick a department, then a designation, and grant View, Edit, Delete or Approve. Access follows the post, not the person."
         crumbs={[
           { label: "Control Center", to: "/admin/control-center" },
           { label: "Role-Based Access Control" },

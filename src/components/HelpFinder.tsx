@@ -78,19 +78,21 @@ export function HelpFinder({ mobile = false }: { mobile?: boolean }) {
   // Portalled to <body>: the admin shell has transformed ancestors that would break position: fixed.
   return createPortal(
     <>
-      <button
-        type="button"
-        aria-label={open ? "Close help" : "Help — find a training guide"}
-        data-testid="help-finder-button"
-        onClick={() => setOpen((v) => !v)}
-        className={cn(
-          "fixed z-40 grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg outline-none transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring",
-          mobile ? "left-4" : "bottom-6 right-6",
-        )}
+      {/* Fixed wrapper: global button styles set position: relative on buttons. */}
+      <div
+        className={cn("fixed z-40", mobile ? "left-4" : "bottom-6 right-6")}
         style={mobile ? { bottom: "calc(env(safe-area-inset-bottom) + 92px)" } : undefined}
       >
-        {open ? <X className="h-5 w-5" /> : <CircleHelp className="h-6 w-6" />}
-      </button>
+        <button
+          type="button"
+          aria-label={open ? "Close help" : "Help — find a training guide"}
+          data-testid="help-finder-button"
+          onClick={() => setOpen((v) => !v)}
+          className="grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg outline-none transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {open ? <X className="h-5 w-5" /> : <CircleHelp className="h-6 w-6" />}
+        </button>
+      </div>
 
       {open ? (
         <div
