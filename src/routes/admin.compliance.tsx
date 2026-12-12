@@ -195,7 +195,7 @@ function CompliancePage() {
       <PageHeader
         icon={ShieldCheck}
         title="Compliance"
-        description="Pick a month: see what PF, ESIC, PT and LWF to pay, by when, and download the upload files. Amounts come from processed payroll."
+        description="What to pay and file for the month — from processed payroll."
         crumbs={[{ label: "Compliance" }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -247,17 +247,20 @@ function CompliancePage() {
       {/* 1. The month's statutory checklist: what to pay, by when, and the upload files. */}
       <ComplianceMonthGuide ym={ym} />
 
-      {/* 2. Insurance registers (GPAIP, ESIC, WC) from processed payroll. */}
-      <InsuranceHeadTiles ym={ym} scope="posted" />
-
-      {/* 3. Whole-site monthly registers, generated from payroll + attendance. */}
-      <SiteRegistersLauncher ym={ym} />
+      {/* 2–3. Insurance registers beside the per-site monthly registers. */}
+      <div className="mb-4 grid grid-cols-1 gap-4 xl:grid-cols-2 [&>*]:!mb-0 [&>*]:min-w-0">
+        <InsuranceHeadTiles ym={ym} scope="posted" />
+        <SiteRegistersLauncher ym={ym} />
+      </div>
 
       {/* 4. Employee forms (EPF Form 11, PF Form 2, ESIC 37, registers) — one employee at a time. */}
       <ComplianceFormLibrary month={ym} />
 
       {/* 5. Not statutory: operational exceptions across modules, on demand. */}
-      <h2 className="mb-2 mt-6 text-[13px] font-medium text-muted-foreground">Operations health check — not part of statutory compliance</h2>
+      <div className="mb-3 mt-8 flex items-center gap-3">
+        <h2 className="text-lg font-normal text-foreground">Operations health check</h2>
+        <span className="rounded-full bg-secondary px-3 py-1 text-[11px] text-muted-foreground">Not statutory</span>
+      </div>
       {/* Most important first: the compliance score (on demand) and where the exceptions sit. */}
       <div className="mb-4 space-y-3 sm:space-y-4">
       {!showExceptions && (
@@ -265,18 +268,18 @@ function CompliancePage() {
             data-panel="true"
             variant="outline"
             onClick={() => setShowExceptions(true)}
-            className="flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-[var(--r-card)] border-transparent bg-card p-4 text-left transition-all hover:border-border sm:p-5"
+            className="flex h-auto min-h-[88px] w-full items-center justify-start gap-4 whitespace-normal rounded-[var(--r-card,22px)] border-transparent bg-card p-4 text-left transition-all hover:-translate-y-0.5 hover:border-border sm:p-6"
           >
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-warning/12 text-warning ring-1 ring-inset ring-warning/25">
               <AlertTriangle className="h-5 w-5" />
             </span>
             <span className="min-w-0">
-              <span className="block font-display text-[15px] font-medium text-foreground">Run the operations health check</span>
+              <span className="block text-[15px] font-normal text-foreground">Run the health check</span>
               <span className="block text-[11px] text-muted-foreground">
                 Optional. Looks for open problems in other modules (documents, vehicles, contracts, attendance). It does not affect PF, ESIC, PT or LWF.
               </span>
             </span>
-            <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
+            <span className="ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1 ring-border"><ArrowUpRight className="h-4 w-4" /></span>
           </Button>
         )}
         {showExceptions && (

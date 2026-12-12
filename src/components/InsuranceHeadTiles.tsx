@@ -107,10 +107,10 @@ export function InsuranceHeadTiles({ ym, scope = "posted" }: { ym: string; scope
   });
 
   return (
-    <section className="mb-4 min-w-0 rounded-[22px] bg-card p-4 sm:p-6">
+    <section className="relative mb-4 min-w-0 overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 sm:p-6">
       <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="text-lg font-medium leading-tight text-foreground">Insurance registers</h2>
-        <p className="text-[13px] text-muted-foreground">{monthLabel}</p>
+        <h2 className="text-lg font-normal leading-tight text-foreground">Insurance registers</h2>
+        <span className="rounded-full bg-secondary px-3.5 py-1.5 text-xs text-foreground">{monthLabel}</span>
       </div>
       <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:gap-3 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))] [&>*]:min-w-0 max-lg:min-[420px]:[&>*:last-child:nth-child(odd)]:col-span-2">
         {INSURANCE_HEADS.map((h) => {
@@ -122,12 +122,12 @@ export function InsuranceHeadTiles({ ym, scope = "posted" }: { ym: string; scope
               to="/admin/compliance-insurance"
               search={{ ym, scope, head: h.key }}
               className={cn(
-                "group relative flex min-h-[120px] flex-col overflow-hidden rounded-[20px] bg-muted p-3 text-foreground transition-all duration-200 hover:-translate-y-0.5 sm:p-4",
+                "group relative flex min-h-[120px] flex-col overflow-hidden rounded-[var(--r-inner,14px)] bg-secondary/60 p-3 text-foreground transition-all duration-200 hover:-translate-y-0.5 sm:p-4",
               )}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate font-display text-[13px] font-semibold leading-tight text-foreground">
+                  <p className="truncate text-sm leading-tight text-foreground">
                     {h.label}
                   </p>
                   <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{h.full}</p>
@@ -142,7 +142,7 @@ export function InsuranceHeadTiles({ ym, scope = "posted" }: { ym: string; scope
                 </span>
               </div>
 
-              <div className="mt-4 font-display text-[22px] font-bold leading-none tracking-tight whitespace-nowrap tabular-nums text-foreground sm:text-[26px]">
+              <div className="display-num mt-4 whitespace-nowrap text-[24px] leading-none text-foreground sm:text-[26px]">
                 {isError ? "Unavailable" : isLoading ? "—" : inr(t?.amount ?? 0)}
               </div>
 

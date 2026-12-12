@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUpRight, CheckCircle2, Download, FileText, Loader2 } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, CheckCircle2, Download, FileText, HandCoins, HeartPulse, Landmark, Loader2, ReceiptText, ShieldCheck, type LucideIcon } from "lucide-react";
+import { CardGeometry, RingDial } from "@/components/Gauge";
+import { DotMatrix, PAGE, PAGE_SOFT, SlitRing } from "@/components/viz/Viz";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages, fetchInChunks } from "@/lib/supabase-batch";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
@@ -18,16 +20,15 @@ import {
 } from "@/lib/compliance-filing";
 import { downloadBytes, downloadCsv } from "@/lib/csv-export";
 import { useCurrentPermissions } from "@/lib/rbac";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-const HEADS: Array<{ key: FilingHead; title: string; what: string; to: string; search: (ym: string) => Record<string, string> }> = [
-  { key: "epf", title: "Provident Fund (EPF)", what: "12% from the employee + employer share. Upload the ECR file on the EPFO portal, then pay the challan.", to: "/admin/compliance-ledger", search: (ym) => ({ ym, scope: "posted", head: "epf" }) },
-  { key: "esic", title: "ESIC", what: "0.75% from the employee + 3.25% employer, for people earning up to ₹21,000. Upload the monthly contribution file on the ESIC portal.", to: "/admin/compliance-insurance", search: (ym) => ({ ym, scope: "posted", head: "esic" }) },
-  { key: "pt", title: "Professional Tax (PT)", what: "A fixed slab per person, by work state. Pay it on the state's PT portal.", to: "/admin/compliance-pt", search: (ym) => ({ ym, scope: "posted" }) },
-  { key: "lwf", title: "Labour Welfare Fund (LWF)", what: "Small employee + employer amount. Maharashtra: only June and December wages.", to: "/admin/compliance-lwf", search: (ym) => ({ ym, scope: "posted" }) },
-  { key: "levy", title: "Guard Board Levy", what: "Security Guards Board levy for registered guards. Pay to the Board.", to: "/admin/compliance-ledger", search: (ym) => ({ ym, scope: "posted", head: "levy" }) },
+const HEADS: Array<{ key: FilingHead; title: string; short: string; long: string; icon: LucideIcon; what: string; to: string; search: (ym: string) => Record<string, string> }> = [
+  { key: "epf", title: "Provident Fund (EPF)", short: "Provident Fund", long: "EPF · EPFO portal", icon: Landmark, what: "12% from the employee + employer share. Upload the ECR file on the EPFO portal, then pay the challan.", to: "/admin/compliance-ledger", search: (ym) => ({ ym, scope: "posted", head: "epf" }) },
+  { key: "esic", title: "ESIC", short: "ESIC", long: "Employees' State Insurance", icon: HeartPulse, what: "0.75% from the employee + 3.25% employer, for people earning up to ₹21,000. Upload the monthly contribution file on the ESIC portal.", to: "/admin/compliance-insurance", search: (ym) => ({ ym, scope: "posted", head: "esic" }) },
+  { key: "pt", title: "Professional Tax (PT)", short: "Professional Tax", long: "PT · state portal", icon: ReceiptText, what: "A fixed slab per person, by work state. Pay it on the state's PT portal.", to: "/admin/compliance-pt", search: (ym) => ({ ym, scope: "posted" }) },
+  { key: "lwf", title: "Labour Welfare Fund (LWF)", short: "Labour Welfare", long: "LWF · June & December", icon: HandCoins, what: "Small employee + employer amount. Maharashtra: only June and December wages.", to: "/admin/compliance-lwf", search: (ym) => ({ ym, scope: "posted" }) },
+  { key: "levy", title: "Guard Board Levy", short: "Guard Board Levy", long: "Security Guards Board", icon: ShieldCheck, what: "Security Guards Board levy for registered guards. Pay to the Board.", to: "/admin/compliance-ledger", search: (ym) => ({ ym, scope: "posted", head: "levy" }) },
 ];
 
 type HeadTotals = { ee: number; er: number; people: number; pendingEe: number; pendingEr: number; pendingPeople: number };
@@ -36,6 +37,15 @@ function monthBounds(ym: string) {
   const [y, m] = ym.split("-").map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, "0")}` };
+}
+/** Dashboard card language (DashboardBento): rounded card, round arrow chip. */
+const card = "relative overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 sm:p-6";
+function ArrowChip({ to, search, label }: { to: string; search?: Record<string, string>; label: string }) {
+  return (
+    <Link to={to} search={search as never} aria-label={label} title={label} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-card text-foreground ring-1 ring-border transition-transform hover:-translate-y-0.5">
+      <ArrowUpRight className="h-4 w-4" />
+    </Link>
+  );
 }
 const fmtDate = (d: string) =>
   new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -169,112 +179,195 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
     }
   }
 
+  const totals = HEADS.reduce((s, h) => {
+    const x = ledger.data?.[h.key];
+    return { posted: s.posted + (x ? x.ee + x.er : 0), pending: s.pending + (x ? x.pendingEe + x.pendingEr : 0) };
+  }, { posted: 0, pending: 0 });
+  const people = Math.max(0, ...HEADS.map((h) => ledger.data?.[h.key]?.people ?? 0));
+  const due = filingDueDate("epf", ym);
+  const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00");
+  const daysLeft = due ? Math.round((new Date(due + "T00:00:00").getTime() - today.getTime()) / 86_400_000) : null;
+  const pct = r && r.total ? Math.round((100 * r.processed) / r.total) : 0;
+  const fileTitle = (head: "epf" | "esic") => (!canIds ? "Needs Employees › View hidden details (UAN / IP numbers)" : !r?.processed ? "Process payroll first" : head === "epf" ? "EPFO ECR upload file + check sheet" : "ESIC monthly contribution file");
+  const steps: Array<{ title: string; state: string; done: boolean }> = [
+    { title: "Process payroll", state: readiness.isLoading ? "Checking…" : !r?.total ? "No periods this month" : `${r.processed.toLocaleString("en-IN")} of ${r.total.toLocaleString("en-IN")} sites`, done: allProcessed },
+    { title: "Check amounts", state: ledger.isLoading ? "—" : `${complianceMoney(totals.posted)} counted`, done: allProcessed && totals.posted > 0 },
+    { title: "Pay the challans", state: due ? `By ${fmtDate(due)}` : "As per calendar", done: false },
+    { title: "Keep the proof", state: "Challan / TRRN", done: false },
+  ];
+
   return (
-    <section className="mb-4 min-w-0 rounded-[22px] bg-card p-4 sm:p-6" aria-label="Monthly compliance checklist">
-      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-medium leading-tight text-foreground">{monthLabel} — what to pay and file</h2>
-        <p className="text-[12px] text-muted-foreground">Wage month = payroll period ending in {monthLabel}</p>
-      </div>
-
-      {/* How it works, in four plain steps */}
-      <ol className="mt-3 grid grid-cols-1 gap-2 text-[12px] sm:grid-cols-4">
-        {[
-          ["1", "Process payroll", "Each site's payroll for the month is Processed. Only then do PF, ESIC, PT and LWF amounts appear here."],
-          ["2", "Check the amounts", "Totals below are employee (EE) and employer (ER) shares from processed payroll. Fix missing UAN / IP numbers."],
-          ["3", "Pay the challans", "Download the ECR / ESIC file, upload on the portal and pay by the due date."],
-          ["4", "Keep the proof", "Save the challan / TRRN and acknowledgement with the month's records."],
-        ].map(([n, t, d]) => (
-          <li key={n} className="rounded-[14px] bg-muted p-3">
-            <div className="flex items-center gap-2 font-medium text-foreground">
-              <span className="grid h-5 w-5 place-items-center rounded-full bg-foreground text-[11px] text-background">{n}</span>
-              {t}
+    <div className="mb-4 space-y-4" aria-label="Monthly compliance checklist">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        {/* Dues for the month + how much payroll is processed (amounts exist only after Process). */}
+        <section className={cn(card, "flex min-h-[320px] flex-col lg:col-span-7")}>
+          <CardGeometry className="-right-14 -top-14" />
+          <div className="relative flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-lg font-normal text-foreground">Statutory dues</h2>
+              <div className="display-num mt-2 text-[34px] leading-none text-foreground">
+                {ledger.isLoading ? "—" : complianceMoney(totals.posted)}
+              </div>
+              <div className="mt-1.5 text-xs text-muted-foreground">
+                PF · ESIC · PT · LWF · Levy for {people.toLocaleString("en-IN")} people — employee + employer share
+              </div>
             </div>
-            <p className="mt-1 text-muted-foreground">{d}</p>
-          </li>
-        ))}
-      </ol>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-10 items-center rounded-full px-4 text-sm text-foreground ring-1 ring-border">{monthLabel}</span>
+              <ArrowChip to="/admin/compliance-ledger" search={{ ym, scope: "posted" }} label="Open the statutory ledger" />
+            </div>
+          </div>
+          <div className="relative mt-auto space-y-3 pt-5">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--r-inner,14px)] bg-secondary/60 p-3 sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:gap-4">
+              <div className="min-w-0">
+                <div className="text-sm text-foreground">Payroll processed</div>
+                <div className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
+                  {r ? `${r.processed.toLocaleString("en-IN")} / ${r.total.toLocaleString("en-IN")} sites` : "—"}
+                </div>
+              </div>
+              <DotMatrix
+                cols={34}
+                rows={2}
+                className="order-last col-span-2 sm:order-none sm:col-span-1"
+                series={[
+                  { label: "Processed", value: r?.processed ?? 0, color: PAGE },
+                  { label: "Not processed", value: Math.max(0, (r?.total ?? 0) - (r?.processed ?? 0)), color: `color-mix(in oklab, ${PAGE_SOFT} 85%, var(--foreground) 6%)` },
+                ]}
+              />
+              <SlitRing value={r?.processed ?? 0} max={Math.max(1, r?.total ?? 0)} size={46} segments={24}>
+                <span className="text-[11px] font-medium tabular-nums text-foreground">{pct}%</span>
+              </SlitRing>
+            </div>
+            <p className={cn("flex items-start gap-2 text-[12px]", allProcessed ? "text-muted-foreground" : "text-foreground")}>
+              {allProcessed ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />}
+              <span>
+                {readiness.isLoading
+                  ? "Checking payroll status…"
+                  : readiness.isError
+                    ? "Payroll status could not be loaded (needs Payroll view)."
+                    : !r || r.total === 0
+                      ? `No payroll periods end in ${monthLabel}.`
+                      : allProcessed
+                        ? "Every site's payroll is processed — these amounts are complete."
+                        : `${complianceMoney(totals.pending)} more is waiting on payroll that isn't processed yet. Process it in Payroll, or the challans will be short.`}
+              </span>
+            </p>
+          </div>
+        </section>
 
-      {/* Payroll readiness — the reason a month can look empty */}
-      <div
-        className={cn(
-          "mt-3 flex items-start gap-2 rounded-[14px] p-3 text-[12px]",
-          allProcessed ? "bg-success/10 text-foreground" : "bg-warning/12 text-foreground",
-        )}
-      >
-        {allProcessed ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />}
-        <span>
-          {readiness.isLoading
-            ? "Checking payroll status…"
-            : readiness.isError
-              ? "Payroll status could not be loaded (needs Payroll view)."
-              : !r || r.total === 0
-                ? `No payroll periods end in ${monthLabel}.`
-                : allProcessed
-                  ? `Payroll processed for all ${r.total} site periods — the amounts below are complete.`
-                  : `Payroll processed for ${r.processed} of ${r.total} site periods. The rest have no PF/ESIC/PT yet — process them in Payroll first, or the challans will be short.`}
-        </span>
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
+          {/* Next challan: due date + the two upload files. */}
+          <section className="page-hero flex min-h-[176px] flex-col justify-between p-4 sm:p-6">
+            <CardGeometry tone="light" className="-right-12 -top-12 h-48 w-48" />
+            <div className="relative flex items-start justify-between gap-3">
+              <div className="text-[20px] leading-tight sm:text-[22px]">
+                <span className="font-normal text-white/80">PF &amp; ESIC </span>
+                <span className="font-medium">challans</span>
+                <br />
+                <span className="font-normal text-white/80">due </span>
+                <span className="font-medium">{due ? fmtDate(due) : "—"}</span>
+              </div>
+              <RingDial
+                value={daysLeft == null ? 0 : Math.max(0, Math.min(30, daysLeft))}
+                max={30}
+                tone={daysLeft != null && daysLeft < 0 ? "bad" : daysLeft != null && daysLeft <= 5 ? "warn" : "good"}
+                size={68}
+                thickness={8}
+                track="rgb(255 255 255 / 0.14)"
+                display={daysLeft == null ? "—" : `${Math.abs(daysLeft)}d`}
+                valueClassName="text-white text-[16px]"
+                className="shrink-0"
+              />
+            </div>
+            <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-sm text-white/80">
+                {daysLeft == null ? "Wage month " + monthLabel : daysLeft < 0 ? `${Math.abs(daysLeft)} days overdue` : daysLeft === 0 ? "Due today" : `${daysLeft} days left`}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!canIds || !r?.processed || busy !== null}
+                  title={fileTitle("epf")}
+                  onClick={() => void download("epf")}
+                  className="inline-flex items-center gap-2 rounded-full bg-accent py-1.5 pl-4 pr-1.5 text-sm text-white disabled:opacity-50"
+                >
+                  ECR file
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20">
+                    {busy === "epf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!canIds || !r?.processed || busy !== null}
+                  title={fileTitle("esic")}
+                  onClick={() => void download("esic")}
+                  className="inline-flex items-center gap-2 rounded-full bg-white py-1.5 pl-4 pr-1.5 text-sm text-neutral-900 disabled:opacity-50"
+                >
+                  ESIC file
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-neutral-900/10">
+                    {busy === "esic" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* The month in four steps, each with its live state. */}
+          <section className={cn(card, "flex-1")} aria-label="How to file this month">
+            <h2 className="text-lg font-normal text-foreground">This month in 4 steps</h2>
+            <ol className="mt-3 grid grid-cols-2 gap-2">
+              {steps.map((s, i) => (
+                <li key={s.title} className="flex min-w-0 items-start gap-2.5 rounded-[var(--r-inner,14px)] bg-secondary/60 p-2.5">
+                  <span className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-medium", s.done ? "bg-success text-white" : "bg-foreground text-background")}>
+                    {s.done ? <CheckCircle2 className="h-3.5 w-3.5" /> : i + 1}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[13px] text-foreground">{s.title}</span>
+                    <span className="block truncate text-[11px] tabular-nums text-muted-foreground">{s.state}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
       </div>
 
-      <div className="mt-3 overflow-x-auto">
-        <table className="ios-table w-full text-[12px]">
-          <thead>
-            <tr>
-              <th className="text-left">What</th>
-              <th className="text-right">Employee (EE)</th>
-              <th className="text-right">Employer (ER)</th>
-              <th className="text-right">People</th>
-              <th className="text-left">Pay by</th>
-              <th className="text-left" data-col="actions">Next step</th>
-            </tr>
-          </thead>
-          <tbody>
-            {HEADS.map((h) => {
-              const t = ledger.data?.[h.key];
-              const due = filingDueDate(h.key, ym);
-              const nothingDue = h.key === "lwf" && !due;
-              return (
-                <tr key={h.key}>
-                  <td data-label="What">
-                    <div className="font-medium text-foreground">{h.title}</div>
-                    <div className="max-w-[28rem] whitespace-normal text-[11px] text-muted-foreground">{h.what}</div>
-                    {t && t.pendingPeople > 0 && (
-                      <div className="text-[11px] text-warning">
-                        + {complianceMoney(t.pendingEe + t.pendingEr)} for {t.pendingPeople} people not counted (payroll not processed, reopened, or imported)
-                      </div>
-                    )}
-                  </td>
-                  <td data-label="Employee (EE)" className="text-right tabular-nums">{ledger.isLoading ? "—" : complianceMoney(t?.ee ?? 0)}</td>
-                  <td data-label="Employer (ER)" className="text-right tabular-nums">{ledger.isLoading ? "—" : complianceMoney(t?.er ?? 0)}</td>
-                  <td data-label="People" className="text-right tabular-nums">{ledger.isLoading ? "—" : t?.people ?? 0}</td>
-                  <td data-label="Pay by">{nothingDue ? "Not due this month" : due ? fmtDate(due) : "As per state calendar"}</td>
-                  <td data-label="Next step" data-col="actions">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {(h.key === "epf" || h.key === "esic") && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={!canIds || !r?.processed || busy !== null}
-                          title={!canIds ? "Needs Employees › View hidden details (UAN / IP numbers)" : !r?.processed ? "Process payroll first" : undefined}
-                          onClick={() => void download(h.key as "epf" | "esic")}
-                        >
-                          {busy === h.key ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : h.key === "epf" ? <FileText className="mr-1 h-3.5 w-3.5" /> : <Download className="mr-1 h-3.5 w-3.5" />}
-                          {h.key === "epf" ? "ECR file" : "ESIC file"}
-                        </Button>
-                      )}
-                      <Link to={h.to} search={h.search(ym) as never} className="inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:underline">
-                        Register <ArrowUpRight className="h-3 w-3" />
-                      </Link>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      {/* One tile per head: what to pay, for whom, by when, and its register. */}
+      <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-5 max-lg:min-[480px]:[&>*:last-child:nth-child(odd)]:col-span-2">
+        {HEADS.map((h) => {
+          const x = ledger.data?.[h.key];
+          const hdue = filingDueDate(h.key, ym);
+          const Icon = h.icon;
+          return (
+            <section key={h.key} className={cn(card, "flex min-h-[200px] flex-col !p-4 sm:!p-5")} title={h.what}>
+              <div className="flex items-start justify-between gap-2">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1 ring-border">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <ArrowChip to={h.to} search={h.search(ym)} label={`Open the ${h.short} register`} />
+              </div>
+              <div className="mt-3 text-sm text-foreground">{h.short}</div>
+              <div className="text-[11px] text-muted-foreground">{h.long}</div>
+              <div className="display-num mt-auto pt-3 text-[24px] leading-none text-foreground">
+                {ledger.isLoading ? "—" : complianceMoney((x?.ee ?? 0) + (x?.er ?? 0))}
+              </div>
+              <div className="mt-1.5 text-[11px] tabular-nums text-muted-foreground">
+                EE {complianceMoney(x?.ee ?? 0)} · ER {complianceMoney(x?.er ?? 0)} · {x?.people ?? 0} people
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                <span className="rounded-full bg-secondary px-2.5 py-1 text-[11px] text-foreground">
+                  {h.key === "lwf" && !hdue ? "Not due this month" : hdue ? `Pay by ${fmtDate(hdue)}` : "State calendar"}
+                </span>
+                {x && x.pendingPeople > 0 && (
+                  <span className="rounded-full bg-warning/15 px-2.5 py-1 text-[11px] text-warning" title="Payroll not processed, reopened, or imported">
+                    +{complianceMoney(x.pendingEe + x.pendingEr)} waiting
+                  </span>
+                )}
+              </div>
+            </section>
+          );
+        })}
       </div>
-      <p className="mt-2 text-[11px] text-muted-foreground">
-        Files are built from processed payroll only. EPF wages are read back from the 12% deducted (EPS capped at ₹15,000); ESIC wages from the 3.25% employer share. The check sheet lists anyone left out (missing UAN / IP number) — add those numbers on the employee and download again.
-      </p>
-    </section>
+    </div>
   );
 }

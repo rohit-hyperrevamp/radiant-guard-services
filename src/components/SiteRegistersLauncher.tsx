@@ -50,19 +50,21 @@ export function SiteRegistersLauncher({ ym }: { ym: string }) {
   const list = useMemo(() => (sites.data ?? []).filter((s) => matchesSearch(dq, [s.name, s.code])), [sites.data, dq]);
 
   return (
-    <section className="mb-4 min-w-0 rounded-[22px] bg-card p-4 sm:p-6" aria-label="Monthly registers by site">
+    <section className="relative mb-4 min-w-0 overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 sm:p-6" aria-label="Monthly registers by site">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-lg font-medium leading-tight text-foreground">
-          <ClipboardList className="h-5 w-5" /> Monthly registers — generated per site
-        </h2>
-        <p className="text-[12px] text-muted-foreground">{sites.data ? `${sites.data.length} site periods` : ""}</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1 ring-border">
+            <ClipboardList className="h-4 w-4" />
+          </span>
+          <h2 className="text-lg font-normal leading-tight text-foreground">Monthly registers by site</h2>
+        </div>
+        {sites.data && <span className="rounded-full bg-secondary px-3.5 py-1.5 text-xs tabular-nums text-foreground">{sites.data.length.toLocaleString("en-IN")} sites</span>}
       </div>
-      <p className="mt-1 text-[12px] text-muted-foreground">
-        Pick a site: the muster roll, register of wages, wage slips for everyone, overtime, fines, deductions and advances registers are filled
-        from its payroll and attendance — nothing to type. Processed payroll prints final; otherwise it prints as DRAFT.
+      <p className="mt-2 text-[12px] text-muted-foreground">
+        Muster roll, wages, wage slips, overtime, fines, deductions and advances — filled from the site's payroll and attendance. Processed payroll prints <b className="font-medium text-foreground">Final</b>, otherwise <b className="font-medium text-foreground">Draft</b>.
       </p>
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search site name or code…" className="mt-3 h-9 w-full text-xs sm:w-80" />
-      <div className="mt-3 max-h-[320px] overflow-y-auto rounded-[14px] border border-border/60">
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search site name or code…" className="mt-3 h-10 w-full rounded-full text-xs sm:w-80" />
+      <div className="mt-3 max-h-[320px] overflow-y-auto rounded-[var(--r-inner,14px)] bg-secondary/60">
         {sites.isLoading ? (
           <p className="p-4 text-[12px] text-muted-foreground">Loading sites…</p>
         ) : sites.isError ? (
@@ -72,7 +74,7 @@ export function SiteRegistersLauncher({ ym }: { ym: string }) {
         ) : (
           <ul className="divide-y divide-border/60">
             {list.slice(0, 200).map((s) => (
-              <li key={s.runId} className="flex items-center gap-3 px-3 py-2 text-[12px]">
+              <li key={s.runId} className="flex items-center gap-3 px-3 py-2.5 text-[12px] transition-colors hover:bg-secondary">
                 <span className="min-w-0 flex-1 truncate" title={s.name}>
                   <span className="font-medium text-foreground">{s.name}</span> <span className="text-muted-foreground">{s.code}</span>
                 </span>
@@ -84,9 +86,9 @@ export function SiteRegistersLauncher({ ym }: { ym: string }) {
                   to="/admin/payroll/$unitId"
                   params={{ unitId: s.unitId }}
                   search={{ start: s.start, end: s.end, registers: 1 } as never}
-                  className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-card py-1 pl-3 pr-1 text-[12px] text-foreground ring-1 ring-border transition hover:-translate-y-0.5"
                 >
-                  Open registers <ArrowUpRight className="h-3 w-3" />
+                  Registers <span className="grid h-6 w-6 place-items-center rounded-full bg-secondary"><ArrowUpRight className="h-3 w-3" /></span>
                 </Link>
               </li>
             ))}
