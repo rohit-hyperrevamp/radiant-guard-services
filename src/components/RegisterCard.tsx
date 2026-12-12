@@ -230,8 +230,8 @@ export function RegisterNameCell({
         </span>
       )}
       <div className="min-w-0">
-        <span className="block truncate text-sm font-medium text-foreground">{name}</span>
-        {secondary && <span className="block truncate text-[12px] text-muted-foreground">{secondary}</span>}
+        <span className="block truncate text-sm font-medium text-foreground" title={typeof name === "string" ? name : undefined}>{name}</span>
+        {secondary && <span className="block truncate text-[12px] text-muted-foreground" title={typeof secondary === "string" ? secondary : undefined}>{secondary}</span>}
       </div>
     </div>
   );

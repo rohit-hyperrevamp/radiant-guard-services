@@ -1185,13 +1185,14 @@
     white-space: normal;
     overflow: visible;
     text-overflow: clip;
-    overflow-wrap: break-word;
+    /* Never split a word (vehicle numbers, codes, amounts) across lines. */
+    overflow-wrap: normal;
     word-break: normal;
     text-align: left !important;
   }
   .ios-table tbody td:first-child { padding-left: 22px; }
   .ios-table tbody td:last-child { padding-right: 22px; overflow: visible; }
-  .ios-table tbody td[data-wrap="false"] { white-space: normal; }
+  .ios-table tbody td[data-wrap="false"] { white-space: nowrap; }
   .ios-table tbody td[data-wrap="true"] {
     white-space: normal;
     overflow: visible;
@@ -1203,10 +1204,12 @@
   .ios-table :where(th, td, th *, td *) {
     text-align: left !important;
   }
+  /* Names and their second line stay on one line; very long ones end in "…" (full text on hover/title). */
   .ios-table tbody td :where(.truncate) {
-    white-space: normal !important;
-    overflow: visible !important;
-    text-overflow: clip !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    max-width: 22rem;
   }
   /* Subtle zebra for readability — light-mode only */
   .ios-table tbody tr:nth-child(even) > td {

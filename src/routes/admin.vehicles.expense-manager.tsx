@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, ChevronRight, Download, FileDown, Image as ImageIcon, Pencil, Plus, Receipt, Trash2, Wallet, X, Clock3, HandCoins, Map as MapIcon, Calculator, Route as RouteIcon } from "lucide-react";
+import { Check, CheckCircle2, ChevronRight, Download, FileDown, Pencil, Plus, Receipt, Trash2, Wallet, X, Clock3, HandCoins, Map as MapIcon, Calculator, Route as RouteIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -42,6 +42,7 @@ import {
 import { AddExpenseDialog, expenseLabel, type EditableExpense } from "@/components/transport/expenses/AddExpenseDialog";
 import { errorText } from "@/lib/form-copy";
 import { FIELD_TRAVEL_EXPENSE_TYPE, fetchClaimsForExpenses, repriceTravelClaim, type TravelClaim } from "@/lib/field-travel";
+import { ProofPhotosButton } from "@/components/transport/ProofPhotos";
 import { TravelRatesDialog, TravelRouteDialog, travelClaimSummary } from "@/components/transport/expenses/FieldTravel";
 import { PersonHistoryDialog, downloadHistoryPdf, type HistoryPerson } from "@/components/transport/expenses/PersonHistory";
 import type { HistoryExpense } from "@/lib/spend-history";
@@ -552,7 +553,7 @@ function ExpensesPage() {
                       </div>
                     </td>
                     <td data-label="Submitted by" className="px-4 py-3">
-                      {r.submitter ? <><div className="font-medium">{r.submitter.full_name}</div><div className="text-[12px] text-muted-foreground">{r.submitter.employee_code ?? ""}</div></> : <span className="text-muted-foreground">Office</span>}
+                      {r.submitter ? <><div className="whitespace-nowrap font-medium">{r.submitter.full_name}</div><div className="text-[12px] text-muted-foreground">{r.submitter.employee_code ?? ""}</div></> : <span className="text-muted-foreground">Office</span>}
                     </td>
                     <td data-label="Date" className="whitespace-nowrap px-4 py-3 tabular-nums">{fmtDate(r.entry_date)}{r.entry_time ? <div className="text-[12px] text-muted-foreground">{r.entry_time.slice(0, 5)}</div> : null}</td>
                     <td data-label="Amount" className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
@@ -564,17 +565,17 @@ function ExpensesPage() {
                       {travel ? <>{(Number(travel.total_km) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })} km<div className="text-[12px] text-muted-foreground">{travel.trip_count} {travel.trip_count === 1 ? "trip" : "trips"} · {travel.point_count} GPS points</div></> : r.expense_type === "fuel" ? <>{r.quantity ? `${r.quantity} L` : "—"}{r.fuel_type ? ` · ${r.fuel_type}` : ""}<div className="text-[12px] text-muted-foreground">{r.odometer_km ? `${r.odometer_km.toLocaleString("en-IN")} km` : "No km"}</div></> : r.odometer_km ? `${r.odometer_km.toLocaleString("en-IN")} km` : "—"}
                     </td>
                     <td data-label="Proofs" className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-nowrap items-center gap-1.5">
                         {travel && (
                           <Button type="button" size="sm" variant="outline" className="h-8 rounded-full px-2.5 text-[12px]" onClick={() => setRouteFor({ claim: travel, officer: r.submitter?.full_name ?? "Officer" })}>
                             <MapIcon className="mr-1 h-3.5 w-3.5" /> View route
                           </Button>
                         )}
-                        <ProofButton value={r.odometer_photo_url} label="Odometer" />
-                        <ProofButton value={r.receipt_photo_url} label="Receipt" />
-                        <ProofButton value={r.pump_photo_url} label="Pump" />
-                        <ProofButton value={r.filling_photo_url} label="Filling" />
-                        {!travel && !r.odometer_photo_url && !r.receipt_photo_url && !r.pump_photo_url && !r.filling_photo_url && <span className="text-[12px] text-muted-foreground">No photo</span>}
+<ProofPhotosButton
+                          title={`${travel ? "Own vehicle" : vehMap.get(r.vehicle_id) ?? "Expense"} · ${expenseLabel(r.expense_type)} · ${fmtDate(r.entry_date)}`}
+                          empty={travel ? "" : "No photo"}
+                          proofs={[{ label: "Odometer", value: r.odometer_photo_url }, { label: "Receipt", value: r.receipt_photo_url }, { label: "Pump", value: r.pump_photo_url }, { label: "Filling", value: r.filling_photo_url }]}
+                        />
                       </div>
                     </td>
                     <td data-label="Status" className="px-4 py-3">
@@ -622,16 +623,6 @@ function ExpensesPage() {
         onSaved={() => void qc.invalidateQueries({ queryKey: QK })}
       />
     </div>
-  );
-}
-
-function ProofButton({ value, label }: { value: string; label: string }) {
-  if (!value) return null;
-  return (
-    <Button type="button" size="sm" variant="outline" className="h-8 rounded-full px-2.5 text-[12px]"
-      onClick={() => void openTransportFile(value).catch(() => toast.error(`${label} photo could not be opened`))}>
-      <ImageIcon className="mr-1 h-3.5 w-3.5" /> {label}
-    </Button>
   );
 }
 

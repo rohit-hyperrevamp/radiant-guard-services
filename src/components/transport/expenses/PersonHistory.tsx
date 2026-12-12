@@ -217,7 +217,7 @@ export function PersonHistoryDialog({ person, expenses, range, vehicleName, onVi
                           {e.claim_id && <Button size="sm" variant="outline" className="h-7 rounded-full px-2.5 text-[12px]" onClick={() => onViewRoute(e.id)}><MapIcon className="mr-1 h-3.5 w-3.5" />View route</Button>}
                           {e.proofs.map((p) => (
                             <Button key={p.label} size="sm" variant="outline" className="h-7 rounded-full px-2.5 text-[12px]"
-                              onClick={() => void openTransportFile(p.value).catch(() => toast.error(`${p.label} photo could not be opened`))}>
+                              onClick={() => void openTransportFile(p.value, p.label).catch(() => toast.error(`${p.label} photo could not be opened`))}>
                               <ImageIcon className="mr-1 h-3.5 w-3.5" />{p.label}
                             </Button>
                           ))}
@@ -252,7 +252,7 @@ export function PersonHistoryDialog({ person, expenses, range, vehicleName, onVi
                         <div className="font-medium">Own travel · {t.vehicle_type}<span className="ml-2 text-[12px] font-normal text-muted-foreground">{[clock(t.started_at), clock(t.ended_at)].filter(Boolean).join(" – ")}</span></div>
                         <div className="text-[12px] text-muted-foreground">{t.kind === "tracked" ? "GPS tracked" : "Entered by hand"}{t.note ? ` · ${t.note}` : ""}</div>
                         {t.proof_path && (
-                          <Button size="sm" variant="outline" className="mt-1.5 h-7 rounded-full px-2.5 text-[12px]" onClick={() => void openTransportFile(t.proof_path).catch(() => toast.error("Photo could not be opened"))}>
+                          <Button size="sm" variant="outline" className="mt-1.5 h-7 rounded-full px-2.5 text-[12px]" onClick={() => void openTransportFile(t.proof_path, "Odometer").catch(() => toast.error("Photo could not be opened"))}>
                             <ImageIcon className="mr-1 h-3.5 w-3.5" />Odometer
                           </Button>
                         )}
