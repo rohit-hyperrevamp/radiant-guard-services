@@ -1,564 +1,412 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, FileText, Plus, Send, Trash2, XCircle } from "lucide-react";
+import { ArrowLeft, BellRing, CheckCircle2, Download, FileText, Hourglass, PhoneCall, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/PageHeader";
+import { RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useOrgUnitChain } from "@/components/OrgUnitChain";
-import { logActivity } from "@/lib/activity-log";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { contractMonthlyBilling } from "@/lib/contract-rate-display";
 import {
-  ACTIVITY_TYPES, CRM_MODULE, crmDb, fetchActivities, fetchLead, fetchLostReasons, fetchQuoteLines, fetchQuotes,
-  fetchRequirements, fetchStages, inr, LEAD_SOURCES, QK, QUOTE_TONE, quoteLineMonthly, stageTone,
-  type CrmLead, type CrmQuote, type CrmQuoteLine,
+  crmDb, crmRpc, fetchActivities, fetchDealState, fetchDesignations, fetchLead, fetchQuoteLines, fetchQuotes, fetchRequirements,
+  fmtDate, inr, LEAD_SOURCES, QK, QUOTE_LABEL, QUOTE_TONE, type CrmLead, type CrmQuote, type DealDraft,
 } from "@/lib/crm";
+import { currentQuote, nextStep, type NextStep } from "@/lib/crm-insights";
+import { printProposal } from "@/lib/crm-proposal";
+import {
+  AlertBanner, Field, LogActivityDialog, LostDialog, OwnerSelect, StageBadge, useCrmMe, useMyOpenAlerts, useStages,
+} from "@/components/sales/sales-ui";
+import {
+  ClientAnswerDialog, ContractDraftDialog, DecideDialog, ProposalEditorDialog, proposalDoc, SendProposalDialog, SubmitDialog,
+} from "@/components/sales/DealDialogs";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/sales/prospects/$leadId")({
   head: () => ({
     meta: [
-      { title: "Prospect — Radiant Sales" },
-      { name: "description", content: "Prospect details, activity timeline, requirements, quotes and contract conversion." },
-      { property: "og:title", content: "Prospect — Radiant Sales" },
-      { property: "og:description", content: "Prospect details, activity timeline, requirements, quotes and contract conversion." },
+      { title: "Deal — Radiant Sales" },
+      { name: "description", content: "One deal from first call to an approved contract: next step, proposal, contract draft and timeline." },
+      { property: "og:title", content: "Deal — Radiant Sales" },
+      { property: "og:description", content: "One deal from first call to an approved contract." },
     ],
   }),
-  component: LeadDetail,
+  component: DealPage,
 });
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const anyDb = supabase as unknown as { from: (t: string) => any };
+type Open = null | "log" | "proposal" | "send" | "answer" | "draft" | "submit" | "decide" | "lost";
 
-type Designation = { id: string; name: string };
-async function fetchDesignations(): Promise<Designation[]> {
-  const { data, error } = await anyDb.from("designations").select("id,name").eq("enabled", true).order("name");
-  if (error) throw new Error(error.message);
-  return data ?? [];
-}
-
-function F({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
-  return <div className={cn("space-y-1.5", className)}><Label className="text-xs text-muted-foreground">{label}</Label>{children}</div>;
-}
-
-function LeadDetail() {
+function DealPage() {
   const { leadId } = Route.useParams();
+  const navigate = useNavigate();
   const qc = useQueryClient();
-  const leadQ = useQuery({ queryKey: QK.lead(leadId), queryFn: () => fetchLead(leadId) });
-  const stagesQ = useQuery({ queryKey: QK.stages, queryFn: fetchStages });
-  const stages = stagesQ.data ?? [];
-  const lead = leadQ.data;
-  const stage = stages.find((s) => s.key === lead?.stage_key);
-  const [lostOpen, setLostOpen] = useState(false);
-  const [convertOpen, setConvertOpen] = useState(false);
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["crm"] });
+  const session = useHasSupabaseSession();
+  const me = useCrmMe();
+  const stages = useStages();
+  const leadQ = useQuery({ queryKey: QK.lead(leadId), queryFn: () => fetchLead(leadId), enabled: session });
+  const quotesQ = useQuery({ queryKey: QK.leadQuotes(leadId), queryFn: () => fetchQuotes(leadId), enabled: session });
+  const actsQ = useQuery({ queryKey: QK.activities(leadId), queryFn: () => fetchActivities(leadId), enabled: session });
+  const reqQ = useQuery({ queryKey: QK.requirements(leadId), queryFn: () => fetchRequirements(leadId), enabled: session });
+  const dealQ = useQuery({ queryKey: QK.deal(leadId), queryFn: () => fetchDealState(leadId), enabled: session });
+  const [open, setOpen] = useState<Open>(null);
 
-  const setStage = useMutation({
-    mutationFn: async ({ key, lost_reason }: { key: string; lost_reason?: string }) => {
-      const patch: Record<string, unknown> = { stage_key: key };
-      if (lost_reason !== undefined) patch.lost_reason = lost_reason;
-      const { error } = await crmDb.from("crm_leads").update(patch).eq("id", leadId);
+  const lead = leadQ.data;
+  const stage = lead ? stages.byKey.get(lead.stage_key) : undefined;
+  const quotes = quotesQ.data ?? [];
+  const cur = currentQuote(quotes);
+  const curLinesQ = useQuery({ queryKey: QK.quoteLines(cur?.id ?? "none"), queryFn: () => fetchQuoteLines(cur!.id), enabled: !!cur });
+  const drafts = dealQ.data?.drafts ?? [];
+  const approval = dealQ.data?.approval ?? null;
+  const hasCalls = (actsQ.data ?? []).some((a) => !["stage_change", "proposal", "contract", "approval"].includes(a.activity_type));
+  const step = nextStep({ stage, hasCalls, quotes, drafts, approval });
+  const closed = !!stage?.is_won || !!stage?.is_lost;
+  const pending = approval?.status === "pending";
+  const repName = lead?.owner_name || me.data?.full_name || "";
+
+  const reopen = useMutation({
+    mutationFn: () => crmRpc("crm_set_stage", { _lead: leadId, _stage: "contacted", _reason: "" }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Reopened"); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not reopen"),
+  });
+  const remind = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.rpc("pending_nudge" as never, { _kind: "approval", _id: approval!.id } as never);
       if (error) throw new Error(error.message);
-      void logActivity({ module: CRM_MODULE, action: "stage_change", entityType: "crm_leads", entityId: leadId, entityLabel: lead?.lead_code, details: { from: lead?.stage_key, to: key, lost_reason } });
     },
-    onSuccess: () => { invalidate(); toast.success("Stage updated"); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not update"),
+    onSuccess: () => toast.success("Reminder sent to leadership"),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not remind"),
+  });
+  const del = useMutation({
+    mutationFn: async () => {
+      const { error } = await crmDb.from("crm_leads").delete().eq("id", leadId);
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Lead deleted"); navigate({ to: "/admin/sales/prospects", search: {} }); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not delete"),
   });
 
-  if (leadQ.isLoading) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
+  if (leadQ.isLoading || !session) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
   if (leadQ.error) return <p className="p-6 text-sm text-destructive">{(leadQ.error as Error).message}</p>;
-  if (!lead) return <div className="p-6"><p className="text-sm text-muted-foreground">Prospect not found.</p><Link to="/admin/sales/prospects" search={{}} className="text-sm text-primary">Back to prospects</Link></div>;
+  if (!lead) return (
+    <div className="p-6">
+      <p className="text-sm text-muted-foreground">This lead is not there, or it belongs to another rep.</p>
+      <Link to="/admin/sales/prospects" search={{}} className="text-sm text-primary">Back to leads</Link>
+    </div>
+  );
 
-  const converted = !!lead.converted_contract_id;
+  const runStep = () => {
+    switch (step.action) {
+      case "log": return setOpen("log");
+      case "proposal": return setOpen("proposal");
+      case "send": return setOpen("send");
+      case "response": return setOpen("answer");
+      case "draft": return setOpen("draft");
+      case "submit": return setOpen("submit");
+      case "decide": return setOpen("decide");
+      case "wait": return remind.mutate();
+      case "reopen": return reopen.mutate();
+    }
+  };
 
   return (
     <div>
       <PageHeader
         eyebrow={lead.lead_code}
         title={lead.company_name}
-        description={[lead.contact_name, lead.city, lead.state].filter(Boolean).join(" · ")}
-        crumbs={[{ label: "Sales & Marketing" }, { label: "Prospects", to: "/admin/sales/prospects" }, { label: lead.lead_code }]}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" asChild><Link to="/admin/sales/prospects" search={{}}><ArrowLeft className="mr-1.5 h-4 w-4" /> Back</Link></Button>
-            {converted ? (
-              <Button variant="outline" asChild><Link to="/admin/contracts/client-contracts" search={{ tab: "prospect", status: "pending_approval" }}><FileText className="mr-1.5 h-4 w-4" /> Open contract</Link></Button>
-            ) : (
-              <Button onClick={() => setConvertOpen(true)} disabled={stage?.is_lost}><CheckCircle2 className="mr-1.5 h-4 w-4" /> Convert to contract</Button>
+        description={[stage?.label, lead.owner_name && `Owner: ${lead.owner_name}`, [lead.city, lead.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
+        crumbs={[{ label: "Sales & Marketing" }, { label: "Leads", to: "/admin/sales/prospects" }, { label: lead.lead_code }]}
+        actions={<Button variant="outline" asChild><Link to="/admin/sales/prospects" search={{}}><ArrowLeft className="mr-1.5 h-4 w-4" /> Back</Link></Button>}
+      />
+
+      <AlertBanner leadId={leadId} />
+
+      <NextStepCard
+        step={step}
+        busy={reopen.isPending || remind.isPending}
+        onRun={runStep}
+        approvalWaitingOn={pending ? approval?.waiting_on ?? [] : null}
+        canRemind={pending && !!approval?.requested_by_me}
+        extra={
+          <div className="flex flex-wrap items-center gap-2">
+            {!closed && step.action !== "log" && (
+              <Button variant="outline" size="sm" onClick={() => setOpen("log")}><PhoneCall className="mr-1.5 h-4 w-4" /> Log a call</Button>
             )}
+            {step.title === "Rate card needed" && (
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/admin/contracts/client-contracts" search={{ tab: "prospect" }}><FileText className="mr-1.5 h-4 w-4" /> Open Client Contracts</Link>
+              </Button>
+            )}
+            <RowActionsMenu actions={[
+              { label: "Mark as lost", icon: RotateCcw, onClick: () => setOpen("lost"), hidden: closed || pending },
+              { label: "Delete lead", icon: Trash2, destructive: true, hidden: !me.data?.can_delete || !!stage?.is_won,
+                onClick: () => { if (window.confirm(`Delete ${lead.company_name}? This cannot be undone.`)) del.mutate(); } },
+            ]} />
           </div>
         }
       />
 
-      <div className="mb-4 flex flex-wrap gap-1.5 rounded-2xl border border-border bg-card p-2">
-        {stages.map((s) => (
-          <button
-            key={s.key}
-            type="button"
-            disabled={converted || setStage.isPending}
-            onClick={() => {
-              if (s.key === lead.stage_key) return;
-              if (s.is_lost) return setLostOpen(true);
-              if (s.is_won) return setConvertOpen(true);
-              setStage.mutate({ key: s.key });
-            }}
-            className={cn("rounded-full px-3 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed",
-              s.key === lead.stage_key ? stageTone(s) + " ring-2 ring-primary/40" : "text-muted-foreground hover:bg-muted")}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
-      {stage?.is_lost && lead.lost_reason && <p className="mb-4 text-sm text-destructive">Lost: {lead.lost_reason}</p>}
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          <LeadForm lead={lead} onSaved={invalidate} />
-          <Requirements leadId={leadId} />
-          <Quotes lead={lead} />
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
+          <ProposalCard lead={lead} quotes={quotes} repName={repName} />
+          {drafts.length > 0 && <DraftCard drafts={drafts} cur={cur} curLines={curLinesQ.data ?? []} />}
+          <DetailsCard lead={lead} canAssign={!!me.data?.view_all} locked={!!stage?.is_won} />
+          <RequirementsCard leadId={leadId} locked={closed} />
         </div>
-        <Activities leadId={leadId} />
+        <TimelineCard leadId={leadId} />
       </div>
 
-      <LostDialog open={lostOpen} onOpenChange={setLostOpen} onConfirm={(reason) => {
-        const lostKey = stages.find((s) => s.is_lost)?.key;
-        if (lostKey) setStage.mutate({ key: lostKey, lost_reason: reason });
-        setLostOpen(false);
-      }} />
-      {convertOpen && <ConvertDialog lead={lead} onClose={() => setConvertOpen(false)} wonKey={stages.find((s) => s.is_won)?.key ?? "won"} />}
+      <LogActivityDialog lead={lead} open={open === "log"} onOpenChange={(o) => setOpen(o ? "log" : null)} />
+      <LostDialog lead={lead} open={open === "lost"} onOpenChange={(o) => setOpen(o ? "lost" : null)} />
+      {open === "proposal" && (
+        <ProposalEditorDialog lead={lead} base={cur && cur.status !== "signed" ? cur : null} requirements={reqQ.data ?? []} onClose={() => setOpen(null)} />
+      )}
+      {open === "send" && cur && <SendProposalDialog lead={lead} quote={cur} repName={repName} onClose={() => setOpen(null)} />}
+      {open === "answer" && cur && <ClientAnswerDialog quote={cur} onClose={() => setOpen(null)} />}
+      {open === "draft" && cur && curLinesQ.data && (
+        <ContractDraftDialog
+          lead={lead} quote={cur} lines={curLinesQ.data} onClose={() => setOpen(null)}
+          previous={drafts.filter((d) => d.approval_status === "pending").map((d) => ({ unit_id: d.unit_id, site_name: d.site_name, customer_id: d.customer_id, start_date: d.start_date, end_date: d.end_date }))}
+        />
+      )}
+      {open === "submit" && <SubmitDialog lead={lead} onClose={() => setOpen(null)} />}
+      {open === "decide" && approval && <DecideDialog requestId={approval.id} company={lead.company_name} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
-function LeadForm({ lead, onSaved }: { lead: CrmLead; onSaved: () => void }) {
+const STEP_BUTTON: Record<NextStep["action"], string> = {
+  log: "Log a call", proposal: "Make proposal", send: "Send proposal", response: "Client's answer", draft: "Build contract draft",
+  submit: "Send to leadership", decide: "Approve or send back", wait: "Remind leadership", reopen: "Reopen", none: "",
+};
+
+function NextStepCard({ step, busy, onRun, extra, approvalWaitingOn, canRemind }: {
+  step: NextStep; busy: boolean; onRun: () => void; extra: React.ReactNode; approvalWaitingOn: string[] | null; canRemind: boolean;
+}) {
+  const Icon = step.tone === "done" ? CheckCircle2 : step.tone === "wait" ? Hourglass : step.tone === "bad" ? RotateCcw : BellRing;
+  const label = step.title === "Rate card needed" ? "Build again" : STEP_BUTTON[step.action];
+  const showButton = step.action !== "none" && (step.action !== "wait" || canRemind);
+  return (
+    <section data-panel className={cn("rounded-3xl border p-4 sm:p-5",
+      step.tone === "act" ? "border-primary/40 bg-primary/5" : step.tone === "done" ? "border-emerald-500/40 bg-emerald-500/5" : step.tone === "bad" ? "border-destructive/30 bg-destructive/5" : "border-amber-500/40 bg-amber-500/5")}>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-card"><Icon className="h-5 w-5 text-primary" /></span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Next step</div>
+          <h2 className="text-lg font-semibold text-foreground">{step.title}</h2>
+          <p className="text-sm text-muted-foreground">{step.hint}</p>
+          {approvalWaitingOn && approvalWaitingOn.length > 0 && <p className="text-xs text-muted-foreground">Waiting on: {approvalWaitingOn.join(", ")}</p>}
+        </div>
+        {showButton && <Button size="lg" className="w-full sm:w-auto" disabled={busy} onClick={onRun}>{label}</Button>}
+      </div>
+      <div className="mt-3 border-t border-border/60 pt-3">{extra}</div>
+    </section>
+  );
+}
+
+function ProposalCard({ lead, quotes, repName }: { lead: CrmLead; quotes: CrmQuote[]; repName: string }) {
+  const download = async (q: CrmQuote) => {
+    try { await printProposal(proposalDoc(lead, q, await fetchQuoteLines(q.id), repName)); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Could not make the PDF"); }
+  };
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <h2 className="mb-3 text-sm font-semibold">Proposal</h2>
+      {quotes.length === 0 ? <p className="text-sm text-muted-foreground">No proposal yet.</p> : (
+        <ul className="divide-y divide-border">
+          {quotes.map((q) => (
+            <li key={q.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+              <span className="font-medium">Version {q.version}</span>
+              <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", QUOTE_TONE[q.status])}>{QUOTE_LABEL[q.status]}</span>
+              <span className="tabular-nums">{inr(q.total_monthly)} / month</span>
+              <span className="text-xs text-muted-foreground">
+                {q.sent_at ? `Sent ${fmtDate(q.sent_at)}${q.sent_to ? ` to ${q.sent_to}` : ""}` : `Made ${fmtDate(q.created_at)}`}
+                {q.client_response_note ? ` · “${q.client_response_note}”` : ""}
+              </span>
+              <Button size="sm" variant="ghost" className="ml-auto" onClick={() => void download(q)}><Download className="mr-1 h-4 w-4" /> PDF</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Contract drafts with each line's saved rate card totalled by the contract helper. */
+function DraftCard({ drafts, cur, curLines }: { drafts: DealDraft[]; cur: CrmQuote | null; curLines: { designation_label: string; site_name: string; billing_rate: number }[] }) {
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <h2 className="mb-3 text-sm font-semibold">Contract</h2>
+      <div className="space-y-3">
+        {drafts.map((d) => {
+          const live = d.record_type === "client" && d.status === "active";
+          return (
+            <div key={d.contract_id} className="rounded-xl border border-border p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs">{d.contract_code || d.prospect_code}</span>
+                <span className="font-medium">{d.unit_name}</span>
+                <span className="text-xs text-muted-foreground">{d.unit_code} · {d.customer_name}</span>
+                <span className={cn("ml-auto rounded-full px-2 py-0.5 text-xs font-medium", live ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : d.approval_status === "pending" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-muted text-muted-foreground")}>
+                  {live ? "Live" : d.approval_status === "pending" ? (d.quote_id === cur?.id ? "Draft" : "Old draft — build again") : d.approval_status}
+                </span>
+              </div>
+              <ul className="mt-2 space-y-1">
+                {d.lines.map((l) => {
+                  const billing = l.has_rate_card ? contractMonthlyBilling({ components: l.components, benefits: l.benefits, employerContributions: l.employer_contributions, roundOffFinal: l.round_off_final, roundOffTotals: l.round_off_totals }) : null;
+                  const quoted = curLines.find((q) => q.designation_label === l.designation && q.site_name.trim().toLowerCase() === d.site_name.trim().toLowerCase())?.billing_rate;
+                  const differs = billing != null && quoted != null && Math.abs(billing - Number(quoted)) >= 0.01;
+                  return (
+                    <li key={l.id} className="flex flex-wrap items-center gap-x-2 text-xs">
+                      <span>{l.quantity} × {l.designation} · {l.shift_hours} h</span>
+                      {billing != null
+                        ? <span className={cn("tabular-nums", differs ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>rate card {inr(billing)} / person{differs ? ` (proposal ${inr(Number(quoted))})` : ""}</span>
+                        : <span className="font-medium text-destructive">Rate card missing</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function DetailsCard({ lead, canAssign, locked }: { lead: CrmLead; canAssign: boolean; locked: boolean }) {
+  const qc = useQueryClient();
   const [f, setF] = useState(lead);
   useEffect(() => setF(lead), [lead]);
   const set = (k: keyof CrmLead) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   const save = useMutation({
-    mutationFn: async () => {
-      const patch = {
-        company_name: f.company_name.trim(), contact_name: f.contact_name, contact_title: f.contact_title, contact_phone: f.contact_phone,
-        contact_email: f.contact_email, source: f.source, industry: f.industry, service_type: f.service_type, address: f.address,
-        city: f.city, state: f.state, pincode: f.pincode, owner_name: f.owner_name,
-        estimated_monthly_value: Number(f.estimated_monthly_value) || 0,
-        probability: f.probability === null || (f.probability as unknown) === "" ? null : Number(f.probability),
-        expected_close_date: f.expected_close_date || null,
-        next_follow_up_at: f.next_follow_up_at ? new Date(f.next_follow_up_at).toISOString() : null,
-        notes: f.notes,
-      };
-      const { error } = await crmDb.from("crm_leads").update(patch).eq("id", lead.id);
-      if (error) throw new Error(error.message);
-      void logActivity({ module: CRM_MODULE, action: "update", entityType: "crm_leads", entityId: lead.id, entityLabel: lead.lead_code, before: lead as unknown as Record<string, unknown>, after: patch });
-    },
-    onSuccess: () => { onSaved(); toast.success("Saved"); },
+    mutationFn: () => crmRpc("crm_update_lead", {
+      _lead: lead.id,
+      _patch: {
+        company_name: f.company_name, contact_name: f.contact_name, contact_title: f.contact_title, contact_phone: f.contact_phone,
+        contact_email: f.contact_email, source: f.source, industry: f.industry, address: f.address, city: f.city, state: f.state,
+        pincode: f.pincode, gstin: f.gstin, notes: f.notes, expected_close_date: f.expected_close_date ?? "",
+        ...(canAssign && f.owner_id !== lead.owner_id ? { owner_id: f.owner_id } : {}),
+      },
+    }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Saved"); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
   });
-  const followLocal = f.next_follow_up_at ? new Date(f.next_follow_up_at).toISOString().slice(0, 16) : "";
+  const dirty = JSON.stringify(f) !== JSON.stringify(lead);
   return (
-    <div className="rounded-2xl border border-border bg-card p-4">
-      <h2 className="mb-3 text-sm font-semibold">Prospect details</h2>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <F label="Company"><Input value={f.company_name} onChange={set("company_name")} /></F>
-        <F label="Contact person"><Input value={f.contact_name} onChange={set("contact_name")} /></F>
-        <F label="Designation"><Input value={f.contact_title} onChange={set("contact_title")} /></F>
-        <F label="Phone"><Input value={f.contact_phone} onChange={set("contact_phone")} /></F>
-        <F label="Email"><Input value={f.contact_email} onChange={set("contact_email")} /></F>
-        <F label="Source">
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <h2 className="mb-3 text-sm font-semibold">Client details</h2>
+      <fieldset disabled={locked} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Company" className="sm:col-span-2"><Input value={f.company_name} onChange={set("company_name")} /></Field>
+        <Field label="Contact person"><Input value={f.contact_name} onChange={set("contact_name")} /></Field>
+        <Field label="Their designation"><Input value={f.contact_title} onChange={set("contact_title")} /></Field>
+        <Field label="Phone"><Input inputMode="tel" value={f.contact_phone} onChange={set("contact_phone")} /></Field>
+        <Field label="Email"><Input type="email" value={f.contact_email} onChange={set("contact_email")} /></Field>
+        <Field label="Address" className="sm:col-span-2"><Input value={f.address} onChange={set("address")} /></Field>
+        <Field label="City"><Input value={f.city} onChange={set("city")} /></Field>
+        <Field label="State"><Input value={f.state} onChange={set("state")} /></Field>
+        <Field label="Pincode"><Input inputMode="numeric" value={f.pincode} onChange={set("pincode")} /></Field>
+        <Field label="GSTIN"><Input value={f.gstin} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase() })} /></Field>
+        <Field label="Source">
           <Select value={f.source || undefined} onValueChange={(v) => setF({ ...f, source: v })}>
-            <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
             <SelectContent>{LEAD_SOURCES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
           </Select>
-        </F>
-        <F label="Industry"><Input value={f.industry} onChange={set("industry")} /></F>
-        <F label="Service needed"><Input value={f.service_type} onChange={set("service_type")} placeholder="Security, housekeeping…" /></F>
-        <F label="Owner"><Input value={f.owner_name} onChange={set("owner_name")} /></F>
-        <F label="Address" className="sm:col-span-2 lg:col-span-3"><Input value={f.address} onChange={set("address")} /></F>
-        <F label="City"><Input value={f.city} onChange={set("city")} /></F>
-        <F label="State"><Input value={f.state} onChange={set("state")} /></F>
-        <F label="Pincode"><Input value={f.pincode} onChange={set("pincode")} /></F>
-        <F label="Est. value / month (₹)"><Input value={String(f.estimated_monthly_value ?? "")} inputMode="decimal" onChange={(e) => setF({ ...f, estimated_monthly_value: e.target.value as unknown as number })} /></F>
-        <F label="Win probability % (blank = stage default)"><Input value={f.probability == null ? "" : String(f.probability)} inputMode="numeric" onChange={(e) => setF({ ...f, probability: (e.target.value === "" ? null : e.target.value) as unknown as number })} /></F>
-        <F label="Expected close"><Input type="date" value={f.expected_close_date ?? ""} onChange={(e) => setF({ ...f, expected_close_date: e.target.value || null })} /></F>
-        <F label="Next follow-up"><Input type="datetime-local" value={followLocal} onChange={(e) => setF({ ...f, next_follow_up_at: e.target.value || null })} /></F>
-        <F label="Notes" className="sm:col-span-2 lg:col-span-3"><Textarea rows={3} value={f.notes} onChange={set("notes")} /></F>
-      </div>
-      <div className="mt-3 flex justify-end"><Button onClick={() => save.mutate()} disabled={save.isPending || f.company_name.trim().length < 2}>{save.isPending ? "Saving…" : "Save details"}</Button></div>
-    </div>
+        </Field>
+        <Field label="Industry"><Input value={f.industry} onChange={set("industry")} /></Field>
+        <Field label="Expected closing"><Input type="date" value={f.expected_close_date ?? ""} onChange={(e) => setF({ ...f, expected_close_date: e.target.value || null })} /></Field>
+        <Field label="Owner"><OwnerSelect value={f.owner_id} onChange={(id) => setF({ ...f, owner_id: id })} disabled={!canAssign} /></Field>
+        <Field label="Notes / special asks" className="sm:col-span-2"><Textarea rows={3} value={f.notes} onChange={set("notes")} /></Field>
+      </fieldset>
+      {!locked && (
+        <div className="mt-3 flex justify-end">
+          <Button onClick={() => save.mutate()} disabled={!dirty || save.isPending || f.company_name.trim().length < 2}>{save.isPending ? "Saving…" : "Save details"}</Button>
+        </div>
+      )}
+    </section>
   );
 }
 
-function Requirements({ leadId }: { leadId: string }) {
+type ReqRow = { key: number; designation_id: string; quantity: string; shift_hours: string; site_name: string; notes: string };
+let reqKey = 1;
+
+function RequirementsCard({ leadId, locked }: { leadId: string; locked: boolean }) {
   const qc = useQueryClient();
-  const reqQ = useQuery({ queryKey: QK.requirements(leadId), queryFn: () => fetchRequirements(leadId) });
-  const desQ = useQuery({ queryKey: ["crm", "designations"], queryFn: fetchDesignations });
-  const [n, setN] = useState({ designation_id: "", quantity: "1", shift_hours: "8" });
-  const add = useMutation({
-    mutationFn: async () => {
-      const d = desQ.data?.find((x) => x.id === n.designation_id);
-      const { error } = await crmDb.from("crm_lead_requirements").insert({ lead_id: leadId, designation_id: d?.id ?? null, designation_label: d?.name ?? "", quantity: Number(n.quantity) || 1, shift_hours: Number(n.shift_hours) || 8 });
-      if (error) throw new Error(error.message);
-    },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: QK.requirements(leadId) }); setN({ designation_id: "", quantity: "1", shift_hours: "8" }); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not add"),
+  const session = useHasSupabaseSession();
+  const reqQ = useQuery({ queryKey: QK.requirements(leadId), queryFn: () => fetchRequirements(leadId), enabled: session });
+  const desQ = useQuery({ queryKey: QK.designations, queryFn: fetchDesignations, enabled: session, staleTime: 10 * 60_000 });
+  const [rows, setRows] = useState<ReqRow[] | null>(null);
+  const saved = useMemo(() => (reqQ.data ?? []).map((r) => ({ key: reqKey++, designation_id: r.designation_id ?? "", quantity: String(r.quantity), shift_hours: String(r.shift_hours), site_name: r.site_name, notes: r.notes })), [reqQ.data]);
+  const list = rows ?? saved;
+  const upd = (k: number, p: Partial<ReqRow>) => setRows(list.map((r) => (r.key === k ? { ...r, ...p } : r)));
+  const save = useMutation({
+    mutationFn: () => crmRpc("crm_save_requirements", { _lead: leadId, _rows: list.filter((r) => r.designation_id).map((r) => ({ ...r, quantity: Number(r.quantity) || 1, shift_hours: Number(r.shift_hours) || 8 })) }),
+    onSuccess: () => { setRows(null); qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Requirement saved"); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
   });
-  const del = useMutation({
-    mutationFn: async (id: string) => { const { error } = await crmDb.from("crm_lead_requirements").delete().eq("id", id); if (error) throw new Error(error.message); },
-    onSuccess: () => qc.invalidateQueries({ queryKey: QK.requirements(leadId) }),
-  });
-  const rows = reqQ.data ?? [];
   return (
-    <div className="rounded-2xl border border-border bg-card p-4">
-      <h2 className="mb-1 text-sm font-semibold">Manpower requirement</h2>
-      <p className="mb-3 text-xs text-muted-foreground">What the client needs. Quotes start from these lines.</p>
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <h2 className="mb-1 text-sm font-semibold">What the client needs</h2>
+      <p className="mb-3 text-xs text-muted-foreground">Roles, people and shift per site. The proposal starts from these lines.</p>
       <div className="space-y-2">
-        {rows.map((r) => (
-          <div key={r.id} className="flex items-center justify-between rounded-xl border border-border px-3 py-2 text-sm">
-            <span>{r.designation_label || "—"} × {r.quantity} · {r.shift_hours}h shift</span>
-            <Button size="icon" variant="ghost" aria-label="Remove" onClick={() => del.mutate(r.id)}><Trash2 className="h-4 w-4" /></Button>
+        {list.map((r) => (
+          <div key={r.key} className="grid grid-cols-2 gap-2 rounded-xl border border-border p-2 sm:grid-cols-[1.4fr_1fr_70px_90px_auto]">
+            <Select disabled={locked} value={r.designation_id || undefined} onValueChange={(v) => upd(r.key, { designation_id: v })}>
+              <SelectTrigger className="col-span-2 sm:col-span-1" aria-label="Role"><SelectValue placeholder="Role" /></SelectTrigger>
+              <SelectContent className="max-h-72">{(desQ.data ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
+            </Select>
+            <Input disabled={locked} aria-label="Site" placeholder="Site" value={r.site_name} onChange={(e) => upd(r.key, { site_name: e.target.value })} />
+            <Input disabled={locked} aria-label="People" inputMode="numeric" value={r.quantity} onChange={(e) => upd(r.key, { quantity: e.target.value.replace(/\D/g, "") })} />
+            <Select disabled={locked} value={r.shift_hours} onValueChange={(v) => upd(r.key, { shift_hours: v })}>
+              <SelectTrigger aria-label="Shift"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="8">8 h</SelectItem><SelectItem value="10">10 h</SelectItem><SelectItem value="12">12 h</SelectItem></SelectContent>
+            </Select>
+            {!locked && <Button size="icon" variant="ghost" aria-label="Remove" onClick={() => setRows(list.filter((x) => x.key !== r.key))}><Trash2 className="h-4 w-4" /></Button>}
+            <Input disabled={locked} className="col-span-2 sm:col-span-5" placeholder="Special asks (optional)" value={r.notes} onChange={(e) => upd(r.key, { notes: e.target.value })} />
           </div>
         ))}
-        {rows.length === 0 && <p className="text-sm text-muted-foreground">No requirement captured yet.</p>}
+        {list.length === 0 && <p className="text-sm text-muted-foreground">Nothing written down yet.</p>}
       </div>
-      <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_90px_90px_auto]">
-        <Select value={n.designation_id || undefined} onValueChange={(v) => setN({ ...n, designation_id: v })}>
-          <SelectTrigger><SelectValue placeholder="Designation" /></SelectTrigger>
-          <SelectContent>{(desQ.data ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
-        </Select>
-        <Input value={n.quantity} inputMode="numeric" aria-label="Quantity" onChange={(e) => setN({ ...n, quantity: e.target.value })} />
-        <Select value={n.shift_hours} onValueChange={(v) => setN({ ...n, shift_hours: v })}>
-          <SelectTrigger aria-label="Shift hours"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="8">8h</SelectItem><SelectItem value="10">10h</SelectItem><SelectItem value="12">12h</SelectItem></SelectContent>
-        </Select>
-        <Button onClick={() => add.mutate()} disabled={!n.designation_id || add.isPending}><Plus className="h-4 w-4" /></Button>
-      </div>
-    </div>
+      {!locked && (
+        <div className="mt-3 flex flex-wrap justify-between gap-2">
+          <Button variant="outline" size="sm" onClick={() => setRows([...list, { key: reqKey++, designation_id: "", quantity: "1", shift_hours: "8", site_name: list.at(-1)?.site_name ?? "", notes: "" }])}><Plus className="mr-1 h-4 w-4" /> Add role</Button>
+          {rows && <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending}>Save requirement</Button>}
+        </div>
+      )}
+    </section>
   );
 }
 
-function Quotes({ lead }: { lead: CrmLead }) {
-  const qc = useQueryClient();
-  const quotesQ = useQuery({ queryKey: [...QK.quotes, lead.id], queryFn: () => fetchQuotes(lead.id) });
-  const [openId, setOpenId] = useState<string | null>(null);
-  const quotes = quotesQ.data ?? [];
-  const create = useMutation({
-    mutationFn: async () => {
-      const reqs = await fetchRequirements(lead.id);
-      const prev = quotes[0];
-      const version = (quotes.reduce((m, q) => Math.max(m, q.version), 0) || 0) + 1;
-      const quote_no = prev?.quote_no || `Q-${lead.lead_code}`;
-      const { data: auth } = await supabase.auth.getUser();
-      const { data, error } = await crmDb.from("crm_quotes").insert({ lead_id: lead.id, quote_no, version, created_by: auth.user?.id ?? null }).select("id").single();
-      if (error) throw new Error(error.message);
-      // New version copies the previous quote's lines, otherwise starts from the requirement.
-      const source = prev ? (await fetchQuoteLines(prev.id)).map((l, i) => ({ ...l, id: undefined, quote_id: data.id, sort_order: i }))
-        : reqs.map((r, i) => ({ quote_id: data.id, designation_id: r.designation_id, designation_label: r.designation_label, quantity: r.quantity, shift_hours: r.shift_hours, sort_order: i }));
-      if (source.length) {
-        const clean = source.map((row) => { const { id: _id, ...rest } = row as Record<string, unknown>; return rest; });
-        const { error: e2 } = await crmDb.from("crm_quote_lines").insert(clean);
-        if (e2) throw new Error(e2.message);
-      }
-      if (prev) await crmDb.from("crm_quotes").update({ total_monthly: prev.total_monthly }).eq("id", data.id);
-      void logActivity({ module: CRM_MODULE, action: "create_quote", entityType: "crm_quotes", entityId: data.id, entityLabel: `${quote_no} v${version}` });
-      return String(data.id);
-    },
-    onSuccess: (id) => { qc.invalidateQueries({ queryKey: ["crm"] }); setOpenId(id); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not create quote"),
-  });
+const KIND_LABEL: Record<string, string> = {
+  call: "Call", meeting: "Meeting", site_visit: "Site visit", whatsapp: "WhatsApp", email: "Email", note: "Note",
+  stage_change: "Stage", proposal: "Proposal", contract: "Contract", approval: "Approval",
+};
+
+function TimelineCard({ leadId }: { leadId: string }) {
+  const session = useHasSupabaseSession();
+  const q = useQuery({ queryKey: QK.activities(leadId), queryFn: () => fetchActivities(leadId), enabled: session });
+  const { all: alerts } = useMyOpenAlerts(leadId);
+  const items = useMemo(() => [
+    ...(q.data ?? []).map((a) => ({ id: a.id, at: a.created_at, kind: KIND_LABEL[a.activity_type] ?? a.activity_type, title: a.subject, text: a.details, who: a.created_by_name, next: a.next_follow_up_at, alert: false })),
+    ...alerts.map((a) => ({ id: a.id, at: a.created_at, kind: "Alert", title: a.message || "Alert from leadership", text: a.acknowledged_at ? `Acknowledged ${fmtDate(a.acknowledged_at, true)}${a.ack_note ? ` — ${a.ack_note}` : ""}` : "Not acknowledged yet", who: "", next: null, alert: true })),
+  ].sort((a, b) => b.at.localeCompare(a.at)), [q.data, alerts]);
   return (
-    <div className="rounded-2xl border border-border bg-card p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Quotes</h2>
-        <Button size="sm" onClick={() => create.mutate()} disabled={create.isPending || !!lead.converted_contract_id}><Plus className="mr-1 h-4 w-4" /> {quotes.length ? "New version" : "New quote"}</Button>
-      </div>
-      <div className="space-y-2">
-        {quotes.map((q) => (
-          <button key={q.id} type="button" onClick={() => setOpenId(q.id)} className="flex w-full items-center justify-between rounded-xl border border-border px-3 py-2 text-left text-sm hover:border-primary/50">
-            <span className="font-mono text-xs">{q.quote_no} v{q.version}</span>
-            <span className="tabular-nums">{inr(q.total_monthly)} / mo</span>
-            <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium capitalize", QUOTE_TONE[q.status])}>{q.status}</span>
-          </button>
-        ))}
-        {quotes.length === 0 && <p className="text-sm text-muted-foreground">No quotes yet.</p>}
-      </div>
-      {openId && <QuoteEditor quote={quotes.find((q) => q.id === openId) ?? null} lead={lead} onClose={() => setOpenId(null)} />}
-    </div>
-  );
-}
-
-function QuoteEditor({ quote, lead, onClose }: { quote: CrmQuote | null; lead: CrmLead; onClose: () => void }) {
-  const qc = useQueryClient();
-  const linesQ = useQuery({ queryKey: QK.quoteLines(quote?.id ?? ""), queryFn: () => fetchQuoteLines(quote!.id), enabled: !!quote });
-  const desQ = useQuery({ queryKey: ["crm", "designations"], queryFn: fetchDesignations });
-  const stagesQ = useQuery({ queryKey: QK.stages, queryFn: fetchStages });
-  const [lines, setLines] = useState<Partial<CrmQuoteLine>[]>([]);
-  const [validUntil, setValidUntil] = useState(quote?.valid_until ?? "");
-  const [notes, setNotes] = useState(quote?.notes ?? "");
-  useEffect(() => { if (linesQ.data) setLines(linesQ.data); }, [linesQ.data]);
-  const locked = quote?.status === "signed" || quote?.status === "rejected";
-  const total = useMemo(() => lines.reduce((a, l) => a + quoteLineMonthly({ quantity: Number(l.quantity) || 0, billing_rate: Number(l.billing_rate) || 0 }), 0), [lines]);
-
-  const save = useMutation({
-    mutationFn: async (status?: CrmQuote["status"]) => {
-      if (!quote) return;
-      if (!locked) {
-        const { error: d } = await crmDb.from("crm_quote_lines").delete().eq("quote_id", quote.id);
-        if (d) throw new Error(d.message);
-        const rows = lines.map((l, i) => ({
-          quote_id: quote.id, designation_id: l.designation_id ?? null,
-          designation_label: desQ.data?.find((x) => x.id === l.designation_id)?.name ?? l.designation_label ?? "",
-          quantity: Number(l.quantity) || 1, shift_hours: Number(l.shift_hours) || 8, paid_days: Number(l.paid_days) || 26,
-          gross_salary: Number(l.gross_salary) || 0, billing_rate: Number(l.billing_rate) || 0, notes: l.notes ?? "", sort_order: i,
-        }));
-        if (rows.length) { const { error } = await crmDb.from("crm_quote_lines").insert(rows); if (error) throw new Error(error.message); }
-      }
-      const patch: Record<string, unknown> = { total_monthly: total, valid_until: validUntil || null, notes, updated_at: new Date().toISOString() };
-      if (status) {
-        patch.status = status;
-        if (status === "sent") patch.sent_at = new Date().toISOString();
-        if (status === "signed") patch.signed_at = new Date().toISOString();
-      }
-      const { error } = await crmDb.from("crm_quotes").update(patch).eq("id", quote.id);
-      if (error) throw new Error(error.message);
-      // Keep the prospect's stage and value in step with the quote.
-      const stages = stagesQ.data ?? [];
-      const stageKey = status === "sent" ? "quote_sent" : status === "signed" ? "quote_signed" : null;
-      const leadPatch: Record<string, unknown> = { estimated_monthly_value: total };
-      if (stageKey && stages.some((s) => s.key === stageKey)) leadPatch.stage_key = stageKey;
-      await crmDb.from("crm_leads").update(leadPatch).eq("id", lead.id);
-      void logActivity({ module: CRM_MODULE, action: status ? `quote_${status}` : "update_quote", entityType: "crm_quotes", entityId: quote.id, entityLabel: `${quote.quote_no} v${quote.version}`, details: { total } });
-    },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Quote saved"); onClose(); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save quote"),
-  });
-  const upd = (i: number, k: keyof CrmQuoteLine, v: unknown) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
-        <DialogHeader><DialogTitle>{quote ? `${quote.quote_no} v${quote.version}` : "Quote"} <span className={cn("ml-2 rounded-full px-2 py-0.5 text-xs font-medium capitalize", quote && QUOTE_TONE[quote.status])}>{quote?.status}</span></DialogTitle></DialogHeader>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-left text-[11px] uppercase tracking-wide text-muted-foreground">
-              <tr><th className="p-1.5">Designation</th><th className="p-1.5">Qty</th><th className="p-1.5">Shift</th><th className="p-1.5">Paid days</th><th className="p-1.5">Gross salary</th><th className="p-1.5">Billing rate / head</th><th className="p-1.5 text-right">Monthly</th><th /></tr>
-            </thead>
-            <tbody>
-              {lines.map((l, i) => (
-                <tr key={i}>
-                  <td className="p-1.5 min-w-[180px]">
-                    <Select disabled={locked} value={l.designation_id ?? undefined} onValueChange={(v) => upd(i, "designation_id", v)}>
-                      <SelectTrigger className="h-9"><SelectValue placeholder={l.designation_label || "Designation"} /></SelectTrigger>
-                      <SelectContent>{(desQ.data ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
-                    </Select>
-                  </td>
-                  <td className="p-1.5 w-16"><Input disabled={locked} className="h-9" value={String(l.quantity ?? "")} onChange={(e) => upd(i, "quantity", e.target.value)} /></td>
-                  <td className="p-1.5 w-20"><Input disabled={locked} className="h-9" value={String(l.shift_hours ?? "")} onChange={(e) => upd(i, "shift_hours", e.target.value)} /></td>
-                  <td className="p-1.5 w-20"><Input disabled={locked} className="h-9" value={String(l.paid_days ?? 26)} onChange={(e) => upd(i, "paid_days", e.target.value)} /></td>
-                  <td className="p-1.5 w-28"><Input disabled={locked} className="h-9" value={String(l.gross_salary ?? "")} onChange={(e) => upd(i, "gross_salary", e.target.value)} /></td>
-                  <td className="p-1.5 w-28"><Input disabled={locked} className="h-9" value={String(l.billing_rate ?? "")} onChange={(e) => upd(i, "billing_rate", e.target.value)} /></td>
-                  <td className="p-1.5 text-right tabular-nums">{inr(quoteLineMonthly({ quantity: Number(l.quantity) || 0, billing_rate: Number(l.billing_rate) || 0 }))}</td>
-                  <td className="p-1.5">{!locked && <Button size="icon" variant="ghost" aria-label="Remove line" onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot><tr><td colSpan={6} className="p-1.5 text-right font-semibold">Total / month</td><td className="p-1.5 text-right font-semibold tabular-nums">{inr(total)}</td><td /></tr></tfoot>
-          </table>
-        </div>
-        {!locked && <Button variant="outline" size="sm" onClick={() => setLines([...lines, { quantity: 1, shift_hours: 8, paid_days: 26 }])}><Plus className="mr-1 h-4 w-4" /> Add line</Button>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <F label="Valid until"><Input disabled={locked} type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></F>
-          <F label="Notes"><Input disabled={locked} value={notes} onChange={(e) => setNotes(e.target.value)} /></F>
-        </div>
-        <p className="text-xs text-muted-foreground">The detailed rate card (Basic, DA, allowances, PF, ESIC, reliever, fee) is completed on the contract after conversion.</p>
-        <DialogFooter className="flex-wrap gap-2">
-          <Button variant="outline" onClick={onClose}>Close</Button>
-          {!locked && <>
-            <Button variant="outline" onClick={() => save.mutate(undefined)} disabled={save.isPending}>Save draft</Button>
-            <Button variant="outline" onClick={() => save.mutate("rejected")} disabled={save.isPending}><XCircle className="mr-1 h-4 w-4" /> Rejected</Button>
-            {quote?.status === "draft" && <Button onClick={() => save.mutate("sent")} disabled={save.isPending || lines.length === 0}><Send className="mr-1 h-4 w-4" /> Mark sent</Button>}
-            <Button onClick={() => save.mutate("signed")} disabled={save.isPending || lines.length === 0}><CheckCircle2 className="mr-1 h-4 w-4" /> Mark signed</Button>
-          </>}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function Activities({ leadId }: { leadId: string }) {
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: QK.activities(leadId), queryFn: () => fetchActivities(leadId) });
-  const [f, setF] = useState({ activity_type: "call", subject: "", details: "", scheduled_at: "" });
-  const add = useMutation({
-    mutationFn: async () => {
-      const { data: auth } = await supabase.auth.getUser();
-      const { error } = await crmDb.from("crm_activities").insert({
-        lead_id: leadId, activity_type: f.activity_type, subject: f.subject.trim(), details: f.details.trim(),
-        scheduled_at: f.scheduled_at ? new Date(f.scheduled_at).toISOString() : null,
-        completed: !f.scheduled_at || new Date(f.scheduled_at) <= new Date(), created_by: auth.user?.id ?? null,
-      });
-      if (error) throw new Error(error.message);
-      if (f.scheduled_at && new Date(f.scheduled_at) > new Date()) {
-        await crmDb.from("crm_leads").update({ next_follow_up_at: new Date(f.scheduled_at).toISOString() }).eq("id", leadId);
-      }
-    },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); setF({ activity_type: "call", subject: "", details: "", scheduled_at: "" }); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not add"),
-  });
-  const label = (t: string) => ACTIVITY_TYPES.find((a) => a.value === t)?.label ?? (t === "stage_change" ? "Stage" : t);
-  return (
-    <div className="rounded-2xl border border-border bg-card p-4">
-      <h2 className="mb-3 text-sm font-semibold">Activity</h2>
-      <div className="space-y-2">
-        <div className="grid grid-cols-2 gap-2">
-          <Select value={f.activity_type} onValueChange={(v) => setF({ ...f, activity_type: v })}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{ACTIVITY_TYPES.map((a) => <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>)}</SelectContent>
-          </Select>
-          <Input type="datetime-local" aria-label="When" value={f.scheduled_at} onChange={(e) => setF({ ...f, scheduled_at: e.target.value })} />
-        </div>
-        <Input placeholder="Subject" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} />
-        <Textarea rows={2} placeholder="Details" value={f.details} onChange={(e) => setF({ ...f, details: e.target.value })} />
-        <Button className="w-full" onClick={() => add.mutate()} disabled={!f.subject.trim() || add.isPending}>Log activity</Button>
-        <p className="text-xs text-muted-foreground">A future date schedules it and sets the next follow-up.</p>
-      </div>
-      <ol className="mt-4 space-y-3 border-l border-border pl-4">
-        {(q.data ?? []).map((a) => (
+    <section className="min-w-0 rounded-2xl border border-border bg-card p-4">
+      <h2 className="mb-3 text-sm font-semibold">Timeline</h2>
+      <ol className="space-y-3 border-l border-border pl-4">
+        {items.map((a) => (
           <li key={a.id} className="relative">
-            <span className={cn("absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full", a.completed ? "bg-primary" : "bg-amber-500")} />
-            <div className="text-xs text-muted-foreground">{label(a.activity_type)} · {new Date(a.scheduled_at ?? a.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}{!a.completed && " · upcoming"}</div>
-            <div className="text-sm font-medium">{a.subject}</div>
-            {a.details && <div className="whitespace-pre-wrap text-sm text-muted-foreground">{a.details}</div>}
+            <span className={cn("absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full", a.alert ? "bg-amber-500" : "bg-primary")} />
+            <div className="text-xs text-muted-foreground">{a.kind} · {fmtDate(a.at, true)}{a.who ? ` · ${a.who}` : ""}</div>
+            <div className="text-sm font-medium">{a.title}</div>
+            {a.text && <div className="whitespace-pre-wrap text-sm text-muted-foreground">{a.text}</div>}
+            {a.next && <div className="text-xs text-primary">Next: {fmtDate(a.next, true)}</div>}
           </li>
         ))}
+        {items.length === 0 && <li className="text-sm text-muted-foreground">Nothing yet.</li>}
       </ol>
-    </div>
-  );
-}
-
-function LostDialog({ open, onOpenChange, onConfirm }: { open: boolean; onOpenChange: (o: boolean) => void; onConfirm: (reason: string) => void }) {
-  const q = useQuery({ queryKey: QK.lostReasons, queryFn: fetchLostReasons });
-  const [reason, setReason] = useState("");
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>Mark prospect as lost</DialogTitle></DialogHeader>
-        <Select value={reason || undefined} onValueChange={setReason}>
-          <SelectTrigger><SelectValue placeholder="Why was it lost?" /></SelectTrigger>
-          <SelectContent>{(q.data ?? []).map((r) => <SelectItem key={r.id} value={r.label}>{r.label}</SelectItem>)}</SelectContent>
-        </Select>
-        <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="destructive" disabled={!reason} onClick={() => onConfirm(reason)}>Mark lost</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-type Opt = { id: string; label: string };
-async function fetchOpts(table: string, labelCol: string): Promise<Opt[]> {
-  const { data, error } = await anyDb.from(table).select(`id,${labelCol}`).eq("enabled", true);
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as Record<string, string>[]).map((r) => ({ id: r.id, label: r[labelCol] }));
-}
-
-function nextProspectCode(existing: string[]): string {
-  let max = 0;
-  for (const c of existing) { const m = c?.match(/PROS-(\d+)/i); if (m) max = Math.max(max, parseInt(m[1], 10)); }
-  return `PROS-${String(max + 1).padStart(4, "0")}`;
-}
-
-function ConvertDialog({ lead, onClose, wonKey }: { lead: CrmLead; onClose: () => void; wonKey: string }) {
-  const qc = useQueryClient();
-  const navigate = useNavigate();
-  const chain = useOrgUnitChain({ customerId: lead.customer_id, unitId: lead.unit_id, orgName: lead.company_name, city: lead.city, state: lead.state, pincode: lead.pincode, address: lead.address });
-  const windowsQ = useQuery({ queryKey: ["crm", "payroll-windows"], queryFn: () => fetchOpts("payroll_windows", "label") });
-  const billingQ = useQuery({ queryKey: ["crm", "billing-types"], queryFn: () => fetchOpts("billing_types", "name") });
-  const serviceQ = useQuery({ queryKey: ["crm", "service-types"], queryFn: () => fetchOpts("service_types", "name") });
-  const quotesQ = useQuery({ queryKey: [...QK.quotes, lead.id], queryFn: () => fetchQuotes(lead.id) });
-  const signed = (quotesQ.data ?? []).find((q) => q.status === "signed") ?? (quotesQ.data ?? [])[0];
-  const today = new Date().toISOString().slice(0, 10);
-  const [c, setC] = useState({ start: today, end: "", window: "", billing: "", service: "", gst: "csgst" });
-  const [saving, setSaving] = useState(false);
-
-  async function convert() {
-    setSaving(true);
-    try {
-      const { customerId, unitId } = await chain.commit();
-      const { data: codes } = await anyDb.from("client_contracts").select("prospect_code").not("prospect_code", "is", null);
-      const prospectCode = nextProspectCode(((codes ?? []) as { prospect_code: string }[]).map((r) => r.prospect_code));
-      const { data: auth } = await supabase.auth.getUser();
-      const { data: contract, error } = await anyDb.from("client_contracts").insert({
-        unit_id: unitId, start_date: c.start || null, end_date: c.end || null, expiry_date: c.end || null, original_start_date: c.start || null,
-        description: `From ${lead.lead_code} ${lead.company_name}${signed ? ` · quote ${signed.quote_no} v${signed.version}` : ""}`,
-        service_type_id: c.service || null, payroll_window_id: c.window || null, billing_type_id: c.billing || null, gst_option: c.gst,
-        record_type: "prospect", prospect_code: prospectCode, status: "inactive", approval_status: "pending", prospect_stage: "new",
-        created_by: auth.user?.id ?? null,
-      }).select("id").single();
-      if (error) throw new Error(error.message);
-      // Seed contract posts from the signed quote; the detailed rate card is filled on the contract.
-      if (signed) {
-        const lines = await fetchQuoteLines(signed.id);
-        const rows = lines.filter((l) => l.designation_id).map((l, i) => ({
-          contract_id: contract.id, designation_id: l.designation_id, service_type_id: c.service || null,
-          quantity: l.quantity, shift_hours: l.shift_hours, gross: l.gross_salary, sort_order: i,
-        }));
-        if (rows.length) { const { error: e2 } = await anyDb.from("contract_resources").insert(rows); if (e2) throw new Error(e2.message); }
-      }
-      const { error: e3 } = await crmDb.from("crm_leads").update({
-        customer_id: customerId, unit_id: unitId, converted_contract_id: contract.id, converted_at: new Date().toISOString(), stage_key: wonKey,
-      }).eq("id", lead.id);
-      if (e3) throw new Error(e3.message);
-      void logActivity({ module: CRM_MODULE, action: "convert", entityType: "crm_leads", entityId: lead.id, entityLabel: lead.lead_code, details: { contract_id: contract.id, prospect_code: prospectCode, unit_id: unitId } });
-      void logActivity({ module: "Client Contracts", action: "create", entityType: "client_contracts", entityId: contract.id, entityLabel: prospectCode, details: { from_lead: lead.lead_code } });
-      await qc.invalidateQueries();
-      toast.success(`Contract draft ${prospectCode} created — complete the rate card and approve it`);
-      onClose();
-      navigate({ to: "/admin/contracts/client-contracts", search: { tab: "prospect", status: "pending_approval" } });
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not convert");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const sel = (value: string, onChange: (v: string) => void, opts: Opt[], placeholder: string) => (
-    <Select value={value || undefined} onValueChange={onChange}>
-      <SelectTrigger><SelectValue placeholder={placeholder} /></SelectTrigger>
-      <SelectContent>{opts.map((o) => <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>)}</SelectContent>
-    </Select>
-  );
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
-        <DialogHeader><DialogTitle>Convert {lead.company_name} to a contract</DialogTitle></DialogHeader>
-        {chain.view}
-        <section className="space-y-3 rounded-xl border border-border p-4">
-          <div className="text-sm font-semibold">3. Contract</div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <F label="Start date"><Input type="date" value={c.start} onChange={(e) => setC({ ...c, start: e.target.value })} /></F>
-            <F label="End date"><Input type="date" value={c.end} onChange={(e) => setC({ ...c, end: e.target.value })} /></F>
-            <F label="Payroll window">{sel(c.window, (v) => setC({ ...c, window: v }), windowsQ.data ?? [], "Select window")}</F>
-            <F label="Billing type">{sel(c.billing, (v) => setC({ ...c, billing: v }), billingQ.data ?? [], "Select billing type")}</F>
-            <F label="Service type">{sel(c.service, (v) => setC({ ...c, service: v }), serviceQ.data ?? [], "Select service")}</F>
-            <F label="GST">
-              <Select value={c.gst} onValueChange={(v) => setC({ ...c, gst: v })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="csgst">CGST + SGST</SelectItem><SelectItem value="igst">IGST</SelectItem><SelectItem value="none">No GST</SelectItem></SelectContent>
-              </Select>
-            </F>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {signed ? `Posts from quote ${signed.quote_no} v${signed.version} (${signed.status}) are copied onto the contract.` : "No quote yet — posts can be added on the contract."} The contract is created as a draft for approval; complete its rate card there.
-          </p>
-        </section>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={convert} disabled={!chain.isComplete || !c.start || !c.window || saving}>{saving ? "Creating…" : "Create contract"}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </section>
   );
 }

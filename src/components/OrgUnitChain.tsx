@@ -58,7 +58,8 @@ type NewUnit = { name: string; address: string; city: string; state: string; pin
 const emptyOrg: NewOrg = { name: "", pan: "", gst: "", address: "", city: "", state: "", pincode: "" };
 const emptyUnit: NewUnit = { name: "", address: "", city: "", state: "", pincode: "", branchId: "", latitude: "", longitude: "" };
 
-function Picker<T extends { id: string; code: string; name: string }>({
+/** Searchable code + name picker (organisations, units). */
+export function Picker<T extends { id: string; code: string; name: string }>({
   items, value, onChange, placeholder, disabled,
 }: { items: T[]; value: string | null; onChange: (id: string) => void; placeholder: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -111,12 +112,13 @@ export function useOrgUnitChain(initial?: Partial<OrgUnitValue> & { orgName?: st
   const unitsQ = useQuery({ queryKey: ["chain", "units"], queryFn: () => fetchAll<Unit>("units", "id,code,name,customer_id") });
   const branchesQ = useQuery({ queryKey: ["chain", "branches"], queryFn: () => fetchAll<Branch & { code?: string }>("branches", "id,name") });
 
-  const [orgMode, setOrgMode] = useState<"existing" | "new">(initial?.customerId ? "existing" : "existing");
+  // A known organisation opens on "Existing"; a new client's name (e.g. from a sales lead) opens on "New", prefilled.
+  const [orgMode, setOrgMode] = useState<"existing" | "new">(initial?.customerId || !initial?.orgName?.trim() ? "existing" : "new");
   const [unitMode, setUnitMode] = useState<"existing" | "new">(initial?.unitId ? "existing" : "new");
   const [customerId, setCustomerId] = useState<string | null>(initial?.customerId ?? null);
   const [unitId, setUnitId] = useState<string | null>(initial?.unitId ?? null);
   const [org, setOrg] = useState<NewOrg>({ ...emptyOrg, name: initial?.orgName ?? "", city: initial?.city ?? "", state: initial?.state ?? "", pincode: initial?.pincode ?? "", address: initial?.address ?? "" });
-  const [unit, setUnit] = useState<NewUnit>({ ...emptyUnit, name: initial?.unitName ?? "", city: initial?.city ?? "", state: initial?.state ?? "", pincode: initial?.pincode ?? "", address: initial?.address ?? "" });
+  const [unit, setUnit] = useState<NewUnit>({ ...emptyUnit, name: initial?.unitName ?? initial?.orgName ?? "", city: initial?.city ?? "", state: initial?.state ?? "", pincode: initial?.pincode ?? "", address: initial?.address ?? "" });
 
   const orgs = orgsQ.data ?? [];
   const units = unitsQ.data ?? [];

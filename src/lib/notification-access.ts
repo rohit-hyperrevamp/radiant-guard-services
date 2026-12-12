@@ -52,6 +52,9 @@ const EXPLICIT: Record<string, string> = {
   vehicles_expense: "vehicles",
   vehicles_fastag: "vehicles",
   vehicles_expiry: "vehicles",
+  crm: "sales_marketing",
+  crm_lead: "sales_marketing",
+  crm_alert: "sales_marketing",
 };
 
 /** Module key a notification belongs to, or null when it is role-agnostic. */

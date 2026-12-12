@@ -1,285 +1,296 @@
-import { useMemo, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useDeferredValue, useMemo, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, LayoutGrid, List, Plus, Search } from "lucide-react";
+import { BellRing, Download, ExternalLink, PhoneCall, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { downloadCsv } from "@/lib/csv-export";
-import { logActivity } from "@/lib/activity-log";
-import { CRM_MODULE, crmDb, fetchLeads, fetchStages, inr, LEAD_SOURCES, QK, stageTone, type CrmLead } from "@/lib/crm";
-import { cn } from "@/lib/utils";
+import { matchesSearch } from "@/lib/search-match";
 import { useSessionState } from "@/lib/use-session-state";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { crmDb, crmRpc, fetchDesignations, fetchLeads, fetchQuotes, fmtDate, inr, LEAD_SOURCES, QK, type CrmLead } from "@/lib/crm";
+import { ALERT_TEXT, staleReasons } from "@/lib/crm-insights";
+import { Field, LogActivityDialog, OwnerSelect, StageBadge, useCrmMe, useStages } from "@/components/sales/sales-ui";
+import { cn } from "@/lib/utils";
 
-type Search = { stage?: string; overdue?: true; view?: "list" | "board" };
+type Tab = "new" | "pipeline" | "attention" | "won" | "lost" | "all";
+type Search = { tab?: Tab; overdue?: true; stage?: string };
 
 export const Route = createFileRoute("/admin/sales/prospects/")({
   validateSearch: (s: Record<string, unknown>): Search => ({
-    stage: typeof s.stage === "string" ? s.stage : undefined,
+    tab: ["new", "pipeline", "attention", "won", "lost", "all"].includes(String(s.tab)) ? (s.tab as Tab) : undefined,
     overdue: s.overdue === true || s.overdue === "true" ? true : undefined,
-    view: s.view === "board" ? "board" : s.view === "list" ? "list" : undefined,
+    stage: typeof s.stage === "string" ? s.stage : undefined,
   }),
   head: () => ({
     meta: [
-      { title: "Prospects Pipeline — Radiant" },
-      { name: "description", content: "Every prospect in the sales funnel, as a list or a stage board." },
-      { property: "og:title", content: "Prospects Pipeline — Radiant" },
-      { property: "og:description", content: "Every prospect in the sales funnel, as a list or a stage board." },
+      { title: "Leads — Radiant Sales" },
+      { name: "description", content: "Every lead from first call to won or lost." },
+      { property: "og:title", content: "Leads — Radiant Sales" },
+      { property: "og:description", content: "Every lead from first call to won or lost." },
     ],
   }),
-  component: ProspectsPage,
+  component: LeadsPage,
 });
 
-function ProspectsPage() {
+function LeadsPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/admin/sales/prospects/" });
+  const session = useHasSupabaseSession();
   const qc = useQueryClient();
-  const stagesQ = useQuery({ queryKey: QK.stages, queryFn: fetchStages });
-  const leadsQ = useQuery({ queryKey: QK.leads, queryFn: fetchLeads });
-  const stages = stagesQ.data ?? [];
+  const me = useCrmMe();
+  const { canExport } = useCurrentPermissions();
+  const stages = useStages();
+  const leadsQ = useQuery({ queryKey: QK.leads, queryFn: fetchLeads, enabled: session });
+  const quotesQ = useQuery({ queryKey: QK.quotes, queryFn: () => fetchQuotes(), enabled: session });
   const leads = leadsQ.data ?? [];
-  const stageOf = useMemo(() => new Map(stages.map((s) => [s.key, s])), [stages]);
+  const viewAll = !!me.data?.view_all;
 
-  const [q, setQ] = useSessionState("admin.sales.prospects.index:q", "");
-  const [source, setSource] = useState("all");
-  const [owner, setOwner] = useState("all");
+  const [tab, setTab] = useSessionState<Tab>("admin.sales.prospects:tab", "pipeline");
+  const [q, setQ] = useSessionState("admin.sales.prospects:q", "");
+  const [owner, setOwner] = useSessionState("admin.sales.prospects:owner", "all");
+  const [source, setSource] = useSessionState("admin.sales.prospects:source", "all");
+  const deferredQ = useDeferredValue(q);
   const [createOpen, setCreateOpen] = useState(false);
-  const view = search.view ?? "list";
+  const [logFor, setLogFor] = useState<CrmLead | null>(null);
+  // Dashboard links choose the tab once.
+  const activeTab: Tab = search.tab ?? (search.overdue ? "attention" : tab);
+  const pickTab = (t: Tab) => { setTab(t); if (search.tab || search.overdue || search.stage) navigate({ search: {}, replace: true }); };
 
-  const owners = useMemo(() => [...new Set(leads.map((l) => l.owner_name).filter(Boolean))].sort(), [leads]);
+  const quotesByLead = useMemo(() => {
+    const m = new Map<string, NonNullable<typeof quotesQ.data>>();
+    for (const x of quotesQ.data ?? []) m.set(x.lead_id, [...(m.get(x.lead_id) ?? []), x]);
+    return m;
+  }, [quotesQ.data]);
+  const now = Date.now();
+  const enriched = useMemo(() => leads.map((l) => {
+    const st = stages.byKey.get(l.stage_key);
+    return { lead: l, stage: st, stale: staleReasons(l, st, quotesByLead.get(l.id) ?? [], null, now) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [leads, stages.byKey, quotesByLead]);
 
-  const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const now = new Date();
-    return leads.filter((l) => {
-      if (search.stage && view === "list" && l.stage_key !== search.stage) return false;
-      if (search.overdue) {
-        const st = stageOf.get(l.stage_key);
-        if (!l.next_follow_up_at || new Date(l.next_follow_up_at) >= now || st?.is_won || st?.is_lost) return false;
-      }
-      if (source !== "all" && l.source !== source) return false;
-      if (owner !== "all" && l.owner_name !== owner) return false;
-      if (s && !`${l.lead_code} ${l.company_name} ${l.contact_name} ${l.city} ${l.state} ${l.contact_phone}`.toLowerCase().includes(s)) return false;
-      return true;
-    });
-  }, [leads, q, source, owner, search.stage, search.overdue, view, stageOf]);
+  const inTab = (e: (typeof enriched)[number], t: Tab) => {
+    const st = e.stage;
+    if (t === "all") return true;
+    if (t === "won") return !!st?.is_won;
+    if (t === "lost") return !!st?.is_lost;
+    if (t === "attention") return e.stale.length > 0;
+    if (t === "new") return st?.phase === "lead";
+    return !!st && !st.is_won && !st.is_lost && st.phase !== "lead";
+  };
+  const owners = useMemo(() => [...new Map(leads.filter((l) => l.owner_id).map((l) => [l.owner_id!, l.owner_name || "—"])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [leads]);
+  const filtered = enriched.filter((e) => {
+    if (!inTab(e, activeTab)) return false;
+    if (search.stage && e.lead.stage_key !== search.stage) return false;
+    if (owner !== "all" && e.lead.owner_id !== owner) return false;
+    if (source !== "all" && e.lead.source !== source) return false;
+    const l = e.lead;
+    return matchesSearch(deferredQ, [l.lead_code, l.company_name, l.contact_name, l.contact_phone, l.city, l.state, l.owner_name]);
+  });
+  const pg = usePagination(filtered, 25);
+  const count = (t: Tab) => enriched.filter((e) => inTab(e, t)).length;
+  const open = enriched.filter((e) => inTab(e, "new") || inTab(e, "pipeline"));
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+  const wonMonth = enriched.filter((e) => e.stage?.is_won && e.lead.won_at && new Date(e.lead.won_at).getTime() >= monthStart);
 
-  const pg = usePagination(filtered, 20);
-
-  const moveStage = useMutation({
-    mutationFn: async ({ lead, stage }: { lead: CrmLead; stage: string }) => {
-      const target = stageOf.get(stage);
-      if (target?.is_lost) throw new Error("Open the prospect to mark it Lost with a reason");
-      if (target?.is_won) throw new Error("Use Convert to contract on the prospect to mark it Won");
-      const { error } = await crmDb.from("crm_leads").update({ stage_key: stage }).eq("id", lead.id);
-      if (error) throw new Error(error.message);
-      void logActivity({ module: CRM_MODULE, action: "stage_change", entityType: "crm_leads", entityId: lead.id, entityLabel: lead.lead_code, details: { from: lead.stage_key, to: stage } });
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["crm"] }),
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not move"),
+  const alert = useMutation({
+    mutationFn: (e: (typeof enriched)[number]) => crmRpc("crm_alert_rep", { _lead: e.lead.id, _kind: e.stale[0]?.kind ?? "other", _message: e.stale[0] ? ALERT_TEXT[e.stale[0].kind] : "Please update this lead." }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Alert sent to the rep"); },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Could not alert"),
+  });
+  const del = useMutation({
+    mutationFn: async (l: CrmLead) => { const { error } = await crmDb.from("crm_leads").delete().eq("id", l.id); if (error) throw new Error(error.message); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Lead deleted"); },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Could not delete"),
   });
 
-  const exportCsv = () =>
-    downloadCsv(`prospects-${new Date().toISOString().slice(0, 10)}`, filtered.map((l) => ({
-      code: l.lead_code, company: l.company_name, contact: l.contact_name, phone: l.contact_phone, email: l.contact_email,
-      stage: stageOf.get(l.stage_key)?.label ?? l.stage_key, source: l.source, owner: l.owner_name, city: l.city, state: l.state,
-      monthly_value: l.estimated_monthly_value, expected_close: l.expected_close_date ?? "", next_follow_up: l.next_follow_up_at ?? "",
-    })));
-
-  const openStats = leads.filter((l) => { const s = stageOf.get(l.stage_key); return s && !s.is_won && !s.is_lost; });
+  const exportCsv = () => downloadCsv(`leads-${new Date().toISOString().slice(0, 10)}`, filtered.map(({ lead: l, stage }) => ({
+    code: l.lead_code, company: l.company_name, contact: l.contact_name, phone: l.contact_phone, email: l.contact_email,
+    stage: stage?.label ?? l.stage_key, owner: l.owner_name, source: l.source, city: l.city, state: l.state,
+    monthly_value: l.estimated_monthly_value, next_follow_up: l.next_follow_up_at ?? "", last_update: l.last_activity_at ?? "",
+  })));
 
   return (
     <div>
       <PageHeader
         eyebrow="Sales & Marketing"
-        title="Prospects"
-        description="Track every prospect from first contact to a signed contract."
-        crumbs={[{ label: "Sales & Marketing" }, { label: "Prospects" }]}
-        actions={<Button onClick={() => setCreateOpen(true)}><Plus className="mr-1.5 h-4 w-4" /> New prospect</Button>}
+        title="Leads"
+        description={viewAll ? "Every rep's leads, from first call to won." : "Your leads, from first call to won."}
+        crumbs={[{ label: "Sales & Marketing" }, { label: "Leads" }]}
+        primaryAction={me.data?.can_edit ? { label: "New lead", icon: Plus, onClick: () => setCreateOpen(true) } : undefined}
         kpis={
           <>
-            <PageStat label="All prospects" value={leads.length} active={!search.stage && !search.overdue} onClick={() => navigate({ search: { view: search.view } })} />
-            <PageStat label="Open" value={openStats.length} tone="accent" />
-            <PageStat label="Open value / month" value={inr(openStats.reduce((a, l) => a + Number(l.estimated_monthly_value || 0), 0))} />
-            <PageStat label="Overdue follow-ups" value={leads.filter((l) => { const s = stageOf.get(l.stage_key); return l.next_follow_up_at && new Date(l.next_follow_up_at) < new Date() && !s?.is_won && !s?.is_lost; }).length} tone="warning" active={!!search.overdue} onClick={() => navigate({ search: { overdue: true, view: search.view } })} />
+            <PageStat label="Open leads" value={open.length} onClick={() => pickTab("pipeline")} active={activeTab === "pipeline"} />
+            <PageStat label="Open value / month" value={inr(open.reduce((t, e) => t + Number(e.lead.estimated_monthly_value || 0), 0))} />
+            <PageStat label="Need attention" value={count("attention")} tone="warning" onClick={() => pickTab("attention")} active={activeTab === "attention"} />
+            <PageStat label="Won this month" value={wonMonth.length} tone="success" sub={inr(wonMonth.reduce((t, e) => t + Number(e.lead.estimated_monthly_value || 0), 0)) + " / month"} />
           </>
         }
       />
 
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" placeholder="Search company, contact, city…" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        {view === "list" && (
-          <Select value={search.stage ?? "all"} onValueChange={(v) => navigate({ search: { ...search, stage: v === "all" ? undefined : v } })}>
-            <SelectTrigger className="h-10 w-[180px]"><SelectValue placeholder="All stages" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All stages</SelectItem>
-              {stages.map((s) => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        )}
-        <Select value={source} onValueChange={setSource}>
-          <SelectTrigger className="h-10 w-[160px]"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All sources</SelectItem>
-            {LEAD_SOURCES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={owner} onValueChange={setOwner}>
-          <SelectTrigger className="h-10 w-[160px]"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All owners</SelectItem>
-            {owners.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <div className="flex rounded-lg border border-border p-0.5">
-          <button type="button" aria-label="List view" onClick={() => navigate({ search: { ...search, view: "list" } })} className={cn("rounded-md p-2", view === "list" && "bg-primary text-primary-foreground")}><List className="h-4 w-4" /></button>
-          <button type="button" aria-label="Board view" onClick={() => navigate({ search: { ...search, view: "board" } })} className={cn("rounded-md p-2", view === "board" && "bg-primary text-primary-foreground")}><LayoutGrid className="h-4 w-4" /></button>
-        </div>
-        <Button variant="outline" onClick={exportCsv}><Download className="mr-1.5 h-4 w-4" /> CSV</Button>
-      </div>
-
-      {view === "list" ? (
-        <div className="overflow-hidden rounded-2xl border border-border bg-card">
-          <div className="overflow-x-auto">
-            <table className="ios-table w-full text-sm">
-              <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3">ID</th><th className="px-4 py-3">Company</th><th className="px-4 py-3">Contact</th>
-                  <th className="px-4 py-3">Stage</th><th className="px-4 py-3">Value / mo</th><th className="px-4 py-3">Owner</th><th className="px-4 py-3">Next follow-up</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {pg.pageRows.map((l) => {
-                  const st = stageOf.get(l.stage_key);
-                  const overdue = l.next_follow_up_at && new Date(l.next_follow_up_at) < new Date() && !st?.is_won && !st?.is_lost;
-                  return (
-                    <tr key={l.id} className="cursor-pointer hover:bg-secondary/30" onClick={() => navigate({ to: "/admin/sales/prospects/$leadId", params: { leadId: l.id } })}>
-                      <td className="px-4 py-3 font-mono text-xs">{l.lead_code}</td>
-                      <td className="px-4 py-3"><div className="font-medium">{l.company_name}</div><div className="text-xs text-muted-foreground">{[l.city, l.state].filter(Boolean).join(", ")}</div></td>
-                      <td className="px-4 py-3"><div>{l.contact_name || "—"}</div><div className="text-xs text-muted-foreground">{l.contact_phone}</div></td>
-                      <td className="px-4 py-3"><span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", stageTone(st))}>{st?.label ?? l.stage_key}</span></td>
-                      <td className="px-4 py-3 tabular-nums">{inr(l.estimated_monthly_value)}</td>
-                      <td className="px-4 py-3">{l.owner_name || "—"}</td>
-                      <td className={cn("px-4 py-3 text-xs", overdue && "text-destructive")}>{l.next_follow_up_at ? new Date(l.next_follow_up_at).toLocaleDateString("en-IN") : "—"}</td>
-                    </tr>
-                  );
-                })}
-                {!leadsQ.isLoading && filtered.length === 0 && (
-                  <tr><td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">No prospects match. Add one with “New prospect”.</td></tr>
-                )}
-                {leadsQ.isLoading && <tr><td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">Loading…</td></tr>}
-                {leadsQ.error && <tr><td colSpan={7} className="px-4 py-10 text-center text-destructive">{(leadsQ.error as Error).message}</td></tr>}
-              </tbody>
-            </table>
+      <RegisterCard
+        title={viewAll ? "All leads" : "My leads"}
+        subtitle="Open a lead to see its next step"
+        actions={canExport("sales_marketing") ? <Button variant="outline" onClick={exportCsv}><Download className="mr-1.5 h-4 w-4" /> Export</Button> : undefined}
+        tabs={
+          <RegisterTabs label="Lead status" value={activeTab} onChange={(v) => pickTab(v as Tab)} items={[
+            { value: "new", label: "New", count: count("new") },
+            { value: "pipeline", label: "In progress", count: count("pipeline") },
+            { value: "attention", label: "Need attention", count: count("attention") },
+            { value: "won", label: "Won", count: count("won") },
+            { value: "lost", label: "Lost", count: count("lost") },
+            { value: "all", label: "All", count: leads.length },
+          ]} />
+        }
+        filters={
+          <div className="flex flex-wrap gap-2">
+            {viewAll && (
+              <Select value={owner} onValueChange={setOwner}>
+                <SelectTrigger className="h-10 w-[190px]" aria-label="Owner"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="all">All reps</SelectItem>{owners.map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}</SelectContent>
+              </Select>
+            )}
+            <Select value={source} onValueChange={setSource}>
+              <SelectTrigger className="h-10 w-[170px]" aria-label="Source"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="all">All sources</SelectItem>{LEAD_SOURCES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+            </Select>
           </div>
-          <DataPagination {...pg} label="prospects" />
+        }
+        search={<RegisterSearch value={q} onChange={setQ} placeholder="Search client, contact, city…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "lead" : "leads"}`}
+      >
+        <div className="overflow-x-clip">
+          <table className="ios-table w-full text-sm">
+            <thead className="border-b border-border text-left text-[12px] font-medium text-muted-foreground">
+              <tr>
+                <th className="px-5 py-3.5 font-medium">Client</th>
+                <th className="px-5 py-3.5 font-medium">Stage</th>
+                <th className="px-5 py-3.5 font-medium">Value / month</th>
+                {viewAll && <th className="px-5 py-3.5 font-medium">Owner</th>}
+                <th className="px-5 py-3.5 font-medium">Next follow-up</th>
+                <th className="px-5 py-3.5 text-right font-medium" data-col="actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {pg.pageRows.map((e) => {
+                const l = e.lead;
+                const closed = !!e.stage?.is_won || !!e.stage?.is_lost;
+                return (
+                  <tr key={l.id} className="cursor-pointer hover:bg-secondary/70" onClick={() => navigate({ to: "/admin/sales/prospects/$leadId", params: { leadId: l.id } })}>
+                    <td data-label="Client" className="px-5 py-3">
+                      <RegisterNameCell name={l.company_name} secondary={[l.lead_code, l.contact_name, l.city].filter(Boolean).join(" · ")} />
+                    </td>
+                    <td data-label="Stage" className="px-5 py-3">
+                      <StageBadge stage={e.stage} fallback={l.stage_key} />
+                      {e.stale[0] && <div className="mt-1 text-xs text-amber-700 dark:text-amber-300">{e.stale[0].label}</div>}
+                    </td>
+                    <td data-label="Value / month" className="px-5 py-3 tabular-nums">{inr(l.estimated_monthly_value)}</td>
+                    {viewAll && <td data-label="Owner" className="px-5 py-3">{l.owner_name || "—"}</td>}
+                    <td data-label="Next follow-up" className={cn("px-5 py-3 text-xs", e.stale.some((s) => s.kind === "follow_up_overdue") && "text-destructive")}>
+                      {closed ? "—" : fmtDate(l.next_follow_up_at, true)}
+                    </td>
+                    <td data-label="Actions" data-col="actions" className="px-5 py-3 text-right" onClick={(ev) => ev.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1">
+                        {!closed && me.data?.can_edit && (
+                          <Button size="sm" variant="outline" className="h-8 rounded-full" onClick={() => setLogFor(l)}><PhoneCall className="mr-1 h-3.5 w-3.5" /> Log call</Button>
+                        )}
+                        <RowActionsMenu actions={[
+                          { label: "Open", icon: ExternalLink, onClick: () => navigate({ to: "/admin/sales/prospects/$leadId", params: { leadId: l.id } }) },
+                          { label: "Alert the rep", icon: BellRing, hidden: !viewAll || closed || !l.owner_id || l.owner_id === me.data?.candidate_id, onClick: () => alert.mutate(e) },
+                          { label: "Delete", icon: Trash2, destructive: true, hidden: !me.data?.can_delete || !!e.stage?.is_won,
+                            onClick: () => { if (window.confirm(`Delete ${l.company_name}?`)) del.mutate(l); } },
+                        ]} />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!leadsQ.isLoading && filtered.length === 0 && (
+                <tr><td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">No leads here.{me.data?.can_edit ? " Add one with “New lead”." : ""}</td></tr>
+              )}
+              {leadsQ.isLoading && <tr><td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">Loading…</td></tr>}
+              {leadsQ.error && <tr><td colSpan={6} className="px-5 py-10 text-center text-destructive">{(leadsQ.error as Error).message}</td></tr>}
+            </tbody>
+          </table>
         </div>
-      ) : (
-        <div className="flex gap-3 overflow-x-auto pb-3">
-          {stages.map((s) => {
-            const col = filtered.filter((l) => l.stage_key === s.key);
-            return (
-              <div
-                key={s.key}
-                className="w-64 shrink-0 rounded-2xl border border-border bg-card/70 p-2"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  const id = e.dataTransfer.getData("text/plain");
-                  const lead = leads.find((l) => l.id === id);
-                  if (lead && lead.stage_key !== s.key) moveStage.mutate({ lead, stage: s.key });
-                }}
-              >
-                <div className="mb-2 flex items-center justify-between px-1">
-                  <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", stageTone(s))}>{s.label}</span>
-                  <span className="text-xs text-muted-foreground">{col.length} · {inr(col.reduce((a, l) => a + Number(l.estimated_monthly_value || 0), 0))}</span>
-                </div>
-                <div className="space-y-2">
-                  {col.slice(0, 50).map((l) => (
-                    <Link
-                      key={l.id}
-                      to="/admin/sales/prospects/$leadId"
-                      params={{ leadId: l.id }}
-                      draggable
-                      onDragStart={(e) => e.dataTransfer.setData("text/plain", l.id)}
-                      className="block rounded-xl border border-border bg-background p-2.5 text-sm shadow-sm hover:border-primary/50"
-                    >
-                      <div className="font-medium">{l.company_name}</div>
-                      <div className="text-xs text-muted-foreground">{l.contact_name || l.lead_code}</div>
-                      <div className="mt-1 flex justify-between text-xs"><span className="tabular-nums">{inr(l.estimated_monthly_value)}</span><span className="text-muted-foreground">{l.owner_name}</span></div>
-                    </Link>
-                  ))}
-                  {col.length > 50 && <p className="px-1 text-xs text-muted-foreground">+{col.length - 50} more — use list view</p>}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+        <DataPagination {...pg} label="leads" />
+      </RegisterCard>
 
-      <CreateLeadDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={(id) => navigate({ to: "/admin/sales/prospects/$leadId", params: { leadId: id } })} />
+      {createOpen && <NewLeadDialog viewAll={viewAll} meId={me.data?.candidate_id ?? null} onClose={() => setCreateOpen(false)} onCreated={(id) => navigate({ to: "/admin/sales/prospects/$leadId", params: { leadId: id } })} />}
+      {logFor && <LogActivityDialog lead={logFor} open onOpenChange={(o) => !o && setLogFor(null)} />}
     </div>
   );
 }
 
-function CreateLeadDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (id: string) => void }) {
+type Req = { designation_id: string; quantity: string; shift_hours: string; site_name: string; notes: string };
+const blankReq = (): Req => ({ designation_id: "", quantity: "1", shift_hours: "8", site_name: "", notes: "" });
+
+function NewLeadDialog({ viewAll, meId, onClose, onCreated }: { viewAll: boolean; meId: string | null; onClose: () => void; onCreated: (id: string) => void }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({ company_name: "", contact_name: "", contact_phone: "", contact_email: "", source: "", city: "", state: "", estimated_monthly_value: "", owner_name: "" });
+  const session = useHasSupabaseSession();
+  const des = useQuery({ queryKey: QK.designations, queryFn: fetchDesignations, enabled: session, staleTime: 10 * 60_000 });
+  const [f, setF] = useState({ company_name: "", contact_name: "", contact_phone: "", contact_email: "", city: "", state: "", address: "", source: "", notes: "" });
+  const [ownerId, setOwnerId] = useState<string | null>(meId);
+  const [reqs, setReqs] = useState<Req[]>([blankReq()]);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const updReq = (i: number, p: Partial<Req>) => setReqs(reqs.map((r, j) => (j === i ? { ...r, ...p } : r)));
   const create = useMutation({
-    mutationFn: async () => {
-      const { data: auth } = await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
-      const { data, error } = await crmDb.from("crm_leads").insert({
-        company_name: f.company_name.trim(), contact_name: f.contact_name.trim(), contact_phone: f.contact_phone.trim(),
-        contact_email: f.contact_email.trim(), source: f.source, city: f.city.trim(), state: f.state.trim(),
-        estimated_monthly_value: Number(f.estimated_monthly_value) || 0,
-        owner_name: f.owner_name.trim(),
-        owner_id: auth.user?.id ?? null, created_by: auth.user?.id ?? null,
-      }).select("id,lead_code").single();
-      if (error) throw new Error(error.message);
-      void logActivity({ module: CRM_MODULE, action: "create", entityType: "crm_leads", entityId: data.id, entityLabel: `${data.lead_code} ${f.company_name}` });
-      return String(data.id);
-    },
-    onSuccess: (id) => {
-      qc.invalidateQueries({ queryKey: ["crm"] });
-      toast.success("Prospect added");
-      onOpenChange(false);
-      setF({ company_name: "", contact_name: "", contact_phone: "", contact_email: "", source: "", city: "", state: "", estimated_monthly_value: "", owner_name: "" });
-      onCreated(id);
-    },
+    mutationFn: () => crmRpc<string>("crm_create_lead", {
+      _lead: { ...f, owner_id: ownerId ?? "" },
+      _requirements: reqs.filter((r) => r.designation_id).map((r) => ({ ...r, quantity: Number(r.quantity) || 1, shift_hours: Number(r.shift_hours) || 8 })),
+    }),
+    onSuccess: (id) => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Lead added — leadership has been told"); onClose(); onCreated(String(id)); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not add"),
   });
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader><DialogTitle>New prospect</DialogTitle></DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5 sm:col-span-2"><Label>Company *</Label><Input value={f.company_name} onChange={set("company_name")} /></div>
-          <div className="space-y-1.5"><Label>Contact person</Label><Input value={f.contact_name} onChange={set("contact_name")} /></div>
-          <div className="space-y-1.5"><Label>Phone</Label><Input value={f.contact_phone} inputMode="tel" onChange={set("contact_phone")} /></div>
-          <div className="space-y-1.5 sm:col-span-2"><Label>Email</Label><Input value={f.contact_email} type="email" onChange={set("contact_email")} /></div>
-          <div className="space-y-1.5"><Label>City</Label><Input value={f.city} onChange={set("city")} /></div>
-          <div className="space-y-1.5"><Label>State</Label><Input value={f.state} onChange={set("state")} /></div>
-          <div className="space-y-1.5">
-            <Label>Source</Label>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto">
+        <DialogHeader><DialogTitle>New lead</DialogTitle><DialogDescription>Who is the client, and what do they need?</DialogDescription></DialogHeader>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Client / company name" className="sm:col-span-2"><Input value={f.company_name} onChange={set("company_name")} autoFocus /></Field>
+          <Field label="Contact person"><Input value={f.contact_name} onChange={set("contact_name")} /></Field>
+          <Field label="Phone"><Input inputMode="tel" value={f.contact_phone} onChange={set("contact_phone")} /></Field>
+          <Field label="Email" className="sm:col-span-2"><Input type="email" value={f.contact_email} onChange={set("contact_email")} /></Field>
+          <Field label="Address" className="sm:col-span-2"><Input value={f.address} onChange={set("address")} /></Field>
+          <Field label="City"><Input value={f.city} onChange={set("city")} /></Field>
+          <Field label="State"><Input value={f.state} onChange={set("state")} /></Field>
+          <Field label="Where did it come from?">
             <Select value={f.source || undefined} onValueChange={(v) => setF({ ...f, source: v })}>
-              <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
               <SelectContent>{LEAD_SOURCES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-          <div className="space-y-1.5"><Label>Est. value / month (₹)</Label><Input value={f.estimated_monthly_value} inputMode="decimal" onChange={set("estimated_monthly_value")} /></div>
-          <div className="space-y-1.5 sm:col-span-2"><Label>Owner</Label><Input value={f.owner_name} placeholder="Who is handling this prospect" onChange={set("owner_name")} /></div>
+          </Field>
+          <Field label="Owner"><OwnerSelect value={ownerId} onChange={setOwnerId} disabled={!viewAll} /></Field>
+        </div>
+        <div className="space-y-2">
+          <div className="text-sm font-semibold">What they need</div>
+          {reqs.map((r, i) => (
+            <div key={i} className="grid grid-cols-2 gap-2 rounded-xl border border-border p-2 sm:grid-cols-[1.4fr_1fr_70px_90px]">
+              <Select value={r.designation_id || undefined} onValueChange={(v) => updReq(i, { designation_id: v })}>
+                <SelectTrigger className="col-span-2 sm:col-span-1" aria-label="Role"><SelectValue placeholder="Role" /></SelectTrigger>
+                <SelectContent className="max-h-72">{(des.data ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
+              </Select>
+              <Input aria-label="Site" placeholder="Site" value={r.site_name} onChange={(e) => updReq(i, { site_name: e.target.value })} />
+              <Input aria-label="People" inputMode="numeric" value={r.quantity} onChange={(e) => updReq(i, { quantity: e.target.value.replace(/\D/g, "") })} />
+              <Select value={r.shift_hours} onValueChange={(v) => updReq(i, { shift_hours: v })}>
+                <SelectTrigger aria-label="Shift"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="8">8 h</SelectItem><SelectItem value="10">10 h</SelectItem><SelectItem value="12">12 h</SelectItem></SelectContent>
+              </Select>
+              <Input className="col-span-2 sm:col-span-4" placeholder="Special asks (optional)" value={r.notes} onChange={(e) => updReq(i, { notes: e.target.value })} />
+            </div>
+          ))}
+          <Button variant="outline" size="sm" onClick={() => setReqs([...reqs, { ...blankReq(), site_name: reqs.at(-1)?.site_name ?? "" }])}><Plus className="mr-1 h-4 w-4" /> Add role</Button>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button disabled={f.company_name.trim().length < 2 || create.isPending} onClick={() => create.mutate()}>{create.isPending ? "Saving…" : "Add prospect"}</Button>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={f.company_name.trim().length < 2 || create.isPending} onClick={() => create.mutate()}>{create.isPending ? "Saving…" : "Add lead"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

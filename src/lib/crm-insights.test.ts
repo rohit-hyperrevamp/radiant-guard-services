@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import { currentQuote, nextStep, repPerformance, staleReasons, type LeadLike, type QuoteLike, type StageLike } from "./crm-insights";
+import { proposalHtml, proposalMailto, proposalTotal, type ProposalDoc } from "./crm-proposal";
+
+const stages: StageLike[] = [
+  { key: "new", is_won: false, is_lost: false, sort_order: 10 },
+  { key: "contacted", is_won: false, is_lost: false, sort_order: 20 },
+  { key: "quote_sent", is_won: false, is_lost: false, sort_order: 40 },
+  { key: "won", is_won: true, is_lost: false, sort_order: 90 },
+  { key: "lost", is_won: false, is_lost: true, sort_order: 100 },
+];
+const st = (k: string) => stages.find((s) => s.key === k);
+const NOW = new Date("2026-12-12T10:00:00+05:30").getTime();
+const daysAgo = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
+
+const lead = (o: Partial<LeadLike> = {}): LeadLike => ({
+  id: "L1", stage_key: "contacted", owner_id: "rep", created_by_candidate: "rep", created_at: daysAgo(20),
+  last_activity_at: daysAgo(1), next_follow_up_at: null, won_at: null, lost_at: null, estimated_monthly_value: 0, ...o,
+});
+const quote = (o: Partial<QuoteLike> = {}): QuoteLike => ({
+  id: "Q1", lead_id: "L1", version: 1, status: "draft", sent_at: null, client_response_at: null, updated_at: daysAgo(1), ...o,
+});
+
+describe("nextStep", () => {
+  it("walks the deal from call to approval with one action at a time", () => {
+    const base = { stage: st("contacted"), drafts: [], approval: null };
+    expect(nextStep({ ...base, hasCalls: false, quotes: [] }).action).toBe("log");
+    expect(nextStep({ ...base, hasCalls: true, quotes: [] }).action).toBe("proposal");
+    expect(nextStep({ ...base, hasCalls: true, quotes: [quote()] }).action).toBe("send");
+    expect(nextStep({ ...base, hasCalls: true, quotes: [quote({ status: "sent" })] }).action).toBe("response");
+    expect(nextStep({ ...base, hasCalls: true, quotes: [quote({ status: "changes" })] }).action).toBe("proposal");
+    const accepted = [quote({ status: "signed" })];
+    expect(nextStep({ ...base, hasCalls: true, quotes: accepted }).action).toBe("draft");
+    const noCard = [{ quote_id: "Q1", approval_status: "pending", lines: [{ has_rate_card: false }] }];
+    expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: noCard }).title).toBe("Rate card needed");
+    const ready = [{ quote_id: "Q1", approval_status: "pending", lines: [{ has_rate_card: true }] }];
+    expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: ready }).action).toBe("submit");
+    // A draft built from an older version does not count.
+    expect(nextStep({ ...base, hasCalls: true, quotes: [quote({ id: "Q2", version: 2, status: "signed" }), quote({ status: "rejected" })], drafts: ready }).action).toBe("draft");
+  });
+
+  it("shows waiting / decide while leadership reviews, and closed states", () => {
+    const pending = { status: "pending", can_decide: false, created_at: daysAgo(1) };
+    expect(nextStep({ stage: st("contacted"), hasCalls: true, quotes: [], drafts: [], approval: pending }).action).toBe("wait");
+    expect(nextStep({ stage: st("contacted"), hasCalls: true, quotes: [], drafts: [], approval: { ...pending, can_decide: true } }).action).toBe("decide");
+    expect(nextStep({ stage: st("won"), hasCalls: true, quotes: [], drafts: [], approval: null }).action).toBe("none");
+    expect(nextStep({ stage: st("lost"), hasCalls: true, quotes: [], drafts: [], approval: null }).action).toBe("reopen");
+  });
+
+  it("picks the newest live version", () => {
+    expect(currentQuote([quote({ version: 1, status: "changes" }), quote({ id: "Q2", version: 2 })])?.id).toBe("Q2");
+    expect(currentQuote([quote({ version: 3, status: "rejected" }), quote({ id: "Q2", version: 2 })])?.id).toBe("Q2");
+  });
+});
+
+describe("staleReasons", () => {
+  it("flags overdue follow-ups, silence, unanswered proposals and unsent acceptances", () => {
+    const kinds = (l: LeadLike, q: QuoteLike[] = [], a: { status: string; created_at: string } | null = null) =>
+      staleReasons(l, st(l.stage_key), q, a, NOW).map((s) => s.kind);
+    expect(kinds(lead())).toEqual([]);
+    expect(kinds(lead({ next_follow_up_at: daysAgo(2) }))).toEqual(["follow_up_overdue"]);
+    expect(kinds(lead({ last_activity_at: daysAgo(9) }))).toEqual(["no_activity"]);
+    expect(kinds(lead(), [quote({ status: "sent", sent_at: daysAgo(4) })])).toEqual(["client_reply_pending"]);
+    expect(kinds(lead(), [quote({ status: "sent", sent_at: daysAgo(1) })])).toEqual([]);
+    expect(kinds(lead(), [quote({ status: "changes", client_response_at: daysAgo(5) })])).toEqual(["changes_pending"]);
+    expect(kinds(lead(), [quote({ status: "signed", client_response_at: daysAgo(3) })])).toEqual(["not_submitted"]);
+    expect(kinds(lead(), [quote({ status: "signed", client_response_at: daysAgo(3) })], { status: "pending", created_at: daysAgo(3) })).toEqual(["approval_pending"]);
+    expect(kinds(lead({ stage_key: "won", last_activity_at: daysAgo(40) }))).toEqual([]);
+  });
+});
+
+describe("repPerformance", () => {
+  it("counts leads, calls and wins per rep for today, this month and last month", () => {
+    const now = new Date(NOW);
+    const leads: LeadLike[] = [
+      lead({ id: "a", created_at: daysAgo(0), stage_key: "won", won_at: daysAgo(0), estimated_monthly_value: 50000 }),
+      lead({ id: "b", created_at: new Date("2026-11-05T10:00:00+05:30").toISOString(), stage_key: "won", won_at: new Date("2026-11-20T10:00:00+05:30").toISOString(), estimated_monthly_value: 30000 }),
+      lead({ id: "c", stage_key: "lost", lost_at: daysAgo(2) }),
+      lead({ id: "d", owner_id: "rep2", created_by_candidate: "rep2" }),
+    ];
+    const acts = [
+      { lead_id: "a", activity_type: "call", actor_id: "rep", created_at: daysAgo(0) },
+      { lead_id: "a", activity_type: "stage_change", actor_id: "rep", created_at: daysAgo(0) },
+      { lead_id: "b", activity_type: "meeting", actor_id: "rep", created_at: new Date("2026-11-10T10:00:00+05:30").toISOString() },
+    ];
+    const s = repPerformance(leads, stages, acts, now).get("rep")!;
+    expect(s.created.today).toBe(1);
+    expect(s.created.lastMonth).toBe(2); // "b" and "c" (created 20 days ago)
+    expect(s.calls).toEqual({ today: 1, month: 1, lastMonth: 1 });
+    expect(s.won).toEqual({ today: 1, month: 1, lastMonth: 1 });
+    expect(s.wonValue).toEqual({ month: 50000, lastMonth: 30000 });
+    expect(s.lostMonth).toBe(1);
+    expect(s.conversion).toBe(67);
+    expect(s.history.at(-1)).toMatchObject({ month: "2026-12", won: 1, value: 50000 });
+    expect(repPerformance(leads, stages, acts, now).get("rep2")!.openLeads).toBe(1);
+  });
+});
+
+describe("proposal document", () => {
+  const doc: ProposalDoc = {
+    quoteNo: "P-LEAD1001", version: 2, date: "2026-12-12", validUntil: null, company: "Acme <Pvt>", contactName: "Ravi",
+    city: "Pune", notes: "", repName: "Asha",
+    lines: [{ designation_label: "Security Guard", site_name: "Gate 1", quantity: 3, shift_hours: 12, billing_rate: 25000.5 }],
+  };
+  it("totals exactly and escapes client text", () => {
+    expect(proposalTotal(doc.lines)).toBe(75001.5);
+    const html = proposalHtml(doc, "/logo.png");
+    expect(html).toContain("Acme &lt;Pvt&gt;");
+    expect(html).not.toContain("Acme <Pvt>");
+    expect(html).toContain("Rs 75,001.50");
+    expect(html).toContain("Gate 1");
+  });
+  it("builds a mailto with subject and body", () => {
+    const url = proposalMailto(doc, " buyer@acme.in ");
+    expect(url.startsWith("mailto:buyer%40acme.in?subject=")).toBe(true);
+    expect(decodeURIComponent(url)).toContain("3 × Security Guard at Gate 1");
+  });
+});
