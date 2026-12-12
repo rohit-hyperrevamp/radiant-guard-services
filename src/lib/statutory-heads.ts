@@ -25,6 +25,10 @@ export function ledgerStage(row: {
   if (["cancelled", "canceled", "void", "deleted"].includes(status)) return "cancelled";
   return ["completed", "processed", "paid"].includes(status) ? "posted" : "pending";
 }
+/** Payroll status values meaning the run's money is final (posted to the ledgers). */
+export function payrollRunIsProcessed(status: string | null | undefined): boolean {
+  return ["processed", "completed"].includes(String(status ?? "").toLowerCase());
+}
 export function inLedgerScope(row: { status?: string | null }, scope: LedgerScope): boolean {
   const stage = ledgerStage(row);
   return stage !== "cancelled" && (scope === "all" || stage === scope);

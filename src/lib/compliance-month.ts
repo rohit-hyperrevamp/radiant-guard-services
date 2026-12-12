@@ -5,6 +5,7 @@ import {
   originalUnitId,
   payrollReferenceId,
   inLedgerScope,
+  payrollRunIsProcessed,
   type LedgerScope,
 } from "@/lib/statutory-heads";
 
@@ -67,13 +68,20 @@ export async function fetchComplianceMonth(ym: string) {
   const runIds = [
     ...new Set([...deds, ...contribs].map(payrollReferenceId).filter((id): id is string => !!id)),
   ];
-  const runs = await fetchInChunks<{ id: string; unit_id: string | null }>(runIds, (ids, a, b) =>
-    supabase.from("payroll_runs").select("id,unit_id").in("id", ids).order("id").range(a, b),
+  const runs = await fetchInChunks<{ id: string; unit_id: string | null; payroll_status: string | null }>(runIds, (ids, a, b) =>
+    supabase.from("payroll_runs").select("id,unit_id,payroll_status").in("id", ids).order("id").range(a, b),
   );
   const map = new Map(runs.map((r) => [r.id, r.unit_id]));
+  const status = new Map(runs.map((r) => [r.id, r.payroll_status]));
+  // A payroll posting counts only while its payroll is still Processed: a reopened run's
+  // leftover ledger rows are shown as pending ("payroll reopened"), never as paid.
+  const live = <T extends { status: string | null }>(r: T & Parameters<typeof payrollReferenceId>[0]): T => {
+    const run = payrollReferenceId(r);
+    return run && r.source_kind === "payroll_run" && !payrollRunIsProcessed(status.get(run)) ? { ...r, status: "payroll_reopened" } : r;
+  };
   return {
-    deds: deds.map((r) => ({ ...r, unit_id: originalUnitId(r, map) })),
-    contribs: contribs.map((r) => ({ ...r, unit_id: originalUnitId(r, map) })),
+    deds: deds.map((r) => live({ ...r, unit_id: originalUnitId(r, map) })),
+    contribs: contribs.map((r) => live({ ...r, unit_id: originalUnitId(r, map) })),
   };
 }
 export const complianceMonthQuery = (ym: string, scope: LedgerScope = "posted") => ({

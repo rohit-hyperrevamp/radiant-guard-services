@@ -239,7 +239,7 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
                     <div className="max-w-[28rem] whitespace-normal text-[11px] text-muted-foreground">{h.what}</div>
                     {t && t.pendingPeople > 0 && (
                       <div className="text-[11px] text-warning">
-                        + {complianceMoney(t.pendingEe + t.pendingEr)} for {t.pendingPeople} people not yet posted (unprocessed or imported)
+                        + {complianceMoney(t.pendingEe + t.pendingEr)} for {t.pendingPeople} people not counted (payroll not processed, reopened, or imported)
                       </div>
                     )}
                   </td>
