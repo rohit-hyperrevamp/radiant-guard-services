@@ -157,6 +157,7 @@ function writeDashboardCountsSnapshot(key: string, value: DashboardCounts) {
 
 import { EmployeeInsightsSection } from "@/components/EmployeeInsightsSection";
 import { PendingTracker } from "@/components/PendingTracker";
+import { MyPendingItems } from "@/components/MyPendingItems";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
 import { OpenPositionsCard } from "@/components/recruitment/OpenPositionsCard";
 import { MySalesCard, SalesTeamCard } from "@/components/sales/SalesDashboardCards";
@@ -1171,7 +1172,7 @@ function DashboardPage() {
             description="Payroll status for the selected payroll window — open, ready for your approval, approved and processed."
             crumbs={[{ label: "Dashboard" }]}
           />
-          <MyUpcomingInterviewsCard />
+          <MyPendingAndInterviews />
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 pb-0.5">
             <PayrollWindowPeriodPicker
               options={periodSelection.options}
@@ -1260,7 +1261,7 @@ function DashboardPage() {
             description="Your assigned clients, payroll schedules, dividing factors and salary-slip requirements."
             crumbs={[{ label: "Dashboard" }]}
           />
-          <MyUpcomingInterviewsCard />
+          <MyPendingAndInterviews />
           <HrExecutiveDashboard />
           <div className="my-4 grid min-h-[124px] grid-cols-1 empty:hidden sm:min-h-[172px]"><DocumentFollowupPanel tile /></div>
           <DepartmentTeamCard />
@@ -1273,6 +1274,7 @@ function DashboardPage() {
     return (
       <DashboardShell>
         <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
+          <MyPendingItems className="mb-3 sm:mb-4" />
           <DriverHome />
         </div>
       </DashboardShell>
@@ -1288,7 +1290,7 @@ function DashboardPage() {
             description="Vehicles, drivers and assets in one view — vehicles in use, running spend, insurance / PUC renewals, asset value and loans."
             crumbs={[{ label: "Dashboard" }]}
           />
-          <MyUpcomingInterviewsCard />
+          <MyPendingAndInterviews />
           <TransportFleetAssetsTiles />
           {canWidget("transport") && <div className="my-4"><TransportSummaryCard /></div>}
           <DepartmentTeamCard />
@@ -1308,7 +1310,7 @@ function DashboardPage() {
             description="Live inventory overview with stock value, quantities, procurement, transfers, and issuances."
             crumbs={[{ label: "Dashboard" }]}
           />
-          <MyUpcomingInterviewsCard />
+          <MyPendingAndInterviews />
           <InventoryOwnerDashboard />
           <DepartmentTeamCard />
         </DashboardShell>
@@ -1326,7 +1328,7 @@ function DashboardPage() {
               description="Your sites with an active contract — which have attendance and which have none."
               crumbs={[{ label: "Dashboard" }]}
             />
-            <MyUpcomingInterviewsCard />
+            <MyPendingAndInterviews />
             <UnitAttendanceCoverage />
             <DepartmentTeamCard />
           </div>
@@ -1345,7 +1347,7 @@ function DashboardPage() {
               description="Live field officers, site-visit progress, and field officer deployment."
               crumbs={[{ label: "Dashboard" }]}
             />
-            <MyUpcomingInterviewsCard />
+            <MyPendingAndInterviews />
             <OperationsRadarSummary expanded />
             <DepartmentTeamCard />
             <LiveFieldOfficersCard />
@@ -1432,7 +1434,7 @@ function DashboardPage() {
   return (
     <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
       <div className="mb-3 empty:hidden sm:mb-4">
-        <MyUpcomingInterviewsCard />
+        <MyPendingAndInterviews />
       </div>
       <div className="mb-3 space-y-3 sm:mb-4 sm:space-y-4">
           {/* Overview header (reference: "Welcome back" title on the canvas, pill controls on the right) */}
@@ -2053,8 +2055,14 @@ function Shell({
   );
 }
 
-function MyUpcomingInterviewsCard() {
-  return <InterviewsOnlyCard />;
+/** Top of every role's dashboard: "My pending" (dashboard::w_my_pending) then my upcoming interviews. */
+function MyPendingAndInterviews() {
+  return (
+    <div className="space-y-3 empty:hidden sm:space-y-4">
+      <MyPendingItems />
+      <InterviewsOnlyCard />
+    </div>
+  );
 }
 
 function TileHeader({

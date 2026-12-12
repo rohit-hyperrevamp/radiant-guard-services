@@ -57,6 +57,7 @@ import { ContractDesignationFollowUp } from "@/components/ContractDesignationFol
 import { VisitProofs } from "@/components/VisitProofs";
 import { TasksSummaryTile, useTaskSummary } from "@/components/TasksSummaryTile";
 import { OpenPositionsCard } from "@/components/recruitment/OpenPositionsCard";
+import { MyPendingItems } from "@/components/MyPendingItems";
 import { createThrottle } from "@/lib/dashboard-realtime";
 import { DeferredMount } from "@/components/DashboardLazy";
 import { errorText } from "@/lib/form-copy";
@@ -836,6 +837,7 @@ function FieldOfficerDashboard() {
   return (
     <DashboardShell rightExtras={<FoPeopleInsights />} fixedRightRail>
       <div className="space-y-3 sm:space-y-4">
+        <MyPendingItems />
         <SecondaryDutyCard />
         <AttendanceTodayCard />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

@@ -309,6 +309,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "w_team_clients", label: "Team members & client attendance", path: "", icon: LayoutDashboard },
       { key: "w_open_positions", label: "Open positions (job openings for referrals)", path: "", icon: LayoutDashboard },
       { key: "w_pending_approvals", label: "Pending approvals tracker (who it waits on, nudge)", path: "", icon: LayoutDashboard },
+      { key: "w_my_pending", label: "My pending: approvals, documents, tasks, claims & unread notices waiting on me", path: "", icon: LayoutDashboard },
       { key: "w_sales", label: "Sales team: pipeline, stale leads & alerts (needs Sales view-all)", path: "", icon: LayoutDashboard },
       { key: "w_sales_mine", label: "My sales: follow-ups due & alerts to acknowledge", path: "", icon: LayoutDashboard },
       { key: "w_team_people_only", label: "Show only own team in Live staff, birthdays & anniversaries (switch on to limit)", path: "", icon: LayoutDashboard },

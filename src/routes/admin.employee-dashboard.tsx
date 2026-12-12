@@ -31,6 +31,7 @@ import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
 import { DashboardShell } from "@/components/LiveFeed";
 import { TasksSummaryTile, useTaskSummary } from "@/components/TasksSummaryTile";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
+import { MyPendingItems } from "@/components/MyPendingItems";
 import { RingDial } from "@/components/Gauge";
 import { CardFill } from "@/components/ModuleDashKit";
 import { DotMatrix, NEGATIVE, SlitRing, shade } from "@/components/viz/Viz";
@@ -670,6 +671,8 @@ function EmployeeDashboard() {
               )}
             </div>
           </header>
+
+          <MyPendingItems />
 
           <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row">
           <div className="min-w-0 lg:flex-[3] [&>*]:h-full">
