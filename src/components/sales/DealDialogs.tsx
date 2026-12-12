@@ -1,6 +1,6 @@
 // Deal-page dialogs. Each one is a single step of the deal with one obvious button; every save is
 // one crm_* database call so nothing is left half done.
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Download, Mail, Plus, Send, Trash2, X, XCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -190,9 +190,11 @@ export function ProposalEditorDialog({
 }
 
 function RateTemplateDialog({ designationId, onClose, onPick }: { designationId: string; onClose: () => void; onPick: (t: RateTemplate) => void }) {
-  const q = useQuery({ queryKey: ["crm", "rate-templates", designationId], queryFn: () => crmRpc<RateTemplate[]>("crm_rate_templates", { _designation: designationId }) });
   const [s, setS] = useState("");
-  const rows = useMemo(() => (q.data ?? []).filter((t) => `${t.contract_code} ${t.unit_code} ${t.unit_name}`.toLowerCase().includes(s.trim().toLowerCase())), [q.data, s]);
+  // Search runs on the server across every live contract (not just the first 40 loaded).
+  const search = useDeferredValue(s.trim());
+  const q = useQuery({ queryKey: ["crm", "rate-templates", designationId, search], queryFn: () => crmRpc<RateTemplate[]>("crm_rate_templates", { _designation: designationId, _search: search }) });
+  const rows = q.data ?? [];
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
