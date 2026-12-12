@@ -160,6 +160,32 @@ function readUser(): { phone: string; role: string } {
   }
 }
 
+// Notices read "… by <name>", not a phone number. One lookup per phone, cached.
+const actorNames = new Map<string, Promise<string>>();
+function actorName(phone: string): Promise<string> {
+  const digits = phone.replace(/\D/g, "").slice(-10);
+  if (digits.length !== 10) return Promise.resolve(phone);
+  let hit = actorNames.get(digits);
+  if (!hit) {
+    hit = (async () => {
+      try {
+        const { data } = await supabase
+          .from("candidates" as never)
+          .select("full_name")
+          .eq("mobile", digits)
+          .limit(1)
+          .maybeSingle();
+        const name = ((data as { full_name?: string | null } | null)?.full_name ?? "").trim();
+        return name || phone;
+      } catch {
+        return phone;
+      }
+    })();
+    actorNames.set(digits, hit);
+  }
+  return hit;
+}
+
 export type LogParams = {
   module: string;
   action: string;
@@ -251,7 +277,7 @@ export async function logActivity(p: LogParams): Promise<void> {
       await notifyAdmins({
         type: `${p.module}:${p.action}`.toLowerCase().replace(/\s+/g, "_"),
         title: `${p.module} — ${actionTitle}`,
-        message: `${actionTitle} ${label}${phone ? ` by ${phone}` : ""}`,
+        message: `${actionTitle} ${label}${phone ? ` by ${await actorName(phone)}` : ""}`,
         link,
         entityType: p.entityType ?? "",
         entityId: p.entityId ?? "",

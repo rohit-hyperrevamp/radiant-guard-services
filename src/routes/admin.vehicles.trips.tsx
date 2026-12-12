@@ -284,13 +284,21 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
       if (end && end <= start) throw new Error("End time must be after the start time");
       if (chosenDriver?.busy_with) throw new Error(`The driver is on another trip: ${chosenDriver.busy_with}`);
       if (chosenVehicle?.busy_with) throw new Error(`The vehicle is on another trip: ${chosenVehicle.busy_with}`);
-      const { error } = await supabase.from("driver_trips" as never).insert({
+      const row = {
         driver_id: driverId, vehicle_id: vehicleId, trip_date: date, start_time: start, end_time: end || null,
         purpose_kind: purposeKind, purpose: purpose.trim(), customer_id: customerId || null, unit_id: unitId || null,
         passengers: passengers.trim(), from_location: fromLoc.trim(), to_location: toLoc.trim(), notes: notes.trim(), status: "pending",
-      } as never);
+      };
+      // Reassign updates the declined trip itself (back to "waiting for driver"),
+      // so it leaves the "Declined — needs reassign" list instead of staying there
+      // next to a second copy.
+      const { error } = initial.id
+        ? await supabase.from("driver_trips" as never)
+            .update({ ...row, declined_at: null, decline_reason: "", accepted_at: null } as never)
+            .eq("id", initial.id)
+        : await supabase.from("driver_trips" as never).insert(row as never);
       if (error) throw error;
-      void logActivity({ module: "Trips", action: "create", entityType: "driver_trips", entityLabel: toLoc.trim(), details: { trip_date: date, start_time: start, vehicle_id: vehicleId, driver_id: driverId } });
+      void logActivity({ module: "Trips", action: initial.id ? "reassign" : "create", entityType: "driver_trips", entityId: initial.id, entityLabel: toLoc.trim(), details: { trip_date: date, start_time: start, vehicle_id: vehicleId, driver_id: driverId } });
     },
     onSuccess: () => { toast.success("Trip booked — the driver has been told"); onSaved(); onClose(); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Trip could not be booked"),
