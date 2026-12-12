@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, Download, Image as ImageIcon, Pencil, Plus, Receipt, Trash2, Wallet, X, Clock3, HandCoins, Map as MapIcon, Calculator, Route as RouteIcon } from "lucide-react";
+import { Check, CheckCircle2, ChevronRight, Download, FileDown, Image as ImageIcon, Pencil, Plus, Receipt, Trash2, Wallet, X, Clock3, HandCoins, Map as MapIcon, Calculator, Route as RouteIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -43,6 +43,8 @@ import { AddExpenseDialog, expenseLabel, type EditableExpense } from "@/componen
 import { errorText } from "@/lib/form-copy";
 import { FIELD_TRAVEL_EXPENSE_TYPE, fetchClaimsForExpenses, repriceTravelClaim, type TravelClaim } from "@/lib/field-travel";
 import { TravelRatesDialog, TravelRouteDialog, travelClaimSummary } from "@/components/transport/expenses/FieldTravel";
+import { PersonHistoryDialog, downloadHistoryPdf, type HistoryPerson } from "@/components/transport/expenses/PersonHistory";
+import type { HistoryExpense } from "@/lib/spend-history";
 
 type Search = { status?: string; id?: string };
 
@@ -72,7 +74,7 @@ type Row = EditableExpense & {
 };
 
 type Tab = "submitted" | "owed" | "reimbursed" | "rejected" | "all";
-type Period = "today" | "week" | "month" | "custom";
+type Period = "today" | "yesterday" | "week" | "month" | "last_month" | "custom" | "range";
 
 const num = (v: unknown) => (v == null ? 0 : Number(v) || 0);
 
@@ -112,9 +114,28 @@ function toRow(r: Record<string, unknown>): Row {
 }
 
 /** First and last day (inclusive) of the chosen period, as IST dates. */
-function periodRange(period: Period, month: string): { from: string; to: string; label: string } {
+function periodRange(period: Period, month: string, rangeFrom = "", rangeTo = ""): { from: string; to: string; label: string } {
   const today = indiaToday();
   if (period === "today") return { from: today, to: today, label: "Today" };
+  if (period === "yesterday") {
+    const d = new Date(`${today}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 1);
+    const y = d.toISOString().slice(0, 10);
+    return { from: y, to: y, label: "Yesterday" };
+  }
+  if (period === "range") {
+    const ok = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+    const f = ok(rangeFrom) ? rangeFrom : `${today.slice(0, 7)}-01`;
+    const t = ok(rangeTo) ? rangeTo : today;
+    const [a, b] = f <= t ? [f, t] : [t, f];
+    return { from: a, to: b, label: a === b ? "Chosen day" : "Chosen dates" };
+  }
+  if (period === "last_month") {
+    const [y, m] = today.slice(0, 7).split("-").map(Number);
+    const first = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10);
+    const last = new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10);
+    return { from: first, to: last, label: "Last month" };
+  }
   if (period === "week") {
     const d = new Date(`${today}T00:00:00Z`);
     const dow = (d.getUTCDay() + 6) % 7; // Monday = 0
@@ -147,6 +168,8 @@ function ExpensesPage() {
   const [tab, setTab] = useSessionState<Tab>(`${SS}:tab`, "submitted");
   const [period, setPeriod] = useSessionState<Period>(`${SS}:period`, "month");
   const [month, setMonth] = useSessionState<string>(`${SS}:month`, () => indiaToday().slice(0, 7));
+  const [rangeFrom, setRangeFrom] = useSessionState<string>(`${SS}:rangeFrom`, () => `${indiaToday().slice(0, 7)}-01`);
+  const [rangeTo, setRangeTo] = useSessionState<string>(`${SS}:rangeTo`, () => indiaToday());
   const [driver, setDriver] = useSessionState<string>(`${SS}:driver`, "all");
   const [vehicle, setVehicle] = useSessionState<string>(`${SS}:vehicle`, "all");
   const [category, setCategory] = useSessionState<string>(`${SS}:category`, "all");
@@ -164,7 +187,7 @@ function ExpensesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search.status, search.id]);
 
-  const range = periodRange(period, month);
+  const range = periodRange(period, month, rangeFrom, rangeTo);
 
   const entriesQ = useQuery({
     queryKey: [...QK, range.from, range.to, search.id ?? ""],
@@ -254,11 +277,12 @@ function ExpensesPage() {
   const periodRows = useMemo(() => filteredBase.filter(inPeriod), // eslint-disable-next-line react-hooks/exhaustive-deps
     [filteredBase, range.from, range.to]);
   const periodSummary = useMemo(() => summarizeExpenses(periodRows), [periodRows]);
+  const periodRowsAll = periodRows;
   const waiting = useMemo(() => summarizeExpenses(filteredBase.filter((r) => r.status === "submitted" || owedRow(r))), [filteredBase]);
 
   // Selection for bulk review.
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  useEffect(() => setSelected(new Set()), [tab, driver, vehicle, category, period, month]);
+  useEffect(() => setSelected(new Set()), [tab, driver, vehicle, category, period, month, rangeFrom, rangeTo]);
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const selectedRows = rows.filter((r) => selected.has(r.id));
 
@@ -277,6 +301,51 @@ function ExpensesPage() {
     },
     onError: (e) => toast.error(errorText(e, "Could not save the review")),
   });
+
+  // Person history (drivers and field officers): their expenses in the period, as history items.
+  const kindOf = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of all) if (r.submitted_by && (r.expense_type === FIELD_TRAVEL_EXPENSE_TYPE || m.get(r.submitted_by) !== "Field officer")) m.set(r.submitted_by, r.expense_type === FIELD_TRAVEL_EXPENSE_TYPE ? "Field officer" : "Driver");
+    return m;
+  }, [all]);
+  const personOf = (id: string): HistoryPerson => {
+    if (id === "office") return { id, name: "Office entries", code: null, kind: "Office" };
+    const r = all.find((x) => x.submitted_by === id);
+    return { id, name: r?.submitter?.full_name ?? driverName(id), code: r?.submitter?.employee_code ?? null, kind: kindOf.get(id) ?? "Driver" };
+  };
+  const toHistory = (r: Row): HistoryExpense => {
+    const travel = travelOf(r);
+    const proofs = ([["Odometer", r.odometer_photo_url], ["Receipt", r.receipt_photo_url], ["Pump", r.pump_photo_url], ["Filling", r.filling_photo_url]] as const)
+      .filter(([, v]) => !!v).map(([label, value]) => ({ label, value }));
+    return {
+      id: r.id, entry_date: r.entry_date, entry_time: r.entry_time, expense_type: r.expense_type,
+      label: expenseLabel(r.expense_type), vehicle: travel ? "Own vehicle" : vehMap.get(r.vehicle_id) ?? "—",
+      amount: r.amount, amount_known: !(travel && travel.amount == null),
+      payment: ALL_PAYMENT_MODE_LABEL[r.payment_mode] ?? (r.payment_mode || "—"),
+      status: r.status, status_label: EXPENSE_STATUS_LABEL[r.status] ?? r.status, owed: owedRow(r),
+      detail: travel ? travelClaimSummary(travel)
+        : [r.expense_type === "fuel" && r.quantity ? `${r.quantity} L${r.fuel_type ? ` ${r.fuel_type}` : ""}` : "", r.odometer_km ? `Odometer ${r.odometer_km.toLocaleString("en-IN")} km` : "", r.description, r.notes].filter(Boolean).join(" · "),
+      where: r.location_text, geo: r.geo_lat != null && r.geo_lng != null ? { lat: r.geo_lat, lng: r.geo_lng } : null,
+      km: travel ? Number(travel.total_km) || 0 : 0, proofs, reject_reason: r.reject_reason, claim_id: travel ? travel.id : null,
+    };
+  };
+  // Everything in the period for a person (all statuses, other filters respected).
+  const periodExpensesOf = (id: string) =>
+    periodRowsAll.filter((r) => (id === "office" ? !r.submitted_by : r.submitted_by === id)).map(toHistory);
+  const [historyFor, setHistoryFor] = useState<HistoryPerson | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const downloadAllPdf = async () => {
+    const ids = [...new Set(periodRowsAll.map((r) => r.submitted_by ?? "office"))];
+    if (!ids.length) { toast.error("No expenses in this period."); return; }
+    setPdfBusy(true);
+    await downloadHistoryPdf({
+      people: ids.map(personOf).sort((a, b) => a.name.localeCompare(b.name)),
+      expensesOf: periodExpensesOf, range, vehicleName: (id) => vehMap.get(id) ?? "—",
+      title: "All drivers & field officers",
+      fileName: `Transport-expenses-${range.from}-to-${range.to}.pdf`,
+    });
+    setPdfBusy(false);
+  };
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
@@ -326,7 +395,7 @@ function ExpensesPage() {
     <div>
       <PageHeader
         title={TRANSPORT.expenses}
-        description="Drivers send fuel and other expenses from their phone. Check the photos, approve or reject, then mark the money paid back."
+        description="Drivers and field officers send fuel, travel and other expenses from their phone. Check the photos, approve or reject, mark the money paid back — and open anyone's day-by-day history."
         crumbs={[{ label: TRANSPORT.module, to: "/admin/vehicles" }, { label: TRANSPORT.expenses }]}
         primaryAction={canReview ? { label: "Add expense", icon: Plus, onClick: () => setOpen(true) } : undefined}
         actions={
@@ -347,7 +416,18 @@ function ExpensesPage() {
         }
       />
 
-      <TotalsPanel summary={tab === "submitted" || tab === "owed" ? waiting : periodSummary} title={tab === "submitted" || tab === "owed" ? "Waiting now" : range.label} driverName={driverName} vehicleName={(id) => vehMap.get(id) ?? "—"} />
+      <TotalsPanel
+        summary={tab === "submitted" || tab === "owed" ? waiting : periodSummary}
+        title={tab === "submitted" || tab === "owed" ? "Waiting now" : range.label}
+        driverName={driverName}
+        kindOf={(id) => (id === "office" ? "Office" : kindOf.get(id) ?? "Driver")}
+        vehicleName={(id) => vehMap.get(id) ?? "—"}
+        dayRows={periodRows}
+        onOpenPerson={(id) => setHistoryFor(personOf(id))}
+        onOpenDay={(d) => { setPeriod("range"); setRangeFrom(d); setRangeTo(d); setTab("all"); }}
+        onDownloadPdf={() => void downloadAllPdf()}
+        pdfBusy={pdfBusy}
+      />
 
       <RegisterCard
         title="Expenses"
@@ -367,16 +447,25 @@ function ExpensesPage() {
               <SelectTrigger className="h-10 w-full rounded-full sm:w-40" aria-label="Period"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="today">Today</SelectItem>
+                <SelectItem value="yesterday">Yesterday</SelectItem>
                 <SelectItem value="week">This week</SelectItem>
                 <SelectItem value="month">This month</SelectItem>
+                <SelectItem value="last_month">Last month</SelectItem>
                 <SelectItem value="custom">Choose month</SelectItem>
+                <SelectItem value="range">Choose dates</SelectItem>
               </SelectContent>
             </Select>
+            {period === "range" && (
+              <>
+                <Input type="date" aria-label="From date" value={rangeFrom} max={indiaToday()} onChange={(e) => setRangeFrom(e.target.value)} className="h-10 w-full rounded-full sm:w-40" />
+                <Input type="date" aria-label="To date" value={rangeTo} max={indiaToday()} onChange={(e) => setRangeTo(e.target.value)} className="h-10 w-full rounded-full sm:w-40" />
+              </>
+            )}
             {period === "custom" && <Input type="month" aria-label="Month" value={month} max={indiaToday().slice(0, 7)} onChange={(e) => setMonth(e.target.value)} className="h-10 w-full rounded-full sm:w-44" />}
             <Select value={driver} onValueChange={setDriver}>
-              <SelectTrigger className="h-10 w-full rounded-full sm:w-48" aria-label="Driver"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-10 w-full rounded-full sm:w-48" aria-label="Person"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All drivers</SelectItem>
+                <SelectItem value="all">All people</SelectItem>
                 <SelectItem value="office">Office entries</SelectItem>
                 {drivers.map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
               </SelectContent>
@@ -500,6 +589,14 @@ function ExpensesPage() {
 
       <TravelRatesDialog open={ratesOpen} onOpenChange={setRatesOpen} canEdit={canReview} />
       <TravelRouteDialog claim={routeFor?.claim ?? null} officer={routeFor?.officer ?? ""} onClose={() => setRouteFor(null)} />
+      <PersonHistoryDialog
+        person={historyFor}
+        expenses={historyFor ? periodExpensesOf(historyFor.id) : []}
+        range={range}
+        vehicleName={(id) => vehMap.get(id) ?? "—"}
+        onViewRoute={(expenseId) => { const r = all.find((x) => x.id === expenseId); const c = r && travelOf(r); if (c) setRouteFor({ claim: c, officer: r?.submitter?.full_name ?? "Officer" }); }}
+        onClose={() => setHistoryFor(null)}
+      />
 
       <AddExpenseDialog
         open={open}
@@ -523,20 +620,39 @@ function ProofButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-function TotalsPanel({ summary, title, driverName, vehicleName }: {
-  summary: ReturnType<typeof summarizeExpenses>; title: string; driverName: (id: string) => string; vehicleName: (id: string) => string;
+function TotalsPanel({ summary, title, driverName, kindOf, vehicleName, dayRows, onOpenPerson, onOpenDay, onDownloadPdf, pdfBusy }: {
+  summary: ReturnType<typeof summarizeExpenses>; title: string; driverName: (id: string) => string; kindOf: (id: string) => string;
+  vehicleName: (id: string) => string; dayRows: Row[]; onOpenPerson: (id: string) => void; onOpenDay: (date: string) => void;
+  onDownloadPdf: () => void; pdfBusy: boolean;
 }) {
-  const [view, setView] = useState<"driver" | "vehicle" | "type">("driver");
+  const [view, setView] = useState<"driver" | "day" | "vehicle" | "type">("driver");
   const groups = view === "driver" ? summary.byDriver : view === "vehicle" ? summary.byVehicle : [];
+  const days = useMemo(() => {
+    const m = new Map<string, { date: string; total: number; count: number; people: Set<string> }>();
+    for (const r of dayRows) {
+      if (r.status === "rejected") continue;
+      const g = m.get(r.entry_date) ?? { date: r.entry_date, total: 0, count: 0, people: new Set<string>() };
+      g.total += r.amount;
+      g.count += 1;
+      g.people.add(r.submitted_by ?? "office");
+      m.set(r.entry_date, g);
+    }
+    return [...m.values()].sort((a, b) => b.date.localeCompare(a.date));
+  }, [dayRows]);
   return (
     <section className="mb-4 rounded-[22px] bg-card p-4 sm:p-5" aria-label="Totals">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-medium text-foreground">Totals · {title}</h2>
-        <RegisterTabs label="Totals by" value={view} onChange={(v) => setView(v as typeof view)} items={[
-          { value: "driver", label: "By driver" }, { value: "vehicle", label: "By vehicle" }, { value: "type", label: "By type" },
-        ]} />
+        <div className="flex flex-wrap items-center gap-2">
+          <RegisterTabs label="Totals by" value={view} onChange={(v) => setView(v as typeof view)} items={[
+            { value: "driver", label: "By person" }, { value: "day", label: "By day" }, { value: "vehicle", label: "By vehicle" }, { value: "type", label: "By type" },
+          ]} />
+          <Button size="sm" variant="outline" className="rounded-full" onClick={onDownloadPdf} disabled={pdfBusy}>
+            <FileDown className="mr-1.5 h-4 w-4" />{pdfBusy ? "Preparing…" : "Download PDF"}
+          </Button>
+        </div>
       </div>
-      {summary.count === 0 ? <p className="text-sm text-muted-foreground">No expenses here.</p> : view === "type" ? (
+      {summary.count === 0 && view !== "day" ? <p className="text-sm text-muted-foreground">No expenses here.</p> : view === "type" ? (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {(Object.keys(summary.byCategory) as ExpenseCategory[]).map((k) => (
             <div key={k} className="rounded-2xl bg-muted/50 p-3">
@@ -545,17 +661,39 @@ function TotalsPanel({ summary, title, driverName, vehicleName }: {
             </div>
           ))}
         </div>
+      ) : view === "day" ? (
+        days.length === 0 ? <p className="text-sm text-muted-foreground">No expenses here.</p> : (
+          <div className="max-h-64 overflow-y-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-[12px] text-muted-foreground"><th className="py-1.5 font-medium">Day</th><th className="py-1.5 text-right font-medium">Expenses</th><th className="py-1.5 text-right font-medium">People</th><th className="py-1.5 text-right font-medium">Total</th><th className="py-1.5" aria-label="Open" /></tr></thead>
+              <tbody>
+                {days.map((d) => (
+                  <tr key={d.date} className="cursor-pointer border-t border-border hover:bg-secondary/60" onClick={() => onOpenDay(d.date)}>
+                    <td data-label="Day" className="py-1.5">{fmtDate(d.date)}</td>
+                    <td data-label="Expenses" className="py-1.5 text-right tabular-nums">{d.count}</td>
+                    <td data-label="People" className="py-1.5 text-right tabular-nums">{d.people.size}</td>
+                    <td data-label="Total" className="py-1.5 text-right font-medium tabular-nums">{rupees(d.total)}</td>
+                    <td data-label="Open" className="py-1.5 text-right"><ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
       ) : (
         <div className="max-h-64 overflow-y-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-[12px] text-muted-foreground"><th className="py-1.5 font-medium">{view === "driver" ? "Driver" : "Vehicle"}</th><th className="py-1.5 text-right font-medium">Total</th><th className="py-1.5 text-right font-medium">To review</th><th className="py-1.5 text-right font-medium">Owed</th></tr></thead>
+            <thead><tr className="text-left text-[12px] text-muted-foreground"><th className="py-1.5 font-medium">{view === "driver" ? "Person" : "Vehicle"}</th><th className="py-1.5 text-right font-medium">Total</th><th className="py-1.5 text-right font-medium">To review</th><th className="py-1.5 text-right font-medium">Owed</th>{view === "driver" && <th className="py-1.5" aria-label="History" />}</tr></thead>
             <tbody>
               {groups.map((g) => (
-                <tr key={g.key} className="border-t border-border">
-                  <td data-label={view === "driver" ? "Driver" : "Vehicle"} className="py-1.5">{view === "driver" ? driverName(g.key) : vehicleName(g.key)} <span className="text-[12px] text-muted-foreground">· {g.count}</span></td>
+                <tr key={g.key} className={cn("border-t border-border", view === "driver" && "cursor-pointer hover:bg-secondary/60")} onClick={view === "driver" ? () => onOpenPerson(g.key) : undefined}>
+                  <td data-label={view === "driver" ? "Person" : "Vehicle"} className="py-1.5">
+                    {view === "driver" ? driverName(g.key) : vehicleName(g.key)} <span className="text-[12px] text-muted-foreground">· {view === "driver" ? `${kindOf(g.key)} · ` : ""}{g.count}</span>
+                  </td>
                   <td data-label="Total" className="py-1.5 text-right tabular-nums">{rupees(g.total)}</td>
                   <td data-label="To review" className="py-1.5 text-right tabular-nums">{g.toReview ? rupees(g.toReview) : "—"}</td>
                   <td data-label="Owed" className="py-1.5 text-right font-medium tabular-nums">{g.owed ? rupees(g.owed) : "—"}</td>
+                  {view === "driver" && <td data-label="History" className="py-1.5 pl-2 text-right"><span className="inline-flex items-center gap-0.5 text-[12px] text-accent">History<ChevronRight className="h-3.5 w-3.5" /></span></td>}
                 </tr>
               ))}
             </tbody>
