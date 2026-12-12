@@ -13,7 +13,7 @@ BEGIN
   IF (SELECT count(*) FROM public.inv_item_costs) < (SELECT count(*) FROM public.inv_items) THEN RAISE EXCEPTION 'item costs not copied'; END IF;
   IF (SELECT count(*) FROM public.inv_po_money) < (SELECT count(*) FROM public.inv_purchase_orders) THEN RAISE EXCEPTION 'PO money not copied'; END IF;
   IF (SELECT count(*) FROM public.inv_po_line_prices) < (SELECT count(*) FROM public.inv_po_lines) THEN RAISE EXCEPTION 'PO prices not copied'; END IF;
-  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'inv_items' AND column_name = 'colour') THEN RAISE EXCEPTION 'colour missing'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'inv_items' AND column_name = 'colour') THEN RAISE EXCEPTION 'colour missing'; END IF;
   IF has_table_privilege('anon', 'public.inv_item_costs', 'SELECT') THEN RAISE EXCEPTION 'anon reads costs'; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'inv_vendor_rate_cards' AND policyname = 'inv_costs_gate' AND permissive = 'RESTRICTIVE') THEN
     RAISE EXCEPTION 'rate cards not gated';

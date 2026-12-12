@@ -11,7 +11,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { logActivity } from "@/lib/activity-log";
-import { createNotification } from "@/lib/notifications";
 import { toast } from "sonner";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 
@@ -21,7 +20,7 @@ export const Route = createFileRoute("/admin/inventory/caps")({
 
 type Cap = { id: string; scope_type: "branch" | "field_officer"; scope_id: string | null; min_value: number; max_value: number };
 type Balance = { location_type: string; location_id: string; item_id: string; qty: number };
-type Item = { id: string; standard_cost: number };
+type Item = { id: string; standard_issue_price: number | null };
 type Branch = { id: string; name: string; code: string };
 type Cand = { id: string; full_name: string; employee_code: string; role_key: string };
 
@@ -46,10 +45,9 @@ function statusBadge(s: Status) {
 }
 
 function CapsPage() {
-  const { isSuperAdmin, roleKey, isLoading } = useCurrentPermissions();
-  const isInvAdmin = isSuperAdmin || roleKey === "inventory_manager" || roleKey === "inventory";
+  const { canSub, isLoading } = useCurrentPermissions();
 
-  if (!isLoading && !isInvAdmin) {
+  if (!isLoading && !canSub("inventory", "inventory_caps")) {
     return (
       <div className="space-y-6">
         <PageHeader title="Uniform Cap" crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]} icon={Gauge} />
@@ -60,10 +58,10 @@ function CapsPage() {
     );
   }
 
-  return <CapsInner />;
+  return <CapsInner canEdit={canSub("inventory", "inventory_caps", "edit")} />;
 }
 
-function CapsInner() {
+function CapsInner({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient();
 
   // Realtime: auto-refresh when branches or caps change. Field officers
@@ -96,15 +94,20 @@ function CapsInner() {
   const { data: balances = [] } = useQuery({
     queryKey: ["inv", "stock-all-for-caps"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("inv_stock_balances" as never).select("location_type,location_id,item_id,qty");
+      const { data, error } = await supabase
+        .from("inv_stock_balances" as never)
+        .select("location_type,location_id,item_id,qty")
+        .in("location_type", ["branch", "field_officer"])
+        .gt("qty", 0);
       if (error) throw error;
       return (data as unknown as Balance[]) ?? [];
     },
   });
   const { data: items = [] } = useQuery({
-    queryKey: ["inv", "items-cost"],
+    queryKey: ["inv", "items-issue-price"],
     queryFn: async () => {
-      const { data } = await supabase.from("inv_items" as never).select("id,standard_cost");
+      // Caps are valued at the internal issue price (never the purchase cost).
+      const { data } = await supabase.from("inv_items" as never).select("id,standard_issue_price");
       return (data as unknown as Item[]) ?? [];
     },
   });
@@ -128,7 +131,7 @@ function CapsInner() {
     },
   });
 
-  const itemCost = useMemo(() => new Map(items.map((i) => [i.id, Number(i.standard_cost || 0)])), [items]);
+  const itemCost = useMemo(() => new Map(items.map((i) => [i.id, Number(i.standard_issue_price || 0)])), [items]);
 
   const valueByLocation = useMemo(() => {
     const m = new Map<string, number>(); // key = type:id
@@ -230,72 +233,13 @@ function CapsInner() {
     onError: (e: unknown) => toast.error((e as Error).message ?? "Could not remove override"),
   });
 
-  // ---- Alerting: auto-send (deduped per day per scope per status) on load ----
-  useEffect(() => {
-    if (!branchRows.length && !foRows.length) return;
-    if (!branchDefault && !foDefault) return;
-    void dispatchAlerts([...branchRows, ...foRows]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [branchRows.length, foRows.length, branchDefault?.id, foDefault?.id]);
-
-  async function dispatchAlerts(rows: Row[]) {
-    const today = new Date().toISOString().slice(0, 10);
-    const alerts = rows
-      .map((r) => ({ r, s: statusFor(r.value, r.min, r.max) }))
-      .filter((x) => x.s !== "green");
-    if (alerts.length === 0) return;
-
-    // Resolve recipient lists
-    const { data: invIdsRaw } = await supabase.rpc("get_inventory_admin_user_ids" as never);
-    const invAdminIds = ((invIdsRaw as unknown) as Array<{ user_id: string }> | null)?.map((x) => x.user_id) ?? [];
-
-    for (const { r, s } of alerts) {
-      const entityId = `cap:${r.kind}:${r.id}:${s}:${today}`;
-      // Dedup: skip if already a notif today for this scope+status
-      const { data: existing } = await supabase
-        .from("notifications" as never)
-        .select("id")
-        .eq("entity_type", "inventory_cap")
-        .eq("entity_id", entityId)
-        .limit(1);
-      if (existing && (existing as unknown as { id: string }[]).length > 0) continue;
-
-      // Resolve owner recipients
-      const owners: string[] = [];
-      if (r.kind === "field_officer") {
-        const { data: ownerId } = await supabase.rpc("get_user_id_by_candidate" as never, { _candidate_id: r.id } as never);
-        if (ownerId) owners.push(String(ownerId));
-      } else {
-        const { data: ownerRows } = await supabase.rpc("get_user_ids_by_branch" as never, { _branch_id: r.id } as never);
-        for (const row of ((ownerRows as unknown) as Array<{ user_id: string }> | null) ?? []) owners.push(row.user_id);
-      }
-
-      const recipients = Array.from(new Set([...invAdminIds, ...owners]));
-      if (recipients.length === 0) continue;
-
-      const verb = s === "red" ? "exceeded" : "is about to reach";
-      const title = s === "red" ? `Inventory cap exceeded: ${r.name}` : `Inventory cap nearing: ${r.name}`;
-      const message = `${r.kind === "branch" ? "Branch" : "Field Officer"} ${r.name} ${verb} cap (current ${inr(r.value)} / max ${inr(r.max)}).`;
-      await Promise.all(
-        recipients.map((uid) =>
-          createNotification({
-            userId: uid,
-            type: "inventory_cap",
-            title,
-            message,
-            link: "/admin/inventory/caps",
-            entityType: "inventory_cap",
-            entityId,
-          }).catch(() => null),
-        ),
-      );
-    }
-  }
+  // Cap alerts are sent once a day by the database (cron inv_send_stock_alerts).
 
   return (
     <div className="space-y-4">
       <PageHeader
         title="Uniform Cap"
+        description="Stock held by each branch and field officer, valued at issue price. Alerts go out every morning."
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
         icon={Gauge}
         kpis={
@@ -335,13 +279,15 @@ function CapsInner() {
           icon={Building2}
           label="Branch default cap"
           cap={branchDefault}
-          onEdit={() => branchDefault && setEditing({ kind: "default", scope: "branch", id: null, name: "Branch default", min: branchDefault.min_value, max: branchDefault.max_value, capRow: branchDefault })}
+          canEdit={canEdit}
+          onEdit={() => setEditing({ kind: "default", scope: "branch", id: null, name: "Branch default", min: branchDefault?.min_value ?? 0, max: branchDefault?.max_value ?? 0, capRow: branchDefault })}
         />
         <DefaultCard
           icon={UserCog}
           label="Field officer default cap"
           cap={foDefault}
-          onEdit={() => foDefault && setEditing({ kind: "default", scope: "field_officer", id: null, name: "Field officer default", min: foDefault.min_value, max: foDefault.max_value, capRow: foDefault })}
+          canEdit={canEdit}
+          onEdit={() => setEditing({ kind: "default", scope: "field_officer", id: null, name: "Field officer default", min: foDefault?.min_value ?? 0, max: foDefault?.max_value ?? 0, capRow: foDefault })}
         />
       </div>
 
@@ -349,6 +295,7 @@ function CapsInner() {
         title="Branches"
         icon={Building2}
         rows={branchRows}
+        canEdit={canEdit}
         onEdit={(r) => setEditing({ kind: "row", scope: "branch", id: r.id, name: r.name, min: r.min, max: r.max, capRow: r.capRow })}
         onResetOverride={(r) => r.capRow && removeOverride.mutate(r.capRow)}
       />
@@ -357,6 +304,7 @@ function CapsInner() {
         title="Field Officers"
         icon={UserCog}
         rows={foRows}
+        canEdit={canEdit}
         onEdit={(r) => setEditing({ kind: "row", scope: "field_officer", id: r.id, name: r.name, min: r.min, max: r.max, capRow: r.capRow })}
         onResetOverride={(r) => r.capRow && removeOverride.mutate(r.capRow)}
       />
@@ -415,7 +363,7 @@ function CapsInner() {
   );
 }
 
-function DefaultCard({ icon: Icon, label, cap, onEdit }: { icon: React.ComponentType<{ className?: string }>; label: string; cap: Cap | null; onEdit: () => void }) {
+function DefaultCard({ icon: Icon, label, cap, onEdit, canEdit }: { icon: React.ComponentType<{ className?: string }>; label: string; cap: Cap | null; onEdit: () => void; canEdit: boolean }) {
   return (
     <div className="flex items-center gap-4 rounded-[22px] bg-card p-4 sm:p-5">
       <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-accent">
@@ -427,9 +375,11 @@ function DefaultCard({ icon: Icon, label, cap, onEdit }: { icon: React.Component
           Min {inr(cap?.min_value ?? 0)} · Max {inr(cap?.max_value ?? 0)}
         </div>
       </div>
-      <Button variant="outline" size="sm" className="rounded-full" onClick={onEdit} disabled={!cap}>
-        <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
-      </Button>
+      {canEdit && (
+        <Button variant="outline" size="sm" className="rounded-full" onClick={onEdit}>
+          <Pencil className="h-3.5 w-3.5 mr-1.5" /> {cap ? "Edit" : "Set"}
+        </Button>
+      )}
     </div>
   );
 }
@@ -437,8 +387,9 @@ function DefaultCard({ icon: Icon, label, cap, onEdit }: { icon: React.Component
 type Row = { kind: "branch" | "field_officer"; id: string; name: string; sub?: string; value: number; min: number; max: number; isOverride: boolean; capRow: Cap | null };
 
 function CapsTable({
-  title, icon: Icon, rows, onEdit, onResetOverride,
+  title, icon: Icon, rows, onEdit, onResetOverride, canEdit,
 }: {
+  canEdit: boolean;
   title: string;
   icon: React.ComponentType<{ className?: string }>;
   rows: Row[];
@@ -451,14 +402,14 @@ function CapsTable({
   return (
     <RegisterCard
       title={title}
-      subtitle={`${rows.length.toLocaleString("en-IN")} · ${reached} cap reached · ${nearing} nearing cap`}
+      subtitle={`${rows.length.toLocaleString("en-IN")} · ${reached} cap reached · ${nearing} nearing cap · Valued at issue price`}
     >
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-[12px] text-muted-foreground">
             <tr className="border-b border-border">
               <th className="px-5 py-3.5 font-medium">Name</th>
-              <th className="px-5 py-3.5 text-right font-medium">Current value</th>
+              <th className="px-5 py-3.5 text-right font-medium">Holding (at issue price)</th>
               <th className="px-5 py-3.5 text-right font-medium">Min / Max cap</th>
               <th className="px-5 py-3.5 font-medium">Utilisation</th>
               <th className="px-5 py-3.5 font-medium">Status</th>
@@ -475,7 +426,7 @@ function CapsTable({
                   <td className="px-5 py-3" data-label="Name">
                     <RegisterNameCell name={r.name} secondary={[r.sub, r.isOverride ? "Override" : null].filter(Boolean).join(" · ") || undefined} />
                   </td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Current value">{inr(r.value)}</td>
+                  <td className="px-5 py-3 text-right tabular-nums" data-label="Holding (at issue price)">{inr(r.value)}</td>
                   <td className="px-5 py-3 text-right tabular-nums" data-label="Min / Max cap">{inr(r.min)} <span className="text-muted-foreground">/</span> {inr(r.max)}</td>
                   <td className="px-5 py-3" data-label="Utilisation">
                     <div className="flex items-center gap-2">
@@ -487,7 +438,7 @@ function CapsTable({
                   </td>
                   <td className="px-5 py-3" data-label="Status">{statusBadge(s)}</td>
                   <td className="px-5 py-3 text-right" data-col="actions">
-                    <div className="inline-flex items-center gap-1">
+                    {canEdit && <div className="inline-flex items-center gap-1">
                       <Button variant="outline" size="sm" className="rounded-full" onClick={() => onEdit(r)}>
                         <Pencil className="mr-1.5 h-3.5 w-3.5" /> {r.isOverride ? "Edit" : "Override"}
                       </Button>
@@ -497,7 +448,7 @@ function CapsTable({
                           actions={[{ label: "Reset to default", onClick: () => onResetOverride(r) }]}
                         />
                       )}
-                    </div>
+                    </div>}
                   </td>
                 </tr>
               );

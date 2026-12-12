@@ -1,283 +1,282 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { Package, KeyRound, Check } from "lucide-react";
-
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { CheckCircle2, Circle, KeyRound, Loader2, Package, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
-import { useAuth, SUPER_ADMIN_PHONE } from "@/lib/auth";
-import { logActivity } from "@/lib/activity-log";
+
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import {
+  REQUEST_EVENT_LABEL,
+  REQUEST_REASONS,
+  REQUEST_STATUS_LABEL,
+  listRequests,
+  myHandoverCode,
+  myUniform,
+  productName,
+  returnReasonLabel,
+  type HandoverBatch,
+  type RequestRow,
+} from "@/lib/inventory-api";
+import { AskForStockDialog, BatchLines, shortDate } from "@/components/inventory/GuardHandoverPanel";
 import { PageHeader, PageStat } from "@/components/PageHeader";
-import { DashboardShell } from "@/components/LiveFeed";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { statusBadgeClass, postMovements, type LocationType } from "@/lib/inv-helpers";
 import { DashboardSkeleton } from "@/components/Skeletons";
-import { DataPagination, usePagination } from "@/components/DataPagination";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
+export const Route = createFileRoute("/admin/my-inventory")({ component: MyUniformPage });
 
-export const Route = createFileRoute("/admin/my-inventory")({ component: MyInventoryPage });
+function MyUniformPage() {
+  const hasSession = useHasSupabaseSession();
+  const [askOpen, setAskOpen] = useState(false);
 
-type Issuance = {
-  id: string; issuance_number: string; issuance_type: string; issuance_date: string; status: string;
-  source_type: string; source_id: string; destination_type: string; destination_id: string;
-  ack_method: string; otp_code: string | null; notes: string; acknowledged_at: string | null;
-};
-type Line = { id: string; issuance_id: string; item_id: string; size_value: string; qty: number; condition: string };
-type Item = { id: string; name: string; item_code: string };
-
-function MyInventoryPage() {
-  const qc = useQueryClient();
-  const { user } = useAuth();
-  const phone = user?.phone?.replace(/\D/g, "").slice(-10) ?? "";
-  const isSuperAdmin = phone === SUPER_ADMIN_PHONE;
-
-  const { data: me = null, isLoading: meLoading } = useQuery({
-    queryKey: ["candidate-by-phone", phone],
-    enabled: !!phone,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("candidates" as never).select("id,full_name,employee_code,role_key").eq("mobile", phone).neq("status", "inactive").maybeSingle();
-      if (error) throw error;
-      return data as unknown as { id: string; full_name: string; employee_code: string; role_key: string } | null;
-    },
+  const uniform = useQuery({
+    queryKey: ["inv", "my-uniform"],
+    enabled: hasSession,
+    refetchInterval: 20_000,
+    queryFn: myUniform,
+  });
+  const requests = useQuery({
+    queryKey: ["inv", "requests", "mine"],
+    enabled: hasSession,
+    refetchInterval: 60_000,
+    queryFn: () => listRequests("mine", "all"),
   });
 
-  const { data: issuances = [] } = useQuery({
-    queryKey: ["my-issuances", me?.id],
-    enabled: !!me?.id,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("inv_issuances" as never)
-        .select("*").eq("destination_id", me!.id)
-        .in("destination_type", ["guard", "field_officer"])
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data as unknown as Issuance[]) ?? [];
-    },
-  });
+  if (!hasSession || uniform.isLoading) return <DashboardSkeleton />;
+  if (uniform.isError) {
+    return <div className="rounded-[22px] bg-card p-6 text-sm text-destructive">{(uniform.error as Error).message}</div>;
+  }
+  const data = uniform.data;
+  if (!data) {
+    return <div className="rounded-[22px] bg-card p-6 text-sm text-muted-foreground">No employee profile found for this account.</div>;
+  }
 
-  const { data: lines = [] } = useQuery({
-    queryKey: ["my-issuance-lines", issuances.map((i) => i.id).join(",")],
-    enabled: issuances.length > 0,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("inv_issuance_lines" as never)
-        .select("*").in("issuance_id", issuances.map((i) => i.id));
-      if (error) throw error;
-      return (data as unknown as Line[]) ?? [];
-    },
-  });
+  const pieces = data.holdings.reduce((t, h) => t + Number(h.qty || 0), 0);
+  const openRequests = (requests.data ?? []).filter((r) => r.status === "open" || r.status === "on_the_way").length;
 
-  // Live net possession from inv_stock_balances (accounts for collections, transfers, hand-outs)
-  const { data: holdings = [] } = useQuery({
-    queryKey: ["my-stock-balance", me?.id],
-    enabled: !!me?.id,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("inv_stock_balances" as never)
-        .select("item_id,size_value,qty")
-        .eq("location_id", me!.id)
-        .in("location_type", ["guard", "field_officer"]);
-      if (error) throw error;
-      return ((data as unknown as { item_id: string; size_value: string; qty: number }[]) ?? [])
-        .filter((r) => Number(r.qty) > 0)
-        .map((r) => ({ item_id: r.item_id, size_value: r.size_value ?? "", qty: Number(r.qty) }));
-    },
-  });
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="My Uniform"
+        crumbs={[{ label: "My Uniform" }]}
+        primaryAction={{ label: "Ask for new uniform", icon: Plus, onClick: () => setAskOpen(true) }}
+        kpis={
+          <>
+            <PageStat label="Pieces with me" value={pieces.toLocaleString("en-IN")} />
+            <PageStat label="Waiting for my code" value={data.pending.length.toLocaleString("en-IN")} />
+            <PageStat label="My open requests" value={openRequests.toLocaleString("en-IN")} />
+          </>
+        }
+      />
 
-  const itemIds = useMemo(
-    () => Array.from(new Set([...lines.map((l) => l.item_id), ...holdings.map((h) => h.item_id)])),
-    [lines, holdings],
+      {data.pending.map((b) => (
+        <PendingCard key={b.batch_id} batch={b} />
+      ))}
+
+      <section className="rounded-[22px] bg-card p-4 sm:p-6">
+        <div className="mb-3 flex items-center gap-2">
+          <Package className="h-5 w-5 text-accent" />
+          <h2 className="text-lg font-medium text-foreground">My uniform</h2>
+        </div>
+        {data.holdings.length === 0 ? (
+          <p className="py-4 text-center text-sm text-muted-foreground">You have nothing yet.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {data.holdings.map((h) => (
+              <li key={`${h.item_id}|${h.size_value}`} className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <div className="truncate text-[15px] font-medium text-foreground">{productName(h.item_name, h.colour)}</div>
+                  {h.size_value && <div className="text-xs text-muted-foreground">Size {h.size_value}</div>}
+                </div>
+                <span className="rounded-full bg-secondary px-3 py-1 text-base font-medium tabular-nums">{Number(h.qty)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Button type="button" size="lg" className="mt-4 h-12 w-full rounded-full" onClick={() => setAskOpen(true)}>
+          <Plus className="h-5 w-5" /> Ask for new uniform
+        </Button>
+      </section>
+
+      <section className="rounded-[22px] bg-card p-4 sm:p-6">
+        <h2 className="mb-3 text-lg font-medium text-foreground">My requests</h2>
+        {requests.isLoading ? (
+          <div className="h-16 animate-pulse rounded-xl bg-muted" />
+        ) : requests.isError ? (
+          <p className="text-sm text-destructive">{(requests.error as Error).message}</p>
+        ) : !requests.data?.length ? (
+          <p className="py-2 text-sm text-muted-foreground">You have not asked for anything.</p>
+        ) : (
+          <div className="space-y-3">
+            {requests.data.map((r) => (
+              <RequestCard key={r.id} r={r} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-[22px] bg-card p-4 sm:p-6">
+        <h2 className="mb-3 text-lg font-medium text-foreground">History</h2>
+        {data.history.length === 0 ? (
+          <p className="py-2 text-sm text-muted-foreground">Nothing yet.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {data.history.map((h, i) => {
+              const got = h.kind === "issue";
+              return (
+                <li key={`${h.number}-${i}`} className="flex items-start justify-between gap-3 py-2.5 text-sm">
+                  <div className="min-w-0">
+                    <div className="font-medium text-foreground">
+                      <span className={cn(got ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>
+                        {got ? "Received" : h.kind === "collection" ? "Collected" : "Returned"}
+                      </span>{" "}
+                      {h.item_name}
+                      {h.size_value ? ` · ${h.size_value}` : ""} × {Number(h.qty)}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {[got && h.from ? `from ${h.from}` : null, !got && h.reason && h.reason !== "other" ? returnReasonLabel(h.reason) : null]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-xs text-muted-foreground">{shortDate(h.at)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <AskForStockDialog open={askOpen} onOpenChange={setAskOpen} />
+    </div>
   );
-  const { data: items = [] } = useQuery({
-    queryKey: ["items-by-id", itemIds.join(",")],
-    enabled: itemIds.length > 0,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("inv_items" as never).select("id,name,item_code").in("id", itemIds);
-      if (error) throw error;
-      return (data as unknown as Item[]) ?? [];
-    },
-  });
+}
 
-  const itemMap = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  const linesByIss = useMemo(() => {
-    const m = new Map<string, Line[]>();
-    for (const l of lines) {
-      const arr = m.get(l.issuance_id) ?? [];
-      arr.push(l); m.set(l.issuance_id, arr);
-    }
-    return m;
-  }, [lines]);
+/** A hand-over waiting for this person's code. */
+function PendingCard({ batch }: { batch: HandoverBatch }) {
+  const [shown, setShown] = useState<{ code: string; expires_at: string } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
-  // Realtime: refresh on any stock movement touching this user's location
   useEffect(() => {
-    if (!me?.id) return;
-    const ch = supabase
-      .channel(`my-inv-${me.id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "inv_stock_movements", filter: `location_id=eq.${me.id}` }, () => {
-        qc.invalidateQueries({ queryKey: ["my-stock-balance", me.id] });
-        qc.invalidateQueries({ queryKey: ["my-issuances", me.id] });
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "inv_issuances", filter: `destination_id=eq.${me.id}` }, () => {
-        qc.invalidateQueries({ queryKey: ["my-issuances", me.id] });
-      })
-      .subscribe();
-    return () => { void supabase.removeChannel(ch); };
-  }, [me?.id, qc]);
+    if (!shown) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [shown]);
 
-
-
-  const pending = issuances.filter((i) => i.status === "issued");
-  const pg = usePagination(holdings);
-
-  const invalidate = () => {
-    qc.invalidateQueries({ queryKey: ["my-issuances"] });
-    qc.invalidateQueries({ queryKey: ["inv", "issuances"] });
-  };
-
-  const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
-
-  const ackMut = useMutation({
-    mutationFn: async (i: Issuance) => {
-      if (i.ack_method === "otp") {
-        const entered = (otpInputs[i.id] ?? "").trim();
-        if (!entered) throw new Error("Enter the OTP shared by your Field Officer");
-        if (entered !== (i.otp_code ?? "")) throw new Error("OTP does not match");
-      }
-      const { error } = await supabase.from("inv_issuances" as never).update({
-        status: "completed", acknowledged_at: new Date().toISOString(),
-        ack_otp_verified: i.ack_method === "otp", received_at: new Date().toISOString(), received_by: me?.id ?? null,
-      } as never).eq("id", i.id);
-      if (error) throw error;
-      // Post IN movements at the receiver's location now that they've confirmed.
-      const issLines = linesByIss.get(i.id) ?? [];
-      if (issLines.length) {
-        await postMovements(issLines.map((l) => ({
-          movement_type: `ISSUE_${i.destination_type.toUpperCase()}_IN`,
-          location_type: i.destination_type as LocationType,
-          location_id: i.destination_id,
-          item_id: l.item_id, size_value: l.size_value ?? "",
-          qty_change: Number(l.qty ?? 0),
-          reference_type: "issuance", reference_id: i.id,
-        })));
-      }
-      void logActivity({ module: "Inventory Issuances", action: i.ack_method === "otp" ? "acknowledge_otp" : "acknowledge", entityType: "inv_issuances", entityId: i.id, entityLabel: i.issuance_number });
+  const getCode = useMutation({
+    mutationFn: () => myHandoverCode(batch.batch_id),
+    onSuccess: (c) => {
+      setShown(c);
+      setNow(Date.now());
     },
-    onSuccess: () => { toast.success("Confirmed receipt — added to your inventory"); invalidate(); },
     onError: (e: Error) => toast.error(e.message),
   });
 
-  if (isSuperAdmin) {
-    return <div className="text-sm text-muted-foreground">My Uniform is for end-users (guards). Switch account.</div>;
-  }
-  if (meLoading) return <DashboardSkeleton />;
-  if (!me) return <div className="text-sm text-muted-foreground">No employee profile found for this phone.</div>;
+  const left = shown ? Math.max(0, Math.floor((new Date(shown.expires_at).getTime() - now) / 1000)) : 0;
+  const expired = !!shown && left <= 0;
+  const mm = Math.floor(left / 60);
+  const ss = String(left % 60).padStart(2, "0");
 
   return (
-    <DashboardShell>
-      <PageHeader
-        title="My Uniform"
-        description="Items assigned to you and pending confirmations."
-        crumbs={[{ label: "My Uniform" }]}
-        kpis={(() => {
-          // Pieces held, split by item (largest three, then the rest).
-          const byItem = new Map<string, number>();
-          for (const h of holdings) byItem.set(h.item_id, (byItem.get(h.item_id) ?? 0) + h.qty);
-          const sorted = Array.from(byItem, ([id, qty]) => ({ id, qty })).sort((a, b) => b.qty - a.qty);
-          const parts = sorted.length > 4
-            ? [...sorted.slice(0, 3), { id: "__other__", qty: sorted.slice(3).reduce((t, x) => t + x.qty, 0) }]
-            : sorted;
-          const total = holdings.reduce((t, h) => t + h.qty, 0);
-          return (
-            <>
-              <PageStat
-                label="Pieces with me"
-                value={total.toLocaleString("en-IN")}
-                sub={pending.length ? `${pending.length} awaiting your confirmation` : "nothing awaiting confirmation"}
-              />
-              {parts.map((p) => (
-                <PageStat
-                  key={p.id}
-                  label={p.id === "__other__" ? "Other items" : itemMap.get(p.id)?.name ?? "Item"}
-                  value={p.qty.toLocaleString("en-IN")}
-                />
+    <section className="rounded-[22px] border-2 border-accent/40 bg-card p-4 sm:p-6">
+      <div className="mb-3 flex items-center gap-2">
+        <KeyRound className="h-5 w-5 text-accent" />
+        <h2 className="text-lg font-medium text-foreground">{batch.holder_name || "Your officer"} needs your code</h2>
+      </div>
+      <BatchLines lines={batch.lines} who="You" />
+
+      <div className="mt-4 flex flex-col items-center gap-3">
+        {shown && !expired ? (
+          <>
+            <div className="text-sm text-muted-foreground">Tell this code to {batch.holder_name || "the person"}:</div>
+            <div className="flex gap-1.5 sm:gap-2" aria-label={`Your code ${shown.code.split("").join(" ")}`}>
+              {shown.code.split("").map((d, i) => (
+                <span
+                  key={i}
+                  className="grid h-14 w-11 place-items-center rounded-xl bg-secondary text-3xl font-semibold tabular-nums text-foreground sm:h-16 sm:w-12"
+                >
+                  {d}
+                </span>
               ))}
-            </>
-          );
-        })()}
-      />
-
-      {pending.length > 0 && (
-        <section className="rounded-2xl border border-border bg-card p-5">
-          <div className="mb-3 flex items-center gap-2"><KeyRound className="h-4 w-4 text-primary" /><h2 className="text-sm font-semibold">Pending OTP confirmations</h2></div>
-          <div className="space-y-4">
-            {pending.map((i) => (
-              <div key={i.id} className="rounded-xl border border-border p-4">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="font-mono text-xs text-muted-foreground">{i.issuance_number}</div>
-                    <div className="text-xs text-muted-foreground">Issued {i.issuance_date}</div>
-                  </div>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${statusBadgeClass(i.status)}`}>{i.status}</span>
-                </div>
-                <ul className="mb-3 list-disc pl-5 text-sm">
-                  {(linesByIss.get(i.id) ?? []).map((l) => (
-                    <li key={l.id}>{itemMap.get(l.item_id)?.name ?? "—"}{l.size_value ? ` (${l.size_value})` : ""} × {l.qty}</li>
-                  ))}
-                </ul>
-                {i.ack_method === "otp" ? (
-                  <div className="space-y-3">
-                    {i.otp_code && (
-                      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-primary/40 bg-primary/5 px-3 py-2">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">OTP</span>
-                        <span className="font-mono text-lg tracking-[0.4em] text-primary">{i.otp_code}</span>
-                        <Button type="button" variant="ghost" size="sm" className="ml-auto h-7 px-2 text-xs"
-                          onClick={() => { navigator.clipboard.writeText(i.otp_code ?? ""); setOtpInputs((s) => ({ ...s, [i.id]: i.otp_code ?? "" })); toast.success("OTP copied"); }}>
-                          Copy
-                        </Button>
-                        <span className="w-full text-[11px] text-muted-foreground">In production this OTP will be sent to your phone. For now it is shown here — paste it below and confirm.</span>
-                      </div>
-                    )}
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                      <div className="grid flex-1 gap-1">
-                        <Label className="text-xs">Enter 6-digit OTP</Label>
-                        <Input value={otpInputs[i.id] ?? ""} onChange={(e) => setOtpInputs((s) => ({ ...s, [i.id]: e.target.value }))} placeholder="••••••" inputMode="numeric" maxLength={6} className="font-mono tracking-[0.4em]" />
-                      </div>
-                      <Button onClick={() => ackMut.mutate(i)} disabled={ackMut.isPending}><Check className="mr-1 h-4 w-4" />Acknowledge</Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-end justify-end">
-                    <Button onClick={() => ackMut.mutate(i)} disabled={ackMut.isPending}><Check className="mr-1 h-4 w-4" />Confirm Delivery Challan</Button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="rounded-2xl border border-border bg-card p-5">
-        <div className="mb-3 flex items-center gap-2"><Package className="h-4 w-4 text-primary" /><h2 className="text-sm font-semibold">Currently assigned to me</h2></div>
-        {holdings.length === 0 ? (
-          <div className="py-6 text-center text-sm text-muted-foreground">Nothing assigned yet.</div>
+            </div>
+            <div className="text-sm text-muted-foreground">
+              Works for {mm}:{ss}
+            </div>
+          </>
         ) : (
-          <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              <tr><th className="px-4 py-2">Item</th><th className="px-4 py-2">Size</th><th className="px-4 py-2 text-right">Qty</th></tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {pg.pageRows.map((h) => (
-                <tr key={`${h.item_id}-${h.size_value}`}>
-                  <td className="px-4 py-2 font-medium">{itemMap.get(h.item_id)?.name ?? "—"}</td>
-                  <td className="px-4 py-2 text-muted-foreground">{h.size_value || "—"}</td>
-                  <td className="px-4 py-2 text-right">{h.qty}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Button
+            type="button"
+            size="lg"
+            className="h-16 w-full rounded-full text-lg"
+            disabled={getCode.isPending}
+            onClick={() => getCode.mutate()}
+          >
+            {getCode.isPending ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : expired ? (
+              <RefreshCw className="h-5 w-5" />
+            ) : (
+              <KeyRound className="h-5 w-5" />
+            )}
+            {expired ? "Get a new code" : "Show my code"}
+          </Button>
         )}
-        {holdings.length > 0 && <DataPagination {...pg} />}
-      </section>
-    </DashboardShell>
+        {expired && <p className="text-sm text-muted-foreground">The code expired. Tap to get a new one.</p>}
+      </div>
+    </section>
+  );
+}
+
+function RequestCard({ r }: { r: RequestRow }) {
+  const reason = REQUEST_REASONS.find((x) => x.value === r.reason)?.label ?? r.reason;
+  const closedBad = r.status === "rejected" || r.status === "cancelled";
+  return (
+    <div className="rounded-[16px] border border-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-sm font-medium text-foreground">
+            {r.lines.map((l) => `${productName(l.item_name, l.colour)}${l.size_value ? ` · ${l.size_value}` : ""} × ${Number(l.qty)}`).join(", ")}
+          </div>
+          <div className="text-xs text-muted-foreground">
+            {r.request_number} · {reason} · {shortDate(r.created_at)}
+          </div>
+        </div>
+        <span
+          className={cn(
+            "rounded-full px-2.5 py-1 text-xs font-medium",
+            r.status === "fulfilled"
+              ? "bg-[rgb(var(--tint-emerald))] text-foreground"
+              : closedBad
+                ? "bg-[rgb(var(--tint-rose))] text-foreground"
+                : "bg-[rgb(var(--tint-blue))] text-foreground",
+          )}
+        >
+          {REQUEST_STATUS_LABEL[r.status] ?? r.status}
+        </span>
+      </div>
+      {r.events.length > 0 && (
+        <ol className="mt-3 space-y-1.5">
+          {r.events.map((e, i) => {
+            const last = i === r.events.length - 1;
+            return (
+              <li key={i} className="flex items-start gap-2 text-xs">
+                {last ? (
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                ) : (
+                  <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                )}
+                <span className="min-w-0 flex-1 text-foreground">
+                  {REQUEST_EVENT_LABEL[e.action] ?? e.action}
+                  {e.holder_name && ["raised", "forwarded", "stock_sent", "stock_arrived"].includes(e.action) ? ` ${e.holder_name}` : ""}
+                  {e.note ? <span className="text-muted-foreground"> — {e.note}</span> : null}
+                </span>
+                <span className="shrink-0 text-muted-foreground">{shortDate(e.at)}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {closedBad && r.closed_note && <p className="mt-2 text-xs text-muted-foreground">Why: {r.closed_note}</p>}
+    </div>
   );
 }

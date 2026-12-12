@@ -18,6 +18,7 @@ MIGRATIONS = [
     "20261212150400_inv_guard_handover.sql",
     "20261212150500_inv_requests.sql",
     "20261212150600_inv_reports_alerts.sql",
+    "20261212150700_inv_followups.sql",
 ]
 
 

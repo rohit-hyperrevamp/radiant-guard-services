@@ -116,6 +116,7 @@ import { Route as AdminInventoryDemandsRouteImport } from './routes/admin.invent
 import { Route as AdminInventoryGoodsReceiptsRouteImport } from './routes/admin.inventory.goods-receipts'
 import { Route as AdminInventoryIssuancesRouteImport } from './routes/admin.inventory.issuances'
 import { Route as AdminInventoryItemsRouteImport } from './routes/admin.inventory.items'
+import { Route as AdminInventoryMoneyRouteImport } from './routes/admin.inventory.money'
 import { Route as AdminInventoryPurchaseOrdersRouteImport } from './routes/admin.inventory.purchase-orders'
 import { Route as AdminInventoryRateCardsRouteImport } from './routes/admin.inventory.rate-cards'
 import { Route as AdminInventoryStockRouteImport } from './routes/admin.inventory.stock'
@@ -717,6 +718,11 @@ const AdminInventoryItemsRoute = AdminInventoryItemsRouteImport.update({
   path: '/items',
   getParentRoute: () => AdminInventoryRoute,
 } as any)
+const AdminInventoryMoneyRoute = AdminInventoryMoneyRouteImport.update({
+  id: '/money',
+  path: '/money',
+  getParentRoute: () => AdminInventoryRoute,
+} as any)
 const AdminInventoryPurchaseOrdersRoute =
   AdminInventoryPurchaseOrdersRouteImport.update({
     id: '/purchase-orders',
@@ -1058,6 +1064,7 @@ export interface FileRoutesByFullPath {
   '/admin/inventory/goods-receipts': typeof AdminInventoryGoodsReceiptsRoute
   '/admin/inventory/issuances': typeof AdminInventoryIssuancesRoute
   '/admin/inventory/items': typeof AdminInventoryItemsRoute
+  '/admin/inventory/money': typeof AdminInventoryMoneyRoute
   '/admin/inventory/purchase-orders': typeof AdminInventoryPurchaseOrdersRoute
   '/admin/inventory/rate-cards': typeof AdminInventoryRateCardsRoute
   '/admin/inventory/stock': typeof AdminInventoryStockRoute
@@ -1205,6 +1212,7 @@ export interface FileRoutesByTo {
   '/admin/inventory/goods-receipts': typeof AdminInventoryGoodsReceiptsRoute
   '/admin/inventory/issuances': typeof AdminInventoryIssuancesRoute
   '/admin/inventory/items': typeof AdminInventoryItemsRoute
+  '/admin/inventory/money': typeof AdminInventoryMoneyRoute
   '/admin/inventory/purchase-orders': typeof AdminInventoryPurchaseOrdersRoute
   '/admin/inventory/rate-cards': typeof AdminInventoryRateCardsRoute
   '/admin/inventory/stock': typeof AdminInventoryStockRoute
@@ -1358,6 +1366,7 @@ export interface FileRoutesById {
   '/admin/inventory/goods-receipts': typeof AdminInventoryGoodsReceiptsRoute
   '/admin/inventory/issuances': typeof AdminInventoryIssuancesRoute
   '/admin/inventory/items': typeof AdminInventoryItemsRoute
+  '/admin/inventory/money': typeof AdminInventoryMoneyRoute
   '/admin/inventory/purchase-orders': typeof AdminInventoryPurchaseOrdersRoute
   '/admin/inventory/rate-cards': typeof AdminInventoryRateCardsRoute
   '/admin/inventory/stock': typeof AdminInventoryStockRoute
@@ -1512,6 +1521,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/goods-receipts'
     | '/admin/inventory/issuances'
     | '/admin/inventory/items'
+    | '/admin/inventory/money'
     | '/admin/inventory/purchase-orders'
     | '/admin/inventory/rate-cards'
     | '/admin/inventory/stock'
@@ -1659,6 +1669,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/goods-receipts'
     | '/admin/inventory/issuances'
     | '/admin/inventory/items'
+    | '/admin/inventory/money'
     | '/admin/inventory/purchase-orders'
     | '/admin/inventory/rate-cards'
     | '/admin/inventory/stock'
@@ -1811,6 +1822,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/goods-receipts'
     | '/admin/inventory/issuances'
     | '/admin/inventory/items'
+    | '/admin/inventory/money'
     | '/admin/inventory/purchase-orders'
     | '/admin/inventory/rate-cards'
     | '/admin/inventory/stock'
@@ -2629,6 +2641,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminInventoryItemsRouteImport
       parentRoute: typeof AdminInventoryRoute
     }
+    '/admin/inventory/money': {
+      id: '/admin/inventory/money'
+      path: '/money'
+      fullPath: '/admin/inventory/money'
+      preLoaderRoute: typeof AdminInventoryMoneyRouteImport
+      parentRoute: typeof AdminInventoryRoute
+    }
     '/admin/inventory/purchase-orders': {
       id: '/admin/inventory/purchase-orders'
       path: '/purchase-orders'
@@ -2993,6 +3012,7 @@ interface AdminInventoryRouteChildren {
   AdminInventoryGoodsReceiptsRoute: typeof AdminInventoryGoodsReceiptsRoute
   AdminInventoryIssuancesRoute: typeof AdminInventoryIssuancesRoute
   AdminInventoryItemsRoute: typeof AdminInventoryItemsRoute
+  AdminInventoryMoneyRoute: typeof AdminInventoryMoneyRoute
   AdminInventoryPurchaseOrdersRoute: typeof AdminInventoryPurchaseOrdersRoute
   AdminInventoryRateCardsRoute: typeof AdminInventoryRateCardsRoute
   AdminInventoryStockRoute: typeof AdminInventoryStockRoute
@@ -3011,6 +3031,7 @@ const AdminInventoryRouteChildren: AdminInventoryRouteChildren = {
   AdminInventoryGoodsReceiptsRoute: AdminInventoryGoodsReceiptsRoute,
   AdminInventoryIssuancesRoute: AdminInventoryIssuancesRoute,
   AdminInventoryItemsRoute: AdminInventoryItemsRoute,
+  AdminInventoryMoneyRoute: AdminInventoryMoneyRoute,
   AdminInventoryPurchaseOrdersRoute: AdminInventoryPurchaseOrdersRoute,
   AdminInventoryRateCardsRoute: AdminInventoryRateCardsRoute,
   AdminInventoryStockRoute: AdminInventoryStockRoute,

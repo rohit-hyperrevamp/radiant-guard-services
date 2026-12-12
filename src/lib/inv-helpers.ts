@@ -40,38 +40,6 @@ export function fmtNumber(prefix: string, n: number, width = 4): string {
   return `${prefix}-${String(n).padStart(width, "0")}`;
 }
 
-export type Movement = {
-  movement_type: string;
-  location_type: LocationType;
-  location_id: string;
-  item_id: string;
-  size_value?: string;
-  qty_change: number;
-  reference_type?: string;
-  reference_id?: string;
-  notes?: string;
-};
-
-export async function postMovements(rows: Movement[]) {
-  if (!rows.length) return;
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth?.user?.id ?? null;
-  const payload = rows.map((r) => ({
-    movement_type: r.movement_type,
-    location_type: r.location_type,
-    location_id: r.location_id,
-    item_id: r.item_id,
-    size_value: r.size_value ?? "",
-    qty_change: r.qty_change,
-    reference_type: r.reference_type ?? "",
-    reference_id: r.reference_id ?? null,
-    notes: r.notes ?? "",
-    created_by: uid,
-  }));
-  const { error } = await supabase.from("inv_stock_movements" as never).insert(payload as never);
-  if (error) throw error;
-}
-
 export async function getBalance(
   location_type: LocationType,
   location_id: string,

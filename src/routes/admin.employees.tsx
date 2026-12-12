@@ -166,7 +166,8 @@ import {
 } from "@/lib/deployment";
 
 import { useBranches, useCustomers, useStates } from "@/lib/admin-data";
-import { postMovements, type LocationType } from "@/lib/inv-helpers";
+import { type LocationType } from "@/lib/inv-helpers";
+import { collectFromPerson, newRequestKey } from "@/lib/inventory-api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmployeeDocumentsExportDialog } from "@/components/employee-documents-export-dialog";
 import { CopyableId } from "@/components/CopyableId";
@@ -2365,7 +2366,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           .select("qty,item_id,inv_items:item_id(name,enabled)"),
         supabase
           .from("inv_items" as never)
-          .select("id,name,category_id,enabled,standard_issue_price,standard_cost")
+          .select("id,name,category_id,enabled,standard_issue_price")
           .eq("enabled", true)
           .order("name", { ascending: true })
           .limit(1000),
@@ -2413,7 +2414,6 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           name: string;
           category_id: string | null;
           standard_issue_price: number | string | null;
-          standard_cost: number | string | null;
         }>) ?? []
       )
         .filter((it) => !assetNameSet.has((it.name ?? "").trim().toLowerCase()))
@@ -2422,7 +2422,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           name: it.name,
           category: (it.category_id && catNameById.get(it.category_id)) || "Inventory",
           available_qty: availByItemId.get(it.id) ?? 0,
-          unit_price: Number(it.standard_issue_price ?? it.standard_cost ?? 0) || 0,
+          unit_price: Number(it.standard_issue_price ?? 0) || 0,
         }));
 
       const merged = rows.map((a) => ({
@@ -3507,34 +3507,33 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           console.warn("Failed to notify field officer of pending collection", e);
         }
       } else if (returns.length) {
-        // No pending FO handshake — post movements directly (e.g. no items, or non-FO path).
-        const moves = returns.flatMap((r) => [
-          {
-            movement_type: "offboarding_return",
-            location_type: "guard" as LocationType,
-            location_id: candidate.id,
-            item_id: r.item_id,
-            size_value: r.size_value ?? "",
-            qty_change: -Math.abs(r.qty_returned),
-            reference_type: "offboarding_return",
-            reference_id: candidate.id,
-            notes: r.remarks ?? `Returned on offboarding · ${r.item_name}`,
-          },
-          {
-            movement_type: "offboarding_return",
-            location_type: r.destination_type,
-            location_id: r.destination_id,
-            item_id: r.item_id,
-            size_value: r.size_value ?? "",
-            qty_change: Math.abs(r.qty_returned),
-            reference_type: "offboarding_return",
-            reference_id: candidate.id,
-            notes:
-              r.remarks ?? `Received back from ${candidate.full_name || candidate.employee_code}`,
-          },
-        ]);
+        // No pending FO handshake — collect directly through the stock RPC (one call per
+        // receiving holder; the destination picker normally gives one).
+        const byHolder = new Map<string, OffboardingInventoryReturn[]>();
+        for (const r of returns) {
+          const k = `${r.destination_type}:${r.destination_id}`;
+          byHolder.set(k, [...(byHolder.get(k) ?? []), r]);
+        }
         try {
-          await postMovements(moves);
+          for (const group of byHolder.values()) {
+            const holderType = group[0].destination_type;
+            if (holderType !== "warehouse" && holderType !== "branch" && holderType !== "field_officer") {
+              throw new Error(`Items cannot be returned to ${holderType}`);
+            }
+            await collectFromPerson({
+              request_key: newRequestKey(),
+              person_id: candidate.id,
+              holder_type: holderType,
+              holder_id: group[0].destination_id,
+              notes: `Returned on offboarding · ${candidate.full_name || candidate.employee_code}`,
+              lines: group.map((r) => ({
+                item_id: r.item_id,
+                size_value: r.size_value ?? "",
+                qty: Math.abs(r.qty_returned),
+                condition: /damag|torn|defect/i.test(r.remarks ?? "") ? ("damaged" as const) : ("good" as const),
+              })),
+            });
+          }
         } catch (e) {
           console.error("Inventory return movement failed", e);
           toast.error(
@@ -10617,6 +10616,11 @@ function OffboardingDialog({
                       </div>
                       <div className="text-right tabular-nums text-xs text-muted-foreground">
                         {row.on_hand} {row.unit}
+                        {row.qty_returned < row.on_hand && (
+                          <div className="mt-0.5 whitespace-nowrap font-semibold text-destructive">
+                            Not returned · {row.on_hand - row.qty_returned}
+                          </div>
+                        )}
                       </div>
                       <Input
                         type="number"

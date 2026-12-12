@@ -83,6 +83,7 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
       pathname === "/admin/inventory" ||
       pathname === "/admin/inventory/" ||
       pathname.startsWith("/admin/inventory/demands") ||
+      pathname.startsWith("/admin/inventory/transfers") ||
       pathname.startsWith("/admin/inventory/goods-receipts") ||
       pathname.startsWith("/admin/inventory/issuances") ||
       pathname.startsWith("/admin/inventory/collections")

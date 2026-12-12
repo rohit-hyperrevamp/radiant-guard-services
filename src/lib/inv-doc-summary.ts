@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { productName } from "@/lib/inventory-api";
 
 type LineRow = { doc_id: string; item_id: string; size_value: string | null; qty: number };
 
@@ -33,11 +34,11 @@ export function useDocItemSummaries(table: LineTable, docIds: string[]) {
           .in(cfg.fk, ids),
         supabase
           .from("inv_items" as never)
-          .select("id,name,item_code"),
+          .select("id,name,item_code,colour"),
       ]);
       const items = new Map<string, { name: string; code: string }>(
-        ((itemsRes.data ?? []) as Array<{ id: string; name: string; item_code: string }>)
-          .map((i) => [i.id, { name: i.name, code: i.item_code }]),
+        ((itemsRes.data ?? []) as Array<{ id: string; name: string; item_code: string; colour?: string | null }>)
+          .map((i) => [i.id, { name: productName(i.name, i.colour), code: i.item_code }]),
       );
       const grouped = new Map<string, LineRow[]>();
       for (const raw of (linesRes.data ?? []) as Array<Record<string, unknown>>) {

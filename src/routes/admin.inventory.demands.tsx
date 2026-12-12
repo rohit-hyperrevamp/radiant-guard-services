@@ -1,782 +1,703 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { Plus, Search, ClipboardList, Eye, Trash2, Send, Pencil } from "lucide-react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { ArrowUp, Ban, Check, HandHelping, Link2, Minus, Plus, ShoppingCart, Truck, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
-import { logActivity } from "@/lib/activity-log";
 import { toast } from "sonner";
-import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
+import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, PageStat } from "@/components/PageHeader";
-import { topBreakdown } from "@/lib/insight-parts";
-import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { nextSeq, fmtNumber, statusBadgeClass } from "@/lib/inv-helpers";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useSessionState } from "@/lib/use-session-state";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { matchesSearch } from "@/lib/search-match";
 import { useUserBranchScope } from "@/lib/use-user-branch-scope";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
-import { useItemSizeOptions, sizePlaceholder, type ItemSizeOptions } from "@/lib/inv-sizes";
-import { DataPagination, usePagination } from "@/components/DataPagination";
-import { useSessionState } from "@/lib/use-session-state";
-import { GuidedForm, useGuidedFormCloseGuard, type GuidedFormStep } from "@/components/GuidedForm";
+import { useItemSizeOptions } from "@/lib/inv-sizes";
+import { cn } from "@/lib/utils";
+import {
+  REQUEST_EVENT_LABEL,
+  REQUEST_REASONS,
+  REQUEST_STATUS_LABEL,
+  closeRequest,
+  createRequest,
+  forwardRequest,
+  linkRequestPo,
+  listRequests,
+  newRequestKey,
+  productName,
+  requestSuggestion,
+  sendStockForRequest,
+  type RequestRow,
+} from "@/lib/inventory-api";
 
-export const Route = createFileRoute("/admin/inventory/demands")({ component: DemandsPage });
+type RequestsSearch = { id?: string };
 
-const MODULE = "Inventory Demands";
-const ENTITY = "inv_demands";
+export const Route = createFileRoute("/admin/inventory/demands")({
+  validateSearch: (s: Record<string, unknown>): RequestsSearch => ({
+    id: typeof s.id === "string" && s.id ? s.id : undefined,
+  }),
+  component: RequestsPage,
+});
 
-type Demand = {
-  id: string; demand_number: string; branch_id: string | null; warehouse_id: string | null; demand_date: string;
-  status: string; notes: string; requester_id: string | null; requester_candidate_id: string | null;
-  fulfillment_source?: "warehouse" | "branch";
+type Box = "inbox" | "all" | "mine";
+
+const REQUESTER_LABEL: Record<RequestRow["requester_type"], string> = {
+  guard: "Guard",
+  field_officer: "Field officer",
+  branch: "Branch",
 };
-type Branch = { id: string; name: string; code: string };
-type Warehouse = { id: string; name: string; warehouse_code: string; is_default: boolean };
-type Item = { id: string; name: string; item_code: string; is_sized: boolean };
-type Line = { id?: string; item_id: string; size_value: string; requested_qty: number; fulfilled_qty: number };
-type FieldScopeUnit = { unit_id: string; unit_name: string; unit_code: string; branch_id: string; is_primary: boolean };
 
-function DemandsPage() {
-  const qc = useQueryClient();
-  const scope = useUserBranchScope();
-  const role = useCurrentUserRole();
-  const { data: fieldScope = [] } = useQuery({
-    queryKey: ["inv", "field-officer-request-scope", role.candidateId],
-    enabled: role.isFieldOfficer && !!role.candidateId,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_my_field_scope" as never);
-      if (error) throw error;
-      return (data as unknown as FieldScopeUnit[]) ?? [];
-    },
-    staleTime: 60_000,
-  });
-  const primaryUnit = useMemo(
-    () => fieldScope.find((unit) => unit.is_primary) ?? fieldScope[0] ?? null,
-    [fieldScope],
-  );
+const STATUS_CLS: Record<RequestRow["status"], string> = {
+  open: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  on_the_way: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  fulfilled: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  rejected: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  cancelled: "bg-secondary text-muted-foreground",
+};
 
-  const { data: demandsRaw = [] } = useQuery({
-    queryKey: ["inv", "demands"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("inv_demands" as never).select("*").order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data as unknown as Demand[]) ?? [];
-    },
-  });
-  const demands = useMemo(
-    () => (role.isFieldOfficer && role.userId
-      ? demandsRaw.filter((d) => d.requester_id === role.userId)
-      : demandsRaw),
-    [demandsRaw, role.isFieldOfficer, role.userId],
-  );
-  const { data: branches = [] } = useQuery({
-    queryKey: ["branches-list"],
-    enabled: !role.isLoading && !role.isFieldOfficer,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("branches" as never).select("id,name,code").order("name");
-      if (error) throw error;
-      return (data as unknown as Branch[]) ?? [];
-    },
-  });
-  const { data: warehouses = [] } = useQuery({
-    queryKey: ["inv", "warehouses-list"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("inv_warehouses" as never).select("id,name,warehouse_code,is_default").eq("enabled", true).order("name");
-      if (error) throw error;
-      return (data as unknown as Warehouse[]) ?? [];
-    },
-  });
-  const requestWarehouses = useMemo(
-    () => role.isFieldOfficer ? warehouses.filter((warehouse) => warehouse.is_default) : warehouses,
-    [role.isFieldOfficer, warehouses],
-  );
-  const { data: items = [] } = useQuery({
-    queryKey: ["inv", "items-list"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("inv_items" as never).select("id,name,item_code,is_sized").eq("enabled", true).order("name");
-      if (error) throw error;
-      return (data as unknown as Item[]) ?? [];
-    },
-  });
-  const { data: sizeOptions = new Map<string, ItemSizeOptions>() } = useItemSizeOptions();
+const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
+const reasonLabel = (v: string) => REQUEST_REASONS.find((r) => r.value === v)?.label ?? v;
+const fmtDateTime = (v: string | null | undefined) =>
+  v ? new Date(v).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
 
+function age(iso: string): string {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 60) return mins <= 1 ? "just now" : `${mins} min ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs} hour${hrs === 1 ? "" : "s"} ago`;
+  const days = Math.round(hrs / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+}
 
-  const { data: lineAgg = new Map<string, { items: number; qty: number }>() } = useQuery({
-    queryKey: ["inv", "demand-line-agg"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("inv_demand_lines" as never).select("demand_id,item_id,requested_qty");
-      if (error) throw error;
-      const rows = (data as unknown as { demand_id: string; item_id: string; requested_qty: number }[]) ?? [];
-      const map = new Map<string, { items: Set<string>; qty: number }>();
-      for (const r of rows) {
-        const cur = map.get(r.demand_id) ?? { items: new Set<string>(), qty: 0 };
-        cur.items.add(r.item_id);
-        cur.qty += Number(r.requested_qty ?? 0);
-        map.set(r.demand_id, cur);
-      }
-      const out = new Map<string, { items: number; qty: number }>();
-      for (const [k, v] of map) out.set(k, { items: v.items.size, qty: v.qty });
-      return out;
-    },
-  });
+const linesSummary = (r: RequestRow) =>
+  (r.lines ?? []).map((l) => `${productName(l.item_name, l.colour)}${l.size_value ? ` ${l.size_value}` : ""} × ${Number(l.qty)}`).join(", ");
 
-  const requesterIds = useMemo(() => {
-    const s = new Set<string>();
-    for (const d of demands) if (d.requester_candidate_id) s.add(d.requester_candidate_id);
-    return Array.from(s);
-  }, [demands]);
-  const { data: requesters = [] } = useQuery({
-    queryKey: ["inv", "demand-requesters", requesterIds.join(",")],
-    enabled: requesterIds.length > 0,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("candidates" as never).select("id,full_name,role_key,employee_code").in("id", requesterIds);
-      if (error) throw error;
-      return (data as unknown as { id: string; full_name: string; role_key: string; employee_code: string | null }[]) ?? [];
-    },
-  });
-  const requesterMap = useMemo(() => new Map(requesters.map((r) => [r.id, r])), [requesters]);
+/** Who receives "Send stock": the officer/branch who asked, or the team that passed it up. */
+function sendTarget(r: RequestRow): { name: string; viaTeam: boolean } | null {
+  if (r.requester_type !== "guard") return { name: r.requester_name, viaTeam: false };
+  const steps = (r.events ?? []).filter((e) => (e.action === "raised" || e.action === "forwarded") && e.holder_name);
+  const firstHere = steps.findIndex((e) => e.holder_name === r.holder_name);
+  if (firstHere <= 0) return null;
+  return { name: steps[firstHere - 1].holder_name ?? "the team below", viaTeam: true };
+}
 
-  const branchMap = useMemo(() => new Map(branches.map((b) => [b.id, b])), [branches]);
-  const warehouseMap = useMemo(() => new Map(warehouses.map((w) => [w.id, w])), [warehouses]);
+// --------------------------------------------------------------- page --
+function RequestsPage() {
+  const hasSession = useHasSupabaseSession();
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: "/admin/inventory/demands" });
+  const [tab, setTab] = useSessionState<Box>("admin.inventory.demands:tab", "inbox");
   const [query, setQuery] = useSessionState("admin.inventory.demands:query", "");
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<Demand | null>(null);
-  const [viewing, setViewing] = useState<Demand | null>(null);
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("new") === "1") {
-      setEditing(null);
-      setOpen(true);
-      url.searchParams.delete("new");
-      window.history.replaceState({}, "", url.pathname + (url.search ? url.search : ""));
-    }
-  }, []);
+  const deferredQuery = useDeferredValue(query);
+  const [askOpen, setAskOpen] = useState(false);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return demands;
-    return demands.filter((d) => d.demand_number.toLowerCase().includes(q));
-  }, [demands, query]);
+  const inbox = useQuery({ queryKey: ["inv", "requests", "inbox"], enabled: hasSession, queryFn: () => listRequests("inbox", "active") });
+  const all = useQuery({ queryKey: ["inv", "requests", "all"], enabled: hasSession, queryFn: () => listRequests("all", "all") });
+  const mine = useQuery({ queryKey: ["inv", "requests", "mine"], enabled: hasSession, queryFn: () => listRequests("mine", "all") });
+  const lists: Record<Box, RequestRow[]> = { inbox: inbox.data ?? [], all: all.data ?? [], mine: mine.data ?? [] };
+  const current = tab === "inbox" ? inbox : tab === "all" ? all : mine;
 
-  const pg = usePagination(filtered);
-  const invalidate = () => {
-    qc.invalidateQueries({ queryKey: ["inv", "demands"] });
-    qc.invalidateQueries({ queryKey: ["inv", "demand-line-agg"] });
-  };
+  const rows = useMemo(() => (lists[tab] ?? []).filter((r) => matchesSearch(deferredQuery, [
+    r.request_number, r.requester_name, r.holder_name, REQUEST_STATUS_LABEL[r.status], linesSummary(r),
+  ])), [lists, tab, deferredQuery]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const deleteMut = useMutation({
-    mutationFn: async (d: Demand) => {
-      if (d.status !== "draft") throw new Error("Only drafts can be deleted.");
-      const { error } = await supabase.from("inv_demands" as never).delete().eq("id", d.id);
-      if (error) throw error;
-      void logActivity({ module: MODULE, action: "delete", entityType: ENTITY, entityId: d.id, entityLabel: d.demand_number });
-    },
-    onSuccess: invalidate,
-  });
+  const stats = useMemo(() => {
+    const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
+    const a = all.data ?? [];
+    return {
+      waiting: (inbox.data ?? []).length,
+      open: a.filter((r) => r.status === "open").length,
+      onWay: a.filter((r) => r.status === "on_the_way").length,
+      doneMonth: a.filter((r) => r.status === "fulfilled" && r.closed_at && new Date(r.closed_at) >= monthStart).length,
+    };
+  }, [all.data, inbox.data]);
 
-  const rowActions = (d: Demand) => (
-    <div className="inline-flex items-center gap-1">
-      <Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label={`View ${d.demand_number}`} onClick={() => { setViewing(d); }}><Eye className="h-4 w-4" /></Button>
-      {d.status === "draft" && scope.isScoped && (
-        <RowActionsMenu
-          label={`More actions for ${d.demand_number}`}
-          actions={[
-            { label: "Edit", icon: Pencil, onClick: () => { setEditing(d); setOpen(true); } },
-            {
-              label: "Delete",
-              icon: Trash2,
-              destructive: true,
-              onClick: async () => {
-                if (!(await confirmAction({ title: "Delete demand?", description: `Delete ${d.demand_number}?`, confirmText: "Delete" }))) return;
-                try { await deleteMut.mutateAsync(d); toast.success("Deleted"); } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
-              },
-            },
-          ]}
-        />
-      )}
-    </div>
-  );
+  const selected = useMemo(() => {
+    if (!search.id) return null;
+    return lists.inbox.find((r) => r.id === search.id) ?? lists.all.find((r) => r.id === search.id)
+      ?? lists.mine.find((r) => r.id === search.id) ?? null;
+  }, [search.id, lists]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mineIds = useMemo(() => new Set((mine.data ?? []).map((r) => r.id)), [mine.data]);
+  const stillLoading = inbox.isLoading || all.isLoading || mine.isLoading;
+
+  const openRequest = (id: string) => void navigate({ search: { id } });
+  const closeDetail = () => void navigate({ search: {}, replace: true });
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Demands"
+        title="Requests"
+        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
+        primaryAction={{ label: "Ask for stock", icon: Plus, onClick: () => setAskOpen(true) }}
         kpis={
           <>
-            <PageStat label="Demands" value={filtered.length.toLocaleString("en-IN")} sub="stock requested, by stage" />
-            {topBreakdown(filtered, (d) => d.status, 3, "Other").map((p) => (
-              <PageStat
-                key={p.key}
-                label={p.label.charAt(0).toUpperCase() + p.label.slice(1).replace(/_/g, " ")}
-                value={p.count.toLocaleString("en-IN")}
-              />
-            ))}
+            <PageStat label="Waiting with me" value={stats.waiting.toLocaleString("en-IN")} sub="you need to act" tone={stats.waiting ? "warning" : "default"} />
+            <PageStat label="Waiting" value={stats.open.toLocaleString("en-IN")} sub="all open requests" />
+            <PageStat label="On the way" value={stats.onWay.toLocaleString("en-IN")} />
+            <PageStat label="Done this month" value={stats.doneMonth.toLocaleString("en-IN")} tone="success" />
           </>
         }
-        crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
-        actions={scope.isScoped ? (
-          <Button className="rounded-full" onClick={() => { setEditing(null); setOpen(true); }}>
-            <Plus className="h-4 w-4" />New Demand
-          </Button>
-        ) : undefined}
       />
 
       <RegisterCard
-        title="Demand register"
-        subtitle={`Stock requested from the warehouse · ${filtered.length.toLocaleString("en-IN")} demands · ${filtered.filter((d) => d.status === "submitted").length} submitted`}
-        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search demand #…" />}
-        count={`${filtered.length.toLocaleString("en-IN")} demand${filtered.length === 1 ? "" : "s"}`}
+        title="Uniform requests"
+        subtitle="A guard asks his field officer; if they don't have it, it goes up to the branch, then HQ."
+        tabs={
+          <RegisterTabs
+            label="Request lists"
+            value={tab}
+            onChange={(v) => setTab(v as Box)}
+            items={[
+              { value: "inbox", label: "Waiting with me", count: inbox.data?.length ?? null },
+              { value: "all", label: "All", count: all.data?.length ?? null },
+              { value: "mine", label: "Asked by me", count: mine.data?.length ?? null },
+            ]}
+          />
+        }
+        search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search number, name, item…" />}
+        count={`${rows.length.toLocaleString("en-IN")} request${rows.length === 1 ? "" : "s"}`}
       >
-        {/* Phone rows */}
-        <div className="divide-y divide-border lg:hidden">
-          {pg.pageRows.map((d) => {
-            const agg = lineAgg.get(d.id) ?? { items: 0, qty: 0 };
-            const wh = d.warehouse_id ? warehouseMap.get(d.warehouse_id) : null;
-            const br = d.branch_id ? branchMap.get(d.branch_id) : null;
-            const destLabel = wh ? `${wh.name} (Warehouse)` : br ? `${br.code} – ${br.name}` : "—";
-            const req = d.requester_candidate_id ? requesterMap.get(d.requester_candidate_id) : null;
-            const reqLabel = req ? req.full_name : "—";
-            return (
-              <div key={d.id} className="px-4 py-3">
-                <div className="flex items-start justify-between gap-2">
-                  <RegisterNameCell name={d.demand_number} avatarText={req?.full_name ?? d.demand_number} secondary={`${d.demand_date} · ${reqLabel}`} />
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${statusBadgeClass(d.status)}`}>
-                    {d.status.replace("_", " ")}
-                  </span>
-                </div>
-                <div className="mt-2 flex items-center justify-between gap-2 pl-12">
-                  <div className="min-w-0 truncate text-[12px] text-muted-foreground">
-                    {destLabel} · <span className="tabular-nums text-foreground">{agg.items}</span> items · <span className="tabular-nums text-foreground">{agg.qty}</span> qty
-                  </div>
-                  {rowActions(d)}
-                </div>
-              </div>
-            );
-          })}
-          {!filtered.length && (
-            <div className="px-5 py-8 text-center text-sm text-muted-foreground">No demands yet.</div>
-          )}
-        </div>
-
-        <div className="hidden overflow-x-auto lg:block">
-          <table className="ios-table w-full min-w-[820px] text-sm">
-            <thead className="text-left text-[12px] text-muted-foreground">
-              <tr className="border-b border-border">
-                <th className="px-5 py-3.5 font-medium">Demand</th>
-                <th className="px-5 py-3.5 font-medium">Requested From</th>
-                <th className="px-5 py-3.5 font-medium">Requested By</th>
-                <th className="px-5 py-3.5 text-right font-medium">Qty</th>
-                <th className="px-5 py-3.5 font-medium">Status</th>
-                <th className="px-5 py-3.5" data-col="actions" />
+        <table className="ios-table w-full text-sm">
+          <thead className="text-left text-[12px] text-muted-foreground">
+            <tr className="border-b border-border">
+              <th className="px-5 py-3.5 font-medium">Request</th>
+              <th className="px-5 py-3.5 font-medium">Who asked</th>
+              <th className="px-5 py-3.5 font-medium">What</th>
+              <th className="px-5 py-3.5 font-medium">Now with</th>
+              <th className="px-5 py-3.5 font-medium">Status</th>
+              <th className="px-5 py-3.5" data-col="actions" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {rows.map((r) => (
+              <tr key={r.id} className="hover:bg-secondary/70">
+                <td className="px-5 py-3" data-label="Request">
+                  <button type="button" data-no-pill className="text-left" onClick={() => openRequest(r.id)}>
+                    <RegisterNameCell name={r.request_number} avatarText={r.requester_name} secondary={age(r.created_at)} />
+                  </button>
+                </td>
+                <td className="px-5 py-3" data-label="Who asked">
+                  <div className="font-medium">{r.requester_name}</div>
+                  <div className="text-[12px] text-muted-foreground">{REQUESTER_LABEL[r.requester_type]}</div>
+                </td>
+                <td className="max-w-[280px] px-5 py-3" data-label="What"><span className="line-clamp-2">{linesSummary(r)}</span></td>
+                <td className="px-5 py-3" data-label="Now with">{r.holder_name}</td>
+                <td className="px-5 py-3" data-label="Status">
+                  <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS_CLS[r.status])}>{REQUEST_STATUS_LABEL[r.status]}</span>
+                </td>
+                <td className="px-5 py-3 text-right" data-col="actions" data-label="">
+                  <Button size="sm" variant={r.status === "open" && r.can_act ? "default" : "outline"} className="rounded-full" onClick={() => openRequest(r.id)}>
+                    {r.status === "open" && r.can_act ? "Act" : "Open"}
+                  </Button>
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {pg.pageRows.map((d) => {
-                const agg = lineAgg.get(d.id) ?? { items: 0, qty: 0 };
-                const wh = d.warehouse_id ? warehouseMap.get(d.warehouse_id) : null;
-                const br = d.branch_id ? branchMap.get(d.branch_id) : null;
-                const destLabel = wh ? `${wh.name} (Warehouse)` : br ? `${br.code} – ${br.name}` : "—";
-                const req = d.requester_candidate_id ? requesterMap.get(d.requester_candidate_id) : null;
-                const reqLabel = req ? req.full_name : "—";
-                const reqSub = req ? `${(req.role_key ?? "").replace(/_/g, " ")}${req.employee_code ? ` · ${req.employee_code}` : ""}` : "";
-                return (
-                  <tr key={d.id} className="hover:bg-secondary/70">
-                    <td className="px-5 py-3" data-label="Demand #"><RegisterNameCell name={d.demand_number} avatarText={req?.full_name ?? d.demand_number} secondary={d.demand_date} /></td>
-                    <td className="px-5 py-3" data-label="Requested from">{destLabel}</td>
-                    <td className="px-5 py-3" data-label="Requested by">
-                      <div className="font-medium">{reqLabel}</div>
-                      {reqSub && <div className="text-[12px] capitalize text-muted-foreground">{reqSub}</div>}
-                    </td>
-                    <td className="px-5 py-3 text-right tabular-nums" data-label="Total qty">
-                      {agg.qty}
-                      <div className="text-[11px] text-muted-foreground">{agg.items} item{agg.items === 1 ? "" : "s"}</div>
-                    </td>
-                    <td className="px-5 py-3" data-label="Status" data-col="status"><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${statusBadgeClass(d.status)}`}>{d.status.replace("_", " ")}</span></td>
-                    <td className="px-5 py-3 text-right" data-label="Actions" data-col="actions">
-                      {rowActions(d)}
-                    </td>
-                  </tr>
-                );
-              })}
-              {!filtered.length && (
-                <tr><td colSpan={6} className="px-5 py-8 text-center text-sm text-muted-foreground">No demands yet.</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <DataPagination {...pg} />
+            ))}
+            {!rows.length && (
+              <tr>
+                <td colSpan={6} className="px-5 py-10 text-center text-sm text-muted-foreground" data-label="">
+                  {current.isLoading ? "Loading…" : current.error ? errText(current.error) : tab === "inbox" ? "Nothing is waiting with you." : "No requests here."}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </RegisterCard>
 
-      <DemandFormDialog
-        open={open}
-        onOpenChange={(o) => { setOpen(o); if (!o) setEditing(null); }}
-        initial={editing}
-        requesterCandidateId={role.candidateId}
-        branchId={scope.branchId ?? ""}
-        branchLabel={scope.branchLabel}
-        isFieldOfficer={role.isFieldOfficer}
-        branches={branches}
-        warehouses={requestWarehouses}
-        items={items}
-        itemSizes={sizeOptions}
-        primaryUnit={primaryUnit}
+      <OlderDemands />
 
-        onSaved={invalidate}
+      <AskDialog open={askOpen} onOpenChange={setAskOpen} onCreated={openRequest} />
+      <RequestSheet
+        id={search.id ?? null}
+        request={selected}
+        loading={stillLoading}
+        isMine={!!selected && mineIds.has(selected.id)}
+        onClose={closeDetail}
       />
-      <DemandViewDialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)} demand={viewing} items={items} />
     </div>
   );
 }
 
-function DemandFormDialog({ open, onOpenChange, initial, requesterCandidateId, branchId, branchLabel, isFieldOfficer, branches, warehouses, items, itemSizes, primaryUnit, onSaved }: {
-  open: boolean; onOpenChange: (o: boolean) => void; initial: Demand | null;
-  requesterCandidateId: string | null;
-  branchId: string; branchLabel: string; isFieldOfficer: boolean;
-  branches: Branch[]; warehouses: Warehouse[]; items: Item[]; itemSizes: Map<string, ItemSizeOptions>; onSaved: () => void;
-  primaryUnit: FieldScopeUnit | null;
+// ------------------------------------------------------------- detail --
+type ActionKind = "send" | "forward" | "reject" | "cancel" | "link" | null;
+
+function RequestSheet({ id, request: r, loading, isMine, onClose }: {
+  id: string | null; request: RequestRow | null; loading: boolean; isMine: boolean; onClose: () => void;
 }) {
+  const navigate = useNavigate();
+  const [action, setAction] = useState<ActionKind>(null);
+  useEffect(() => { setAction(null); }, [id]);
 
-  const [demandDate, setDemandDate] = useState(new Date().toISOString().slice(0, 10));
-  const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<Line[]>([]);
-  // Source format: "wh:<warehouseId>" for warehouse-bound, "br:<branchId>" for branch-bound.
-  const defaultWarehouseId = useMemo(
-    () => warehouses.find((w) => w.is_default)?.id ?? warehouses[0]?.id ?? "",
-    [warehouses],
-  );
-  const defaultSource = isFieldOfficer && primaryUnit?.branch_id
-    ? `br:${primaryUnit.branch_id}`
-    : (defaultWarehouseId ? `wh:${defaultWarehouseId}` : "");
-  const [source, setSource] = useState<string>("");
-  const [saving, setSaving] = useState(false);
-  const [stepKey, setStepKey] = useState("request");
+  const open = r?.status === "open";
+  const act = open && !!r?.can_act;
+  const suggestion = r && act ? requestSuggestion(r) : null;
+  const target = r ? sendTarget(r) : null;
 
-  const itemMap = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  const branchMap = useMemo(() => new Map(branches.map((b) => [b.id, b])), [branches]);
-  const warehouseMap = useMemo(() => new Map(warehouses.map((w) => [w.id, w])), [warehouses]);
+  const give = () => r && void navigate({ to: "/admin/inventory/issuances", search: { guard: r.requester_id, request: r.id } as never });
+  const order = () => r && void navigate({ to: "/admin/inventory/purchase-orders", search: { request: r.id } as never });
 
-  useResetOnOpen(open, async () => {
-    if (initial) {
-      setDemandDate(initial.demand_date);
-      setNotes(initial.notes ?? "");
-      if (initial.warehouse_id) {
-        setSource(`wh:${initial.warehouse_id}`);
-      } else if (initial.branch_id) {
-        setSource(`br:${initial.branch_id}`);
-      } else {
-        setSource(defaultSource);
-      }
-      const { data } = await supabase.from("inv_demand_lines" as never).select("*").eq("demand_id", initial.id).order("sort_order");
-      setLines(((data as unknown as Record<string, unknown>[]) ?? []).map((r) => ({
-        id: String(r.id),
-        item_id: String(r.item_id),
-        size_value: String(r.size_value ?? ""),
-        requested_qty: Number(r.requested_qty ?? 0),
-        fulfilled_qty: Number(r.fulfilled_qty ?? 0),
-      })));
-    } else {
-      setDemandDate(new Date().toISOString().slice(0, 10));
-      setNotes("");
-      setLines([]);
-      setSource(defaultSource);
-    }
-    setStepKey("request");
-  });
+  type Act = { key: string; label: string; icon: typeof Truck; run: () => void; show: boolean };
+  const actions: Act[] = r ? [
+    { key: "give", label: "Give now", icon: HandHelping, run: give, show: act && r.requester_type === "guard" },
+    { key: "send", label: "Send stock", icon: Truck, run: () => setAction("send"), show: act && !!target },
+    { key: "forward", label: "Send up", icon: ArrowUp, run: () => setAction("forward"), show: act && r.can_forward },
+    { key: "order", label: "Order from vendor", icon: ShoppingCart, run: order, show: act && r.holder_type === "warehouse" },
+  ] : [];
+  const visible = actions.filter((a) => a.show);
+  const primary = visible.find((a) => a.key === suggestion) ?? visible[0] ?? null;
+  const others = visible.filter((a) => a !== primary);
 
-  const isWarehouse = source.startsWith("wh:");
-  const targetWarehouseId = isWarehouse ? source.slice(3) : "";
-  const targetBranchId = !isWarehouse && source.startsWith("br:") ? source.slice(3) : "";
-  const sourceType = isWarehouse ? "warehouse" : "branch";
-  const sourceId = isWarehouse ? targetWarehouseId : targetBranchId;
-  const stockQuery = useQuery({
-    queryKey: ["inv", "demand-source-stock", sourceType, sourceId],
-    enabled: open && isFieldOfficer && !!sourceId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("inv_stock_balances" as never)
-        .select("item_id,size_value,qty")
-        .eq("location_type", sourceType)
-        .eq("location_id", sourceId)
-        .gt("qty", 0);
-      if (error) throw error;
-      return (data as unknown as Array<{ item_id: string; size_value: string; qty: number }>) ?? [];
-    },
-  });
-  const sourceStock = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const row of stockQuery.data ?? []) map.set(`${row.item_id}|${row.size_value}`, Number(row.qty));
-    return map;
-  }, [stockQuery.data]);
-  // A field officer may only request what actually exists at the chosen source.
-  // Nothing about the catalogue is hardcoded — availability drives the list.
-  const requestItems = useMemo(() => {
-    if (!isFieldOfficer) return items;
-    if (!stockQuery.isSuccess) return items;
-    const availableIds = new Set((stockQuery.data ?? []).map((row) => row.item_id));
-    return items.filter((item) => availableIds.has(item.id));
-  }, [isFieldOfficer, items, stockQuery.data, stockQuery.isSuccess]);
-
-  // Pick a source as soon as one is known (base unit branch first, HQ second).
-  useEffect(() => {
-    if (!open || source || !defaultSource) return;
-    setSource(defaultSource);
-  }, [open, source, defaultSource]);
-
-  useEffect(() => {
-    if (!isFieldOfficer || !stockQuery.isSuccess) return;
-    setLines((current) => current.filter((line) => requestItems.some((item) => item.id === line.item_id)));
-  }, [isFieldOfficer, requestItems, source, stockQuery.isSuccess]);
-
-  async function save(submit: boolean) {
-    if (!source || (isWarehouse && !targetWarehouseId) || (!isWarehouse && !targetBranchId)) {
-      toast.error("Choose where to send this demand"); return;
-    }
-    if (!lines.length || lines.some((l) => !l.item_id || l.requested_qty <= 0)) {
-      toast.error("Add at least one item with quantity"); return;
-    }
-    if (isFieldOfficer) {
-      const unavailable = lines.find((line) => line.requested_qty > (sourceStock.get(`${line.item_id}|${line.size_value}`) ?? 0));
-      if (unavailable) {
-        toast.error("Requested quantity exceeds the stock available at this source"); return;
-      }
-    }
-    if (submit) {
-      const missingSize = lines.find((l) => {
-        const it = itemMap.get(l.item_id);
-        return it?.is_sized && !String(l.size_value ?? "").trim();
-      });
-      if (missingSize) {
-        const it = itemMap.get(missingSize.item_id);
-        toast.error(`Select a size for ${it?.name ?? "the sized item"} before submitting`);
-        return;
-      }
-    }
-
-    setSaving(true);
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      const destFields = isWarehouse
-        ? { warehouse_id: targetWarehouseId, branch_id: null, fulfillment_source: "warehouse" as const }
-        : { warehouse_id: null, branch_id: targetBranchId, fulfillment_source: "branch" as const };
-      let id = initial?.id;
-      if (initial) {
-        await supabase.from("inv_demands" as never).update({
-          demand_date: demandDate, notes,
-          ...destFields,
-          status: submit ? "submitted" : "draft",
-          submitted_at: submit ? new Date().toISOString() : null,
-        } as never).eq("id", initial.id);
-        await supabase.from("inv_demand_lines" as never).delete().eq("demand_id", initial.id);
-      } else {
-        const n = await nextSeq("inv_demand_number_seq");
-        const number = fmtNumber("DM", n);
-        const { data: ins, error } = await supabase.from("inv_demands" as never).insert({
-          demand_number: number, demand_date: demandDate, notes,
-          ...destFields,
-          status: submit ? "submitted" : "draft",
-          requester_id: user?.id ?? null,
-          requester_candidate_id: requesterCandidateId,
-          submitted_at: submit ? new Date().toISOString() : null,
-        } as never).select("id,demand_number").single();
-        if (error) throw error;
-        id = (ins as unknown as { id: string }).id;
-      }
-      const payload = lines.map((l, idx) => ({
-        demand_id: id, item_id: l.item_id, size_value: l.size_value,
-        requested_qty: l.requested_qty, fulfilled_qty: 0, sort_order: idx,
-      }));
-      const { error: linesErr } = await supabase.from("inv_demand_lines" as never).insert(payload as never);
-      if (linesErr) throw linesErr;
-      await logActivity({ module: MODULE, action: submit ? "post" : (initial ? "update" : "create"), entityType: ENTITY, entityId: id!, entityLabel: initial?.demand_number ?? "Demand" });
-       const destLabel = isWarehouse
-        ? `${warehouseMap.get(targetWarehouseId)?.name ?? "warehouse"} (Warehouse)`
-         : (primaryUnit?.branch_id === targetBranchId
-           ? `${primaryUnit.unit_name} (${primaryUnit.unit_code})`
-           : (branchMap.get(targetBranchId)?.name ?? "branch"));
-      void notifySaved({ title: "Saved", description: submit ? `Demand submitted to ${destLabel}` : "Draft saved" });
-      onSaved(); onOpenChange(false);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const submitLabel = isWarehouse
-    ? `Submit to ${warehouseMap.get(targetWarehouseId)?.name ?? "Warehouse"}`
-    : `Submit to ${primaryUnit?.branch_id === targetBranchId ? primaryUnit.unit_name : (branchMap.get(targetBranchId)?.name ?? "Branch")}`;
-  const steps: GuidedFormStep[] = [
-    { key: "request", label: "Request", caption: "Date and fulfilment source" },
-    { key: "items", label: "Items", caption: "Products, sizes and quantities" },
-    { key: "review", label: "Review", caption: "Check and submit the demand" },
-  ];
-  const validateStep = (key: string) => {
-    if (key === "request" && !source) return "Choose where to send this demand";
-    if (key === "items" && (!lines.length || lines.some((line) => !line.item_id || line.requested_qty <= 0))) return "Add at least one complete item";
-    return null;
-  };
-  const isStepComplete = (key: string) => key === "review"
-    ? !validateStep("request") && !validateStep("items")
-    : !validateStep(key);
-  const requestStep = (key: string) => {
-    const target = steps.findIndex((step) => step.key === key);
-    for (let index = 0; index < target; index += 1) {
-      const problem = validateStep(steps[index].key);
-      if (problem) { toast.warning(`${steps[index].label} is incomplete: ${problem}`); break; }
-    }
-    setStepKey(key);
-  };
-
-  const closeGuard = useGuidedFormCloseGuard(() => onOpenChange(false));
   return (
-    <Dialog open={open} onOpenChange={closeGuard.onOpenChange}>
-      <DialogContent className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-card p-0 sm:h-auto sm:max-h-[94dvh] sm:w-[96vw] sm:max-w-6xl sm:rounded-xl sm:border">
-        <DialogHeader className="sr-only">
-          <DialogTitle className="text-base sm:text-lg">{initial ? `Edit Demand ${initial.demand_number}` : "New Demand"}</DialogTitle>
-          <DialogDescription className="text-xs sm:text-sm">{isFieldOfficer ? "Request available stock from your primary unit or Radiant Headquarters." : "Request stock from a warehouse. Submitting sends it to the warehouse team for fulfillment."}</DialogDescription>
-        </DialogHeader>
-
-        <GuidedForm closeGuardRef={closeGuard.ref} title={initial ? `Edit demand ${initial.demand_number}` : "New demand"} steps={steps} stepKey={stepKey} onStepChange={requestStep} isStepComplete={isStepComplete} onCancel={() => onOpenChange(false)} onSaveDraft={() => void save(false)} onSubmit={() => void save(true)} saving={saving} submitLabel={submitLabel}>
-        <div className="modern-business-form space-y-5">
-          <div className={stepKey === "request" ? "block" : "hidden"}>
-          <section className="modern-form-section">
-            <h3 className="modern-form-section-title">Request details</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label className="text-xs font-semibold">Demand Date</Label>
-              <Input type="date" value={demandDate} onChange={(e) => setDemandDate(e.target.value)} />
+    <Sheet open={!!id} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+        <SheetHeader className="pr-10">
+          <SheetTitle>{r ? `Request ${r.request_number}` : "Request"}</SheetTitle>
+          <SheetDescription>{r ? `${REQUESTER_LABEL[r.requester_type]} ${r.requester_name} asked ${age(r.created_at)}` : loading ? "Loading…" : ""}</SheetDescription>
+        </SheetHeader>
+        {!r ? (
+          <p className="mt-6 text-sm text-muted-foreground">{loading ? "Loading…" : "This request was not found, or you cannot see it."}</p>
+        ) : (
+          <div className="mt-4 space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={cn("rounded-full px-2.5 py-1 text-[12px] font-medium", STATUS_CLS[r.status])}>{REQUEST_STATUS_LABEL[r.status]}</span>
+              <span className="text-sm text-muted-foreground">Now with <b className="text-foreground">{r.holder_name}</b></span>
             </div>
-            <div className="grid gap-1.5">
-              <Label className="text-xs font-semibold">Request From</Label>
-              <Select value={source} onValueChange={(v) => setSource(v)}>
-                <SelectTrigger className="h-10 w-full"><SelectValue placeholder="Choose source" /></SelectTrigger>
-                <SelectContent>
-                   {isFieldOfficer && primaryUnit?.branch_id && (
-                     <SelectItem value={`br:${primaryUnit.branch_id}`}>{primaryUnit.unit_name} ({primaryUnit.unit_code}) · Primary</SelectItem>
-                   )}
-                  {warehouses.map((w) => (
-                     <SelectItem key={`wh-${w.id}`} value={`wh:${w.id}`}>{w.name}{isFieldOfficer ? " · Secondary" : " (Warehouse)"}</SelectItem>
-                  ))}
-                   {!isFieldOfficer && branches.map((b) => (
-                     <SelectItem key={`br-${b.id}`} value={`br:${b.id}`}>{b.name}{b.code ? ` (${b.code})` : ""}</SelectItem>
-                   ))}
-                </SelectContent>
-              </Select>
-              {!isFieldOfficer && <p className="text-[11px] text-muted-foreground break-words">From branch: <span className="font-medium">{branchLabel}</span></p>}
-            </div>
-          </div>
-          </section>
-          </div>
+            {(r.reason || r.note) && (
+              <div className="rounded-xl bg-secondary/60 px-3 py-2 text-sm">
+                {r.reason && <div><span className="text-muted-foreground">Why: </span>{reasonLabel(r.reason)}</div>}
+                {r.note && <div className="mt-0.5">{r.note}</div>}
+              </div>
+            )}
+            {r.po_number && <p className="text-sm"><span className="text-muted-foreground">Ordered on </span><b>{r.po_number}</b></p>}
+            {r.closed_note && <p className="text-sm"><span className="text-muted-foreground">Note: </span>{r.closed_note}</p>}
 
-          <div className={stepKey === "items" ? "block" : "hidden"}>
-          <section className="modern-form-section">
-          <div>
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <Label className="text-sm font-semibold">Items</Label>
-              <Button size="sm" variant="outline" onClick={() => setLines((ls) => [...ls, { item_id: "", size_value: "", requested_qty: 1, fulfilled_qty: 0 }])}>
-                <Plus className="mr-1 h-3.5 w-3.5" />Add line
-              </Button>
-            </div>
-
-            {/* Mobile: stacked cards */}
-            <div className="grid gap-2 sm:hidden">
-              {lines.map((l, idx) => {
-                const it = itemMap.get(l.item_id);
-                const sizeOpt = it ? itemSizes.get(it.id) : undefined;
-                const sizes = sizeOpt?.options ?? [];
-                const needsSize = !!it?.is_sized;
-                const missing = needsSize && !String(l.size_value ?? "").trim();
+            <div className="divide-y divide-border rounded-xl border border-border">
+              {r.lines.map((l, i) => {
+                const enough = Number(l.holder_has) >= Number(l.qty);
                 return (
-                  <div key={idx} className="rounded-xl border border-border bg-card p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Line {idx + 1}</span>
-                      <Button size="sm" variant="ghost" className="h-7 w-7 p-0 hover:text-destructive" onClick={() => setLines((ls) => ls.filter((_, i) => i !== idx))}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                  <div key={`${l.item_id}|${l.size_value}|${i}`} className="flex items-center justify-between gap-2 px-3 py-2.5 text-sm">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{productName(l.item_name, l.colour)}</div>
+                      <div className="text-[12px] text-muted-foreground">{l.size_value ? `Size ${l.size_value} · ` : ""}needs {Number(l.qty)}</div>
                     </div>
-                    <div className="grid gap-1.5">
-                      <Label className="text-[11px] font-semibold">Item</Label>
-                       <Select value={l.item_id} onValueChange={(v) => setLines((ls) => ls.map((x, i) => i === idx ? { ...x, item_id: v, size_value: "" } : x))}>
-                        <SelectTrigger className="h-10 w-full"><SelectValue placeholder="Pick item" /></SelectTrigger>
-                         <SelectContent>{requestItems.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent>
-                      </Select>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="grid gap-1.5 min-w-0">
-                        <Label className="text-[11px] font-semibold">Size</Label>
-                        {needsSize && sizes.length > 0 ? (
-                          <Select value={l.size_value} onValueChange={(v) => setLines((ls) => ls.map((x, i) => i === idx ? { ...x, size_value: v } : x))}>
-                            <SelectTrigger className={`h-10 w-full ${missing ? "border-destructive ring-1 ring-destructive/40" : ""}`}><SelectValue placeholder={sizePlaceholder(sizeOpt)} /></SelectTrigger>
-                             <SelectContent>{sizes.filter((s) => !isFieldOfficer || sourceStock.has(`${l.item_id}|${s}`)).map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
-                          </Select>
-                        ) : (
-                          <Input
-                            className={`h-10 ${missing ? "border-destructive ring-1 ring-destructive/40" : ""}`}
-                            disabled={!needsSize}
-                            value={l.size_value}
-                            onChange={(e) => setLines((ls) => ls.map((x, i) => i === idx ? { ...x, size_value: e.target.value } : x))}
-                            placeholder={needsSize ? "Required" : "—"}
-                          />
-                        )}
-                      </div>
-                      <div className="grid gap-1.5 min-w-0">
-                        <Label className="text-[11px] font-semibold">Qty</Label>
-                        <Input type="number" min={0} className="h-10 text-right" value={l.requested_qty} onChange={(e) => setLines((ls) => ls.map((x, i) => i === idx ? { ...x, requested_qty: Number(e.target.value) || 0 } : x))} />
-                      </div>
-                    </div>
+                    {open && (
+                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[12px] font-medium tabular-nums",
+                        enough ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-rose-500/15 text-rose-700 dark:text-rose-300")}>
+                        {act ? "you have" : "they have"} {Number(l.holder_has)}
+                      </span>
+                    )}
                   </div>
                 );
               })}
-              {!lines.length && <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">No lines yet. Tap “Add line”.</div>}
-            {isFieldOfficer && stockQuery.isSuccess && requestItems.length === 0 && (
-              <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50 p-3 text-center text-xs text-amber-700">
-                Nothing is in stock at this source right now — switch the source on the previous step.
+            </div>
+
+            {act && primary && (
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  {suggestion === "give" && "You have everything. Give it to the guard."}
+                  {suggestion === "send" && `You have everything. Send it to ${target?.name ?? "them"}.`}
+                  {suggestion === "forward" && "You don't have enough. Send the request up."}
+                  {suggestion === "order" && "Not enough stock at HQ. Order it from a vendor."}
+                </p>
+                <Button className="h-12 w-full rounded-full text-base" onClick={primary.run}>
+                  <primary.icon className="h-5 w-5" />{primary.label}
+                </Button>
+                {(others.length > 0) && (
+                  <div className="flex flex-wrap gap-2">
+                    {others.map((a) => (
+                      <Button key={a.key} size="sm" variant="outline" className="rounded-full" onClick={a.run}>
+                        <a.icon className="h-4 w-4" />{a.label}
+                      </Button>
+                    ))}
+                    {r.holder_type === "warehouse" && (
+                      <Button size="sm" variant="outline" className="rounded-full" onClick={() => setAction("link")}>
+                        <Link2 className="h-4 w-4" />Already ordered
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {!others.length && r.holder_type === "warehouse" && (
+                  <Button size="sm" variant="outline" className="rounded-full" onClick={() => setAction("link")}>
+                    <Link2 className="h-4 w-4" />Already ordered
+                  </Button>
+                )}
               </div>
             )}
-            </div>
 
-            {/* Tablet/desktop: original table */}
-            <div className="hidden overflow-x-auto rounded-xl border border-border sm:block">
-              <table className="ios-table w-full text-sm">
-                <thead className="bg-secondary/60 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <tr>
-                    <th className="px-3 py-2">Item</th>
-                    <th className="px-3 py-2 w-20">Size</th>
-                    <th className="px-3 py-2 w-28 text-right">Requested Qty</th>
-                    <th className="px-3 py-2 w-10"></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {lines.map((l, idx) => {
-                    const it = itemMap.get(l.item_id);
-                    return (
-                      <tr key={idx}>
-                        <td className="px-2 py-1.5">
-                           <Select value={l.item_id} onValueChange={(v) => setLines((ls) => ls.map((x, i) => i === idx ? { ...x, item_id: v, size_value: "" } : x))}>
-                            <SelectTrigger className="h-9"><SelectValue placeholder="Pick item" /></SelectTrigger>
-                             <SelectContent>{requestItems.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent>
-                          </Select>
-                        </td>
-                        <td className="px-2 py-1.5">
-                          {(() => {
-                            const sizeOpt = it ? itemSizes.get(it.id) : undefined;
-                const sizes = sizeOpt?.options ?? [];
-                            const needsSize = !!it?.is_sized;
-                            const missing = needsSize && !String(l.size_value ?? "").trim();
-                            if (needsSize && sizes.length > 0) {
-                              return (
-                                <Select value={l.size_value} onValueChange={(v) => setLines((ls) => ls.map((x, i) => i === idx ? { ...x, size_value: v } : x))}>
-                                  <SelectTrigger className={`h-9 ${missing ? "border-destructive ring-1 ring-destructive/40" : ""}`}><SelectValue placeholder={sizePlaceholder(sizeOpt)} /></SelectTrigger>
-                                   <SelectContent>{sizes.filter((s) => !isFieldOfficer || sourceStock.has(`${l.item_id}|${s}`)).map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
-                                </Select>
-                              );
-                            }
-                            return (
-                              <Input
-                                className={`h-9 ${missing ? "border-destructive ring-1 ring-destructive/40" : ""}`}
-                                disabled={!needsSize}
-                                value={l.size_value}
-                                onChange={(e) => setLines((ls) => ls.map((x, i) => i === idx ? { ...x, size_value: e.target.value } : x))}
-                                placeholder={needsSize ? "Required (e.g. M / L / 40)" : "—"}
-                              />
-                            );
-                          })()}
-                        </td>
+            {open && (act || isMine) && (
+              <div className="flex flex-wrap gap-2">
+                {act && (
+                  <Button size="sm" variant="ghost" className="rounded-full text-destructive" onClick={() => setAction("reject")}>
+                    <Ban className="h-4 w-4" />Say no
+                  </Button>
+                )}
+                {isMine && (
+                  <Button size="sm" variant="ghost" className="rounded-full text-destructive" onClick={() => setAction("cancel")}>
+                    <X className="h-4 w-4" />Cancel request
+                  </Button>
+                )}
+              </div>
+            )}
 
-                        <td className="px-2 py-1.5">
-                          <Input type="number" min={0} className="h-9 text-right" value={l.requested_qty} onChange={(e) => setLines((ls) => ls.map((x, i) => i === idx ? { ...x, requested_qty: Number(e.target.value) || 0 } : x))} />
-                        </td>
-                        <td className="px-2 py-1.5">
-                          <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:text-destructive" onClick={() => setLines((ls) => ls.filter((_, i) => i !== idx))}><Trash2 className="h-3.5 w-3.5" /></Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {!lines.length && <tr><td colSpan={4} className="px-3 py-6 text-center text-xs text-muted-foreground">No lines yet.</td></tr>}
-                </tbody>
-              </table>
+            <div>
+              <h3 className="mb-2 text-sm font-medium">What happened</h3>
+              <ol className="space-y-2 border-l border-border pl-4">
+                {(r.events ?? []).map((e, i) => (
+                  <li key={i} className="relative text-sm">
+                    <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-accent" />
+                    <div>
+                      <span className="font-medium">{REQUEST_EVENT_LABEL[e.action] ?? e.action}</span>
+                      {e.holder_name && !["fulfilled", "rejected", "cancelled", "po_raised"].includes(e.action) && <span> {e.holder_name}</span>}
+                    </div>
+                    <div className="text-[12px] text-muted-foreground">{fmtDateTime(e.at)}{e.note ? ` · ${e.note}` : ""}</div>
+                  </li>
+                ))}
+              </ol>
             </div>
           </div>
-          </section>
-          </div>
-
-          <div className={stepKey === "review" ? "space-y-5" : "hidden"}>
-          <section className="modern-form-section">
-            <h3 className="modern-form-section-title">Demand summary</h3>
-            <dl className="grid gap-4 text-sm sm:grid-cols-2">
-              <div><dt className="text-xs text-muted-foreground">Date</dt><dd className="mt-1 font-medium">{demandDate}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Requested from</dt><dd className="mt-1 font-medium">{isWarehouse ? warehouseMap.get(targetWarehouseId)?.name : branchMap.get(targetBranchId)?.name}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Items</dt><dd className="mt-1 font-medium">{lines.length}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Total quantity</dt><dd className="mt-1 font-medium">{lines.reduce((sum, line) => sum + line.requested_qty, 0)}</dd></div>
-            </dl>
-          </section>
-          <div className="grid gap-1.5"><Label className="text-xs font-semibold">Notes</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Optional message to warehouse" /></div>
-          </div>
-        </div>
-        </GuidedForm>
-      </DialogContent>
-    </Dialog>
-
+        )}
+        {r && <ActionDialog kind={action} request={r} target={target} onClose={() => setAction(null)} />}
+      </SheetContent>
+    </Sheet>
   );
 }
 
-function DemandViewDialog({ open, onOpenChange, demand, items }: {
-  open: boolean; onOpenChange: (o: boolean) => void; demand: Demand | null; items: Item[];
+// ---------------------------------------------------- action dialogs --
+type PoRow = { id: string; po_number: string; status: string; po_date: string | null };
+
+function ActionDialog({ kind, request: r, target, onClose }: {
+  kind: ActionKind; request: RequestRow; target: { name: string; viaTeam: boolean } | null; onClose: () => void;
 }) {
-  const itemMap = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  const { data: lines = [] } = useQuery({
-    queryKey: ["inv", "demand-lines", demand?.id],
-    enabled: !!demand,
+  const qc = useQueryClient();
+  const [note, setNote] = useState("");
+  const [vehicle, setVehicle] = useState("");
+  const [driver, setDriver] = useState("");
+  const [driverPhone, setDriverPhone] = useState("");
+  const [poId, setPoId] = useState("");
+  const [key, setKey] = useState(newRequestKey);
+  useEffect(() => {
+    if (!kind) return;
+    setNote(""); setVehicle(""); setDriver(""); setDriverPhone(""); setPoId(""); setKey(newRequestKey());
+  }, [kind]);
+
+  const { data: pos = [] } = useQuery({
+    queryKey: ["inv", "requests", "open-pos"],
+    enabled: kind === "link",
     queryFn: async () => {
-      if (!demand) return [];
-      const { data, error } = await supabase.from("inv_demand_lines" as never).select("*").eq("demand_id", demand.id).order("sort_order");
+      const { data, error } = await supabase.from("inv_purchase_orders" as never).select("id,po_number,status,po_date")
+        .in("status", ["draft", "pending_approval", "open", "partially_received"]).order("created_at", { ascending: false }).limit(100);
       if (error) throw error;
-      return (data as unknown as { id: string; item_id: string; size_value: string; requested_qty: number; fulfilled_qty: number }[]) ?? [];
+      return (data as unknown as PoRow[]) ?? [];
     },
   });
 
+  const run = useMutation({
+    mutationFn: async () => {
+      if (kind === "send") return sendStockForRequest(r.id, { request_key: key, vehicle_number: vehicle.trim(), driver_name: driver.trim(), driver_phone: driverPhone.trim(), notes: note.trim() });
+      if (kind === "forward") return forwardRequest(r.id, note.trim());
+      if (kind === "reject") return closeRequest(r.id, "reject", note.trim());
+      if (kind === "cancel") return closeRequest(r.id, "cancel", note.trim());
+      if (kind === "link") return linkRequestPo(r.id, poId);
+    },
+    onSuccess: () => {
+      const msg = kind === "send" ? `Stock sent to ${target?.name ?? "them"}`
+        : kind === "forward" ? "Sent up" : kind === "reject" ? "Request closed — they will be told why"
+        : kind === "cancel" ? "Request cancelled" : "Order linked to the request";
+      toast.success(msg);
+      void qc.invalidateQueries({ queryKey: ["inv"] });
+      onClose();
+    },
+    onError: (e) => toast.error(errText(e)),
+  });
+
+  const title = kind === "send" ? "Send stock" : kind === "forward" ? "Send the request up" : kind === "reject" ? "Say no"
+    : kind === "cancel" ? "Cancel this request" : "Link an order already placed";
+  const needsNote = kind === "reject";
+  const disabled = run.isPending || (needsNote && note.trim().length < 3) || (kind === "link" && !poId);
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+    <Dialog open={!!kind} onOpenChange={(o) => { if (!o && !run.isPending) onClose(); }}>
+      <DialogContent className="w-[calc(100vw-1rem)] max-w-md">
         <DialogHeader>
-          <DialogTitle>Demand {demand?.demand_number}</DialogTitle>
-          <DialogDescription>{demand?.demand_date} · <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${statusBadgeClass(demand?.status ?? "")}`}>{demand?.status?.replace("_", " ")}</span></DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>
+            {kind === "send" && (target?.viaTeam
+              ? `The items go down to ${target.name}, who will give them to ${r.requester_name}.`
+              : `The items go to ${target?.name ?? r.requester_name}. They press Receive when it arrives.`)}
+            {kind === "forward" && "The next level up gets this request and is told you don't have it."}
+            {kind === "reject" && `${r.requester_name} will see your reason.`}
+            {kind === "cancel" && "You no longer need these items."}
+            {kind === "link" && "Pick the vendor order that covers this request. It stays open until the stock arrives."}
+          </DialogDescription>
         </DialogHeader>
-          <div className="min-w-0 overflow-x-auto overscroll-x-contain rounded-xl border border-border">
-           <table className="ios-table w-full min-w-[480px] text-sm">
-            <thead className="bg-secondary/60 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2">Item</th>
-                <th className="px-3 py-2">Size</th>
-                <th className="px-3 py-2 text-right">Requested</th>
-                <th className="px-3 py-2 text-right">Fulfilled</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {lines.map((l) => (
-                <tr key={l.id}>
-                  <td className="px-3 py-2 font-medium">{itemMap.get(l.item_id)?.name ?? "—"}</td>
-                  <td className="px-3 py-2 text-xs">{l.size_value || "—"}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{Number(l.requested_qty)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-emerald-700">{Number(l.fulfilled_qty)}</td>
-                </tr>
-              ))}
-              {!lines.length && <tr><td colSpan={4} className="px-3 py-6 text-center text-xs text-muted-foreground">No items.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        {demand?.notes && <div className="rounded-lg border border-border bg-secondary/30 p-3 text-sm"><div className="text-xs uppercase tracking-wider text-muted-foreground">Notes</div><div className="mt-1">{demand.notes}</div></div>}
-        <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button></DialogFooter>
+
+        {kind === "send" && (
+          <div className="grid gap-3">
+            <div className="rounded-xl bg-secondary/60 px-3 py-2 text-sm">{linesSummary(r)}</div>
+            <div className="grid gap-3 min-[420px]:grid-cols-2">
+              <div className="grid gap-1.5"><Label>Vehicle number (optional)</Label><Input value={vehicle} onChange={(e) => setVehicle(e.target.value.toUpperCase())} /></div>
+              <div className="grid gap-1.5"><Label>Driver name (optional)</Label><Input value={driver} onChange={(e) => setDriver(e.target.value)} /></div>
+              <div className="grid gap-1.5"><Label>Driver phone (optional)</Label><Input inputMode="tel" value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} /></div>
+            </div>
+          </div>
+        )}
+        {kind === "link" && (
+          <div className="grid gap-1.5">
+            <Label>Vendor order</Label>
+            <Select value={poId} onValueChange={setPoId}>
+              <SelectTrigger><SelectValue placeholder={pos.length ? "Choose an order" : "No open orders"} /></SelectTrigger>
+              <SelectContent>
+                {pos.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>{p.po_number} · {p.status.replace(/_/g, " ")}{p.po_date ? ` · ${p.po_date}` : ""}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        {kind !== "link" && (
+          <div className="grid gap-1.5">
+            <Label>{needsNote ? "Why? (they will see this)" : "Note (optional)"}</Label>
+            <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+        )}
+
+        <DialogFooter className="flex-row justify-end gap-2">
+          <Button type="button" variant="ghost" disabled={run.isPending} onClick={onClose}>Back</Button>
+          <Button type="button" variant={kind === "reject" || kind === "cancel" ? "destructive" : "default"} disabled={disabled} onClick={() => run.mutate()}>
+            {run.isPending ? "Saving…" : kind === "send" ? "Send" : kind === "forward" ? "Send up" : kind === "reject" ? "Say no"
+              : kind === "cancel" ? "Cancel request" : "Link order"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-function useResetOnOpen(open: boolean, reset: () => void) {
-  const [last, setLast] = useState(false);
-  if (open !== last) { setLast(open); if (open) reset(); }
+// ------------------------------------------------------- ask for stock --
+type AskLine = { item_id: string; size_value: string; qty: number };
+type ItemRow = { id: string; name: string; colour: string | null; is_sized: boolean };
+type BranchRow = { id: string; name: string; code: string | null };
+
+function AskDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (id: string) => void }) {
+  const qc = useQueryClient();
+  const hasSession = useHasSupabaseSession();
+  const scope = useUserBranchScope();
+  const role = useCurrentUserRole();
+  const { data: sizeOptions } = useItemSizeOptions();
+  const [forWho, setForWho] = useState<"me" | "branch">("branch");
+  const [branchId, setBranchId] = useState("");
+  const [branchQ, setBranchQ] = useState("");
+  const [lines, setLines] = useState<AskLine[]>([]);
+  const [pickItem, setPickItem] = useState("");
+  const [pickSize, setPickSize] = useState("");
+  const [pickQty, setPickQty] = useState("1");
+  const [reason, setReason] = useState<string>("");
+  const [note, setNote] = useState("");
+  const [key, setKey] = useState(newRequestKey);
+
+  useEffect(() => {
+    if (!open) return;
+    setForWho(role.isFieldOfficer ? "me" : "branch");
+    setBranchId(scope.isScoped && scope.branchId ? scope.branchId : "");
+    setBranchQ(""); setLines([]); setPickItem(""); setPickSize(""); setPickQty("1"); setReason(""); setNote("");
+    setKey(newRequestKey());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const { data: items = [] } = useQuery({
+    queryKey: ["inv", "items-for-request"],
+    enabled: hasSession && open,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("inv_items" as never).select("id,name,colour,is_sized").eq("enabled", true).order("name");
+      if (error) throw error;
+      return (data as unknown as ItemRow[]) ?? [];
+    },
+  });
+  const { data: branches = [] } = useQuery({
+    queryKey: ["inv", "transfer-places", "branches"],
+    enabled: hasSession && open,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("branches" as never).select("id,name,code").order("name");
+      if (error) throw error;
+      return (data as unknown as BranchRow[]) ?? [];
+    },
+  });
+  const itemMap = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const sizes = pickItem ? sizeOptions?.get(pickItem)?.options ?? [] : [];
+  const sized = !!itemMap.get(pickItem)?.is_sized;
+  const shownBranches = branchQ.trim() ? branches.filter((b) => matchesSearch(branchQ, [b.name, b.code])) : branches;
+
+  const addLine = () => {
+    const qty = Math.floor(Number(pickQty) || 0);
+    if (!pickItem) { toast.error("Choose a product"); return; }
+    if (sized && !pickSize.trim()) { toast.error("Choose a size"); return; }
+    if (qty <= 0) { toast.error("Type how many"); return; }
+    setLines((ls) => {
+      const sz = pickSize.trim();
+      const i = ls.findIndex((l) => l.item_id === pickItem && l.size_value === sz);
+      if (i >= 0) return ls.map((l, j) => (j === i ? { ...l, qty: l.qty + qty } : l));
+      return [...ls, { item_id: pickItem, size_value: sz, qty }];
+    });
+    setPickItem(""); setPickSize(""); setPickQty("1");
+  };
+
+  const create = useMutation({
+    mutationFn: () => createRequest({
+      request_key: key, reason, note: note.trim(),
+      branch_id: forWho === "branch" ? branchId : null,
+      lines: lines.map((l) => ({ item_id: l.item_id, size_value: l.size_value, qty: l.qty })),
+    }),
+    onSuccess: (id) => {
+      toast.success("Request sent");
+      void qc.invalidateQueries({ queryKey: ["inv"] });
+      onOpenChange(false);
+      if (id) onCreated(id);
+    },
+    onError: (e) => toast.error(errText(e)),
+  });
+  const ready = lines.length > 0 && !!reason && (forWho === "me" || !!branchId);
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!create.isPending) onOpenChange(o); }}>
+      <DialogContent className="flex max-h-[94dvh] w-[calc(100vw-1rem)] max-w-lg flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="border-b border-border px-5 pb-3 pt-5">
+          <DialogTitle>Ask for stock</DialogTitle>
+          <DialogDescription>Say what you need. It goes to the next level up, who sends it or passes it on.</DialogDescription>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          {role.isFieldOfficer && (
+            <div className="grid grid-cols-2 gap-2">
+              {(["me", "branch"] as const).map((v) => (
+                <button key={v} type="button" data-no-pill onClick={() => setForWho(v)}
+                  className={cn("rounded-2xl border px-3 py-3 text-sm font-medium", forWho === v ? "border-accent bg-accent/10 text-accent" : "border-border")}>
+                  {v === "me" ? "For me" : "For a branch"}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {forWho === "branch" && (
+            <div className="grid gap-1.5">
+              <Label>1. Which branch needs it?</Label>
+              <Input value={branchQ} onChange={(e) => setBranchQ(e.target.value)} placeholder="Search branch…" />
+              <div className="max-h-44 overflow-y-auto rounded-xl border border-border">
+                {shownBranches.map((b) => (
+                  <button key={b.id} type="button" data-no-pill onClick={() => setBranchId(b.id)}
+                    className={cn("flex w-full items-center justify-between border-b border-border px-3 py-2 text-left text-sm last:border-b-0",
+                      branchId === b.id ? "bg-accent/10 text-accent" : "hover:bg-secondary/60")}>
+                    <span className="truncate">{b.name}{b.code ? <span className="text-muted-foreground"> · {b.code}</span> : null}</span>
+                    {branchId === b.id && <Check className="h-4 w-4 shrink-0" />}
+                  </button>
+                ))}
+                {!shownBranches.length && <p className="px-3 py-3 text-center text-sm text-muted-foreground">Nothing found.</p>}
+              </div>
+              <p className="text-[12px] text-muted-foreground">You can only ask for a branch you are posted to.</p>
+            </div>
+          )}
+
+          <div className="grid gap-2">
+            <Label>{forWho === "branch" ? "2." : "1."} What do you need?</Label>
+            <div className="space-y-2 rounded-xl border border-border p-3">
+              <Select value={pickItem} onValueChange={(v) => { setPickItem(v); setPickSize(""); }}>
+                <SelectTrigger><SelectValue placeholder="Choose a product" /></SelectTrigger>
+                <SelectContent>{items.map((i) => <SelectItem key={i.id} value={i.id}>{productName(i.name, i.colour)}</SelectItem>)}</SelectContent>
+              </Select>
+              {pickItem && sized && (sizes.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {sizes.map((s) => (
+                    <button key={s} type="button" data-no-pill onClick={() => setPickSize(s)}
+                      className={cn("rounded-full border px-3 py-1.5 text-sm", pickSize === s ? "border-accent bg-accent/10 text-accent" : "border-border")}>{s}</button>
+                  ))}
+                </div>
+              ) : (
+                <Input value={pickSize} onChange={(e) => setPickSize(e.target.value)} placeholder="Size" />
+              ))}
+              {pickItem && (
+                <div className="flex gap-2">
+                  <Input type="number" inputMode="numeric" min={1} value={pickQty} onChange={(e) => setPickQty(e.target.value)} aria-label="How many" />
+                  <Button type="button" onClick={addLine}><Plus className="h-4 w-4" />Add</Button>
+                </div>
+              )}
+            </div>
+            {lines.length > 0 && (
+              <div className="divide-y divide-border rounded-xl border border-border">
+                {lines.map((l, idx) => (
+                  <div key={`${l.item_id}|${l.size_value}`} className="flex items-center gap-2 px-3 py-2">
+                    <div className="min-w-0 flex-1 truncate text-sm">
+                      <span className="font-medium">{productName(itemMap.get(l.item_id)?.name ?? "Item", itemMap.get(l.item_id)?.colour)}</span>
+                      {l.size_value && <span className="text-muted-foreground"> · {l.size_value}</span>}
+                    </div>
+                    <Button type="button" size="icon" variant="outline" className="h-8 w-8 rounded-full" data-icon-only aria-label="One less"
+                      onClick={() => setLines((ls) => ls.map((x, j) => (j === idx ? { ...x, qty: Math.max(1, x.qty - 1) } : x)))}><Minus className="h-3.5 w-3.5" /></Button>
+                    <span className="w-8 text-center tabular-nums">{l.qty}</span>
+                    <Button type="button" size="icon" variant="outline" className="h-8 w-8 rounded-full" data-icon-only aria-label="One more"
+                      onClick={() => setLines((ls) => ls.map((x, j) => (j === idx ? { ...x, qty: x.qty + 1 } : x)))}><Plus className="h-3.5 w-3.5" /></Button>
+                    <Button type="button" size="icon" variant="ghost" className="h-8 w-8 rounded-full" data-icon-only aria-label="Remove"
+                      onClick={() => setLines((ls) => ls.filter((_, j) => j !== idx))}><X className="h-4 w-4" /></Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label>{forWho === "branch" ? "3." : "2."} Why?</Label>
+            <Select value={reason} onValueChange={setReason}>
+              <SelectTrigger><SelectValue placeholder="Choose a reason" /></SelectTrigger>
+              <SelectContent>{REQUEST_REASONS.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
+            </Select>
+            <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" />
+          </div>
+        </div>
+        <DialogFooter className="flex-row justify-end gap-2 border-t border-border px-5 py-3">
+          <Button type="button" variant="ghost" disabled={create.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button type="button" disabled={!ready || create.isPending} onClick={() => create.mutate()}>
+            {create.isPending ? "Sending…" : "Send request"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
+
+// ------------------------------------------- older demands (read-only) --
+type OldDemand = { id: string; demand_number: string; demand_date: string; status: string; notes: string };
+
+function OlderDemands() {
+  const hasSession = useHasSupabaseSession();
+  const [open, setOpen] = useState(false);
+  const { data = [], isLoading } = useQuery({
+    queryKey: ["inv", "legacy-demands"],
+    enabled: hasSession && open,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("inv_demands" as never).select("id,demand_number,demand_date,status,notes")
+        .order("created_at", { ascending: false }).limit(50);
+      if (error) throw error;
+      return (data as unknown as OldDemand[]) ?? [];
+    },
+  });
+  return (
+    <details className="rounded-[22px] bg-card px-4 py-3 sm:px-6" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer text-sm text-muted-foreground">Older demands (before requests, read only)</summary>
+      <div className="mt-3 divide-y divide-border text-sm">
+        {isLoading && <p className="py-2 text-muted-foreground">Loading…</p>}
+        {!isLoading && !data.length && <p className="py-2 text-muted-foreground">None.</p>}
+        {data.map((d) => (
+          <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span className="font-medium">{d.demand_number}</span>
+            <span className="text-muted-foreground">{d.demand_date}</span>
+            <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] capitalize">{d.status.replace(/_/g, " ")}</span>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
