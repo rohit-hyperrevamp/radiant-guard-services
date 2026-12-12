@@ -212,6 +212,9 @@ function AddServiceDialog({ vehicles, overview, onClose, onSaved }: {
       if (!date) throw new Error("Enter the service date");
       if (!(Number(km) > 0)) throw new Error("Enter the odometer km");
       if (!odoPhoto) throw new Error("Add the odometer photo — it is the proof");
+      if (nextKm && Number(nextKm) <= Number(km)) throw new Error("Next service km must be more than the odometer reading");
+      // A pre-filled figure typed over (e.g. 50100 + 55250 → 5010055250) must not be saved.
+      if (nextKm && Number(nextKm) - Number(km) > 100000) throw new Error("Next service km is more than 1,00,000 km ahead — check the number");
       const scope = { kind: "vehicle" as const, vehicleId, folder: "service" };
       const odoPath = await uploadTransportFile(odoPhoto, "odometer", scope);
       const invoicePath = invoice ? await uploadTransportFile(invoice, "invoice", scope) : "";
@@ -261,7 +264,7 @@ function AddServiceDialog({ vehicles, overview, onClose, onSaved }: {
           <div className="grid gap-2"><Label>Cost (₹)</Label><Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></div>
           <div className="grid gap-2 sm:col-span-2"><Label>Invoice photo (optional)</Label><Input type="file" accept="image/*,application/pdf" onChange={(e) => setInvoice(e.target.files?.[0] ?? null)} /></div>
           <div className="grid gap-2 sm:col-span-2"><Label>Work done</Label><Textarea rows={2} value={workDone} onChange={(e) => setWorkDone(e.target.value)} placeholder="e.g. Oil change, brake pads" /></div>
-          <div className="grid gap-2"><Label>Next service at km</Label><Input inputMode="numeric" value={nextKm} onChange={(e) => setNextKm(e.target.value.replace(/\D/g, ""))} /></div>
+          <div className="grid gap-2"><Label>Next service at km</Label><Input inputMode="numeric" value={nextKm} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setNextKm(e.target.value.replace(/\D/g, ""))} /></div>
           <div className="grid gap-2"><Label>Next service by date</Label><Input type="date" value={nextDate} onChange={(e) => setNextDate(e.target.value)} /></div>
           <div className="grid gap-2 sm:col-span-2"><Label>Notes</Label><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
         </div>

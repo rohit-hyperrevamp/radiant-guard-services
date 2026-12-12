@@ -23,8 +23,24 @@ function nounFrom(rest: string): string {
  * "Create client" → "Create this client?", "Save changes" → "Save changes?".
  * New records never claim edits will be "applied to this record".
  */
-export function saveConfirmCopy(label: string): SaveConfirmCopy {
-  const text = label.replace(/\s+/g, " ").trim();
+export function saveConfirmCopy(label: string, dialogTitle = ""): SaveConfirmCopy {
+  let text = label.replace(/\s+/g, " ").trim();
+  // A plain "Save" in a popup titled "Add toll" / "New service record" / "Record expense"
+  // creates something new: ask about that, never "your edits will be applied".
+  const heading = dialogTitle.replace(/\s+/g, " ").trim();
+  const newEntry = /^(?:add|new|record|log|create)\b\s*(.*)$/i.exec(heading);
+  if (/^save$/i.test(text) && newEntry) text = `Add ${newEntry[1]}`;
+  // "Save record" / "Save toll" names what is saved — a new entry, not edits.
+  const saveNoun = /^save\s+(?!changes?\b|&)(.+)$/i.exec(text);
+  if (saveNoun) {
+    const noun = nounFrom(saveNoun[1]);
+    return {
+      title: `Save this ${noun}?`,
+      description: `This ${noun} will be saved. You can keep editing if you are not ready yet.`,
+      confirmText: "Yes, save",
+      cancelText: KEEP_EDITING,
+    };
+  }
   const create = /^(create|add)\b\s*(.*)$/i.exec(text);
   if (create) {
     const verb = create[1].toLowerCase() === "add" ? "Add" : "Create";

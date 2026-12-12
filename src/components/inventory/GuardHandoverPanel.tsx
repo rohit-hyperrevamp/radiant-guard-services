@@ -131,10 +131,6 @@ function useDebounced<T>(value: T, ms = 300): T {
   return v;
 }
 
-function plural(n: number, word: string) {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
-
 // ------------------------------------------------------------------ panel --
 
 export type HandoverHolder = { type: HolderType; id: string; name: string };
@@ -831,7 +827,7 @@ function WaitingStep({
         {problem && (
           <p className="text-center text-sm font-medium text-destructive">
             {problem.error}
-            {problem.attempts_left != null ? ` — ${plural(problem.attempts_left, "try")} left` : ""}
+            {problem.attempts_left != null ? ` — ${problem.attempts_left} ${problem.attempts_left === 1 ? "try" : "tries"} left` : ""}
           </p>
         )}
         <Button

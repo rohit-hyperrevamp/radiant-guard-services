@@ -353,11 +353,14 @@ function GiveToGuardPage() {
                     {shortDate(b.at)}
                   </td>
                   <td className="px-5 py-3 text-right" data-col="actions" data-label="">
-                    {b.status === "waiting" && b.batchId ? (
+                    {b.status === "waiting" ? (
                       <div className="inline-flex items-center gap-1">
-                        <Button size="sm" className="rounded-full" onClick={() => continueBatch(b)}>
-                          Continue
-                        </Button>
+                        {/* Older hand-overs (before the code flow) have no batch: they can only be cancelled. */}
+                        {b.batchId ? (
+                          <Button size="sm" className="rounded-full" onClick={() => continueBatch(b)}>
+                            Continue
+                          </Button>
+                        ) : null}
                         <RowActionsMenu
                           label={`More actions for ${p?.full_name ?? "hand-over"}`}
                           actions={[
@@ -369,10 +372,12 @@ function GiveToGuardPage() {
                               onClick: async () => {
                                 const ok = await confirmAction({
                                   title: "Cancel this hand-over?",
-                                  description: "Nothing will be given or taken back.",
+                                  description: b.batchId
+                                    ? "Nothing will be given or taken back."
+                                    : "This older hand-over already took the stock out. Cancelling puts it back where it came from.",
                                   confirmText: "Cancel hand-over",
                                 });
-                                if (ok && b.batchId) cancelMut.mutate(b.batchId);
+                                if (ok) cancelMut.mutate(b.batchId ?? b.key);
                               },
                             },
                           ]}

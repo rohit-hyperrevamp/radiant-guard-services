@@ -257,6 +257,11 @@ function VehicleSelect({
           </option>
         ))}
       </select>
+      {vehicles.length === 0 && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          No vehicle yet — your vehicles come from your trips. Ask your transport manager to put you on a trip.
+        </p>
+      )}
     </div>
   );
 }

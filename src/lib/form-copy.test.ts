@@ -14,6 +14,10 @@ describe("saveConfirmCopy", () => {
   });
   it("uses save wording for edits", () => {
     expect(saveConfirmCopy("Save changes").title).toBe("Save changes?");
+    // New entries are not "edits applied to this record".
+    expect(saveConfirmCopy("Save record").title).toBe("Save this record?");
+    expect(saveConfirmCopy("Save", "Add toll").title).toBe("Add this toll?");
+    expect(saveConfirmCopy("Save", "Edit PUC").title).toBe("Save changes?");
     expect(saveConfirmCopy("Update").title).toBe("Save changes?");
   });
   it("has specific wording for submit and approve", () => {

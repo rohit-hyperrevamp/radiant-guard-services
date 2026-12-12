@@ -91,12 +91,13 @@ type Item = {
   name: string;
   default_reorder_level: number;
   is_sized: boolean;
+  enabled?: boolean;
   /** Internal price charged to staff (not secret). Purchase cost lives in inv_item_costs. */
   standard_issue_price: number | null;
   category_id: string | null;
 };
 type Category = { id: string; name: string };
-type ItemSize = { item_id: string; size_value: string; reorder_level: number };
+type ItemSize = { item_id: string; size_value: string; reorder_level: number; enabled?: boolean };
 type Vendor = { id: string; name: string; vendor_code: string; city: string };
 type PO = {
   id: string;
@@ -268,7 +269,7 @@ export function InventoryOwnerDashboard() {
   const itemsQ = useQuery({
     queryKey: ["dash2", "items"],
     queryFn: async () => {
-      const { data, error } = await readAllRows("inv_items", "id,item_code,name,default_reorder_level,is_sized,standard_issue_price,category_id");
+      const { data, error } = await readAllRows("inv_items", "id,item_code,name,default_reorder_level,is_sized,standard_issue_price,category_id,enabled");
       if (error) throw error;
       return (data as unknown as Item[]) ?? [];
     },
@@ -284,7 +285,7 @@ export function InventoryOwnerDashboard() {
   const sizesQ = useQuery({
     queryKey: ["dash2", "sizes"],
     queryFn: async () => {
-      const { data, error } = await readAllRows("inv_item_sizes", "item_id,size_value,reorder_level");
+      const { data, error } = await readAllRows("inv_item_sizes", "item_id,size_value,reorder_level,enabled");
       if (error) throw error;
       return (data as unknown as ItemSize[]) ?? [];
     },
@@ -362,9 +363,9 @@ export function InventoryOwnerDashboard() {
     queryKey: ["dash2", "whs"],
     enabled: !scope.isLoading && !scope.isScoped,
     queryFn: async () => {
-      const { data, error } = await readAllRows("inv_warehouses", "id,name,warehouse_code");
+      const { data, error } = await readAllRows("inv_warehouses", "id,name,warehouse_code,is_default,enabled,created_at");
       if (error) throw error;
-      return (data as unknown as { id: string; name: string; warehouse_code: string }[]) ?? [];
+      return (data as unknown as { id: string; name: string; warehouse_code: string; is_default?: boolean; enabled?: boolean; created_at?: string }[]) ?? [];
     },
   });
   const transfersQ = useQuery({
@@ -837,29 +838,56 @@ export function InventoryOwnerDashboard() {
   );
   const openPOs = pos.filter((p) => OPEN_PO.includes(p.status)).length;
 
-  // Low stock
+  // Low stock — the same rule as the server (inv_low_stock_rows: daily alerts and the
+  // Command Center's "Low stock at HQ"): one place — the chosen warehouse/branch, else HQ —
+  // every enabled size with a reorder level (the size's own, else the item default),
+  // sizes with no stock record yet included. One rule, so the two counts always agree.
+  const hqId = useMemo(
+    () =>
+      [...whsRaw]
+        .filter((w) => w.is_default && w.enabled !== false)
+        .sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")))[0]?.id ?? "",
+    [whsRaw],
+  );
   const lowStock = useMemo(() => {
-    const grouped = new Map<string, { item_id: string; size_value: string; total: number }>();
+    let lt = "warehouse";
+    let lid = hqId;
+    if (warehouseFilter.startsWith("branch:")) {
+      lt = "branch";
+      lid = warehouseFilter.slice(7);
+    } else if (warehouseFilter !== "all") lid = warehouseFilter;
+    if (!lid) return [];
+    const qtyAt = new Map<string, number>();
     for (const b of balances) {
-      if (!balPasses(b)) continue;
-      if (b.location_type !== "warehouse" && b.location_type !== "branch") continue;
+      if (b.location_type !== lt || b.location_id !== lid) continue;
       const key = `${b.item_id}|${b.size_value}`;
-      const cur = grouped.get(key) ?? { item_id: b.item_id, size_value: b.size_value, total: 0 };
-      cur.total += Number(b.qty ?? 0);
-      grouped.set(key, cur);
+      qtyAt.set(key, (qtyAt.get(key) ?? 0) + Number(b.qty ?? 0));
     }
-    const sizeMap = new Map(sizes.map((s) => [`${s.item_id}|${s.size_value}`, s.reorder_level]));
+    const sizesByItem = new Map<string, ItemSize[]>();
+    for (const sz of sizes) {
+      if (sz.enabled === false) continue;
+      const list = sizesByItem.get(sz.item_id) ?? [];
+      list.push(sz);
+      sizesByItem.set(sz.item_id, list);
+    }
     const rows: { item: Item; size_value: string; qty: number; reorder: number }[] = [];
-    for (const [key, g] of grouped) {
-      const item = itemMap.get(g.item_id);
-      if (!item) continue;
-      const reorder = sizeMap.get(key) ?? item.default_reorder_level;
-      if (reorder > 0 && g.total <= reorder)
-        rows.push({ item, size_value: g.size_value, qty: g.total, reorder });
+    for (const item of items) {
+      if (item.enabled === false || !itemPasses(item.id)) continue;
+      const itemDefault = Number(item.default_reorder_level) || 0;
+      const own = sizesByItem.get(item.id) ?? [];
+      const lines = own.length
+        ? own.map((sz) => ({ size: sz.size_value ?? "", reorder: Number(sz.reorder_level) > 0 ? Number(sz.reorder_level) : itemDefault }))
+        : item.is_sized
+          ? []
+          : [{ size: "", reorder: itemDefault }];
+      for (const l of lines) {
+        const qty = qtyAt.get(`${item.id}|${l.size}`) ?? 0;
+        if (l.reorder > 0 && qty <= l.reorder) rows.push({ item, size_value: l.size, qty, reorder: l.reorder });
+      }
     }
-    // Also include items with zero balance everywhere (no record but reorder>0)
     return rows.sort((a, b) => a.qty / Math.max(1, a.reorder) - b.qty / Math.max(1, b.reorder));
-  }, [balances, sizes, itemMap, categoryFilter, warehouseFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [balances, sizes, items, hqId, categoryFilter, warehouseFilter]);
 
   // Stock health (dashboard dial): reorder-tracked warehouse + branch lines, grouped exactly
   // like lowStock above; healthy = above its reorder level.

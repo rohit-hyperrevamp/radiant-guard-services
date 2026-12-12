@@ -443,7 +443,7 @@ function ExpensesPage() {
                     </td>
                     <td data-label="Status" className="px-4 py-3">
                       <Badge variant="secondary" className={cn("whitespace-nowrap font-normal", STATUS_TONE[r.status])}>{EXPENSE_STATUS_LABEL[r.status] ?? r.status}</Badge>
-                      {r.status === "rejected" && r.reject_reason && <div className="mt-1 max-w-[220px] text-[12px] text-muted-foreground">{r.reject_reason}</div>}
+                      {r.status === "rejected" && r.reject_reason && <div className="mt-1 line-clamp-3 max-w-[220px] whitespace-normal break-words text-[12px] text-muted-foreground" title={r.reject_reason}>{r.reject_reason}</div>}
                       {r.status === "reimbursed" && <div className="mt-1 text-[12px] text-muted-foreground">{fmtDate(r.reimbursed_on)} · {r.reimbursed_mode}{r.reimbursed_ref ? ` · ${r.reimbursed_ref}` : ""}</div>}
                       {r.status === "approved" && !isReimbursable(r.payment_mode) && <div className="mt-1 text-[12px] text-muted-foreground">Nothing to pay back</div>}
                     </td>

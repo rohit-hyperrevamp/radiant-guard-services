@@ -41,7 +41,8 @@ export function SaveConfirmGuard() {
       event.stopPropagation();
       event.stopImmediatePropagation();
 
-      const copy = saveConfirmCopy(label);
+      const heading = dialog.querySelector("h2, [data-dialog-title], [id$='-title']")?.textContent ?? "";
+      const copy = saveConfirmCopy(label, heading);
       void confirmAction({
         title: button.dataset.confirmTitle || copy.title,
         description: button.dataset.confirmDescription || copy.description,
