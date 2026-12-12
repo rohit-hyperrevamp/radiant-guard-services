@@ -1,5 +1,6 @@
 -- Driver FASTag card showed "Balance: not known" after a toll with the message balance typed in:
--- it read only vehicle_fastags. Use the newest of the register balance and the last reported message balance.
+-- it read only vehicle_fastags. Vehicles without a FASTag account now use the last reported message balance
+-- plus later recharges minus later tolls.
 CREATE OR REPLACE FUNCTION public.transport_my_vehicles()
  RETURNS jsonb
  LANGUAGE sql
@@ -17,12 +18,17 @@ AS $function$
  SELECT coalesce(jsonb_agg(jsonb_build_object(
    'id', v.id, 'vehicle_number', v.vehicle_number, 'name', coalesce(v.name,''), 'fuel_type', coalesce(v.fuel_type,''),
    'on_my_trip', m.vehicle_id IS NOT NULL,
-   -- Newest known balance: the FASTag register or the balance a driver read from the last toll/recharge message.
-   'fastag_balance', (SELECT b.bal FROM (
-       SELECT f.balance bal, f.updated_at at FROM vehicle_fastags f WHERE f.vehicle_id=v.id AND f.enabled IS NOT FALSE AND f.balance IS NOT NULL
-       UNION ALL
-       SELECT x.balance_after, x.happened_at FROM fastag_transactions x WHERE x.vehicle_id=v.id AND x.balance_after IS NOT NULL
-     ) b ORDER BY b.at DESC NULLS LAST LIMIT 1)
+   -- A FASTag account keeps the balance itself (tolls and recharges update it). Without one, start
+   -- from the balance the driver last read from a toll message and apply later recharges/tolls.
+   'fastag_balance', coalesce(
+     (SELECT f.balance FROM vehicle_fastags f WHERE f.vehicle_id=v.id AND f.enabled IS NOT FALSE ORDER BY f.updated_at DESC LIMIT 1),
+     (SELECT a.balance_after + coalesce((
+         SELECT sum(CASE WHEN y.kind='recharge' THEN y.amount ELSE -y.amount END)
+         FROM fastag_transactions y
+         WHERE y.vehicle_id=v.id AND (y.happened_at, y.created_at) > (a.happened_at, a.created_at)), 0)
+      FROM fastag_transactions a
+      WHERE a.vehicle_id=v.id AND a.balance_after IS NOT NULL
+      ORDER BY a.happened_at DESC, a.created_at DESC LIMIT 1))
   ) ORDER BY (m.vehicle_id IS NULL), m.d, v.vehicle_number), '[]'::jsonb)
  FROM vehicles v LEFT JOIN mine m ON m.vehicle_id=v.id
  WHERE v.enabled IS NOT FALSE AND EXISTS (SELECT 1 FROM ok);
