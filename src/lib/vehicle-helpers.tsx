@@ -29,7 +29,17 @@ export function useVehicleOptions() {
         )
         .order("vehicle_number", { ascending: true });
       if (error) throw error;
-      return ((data as unknown) as Record<string, unknown>[])
+      const rows = (data as unknown) as Record<string, unknown>[];
+      // Full vehicle rows (chassis/engine numbers, RC) need the Vehicle inventory switch. Expense,
+      // trip and FASTag managers without it still need the number and name to know which vehicle
+      // a claim or trip is about: take those from the limited transport_my_vehicles lookup.
+      if (rows.length === 0) {
+        const { data: lite } = await supabase.rpc("transport_my_vehicles" as never);
+        return (((lite ?? []) as unknown) as Array<{ id: string; vehicle_number: string; name: string; fuel_type: string }>)
+          .map((v) => ({ id: v.id, vehicle_number: v.vehicle_number, name: v.name ?? "", fuel_type: v.fuel_type ?? "" }))
+          .sort((a, b) => a.vehicle_number.localeCompare(b.vehicle_number));
+      }
+      return rows
         .filter((r) => Boolean(r.enabled ?? true))
         .map((r) => ({
           id: String(r.id),
