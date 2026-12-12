@@ -10,7 +10,7 @@ import {
 import { useMineFilter } from "@/lib/use-manager-scope";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTrackOnlinePresence } from "@/lib/online-presence";
-import { Activity , Building2, CalendarCheck, Package, ListTodo, Scale, GraduationCap, CalendarClock } from "lucide-react";
+import { Activity , Building2, CalendarCheck, Package, ListTodo, Scale, GraduationCap, CalendarClock, Route as RouteIcon, UserRound } from "lucide-react";
 import {
   Banknote,
   Bell,
@@ -157,13 +157,14 @@ const recruitmentChildren: LeafItem[] = [
 
 
 const vehiclesChildren: LeafItem[] = [
-  { to: "/admin/vehicles/trips", label: "Vehicle Trips", icon: Car, sub: "trips" },
-  { to: "/admin/vehicles/inventory", label: "Vehicle Inventory", icon: Car, sub: "vehicle_inventory" },
-  { to: "/admin/vehicles/fastags", label: "FastTag Manager", icon: CreditCard, sub: "fastag_manager" },
-  { to: "/admin/vehicles/insurances", label: "Insurance Manager", icon: ShieldCheck, sub: "insurance_manager" },
-  { to: "/admin/vehicles/pucs", label: "PUC Manager", icon: Wind, sub: "puc_manager" },
-  { to: "/admin/vehicles/service-manager", label: "Service Manager", icon: Wrench, sub: "service_manager" },
-  { to: "/admin/vehicles/expense-manager", label: "Vehicle Expenses", icon: Fuel, sub: "expense_manager" },
+  { to: "/admin/vehicles/trips", label: "Trips", icon: RouteIcon, sub: "trips" },
+  { to: "/admin/vehicles/expense-manager", label: "Fuel & Expenses", icon: Fuel, sub: "expense_manager" },
+  { to: "/admin/vehicles/inventory", label: "Vehicles", icon: Car, sub: "vehicle_inventory" },
+  { to: "/admin/vehicles/drivers", label: "Drivers", icon: UserRound, sub: "drivers" },
+  { to: "/admin/vehicles/fastags", label: "FASTag", icon: CreditCard, sub: "fastag_manager" },
+  { to: "/admin/vehicles/insurances", label: "Insurance", icon: ShieldCheck, sub: "insurance_manager" },
+  { to: "/admin/vehicles/pucs", label: "PUC", icon: Wind, sub: "puc_manager" },
+  { to: "/admin/vehicles/service-manager", label: "Service History", icon: Wrench, sub: "service_manager" },
 ];
 
 const assetsChildren: LeafItem[] = [
@@ -511,7 +512,7 @@ function AdminLayout() {
       { key: "invoice", label: "Invoice", module: "invoice", icon: CreditCard, to: "/admin/invoice", activePrefixes: ["/admin/invoice"] },
       { key: "inventory", label: "Uniform Manager", module: "inventory", icon: Boxes, children: inventoryChildren, activePrefixes: ["/admin/inventory"] },
       { key: "field-sense", label: "Radar", icon: Radio, children: fieldSenseChildren, activePrefixes: ["/admin/field-sense"], module: "field_sense" },
-      { key: "vehicles", label: "Vehicles", module: "vehicles", icon: Car, to: "/admin/vehicles", children: vehiclesChildren, activePrefixes: ["/admin/vehicles"] },
+      { key: "vehicles", label: "Transport", module: "vehicles", icon: Car, to: "/admin/vehicles", children: vehiclesChildren, activePrefixes: ["/admin/vehicles"] },
       { key: "assets", label: "Assets", module: "assets", icon: Package, to: "/admin/assets", children: assetsChildren, activePrefixes: ["/admin/assets"] },
       
       { key: "tasks", label: "Tasks", icon: ListTodo, to: "/admin/tasks", activePrefixes: ["/admin/tasks"] },

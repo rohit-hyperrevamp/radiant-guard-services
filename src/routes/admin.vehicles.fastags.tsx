@@ -1,7 +1,7 @@
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Download, Edit2, Plus, Radio, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,9 +22,18 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useResetOnOpen, useVehicleOptions, fmtDate, VehicleDetailHeaders, VehicleDetailCells, VEHICLE_DETAIL_COLUMN_COUNT } from "@/lib/vehicle-helpers";
 import { useSessionState } from "@/lib/use-session-state";
 import { SortHeader, sortRows, useSort } from "@/components/SortableHeader";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { LOW_FASTAG_BALANCE, TRANSPORT } from "@/lib/transport";
+import { FastagLogTab, FastagRequestsTab, useOpenRechargeCount } from "@/components/transport/fastag/FastagActivity";
 
 
+type FastagView = "tags" | "log" | "requests";
 export const Route = createFileRoute("/admin/vehicles/fastags")({
+  validateSearch: (s: Record<string, unknown>): { tab?: FastagView; id?: string } => ({
+    tab: s.tab === "requests" || s.tab === "log" || s.tab === "tags" ? s.tab : undefined,
+    id: typeof s.id === "string" ? s.id : undefined,
+  }),
+  head: () => ({ meta: [{ title: "FASTag | Radiant Guard Services" }] }),
   component: FastTagManagerPage,
 });
 
@@ -47,7 +56,7 @@ type FastTag = {
 };
 
 const QK = ["admin", "vehicle_fastags"] as const;
-const MODULE = "FastTag Manager";
+const MODULE = "FASTag";
 const ENTITY = "vehicle_fastags";
 const STATUS = ["active", "inactive", "blocked", "expired"];
 const LOGIN_TYPES = [
@@ -91,6 +100,13 @@ function rowTo(r: Record<string, unknown>): FastTag {
 
 function FastTagManagerPage() {
   const qc = useQueryClient();
+  const search = Route.useSearch();
+  const permissions = useCurrentPermissions();
+  const canEdit = permissions.canSub("vehicles", "fastag_manager", "edit");
+  const canDelete = permissions.canSub("vehicles", "fastag_manager", "delete");
+  const [view, setView] = useSessionState<FastagView>("admin.vehicles.fastags:view", "tags");
+  useEffect(() => { if (search.tab) setView(search.tab); }, [search.tab, setView]);
+  const openRequests = useOpenRechargeCount(true);
   const { data: vehicles = [] } = useVehicleOptions();
   const vMap = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
 
@@ -175,14 +191,15 @@ function FastTagManagerPage() {
   const today = new Date().toISOString().slice(0, 10);
 
   const stats = useMemo(() => {
-    let active = 0, inactive = 0, expired = 0;
+    let active = 0, inactive = 0, expired = 0, low = 0;
     for (const i of items) {
+      if (i.enabled && Number(i.balance) < LOW_FASTAG_BALANCE) low++;
       const isExpired = !!i.expiry_date && i.expiry_date < today;
       if (isExpired) expired++;
       if (i.enabled && i.status === "active" && !isExpired) active++;
       else inactive++;
     }
-    return { total: items.length, active, inactive, expired };
+    return { total: items.length, active, inactive, expired, low };
   }, [items, today]);
 
   const filtered = useMemo(() => {
@@ -212,12 +229,25 @@ function FastTagManagerPage() {
   }), [filtered, sort.sort, vMap]);
 
 
+  const viewTabs = (
+    <RegisterTabs
+      label="FASTag view"
+      value={view}
+      onChange={(v) => setView(v as FastagView)}
+      items={[
+        { value: "tags", label: "Tags", count: items.length },
+        { value: "log", label: "Tolls & recharges" },
+        { value: "requests", label: "Recharge requests", count: openRequests.data ?? null },
+      ]}
+    />
+  );
+
   return (
     <div>
       <PageHeader
-        title="FastTag Manager"
-        description="Map vehicles to their FastTag accounts."
-        crumbs={[{ label: "Vehicles", to: "/admin/vehicles" }, { label: "FastTag" }]}
+        title={TRANSPORT.fastag}
+        description="FASTag accounts per vehicle, tolls drivers send from their phone, and recharge requests."
+        crumbs={[{ label: TRANSPORT.module, to: "/admin/vehicles" }, { label: TRANSPORT.fastag }]}
         actions={
           <>
             <Button
@@ -239,7 +269,7 @@ function FastTagManagerPage() {
                 };
               }), [
                 { key: "vehicle", header: "Vehicle" },
-                { key: "fastag_number", header: "FastTag No." },
+                { key: "fastag_number", header: "FASTag No." },
                 { key: "bank_name", header: "Bank" },
                 { key: "account_number", header: "Account" },
                 { key: "balance", header: "Balance" },
@@ -249,36 +279,37 @@ function FastTagManagerPage() {
                 { key: "enabled", header: "Enabled" },
               ])}
             ><Download className="mr-1.5 h-4 w-4" />Export</Button>
-            <Button onClick={() => setAddOpen(true)} className="rounded-full">
-              <Plus className="mr-1.5 h-4 w-4" />Add FastTag
-            </Button>
+            {canEdit && <Button onClick={() => setAddOpen(true)} className="rounded-full">
+              <Plus className="mr-1.5 h-4 w-4" />Add FASTag
+            </Button>}
           </>
         }
         kpis={
           <>
-            <PageStat label="Total FastTags" value={stats.total.toLocaleString("en-IN")} icon={Radio} />
-            <PageStat label="Active" value={stats.active.toLocaleString("en-IN")} />
-            <PageStat label="Inactive" value={stats.inactive.toLocaleString("en-IN")} tone="warning" />
+            <PageStat label="FASTags" value={stats.total.toLocaleString("en-IN")} icon={Radio} sub={`${stats.active} active`} onClick={() => setView("tags")} />
+            <PageStat label="Low balance" value={stats.low.toLocaleString("en-IN")} sub={`Below ₹${LOW_FASTAG_BALANCE}`} tone="warning" onClick={() => setView("tags")} />
+            <PageStat label="Recharge requests" value={(openRequests.data ?? 0).toLocaleString("en-IN")} sub="Open" tone={openRequests.data ? "warning" : "default"} onClick={() => setView("requests")} active={view === "requests"} />
             <PageStat label="Expired" value={stats.expired.toLocaleString("en-IN")} tone="destructive" />
           </>
         }
       />
 
+      {view !== "tags" ? (view === "log"
+        ? <FastagLogTab tabs={viewTabs} vehicles={vehicles} canEdit={canEdit} />
+        : <FastagRequestsTab tabs={viewTabs} vehicles={vehicles} canEdit={canEdit} highlightId={search.id} />) : (
       <RegisterCard
-        title="FastTag register"
+        title="FASTag accounts"
         subtitle={`${stats.total.toLocaleString("en-IN")} tags · ${stats.active.toLocaleString("en-IN")} active · ${stats.expired.toLocaleString("en-IN")} past expiry`}
-        tabs={
-          <RegisterTabs
-            label="FastTag status"
-            value={statusFilter}
-            onChange={setStatusFilter}
-            items={[
-              { value: "all", label: "All", count: items.length },
-              ...STATUS.map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1), count: items.filter((i) => i.status === s).length })),
-            ]}
-          />
-        }
+        tabs={viewTabs}
         filters={
+          <div className="flex flex-wrap gap-2">
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="h-10 w-full rounded-full sm:w-40" aria-label="Status"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses ({items.length})</SelectItem>
+              {STATUS.map((st) => <SelectItem key={st} value={st}>{st.charAt(0).toUpperCase() + st.slice(1)} ({items.filter((i) => i.status === st).length})</SelectItem>)}
+            </SelectContent>
+          </Select>
           <Select value={bankFilter} onValueChange={setBankFilter}>
             <SelectTrigger className="h-10 w-full rounded-full sm:w-48"><SelectValue placeholder="All banks" /></SelectTrigger>
             <SelectContent>
@@ -286,6 +317,7 @@ function FastTagManagerPage() {
               {BANKS.map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}
             </SelectContent>
           </Select>
+          </div>
         }
         search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search by vehicle, tag, account…" />}
         count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "record" : "records"}`}
@@ -325,7 +357,7 @@ function FastTagManagerPage() {
                       <span className="block max-w-[12rem] truncate">{i.bank_name || "—"}</span>
                       {i.account_number && <span className="block truncate font-mono text-[12px] text-muted-foreground">{i.account_number}</span>}
                     </td>
-                    <td data-label="Balance" className="px-4 py-3 text-right whitespace-nowrap tabular-nums">₹ {i.balance.toLocaleString("en-IN")}</td>
+                    <td data-label="Balance" className="px-4 py-3 text-right whitespace-nowrap tabular-nums">₹ {i.balance.toLocaleString("en-IN")}{i.enabled && i.balance < LOW_FASTAG_BALANCE && <span className="ml-1.5 inline-flex rounded-full bg-warning/15 px-2 py-0.5 text-[11px] text-warning">Low</span>}</td>
                     <td data-label="Expires" className={`px-4 py-3 whitespace-nowrap tabular-nums ${isExpired ? "text-destructive" : ""}`}>{fmtDate(i.expiry_date)}</td>
                     <td data-label="Status" className="px-4 py-3">
                       <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[12px] capitalize ${statusTone}`}>{isExpired ? "expired" : i.status}</span>
@@ -333,6 +365,7 @@ function FastTagManagerPage() {
                     <td data-label="Enabled" className="px-4 py-3">
                       <Switch
                         checked={i.enabled}
+                        disabled={!canEdit}
                         aria-label={i.enabled ? "Disable FastTag" : "Enable FastTag"}
                         onCheckedChange={(val) =>
                           toggleMut.mutate({ id: i.id, enabled: val }, {
@@ -345,14 +378,14 @@ function FastTagManagerPage() {
                     <td data-label="Actions" data-col="actions" className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">
                         <RecordViewButton
-                          record={i}
-                          title="Fastag details"
-                          onEdit={() => setEditing(i)}
+                          record={{ ...i, login_password: i.login_password ? "••••••••" : "" }}
+                          title="FASTag details"
+                          onEdit={canEdit ? () => setEditing(i) : undefined}
                         />
                         <RowActionsMenu
                           actions={[
-                            { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
-                            { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
+                            { label: "Edit", icon: Edit2, hidden: !canEdit, onClick: () => setEditing(i) },
+                            { label: "Delete", icon: Trash2, destructive: true, hidden: !canDelete, onClick: () => setDeleting(i) },
                           ]}
                         />
                       </div>
@@ -367,20 +400,21 @@ function FastTagManagerPage() {
           </table>
         </div>
       </RegisterCard>
+      )}
 
       <FastTagFormDialog
-        open={addOpen} onOpenChange={setAddOpen} vehicles={vehicles} title="Add FastTag"
-        onSubmit={async (p) => { try { await addMut.mutateAsync(p); toast.success("FastTag added"); return null; } catch (e) { return errorMessage(e, "Could not add"); } }}
+        open={addOpen} onOpenChange={setAddOpen} vehicles={vehicles} title="Add FASTag"
+        onSubmit={async (p) => { try { await addMut.mutateAsync(p); toast.success("FASTag added"); return null; } catch (e) { return errorMessage(e, "Could not add"); } }}
       />
       <FastTagFormDialog
-        open={!!editing} initial={editing} vehicles={vehicles} onOpenChange={(o) => !o && setEditing(null)} title="Edit FastTag"
-        onSubmit={async (p) => { if (!editing) return null; try { await updateMut.mutateAsync({ id: editing.id, p }); toast.success("FastTag updated"); setEditing(null); return null; } catch (e) { return errorMessage(e, "Could not update"); } }}
+        open={!!editing} initial={editing} vehicles={vehicles} onOpenChange={(o) => !o && setEditing(null)} title="Edit FASTag"
+        onSubmit={async (p) => { if (!editing) return null; try { await updateMut.mutateAsync({ id: editing.id, p }); toast.success("FASTag updated"); setEditing(null); return null; } catch (e) { return errorMessage(e, "Could not update"); } }}
       />
 
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete FastTag record?</AlertDialogTitle>
+            <AlertDialogTitle>Delete FASTag record?</AlertDialogTitle>
             <AlertDialogDescription>
               {deleting && <span className="font-mono font-semibold text-foreground">{deleting.fastag_number || vMap.get(deleting.vehicle_id)?.vehicle_number}</span>}
             </AlertDialogDescription>

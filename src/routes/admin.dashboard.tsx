@@ -34,10 +34,12 @@ import {
   Radio,
   Loader2,
   RefreshCw,
+  Car,
 } from "lucide-react";
 
 import { PageHeader } from "@/components/PageHeader";
 import { DriverHome } from "@/components/DriverHome";
+import { TransportSummaryCard } from "@/components/transport/TransportSummaryCard";
 import { useMe } from "@/lib/use-me";
 import { useAuth } from "@/lib/auth";
 import { supabaseSessionReady, useHasSupabaseSession } from "@/lib/supabase-ready";
@@ -968,10 +970,10 @@ function DashboardPage() {
           module: "vehicles",
           node: (
             <DualTile
-              icon={Briefcase}
-              label="Vehicles"
+              icon={Car}
+              label="Transport"
               primary={data.vehicles}
-              primaryLabel="In fleet"
+              primaryLabel="Vehicles in use"
               secondary={fmtINR(data.fuelTotal)}
               secondaryLabel="Spend this month"
               accent="violet"
@@ -1273,12 +1275,13 @@ function DashboardPage() {
       <div className="px-0 py-1 sm:p-6">
         <DashboardShell>
           <PageHeader
-            title="Fleet & Assets"
-            description="Vehicles and assets in one view — fleet strength, running spend, compliance renewals, asset value and loans."
+            title="Transport & Assets"
+            description="Vehicles, drivers and assets in one view — vehicles in use, running spend, insurance / PUC renewals, asset value and loans."
             crumbs={[{ label: "Dashboard" }]}
           />
           <MyUpcomingInterviewsCard />
           <TransportFleetAssetsTiles />
+          {canWidget("transport") && <div className="my-4"><TransportSummaryCard /></div>}
           <DepartmentTeamCard />
           <WorkTeamMap mode="transport" />
           <AttendanceTodayCard />
@@ -1506,6 +1509,8 @@ function DashboardPage() {
             {canWidget("open_positions") && <LazyMount minHeight={120}><OpenPositionsCard /></LazyMount>}
             <LazyMount minHeight={120}><DepartmentTeamCard /></LazyMount>
             {canWidget("team_clients") && <LazyMount minHeight={240}><TeamClientsCard /></LazyMount>}
+            {/* Transport for leadership: a small card mid-page, never at the top. */}
+            {can("vehicles") && canWidget("transport") && <LazyMount minHeight={160}><TransportSummaryCard /></LazyMount>}
             {opsFocus ? (
               <>
                 {canWidget("radar") && (
@@ -2330,7 +2335,7 @@ function TransportFleetAssetsTiles() {
 
       const [veh, fuel, ins, puc, props, expenses, loans] = await Promise.all([
         supabase.from("vehicles").select("id", { count: "exact", head: true }),
-        supabase.from("vehicle_fuel_entries").select("amount").gte("entry_date", monthStart),
+        supabase.from("vehicle_fuel_entries").select("amount").gte("entry_date", monthStart).neq("status" as never, "rejected" as never),
         supabase
           .from("vehicle_insurances")
           .select("id", { count: "exact", head: true })
@@ -2390,7 +2395,7 @@ function TransportFleetAssetsTiles() {
     return (
       <div className="rounded-2xl border border-destructive/30 bg-card p-6">
         <p className="text-sm font-medium text-destructive">
-          Fleet and asset totals could not load.
+          Transport and asset totals could not load.
         </p>
         <Button className="mt-3" variant="outline" onClick={() => void q.refetch()}>
           Try again
@@ -2404,10 +2409,10 @@ function TransportFleetAssetsTiles() {
   return (
     <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 items-stretch gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 md:grid-cols-3">
       <DualTile
-        icon={Briefcase}
+        icon={Car}
         label="Vehicles"
         primary={d.vehicles}
-        primaryLabel="In fleet"
+        primaryLabel="In use"
         secondary={fmtINR(d.vehicleSpend)}
         secondaryLabel="Spend this month"
         accent="violet"

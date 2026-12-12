@@ -63,6 +63,8 @@ export function shouldRedirect(type: string | null | undefined): boolean {
   const t = type.toLowerCase();
   if (REDIRECT_TYPES.has(t)) return true;
   if (t.startsWith("contract_expiry")) return true;
+  // Transport notices always open the exact trip / expense / request.
+  if (t.startsWith("vehicles_") || t.startsWith("driver_trip") || t.startsWith("driver_expense") || t.startsWith("driver_fastag")) return true;
   if (t.startsWith("task:")) return true;
   if (t.startsWith("approval:")) return true;
   const action = t.includes(":") ? t.split(":").pop()! : t;

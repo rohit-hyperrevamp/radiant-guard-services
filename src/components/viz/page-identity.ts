@@ -30,7 +30,7 @@ const RULES: Array<[RegExp, PageIdentity]> = [
   [/^\/admin\/(organizations|customers|[a-z-]+-manager)/, { key: "org", viz: "orbit" }],
   [/^\/admin\/contracts/, { key: "contracts", viz: "dial" }],
   [/^\/admin\/(inventory|assets|my-inventory)/, { key: "inventory", viz: "cubes" }],
-  [/^\/admin\/vehicles/, { key: "fleet", viz: "lanes" }],
+  [/^\/admin\/vehicles/, { key: "transport", viz: "lanes" }],
   [/^\/admin\/(tasks|cases|hearing-alerts)/, { key: "tasks", viz: "ring" }],
   [/^\/admin\/compliance/, { key: "compliance", viz: "steps" }],
   [/^\/admin\/(field-sense|field-dashboard)/, { key: "field", viz: "orbit" }],

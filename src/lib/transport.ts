@@ -86,7 +86,7 @@ export const OTHER_EXPENSE_TYPES = [
 export type ExpenseCategory = "fuel" | "fastag" | "service" | "other";
 export const EXPENSE_CATEGORY_LABEL: Record<ExpenseCategory, string> = {
   fuel: "Fuel",
-  fastag: "FASTag",
+  fastag: "FASTag & tolls",
   service: "Service & repair",
   other: "Other",
 };

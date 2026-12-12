@@ -30,6 +30,7 @@ import {
   MapPin,
   PackageOpen,
   Receipt,
+  Route,
   ReceiptText,
   Shield,
   ShieldCheck,
@@ -138,18 +139,21 @@ export const RBAC_MODULES: ModuleDef[] = [
   },
   {
     key: "vehicles",
-    label: "Vehicles",
+    // Stored keys stay as they are so existing permissions keep working; only
+    // the words people see changed to the one "Transport" naming.
+    label: "Transport",
     path: "/admin/vehicles",
-    icon: Briefcase,
+    icon: Car,
     subModules: [
-      { key: "vehicle_inventory",  label: "Vehicle Inventory",   path: "/admin/vehicles/inventory",  icon: Briefcase },
-      { key: "trips", label: "Vehicle Trips", path: "/admin/vehicles/trips", icon: Car },
-      { key: "driver_team_all", label: "View explicitly mapped driver team (View; off unless granted)", path: "/admin/dashboard", icon: Users },
-      { key: "fastag_manager",     label: "FastTag Manager",     path: "/admin/vehicles/fastags",    icon: Briefcase },
-      { key: "insurance_manager",  label: "Insurance Manager",   path: "/admin/vehicles/insurances", icon: ShieldCheck },
-      { key: "puc_manager",        label: "PUC Manager",         path: "/admin/vehicles/pucs",       icon: Briefcase },
-      { key: "service_manager",    label: "Service Manager",     path: "/admin/vehicles/service-manager", icon: Wrench },
-      { key: "expense_manager",    label: "Expense Manager",     path: "/admin/vehicles/expense-manager", icon: Fuel },
+      { key: "vehicle_inventory",  label: "Vehicles (register, RC and papers)", path: "/admin/vehicles/inventory",  icon: Car },
+      { key: "drivers",            label: "Drivers (register and Transport Manager team)", path: "/admin/vehicles/drivers", icon: Users },
+      { key: "trips",              label: "Trips (book, track, history)",        path: "/admin/vehicles/trips", icon: Route },
+      { key: "driver_team_all",    label: "Driver map: also show drivers mapped to my team (View; off unless granted)", path: "/admin/dashboard", icon: Users },
+      { key: "expense_manager",    label: "Fuel & Expenses (Edit = approve, reject, mark paid back)", path: "/admin/vehicles/expense-manager", icon: Fuel },
+      { key: "fastag_manager",     label: "FASTag (tolls, balance, recharge requests)", path: "/admin/vehicles/fastags",    icon: CreditCard },
+      { key: "insurance_manager",  label: "Insurance",            path: "/admin/vehicles/insurances", icon: ShieldCheck },
+      { key: "puc_manager",        label: "PUC",                  path: "/admin/vehicles/pucs",       icon: Wind },
+      { key: "service_manager",    label: "Service History",      path: "/admin/vehicles/service-manager", icon: Wrench },
     ],
   },
   {
@@ -305,14 +309,15 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "w_live_people", label: "Live now: field officers & staff", path: "", icon: LayoutDashboard },
       { key: "w_attendance_today", label: "Today’s attendance and mapped check-in locations", path: "/admin/live-staff", icon: Users },
       { key: "w_my_team", label: "My Team — department-head attendance and employee IDs", path: "/admin/dashboard", icon: Users },
-      { key: "w_driver_team", label: "Driver team map and present / absent counts", path: "/admin/dashboard", icon: Car },
+      { key: "w_driver_team", label: "Transport: driver map and present / absent counts", path: "/admin/dashboard", icon: Car },
       { key: "w_orgs", label: "Organizations tile", path: "", icon: LayoutDashboard },
       { key: "w_units", label: "Clients tile", path: "", icon: LayoutDashboard },
       { key: "w_contracts", label: "Contracts tile", path: "", icon: LayoutDashboard },
       { key: "w_contract_designations", label: "Contract designation follow-up", path: "", icon: LayoutDashboard },
       { key: "w_emp", label: "Employees tile", path: "", icon: LayoutDashboard },
       { key: "w_uan", label: "UAN follow-up", path: "", icon: LayoutDashboard },
-      { key: "w_veh", label: "Vehicles tile", path: "", icon: LayoutDashboard },
+      { key: "w_veh", label: "Transport tile", path: "", icon: LayoutDashboard },
+      { key: "w_transport", label: "Transport card: vehicles added / removed, insurance & PUC due, money owed to drivers", path: "/admin/vehicles", icon: Car },
       { key: "w_inv", label: "Inventory tile", path: "", icon: LayoutDashboard },
       { key: "w_att", label: "Attendance tile", path: "", icon: LayoutDashboard },
       { key: "w_pay", label: "Payroll tile", path: "", icon: LayoutDashboard },
@@ -407,6 +412,14 @@ for (const m of RBAC_MODULES) {
     m.subModules.push({
       key: "expiry_alerts",
       label: "Contract expiry alerts (View = receive 15/10/5/3/2/1-day notices)",
+      path: `${m.path}#expiry-alerts`,
+      icon: m.icon,
+    });
+  }
+  if (m.key === "vehicles") {
+    m.subModules.push({
+      key: "expiry_alerts",
+      label: "Insurance / PUC expiry alerts (View = receive 30/15/7-day notices; no row = Transport view)",
       path: `${m.path}#expiry-alerts`,
       icon: m.icon,
     });
