@@ -2,6 +2,7 @@ import { useSecondaryPostings } from "@/lib/use-secondary-postings";
 import { istAddDays, istDate, pickSelfEmployee } from "@/lib/dashboard-base";
 import { fetchAllPages, fetchInChunks } from "@/lib/supabase-batch";
 import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
+import { useAttendancePeople } from "@/lib/attendance-people";
 import { distinctPresentPeople } from "@/lib/attendance-people-utils";
 import { TileNumber } from "@/components/TileNumber";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -202,9 +203,15 @@ function SecondaryDutyCard() {
 }
 
 function FieldOfficerDashboard() {
-  const { roleKey, isSuperAdmin } = useCurrentPermissions();
+  const { roleKey, isSuperAdmin, canWidget } = useCurrentPermissions();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // "Team" / "Present" tiles count the same people as the "Today's attendance"
+  // card above them: the server-scoped dashboard_attendance_people roster
+  // (self + reporting chain + people on my mapped units). Same query key as the
+  // card, so this is one shared request, and the tiles can never disagree.
+  const sharedAttendanceOn = canWidget("attendance_today");
+  const teamPeopleQ = useAttendancePeople();
   const [userId, setUserId] = useState<string | null>(null);
   // The signed-in phone is already known synchronously from the login snapshot.
   // Waiting on supabase.auth.getUser() first added a whole round trip before
@@ -805,7 +812,23 @@ function FieldOfficerDashboard() {
   const onbDelta = (data?.pendingOnboardingTotal ?? 0) - (data?.pendingOnboardingLastWeek ?? 0);
   // Until the counts arrive (or if they fail) show "—", never a false 0.
   const statsReady = !!stats;
-  const totalListings: number | string = statsReady ? (data?.guardsTotal ?? 0) : "—";
+  const teamPeople = teamPeopleQ.data;
+  // With the Today's attendance card hidden (widget withheld) the card's roster
+  // is not loaded, so the tiles keep the officer's own unit counts instead.
+  const teamTotal: number | string = sharedAttendanceOn
+    ? teamPeople
+      ? teamPeople.total
+      : "—"
+    : statsReady
+      ? (data?.guardsTotal ?? 0)
+      : "—";
+  const presentLabel: string = sharedAttendanceOn
+    ? teamPeople
+      ? `${teamPeople.present} (${teamPeople.total ? Math.round((teamPeople.present / teamPeople.total) * 100) : 0}%)`
+      : "—"
+    : statsReady
+      ? `${data?.presentToday ?? 0} (${data?.attendanceRateToday ?? 0}%)`
+      : "—";
   const totalItems: number | string = statsReady ? (data?.myStockQty ?? 0) : "—";
 
   const taskSummary = useTaskSummary();
@@ -818,18 +841,14 @@ function FieldOfficerDashboard() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <HeroStat
             label="Team"
-            value={totalListings}
+            value={teamTotal}
             icon={ShieldCheck}
             tone="blue"
             to="/admin/my-reportees"
           />
           <HeroStat
             label="Present"
-            value={
-              statsReady
-                ? `${data?.presentToday ?? 0} (${data?.attendanceRateToday ?? 0}%)`
-                : "—"
-            }
+            value={presentLabel}
             icon={UserCheck}
             tone="mint"
             to="/admin/attendance"

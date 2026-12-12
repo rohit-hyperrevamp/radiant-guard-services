@@ -88,8 +88,28 @@ function TransportOverview() {
   const summary = summaryQ.data;
   const spend = useMemo(() => summarizeExpenses(spendQ.data ?? []), [spendQ.data]);
   const expiring = summary?.expiring ?? [];
+  // Same rule as road-ready above: a vehicle in use with no insurance / PUC on
+  // file is not road-ready, so it is listed too — not only expiring ones.
+  const missingDocs = active.flatMap((o) =>
+    ([
+      { kind: "insurance", end: o.insurance_end, what: "Insurance", reason: "No insurance on file", to: "/admin/vehicles/insurances" },
+      { kind: "puc", end: o.puc_expiry, what: "PUC", reason: "No PUC on file", to: "/admin/vehicles/pucs" },
+    ] as const)
+      .filter((d) => expiryState(d.end, today).state === "none")
+      .map((d) => ({
+        id: `missing-${d.kind}-${o.id}`,
+        vehicle: vehicleName.get(o.id) ?? "Vehicle",
+        what: d.what,
+        when: d.reason,
+        bad: true,
+        to: d.to,
+        // After already-ended documents, before ones still running.
+        order: -0.5,
+      })),
+  );
 
   const attention = [
+    ...missingDocs,
     ...expiring.map((e) => {
       const st = expiryState(e.end_date, today);
       return {
@@ -162,12 +182,12 @@ function TransportOverview() {
       </HeroBento>
 
       <CardGrid>
-        <DashCard title="Needs attention" subtitle="Insurance, PUC and service due" icon={ShieldAlert}>
+        <DashCard title="Needs attention" subtitle="Missing or due insurance, PUC and service" icon={ShieldAlert}>
           {attention.length === 0 ? (
             <EmptyBlock icon={CheckCircle2}>{loading ? "Loading…" : "Nothing due in the next 30 days."}</EmptyBlock>
           ) : (
             <ul className="max-h-72 divide-y divide-border overflow-y-auto">
-              {attention.slice(0, 12).map((r) => (
+              {attention.map((r) => (
                 <li key={r.id}>
                   <Link to={r.to} className="flex items-center justify-between gap-3 py-2.5 hover:underline">
                     <span className="flex min-w-0 items-center gap-2.5">

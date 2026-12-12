@@ -277,6 +277,10 @@ export function useSelfPunch({
     void qc.invalidateQueries({ queryKey: ["self-attendance-month", candidateId] });
     void qc.invalidateQueries({ queryKey: ["attendance-person-month"] });
     void qc.invalidateQueries({ queryKey: MY_WORKDAY_KEY });
+    // A first login at a site without coordinates saves them as its reference
+    // location (capture_unit_coordinates); re-read this person's one-row rule so
+    // the card stops saying "No coordinates set" without a page refresh.
+    void qc.invalidateQueries({ queryKey: ["my-attendance-location-rule", candidateId] });
   };
 
   const announceLogin = (row: SelfPunch, location: string) => {
