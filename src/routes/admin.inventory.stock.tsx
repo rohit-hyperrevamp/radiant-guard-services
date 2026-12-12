@@ -382,7 +382,7 @@ function HolderDialog({
   return (
     <>
       <Dialog open={!!holder} onOpenChange={(o) => { if (!o) onClose(); }}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{holder?.name}</DialogTitle>
             <DialogDescription>
@@ -652,7 +652,7 @@ function AdjustDialog({ initial, tab, holders, warehouses, branches, items, onCl
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !mut.isPending) onClose(); }}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Opening stock / count</DialogTitle>
           <DialogDescription>Add stock that was already there, or fix a count. Type + to add, − to take away.</DialogDescription>

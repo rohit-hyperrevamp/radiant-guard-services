@@ -301,7 +301,7 @@ function LoanManagerPage() {
       </RegisterCard>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-w-3xl sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Loan" : "Add Loan"}</DialogTitle>
             <DialogDescription>Capture loan information for the selected property.</DialogDescription>

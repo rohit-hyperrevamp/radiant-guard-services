@@ -457,7 +457,7 @@ function AttendanceCharterDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[88vh] max-w-4xl overflow-hidden p-0">
+      <DialogContent className="max-h-[88vh] max-w-4xl overflow-hidden p-0 sm:max-w-4xl">
         <DialogHeader className="border-b border-border px-3 py-3 sm:px-5 sm:py-4">
           <DialogTitle>Attendance charter · {dayLabel}</DialogTitle>
           <DialogDescription>Present, absent and unmarked people by client.</DialogDescription>

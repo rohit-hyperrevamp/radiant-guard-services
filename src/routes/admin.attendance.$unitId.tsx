@@ -5346,7 +5346,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           }
         }}
       >
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Scan attendance sheet</DialogTitle>
             <DialogDescription>

@@ -276,7 +276,7 @@ export function AttendanceComplianceBox({
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] max-w-4xl overflow-hidden p-0">
+        <DialogContent className="max-h-[90vh] max-w-4xl overflow-hidden p-0 sm:max-w-4xl">
           <DialogHeader className="border-b border-border/60 px-5 py-4">
             <DialogTitle>
               Compliance · {total.toLocaleString("en-IN")} people / {count.toLocaleString("en-IN")}{" "}

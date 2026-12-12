@@ -1555,7 +1555,7 @@ function PayrollUnitPage() {
       ) : null}
 
       <Dialog open={amendReviewOpen} onOpenChange={setAmendReviewOpen}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-w-3xl sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Process payroll amendment v{sheetVersion}</DialogTitle>
             <DialogDescription>

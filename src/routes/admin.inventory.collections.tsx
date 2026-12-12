@@ -701,7 +701,7 @@ function CollectDialog({ open, onOpenChange, guard, unit, balances, itemMap, onC
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-w-xl sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{isOffboarding ? "Exit collection" : "Recover stock"} — {guard.full_name}</DialogTitle>
           <div className="text-xs text-muted-foreground">

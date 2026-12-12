@@ -63,7 +63,7 @@ export function OrgInvoiceFormatDialog({
 
   return (
     <Dialog open={!!customer} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-w-xl sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Invoice format</DialogTitle>
           <DialogDescription>

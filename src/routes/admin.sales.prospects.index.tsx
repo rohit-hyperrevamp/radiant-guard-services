@@ -252,7 +252,7 @@ function NewLeadDialog({ viewAll, meId, onClose, onCreated }: { viewAll: boolean
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto">
+      <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto sm:max-w-xl">
         <DialogHeader><DialogTitle>New lead</DialogTitle><DialogDescription>Who is the client, and what do they need?</DialogDescription></DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Client / company name" className="sm:col-span-2"><Input value={f.company_name} onChange={set("company_name")} autoFocus /></Field>

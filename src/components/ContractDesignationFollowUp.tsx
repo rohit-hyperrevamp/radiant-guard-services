@@ -215,7 +215,7 @@ export function ContractDesignationFollowUp({
             </div>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+        <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Contract designation follow-up</DialogTitle>
             <DialogDescription>

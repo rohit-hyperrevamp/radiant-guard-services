@@ -493,7 +493,7 @@ function MisManagerPage() {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{readOnly ? "MIS format" : editing ? "Edit MIS format" : "New MIS format"}</DialogTitle>
             <DialogDescription>
@@ -731,7 +731,7 @@ function MisUnitValuesDialog({
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>Site values — {template.name}</DialogTitle>
           <DialogDescription>

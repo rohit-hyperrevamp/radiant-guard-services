@@ -257,7 +257,7 @@ export function useOrgUnitChain(initial?: Partial<OrgUnitValue> & { orgName?: st
 export function OrgUnitQuickCreateDialog({ open, onOpenChange, onDone }: { open: boolean; onOpenChange: (o: boolean) => void; onDone: (r: { customerId: string; unitId: string }) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto sm:max-w-2xl">
         {open && <QuickCreateBody onCancel={() => onOpenChange(false)} onDone={(r) => { onDone(r); onOpenChange(false); }} />}
       </DialogContent>
     </Dialog>

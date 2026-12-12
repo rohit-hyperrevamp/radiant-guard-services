@@ -176,7 +176,7 @@ export function TravelRouteDialog({
         if (!v) onClose();
       }}
     >
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-w-3xl sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>
             {officer} · travel on{" "}

@@ -3,7 +3,7 @@ import { ListSkeleton } from "@/components/Skeletons";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, BookOpen, BriefcaseBusiness, ChevronLeft, Download, FileText, Footprints, Library, Loader2, Package, Radio, RefreshCw, Scale, Shield, Truck, Users, Wallet } from "lucide-react";
+import { ArrowUpRight, BookOpen, BriefcaseBusiness, CalendarCheck, ChevronLeft, Download, FileSignature, FileText, Footprints, Library, Loader2, Package, Radio, RefreshCw, Scale, Shield, Truck, UserPlus, Users, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -30,6 +30,24 @@ type TrainingModule = {
   file_name: string;
   size_bytes: number;
   sort_order: number;
+  title_hi?: string | null;
+  description_hi?: string | null;
+  file_path_hi?: string | null;
+  file_name_hi?: string | null;
+};
+
+type Lang = "en" | "hi";
+const LANG_KEY = "radiant.training.lang";
+/** The file, title and summary for the chosen language — English when no Hindi copy exists. */
+const inLang = (m: TrainingModule, lang: Lang) => {
+  const hi = lang === "hi" && !!m.file_path_hi;
+  return {
+    hi,
+    title: hi && m.title_hi ? m.title_hi : m.title,
+    description: hi && m.description_hi ? m.description_hi : m.description,
+    path: hi ? (m.file_path_hi as string) : m.file_path,
+    fileName: hi ? m.file_name_hi || m.file_name : m.file_name,
+  };
 };
 
 export const Route = createFileRoute("/admin/my-training")({
@@ -62,6 +80,8 @@ function MyTrainingPage() {
   // Step-by-step guides open one step at a time; other documents open whole.
   const [stepMode, setStepMode] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const [lang, setLangState] = useState<Lang>(() => (typeof window !== "undefined" && window.localStorage.getItem(LANG_KEY) === "hi" ? "hi" : "en"));
+  const setLang = (l: Lang) => { setLangState(l); try { window.localStorage.setItem(LANG_KEY, l); } catch { /* private mode */ } };
 
   const modulesQ = useQuery({
     queryKey: ["my-training-modules"],
@@ -70,7 +90,7 @@ function MyTrainingPage() {
       const db = supabase as any;
       const { data, error } = await db
         .from("training_modules")
-        .select("id, role_key, title, description, file_path, file_name, size_bytes, sort_order")
+        .select("id, role_key, title, description, file_path, file_name, size_bytes, sort_order, title_hi, description_hi, file_path_hi, file_name_hi")
         .eq("is_active", true)
         .order("sort_order")
         .order("created_at");
@@ -81,14 +101,14 @@ function MyTrainingPage() {
 
   const modules = useMemo(() => modulesQ.data ?? [], [modulesQ.data]);
   const category = TRAINING_CATEGORIES.find((c) => c.key === categoryKey);
-  const visibleModules = useMemo(() => categoryDocuments(modules, categoryKey ?? "").filter((m) => matchesSearch(search, [m.title, m.description])), [modules, categoryKey, search]);
+  const visibleModules = useMemo(() => categoryDocuments(modules, categoryKey ?? "").filter((m) => matchesSearch(search, [m.title, m.description, m.title_hi, m.description_hi])), [modules, categoryKey, search]);
   const selected = modules.find((m) => m.id === selectedId) ?? null;
 
   const loadSignedUrl = async (m: TrainingModule, valid: () => boolean = () => true) => {
     setViewerLoading(true);
     setViewerError(null);
     try {
-      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(m.file_path, 600);
+      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(inLang(m, lang).path, 600);
       if (error) throw error;
       if (valid()) setSignedUrl(data.signedUrl);
     } catch (e) {
@@ -105,12 +125,13 @@ function MyTrainingPage() {
     if (selected) void loadSignedUrl(selected, () => active);
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId]);
+  }, [selectedId, lang]);
 
   const downloadPdf = async (m: TrainingModule) => {
     setDownloading(true);
     try {
-      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(m.file_path, 600, { download: m.file_name || `${m.title}.pdf` });
+      const l = inLang(m, lang);
+      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(l.path, 600, { download: l.fileName || `${l.title}.pdf` });
       if (error) throw error;
       const a = document.createElement("a");
       a.href = data.signedUrl;
@@ -206,9 +227,9 @@ function MyTrainingPage() {
                     {i + 1}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <ScrollingText text={m.title} className="block text-sm font-semibold leading-5" />
-                    {m.description ? (
-                      <ScrollingText text={m.description} className="mt-0.5 block text-xs font-normal text-muted-foreground" />
+                    <ScrollingText text={inLang(m, lang).title} className="block text-sm font-semibold leading-5" />
+                    {inLang(m, lang).description ? (
+                      <ScrollingText text={inLang(m, lang).description ?? ""} className="mt-0.5 block text-xs font-normal text-muted-foreground" />
                     ) : null}
                     <p className="mt-1 text-[11px] font-normal text-muted-foreground">
                       PDF{formatSize(m.size_bytes) ? ` · ${formatSize(m.size_bytes)}` : ""}
@@ -239,12 +260,18 @@ function MyTrainingPage() {
                     <ChevronLeft className="h-5 w-5" />
                   </Button>
                   <div className="min-w-0 flex-1">
-                    <ScrollingText text={selected.title} className="block text-sm font-semibold" />
+                    <ScrollingText text={inLang(selected, lang).title} className="block text-sm font-semibold" />
                     <p className="text-[11px] text-muted-foreground lg:hidden">
                       Document {selectedIndex + 1} of {modules.length}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    {selected.file_path_hi && (
+                      <div className="flex rounded-full bg-muted p-0.5" role="group" aria-label="Language">
+                        <Button variant={lang === "en" ? "default" : "ghost"} size="sm" className="h-7 rounded-full px-2.5 text-xs" aria-pressed={lang === "en"} onClick={() => setLang("en")}>English</Button>
+                        <Button variant={lang === "hi" ? "default" : "ghost"} size="sm" className="h-7 rounded-full px-2.5 text-xs" aria-pressed={lang === "hi"} onClick={() => setLang("hi")}>हिंदी</Button>
+                      </div>
+                    )}
                     <div className="hidden rounded-full bg-muted p-0.5 sm:flex" role="group" aria-label="Reading mode">
                       <Button variant={stepMode ? "default" : "ghost"} size="sm" className="h-7 rounded-full px-3 text-xs" onClick={() => setStepMode(true)}>
                         <Footprints className="mr-1 h-3.5 w-3.5" />Step by step
@@ -284,12 +311,12 @@ function MyTrainingPage() {
                       </div>
                     </div>
                   ) : signedUrl && (stepMode || isPhone()) ? (
-                    <TrainingStepViewer url={signedUrl} title={selected.title} />
+                    <TrainingStepViewer key={signedUrl} url={signedUrl} title={inLang(selected, lang).title} />
                   ) : signedUrl ? (
                     <iframe
                       key={signedUrl}
                       src={`${signedUrl}#toolbar=1&navpanes=0&view=FitH`}
-                      title={selected.title}
+                      title={inLang(selected, lang).title}
                       className="h-full w-full border-0"
                     />
                   ) : null}
@@ -317,6 +344,6 @@ function isPhone() {
   return typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches;
 }
 
-const CATEGORY_ICONS = [BriefcaseBusiness, Users, Wallet, Package, Truck, Scale, Users, Shield, Radio, Library];
+const CATEGORY_ICONS = [BriefcaseBusiness, Users, UserPlus, CalendarCheck, FileSignature, Wallet, Package, Truck, Scale, Users, Shield, Radio, Library];
 
 /** Category picker in the Attendance style: neutral cards, icon in a small accent-tinted circle. */

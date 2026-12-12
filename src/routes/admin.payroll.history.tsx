@@ -123,7 +123,7 @@ function PayrollHistory() {
         </div>
       )}
       <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl sm:max-w-2xl">
           {open && (<>
             <DialogHeader><DialogTitle>{open.employee_name} ({open.employee_code}) — {MONTHS[open.period_month - 1]} {open.period_year}</DialogTitle></DialogHeader>
             <p className="text-sm text-muted-foreground">{open.client_code} · {open.client_name} · {open.designation_name} · {open.period_start} to {open.period_end} · Duties {open.duty}, ED {open.ot}</p>

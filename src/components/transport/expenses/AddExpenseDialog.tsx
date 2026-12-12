@@ -294,7 +294,7 @@ export function AddExpenseDialog({
         onOpenChange(v);
       }}
     >
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
             {editing ? "Edit" : "Add"} {isFuel ? "Fuel" : "Expense"} Entry

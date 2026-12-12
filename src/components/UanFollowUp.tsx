@@ -133,7 +133,7 @@ export function UanFollowUp({
             </div>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>UAN follow-up</DialogTitle>
             <DialogDescription>

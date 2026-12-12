@@ -97,7 +97,7 @@ export function InvoicePreviewDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-x-hidden overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-x-hidden overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Tax invoice preview</DialogTitle>
           <DialogDescription>

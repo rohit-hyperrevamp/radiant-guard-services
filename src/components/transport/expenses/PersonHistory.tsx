@@ -152,7 +152,7 @@ export function PersonHistoryDialog({ person, expenses, range, vehicleName, onVi
 
   return (
     <Dialog open={!!person} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className="flex max-h-[92dvh] max-w-4xl flex-col gap-0 p-0">
+      <DialogContent className="flex max-h-[92dvh] max-w-4xl flex-col gap-0 p-0 sm:max-w-4xl">
         <DialogHeader className="border-b border-border px-5 pb-3 pt-5">
           <div className="flex flex-wrap items-start justify-between gap-3 pr-8">
             <div className="min-w-0">
@@ -175,7 +175,7 @@ export function PersonHistoryDialog({ person, expenses, range, vehicleName, onVi
             ] as const).map(([label, value], i) => (
               <div key={label} className={cn("rounded-2xl p-3", i === 0 ? "bg-foreground text-background" : "bg-muted/60")}>
                 <div className={cn("text-[11px]", i === 0 ? "opacity-70" : "text-muted-foreground")}>{label}</div>
-                <div className="text-base font-medium tabular-nums">{value}</div>
+                <div className="whitespace-nowrap text-base font-medium tabular-nums">{value}</div>
               </div>
             ))}
           </div>

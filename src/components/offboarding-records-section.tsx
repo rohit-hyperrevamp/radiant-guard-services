@@ -193,7 +193,7 @@ export function OffboardingRecordsSection({ details, hideHeader = false }: { det
       </div>
 
       <Dialog open={!!preview} onOpenChange={(o) => !o && setPreview(null)}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-w-3xl sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{preview?.label}</DialogTitle>
           </DialogHeader>

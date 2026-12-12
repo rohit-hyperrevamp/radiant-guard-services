@@ -112,7 +112,7 @@ export function DocumentReviewQueue() {
       )}
       {rejecting && <RejectDialog item={rejecting} busy={busy === rejecting.id} onClose={() => setRejecting(null)} onReject={(note) => decide(rejecting, false, note)} />}
       <Dialog open={!!preview} onOpenChange={(o) => { if (!o && preview) { URL.revokeObjectURL(preview.url); setPreview(null); } }}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-w-3xl sm:max-w-3xl">
           <DialogHeader><DialogTitle>{preview?.name}</DialogTitle></DialogHeader>
           {preview && (preview.image
             ? <img src={preview.url} alt={preview.name} className="max-h-[70vh] w-full rounded-lg object-contain" />

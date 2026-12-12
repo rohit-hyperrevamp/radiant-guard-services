@@ -280,7 +280,7 @@ function AssetExpenseManagerPage() {
       </RegisterCard>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Expense" : "Add Expense"}</DialogTitle>
             <DialogDescription>Record an expense against a property.</DialogDescription>

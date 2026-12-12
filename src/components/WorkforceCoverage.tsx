@@ -473,7 +473,7 @@ function DeploymentCharterDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[88vh] max-w-4xl overflow-hidden p-0">
+      <DialogContent className="max-h-[88vh] max-w-4xl overflow-hidden p-0 sm:max-w-4xl">
         <DialogHeader className="border-b border-border px-5 py-4">
           <DialogTitle>Deployment charter</DialogTitle>
           <DialogDescription>Planned versus deployed staff.</DialogDescription>

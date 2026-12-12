@@ -7,13 +7,16 @@ export type TrainingDocument = {
 export const TRAINING_CATEGORIES = [
   { key: "leadership", name: "Leadership", roles: ["leadership", "admin", "super_admin", "vp_operations"], tint: "tile-tint-blue" },
   { key: "hr", name: "HR & Payroll", roles: ["hr", "payroll", "hr_executive"], tint: "tile-tint-rose" },
-  { key: "finance", name: "Finance & Accounts", roles: ["finance", "accounts"], tint: "tile-tint-emerald" },
+  { key: "recruitment", name: "Hiring & Recruitment", roles: ["recruitment"], tint: "tile-tint-violet" },
+  { key: "attendance", name: "Attendance & Duties", roles: ["attendance"], tint: "tile-tint-sky" },
+  { key: "contracts", name: "Contracts & Rates", roles: ["contracts"], tint: "tile-tint-amber" },
+  { key: "finance", name: "Invoices & Finance", roles: ["finance", "accounts"], tint: "tile-tint-emerald" },
   { key: "inventory", name: "Inventory", roles: ["inventory", "branch_manager"], tint: "tile-tint-amber" },
   { key: "transport", name: "Vehicle & Transport", roles: ["transport"], tint: "tile-tint-sky" },
   { key: "legal", name: "Legal", roles: ["legal"], tint: "tile-tint-violet" },
   { key: "field_officer", name: "Field Officers", roles: ["field_officer"], tint: "tile-tint-emerald" },
   { key: "guard", name: "Security Guards", roles: ["guard"], tint: "tile-tint-blue" },
-  { key: "control_center", name: "Control Center & Operations", roles: ["control_center", "control_center_head", "operations", "operations_manager"], tint: "tile-tint-amber" },
+  { key: "control_center", name: "Control Center & Access", roles: ["control_center", "control_center_head", "operations", "operations_manager"], tint: "tile-tint-amber" },
   { key: "general", name: "Programme & Other Guides", roles: [], tint: "tile-tint-slate" },
 ] as const;
 

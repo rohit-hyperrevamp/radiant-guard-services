@@ -5584,7 +5584,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           }
         }}
       >
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>
               Site map — {siteMapTarget?.full_name || siteMapTarget?.employee_code}
@@ -10005,7 +10005,7 @@ function CameraCaptureDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="z-[200] max-w-2xl">
+      <DialogContent className="z-[200] max-w-2xl sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Take Photograph</DialogTitle>
           <DialogDescription>Position the subject and click Capture.</DialogDescription>

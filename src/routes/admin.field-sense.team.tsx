@@ -381,7 +381,7 @@ function SelfieThumb({ path, name }: { path: string | null; name: string }) {
         <img src={q.data} alt="" className="h-7 w-7 rounded-md object-cover ring-1 ring-border" loading="lazy" />
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-w-3xl sm:max-w-3xl">
           <DialogHeader><DialogTitle>{name}</DialogTitle></DialogHeader>
           <div className="max-h-[75vh] overflow-auto">
             <img src={q.data} alt="" className="w-full cursor-zoom-in rounded-xl transition-transform" onClick={(e) => { const el = e.currentTarget; el.style.transform = el.style.transform ? "" : "scale(2)"; el.style.transformOrigin = "top left"; }} />

@@ -275,7 +275,7 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Billing type & postings</DialogTitle>
           <DialogDescription>

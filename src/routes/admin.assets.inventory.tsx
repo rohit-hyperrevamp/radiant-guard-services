@@ -318,7 +318,7 @@ function AssetInventoryPage() {
       </RegisterCard>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-w-3xl sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Property" : "Add Property"}</DialogTitle>
             <DialogDescription>Capture the immovable asset details.</DialogDescription>
