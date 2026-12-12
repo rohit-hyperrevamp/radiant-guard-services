@@ -6,6 +6,7 @@
  * pay the cost when Capacitor isn't present.
  */
 import { Capacitor } from "@capacitor/core";
+import { errorText } from "@/lib/form-copy";
 
 let initialized = false;
 const NATIVE_LOG_KEY = "radiant.native.debug.v1";
@@ -197,7 +198,7 @@ export async function initNative(): Promise<void> {
   } catch (err) {
     // Never let native init crash the web app.
     logNativeEvent("runtime", "initialization failed", {
-      error: err instanceof Error ? err.message : String(err),
+      error: errorText(err),
     });
     console.warn("[native] initialization failed", err);
   }
@@ -210,7 +211,7 @@ export async function initNative(): Promise<void> {
     void initPushNotifications();
   } catch (err) {
     logNativeEvent("push", "prepare import failed", {
-      error: err instanceof Error ? err.message : String(err),
+      error: errorText(err),
     });
     /* noop */
   }
@@ -222,7 +223,7 @@ export async function initNative(): Promise<void> {
     void requestLocationPermission();
   } catch (err) {
     logNativeEvent("location", "prepare import failed", {
-      error: err instanceof Error ? err.message : String(err),
+      error: errorText(err),
     });
     /* noop */
   }

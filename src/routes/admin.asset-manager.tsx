@@ -43,6 +43,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/asset-manager")({
   component: AssetManagerPage,
@@ -275,7 +276,7 @@ function AssetManagerPage() {
                           { id: i.id, enabled: v },
                           {
                             onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
-                            onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+                            onError: (e) => toast.error(errorText(e, "Update failed")),
                           },
                         )
                       }
@@ -321,7 +322,7 @@ function AssetManagerPage() {
             toast.success("Asset added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add asset";
+            return errorText(e, "Could not add asset");
           }
         }}
       />
@@ -339,7 +340,7 @@ function AssetManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update asset";
+            return errorText(e, "Could not update asset");
           }
         }}
       />
@@ -363,7 +364,7 @@ function AssetManagerPage() {
                   toast.success("Asset deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

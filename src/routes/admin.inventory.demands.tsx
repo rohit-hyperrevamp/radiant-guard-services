@@ -35,6 +35,7 @@ import {
   sendStockForRequest,
   type RequestRow,
 } from "@/lib/inventory-api";
+import { errorText } from "@/lib/form-copy";
 
 type RequestsSearch = { id?: string };
 
@@ -61,7 +62,7 @@ const STATUS_CLS: Record<RequestRow["status"], string> = {
   cancelled: "bg-secondary text-muted-foreground",
 };
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
+const errText = (e: unknown) => (errorText(e, "Something went wrong"));
 const reasonLabel = (v: string) => REQUEST_REASONS.find((r) => r.value === v)?.label ?? v;
 const fmtDateTime = (v: string | null | undefined) =>
   v ? new Date(v).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";

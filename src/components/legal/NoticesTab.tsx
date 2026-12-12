@@ -24,6 +24,7 @@ import {
 } from "@/lib/legal";
 import { logActivity } from "@/lib/activity-log";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/form-copy";
 
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const d = (v?: string | null) => (v ? format(new Date(v), "dd MMM yyyy") : "—");
@@ -258,7 +259,7 @@ function NoticeEditor({
       toast.success(`Notice ${res.data.notice_number} saved`);
       return res.data as Notice;
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e));
+      toast.error(errorText(e));
       return null;
     } finally {
       setBusy(false);

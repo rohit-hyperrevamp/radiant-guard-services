@@ -16,6 +16,7 @@ import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useSessionState } from "@/lib/use-session-state";
 import { matchesSearch } from "@/lib/search-match";
 import { cleanDbError, inr, moneySummary, PLACE_LABEL, useCanViewCosts, type PlaceType } from "@/lib/inventory-api";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/inventory/money")({
   head: () => ({ meta: [{ title: "Uniform money — Radiant" }] }),
@@ -122,7 +123,7 @@ function MoneyInner() {
       if (error) throw new Error(cleanDbError(error.message));
     },
     onSuccess: () => { toast.success("Removed"); refresh(); },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not remove"),
+    onError: (e: unknown) => toast.error(errorText(e, "Could not remove")),
   });
 
   const branchRows = useMemo(() => (m?.by_branch ?? []).filter((r) => matchesSearch(dq, [r.name])), [m, dq]);
@@ -375,7 +376,7 @@ function AddCostForm({ branches, onSaved }: { branches: { id: string; name: stri
       setNote("");
       onSaved();
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not add"),
+    onError: (e: unknown) => toast.error(errorText(e, "Could not add")),
   });
   return (
     <section className="min-w-0 rounded-[22px] bg-card p-4 sm:p-5">

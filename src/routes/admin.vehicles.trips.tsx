@@ -31,6 +31,7 @@ import {
   tripPurposeLabel,
   type TripStatus,
 } from "@/lib/transport";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/vehicles/trips")({
   validateSearch: (search: Record<string, unknown>): { trip?: string } => (typeof search.trip === "string" && search.trip ? { trip: search.trip } : {}),
@@ -301,7 +302,7 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
       void logActivity({ module: "Trips", action: initial.id ? "reassign" : "create", entityType: "driver_trips", entityId: initial.id, entityLabel: toLoc.trim(), details: { trip_date: date, start_time: start, vehicle_id: vehicleId, driver_id: driverId } });
     },
     onSuccess: () => { toast.success("Trip booked — the driver has been told"); onSaved(); onClose(); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Trip could not be booked"),
+    onError: (e) => toast.error(errorText(e, "Trip could not be booked")),
   });
 
   const driverNote = (d: { present: boolean | null; busy_with: string | null }) =>
@@ -400,7 +401,7 @@ function CancelDialog({ trip, onClose, onSaved }: { trip: Trip; onClose: () => v
   const cancel = useMutation({
     mutationFn: () => tripAction(trip.id, "cancel", reason.trim()),
     onSuccess: () => { toast.success("Trip cancelled — the driver has been told"); onSaved(); onClose(); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not cancel"),
+    onError: (e) => toast.error(errorText(e, "Could not cancel")),
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

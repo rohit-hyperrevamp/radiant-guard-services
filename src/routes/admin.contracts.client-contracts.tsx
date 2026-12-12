@@ -132,6 +132,7 @@ import { periodDateList } from "@/lib/mis-billing";
 import { generateNextContractCode, generateNextProspectCode, isUniqueViolation } from "@/lib/contract-codes";
 import { useSessionState } from "@/lib/use-session-state";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/contracts/client-contracts")({
   validateSearch: (search: Record<string, unknown>): { status?: string; tab?: "prospect" | "client"; renewals?: true; unit?: string } => ({
@@ -3159,7 +3160,7 @@ function ClientContractsPage() {
             await exportContractToXlsx(c);
             toast.success(`Exported ${c.contractCode || c.prospectCode}.xlsx`);
           } catch (err) {
-            toast.error(err instanceof Error ? err.message : "Export failed");
+            toast.error(errorText(err, "Export failed"));
           }
         }}
       />
@@ -3491,7 +3492,7 @@ function ClientContractsPage() {
                                 await exportContractToXlsx(c);
                                 toast.success(`Exported ${c.contractCode || c.prospectCode}.xlsx`);
                               } catch (err) {
-                                toast.error(err instanceof Error ? err.message : "Export failed");
+                                toast.error(errorText(err, "Export failed"));
                               }
                             },
                           },
@@ -3505,7 +3506,7 @@ function ClientContractsPage() {
                                 const res = await duplicateMut.mutateAsync(c.id);
                                 toast.success(`Duplicated as ${res.code} (inactive)`);
                               } catch (err) {
-                                toast.error(err instanceof Error ? err.message : "Duplicate failed");
+                                toast.error(errorText(err, "Duplicate failed"));
                               }
                             },
                           },
@@ -3527,7 +3528,7 @@ function ClientContractsPage() {
                 <tr>
                   <td colSpan={8} className="px-5 py-12 text-center text-sm text-destructive">
                     <ShieldAlert className="mx-auto mb-2 h-6 w-6" />
-                    <p>{error instanceof Error ? error.message : "Contracts could not be loaded."}</p>
+                    <p>{errorText(error, "Contracts could not be loaded.")}</p>
                     <Button className="mt-4" variant="outline" onClick={() => void refetch()}>
                       <RefreshCcw className="mr-1.5 h-4 w-4" /> Try again
                     </Button>
@@ -3639,7 +3640,7 @@ function ClientContractsPage() {
                   toast.success("Contract deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

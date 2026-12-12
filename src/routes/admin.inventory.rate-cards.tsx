@@ -25,6 +25,7 @@ import { useItemSizeOptions, type ItemSizeOptions } from "@/lib/inv-sizes";
 import { bestVendorPrices, inr, productName, useCanViewCosts } from "@/lib/inventory-api";
 import { logInv } from "@/lib/inv-helpers";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/inventory/rate-cards")({
   // ?vendor=<id> opens that vendor's price list (link from Vendors → products).
@@ -230,7 +231,7 @@ function PriceListView({ vendors, items, cards, sizeOptions, loading, linkedVend
       void qc.invalidateQueries({ queryKey: ["inv", "po-rate-cards"] });
       void qc.invalidateQueries({ queryKey: ["inv", "vendor-capabilities"] });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save the prices");
+      toast.error(errorText(e, "Could not save the prices"));
     } finally {
       setSaving(false);
     }

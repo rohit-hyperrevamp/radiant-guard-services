@@ -43,6 +43,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/allowance-manager")({
   head: () => ({ meta: [
@@ -386,7 +387,7 @@ function AllowanceManagerPage() {
                           {
                             onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
                             onError: (e) =>
-                              toast.error(e instanceof Error ? e.message : "Update failed"),
+                              toast.error(errorText(e, "Update failed")),
                           },
                         )
                       }
@@ -445,7 +446,7 @@ function AllowanceManagerPage() {
             toast.success("Allowance added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add allowance";
+            return errorText(e, "Could not add allowance");
           }
         }}
       />
@@ -464,7 +465,7 @@ function AllowanceManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update allowance";
+            return errorText(e, "Could not update allowance");
           }
         }}
       />
@@ -488,7 +489,7 @@ function AllowanceManagerPage() {
                   toast.success("Allowance deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

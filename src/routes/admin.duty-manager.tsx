@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
 import { Badge } from "@/components/ui/badge";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/duty-manager")({
   component: DutyManagerPage,
@@ -238,7 +239,7 @@ function DutyManagerPage() {
                           {
                             onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
                             onError: (e) =>
-                              toast.error(e instanceof Error ? e.message : "Update failed"),
+                              toast.error(errorText(e, "Update failed")),
                           },
                         )
                       }
@@ -296,7 +297,7 @@ function DutyManagerPage() {
             toast.success("Duty added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add duty";
+            return errorText(e, "Could not add duty");
           }
         }}
       />
@@ -314,7 +315,7 @@ function DutyManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update duty";
+            return errorText(e, "Could not update duty");
           }
         }}
       />
@@ -340,7 +341,7 @@ function DutyManagerPage() {
                   toast.success("Duty deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

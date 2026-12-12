@@ -30,6 +30,7 @@ import {
   withPostingPlaceholders,
   type PostingDetails,
 } from "@/lib/company-documents";
+import { errorText } from "@/lib/form-copy";
 
 const MODULE = "Company Documents";
 
@@ -151,7 +152,7 @@ export function PostingOrderDialog({
       toast.success(`Posting order emailed to ${employeeEmail}`);
       onOpenChange(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not send the posting order email");
+      toast.error(errorText(e, "Could not send the posting order email"));
     } finally {
       setSending(false);
     }

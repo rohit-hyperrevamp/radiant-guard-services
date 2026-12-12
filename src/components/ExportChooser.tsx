@@ -18,6 +18,7 @@ import {
   writeXlsx,
   type ExportRequestPayload,
 } from "@/lib/csv-export";
+import { errorText } from "@/lib/form-copy";
 
 type OptionKind = string;
 
@@ -75,7 +76,7 @@ export function ExportChooser() {
       setPayload(null);
     } catch (err) {
       console.error(err);
-      toast.error(err instanceof Error ? err.message : "Export failed");
+      toast.error(errorText(err, "Export failed"));
     } finally {
       setBusy(null);
     }

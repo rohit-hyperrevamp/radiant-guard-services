@@ -16,6 +16,7 @@ import { FittedDocument } from "@/components/FittedDocument";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import "./employment-letters.css";
+import { errorText } from "@/lib/form-copy";
 
 type Saved = { id: string; rendered_body: string; version: number; created_at: string; signed_at: string | null; issued_at: string | null };
 
@@ -108,7 +109,7 @@ export function EmploymentLetters({ candidateId, group = "hiring", initialOpen =
         else if(reminder.data?.status==="no_account") toast.info("No employee login exists; share the exported letter directly");
       }
       return true;
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save letter"); return false; }
+    } catch (e) { toast.error(errorText(e, "Could not save letter")); return false; }
     finally { setBusy(false); }
   }
   if (!canView) return null;

@@ -176,6 +176,7 @@ import { EmployeeDocumentsExportDialog } from "@/components/employee-documents-e
 import { CopyableId } from "@/components/CopyableId";
 import { fetchAllPages } from "@/lib/supabase-batch";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 type EmployeesSearch = { tab?: "employee" | "candidate"; rehire?: string; edit?: string; mine?: 1 };
 type JoinerApprovalState = {
@@ -3027,7 +3028,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       });
       toast.success(`Exported ${sourceRows.length} ${prefix}`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Export failed");
+      toast.error(errorText(e, "Export failed"));
     } finally {
       setExporting(false);
     }
@@ -3113,7 +3114,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       toast.success("Candidate deleted");
       qc.invalidateQueries({ queryKey: QK });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Delete failed"),
+    onError: (e) => toast.error(errorText(e, "Delete failed")),
   });
 
   const assignRoleMut = useMutation({
@@ -3145,7 +3146,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       toast.success(`Role set to ${roleName}`);
       void qc.invalidateQueries({ queryKey: QK, refetchType: "none" });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to assign role"),
+    onError: (e) => toast.error(errorText(e, "Failed to assign role")),
   });
 
   const toggleEnabledMut = useMutation({
@@ -3190,7 +3191,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       void qc.invalidateQueries({ queryKey: QK, refetchType: "none" });
       void qc.invalidateQueries({ queryKey: [...QK, "inactive-count"] });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Toggle failed"),
+    onError: (e) => toast.error(errorText(e, "Toggle failed")),
   });
 
   const reactivateMut = useMutation({
@@ -3613,7 +3614,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       setOffboardTarget(null);
       setOffboardReasonId("");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Offboarding failed"),
+    onError: (e) => toast.error(errorText(e, "Offboarding failed")),
   });
 
   const assignManagerMut = useMutation({
@@ -3644,7 +3645,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       toast.success("Reporting manager updated");
       void qc.invalidateQueries({ queryKey: QK, refetchType: "none" });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to set manager"),
+    onError: (e) => toast.error(errorText(e, "Failed to set manager")),
   });
 
   const managerOptions = useMemo(
@@ -3688,7 +3689,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       toast.success("Designation updated");
       void qc.invalidateQueries({ queryKey: QK, refetchType: "none" });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to set designation"),
+    onError: (e) => toast.error(errorText(e, "Failed to set designation")),
   });
 
   const assignDepartmentMut = useMutation({
@@ -3719,7 +3720,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       toast.success("Department updated");
       void qc.invalidateQueries({ queryKey: QK, refetchType: "none" });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to set department"),
+    onError: (e) => toast.error(errorText(e, "Failed to set department")),
   });
 
   const addScopeMut = useMutation({
@@ -3753,7 +3754,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       toast.success("Scope added");
       qc.invalidateQueries({ queryKey: QK_SCOPE_ASSIGNMENTS });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to add scope"),
+    onError: (e) => toast.error(errorText(e, "Failed to add scope")),
   });
 
   const removeScopeMut = useMutation({
@@ -3786,7 +3787,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       toast.success("Scope removed");
       qc.invalidateQueries({ queryKey: QK_SCOPE_ASSIGNMENTS });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to remove scope"),
+    onError: (e) => toast.error(errorText(e, "Failed to remove scope")),
   });
 
   const [scopeTarget, setScopeTarget] = useState<CandidateListItem | null>(null);
@@ -4055,7 +4056,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       }
       qc.invalidateQueries({ queryKey: QK });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Approve failed"),
+    onError: (e) => toast.error(errorText(e, "Approve failed")),
   });
 
   const rejectMut = useMutation({
@@ -4107,7 +4108,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       setRejectTarget(null);
       setRejectReason("");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Reject failed"),
+    onError: (e) => toast.error(errorText(e, "Reject failed")),
   });
 
   const isHrHead = useIsHrHead();
@@ -4138,7 +4139,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       setEditing(record);
       setOpenWizard(true);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not open candidate");
+      toast.error(errorText(e, "Could not open candidate"));
     } finally {
       setOpeningCandidateId(null);
     }
@@ -6692,7 +6693,7 @@ function CandidateWizard({
       else set("aadhaar_image_url", url);
       toast.success(`${slot[0].toUpperCase() + slot.slice(1)} uploaded`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Upload failed");
+      toast.error(errorText(e, "Upload failed"));
     } finally {
       setUploading(null);
     }

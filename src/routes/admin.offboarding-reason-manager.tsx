@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/offboarding-reason-manager")({
   component: OffboardingReasonManagerPage,
@@ -242,7 +243,7 @@ function OffboardingReasonManagerPage() {
                           {
                             onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
                             onError: (e) =>
-                              toast.error(e instanceof Error ? e.message : "Update failed"),
+                              toast.error(errorText(e, "Update failed")),
                           },
                         )
                       }
@@ -300,7 +301,7 @@ function OffboardingReasonManagerPage() {
             toast.success("Reason added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add reason";
+            return errorText(e, "Could not add reason");
           }
         }}
       />
@@ -318,7 +319,7 @@ function OffboardingReasonManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update reason";
+            return errorText(e, "Could not update reason");
           }
         }}
       />
@@ -344,7 +345,7 @@ function OffboardingReasonManagerPage() {
                   toast.success("Reason deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

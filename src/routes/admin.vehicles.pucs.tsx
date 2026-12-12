@@ -23,6 +23,7 @@ import { useResetOnOpen, useVehicleOptions, fmtDate } from "@/lib/vehicle-helper
 import { useSessionState } from "@/lib/use-session-state";
 import { TRANSPORT, openTransportFile, uploadTransportFile } from "@/lib/transport";
 import { FileText } from "lucide-react";
+import { errorText } from "@/lib/form-copy";
 
 type StatusFilter = "all" | "expired" | "renewal" | "due" | "active";
 const STATUS_VALUES: StatusFilter[] = ["all", "expired", "renewal", "due", "active"];
@@ -284,7 +285,7 @@ function PucManagerPage() {
                         onCheckedChange={(val) =>
                           toggleMut.mutate({ id: i.id, enabled: val }, {
                             onSuccess: () => toast.success(val ? "Enabled" : "Disabled"),
-                            onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+                            onError: (e) => toast.error(errorText(e, "Update failed")),
                           })
                         }
                       />
@@ -314,11 +315,11 @@ function PucManagerPage() {
 
       <PucFormDialog
         open={addOpen} onOpenChange={setAddOpen} vehicles={vehicles} title="Add PUC"
-        onSubmit={async (p) => { try { await addMut.mutateAsync(p); toast.success("PUC added"); return null; } catch (e) { return e instanceof Error ? e.message : "Could not add"; } }}
+        onSubmit={async (p) => { try { await addMut.mutateAsync(p); toast.success("PUC added"); return null; } catch (e) { return errorText(e, "Could not add"); } }}
       />
       <PucFormDialog
         open={!!editing} initial={editing} vehicles={vehicles} onOpenChange={(o) => !o && setEditing(null)} title="Edit PUC"
-        onSubmit={async (p) => { if (!editing) return null; try { await updateMut.mutateAsync({ id: editing.id, p }); toast.success("PUC updated"); setEditing(null); return null; } catch (e) { return e instanceof Error ? e.message : "Could not update"; } }}
+        onSubmit={async (p) => { if (!editing) return null; try { await updateMut.mutateAsync({ id: editing.id, p }); toast.success("PUC updated"); setEditing(null); return null; } catch (e) { return errorText(e, "Could not update"); } }}
       />
 
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
@@ -330,7 +331,7 @@ function PucManagerPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={async () => { if (!deleting) return; try { await deleteMut.mutateAsync(deleting.id); toast.success("Deleted"); setDeleting(null); } catch (e) { toast.error(e instanceof Error ? e.message : "Delete failed"); } }}
+              onClick={async () => { if (!deleting) return; try { await deleteMut.mutateAsync(deleting.id); toast.success("Deleted"); setDeleting(null); } catch (e) { toast.error(errorText(e, "Delete failed")); } }}
             >Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -400,7 +401,7 @@ function PucFormDialog({ open, onOpenChange, title, initial, vehicles, onSubmit 
             let certPath = initial?.certificate_file_path ?? "";
             if (file) {
               try { certPath = await uploadTransportFile(file, "puc-certificate", { kind: "vehicle", vehicleId, folder: "puc" }); }
-              catch (e) { setSaving(false); toast.error(e instanceof Error ? e.message : "Upload failed"); return; }
+              catch (e) { setSaving(false); toast.error(errorText(e, "Upload failed")); return; }
             }
             const err = await onSubmit({
               vehicle_id: vehicleId, puc_number: pucNumber, issuing_authority: issuingAuthority,

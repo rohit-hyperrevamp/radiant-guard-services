@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { errorText } from "@/lib/form-copy";
 
 const MODULE = "Fuel & Expenses";
 const ENTITY = "vehicle_fuel_entries";
@@ -278,7 +279,7 @@ export function AddExpenseDialog({
       reset();
       onOpenChange(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to save");
+      toast.error(errorText(e, "Failed to save"));
     } finally {
       setBusy(false);
     }

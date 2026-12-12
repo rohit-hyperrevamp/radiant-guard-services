@@ -24,6 +24,7 @@ import { logActivity } from "@/lib/activity-log";
 import { extractMigrationSheetViaApi } from "@/lib/sheet-ocr-api";
 import { scanDocument } from "@/lib/document-scan";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/migration-utility")({
   component: MigrationUtilityPage,
@@ -251,7 +252,7 @@ function MigrationUtilityPage() {
       setRows([]);
       setLog([]);
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Lookup failed"),
+    onError: (e: unknown) => toast.error(errorText(e, "Lookup failed")),
   });
 
   const applyRows = (next: SheetRow[]) => {
@@ -403,7 +404,7 @@ function MigrationUtilityPage() {
       if (!next.length) throw new Error("No employee rows were detected on that sheet");
       applyRows(next);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not read the sheet");
+      toast.error(errorText(e, "Could not read the sheet"));
     } finally {
       setParsing(false);
     }
@@ -601,7 +602,7 @@ function MigrationUtilityPage() {
       setLog(messages);
       toast.success("Migration completed");
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Migration failed"),
+    onError: (e: unknown) => toast.error(errorText(e, "Migration failed")),
   });
 
   const totalsFor = (row: SheetRow) => {

@@ -44,6 +44,7 @@ import {
   useGstBillingBranches,
 } from "@/lib/gst-billing";
 import { useOrgSettings } from "@/lib/org-settings";
+import { errorText } from "@/lib/form-copy";
 
 // ---------------------------------------------------------------------------
 // Generate final invoice — the only place an invoice number is consumed.
@@ -234,7 +235,7 @@ export function FinalInvoiceDialog({
       onOpenChange(false);
       onDone?.();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not generate the final invoice");
+      toast.error(errorText(e, "Could not generate the final invoice"));
     } finally {
       setBusy(false);
     }

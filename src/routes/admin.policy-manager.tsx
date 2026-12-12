@@ -35,6 +35,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/policy-manager")({
   component: PolicyManagerPage,
@@ -343,7 +344,7 @@ function PolicyManagerPage() {
                           { id: i.id, enabled: v },
                           {
                             onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
-                            onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+                            onError: (e) => toast.error(errorText(e, "Update failed")),
                           },
                         )
                       }
@@ -401,7 +402,7 @@ function PolicyManagerPage() {
             toast.success("Policy added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add policy";
+            return errorText(e, "Could not add policy");
           }
         }}
       />
@@ -419,7 +420,7 @@ function PolicyManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update policy";
+            return errorText(e, "Could not update policy");
           }
         }}
       />
@@ -443,7 +444,7 @@ function PolicyManagerPage() {
                   toast.success("Policy deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >
@@ -511,7 +512,7 @@ function PolicyFormDialog({
       setDocumentName(file.name);
       toast.success("Master policy uploaded");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Upload failed");
+      toast.error(errorText(e, "Upload failed"));
     } finally {
       setUploading(false);
     }

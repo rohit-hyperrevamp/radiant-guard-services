@@ -36,6 +36,7 @@ import {
   type PoTimeline, type RequestRow, type TrancheStatus,
 } from "@/lib/inventory-api";
 import { istAddDays, istDate } from "@/lib/dashboard-base";
+import { errorText } from "@/lib/form-copy";
 
 type PoSearch = { id?: string; request?: string };
 
@@ -318,7 +319,7 @@ function POPage() {
                             { label: "Edit draft", icon: Pencil, hidden: p.status !== "draft" || !canEdit, onClick: () => openEdit(p.id) },
                             {
                               label: "Print", icon: Printer, onClick: async () => {
-                                try { const tl = await poTimeline(p.id); if (tl) printPo(tl); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not print"); }
+                                try { const tl = await poTimeline(p.id); if (tl) printPo(tl); } catch (e) { toast.error(errorText(e, "Could not print")); }
                               },
                             },
                           ]}
@@ -570,7 +571,7 @@ function PoFormDialog({
         const status = await submitPo(id);
         if (request) {
           try { await linkRequestPo(request.id, id); }
-          catch (e) { toast.error(`Order made, but could not link it to the request: ${e instanceof Error ? e.message : ""}`); }
+          catch (e) { toast.error(`Order made, but could not link it to the request: ${errorText(e, "")}`); }
         }
         if (status === "pending_approval") toast.success("Saved. It needs a manager's approval before it goes to the vendor.");
         else toast.success("Order sent to the vendor");
@@ -579,7 +580,7 @@ function PoFormDialog({
       }
       onDone(id);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save the order");
+      toast.error(errorText(e, "Could not save the order"));
     } finally {
       setBusy(null);
     }
@@ -964,7 +965,7 @@ function PoTimelineSheet({ poId, autoReceive, onAutoReceiveDone, onClose, onChan
     if (!poId) return;
     setBusy(key);
     try { await fn(); toast.success(ok); onChanged(poId); await tlQ.refetch(); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "Something went wrong"); }
+    catch (e) { toast.error(errorText(e, "Something went wrong")); }
     finally { setBusy(null); }
   };
 
@@ -1189,7 +1190,7 @@ function ReceiveDialog({ open, onOpenChange, tl, lineLabel, onDone }: {
       onDone();
       onOpenChange(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save the delivery");
+      toast.error(errorText(e, "Could not save the delivery"));
     } finally {
       setSaving(false);
     }
@@ -1273,7 +1274,7 @@ function ReasonDialog({ open, onOpenChange, title, description, confirmLabel, on
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Back</Button>
           <Button variant="destructive" disabled={saving || text.trim().length < 3} onClick={async () => {
             setSaving(true);
-            try { await onConfirm(text.trim()); } catch (e) { toast.error(e instanceof Error ? e.message : "Something went wrong"); } finally { setSaving(false); }
+            try { await onConfirm(text.trim()); } catch (e) { toast.error(errorText(e, "Something went wrong")); } finally { setSaving(false); }
           }}>{saving ? "Saving…" : confirmLabel}</Button>
         </DialogFooter>
       </DialogContent>
@@ -1300,7 +1301,7 @@ function CostDialog({ open, onOpenChange, poId, onDone }: { open: boolean; onOpe
       onDone();
       onOpenChange(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not add the cost");
+      toast.error(errorText(e, "Could not add the cost"));
     } finally {
       setSaving(false);
     }

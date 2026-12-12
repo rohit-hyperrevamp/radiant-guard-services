@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDirtyGuardOff, DialogHeader, DialogTitle }
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { errorText } from "@/lib/form-copy";
 
 type Row = {
   id: string;
@@ -182,7 +183,7 @@ function ViewAsDialog({ onClose }: { onClose: () => void }) {
         roleKey: res.roleKey,
       });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not open this view.");
+      toast.error(errorText(e, "Could not open this view."));
       setSwitching(null);
     }
   };

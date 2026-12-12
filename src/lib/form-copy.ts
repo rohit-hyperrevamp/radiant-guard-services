@@ -139,3 +139,15 @@ export function errorMessage(e: unknown, what = "record"): string {
     : typeof e === "string" ? e : "";
   return plainDbError(raw, what);
 }
+
+/**
+ * The real reason of any failure, or `fallback` when there is none. Supabase/PostgREST errors are
+ * plain objects (not Error), so `e instanceof Error ? e.message : "Failed"` showed "Failed" for every
+ * database refusal; this reads Error, `{ message }` objects and strings alike, unchanged.
+ */
+export function errorText(e: unknown, fallback = "Something went wrong"): string {
+  const raw = e instanceof Error ? e.message
+    : e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message ?? "")
+    : typeof e === "string" ? e : "";
+  return raw.trim() || fallback;
+}

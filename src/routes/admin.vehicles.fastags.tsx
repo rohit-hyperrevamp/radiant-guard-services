@@ -25,6 +25,7 @@ import { SortHeader, sortRows, useSort } from "@/components/SortableHeader";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { LOW_FASTAG_BALANCE, TRANSPORT } from "@/lib/transport";
 import { FastagLogTab, FastagRequestsTab, useOpenRechargeCount } from "@/components/transport/fastag/FastagActivity";
+import { errorText } from "@/lib/form-copy";
 
 
 type FastagView = "tags" | "log" | "requests";
@@ -370,7 +371,7 @@ function FastTagManagerPage() {
                         onCheckedChange={(val) =>
                           toggleMut.mutate({ id: i.id, enabled: val }, {
                             onSuccess: () => toast.success(val ? "Enabled" : "Disabled"),
-                            onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+                            onError: (e) => toast.error(errorText(e, "Update failed")),
                           })
                         }
                       />

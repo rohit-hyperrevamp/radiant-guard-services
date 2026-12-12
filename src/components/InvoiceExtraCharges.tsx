@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fmtINR } from "@/lib/payroll-calc";
 import { logActivity } from "@/lib/activity-log";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { errorMessage } from "@/lib/form-copy";
+import { errorMessage, errorText } from "@/lib/form-copy";
 
 /**
  * Additional invoice charges (e.g. a Technical Allowance agreed with the
@@ -162,7 +162,7 @@ export function InvoiceExtraChargesCard({
       refresh();
       toast.success("Charge added");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not add charge"),
+    onError: (e) => toast.error(errorText(e, "Could not add charge")),
   });
 
   const patch = useMutation({
@@ -185,7 +185,7 @@ export function InvoiceExtraChargesCard({
       refresh();
       toast.success("Charge removed");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not remove"),
+    onError: (e) => toast.error(errorText(e, "Could not remove")),
   });
 
   const total = charges.reduce((s, c) => s + (c.enabled ? c.amount : 0), 0);

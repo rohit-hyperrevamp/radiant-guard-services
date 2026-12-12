@@ -11,6 +11,7 @@ import {
 import { Download, ExternalLink, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { errorText } from "@/lib/form-copy";
 
 type FileItem = { url: string; name: string; mime?: string | null };
 
@@ -74,7 +75,7 @@ function SpreadsheetPreview({ url }: { url: string }) {
         }));
         if (alive) setSheets(out);
       } catch (e) {
-        if (alive) setError(e instanceof Error ? e.message : "Could not read this spreadsheet");
+        if (alive) setError(errorText(e, "Could not read this spreadsheet"));
       }
     })();
     return () => {

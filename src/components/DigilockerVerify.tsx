@@ -12,6 +12,7 @@ import {
   type DigilockerProfile,
   type DigilockerSession,
 } from "@/lib/surepass.functions";
+import { errorText } from "@/lib/form-copy";
 
 type Props = {
   aadhaar: string;
@@ -66,7 +67,7 @@ export function DigilockerVerify({ aadhaar, mobile, verified = false, onVerified
       return result.valid;
     } catch (error) {
       setValidation(null);
-      toast.error(error instanceof Error ? error.message : "Aadhaar validation failed");
+      toast.error(errorText(error, "Aadhaar validation failed"));
       return false;
     } finally {
       setValidating(false);
@@ -93,7 +94,7 @@ export function DigilockerVerify({ aadhaar, mobile, verified = false, onVerified
       toast.success("DigiLocker verified — details filled in");
       return true;
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Could not read DigiLocker status";
+      const message = errorText(err, "Could not read DigiLocker status");
       setError(message);
       if (!silent) toast.error(message);
       return false;
@@ -150,7 +151,7 @@ export function DigilockerVerify({ aadhaar, mobile, verified = false, onVerified
       beginPolling(created.client_id);
     } catch (error) {
       setOpen(false);
-      toast.error(error instanceof Error ? error.message : "Could not start DigiLocker");
+      toast.error(errorText(error, "Could not start DigiLocker"));
     } finally {
       setStarting(false);
     }

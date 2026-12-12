@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/language-manager")({
   component: LanguageManagerPage,
@@ -195,7 +196,7 @@ function LanguageManagerPage() {
                           { id: i.id, enabled: v },
                           {
                             onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
-                            onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+                            onError: (e) => toast.error(errorText(e, "Update failed")),
                           },
                         )
                       }
@@ -239,7 +240,7 @@ function LanguageManagerPage() {
             toast.success("Language added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add language";
+            return errorText(e, "Could not add language");
           }
         }}
       />
@@ -257,7 +258,7 @@ function LanguageManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update language";
+            return errorText(e, "Could not update language");
           }
         }}
       />
@@ -281,7 +282,7 @@ function LanguageManagerPage() {
                   toast.success("Language deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

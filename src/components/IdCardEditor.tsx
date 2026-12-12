@@ -18,6 +18,7 @@ import {
   serializeIdCardSpec,
   type IdCardSpec,
 } from "@/lib/company-documents";
+import { errorText } from "@/lib/form-copy";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -104,7 +105,7 @@ export function IdCardEditor({
       set({ logoUrl: data.publicUrl });
       toast.success("Logo uploaded");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Logo upload failed");
+      toast.error(errorText(e, "Logo upload failed"));
     } finally {
       setUploading(false);
     }

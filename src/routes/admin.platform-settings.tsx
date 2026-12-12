@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { PLATFORM_SETTING_KEYS, platformFlagQueryKey } from "@/lib/platform-settings";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/platform-settings")({
   component: PlatformSettingsPage,
@@ -92,7 +93,7 @@ function PlatformSettingsPage() {
       );
     },
     onError: (e) =>
-      toast.error(e instanceof Error ? e.message : "Could not update the setting."),
+      toast.error(errorText(e, "Could not update the setting.")),
   });
 
   const verifyMut = useMutation({
@@ -120,7 +121,7 @@ function PlatformSettingsPage() {
       );
     },
     onError: (e) =>
-      toast.error(e instanceof Error ? e.message : "Could not update the setting."),
+      toast.error(errorText(e, "Could not update the setting.")),
   });
 
   return (

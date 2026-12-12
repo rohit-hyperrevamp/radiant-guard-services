@@ -33,6 +33,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/department-manager")({
   component: DepartmentManagerPage,
@@ -206,7 +207,7 @@ function DepartmentManagerPage() {
                           { id: i.id, enabled: v },
                           {
                             onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
-                            onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+                            onError: (e) => toast.error(errorText(e, "Update failed")),
                           },
                         )
                       }
@@ -250,7 +251,7 @@ function DepartmentManagerPage() {
             toast.success("Department added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add department";
+            return errorText(e, "Could not add department");
           }
         }}
       />
@@ -268,7 +269,7 @@ function DepartmentManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update department";
+            return errorText(e, "Could not update department");
           }
         }}
       />
@@ -292,7 +293,7 @@ function DepartmentManagerPage() {
                   toast.success("Department deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

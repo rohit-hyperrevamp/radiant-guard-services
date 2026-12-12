@@ -19,6 +19,7 @@ import { ScrollingText } from "@/components/ScrollingText";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { assignmentSearchEmployees, matchesMappingUnit, selectMatchingUnits, type MappingEmployee, type AssignmentKind, type AssignmentMode } from "@/lib/unit-assignment";
 import { matchesSearch } from "@/lib/search-match";
+import { errorText } from "@/lib/form-copy";
 
 const PAGE = 25;
 const MODULE = "Field Officer Deployments";
@@ -193,7 +194,7 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
       await Promise.all(["ops-deployments", "manager-fo-scope", "fo-scope-assignments", "fo-candidate-units", "fo-units-lookup", "team-card-mates", "team-card-sites", "ops-org-tree", "unit-form", "operations-overview"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
       void qc.invalidateQueries({ queryKey: ["admin", "employee_scope_assignments"] });
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not reassign"),
+    onError: (e: unknown) => toast.error(errorText(e, "Could not reassign")),
   });
 
   const toggleSelected = (id: string) =>

@@ -10,6 +10,7 @@ import { logActivity } from "@/lib/activity-log";
 import { recDb, REC_BUCKET } from "@/lib/recruitment";
 import { DOCUMENT_TYPES, DETAIL_TYPES, missingDocumentDetails, documentEvidence, documentStatus, type DocumentPurpose } from "@/lib/document-followup";
 import { fetchDocumentPolicies, fetchPersonDocumentEvidence, uploadFollowupDocument, downloadFollowupDocument, DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
+import { errorText } from "@/lib/form-copy";
 
 export function DocumentChecklist({ id, recId, purpose = "onboarding", employee, start, documentOptions }: { id?: string; recId?: string; purpose?: DocumentPurpose; employee?: Record<string, any>; start?: string | null; documentOptions?: Record<string, { label: string; actions: ReactNode; history: ReactNode }> }) {
   const session = useHasSupabaseSession(); const permissions = useCurrentPermissions(); const qc = useQueryClient();
@@ -33,7 +34,7 @@ export function DocumentChecklist({ id, recId, purpose = "onboarding", employee,
       void logActivity({ module:"Recruitment Documents",action:"create",entityType:"employee_document_receipts",entityId:saved.id,entityLabel:DOCUMENT_TYPES[key] });
       await Promise.all([qc.invalidateQueries({queryKey:DOCUMENT_FOLLOWUP_QK}),qc.invalidateQueries({queryKey:["document-evidence"]}),qc.invalidateQueries({queryKey:["rec"]})]);
       toast.success("Document received");
-    } catch(e) {toast.error(e instanceof Error ? e.message : "Upload failed");} finally {setBusy(null);}
+    } catch(e) {toast.error(errorText(e, "Upload failed"));} finally {setBusy(null);}
   }
   return <section className="space-y-3 py-4">
     {pendingDetails.length > 0 && <div className="space-y-2"><h3 className="text-sm font-semibold">Pending details</h3><ul className="flex flex-wrap gap-3 text-sm text-destructive">{pendingDetails.map(key => <li key={key}>{DETAIL_TYPES[key] ?? key}</li>)}</ul></div>}

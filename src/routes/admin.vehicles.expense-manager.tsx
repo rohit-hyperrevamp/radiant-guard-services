@@ -39,6 +39,7 @@ import {
   type ExpenseStatus,
 } from "@/lib/transport";
 import { AddExpenseDialog, expenseLabel, type EditableExpense } from "@/components/transport/expenses/AddExpenseDialog";
+import { errorText } from "@/lib/form-copy";
 
 type Search = { status?: string; id?: string };
 
@@ -252,7 +253,7 @@ function ExpensesPage() {
       setPayFor(null);
       void qc.invalidateQueries({ queryKey: QK });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save the review"),
+    onError: (e) => toast.error(errorText(e, "Could not save the review")),
   });
 
   const [open, setOpen] = useState(false);
@@ -266,7 +267,7 @@ function ExpensesPage() {
         before: e as unknown as Record<string, unknown> });
     },
     onSuccess: () => { toast.success("Expense deleted"); void qc.invalidateQueries({ queryKey: QK }); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Delete failed"),
+    onError: (e) => toast.error(errorText(e, "Delete failed")),
   });
 
   const lastOdoByVehicle = useMemo(() => {

@@ -60,6 +60,7 @@ import {
   type DocumentTemplate,
 } from "@/lib/company-documents";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/company-documents")({
   component: CompanyDocumentsPage,
@@ -391,7 +392,7 @@ function CompanyDocumentsPage() {
                     }`,
                   );
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Sync failed");
+                  toast.error(errorText(e, "Sync failed"));
                 } finally {
                   setSyncing(false);
                 }
@@ -472,7 +473,7 @@ function CompanyDocumentsPage() {
                       activateMut.mutate(t, {
                         onSuccess: () => toast.success("Version activated"),
                         onError: (e) =>
-                          toast.error(e instanceof Error ? e.message : "Activate failed"),
+                          toast.error(errorText(e, "Activate failed")),
                       });
                     }}
                   >
@@ -487,7 +488,7 @@ function CompanyDocumentsPage() {
                       archiveMut.mutate(t.id, {
                         onSuccess: () => toast.success("Archived"),
                         onError: (e) =>
-                          toast.error(e instanceof Error ? e.message : "Archive failed"),
+                          toast.error(errorText(e, "Archive failed")),
                       })
                     }
                   >
@@ -502,7 +503,7 @@ function CompanyDocumentsPage() {
                       restoreMut.mutate(t.id, {
                         onSuccess: () => toast.success("Restored"),
                         onError: (e) =>
-                          toast.error(e instanceof Error ? e.message : "Restore failed"),
+                          toast.error(errorText(e, "Restore failed")),
                       })
                     }
                   >
@@ -711,7 +712,7 @@ function TemplateEditorDialog({
               try {
                 await onSubmit(title, body);
               } catch (e) {
-                toast.error(e instanceof Error ? e.message : "Save failed");
+                toast.error(errorText(e, "Save failed"));
               } finally {
                 setSaving(false);
               }

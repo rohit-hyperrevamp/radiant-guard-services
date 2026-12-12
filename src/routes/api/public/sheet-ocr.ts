@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { Database } from "@/integrations/supabase/types";
 import { AttendanceOcrInputSchema, MigrationSheetInputSchema } from "@/lib/sheet-ocr-types";
+import { errorText } from "@/lib/form-copy";
 
 /**
  * Sheet-reading (OCR) endpoint. Runs on this deployment with GEMINI_API_KEY.
@@ -112,7 +113,7 @@ export const Route = createFileRoute("/api/public/sheet-ocr")({
           if (error instanceof Response) {
             return jsonResponse(request, { error: await error.text() }, error.status);
           }
-          const message = error instanceof Error ? error.message : String(error);
+          const message = errorText(error);
           return jsonResponse(request, { error: message }, 400);
         }
       },

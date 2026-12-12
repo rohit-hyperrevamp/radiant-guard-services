@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { logActivity } from "@/lib/activity-log";
+import { errorText } from "@/lib/form-copy";
 
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -79,7 +80,7 @@ export function AttendanceReviewNote({
       setEditing(false);
       toast.success(value ? "Note saved" : "Note removed");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save the note");
+      toast.error(errorText(e, "Could not save the note"));
     } finally {
       setSaving(false);
     }

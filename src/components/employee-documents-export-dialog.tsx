@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, FileText, Search } from "lucide-react";
+import { errorText } from "@/lib/form-copy";
 
 export type DocExportPerson = {
   id: string;
@@ -473,7 +474,7 @@ export function EmployeeDocumentsExportDialog({
       onExported?.(ordered.length);
       onOpenChange(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Document export failed");
+      toast.error(errorText(e, "Document export failed"));
     } finally {
       setBusy(false);
       setProgress("");

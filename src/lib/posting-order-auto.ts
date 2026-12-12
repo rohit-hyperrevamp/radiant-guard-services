@@ -13,6 +13,7 @@ import {
   withPostingPlaceholders,
   type PostingDetails,
 } from "@/lib/company-documents";
+import { errorText } from "@/lib/form-copy";
 
 const MODULE = "Company Documents";
 
@@ -223,7 +224,7 @@ export async function autoIssuePostingOrder(opts: {
   } catch (e) {
     return {
       sent: false,
-      reason: e instanceof Error ? e.message : "posting order could not be sent",
+      reason: errorText(e, "posting order could not be sent"),
     };
   }
 }

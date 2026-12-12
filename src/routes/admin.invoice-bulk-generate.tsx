@@ -17,6 +17,7 @@ import { loadGstBillingBranches, resolveGstBillingBranch } from "@/lib/gst-billi
 import { useOrgSettings } from "@/lib/org-settings";
 import { fmtMoney } from "@/lib/contract-finance";
 import { logActivity } from "@/lib/activity-log";
+import { errorText } from "@/lib/form-copy";
 
 // ---------------------------------------------------------------------------
 // Bulk final invoices for sites already checked against the client's real
@@ -173,7 +174,7 @@ function BulkGeneratePage() {
           done++;
         } catch (e) {
           failed++;
-          setResults((s) => ({ ...s, [r.id]: `Failed: ${e instanceof Error ? e.message : String(e)}` }));
+          setResults((s) => ({ ...s, [r.id]: `Failed: ${errorText(e)}` }));
         }
         setProgress({ done, failed, total: ready.length });
       }

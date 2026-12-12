@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { isNativePlatform, logNativeEvent } from "@/lib/native";
 import { freshBrowserPosition } from "@/lib/attendance-position";
+import { errorText } from "@/lib/form-copy";
 
 export type SelfPunch = {
   id: string;
@@ -59,7 +60,7 @@ export async function getCurrentPosition(options?: { fresh?: boolean }): Promise
       };
     } catch (err) {
       logNativeEvent("location", "native position failed", {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorText(err),
       });
       throw new Error(LOCATION_REQUIRED_MESSAGE);
     }
@@ -329,7 +330,7 @@ async function readNativeTelemetry(): Promise<NativeTelemetryStatus | null> {
     return status;
   } catch (err) {
     logNativeEvent("telemetry", "native telemetry failed", {
-      error: err instanceof Error ? err.message : String(err),
+      error: errorText(err),
     });
     return null;
   }
@@ -358,7 +359,7 @@ export async function readBattery(): Promise<BatteryInfo> {
       };
     } catch (err) {
       logNativeEvent("telemetry", "Capacitor Device battery failed", {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorText(err),
       });
       return { level: null, charging: null };
     }
@@ -392,7 +393,7 @@ export async function readNetworkType(): Promise<string | null> {
       return t ? t.toUpperCase() : "Cellular";
     } catch (err) {
       logNativeEvent("telemetry", "Capacitor Network status failed", {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorText(err),
       });
       return null;
     }

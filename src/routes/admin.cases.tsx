@@ -38,6 +38,7 @@ import { PartyHistoryTab } from "@/components/legal/PartyHistoryTab";
 import { NoticesTab } from "@/components/legal/NoticesTab";
 import { useSessionState } from "@/lib/use-session-state";
 import { ensureAdvocate, ensureCourt, ensureParty, LEGAL_MASTERS_KEY, useLegalMasters } from "@/lib/legal";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/cases")({
   head: () => ({
@@ -729,7 +730,7 @@ function CaseForm({
       if (typedParty || typedAdvocate || typedCourt) qc.invalidateQueries({ queryKey: LEGAL_MASTERS_KEY });
     } catch (e) {
       setBusy(false);
-      return toast.error(e instanceof Error ? e.message : String(e));
+      return toast.error(errorText(e));
     }
     const advocateName =
       typedAdvocate ?? m.data?.advocates.find((a) => a.id === advocate_id)?.name ?? null;
@@ -781,7 +782,7 @@ function CaseForm({
       setBusy(false);
       onSaved();
       return toast.error(
-        `Case saved, but a document could not be saved: ${error instanceof Error ? error.message : String(error)}`,
+        `Case saved, but a document could not be saved: ${errorText(error)}`,
       );
     }
     setBusy(false);
@@ -1225,7 +1226,7 @@ function CaseDetail({
       }
       toast.success("Documents saved");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      toast.error(errorText(error));
     } finally {
       setBusy(false);
       reload();
@@ -1254,7 +1255,7 @@ function CaseDetail({
       try {
         await downloadDocument(data.signedUrl, filename);
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Download failed");
+        toast.error(errorText(error, "Download failed"));
       }
     } else viewFile({ url: data.signedUrl, name: `${name} · ${filename}` });
   };

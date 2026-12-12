@@ -15,6 +15,7 @@ import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { Input } from "@/components/ui/input";
 import { matchesSearch } from "@/lib/search-match";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 const BUCKET = "training";
 
@@ -86,7 +87,7 @@ function MyTrainingPage() {
       if (error) throw error;
       if (valid()) setSignedUrl(data.signedUrl);
     } catch (e) {
-      if (valid()) setViewerError(e instanceof Error ? e.message : "Could not open the document.");
+      if (valid()) setViewerError(errorText(e, "Could not open the document."));
     } finally {
       if (valid()) setViewerLoading(false);
     }

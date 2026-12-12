@@ -61,6 +61,7 @@ import {
   listOpenRequestsForCandidate,
   type FieldVisitRequest,
 } from "@/lib/field-visit-requests";
+import { errorText } from "@/lib/form-copy";
 
 
 type FoUnit = {
@@ -389,7 +390,7 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
           } catch { /* noop */ }
         }
       } catch (err) {
-        if (!cancelled) setPosError(err instanceof Error ? err.message : "Location unavailable");
+        if (!cancelled) setPosError(errorText(err, "Location unavailable"));
       }
     }
 
@@ -1051,7 +1052,7 @@ function CheckOutDialog({
       onDone();
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : "Failed to check out");
+      toast.error(errorText(err, "Failed to check out"));
     },
   });
 

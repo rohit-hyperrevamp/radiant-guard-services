@@ -56,6 +56,7 @@ import { loadPeriodGstOptions } from "@/lib/contract-gst";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
 import { invoiceEdFormulaRate, invoiceDayFormulaRate } from "@/lib/invoice-duty-rates";
+import { errorText } from "@/lib/form-copy";
 
 
 // ---------------------------------------------------------------------------
@@ -855,7 +856,7 @@ export function FinanceCharter({
       setFinalTargets(out);
       setFinalOpen(true);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not prepare the final invoice");
+      toast.error(errorText(e, "Could not prepare the final invoice"));
     } finally {
       setPreparingFinal(false);
     }
@@ -1003,7 +1004,7 @@ export function FinanceCharter({
       }
       toast.success(multi ? `${books.size} files downloaded — one per invoice (no invoice numbers).` : "Tally format ready (no invoice numbers).");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Tally export failed");
+      toast.error(errorText(error, "Tally export failed"));
     } finally {
       setTallyBusy(false);
     }
@@ -1209,7 +1210,7 @@ export function FinanceCharter({
       });
       toast.success(`MIS export ready — ${targets.length} site${targets.length === 1 ? "" : "s"} added, ${sourceRows.length} billable employee rows.`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "MIS export failed");
+      toast.error(errorText(err, "MIS export failed"));
     } finally {
       setMisBusy(false);
     }

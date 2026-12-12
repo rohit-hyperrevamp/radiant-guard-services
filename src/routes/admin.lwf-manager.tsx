@@ -52,6 +52,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/lwf-manager")({
   component: LwfManagerPage,
@@ -366,7 +367,7 @@ function LwfManagerPage() {
                             {
                               onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
                               onError: (e) =>
-                                toast.error(e instanceof Error ? e.message : "Update failed"),
+                                toast.error(errorText(e, "Update failed")),
                             },
                           )
                         }
@@ -426,7 +427,7 @@ function LwfManagerPage() {
             toast.success("LWF entry added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add entry";
+            return errorText(e, "Could not add entry");
           }
         }}
       />
@@ -445,7 +446,7 @@ function LwfManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update entry";
+            return errorText(e, "Could not update entry");
           }
         }}
       />
@@ -474,7 +475,7 @@ function LwfManagerPage() {
                   toast.success("LWF entry deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

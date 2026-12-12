@@ -16,6 +16,7 @@ import {
   markNativeAppSessionUnlocked,
   resetNativeAppSessionUnlock,
 } from "@/lib/native-app-lock";
+import { errorText } from "@/lib/form-copy";
 
 type LockMode = "checking" | "locked" | "unlocked";
 
@@ -106,7 +107,7 @@ export function NativeAppLock() {
       } catch (err) {
         logNativeEvent("biometric", "app unlock failed", {
           reason,
-          error: err instanceof Error ? err.message : String(err),
+          error: errorText(err),
         });
         setMessage("Face ID is required to unlock Radiant Guard.");
         setMode("locked");

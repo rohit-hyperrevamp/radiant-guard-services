@@ -25,7 +25,7 @@ import {
   ClientAnswerDialog, ContractDraftDialog, DecideDialog, ProposalEditorDialog, proposalDoc, SendProposalDialog, SubmitDialog,
 } from "@/components/sales/DealDialogs";
 import { cn } from "@/lib/utils";
-import { errorMessage } from "@/lib/form-copy";
+import { errorMessage, errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/sales/prospects/$leadId")({
   head: () => ({
@@ -71,7 +71,7 @@ function DealPage() {
   const reopen = useMutation({
     mutationFn: () => crmRpc("crm_set_stage", { _lead: leadId, _stage: "contacted", _reason: "" }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Reopened"); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not reopen"),
+    onError: (e) => toast.error(errorText(e, "Could not reopen")),
   });
   const remind = useMutation({
     mutationFn: async () => {
@@ -79,7 +79,7 @@ function DealPage() {
       if (error) throw new Error(error.message);
     },
     onSuccess: () => toast.success("Reminder sent to leadership"),
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not remind"),
+    onError: (e) => toast.error(errorText(e, "Could not remind")),
   });
   const del = useMutation({
     mutationFn: async () => {
@@ -87,7 +87,7 @@ function DealPage() {
       if (error) throw new Error(error.message);
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Lead deleted"); navigate({ to: "/admin/sales/prospects", search: {} }); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not delete"),
+    onError: (e) => toast.error(errorText(e, "Could not delete")),
   });
 
   if (leadQ.isLoading || !session) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
@@ -211,7 +211,7 @@ function NextStepCard({ step, busy, onRun, extra, approvalWaitingOn, canRemind }
 function ProposalCard({ lead, quotes, repName }: { lead: CrmLead; quotes: CrmQuote[]; repName: string }) {
   const download = async (q: CrmQuote) => {
     try { await printProposal(proposalDoc(lead, q, await fetchQuoteLines(q.id), repName)); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "Could not make the PDF"); }
+    catch (e) { toast.error(errorText(e, "Could not make the PDF")); }
   };
   return (
     <section className="rounded-2xl border border-border bg-card p-4">

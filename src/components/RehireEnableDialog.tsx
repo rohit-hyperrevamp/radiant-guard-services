@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { actOnRehireRequest, type RehireRequest } from "@/lib/workflows";
 import { autoAttachFormVii } from "@/lib/company-documents";
+import { errorText } from "@/lib/form-copy";
 
 /**
  * HR enablement prompt for a rehire: keep the previous employee ID, or issue a
@@ -77,7 +78,7 @@ export function RehireEnableDialog({
       onDone?.(res.employeeCode);
       onClose();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not enable this rehire"),
+    onError: (e) => toast.error(errorText(e, "Could not enable this rehire")),
   });
 
   return (

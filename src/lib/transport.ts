@@ -2,6 +2,7 @@
 // labels, pure rules and the private-file helpers. One place for names so the
 // nav, page titles, dashboard and driver app always say the same thing.
 import { supabase } from "@/integrations/supabase/client";
+import { errorText } from "@/lib/form-copy";
 
 /** Plain names used everywhere (nav, page titles, dashboard, driver app). */
 export const TRANSPORT = {
@@ -336,7 +337,7 @@ export async function uploadTransportFile(
     lastError = error;
     await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
   }
-  throw new Error(`Photo upload failed: ${lastError instanceof Error ? lastError.message : "network error"}`);
+  throw new Error(`Photo upload failed: ${errorText(lastError, "network error")}`);
 }
 
 // ------------------------------------------------------------ RPC wrappers

@@ -36,6 +36,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { MONTH_NAMES, type PublicHoliday, QK_PUBLIC_HOLIDAYS } from "@/lib/public-holidays";
 import { useSessionState } from "@/lib/use-session-state";
 import { ClientHolidaysSection } from "@/components/ClientHolidaysSection";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/public-holiday-manager")({
   component: PublicHolidayManagerPage,
@@ -221,7 +222,7 @@ function PublicHolidayManagerPage() {
                           { id: i.id, enabled: v },
                           {
                             onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
-                            onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+                            onError: (e) => toast.error(errorText(e, "Update failed")),
                           },
                         )
                       }
@@ -267,7 +268,7 @@ function PublicHolidayManagerPage() {
             toast.success("Public holiday added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add holiday";
+            return errorText(e, "Could not add holiday");
           }
         }}
       />
@@ -285,7 +286,7 @@ function PublicHolidayManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update holiday";
+            return errorText(e, "Could not update holiday");
           }
         }}
       />
@@ -309,7 +310,7 @@ function PublicHolidayManagerPage() {
                   toast.success("Public holiday deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

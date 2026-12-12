@@ -20,7 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { errorMessage } from "@/lib/form-copy";
+import { errorMessage, errorText } from "@/lib/form-copy";
 
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -111,7 +111,7 @@ export function ClientHolidaysSection() {
       if (error) throw error;
     },
     onSuccess: refresh,
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not update"),
+    onError: (e: unknown) => toast.error(errorText(e, "Could not update")),
   });
   const remove = useMutation({
     mutationFn: async (id: string) => {
@@ -122,7 +122,7 @@ export function ClientHolidaysSection() {
       toast.success("Client holiday removed");
       await refresh();
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not remove"),
+    onError: (e: unknown) => toast.error(errorText(e, "Could not remove")),
   });
 
   const rows = (holidaysQ.data ?? []).filter((r) =>

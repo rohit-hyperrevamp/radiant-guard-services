@@ -64,7 +64,7 @@ import { useOperationalUnitScope } from "@/lib/use-manager-scope";
 import { UnitDeployedPeople } from "@/components/UnitDeployedPeople";
 import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFormStep } from "@/components/GuidedForm";
 import { usePincodeRanges } from "@/lib/pt-lookup";
-import { plainDbError } from "@/lib/form-copy";
+import { plainDbError, errorText } from "@/lib/form-copy";
 import { canonicalState, guardedStepTarget, stateForPincode, stateOptions, validateOrgStep, type StepProblem } from "@/lib/org-wizard";
 import { useSessionState } from "@/lib/use-session-state";
 
@@ -344,7 +344,7 @@ function CustomerManagerPage() {
                   toast.success("Organization deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >
@@ -678,7 +678,7 @@ function CustomerFormDialog({
       set("logoUrl", data.publicUrl);
       toast.success("Logo uploaded");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Logo upload failed");
+      toast.error(errorText(e, "Logo upload failed"));
     } finally {
       setUploading(false);
     }

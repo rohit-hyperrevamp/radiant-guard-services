@@ -39,6 +39,7 @@ import {
 import { prepareUpload, withUploadRetry } from "@/lib/robust-upload";
 import { cn } from "@/lib/utils";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/tasks")({
   validateSearch: (s: Record<string, unknown>) => ({
@@ -668,7 +669,7 @@ function TaskDialog({
       else if (paths.length) await supabase.storage.from("task-proofs").remove(paths);
     } catch (error) {
       if (paths.length) await supabase.storage.from("task-proofs").remove(paths);
-      toast.error(error instanceof Error ? error.message : String(error));
+      toast.error(errorText(error));
     } finally {
       setBusy(false);
     }

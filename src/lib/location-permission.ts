@@ -1,4 +1,5 @@
 import { isNativePlatform, logNativeEvent } from "@/lib/native";
+import { errorText } from "@/lib/form-copy";
 
 export type LocationPermissionState = "granted" | "denied" | "prompt" | "unavailable";
 
@@ -49,7 +50,7 @@ export async function requestLocationPermission(): Promise<LocationPermissionSta
     return "prompt";
   } catch (err) {
     logNativeEvent("location", "permission request failed", {
-      error: err instanceof Error ? err.message : String(err),
+      error: errorText(err),
     });
     return "unavailable";
   }

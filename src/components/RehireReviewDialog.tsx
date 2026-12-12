@@ -23,6 +23,7 @@ import {
   type RehireRequest,
   type WorkflowStep,
 } from "@/lib/workflows";
+import { errorText } from "@/lib/form-copy";
 
 export function RehireReviewDialog({
   request,
@@ -115,7 +116,7 @@ export function RehireReviewDialog({
       onDone();
       onClose();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Action failed"),
+    onError: (e) => toast.error(errorText(e, "Action failed")),
   });
 
   return (

@@ -36,6 +36,7 @@ import { z } from "zod";
 import { CHARTER_UNITS_QK, fetchCharterUnits } from "@/lib/charter-units";
 import { fetchLiveContractDeductions } from "@/lib/contract-deductions-live";
 import { fetchAllPagesParallel, fetchInChunks, runBulk } from "@/lib/supabase-batch";
+import { errorText } from "@/lib/form-copy";
 
 const searchSchema = z.object({
   mode: z.enum(["list", "create", "edit"]).default("list"),
@@ -745,7 +746,7 @@ function DeductionList() {
               onClick={async () => {
                 if (!deleting) return;
                 try { await deleteMut.mutateAsync(deleting.id); toast.success("Deleted"); setDeleting(null); }
-                catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+                catch (e) { toast.error(errorText(e, "Failed")); }
               }}>Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -987,7 +988,7 @@ function DeductionForm() {
       toast.success(isEdit ? "Deduction updated" : "Deductions created");
       navigate({ to: "/admin/deductions", search: { mode: "list" } });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed"),
+    onError: (e) => toast.error(errorText(e, "Failed")),
   });
 
   return (

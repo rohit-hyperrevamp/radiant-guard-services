@@ -49,6 +49,7 @@ import {
   type PermissionRow,
   type RoleRow,
 } from "@/lib/rbac";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/rbac")({
   head: () => ({
@@ -330,7 +331,7 @@ function RBACPage() {
     },
     onError: (e) => {
       toast.error("Failed to save permissions", {
-        description: e instanceof Error ? e.message : String(e),
+        description: errorText(e),
       });
     },
   });

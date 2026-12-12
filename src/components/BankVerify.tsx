@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
 import { verifyBankAccount, type BankVerificationResult } from "@/lib/surepass.functions";
+import { errorText } from "@/lib/form-copy";
 
 type Props = {
   accountNumber: string;
@@ -56,7 +57,7 @@ export function BankVerify({ accountNumber, ifsc, name, verified = false, onVeri
       onVerified(result);
       toast.success(flags.length ? "Bank account verified with warnings" : "Bank account verified — details filled in");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Bank verification failed");
+      toast.error(errorText(error, "Bank verification failed"));
     } finally {
       setBusy(false);
     }

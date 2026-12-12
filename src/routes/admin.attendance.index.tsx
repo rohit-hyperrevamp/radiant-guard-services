@@ -23,6 +23,7 @@ import {
 import { usePayrollWindowSelection } from "@/lib/use-payroll-window-selection";
 import { AttendanceComplianceBox } from "@/components/AttendanceComplianceBox";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { errorText } from "@/lib/form-copy";
 
 const searchSchema = z.object({
   window: z.string().optional(),
@@ -289,7 +290,7 @@ function AttendanceUnitsPage() {
           </div>
         ) : error ? (
           <div className="rounded-[22px] bg-card px-5 py-12 text-center text-sm text-destructive">
-            {error instanceof Error ? error.message : "Could not load attendance units right now."}
+            {errorText(error, "Could not load attendance units right now.")}
           </div>
         ) : (
           <AttendanceCharter

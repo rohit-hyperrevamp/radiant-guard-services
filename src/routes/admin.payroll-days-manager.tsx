@@ -56,6 +56,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { errorText } from "@/lib/form-copy";
 
 type Kind = "payroll" | "billing";
 
@@ -521,7 +522,7 @@ function PayrollDaysManagerPage() {
                             setDefaultMut.mutate(i.id, {
                               onSuccess: () => toast.success(`${i.name} set as default`),
                               onError: (e) =>
-                                toast.error(e instanceof Error ? e.message : "Update failed"),
+                                toast.error(errorText(e, "Update failed")),
                             })
                           }
                         >
@@ -538,7 +539,7 @@ function PayrollDaysManagerPage() {
                             {
                               onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
                               onError: (e) =>
-                                toast.error(e instanceof Error ? e.message : "Update failed"),
+                                toast.error(errorText(e, "Update failed")),
                             },
                           )
                         }
@@ -600,7 +601,7 @@ function PayrollDaysManagerPage() {
             toast.success("Added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add";
+            return errorText(e, "Could not add");
           }
         }}
       />
@@ -619,7 +620,7 @@ function PayrollDaysManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update";
+            return errorText(e, "Could not update");
           }
         }}
       />
@@ -646,7 +647,7 @@ function PayrollDaysManagerPage() {
                   toast.success("Deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

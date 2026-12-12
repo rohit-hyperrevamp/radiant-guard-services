@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/form-copy";
 /**
  * Server-side FCM (Firebase Cloud Messaging) sender for Android devices.
  *
@@ -168,6 +169,6 @@ export async function sendFcmPush(
 
     return { success: true, status: response.status };
   } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : String(err) };
+    return { success: false, error: errorText(err) };
   }
 }

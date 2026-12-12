@@ -1,5 +1,6 @@
 import { computeFinanceSummaries } from "@/lib/finance-summary-compute";
 import { FINANCE_CALCULATION_VERSION, type SavedFinanceRow } from "@/lib/finance-totals";
+import { errorText } from "@/lib/form-copy";
 
 type ClaimedRow = SavedFinanceRow & { lease_token: string };
 type Rpc = (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
@@ -45,7 +46,7 @@ export async function computeGroupIsolated(
     }
     return { ok, failed };
   } catch (batchError) {
-    onError(null, batchError instanceof Error ? batchError.message : String(batchError));
+    onError(null, errorText(batchError));
   }
   for (const r of group) {
     try {
@@ -53,7 +54,7 @@ export async function computeGroupIsolated(
       if (totals.has(r.unit_id)) ok.push({ row: r, totals: totals.get(r.unit_id) });
       else failed.push(r);
     } catch (e) {
-      onError(r.unit_id, e instanceof Error ? e.message : String(e));
+      onError(r.unit_id, errorText(e));
       failed.push(r);
     }
   }

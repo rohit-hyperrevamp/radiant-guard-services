@@ -34,6 +34,7 @@ import {
   placesICanActFor,
   type MyPlace,
 } from "@/lib/inventory-api";
+import { errorText } from "@/lib/form-copy";
 
 type TransfersSearch = { id?: string };
 
@@ -86,7 +87,7 @@ const fmtDateTime = (v: string | null | undefined) =>
 const fmtDate = (v: string | null | undefined) =>
   v ? new Date(v).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
+const errText = (e: unknown) => (errorText(e, "Something went wrong"));
 
 // ------------------------------------------------------- places (names) --
 function usePlaces() {

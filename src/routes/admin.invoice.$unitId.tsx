@@ -71,7 +71,7 @@ import { contractMonthlyBilling, invoiceMonthlyRateLabel } from "@/lib/contract-
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
 import { computeInvoiceUnit, invoiceLineMath, invoicePartRows, invoiceUnitTaxable, unbilledInvoiceRows, loadFormulaMastersFor, loadInvoiceGlobals, loadInvoiceUnitData } from "@/lib/invoice-engine";
-import { errorMessage } from "@/lib/form-copy";
+import { errorMessage, errorText } from "@/lib/form-copy";
 
 /** Dated rates store wages only; Extra Duty settings always come from the contract line. */
 function contractOtFields(r: Record<string, unknown>): Record<string, unknown> {
@@ -263,7 +263,7 @@ function PayrollUnitPage() {
           : `Invoices ${done.join(", ")} reopened. Generate again when ready; they keep the same numbers.`,
       );
     } catch (e) {
-      toast.error(`${done.length ? `Reopened ${done.join(", ")}, but ` : ""}${e instanceof Error ? e.message : "could not reopen the invoice"}`);
+      toast.error(`${done.length ? `Reopened ${done.join(", ")}, but ` : ""}${errorText(e, "could not reopen the invoice")}`);
     } finally {
       await queryClient.invalidateQueries({ queryKey: [FINAL_INVOICE_QK] });
       await queryClient.invalidateQueries({ queryKey: [PERIOD_STATUS_QK] });
@@ -1002,7 +1002,7 @@ function PayrollUnitPage() {
       setEditingReviewNote(false);
       toast.success(note ? "Note saved" : "Note removed");
     } catch (saveError) {
-      toast.error(saveError instanceof Error ? saveError.message : "Could not save the note");
+      toast.error(errorText(saveError, "Could not save the note"));
     } finally {
       setSavingReviewNote(false);
     }
@@ -1069,7 +1069,7 @@ function PayrollUnitPage() {
       await queryClient.invalidateQueries({ queryKey: [PERIOD_STATUS_QK] });
       toast.success(oldPath ? "Uploaded invoice replaced" : "Real invoice uploaded — invoice marked processed");
     } catch (uploadError) {
-      toast.error(uploadError instanceof Error ? uploadError.message : "Could not upload the invoice");
+      toast.error(errorText(uploadError, "Could not upload the invoice"));
     } finally {
       setUploadingTallyInvoice(false);
       if (tallyInvoiceInputRef.current) tallyInvoiceInputRef.current.value = "";
@@ -1287,7 +1287,7 @@ function PayrollUnitPage() {
           <div>
             <div className="font-semibold">This invoice could not be calculated</div>
             <div className="mt-0.5 text-xs">
-              {error instanceof Error ? error.message : "Contract, rate or attendance data failed to load."} Amounts are hidden so a wrong invoice is never shown.
+              {errorText(error, "Contract, rate or attendance data failed to load.")} Amounts are hidden so a wrong invoice is never shown.
             </div>
           </div>
           <Button size="sm" variant="outline" disabled={invoiceFetching} onClick={() => void refetchInvoice()}>
@@ -1478,7 +1478,7 @@ function PayrollUnitPage() {
               {isLoading ? (
                 <tr><td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">Computing invoice…</td></tr>
               ) : error ? (
-                <tr><td colSpan={7} className="px-4 py-10 text-center text-destructive">{error instanceof Error ? error.message : "Failed"}</td></tr>
+                <tr><td colSpan={7} className="px-4 py-10 text-center text-destructive">{errorText(error, "Failed")}</td></tr>
               ) : designationRows.length === 0 ? (
                 <tr><td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">No billable resources for this period.</td></tr>
               ) : designationRows.map((g) => (

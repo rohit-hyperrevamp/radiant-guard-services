@@ -5,6 +5,7 @@
  * in public.device_push_tokens. Designed for the Cloudflare Worker runtime.
  */
 import { SignJWT, importPKCS8 } from "jose";
+import { errorText } from "@/lib/form-copy";
 
 const APNS_HOST_PROD = "https://api.push.apple.com";
 const APNS_HOST_DEV = "https://api.sandbox.push.apple.com";
@@ -157,6 +158,6 @@ export async function sendApnsPush(
 
     return primary;
   } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : String(err) };
+    return { success: false, error: errorText(err) };
   }
 }

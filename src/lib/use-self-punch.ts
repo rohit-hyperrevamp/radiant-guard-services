@@ -22,6 +22,7 @@ import { captureAttendanceSelfie } from "@/lib/attendance-selfie";
 import { attendancePositionStatus } from "@/lib/attendance-position";
 import { firstNameOf, istTimeLabel, logoutSummary, overtimeMs, workedMs } from "@/lib/workday";
 import { MY_WORKDAY_KEY, shiftHoursForPunch, useMyWorkday } from "@/lib/my-workday";
+import { errorText } from "@/lib/form-copy";
 
 /**
  * The one self-attendance log in / log out flow (location rule, Face ID, GPS geofence,
@@ -207,7 +208,7 @@ export function useSelfPunch({
           await getCurrentPosition();
           toast.success("Location is on");
         } catch (err) {
-          toast.error(err instanceof Error ? err.message : "Turn on GPS to continue");
+          toast.error(errorText(err, "Turn on GPS to continue"));
         }
       } else if (s === "denied") {
         toast.error("Location is blocked. Allow location for this site in your browser or device settings.");

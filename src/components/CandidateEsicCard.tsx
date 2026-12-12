@@ -14,6 +14,7 @@ import {
 import { SectionHeader } from "@/components/candidate-extra-sections";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { logActivity } from "@/lib/activity-log";
+import { errorText } from "@/lib/form-copy";
 
 const BUCKET = "candidate-files";
 const UPLOAD_ROLES = new Set(["hr", "leadership", "admin", "super_admin"]);
@@ -99,7 +100,7 @@ export function CandidateEsicCard({
       });
       void qc.invalidateQueries({ queryKey: QK });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Upload failed"),
+    onError: (e) => toast.error(errorText(e, "Upload failed")),
   });
 
   const deleteMut = useMutation({
@@ -126,7 +127,7 @@ export function CandidateEsicCard({
       });
       void qc.invalidateQueries({ queryKey: QK });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not remove the card"),
+    onError: (e) => toast.error(errorText(e, "Could not remove the card")),
   });
 
   async function openPreview() {
@@ -134,7 +135,7 @@ export function CandidateEsicCard({
     try {
       setPreviewUrl(await signedUrl());
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not open the file");
+      toast.error(errorText(e, "Could not open the file"));
     } finally {
       setBusy(false);
     }
@@ -153,7 +154,7 @@ export function CandidateEsicCard({
       a.click();
       a.remove();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not download the file");
+      toast.error(errorText(e, "Could not download the file"));
     } finally {
       setBusy(false);
     }

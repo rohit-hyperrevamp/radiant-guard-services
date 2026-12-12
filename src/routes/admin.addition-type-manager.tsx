@@ -22,6 +22,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/addition-type-manager")({
   component: AdditionTypeManagerPage,
@@ -150,7 +151,7 @@ function AdditionTypeManagerPage() {
         open={addOpen} onOpenChange={setAddOpen} title="Add Addition Type"
         onSubmit={async (p) => {
           try { await addMut.mutateAsync(p); toast.success("Added"); return null; }
-          catch (e) { return e instanceof Error ? e.message : "Failed"; }
+          catch (e) { return errorText(e, "Failed"); }
         }}
       />
       <FormDialog
@@ -158,7 +159,7 @@ function AdditionTypeManagerPage() {
         onSubmit={async (p) => {
           if (!editing) return null;
           try { await updateMut.mutateAsync({ id: editing.id, p }); toast.success("Updated"); setEditing(null); return null; }
-          catch (e) { return e instanceof Error ? e.message : "Failed"; }
+          catch (e) { return errorText(e, "Failed"); }
         }}
       />
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
@@ -174,7 +175,7 @@ function AdditionTypeManagerPage() {
               onClick={async () => {
                 if (!deleting) return;
                 try { await deleteMut.mutateAsync(deleting.id); toast.success("Deleted"); setDeleting(null); }
-                catch (e) { toast.error(e instanceof Error ? e.message : "Delete failed"); }
+                catch (e) { toast.error(errorText(e, "Delete failed")); }
               }}
             >Delete</AlertDialogAction>
           </AlertDialogFooter>

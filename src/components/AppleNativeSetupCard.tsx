@@ -19,6 +19,7 @@ import {
 import { getPushDebugStatus, registerPushForCurrentUser } from "@/lib/push";
 import { getNativePushRegistrationStatus, sendNativeTestPush } from "@/lib/native-push-api";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/form-copy";
 
 type AppleNativeSetupCardProps = {
   compact?: boolean;
@@ -96,7 +97,7 @@ export function AppleNativeSetupCard({
         }
       })
       .catch((err) => {
-        const message = err instanceof Error ? err.message : "Could not register this iPhone for push notifications";
+        const message = errorText(err, "Could not register this iPhone for push notifications");
         setPushStatus(message);
       })
       .finally(() => setPushLoading(false));
@@ -122,7 +123,7 @@ export function AppleNativeSetupCard({
         toast.info(result.message);
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Could not register this iPhone for push notifications";
+      const message = errorText(err, "Could not register this iPhone for push notifications");
       setPushStatus(message);
       toast.error(message);
     } finally {
@@ -149,7 +150,7 @@ export function AppleNativeSetupCard({
         setPushStatus(message);
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to send test push";
+      const message = errorText(err, "Failed to send test push");
       toast.error(message);
       setPushStatus(message);
     } finally {
@@ -178,7 +179,7 @@ export function AppleNativeSetupCard({
         toast.success("Face ID enabled");
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Face ID action failed";
+      const message = errorText(err, "Face ID action failed");
       toast.error(message);
       setBioStatus(message);
     } finally {

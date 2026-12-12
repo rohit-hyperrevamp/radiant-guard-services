@@ -20,6 +20,7 @@ import {
 import { usePayrollWindowSelection } from "@/lib/use-payroll-window-selection";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
 import type { MoneyStatus } from "@/lib/period-status";
+import { errorText } from "@/lib/form-copy";
 
 const MONTHS = [
   "January",
@@ -227,7 +228,7 @@ function PayrollUnitsPage() {
         </div>
       ) : error ? (
         <div className="rounded-[22px] bg-card px-5 py-12 text-center text-sm text-destructive">
-          {error instanceof Error ? error.message : "Could not load payroll clients right now."}
+          {errorText(error, "Could not load payroll clients right now.")}
         </div>
       ) : (
         <FinanceCharter

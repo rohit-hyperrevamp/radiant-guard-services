@@ -2,6 +2,7 @@ import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { errorText } from "@/lib/form-copy";
 
 export type AadhaarValidationResult = {
   valid: boolean;
@@ -412,7 +413,7 @@ export const getDigilockerProfile = createServerFn({ method: "POST" })
       if (!payload) throw new Error("DigiLocker completed, but Surepass returned no identity details");
       a = payload;
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = errorText(error);
       if (/already\s*download/i.test(detail)) {
         const replay = await readCachedProfile(db, data.clientId);
         if (replay && replay.full_name) return replay;

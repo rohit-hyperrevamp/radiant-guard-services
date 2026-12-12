@@ -28,6 +28,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useSessionState } from "@/lib/use-session-state";
 import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFormStep } from "@/components/GuidedForm";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/inventory/items")({
   head: () => ({ meta: [
@@ -348,8 +349,8 @@ function ItemsPage() {
         </div>
       </RegisterCard>
 
-      <ItemFormDialog open={addOpen} onOpenChange={setAddOpen} title="Add product" categories={categories} groups={groups} canCosts={canCosts} onSubmit={async (p) => { try { const id = await addMut.mutateAsync(p); void notifySaved({ title: "Saved", description: "Product added" }); return { error: null, id }; } catch (e) { return { error: e instanceof Error ? e.message : "Failed" }; } }} />
-      <ItemFormDialog open={!!editing} initial={editing} initialCost={editing ? costMap.get(editing.id) ?? null : null} onOpenChange={(o) => !o && setEditing(null)} title="Edit product" categories={categories} groups={groups} canCosts={canCosts} onSubmit={async (p) => { if (!editing) return { error: null }; try { await updateMut.mutateAsync({ id: editing.id, p }); void notifySaved({ title: "Saved", description: "Updated" }); return { error: null, id: editing.id }; } catch (e) { return { error: e instanceof Error ? e.message : "Failed" }; } }} />
+      <ItemFormDialog open={addOpen} onOpenChange={setAddOpen} title="Add product" categories={categories} groups={groups} canCosts={canCosts} onSubmit={async (p) => { try { const id = await addMut.mutateAsync(p); void notifySaved({ title: "Saved", description: "Product added" }); return { error: null, id }; } catch (e) { return { error: errorText(e, "Failed") }; } }} />
+      <ItemFormDialog open={!!editing} initial={editing} initialCost={editing ? costMap.get(editing.id) ?? null : null} onOpenChange={(o) => !o && setEditing(null)} title="Edit product" categories={categories} groups={groups} canCosts={canCosts} onSubmit={async (p) => { if (!editing) return { error: null }; try { await updateMut.mutateAsync({ id: editing.id, p }); void notifySaved({ title: "Saved", description: "Updated" }); return { error: null, id: editing.id }; } catch (e) { return { error: errorText(e, "Failed") }; } }} />
 
       <AlertDialog open={!!deleting} onOpenChange={(o) => { if (!o && !deleteMut.isPending && !toggleMut.isPending) { setDeleting(null); setDeleteFailure(null); } }}>
         <AlertDialogContent>
@@ -520,7 +521,7 @@ function ItemFormDialog({ open, onOpenChange, title, initial, initialCost, categ
       qc.invalidateQueries({ queryKey: ["inv", "item-size-options"] });
     } catch (e) {
       setSaving(false);
-      toast.error("Product saved but sizes failed: " + (e instanceof Error ? e.message : "Unknown"));
+      toast.error("Product saved but sizes failed: " + (errorText(e, "Unknown")));
       return;
     }
     // Purchase cost is secret: only cost viewers see or change it (gated table).
@@ -781,7 +782,7 @@ function AddStockDialog({ item, open, onOpenChange, onDone }: { item: Item | nul
       onDone();
       onOpenChange(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to add stock");
+      toast.error(errorText(e, "Failed to add stock"));
     } finally {
       setSaving(false);
     }

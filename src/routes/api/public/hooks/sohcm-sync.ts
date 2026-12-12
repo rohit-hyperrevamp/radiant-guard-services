@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createHash } from "crypto";
+import { errorText } from "@/lib/form-copy";
 
 // Nightly SmartApp (sohcm.com, cloud RGSPVLALFA) -> attendance sync for Alfa Laval (pg_cron, 02:00 IST).
 // Downloads the previous day's attendance-log CSV, matches people by employee code to guards posted
@@ -133,7 +134,7 @@ export const Route = createFileRoute("/api/public/hooks/sohcm-sync")({
           await db.from("alertcheckin_sync_runs").update({ ...stats, finished_at: new Date().toISOString() }).eq("id", run?.id);
           return Response.json({ date, ...stats });
         } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
+          const msg = errorText(e);
           await db.from("alertcheckin_sync_runs").update({ ...stats, error: msg, finished_at: new Date().toISOString() }).eq("id", run?.id);
           return Response.json({ date, error: msg }, { status: 500 });
         }

@@ -18,6 +18,7 @@ import { useSessionState } from "@/lib/use-session-state";
 import { fmtDate } from "@/lib/vehicle-helpers";
 import { cn } from "@/lib/utils";
 import { fastagRechargeAction, logFastagToll, openTransportFile, rupees, uploadTransportFile } from "@/lib/transport";
+import { errorText } from "@/lib/form-copy";
 
 type VehicleLite = { id: string; vehicle_number: string };
 type Person = { full_name: string; employee_code: string | null } | null;
@@ -152,7 +153,7 @@ function AddTollDialog({ open, onOpenChange, vehicles, onSaved }: { open: boolea
       onSaved();
       onOpenChange(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Toll could not be saved");
+      toast.error(errorText(e, "Toll could not be saved"));
     } finally {
       setBusy(false);
     }
@@ -234,7 +235,7 @@ export function FastagRequestsTab({ tabs, vehicles, canEdit, highlightId }: { ta
       setRecharging(null);
       for (const k of [FASTAG_REQUESTS_QK, FASTAG_LOG_QK, ["admin", "vehicle_fastags"], ["admin", "vehicle-expense-entries"]]) void qc.invalidateQueries({ queryKey: k });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not update the request"),
+    onError: (e) => toast.error(errorText(e, "Could not update the request")),
   });
   const rows = useMemo(() => (reqQ.data ?? []).filter((r) =>
     (show === "all" || (show === "open" ? r.status === "requested" || r.status === "acknowledged" : r.status === show)) &&

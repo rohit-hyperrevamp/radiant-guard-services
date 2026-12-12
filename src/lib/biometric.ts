@@ -17,6 +17,7 @@
  */
 import { Capacitor } from "@capacitor/core";
 import { isNativePlatform, logNativeEvent } from "./native";
+import { errorText } from "@/lib/form-copy";
 
 const ENABLED_KEY = "radiant.biometric.enabled";
 
@@ -57,7 +58,7 @@ function getPlugin<T>(name: string): T | null {
     return plugin;
   } catch (err) {
     logNativeEvent("biometric", `plugin ${name} lookup failed`, {
-      error: err instanceof Error ? err.message : String(err),
+      error: errorText(err),
     });
     return null;
   }
@@ -80,7 +81,7 @@ async function checkNative(): Promise<RadiantBiometricCheck | null> {
     return info;
   } catch (err) {
     logNativeEvent("biometric", "check failed", {
-      error: err instanceof Error ? err.message : String(err),
+      error: errorText(err),
     });
     return null;
   }

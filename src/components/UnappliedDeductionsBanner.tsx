@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { logActivity } from "@/lib/activity-log";
 import { chunkIds, namesLookAlike } from "@/lib/deduction-attendance-check";
+import { errorText } from "@/lib/form-copy";
 
 type PayrollPerson = { id: string; employeeCode: string; name: string };
 
@@ -134,7 +135,7 @@ export function UnappliedDeductionsBanner({
         qc.invalidateQueries({ queryKey: ["admin", "deductions"] }),
       ]);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not move the deduction");
+      toast.error(errorText(e, "Could not move the deduction"));
     } finally {
       setMoving(null);
     }

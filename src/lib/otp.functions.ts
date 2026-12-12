@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { createRateLimiter } from "@/lib/server-guards";
+import { errorText } from "@/lib/form-copy";
 type OtpMode = "sms" | "fixed";
 
 /**
@@ -91,7 +92,7 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
           await verifyMsg91PhoneOtp(data.phone, data.otp);
         }
       } catch (e) {
-        fail(e instanceof Error ? e.message : "Wrong code. Please try again.");
+        fail(errorText(e, "Wrong code. Please try again."));
       }
     }
 

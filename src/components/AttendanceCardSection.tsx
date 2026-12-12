@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useFileViewer } from "@/components/FileViewer";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { AttendanceReviewNote } from "@/components/AttendanceReviewNote";
+import { errorText } from "@/lib/form-copy";
 
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const BUCKET = "attendance-cards";
@@ -247,7 +248,7 @@ export function AttendanceCardSection({
       toast.success("Attendance file removed");
       await qc.invalidateQueries({ queryKey: qk });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not remove the attendance file");
+      toast.error(errorText(e, "Could not remove the attendance file"));
     } finally {
       setRemovingId(null);
       setConfirmId(null);
@@ -279,7 +280,7 @@ export function AttendanceCardSection({
       toast.success("File removed");
       await qc.invalidateQueries({ queryKey: ["attendance-uploads-legacy", unitId, periodStart] });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not remove the file");
+      toast.error(errorText(e, "Could not remove the file"));
     } finally {
       setRemovingId(null);
       setConfirmId(null);

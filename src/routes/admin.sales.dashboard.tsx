@@ -12,6 +12,7 @@ import { crmRpc, fetchActivitiesSince, fetchLeads, fetchQuotes, inr, leadProbabi
 import { ALERT_TEXT, repPerformance, staleReasons, type RepStats } from "@/lib/crm-insights";
 import { AcknowledgeButton, useCrmMe, useMyOpenAlerts, useStages } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/sales/dashboard")({
   head: () => ({
@@ -91,7 +92,7 @@ function SalesDashboard() {
   const alert = useMutation({
     mutationFn: (a: (typeof stats.attention)[number]) => crmRpc("crm_alert_rep", { _lead: a.lead.id, _kind: a.reason.kind, _message: ALERT_TEXT[a.reason.kind] }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Alert sent to the rep"); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not alert"),
+    onError: (e) => toast.error(errorText(e, "Could not alert")),
   });
   const loading = leadsQ.isLoading || stagesAll.isLoading;
   const maxStage = Math.max(1, ...stages.map((st) => stats.byStage.get(st.key)?.count ?? 0));

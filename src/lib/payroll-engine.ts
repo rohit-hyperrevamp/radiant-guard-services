@@ -42,6 +42,7 @@ import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
 import { employerCostOnly, managementFeeOf } from "@/lib/contract-billing-addons";
 import { fetchAttendanceEntriesForPeriod } from "@/lib/attendance-fetch";
 import { fetchOtherSitePtTotals, fetchPtAllocations, ptForSite } from "@/lib/pt-cross-site";
+import { errorText } from "@/lib/form-copy";
 
 export { lwfPeriodMonth } from "@/lib/payroll-calc";
 import { lwfPeriodMonth } from "@/lib/payroll-calc";
@@ -905,7 +906,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
         } else wages = computeWages(totals, resource, periodDates.length, options);
       } catch (error) {
         if (!contractOnly) throw error;
-        calculationIssues.push({ kind: "invalid_formula", side: "contract", component: designationName, detail: error instanceof Error ? error.message : "Invalid saved contract formula", blocking: true });
+        calculationIssues.push({ kind: "invalid_formula", side: "contract", component: designationName, detail: errorText(error, "Invalid saved contract formula"), blocking: true });
       }
     }
     const isPrimary = carrierByCandidate.get(c.id) === pairKey(p.candidateId, p.designationId, p.shift);

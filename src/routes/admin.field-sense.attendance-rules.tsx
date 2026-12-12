@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { logActivity } from "@/lib/activity-log";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { errorMessage } from "@/lib/form-copy";
+import { errorMessage, errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/field-sense/attendance-rules")({
   component: () => (
@@ -135,7 +135,7 @@ function AttendanceRulesPage() {
       void logActivity({ module: MODULE, action: "delete", entityType: "attendance_location_overrides", entityId: candidate_id });
     },
     onSuccess: () => { toast.success("Person now follows the role rule"); void qc.invalidateQueries({ queryKey: ["att-rules-overrides"] }); },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not remove"),
+    onError: (e: unknown) => toast.error(errorText(e, "Could not remove")),
   });
 
   const roles = rolesQ.data?.roles ?? [];

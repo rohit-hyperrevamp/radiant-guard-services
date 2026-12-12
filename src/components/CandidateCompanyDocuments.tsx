@@ -24,6 +24,7 @@ import {
   generateDocumentPdf,
   type DocType,
 } from "@/lib/company-documents";
+import { errorText } from "@/lib/form-copy";
 
 
 type SignedDocRow = {
@@ -79,7 +80,7 @@ export function CandidateCompanyDocuments({
       else toast.success("Documents synced with the employee profile and current templates");
       void qc.invalidateQueries({ queryKey: QK });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not sync documents"),
+    onError: (e) => toast.error(errorText(e, "Could not sync documents")),
   });
 
   // Self-heal: employees activated before this workflow existed (or through a
@@ -119,7 +120,7 @@ export function CandidateCompanyDocuments({
       });
       await downloadBlob(blob, `${label.replace(/\s+/g, "_")}-${employeeCode || "document"}.pdf`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not generate PDF");
+      toast.error(errorText(e, "Could not generate PDF"));
     } finally {
       setDownloading(null);
     }

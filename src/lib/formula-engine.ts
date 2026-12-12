@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/form-copy";
 // Hybrid formula engine for allowance/cost component customization.
 //
 // Two storage shapes are supported on `allowance_types` and `cost_components`:
@@ -304,7 +305,7 @@ export function evaluateExpression(expr: string, ctx: FormulaContext): number {
 
 export function validateExpression(expr: string): { ok: true } | { ok: false; error: string } {
   try { new Parser(tokenize(expr)).parse(); return { ok: true }; }
-  catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Invalid expression" }; }
+  catch (e) { return { ok: false, error: errorText(e, "Invalid expression") }; }
 }
 
 // ---------------- Preset → expression ----------------
@@ -378,7 +379,7 @@ export function evaluateFormula(config: FormulaConfig | null | undefined, ctx: F
     const amount = evaluateExpression(expression, ctx);
     return { amount: Math.round(amount * 100) / 100, expression };
   } catch (e) {
-    return { amount: 0, expression: "", error: e instanceof Error ? e.message : "Eval failed" };
+    return { amount: 0, expression: "", error: errorText(e, "Eval failed") };
   }
 }
 

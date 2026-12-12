@@ -13,6 +13,7 @@ import { DOCUMENT_TYPES, DETAIL_TYPES } from "@/lib/document-followup";
 import { decodeLetter, letterPdf, downloadLetter } from "@/lib/employment-letters";
 import { uploadFollowupDocument, DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/form-copy";
 
 type Issued = { id: string; candidate_id: string; rendered_body: string; issued_at: string; blob: Blob | null };
 type Pending = { id: string; purpose: string; start_date: string | null; missing: string[]; missing_details: string[]; due: string | null };
@@ -118,7 +119,7 @@ export function MyDocumentFollowup({ variant = "tile", className }: { variant?: 
       await refresh();
       toast.success(`${nameOf(key)} sent to HR for verification`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Upload failed");
+      toast.error(errorText(e, "Upload failed"));
     } finally { setBusy(null); }
   }
   async function sendDetail(key: string) {

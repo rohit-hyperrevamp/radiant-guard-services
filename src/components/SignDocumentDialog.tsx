@@ -22,6 +22,7 @@ import {
   type DocType,
   type SignedDocument,
 } from "@/lib/company-documents";
+import { errorText } from "@/lib/form-copy";
 
 export function SignDocumentDialog({
   open,
@@ -121,7 +122,7 @@ export function SignDocumentDialog({
       toast.success("Signed and downloaded");
       onOpenChange(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to sign");
+      toast.error(errorText(e, "Failed to sign"));
     } finally {
       setSaving(false);
     }
@@ -147,7 +148,7 @@ export function SignDocumentDialog({
         )}
         {error && (
           <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-            {error instanceof Error ? error.message : "Failed to load document"}
+            {errorText(error, "Failed to load document")}
           </div>
         )}
         {data && (

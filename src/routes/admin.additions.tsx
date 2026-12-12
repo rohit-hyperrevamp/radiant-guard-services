@@ -30,6 +30,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { z } from "zod";
+import { errorText } from "@/lib/form-copy";
 
 const searchSchema = z.object({
   mode: z.enum(["list", "create", "edit"]).default("list"),
@@ -366,7 +367,7 @@ function AdditionList() {
               onClick={async () => {
                 if (!deleting) return;
                 try { await deleteMut.mutateAsync(deleting.id); toast.success("Deleted"); setDeleting(null); }
-                catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+                catch (e) { toast.error(errorText(e, "Failed")); }
               }}>Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -636,7 +637,7 @@ function AdditionForm() {
       toast.success(isEdit ? "Addition updated" : "Additions created");
       navigate({ to: "/admin/additions", search: { mode: "list" } });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed"),
+    onError: (e) => toast.error(errorText(e, "Failed")),
   });
 
   return (

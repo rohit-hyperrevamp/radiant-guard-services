@@ -34,6 +34,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/payroll-manager")({
   component: PayrollManagerPage,
@@ -259,7 +260,7 @@ function PayrollManagerPage() {
                           {
                             onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
                             onError: (e) =>
-                              toast.error(e instanceof Error ? e.message : "Update failed"),
+                              toast.error(errorText(e, "Update failed")),
                           },
                         )
                       }
@@ -317,7 +318,7 @@ function PayrollManagerPage() {
             toast.success("Payroll window added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add window";
+            return errorText(e, "Could not add window");
           }
         }}
       />
@@ -335,7 +336,7 @@ function PayrollManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update window";
+            return errorText(e, "Could not update window");
           }
         }}
       />
@@ -361,7 +362,7 @@ function PayrollManagerPage() {
                   toast.success("Payroll window deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

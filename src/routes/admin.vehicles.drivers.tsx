@@ -19,6 +19,7 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { useSessionState } from "@/lib/use-session-state";
 import { matchesSearch } from "@/lib/search-match";
 import { TRANSPORT, TRIP_STATUS_LABEL, fetchDriversRegister, rupees, type DriverRegisterRow, type TripStatus } from "@/lib/transport";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/vehicles/drivers")({
   head: () => ({ meta: [{ title: "Drivers | Radiant Guard Services" }] }),
@@ -187,7 +188,7 @@ function ManageTeamDialog({ drivers, onClose }: { drivers: DriverRegisterRow[]; 
       void qc.invalidateQueries({ queryKey: ["transport", "team-members"] });
       onClose();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save the team"),
+    onError: (e) => toast.error(errorText(e, "Could not save the team")),
   });
 
   return (

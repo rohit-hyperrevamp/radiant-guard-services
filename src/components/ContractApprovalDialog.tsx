@@ -19,6 +19,7 @@ import {
   createNotification,
   currentUserId,
 } from "@/lib/notifications";
+import { errorText } from "@/lib/form-copy";
 
 export type ApprovalMode = "approve" | "reject";
 
@@ -200,7 +201,7 @@ export function ContractApprovalDialog({
       onDone();
       onOpenChange(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Rejection failed");
+      toast.error(errorText(e, "Rejection failed"));
     } finally {
       setSaving(false);
     }

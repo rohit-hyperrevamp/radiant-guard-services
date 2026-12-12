@@ -37,6 +37,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/attendance-code-manager")({
   head: () => ({
@@ -290,7 +291,7 @@ function AttendanceCodeManagerPage() {
                           { id: i.id, enabled: v },
                           {
                             onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
-                            onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+                            onError: (e) => toast.error(errorText(e, "Update failed")),
                           },
                         )
                       }
@@ -337,7 +338,7 @@ function AttendanceCodeManagerPage() {
             toast.success("Attendance code added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add code";
+            return errorText(e, "Could not add code");
           }
         }}
       />
@@ -355,7 +356,7 @@ function AttendanceCodeManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update code";
+            return errorText(e, "Could not update code");
           }
         }}
       />
@@ -381,7 +382,7 @@ function AttendanceCodeManagerPage() {
                   toast.success("Attendance code deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

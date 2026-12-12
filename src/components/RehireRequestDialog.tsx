@@ -25,6 +25,7 @@ import { useFieldOfficerUnitScope } from "@/lib/use-fo-unit-scope";
 import { isNomansUnit } from "@/lib/business-constants";
 import { createRehireRequest, fetchRehireBlockReason, uploadRehireDocument } from "@/lib/workflows";
 import { DocumentChecklist } from "@/components/recruitment/DocumentChecklist";
+import { errorText } from "@/lib/form-copy";
 
 export type ExistingCandidateMatch = {
   id: string;
@@ -243,7 +244,7 @@ export function RehireRequestDialog({
       onOpenChange(false);
       onSubmitted?.();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not raise rehire request"),
+    onError: (e) => toast.error(errorText(e, "Could not raise rehire request")),
   });
 
   return (

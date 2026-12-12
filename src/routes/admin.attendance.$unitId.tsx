@@ -45,6 +45,7 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { toast as sonnerToast } from "sonner";
 import { resolveContractDesignation } from "@/lib/designation-match";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { errorText } from "@/lib/form-copy";
 
 // A save refused by the database because the role is not on the site's contract opens a pop-up instead of a small toast.
 const OFF_CONTRACT_EVENT = "radiant:off-contract-role";
@@ -515,7 +516,7 @@ function MusterRollPage() {
       await phQc.invalidateQueries({ queryKey: ["attendance-unit", unitId] });
       toast.success(`PH turned ${next ? "on" : "off"} for this client`);
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not change PH setting"),
+    onError: (e) => toast.error(errorText(e, "Could not change PH setting")),
   });
   const phEnabled = Boolean(
     (unit as { ph_enabled?: boolean | null } | null | undefined)?.ph_enabled,
@@ -560,7 +561,7 @@ function MusterRollPage() {
       await phQc.invalidateQueries({ queryKey: ["attendance-unit", unitId] });
       toast.success(off ? `PH removed for ${date}` : `PH added back for ${date}`);
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not change PH for this date"),
+    onError: (e) => toast.error(errorText(e, "Could not change PH for this date")),
   });
   const phEmpToggle = useMutation({
     mutationFn: async ({ candidateId, exclude }: { candidateId: string; exclude: boolean }) => {
@@ -587,7 +588,7 @@ function MusterRollPage() {
       await phQc.invalidateQueries({ queryKey: ["attendance-unit", unitId] });
       toast.success(exclude ? "PH removed for this employee" : "PH restored for this employee");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not change PH for this employee"),
+    onError: (e) => toast.error(errorText(e, "Could not change PH for this employee")),
   });
   const phMultiplier =
     Number((unit as { ph_multiplier?: number | null } | null | undefined)?.ph_multiplier ?? 1) || 1;
@@ -1297,7 +1298,7 @@ function MusterRollPage() {
               : "Reopened for editing",
       );
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Failed"),
+    onError: (e: unknown) => toast.error(errorText(e, "Failed")),
   });
 
   // Handoff to Payroll & Invoice teams. Creates/updates payroll_runs
@@ -1384,7 +1385,7 @@ function MusterRollPage() {
       queryClient.invalidateQueries({ queryKey: payrollRunQK });
       toast.success("Sent for Payroll & Invoice");
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Failed to send"),
+    onError: (e: unknown) => toast.error(errorText(e, "Failed to send")),
   });
 
   // Reopen after handoff — clears the payroll_runs handoff back to draft
@@ -1414,7 +1415,7 @@ function MusterRollPage() {
       queryClient.invalidateQueries({ queryKey: payrollRunQK });
       queryClient.invalidateQueries({ queryKey: sheetQK });
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Failed to reopen"),
+    onError: (e: unknown) => toast.error(errorText(e, "Failed to reopen")),
   });
 
   // ---- Post-payroll amendment ------------------------------------------
@@ -1453,7 +1454,7 @@ function MusterRollPage() {
       toast.success(`Version ${v} opened — version ${v - 1} archived as the paid sheet`);
     },
     onError: (e: unknown) =>
-      toast.error(e instanceof Error ? e.message : "Could not start amendment"),
+      toast.error(errorText(e, "Could not start amendment")),
   });
 
   const moveAmendment = useMutation({
@@ -1473,7 +1474,7 @@ function MusterRollPage() {
       );
     },
     onError: (e: unknown) =>
-      toast.error(e instanceof Error ? e.message : "Could not update amendment"),
+      toast.error(errorText(e, "Could not update amendment")),
   });
 
   // Live diff of the current (amended) sheet against the last frozen version.
@@ -1910,7 +1911,7 @@ function MusterRollPage() {
           : `${fullName} is back to the automatic rule`,
       );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not change the regular site");
+      toast.error(errorText(e, "Could not change the regular site"));
     } finally {
       setPinBusy(null);
     }
@@ -2182,7 +2183,7 @@ function MusterRollPage() {
       setEditLine(null);
       setMapQuery("");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to map employee");
+      toast.error(errorText(e, "Failed to map employee"));
     } finally {
       setMapSaving(false);
     }
@@ -2473,7 +2474,7 @@ function MusterRollPage() {
       await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
       toast.success("Moved to the contract role");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not move this line");
+      toast.error(errorText(e, "Could not move this line"));
     } finally {
       setMovingKey(null);
     }
@@ -2910,7 +2911,7 @@ function MusterRollPage() {
         details: { unit_id: unitId, period_start: periodStart, period_end: periodEnd, deleted: n },
       }).catch(() => {});
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to clear");
+      toast.error(errorText(e, "Failed to clear"));
     } finally {
       setClearingAll(false);
     }
@@ -3210,7 +3211,7 @@ function MusterRollPage() {
       return true;
     } catch (e) {
       toast.warning(
-        `The scanned sheet could not be saved as the attendance card: ${e instanceof Error ? e.message : "try again"}`,
+        `The scanned sheet could not be saved as the attendance card: ${errorText(e, "try again")}`,
       );
       return false;
     }

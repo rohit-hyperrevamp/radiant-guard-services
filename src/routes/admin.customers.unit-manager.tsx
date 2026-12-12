@@ -71,7 +71,7 @@ import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFor
 import { resolvePt, usePincodeRanges, usePtSlabs } from "@/lib/pt-lookup";
 import { pickEsicBranchId } from "@/lib/esic-auto-map";
 import { MONTH_NAMES, resolveLwf, useLwfRows } from "@/lib/lwf-lookup";
-import { plainDbError } from "@/lib/form-copy";
+import { plainDbError, errorText } from "@/lib/form-copy";
 import { useGstBillingBranches, resolveGstBillingBranch } from "@/lib/gst-billing";
 import { useOrgSettings } from "@/lib/org-settings";
 import { invoiceCompanyState, isIntraStateSupply } from "@/lib/gst-tax";
@@ -722,7 +722,7 @@ function UnitManagerPage() {
                   toast.success("Client deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >
@@ -1170,7 +1170,7 @@ function UnitFormDialog({
           await saveClientAttributeValues(clientAttributes, result.id, clientAttrValues);
         } catch (cause) {
           toast.error(
-            `Client saved, but the extra attributes could not be stored: ${cause instanceof Error ? cause.message : "unknown error"}`,
+            `Client saved, but the extra attributes could not be stored: ${errorText(cause, "unknown error")}`,
           );
         }
       }
@@ -1182,7 +1182,7 @@ function UnitFormDialog({
       }
     } catch (cause) {
       console.error("[Clients] save failed:", cause);
-      const message = plainDbError(cause instanceof Error ? cause.message : "", "client");
+      const message = plainDbError(errorText(cause, ""), "client");
       setError(message);
       toast.error(message);
     } finally {

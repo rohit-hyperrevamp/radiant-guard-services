@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
 import { verifyPanComprehensive, type PanComprehensiveResult } from "@/lib/surepass.functions";
+import { errorText } from "@/lib/form-copy";
 
 type Props = {
   pan: string;
@@ -72,7 +73,7 @@ export function PanVerify({ pan, aadhaar, name, verified = false, onVerified }: 
       onVerified(result);
       toast.success(flags.length ? "PAN verified with warnings" : "PAN verified — details filled in");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "PAN verification failed");
+      toast.error(errorText(error, "PAN verification failed"));
     } finally {
       setBusy(false);
     }

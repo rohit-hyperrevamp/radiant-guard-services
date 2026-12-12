@@ -79,6 +79,7 @@ import { fetchOtherSitePtTotals, fetchOtherSitesWorked, fetchPtAllocations, othe
 import { downloadWageSlipPdf, type WageSlipData } from "@/lib/company-documents";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
+import { errorText } from "@/lib/form-copy";
 
 // Company debit account for the NEFT bank upload file.
 // TODO: move to organisation settings instead of source code.
@@ -477,7 +478,7 @@ function PayrollUnitPage() {
         vars.status === "rejected" ? "Payroll rejected" : "Payroll reopened",
       );
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Failed"),
+    onError: (e: unknown) => toast.error(errorText(e, "Failed")),
   });
 
   const unitState = (unit as { billing_state?: string | null } | null | undefined)?.billing_state ?? null;
@@ -506,7 +507,7 @@ function PayrollUnitPage() {
       queryClient.invalidateQueries({ queryKey: platformFlagQueryKey(PLATFORM_SETTING_KEYS.esiRoundUp) });
       toast.success("ESI rounding updated");
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Failed"),
+    onError: (e: unknown) => toast.error(errorText(e, "Failed")),
   });
 
   // The site's own payroll reads (roster, attendance, contract lines, cross-
@@ -672,7 +673,7 @@ function PayrollUnitPage() {
     try {
       await downloadWageSlipPdf(buildSlip(r));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not generate wage slip");
+      toast.error(errorText(e, "Could not generate wage slip"));
     } finally {
       setSlipBusy(null);
     }
@@ -688,7 +689,7 @@ function PayrollUnitPage() {
       }
       toast.success(`${list.length} wage slip(s) downloaded`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not generate wage slips");
+      toast.error(errorText(e, "Could not generate wage slips"));
     } finally {
       setSlipBusy(null);
     }
@@ -863,7 +864,7 @@ function PayrollUnitPage() {
         { duration: 8000 },
       );
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Failed to process amendment"),
+    onError: (e: unknown) => toast.error(errorText(e, "Failed to process amendment")),
   });
 
   // Process payroll: park every computed money line into its permanent ledger.
@@ -1766,7 +1767,7 @@ function PayrollUnitPage() {
               {isLoading ? (
                 <tr><td colSpan={registerColCount} className="px-4 py-10 text-center text-muted-foreground">Computing wages…</td></tr>
               ) : error ? (
-                <tr><td colSpan={registerColCount} className="px-4 py-10 text-center text-destructive">{error instanceof Error ? error.message : "Failed"}</td></tr>
+                <tr><td colSpan={registerColCount} className="px-4 py-10 text-center text-destructive">{errorText(error, "Failed")}</td></tr>
               ) : rows.length === 0 ? (
                 <tr><td colSpan={registerColCount} className="px-4 py-10 text-center text-muted-foreground">No employees mapped to this unit.</td></tr>
               ) : pg.pageRows.map((r) => {

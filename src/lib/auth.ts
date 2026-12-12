@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity, getClientIp } from "@/lib/activity-log";
+import { errorText } from "@/lib/form-copy";
 
 const STORAGE_KEY = "radiant.auth";
 const AUTH_TIMEOUT_MS = 12_000;
@@ -313,7 +314,7 @@ export function useAuth() {
           userRole: role,
           ip,
           status: "failure",
-          errorMessage: e instanceof Error ? e.message : String(e),
+          errorMessage: errorText(e),
         }),
       );
       throw e;

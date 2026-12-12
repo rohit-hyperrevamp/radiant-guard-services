@@ -35,6 +35,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/designation-manager")({
   component: DesignationManagerPage,
@@ -253,7 +254,7 @@ function DesignationManagerPage() {
                           {
                             onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
                             onError: (e) =>
-                              toast.error(e instanceof Error ? e.message : "Update failed"),
+                              toast.error(errorText(e, "Update failed")),
                           },
                         )
                       }
@@ -268,7 +269,7 @@ function DesignationManagerPage() {
                           {
                             onSuccess: () => toast.success(v ? "Marked billable" : "Marked non-billable"),
                             onError: (e) =>
-                              toast.error(e instanceof Error ? e.message : "Update failed"),
+                              toast.error(errorText(e, "Update failed")),
                           },
                         )
                       }
@@ -326,7 +327,7 @@ function DesignationManagerPage() {
             toast.success("Designation added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add designation";
+            return errorText(e, "Could not add designation");
           }
         }}
       />
@@ -344,7 +345,7 @@ function DesignationManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update designation";
+            return errorText(e, "Could not update designation");
           }
         }}
       />
@@ -368,7 +369,7 @@ function DesignationManagerPage() {
                   toast.success("Designation deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

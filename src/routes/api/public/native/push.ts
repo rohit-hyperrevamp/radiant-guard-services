@@ -9,6 +9,7 @@ import {
   sendNativePushForRecentNotifications,
   sendNativePushToCurrentUserServer,
 } from "@/lib/push-delivery.server";
+import { errorText } from "@/lib/form-copy";
 
 const VITE_SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const VITE_SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
@@ -169,7 +170,7 @@ export const Route = createFileRoute("/api/public/native/push")({
           if (error instanceof Response) {
             return jsonResponse(request, { error: await error.text() }, error.status);
           }
-          const message = error instanceof Error ? error.message : String(error);
+          const message = errorText(error);
           return jsonResponse(request, { error: message }, 400);
         }
       },

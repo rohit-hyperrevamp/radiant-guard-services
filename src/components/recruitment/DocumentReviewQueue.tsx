@@ -10,6 +10,7 @@ import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { DETAIL_TYPES, DOCUMENT_TYPES } from "@/lib/document-followup";
 import { DOCUMENT_FOLLOWUP_QK, downloadFollowupDocument } from "@/lib/document-followup-data";
 import { PENDING_QK } from "@/components/PendingTracker";
+import { errorText } from "@/lib/form-copy";
 
 type Item = {
   kind: "file" | "detail"; id: string; candidate_id: string; full_name: string; code: string | null;
@@ -66,7 +67,7 @@ export function DocumentReviewQueue() {
       const blob = await downloadFollowupDocument(i.file_path, i.file_name ?? "document");
       setPreview({ url: URL.createObjectURL(blob), name: `${i.full_name} · ${label(i)}`, image: blob.type.startsWith("image/") });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not open the file");
+      toast.error(errorText(e, "Could not open the file"));
     }
   }
 

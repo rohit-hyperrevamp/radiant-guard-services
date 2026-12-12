@@ -36,6 +36,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/ex-service-manager")({
   component: ExServiceManagerPage,
@@ -231,7 +232,7 @@ function ExServiceManagerPage() {
                           {
                             onSuccess: () => toast.success(v ? "Enabled" : "Disabled"),
                             onError: (e) =>
-                              toast.error(e instanceof Error ? e.message : "Update failed"),
+                              toast.error(errorText(e, "Update failed")),
                           },
                         )
                       }
@@ -289,7 +290,7 @@ function ExServiceManagerPage() {
             toast.success("Ex-service added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add ex-service";
+            return errorText(e, "Could not add ex-service");
           }
         }}
       />
@@ -307,7 +308,7 @@ function ExServiceManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update ex-service";
+            return errorText(e, "Could not update ex-service");
           }
         }}
       />
@@ -333,7 +334,7 @@ function ExServiceManagerPage() {
                   toast.success("Ex-service deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

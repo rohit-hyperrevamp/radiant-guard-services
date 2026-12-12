@@ -34,6 +34,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { useBranches, useStates, type State } from "@/lib/admin-data";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/customers/state-manager")({
   head: () => ({
@@ -282,7 +283,7 @@ function StateManagerPage() {
                   toast.success("State deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

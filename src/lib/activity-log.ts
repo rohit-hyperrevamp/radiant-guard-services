@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { notifyAdmins } from "@/lib/notifications";
+import { errorText } from "@/lib/form-copy";
 
 // Module → in-app link map for notifications.
 const MODULE_LINKS: Record<string, string> = {
@@ -303,7 +304,7 @@ export async function withLog<T>(
     void logActivity({
       ...params,
       status: "failure",
-      errorMessage: e instanceof Error ? e.message : String(e),
+      errorMessage: errorText(e),
     });
     throw e;
   }

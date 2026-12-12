@@ -58,6 +58,7 @@ import { TasksSummaryTile, useTaskSummary } from "@/components/TasksSummaryTile"
 import { OpenPositionsCard } from "@/components/recruitment/OpenPositionsCard";
 import { createThrottle } from "@/lib/dashboard-realtime";
 import { DeferredMount } from "@/components/DashboardLazy";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/field-dashboard")({
   head: () => ({
@@ -1761,7 +1762,7 @@ function ManageGuardUnitsDialog({
       await qc.invalidateQueries({ queryKey: ["admin", "unmapped-guards"] });
       onClose();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Failed to remove the guard from their clients";
+      const msg = errorText(e, "Failed to remove the guard from their clients");
       toast.error(
         msg.includes("row-level security")
           ? "You don't have permission to remove this guard."
@@ -1888,7 +1889,7 @@ function ManageGuardUnitsDialog({
       await qc.invalidateQueries({ queryKey: ["admin", "unmapped-guards"] });
       onClose();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Failed to update unit mapping";
+      const msg = errorText(e, "Failed to update unit mapping");
       toast.error(
         msg.includes("row-level security")
           ? "You don't have permission to change this guard's units."

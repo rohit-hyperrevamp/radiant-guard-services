@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createHash } from "crypto";
+import { errorText } from "@/lib/form-copy";
 
 // Nightly AlertCheckin -> attendance sync (called by pg_cron at 02:00 IST).
 // Reads the previous day's check-in export, maps sites via alertcheckin_site_map,
@@ -148,7 +149,7 @@ export const Route = createFileRoute("/api/public/hooks/alertcheckin-sync")({
           await db.from("alertcheckin_sync_runs").update({ ...stats, finished_at: new Date().toISOString() }).eq("id", run?.id);
           return Response.json({ date, ...stats });
         } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
+          const msg = errorText(e);
           await db.from("alertcheckin_sync_runs").update({ ...stats, error: msg, finished_at: new Date().toISOString() }).eq("id", run?.id);
           return Response.json({ date, error: msg }, { status: 500 });
         }

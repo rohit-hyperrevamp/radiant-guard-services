@@ -19,7 +19,7 @@ import {
 import { printProposal, proposalMailto, proposalTotal, type ProposalDoc } from "@/lib/crm-proposal";
 import { Field } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
-import { errorMessage } from "@/lib/form-copy";
+import { errorMessage, errorText } from "@/lib/form-copy";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as unknown as { from: (t: string) => any };
@@ -372,7 +372,7 @@ export function ContractDraftDialog({
         : { site_name: s.site_name, new: { name: s.name, address: s.address, city: s.city, state: s.state, pincode: s.pincode, branch_id: s.branch_id || null } }),
     }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Contract draft ready"); onClose(); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not build the draft"),
+    onError: (e) => toast.error(errorText(e, "Could not build the draft")),
   });
   const ready = !!c.start && !!c.window && (orgMode === "existing" ? !!customerId : org.name.trim().length > 1)
     && sites.every((s) => (s.mode === "existing" && orgMode === "existing" ? !!s.unit_id : s.name.trim().length > 1));
@@ -485,7 +485,7 @@ export function SubmitDialog({ lead, onClose }: { lead: CrmLead; onClose: () => 
   const send = useMutation({
     mutationFn: () => crmRpc("crm_submit_for_approval", { _lead: lead.id, _note: note.trim() }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Sent to leadership"); onClose(); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not send"),
+    onError: (e) => toast.error(errorText(e, "Could not send")),
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

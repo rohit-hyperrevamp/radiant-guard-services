@@ -25,6 +25,7 @@ import {
   MIS_STANDARD_FIELD_KEYS, MIS_SYSTEM_FIELD_BY_KEY, MIS_NATIVE_CLIENT_KEYS, matchMisSystemKey,
 } from "@/lib/mis-template";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/mis-manager")({
   head: () => ({
@@ -226,7 +227,7 @@ function MisManagerPage() {
       }));
       toast.success(`${headers.length} columns read from the sheet.`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not read that file");
+      toast.error(errorText(err, "Could not read that file"));
     }
   };
 
@@ -321,7 +322,7 @@ function MisManagerPage() {
       setDialogOpen(false);
       void qc.invalidateQueries({ queryKey: QK_TEMPLATES });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Save failed"),
+    onError: (err) => toast.error(errorText(err, "Save failed")),
   });
 
   const toggleMut = useMutation({
@@ -337,7 +338,7 @@ function MisManagerPage() {
       });
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: QK_TEMPLATES }),
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Update failed"),
+    onError: (err) => toast.error(errorText(err, "Update failed")),
   });
 
   const deleteMut = useMutation({
@@ -350,7 +351,7 @@ function MisManagerPage() {
       toast.success("MIS format removed.");
       void qc.invalidateQueries({ queryKey: QK_TEMPLATES });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Delete failed"),
+    onError: (err) => toast.error(errorText(err, "Delete failed")),
   });
 
   const systemCount = drafts.filter((d) => d.enabled && d.source === "system").length;
@@ -725,7 +726,7 @@ function MisUnitValuesDialog({
       setEdits({});
       void qc.invalidateQueries({ queryKey: ["admin", "mis-unit-values", template.id] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Save failed"),
+    onError: (err) => toast.error(errorText(err, "Save failed")),
   });
 
   return (

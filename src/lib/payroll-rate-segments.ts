@@ -1,6 +1,7 @@
 import { computeWages, isMissingStandardPayItemVar, isOptionalAllowanceVar, unknownFormulaVariables, type AttendanceTotals, type ContractResourceLike, type WageComponent, type WageComputation } from "./payroll-calc";
 import { isBillingAddOn } from "./contract-billing-addons";
 import { isMonthlyFlatPayrollLine, payrollComponentKey, payrollLiabilityKey, prepareContractPayrollResource, savedPayrollPfCap, type PayrollContractIssue } from "./payroll-contract-rules";
+import { errorText } from "@/lib/form-copy";
 
 export type PreparedPayrollRateSegment = { from: string; to: string; resource: ContractResourceLike };
 export type PayrollRateBreakdown = { from: string; to: string; totals: AttendanceTotals; wages: WageComputation | null; issues: PayrollContractIssue[] };
@@ -61,7 +62,7 @@ export function computeContractRateSegments(input: {
       try {
         wages = computeWages(totals, prepared.resource, input.periodDates.length, { ...input.options, savedContractOnly: true });
       } catch (error) {
-        scoped.push({ kind: "invalid_formula", side: "contract", component: "Saved rate", detail: `${segment.from} to ${segment.to}: ${error instanceof Error ? error.message : "Invalid saved formula"}`, blocking: true });
+        scoped.push({ kind: "invalid_formula", side: "contract", component: "Saved rate", detail: `${segment.from} to ${segment.to}: ${errorText(error, "Invalid saved formula")}`, blocking: true });
       }
     }
     issues.push(...scoped);

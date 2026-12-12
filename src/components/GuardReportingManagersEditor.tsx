@@ -9,6 +9,7 @@ import { Loader2, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { logActivity } from "@/lib/activity-log";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
+import { errorText } from "@/lib/form-copy";
 
 type FieldOfficerRow = {
   id: string;
@@ -162,7 +163,7 @@ export function GuardReportingManagersEditor({
       qc.invalidateQueries({ queryKey: ["candidate-reporting-managers", candidateId] });
       qc.invalidateQueries({ queryKey: ["employees"] });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to update managers"),
+    onError: (e) => toast.error(errorText(e, "Failed to update managers")),
   });
 
   const setPrimaryMut = useMutation({
@@ -184,7 +185,7 @@ export function GuardReportingManagersEditor({
       qc.invalidateQueries({ queryKey: ["candidate-reporting-managers", candidateId] });
       qc.invalidateQueries({ queryKey: ["employees"] });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to set primary"),
+    onError: (e) => toast.error(errorText(e, "Failed to set primary")),
   });
 
   const isLoading = loadingOfficers || loadingCurrent;

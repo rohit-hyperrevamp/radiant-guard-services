@@ -12,6 +12,7 @@ import { getNativeRuntimeSnapshot, isNativePlatform, logNativeEvent } from "./na
 import { playNotificationChime } from "./notification-sound";
 import { saveMyPushTokenViaApi } from "./native-push-api";
 import { openPushLink } from "./push-deeplink";
+import { errorText } from "@/lib/form-copy";
 
 let initialized = false;
 let initPromise: Promise<void> | null = null;
@@ -97,7 +98,7 @@ async function saveTokenForSignedInUser(token: string): Promise<boolean> {
       tokenCount: result.tokenCount,
     });
   } catch (err) {
-    lastError = err instanceof Error ? err.message : String(err);
+    lastError = errorText(err);
     logNativeEvent("push", "failed to store APNs token", { error: lastError });
     console.warn("[push] failed to store token", err);
     return false;
@@ -136,7 +137,7 @@ async function registerSilentlyIfAlreadyGranted() {
       await PushNotifications.register();
     }
   } catch (err) {
-    lastError = err instanceof Error ? err.message : String(err);
+    lastError = errorText(err);
     logNativeEvent("push", "silent register failed", { error: lastError });
   }
 }
@@ -204,7 +205,7 @@ async function preparePushNotificationsOnce(): Promise<void> {
         });
       } catch (err) {
         logNativeEvent("push", "android channel setup failed", {
-          error: err instanceof Error ? err.message : String(err),
+          error: errorText(err),
         });
       }
     }
@@ -267,7 +268,7 @@ async function preparePushNotificationsOnce(): Promise<void> {
 
     ]);
   } catch (err) {
-    lastError = err instanceof Error ? err.message : String(err);
+    lastError = errorText(err);
     logNativeEvent("push", "prepare failed", { error: lastError });
     console.warn("[push] init failed", err);
   }
@@ -319,7 +320,7 @@ export async function registerPushForCurrentUser(): Promise<PushRegisterResult> 
       lastError = `Push permission is ${lastPermission}. Enable notifications for Radiant Guard in iOS Settings.`;
     }
   } catch (err) {
-    lastError = err instanceof Error ? err.message : String(err);
+    lastError = errorText(err);
     logNativeEvent("push", "manual register failed", { error: lastError });
   }
 

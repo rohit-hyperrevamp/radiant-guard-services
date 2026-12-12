@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useFileViewer } from "@/components/FileViewer";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { errorText } from "@/lib/form-copy";
 
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const BUCKET = "contract-copies";
@@ -86,7 +87,7 @@ export function ContractCopySection({ contractId }: { contractId: string }) {
       toast.success("Contract copy uploaded");
       await qc.invalidateQueries({ queryKey: ["contract-copies", contractId] });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not upload the contract copy");
+      toast.error(errorText(e, "Could not upload the contract copy"));
     } finally {
       setUploading(false);
     }

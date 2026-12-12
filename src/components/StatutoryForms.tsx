@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { errorText } from "@/lib/form-copy";
 
 const FORM_VIEWS = { esic37: Esic37Form, accident11: AccidentBookForm, epf11: Epf11Form, pf2: Pf2Form } as const;
 import { useQuery } from "@tanstack/react-query";
@@ -71,7 +72,7 @@ export function StatutoryForms({ renderLauncher, initialMonth }: { renderLaunche
     if (!formId || !exportAllowed || data.isFetching || !sheetRef.current) return;
     setBusy(true);
     try { await printStatutorySheets(sheetRef.current, `${definition?.title ?? formId} - ${String(data.data?.employee.employee_code ?? "manual")}`, !verified || missing.length > 0); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "Unable to export this form"); }
+    catch (e) { toast.error(errorText(e, "Unable to export this form")); }
     finally { setBusy(false); }
   }
   const View = formId ? FORM_VIEWS[formId] : null;

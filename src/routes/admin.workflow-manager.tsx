@@ -39,6 +39,7 @@ import {
   type WorkflowStep,
 } from "@/lib/workflows";
 import { confirmAction } from "@/components/ConfirmProvider";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/workflow-manager")({
   component: WorkflowManagerPage,
@@ -161,7 +162,7 @@ function WorkflowManagerPage() {
       invalidate();
       toast.success("Workflow updated");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+    onError: (e) => toast.error(errorText(e, "Update failed")),
   });
 
   const saveStep = useMutation({
@@ -201,7 +202,7 @@ function WorkflowManagerPage() {
       setDraft(null);
       toast.success("Step saved");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Save failed"),
+    onError: (e) => toast.error(errorText(e, "Save failed")),
   });
 
   const removeStep = useMutation({
@@ -221,7 +222,7 @@ function WorkflowManagerPage() {
       invalidate();
       toast.success("Step removed");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Delete failed"),
+    onError: (e) => toast.error(errorText(e, "Delete failed")),
   });
 
   const move = useMutation({
@@ -233,7 +234,7 @@ function WorkflowManagerPage() {
       await reorderWorkflowSteps(ids);
     },
     onSuccess: invalidate,
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Reorder failed"),
+    onError: (e) => toast.error(errorText(e, "Reorder failed")),
   });
 
   const roleLabel = (key: string) => roles.find((r) => r.key === key)?.name ?? key ?? "—";

@@ -19,6 +19,7 @@ import { crmDb, crmRpc, fetchDesignations, fetchLeads, fetchQuotes, fmtDate, inr
 import { ALERT_TEXT, staleReasons } from "@/lib/crm-insights";
 import { Field, LogActivityDialog, OwnerSelect, StageBadge, useCrmMe, useStages } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/form-copy";
 
 type Tab = "new" | "pipeline" | "attention" | "won" | "lost" | "all";
 type Search = { tab?: Tab; overdue?: true; stage?: string };
@@ -103,12 +104,12 @@ function LeadsPage() {
   const alert = useMutation({
     mutationFn: (e: (typeof enriched)[number]) => crmRpc("crm_alert_rep", { _lead: e.lead.id, _kind: e.stale[0]?.kind ?? "other", _message: e.stale[0] ? ALERT_TEXT[e.stale[0].kind] : "Please update this lead." }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Alert sent to the rep"); },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Could not alert"),
+    onError: (err) => toast.error(errorText(err, "Could not alert")),
   });
   const del = useMutation({
     mutationFn: async (l: CrmLead) => { const { error } = await crmDb.from("crm_leads").delete().eq("id", l.id); if (error) throw new Error(error.message); },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Lead deleted"); },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Could not delete"),
+    onError: (err) => toast.error(errorText(err, "Could not delete")),
   });
 
   const exportCsv = () => downloadCsv(`leads-${new Date().toISOString().slice(0, 10)}`, filtered.map(({ lead: l, stage }) => ({
@@ -247,7 +248,7 @@ function NewLeadDialog({ viewAll, meId, onClose, onCreated }: { viewAll: boolean
       _requirements: reqs.filter((r) => r.designation_id).map((r) => ({ ...r, quantity: Number(r.quantity) || 1, shift_hours: Number(r.shift_hours) || 8 })),
     }),
     onSuccess: (id) => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Lead added — leadership has been told"); onClose(); onCreated(String(id)); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not add"),
+    onError: (e) => toast.error(errorText(e, "Could not add")),
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

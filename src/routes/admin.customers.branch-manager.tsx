@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
 import { useBranches, useStates, type Branch } from "@/lib/admin-data";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/customers/branch-manager")({
   head: () => ({
@@ -278,7 +279,7 @@ function BranchManagerPage() {
                   toast.success("Branch deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

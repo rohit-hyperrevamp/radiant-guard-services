@@ -24,6 +24,7 @@ import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { matchesSearch } from "@/lib/search-match";
 import { newRequestKey, productName, returnToVendor } from "@/lib/inventory-api";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/inventory/goods-receipts")({
   // ?return=<store id> opens "Send back to vendor" for that store (link from Stock → Damaged stock).
@@ -402,7 +403,7 @@ function ReturnDialog({ open, onOpenChange, preset, vendors, items, warehouses, 
       onDone();
       onOpenChange(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not send it back");
+      toast.error(errorText(e, "Could not send it back"));
     } finally {
       setSaving(false);
     }

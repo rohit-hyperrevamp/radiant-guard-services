@@ -52,6 +52,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useSessionState } from "@/lib/use-session-state";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/professional-tax-manager")({
   component: ProfessionalTaxManagerPage,
@@ -421,7 +422,7 @@ function ProfessionalTaxManagerPage() {
             toast.success("Tax slab added");
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not add slab";
+            return errorText(e, "Could not add slab");
           }
         }}
       />
@@ -440,7 +441,7 @@ function ProfessionalTaxManagerPage() {
             setEditing(null);
             return null;
           } catch (e) {
-            return e instanceof Error ? e.message : "Could not update slab";
+            return errorText(e, "Could not update slab");
           }
         }}
       />
@@ -469,7 +470,7 @@ function ProfessionalTaxManagerPage() {
                   toast.success("Tax slab deleted");
                   setDeleting(null);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Delete failed");
+                  toast.error(errorText(e, "Delete failed"));
                 }
               }}
             >

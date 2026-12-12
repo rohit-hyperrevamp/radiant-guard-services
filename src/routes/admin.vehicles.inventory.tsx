@@ -28,6 +28,7 @@ import { TRANSPORT, expiryState, fetchVehicleOverview, indiaToday, serviceDue, u
 import { VehicleFileDialog, dueClass } from "@/components/transport/VehicleFileDialog";
 import { Badge } from "@/components/ui/badge";
 import { FolderOpen } from "lucide-react";
+import { errorText } from "@/lib/form-copy";
 
 
 
@@ -387,7 +388,7 @@ function VehicleInventoryPage() {
                       onCheckedChange={(val) =>
                         toggleMut.mutate({ id: i.id, enabled: val }, {
                           onSuccess: () => toast.success(val ? "Back in use" : "Removed from use"),
-                          onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
+                          onError: (e) => toast.error(errorText(e, "Update failed")),
                         })
                       }
                     />
@@ -421,7 +422,7 @@ function VehicleInventoryPage() {
         title="Add vehicle"
         onSubmit={async (p, rc) => {
           try { await addMut.mutateAsync({ p, rc }); void notifySaved({ title: "Saved", description: "Vehicle added" }); return null; }
-          catch (e) { return e instanceof Error ? e.message : "Could not add vehicle"; }
+          catch (e) { return errorText(e, "Could not add vehicle"); }
         }}
       />
       <VehicleFormDialog
@@ -432,7 +433,7 @@ function VehicleInventoryPage() {
         onSubmit={async (p, rc) => {
           if (!editing) return null;
           try { await updateMut.mutateAsync({ id: editing.id, p, rc }); void notifySaved({ title: "Saved", description: "Vehicle updated" }); setEditing(null); return null; }
-          catch (e) { return e instanceof Error ? e.message : "Could not update vehicle"; }
+          catch (e) { return errorText(e, "Could not update vehicle"); }
         }}
       />
 
@@ -453,7 +454,7 @@ function VehicleInventoryPage() {
               onClick={async () => {
                 if (!deleting) return;
                 try { await deleteMut.mutateAsync(deleting.id); toast.success("Vehicle deleted"); setDeleting(null); }
-                catch (e) { toast.error(e instanceof Error ? e.message : "Delete failed"); }
+                catch (e) { toast.error(errorText(e, "Delete failed")); }
               }}
             >Delete</AlertDialogAction>
           </AlertDialogFooter>

@@ -17,6 +17,7 @@ import { markNativeAppSessionUnlocked } from "@/lib/native-app-lock";
 import { supabase } from "@/integrations/supabase/client";
 import logo from "@/assets/radiant-logo-v2.png";
 import { DotMatrix, SlitDial, WaveChart } from "@/components/viz/Viz";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
@@ -165,7 +166,7 @@ function LoginPage() {
       );
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Could not send the code. Please try again.";
+        errorText(err, "Could not send the code. Please try again.");
       // Only return to the phone step when the number itself was refused.
       // If the SMS provider fails after that, stay on the code screen so the
       // user can tap Resend instead of bouncing back and forth.
@@ -221,7 +222,7 @@ function LoginPage() {
       setTimeout(() => navigate({ to: "/", replace: true }), 640);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not start session. Try again.",
+        errorText(err, "Could not start session. Try again."),
       );
       setOtp("");
     } finally {
@@ -247,7 +248,7 @@ function LoginPage() {
       setTimeout(() => navigate({ to: "/", replace: true }), 640);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Face ID sign-in failed. Use OTP instead.",
+        errorText(err, "Face ID sign-in failed. Use OTP instead."),
       );
       void getBiometricStatus().then((status) => {
         setBioAvailable(status.available);

@@ -23,7 +23,7 @@ import {
   adjustStock, cleanDbError, defectiveAction, inr, itemCostList, lowStockRows, productName, useCanViewCosts,
   type PlaceType,
 } from "@/lib/inventory-api";
-import { errorMessage } from "@/lib/form-copy";
+import { errorMessage, errorText } from "@/lib/form-copy";
 
 type StockSearch = { low?: 1 };
 
@@ -551,7 +551,7 @@ function CorrectionDialog({ line, remove, label, onClose }: { line: Balance; rem
       void qc.invalidateQueries({ queryKey: ["inv"] });
       onClose();
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not correct stock"),
+    onError: (e: unknown) => toast.error(errorText(e, "Could not correct stock")),
   });
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !mut.isPending) onClose(); }}>

@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Checkbox } from "@/components/ui/checkbox";
 import { collectFromPerson, newRequestKey } from "@/lib/inventory-api";
 import { useAuth, SUPER_ADMIN_PHONE } from "@/lib/auth";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/inventory/collections")({
   head: () => ({ meta: [
@@ -374,7 +375,7 @@ function CollectionsPanel({ me }: { me: Candidate }) {
       qc.invalidateQueries({ queryKey: ["inv"] });
       setOpenGuard(null);
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed"),
+    onError: (e) => toast.error(errorText(e, "Failed")),
   });
 
 
@@ -607,7 +608,7 @@ function CollectDialog({ open, onOpenChange, guard, unit, balances, itemMap, onC
       setDocState((s) => ({ ...s, [key]: { ...s[key], url: signed.signedUrl, fileName: file.name, uploading: false } }));
     } catch (e) {
       setDocState((s) => ({ ...s, [key]: { ...s[key], uploading: false } }));
-      toast.error(e instanceof Error ? e.message : "Upload failed");
+      toast.error(errorText(e, "Upload failed"));
     }
   };
 

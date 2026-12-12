@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useOrgSettings } from "@/lib/org-settings";
 import { logActivity } from "@/lib/activity-log";
+import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/org-settings")({
   component: OrgSettingsPage,
@@ -89,7 +90,7 @@ function OrgSettingsPage() {
       toast.success("Company settings saved");
       void qc.invalidateQueries({ queryKey: ["org_settings"] });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Save failed"),
+    onError: (e) => toast.error(errorText(e, "Save failed")),
   });
 
   const Field = ({ k, label, hint, upper }: { k: FieldKey; label: string; hint?: string; upper?: boolean }) => (
