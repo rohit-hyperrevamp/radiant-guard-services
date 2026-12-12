@@ -83,7 +83,7 @@ export function SiteRegistersLauncher({ ym }: { ym: string }) {
                 <Link
                   to="/admin/payroll/$unitId"
                   params={{ unitId: s.unitId }}
-                  search={{ start: s.start, end: s.end, registers: "1" } as never}
+                  search={{ start: s.start, end: s.end, registers: 1 } as never}
                   className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
                 >
                   Open registers <ArrowUpRight className="h-3 w-3" />

@@ -91,7 +91,7 @@ const searchSchema = z.object({
   start: z.string(),
   end: z.string(),
   candidate: z.string().optional(),
-  registers: z.string().optional(),
+  registers: z.union([z.string(), z.number(), z.boolean()]).optional(),
 });
 
 /** Billing add-ons an old snapshot still counted inside total_employer (new ones are flagged and excluded). */
