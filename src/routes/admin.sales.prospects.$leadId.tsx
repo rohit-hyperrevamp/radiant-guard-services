@@ -25,6 +25,7 @@ import {
   ClientAnswerDialog, ContractDraftDialog, DecideDialog, ProposalEditorDialog, proposalDoc, SendProposalDialog, SubmitDialog,
 } from "@/components/sales/DealDialogs";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/sales/prospects/$leadId")({
   head: () => ({
@@ -292,7 +293,7 @@ function DetailsCard({ lead, canAssign, locked }: { lead: CrmLead; canAssign: bo
       },
     }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Saved"); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   const dirty = JSON.stringify(f) !== JSON.stringify(lead);
   return (
@@ -344,7 +345,7 @@ function RequirementsCard({ leadId, locked }: { leadId: string; locked: boolean 
   const save = useMutation({
     mutationFn: () => crmRpc("crm_save_requirements", { _lead: leadId, _rows: list.filter((r) => r.designation_id).map((r) => ({ ...r, quantity: Number(r.quantity) || 1, shift_hours: Number(r.shift_hours) || 8 })) }),
     onSuccess: () => { setRows(null); qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Requirement saved"); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <section className="rounded-2xl border border-border bg-card p-4">

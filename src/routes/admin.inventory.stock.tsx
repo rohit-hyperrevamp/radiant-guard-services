@@ -23,6 +23,7 @@ import {
   adjustStock, cleanDbError, defectiveAction, inr, itemCostList, lowStockRows, productName, useCanViewCosts,
   type PlaceType,
 } from "@/lib/inventory-api";
+import { errorMessage } from "@/lib/form-copy";
 
 type StockSearch = { low?: 1 };
 
@@ -495,7 +496,7 @@ function DamagedDialog({ holderId, line, action, itemLabel, onClose, onDone }: {
       toast.success(action === "repaired" ? "Moved back to stock" : "Written off");
       onDone();
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e: unknown) => toast.error(errorMessage(e)),
   });
   const n = Number(qty);
   const valid = Number.isFinite(n) && n > 0 && n <= Number(line.qty) && (action === "repaired" || note.trim().length >= 3);
@@ -644,7 +645,7 @@ function AdjustDialog({ initial, tab, holders, warehouses, branches, items, onCl
       void qc.invalidateQueries({ queryKey: ["inv"] });
       onClose();
     },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e: unknown) => toast.error(errorMessage(e)),
   });
 
   const setLine = (key: string, patch: Partial<AdjLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));

@@ -53,6 +53,7 @@ import {
   type ExpenseStatus,
   type TripStatus,
 } from "@/lib/transport";
+import { plainDbError } from "@/lib/form-copy";
 
 type Panel = "fuel" | "fastag" | "other" | "trips" | null;
 
@@ -96,7 +97,11 @@ type RechargeRequest = {
 
 type Toll = { id: string; vehicle_id: string; amount: number; happened_at: string; toll_plaza: string | null };
 
-const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+const errText = (e: unknown, fallback: string) => {
+  // Database errors are plain objects, not Error — read their message too.
+  const raw = e instanceof Error ? e.message : e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message ?? "") : "";
+  return raw ? plainDbError(raw) : fallback;
+};
 
 const shiftDate = (iso: string, days: number) => {
   const d = new Date(`${iso}T00:00:00Z`);

@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { logActivity } from "@/lib/activity-log";
 import { cn } from "@/lib/utils";
 import { useDropdownSearch } from "@/components/dropdown-search";
+import { errorMessage } from "@/lib/form-copy";
 
 // ---------------------------------------------------------------------------
 // Organization → Unit chain used whenever a contract is onboarded.
@@ -275,7 +276,7 @@ function QuickCreateBody({ onCancel, onDone }: { onCancel: () => void; onDone: (
         <Button disabled={!chain.isComplete || saving} onClick={async () => {
           setSaving(true);
           try { onDone(await chain.commit()); toast.success("Unit ready for the contract"); }
-          catch (e) { toast.error(e instanceof Error ? e.message : "Could not save"); }
+          catch (e) { toast.error(errorMessage(e)); }
           finally { setSaving(false); }
         }}><Plus className="mr-1.5 h-4 w-4" /> {saving ? "Saving…" : "Use this unit"}</Button>
       </DialogFooter>

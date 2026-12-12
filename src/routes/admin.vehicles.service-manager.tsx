@@ -21,6 +21,7 @@ import { logActivity } from "@/lib/activity-log";
 import { fmtDate, useVehicleOptions, vehicleLabel } from "@/lib/vehicle-helpers";
 import { TRANSPORT, fetchVehicleOverview, indiaToday, rupees, serviceDue, uploadTransportFile, type VehicleOverview } from "@/lib/transport";
 import { dueClass, viewFile } from "@/components/transport/VehicleFileDialog";
+import { errorMessage } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/vehicles/service-manager")({
   head: () => ({ meta: [{ title: "Service History | Radiant Guard Services" }] }),
@@ -223,7 +224,7 @@ function AddServiceDialog({ vehicles, overview, onClose, onSaved }: {
       void logActivity({ module: "Service History", action: "create", entityType: "vehicle_services", entityLabel: vehicles.find((v) => v.id === vehicleId)?.vehicle_number ?? "", details: { service_date: date, odometer_km: Number(km), cost: Number(cost) || 0 } });
     },
     onSuccess: () => { toast.success("Service record saved"); onSaved(); onClose(); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
 
   return (
@@ -284,7 +285,7 @@ function NoteDialog({ record, label, onClose, onSaved }: { record: ServiceRecord
       if (error) throw error;
     },
     onSuccess: () => { toast.success("Note added"); onSaved(); onClose(); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>

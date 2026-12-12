@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { logActivity } from "@/lib/activity-log";
 import { confirmAction } from "@/components/ConfirmProvider";
+import { errorMessage } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/field-sense/attendance-rules")({
   component: () => (
@@ -109,7 +110,7 @@ function AttendanceRulesPage() {
       void logActivity({ module: MODULE, action: "update", entityType: "attendance_location_policies", entityLabel: p.role_key, before, after: p });
     },
     onSuccess: () => { toast.success("Rule saved"); void qc.invalidateQueries({ queryKey: ["att-rules-roles"] }); },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e: unknown) => toast.error(errorMessage(e)),
   });
 
   const [pickId, setPickId] = useState("");
@@ -125,7 +126,7 @@ function AttendanceRulesPage() {
       void logActivity({ module: MODULE, action: "update", entityType: "attendance_location_overrides", entityId: candidate_id, after: { mode, require_selfie } });
     },
     onSuccess: () => { toast.success("Person rule saved"); setPickId(""); void qc.invalidateQueries({ queryKey: ["att-rules-overrides"] }); },
-    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e: unknown) => toast.error(errorMessage(e)),
   });
   const deleteOverride = useMutation({
     mutationFn: async (candidate_id: string) => {

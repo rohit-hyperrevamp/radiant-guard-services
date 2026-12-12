@@ -92,6 +92,9 @@ export function plainDbError(raw: string | null | undefined, what = "record"): s
   if (/null value in|not-null|23502/i.test(msg)) {
     return `Some required details are missing. Check the highlighted fields and try again.`;
   }
+  if (/out of range|22003/i.test(msg)) {
+    return `A number entered is too large. Check the figures and try again.`;
+  }
   if (/check constraint|invalid input|22P02|23514/i.test(msg)) {
     return `One of the values entered is not valid. Check the form and try again.`;
   }
@@ -108,4 +111,15 @@ export function plainDbError(raw: string | null | undefined, what = "record"): s
     return `Could not save this ${what} because of a system problem. Please try again, or contact support if it keeps happening.`;
   }
   return msg;
+}
+
+/**
+ * Message for a failed save. Database errors arrive as plain objects (not Error), so
+ * `e instanceof Error ? e.message : …` hid every real reason behind "Could not save".
+ */
+export function errorMessage(e: unknown, what = "record"): string {
+  const raw = e instanceof Error ? e.message
+    : e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message ?? "")
+    : typeof e === "string" ? e : "";
+  return plainDbError(raw, what);
 }

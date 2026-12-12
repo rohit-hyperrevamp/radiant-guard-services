@@ -19,6 +19,7 @@ import {
 import { printProposal, proposalMailto, proposalTotal, type ProposalDoc } from "@/lib/crm-proposal";
 import { Field } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/form-copy";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as unknown as { from: (t: string) => any };
@@ -93,7 +94,7 @@ export function ProposalEditorDialog({
       _notes: notes,
     }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success(editingDraft || !base ? "Proposal saved" : "New version saved"); onClose(); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   const ready = rows.length > 0 && rows.every((l) => l.designation_id && Number(l.quantity) >= 1 && Number(l.billing_rate) > 0);
 
@@ -242,7 +243,7 @@ export function SendProposalDialog({ lead, quote, repName, onClose }: { lead: Cr
   const sent = useMutation({
     mutationFn: () => crmRpc("crm_mark_proposal_sent", { _quote: quote.id, _sent_to: to.trim(), _via: via }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Marked as sent"); onClose(); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -282,7 +283,7 @@ export function ClientAnswerDialog({ quote, onClose }: { quote: CrmQuote; onClos
   const save = useMutation({
     mutationFn: () => crmRpc("crm_client_response", { _quote: quote.id, _response: answer, _note: note.trim() }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success(answer === "accepted" ? "Great — next, build the contract draft" : "Saved — change the proposal and send it again"); onClose(); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -515,7 +516,7 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
       toast.success(res === "approved" ? "Approved — the contract is live and recruitment has the openings" : res === "next_step" ? "Approved — sent to the next approver" : "Sent back to the rep");
       onClose();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

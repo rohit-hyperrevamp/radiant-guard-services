@@ -15,6 +15,7 @@ import {
   stageTone, type CrmAlert, type CrmLead, type CrmStage,
 } from "@/lib/crm";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/form-copy";
 
 export function useCrmMe() {
   const session = useHasSupabaseSession();
@@ -83,7 +84,7 @@ export function LogActivityDialog({ lead, open, onOpenChange }: { lead: Pick<Crm
       _next_follow_up: next ? new Date(next).toISOString() : null,
     }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Saved"); reset(); onOpenChange(false); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   const ready = kind === "note" ? note.trim() !== "" : !!outcome && (!o?.needsDate || !!next) && (!o?.needsNote || note.trim() !== "");
   return (
@@ -142,7 +143,7 @@ export function LostDialog({ lead, open, onOpenChange }: { lead: Pick<CrmLead, "
   const save = useMutation({
     mutationFn: () => crmRpc("crm_set_stage", { _lead: lead.id, _stage: "lost", _reason: [reason, note.trim()].filter(Boolean).join(": ") }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Marked lost"); onOpenChange(false); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -183,7 +184,7 @@ export function AcknowledgeButton({ alert, size = "sm" }: { alert: CrmAlert; siz
   const ack = useMutation({
     mutationFn: () => crmRpc("crm_ack_alert", { _alert: alert.id, _note: "" }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Acknowledged — leadership can see it"); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <Button size={size} onClick={() => ack.mutate()} disabled={ack.isPending}>

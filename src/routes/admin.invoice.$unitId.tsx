@@ -71,6 +71,7 @@ import { contractMonthlyBilling, invoiceMonthlyRateLabel } from "@/lib/contract-
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
 import { computeInvoiceUnit, invoiceLineMath, invoicePartRows, invoiceUnitTaxable, unbilledInvoiceRows, loadFormulaMastersFor, loadInvoiceGlobals, loadInvoiceUnitData } from "@/lib/invoice-engine";
+import { errorMessage } from "@/lib/form-copy";
 
 /** Dated rates store wages only; Extra Duty settings always come from the contract line. */
 function contractOtFields(r: Record<string, unknown>): Record<string, unknown> {
@@ -423,7 +424,7 @@ function PayrollUnitPage() {
       await queryClient.invalidateQueries({ queryKey: ["invoice-compute", unitId] });
       toast.success(unitChoice === "hours" ? "Invoice rates now shown per hour" : "Invoice rates now shown per day");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save");
+      toast.error(errorMessage(e));
     } finally {
       setSavingEdUnit(false);
     }

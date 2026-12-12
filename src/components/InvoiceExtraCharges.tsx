@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fmtINR } from "@/lib/payroll-calc";
 import { logActivity } from "@/lib/activity-log";
 import { confirmAction } from "@/components/ConfirmProvider";
+import { errorMessage } from "@/lib/form-copy";
 
 /**
  * Additional invoice charges (e.g. a Technical Allowance agreed with the
@@ -171,7 +172,7 @@ export function InvoiceExtraChargesCard({
       await logActivity({ module: "Invoice Extra Charges", action: "update", entityType: "invoice_extra_charge", entityId: id, details: values }).catch(() => {});
     },
     onSuccess: refresh,
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
 
   const remove = useMutation({
