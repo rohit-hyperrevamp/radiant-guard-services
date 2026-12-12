@@ -60,7 +60,7 @@ export function ComplianceTemplateEditor({ template, close, canExport, initialMo
     const current=++request.current;setProfileFacts({});setBirthDate('');setSourceBusy(false);if(!form||!session||imported)return;
     setSourceBusy(true);
     void Promise.all([
-      employee?recDb.from("candidates").select("id,full_name,employee_code,designation_id,date_of_birth,preferred_joining_date,mobile,personal_mobile,email,gender,marital_status,aadhaar_number,pan_number,bank_account_number,bank_ifsc,permanent_address1,permanent_address2,permanent_city,permanent_district,permanent_state,permanent_pincode,compliance,contacts,other_info").eq("id",employee).single():Promise.resolve({data:null,error:null}),
+      employee?recDb.from("candidates").select("id,full_name,employee_code,designation_id,date_of_birth,preferred_joining_date,mobile,personal_mobile,email,gender,marital_status,aadhaar_number,pan_number,bank_account_number,bank_ifsc,permanent_address1,permanent_address2,permanent_city,permanent_district,permanent_state,permanent_pincode,present_address1,present_address2,present_city,present_district,present_state,present_pincode,birthplace,educations,compliance,contacts,other_info").eq("id",employee).single():Promise.resolve({data:null,error:null}),
       supabase.from('org_settings').select('company_name,registered_address,esic_number,pf_number').maybeSingle()
     ]).then(async ([person,org])=>{
       if(request.current!==current)return;

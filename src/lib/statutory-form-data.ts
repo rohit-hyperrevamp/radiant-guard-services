@@ -4,6 +4,8 @@ export type DraftValues = Record<string, string>;
 export type EmployeeFormSource = Record<string, unknown>;
 const object = (v: unknown): Record<string, unknown> => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
 const text = (v: unknown): string => typeof v === "string" || typeof v === "number" ? String(v).trim() : "";
+/** Saved choices are stored in mixed case ("male", "single"); forms print them capitalised. */
+const capital = (s: string) => s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : "";
 export function formDate(v: unknown): string {
   const s = text(v);
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
@@ -20,7 +22,7 @@ export function prefillStatutoryForm(id: FormId, employee: EmployeeFormSource, e
   const esicNo = text(c.esic_number) || text(other.pages_esic_no);
   const joining = formDate(employee.preferred_joining_date) || formDate(imported.doj) || formDate(other.pages_doj);
   const values: DraftValues = {
-    name, father, dob: formDate(employee.date_of_birth), gender: text(employee.gender), marital: text(employee.marital_status),
+    name, father, dob: formDate(employee.date_of_birth), gender: capital(text(employee.gender)), marital: capital(text(employee.marital_status)),
     email: text(employee.email), mobile: text(employee.personal_mobile) || text(employee.mobile),
     esic: esicNo, uan, pf,
     bank: [employee.bank_account_number, employee.bank_ifsc].map(text).filter(Boolean).join(" / "),

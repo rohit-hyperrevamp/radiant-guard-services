@@ -3,6 +3,7 @@ import { prefillStatutoryForm, formDate, type EmployeeFormSource } from './statu
 import { inLedgerScope, ledgerAmount, statutoryHead } from './statutory-heads';
 import type { MonthDed, MonthContrib } from './compliance-month';
 import { complianceFieldMappings } from './compliance-field-mappings';
+import { dailyRate, deductionKind, wageSplit, type RegisterPayRow } from './site-registers';
 
 /** Filled answers use one plain sans face that matches the printed forms; measured and rendered identically. */
 export const ANSWER_FONT='Arial, Helvetica, sans-serif';
@@ -30,9 +31,17 @@ export function employeeAutofillFacts(employee:EmployeeFormSource,employer:Emplo
   const {employerEsic:employerEsicCode='',...esicFacts}=esic;
   const merged:AutofillFacts={...facts,...pf,...esicFacts,employerEsicCode,employerPfCode:String(employer.pf_number??''),
     uan:pick(compliance.uan,other.pages_uan),esic:pick(compliance.esic_number,other.pages_esic_no),pf:pick(compliance.pf_number,compliance.epf_number,other.pages_epf_no),
+    presentAddress:[employee.present_address1,employee.present_address2,employee.present_city,employee.present_district,employee.present_state,employee.present_pincode].map(v=>typeof v==='string'||typeof v==='number'?String(v).trim():'').filter(Boolean).join(', '),
+    birthplace:pick(employee.birthplace),education:highestEducation(employee.educations),
     designation:String(employee.designation??''),employeeCode:String(employee.employee_code??''),joining:formDate(employee.preferred_joining_date)||formDate(imported.doj)||formDate(other.pages_doj),bankAccount:String(employee.bank_account_number??''),ifsc:String(employee.bank_ifsc??'')};
   delete merged.employerPf;
   return {...merged,employeeNameAddress:[merged.name,merged.address].filter(Boolean).join(', '),employerNameAddress:[merged.employerName,merged.employerAddress].filter(Boolean).join(', ')};
+}
+/** The most recent saved qualification (e.g. "12th"), as recorded; blank when none. */
+export function highestEducation(v:unknown):string {
+  if(!Array.isArray(v))return '';
+  const rows=v.filter((e):e is Record<string,unknown>=>!!e&&typeof e==='object').map(e=>({name:String(e.education_name??e.course??'').trim(),year:Number(e.year_of_passing)||0})).filter(e=>e.name);
+  return rows.sort((a,b)=>b.year-a.year)[0]?.name??'';
 }
 /** Completed years on the last day of the selected month; blank without a valid saved birth date. */
 export function ageAtMonthEnd(dob:unknown,month:string):string {
@@ -96,4 +105,23 @@ export function monthlyStatutoryRows(deds:MonthDed[],contribs:MonthContrib[]) {
   for(const d of deds){if(!d.candidate_id||!inLedgerScope(d,'posted'))continue;const h=statutoryHead(d.deduction_name);if(h!=='esic'&&h!=='epf'&&h!=='pt')continue;const r=get(d.candidate_id);r[h==='esic'?'employeeEsic':h==='epf'?'employeePf':'pt']+=ledgerAmount(d);}
   for(const c of contribs){if(!c.candidate_id||!inLedgerScope(c,'posted'))continue;const h=statutoryHead(c.contribution_name);if(h!=='esic'&&h!=='epf')continue;const r=get(c.candidate_id);r[h==='esic'?'employerEsic':'employerPf']+=ledgerAmount(c);}
   return [...rows.values()];
+}
+/** Plain form figure: no thousands separator (register cells are narrow), paise only when present. */
+const fig=(n:number)=>{const r=Math.round(n*100)/100;return Number.isInteger(r)?String(r):r.toFixed(2);};
+/**
+ * One employee's payslip (processed snapshot) as form answers: days, daily rate, Basic, DA,
+ * allowances, overtime, gross, deductions and net — the same split the monthly site registers use.
+ * The contract's agreed monthly rate is not derived here; forms asking for it stay blank.
+ */
+export function payrollAutofillFacts(row:Pick<RegisterPayRow,'paidDays'|'edDays'|'gross'|'netPay'|'earnings'|'deductions'>):AutofillFacts {
+  const s=wageSplit(row.earnings);
+  let pf=0,esi=0,pt=0,fines=0,damage=0,advances=0,total=0;
+  for(const d of row.deductions){const a=Number(d.amount)||0;if(!a)continue;total+=a;const h=statutoryHead(d.name);
+    if(h==='epf')pf+=a;else if(h==='esic')esi+=a;else if(h==='pt')pt+=a;else{const k=deductionKind(d.name);if(k==='fines')fines+=a;else if(k==='damage')damage+=a;else if(k==='advances')advances+=a;}}
+  const rate=dailyRate(row);
+  return {paidDays:fig(Number(row.paidDays)||0),edDays:Number(row.edDays)?fig(Number(row.edDays)):'',rate:rate?fig(rate):'',wageMode:'Monthly',
+    basic:fig(s.basic),da:fig(s.da),allowances:fig(s.other),overtime:fig(s.overtime),gross:fig(Number(row.gross)||0),
+    totalDeductions:fig(total),deductionsOther:fig(total-pf-esi),deductionsOtherRegister:fig(total-pf-esi-fines-damage-advances),
+    fines:fines?fig(fines):'',damage:damage?fig(damage):'',advances:advances?fig(advances):'',net:fig(Number(row.netPay)||0),
+    employeePf:fig(pf),employeeEsic:fig(esi),pt:pt?fig(pt):''};
 }

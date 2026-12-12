@@ -20,7 +20,10 @@ export function reviewedDigitalLayout(form:DigitalForm):DigitalForm {
   const reviewed=applyFieldReview(sourceReviewedLayout(form));
   return {...reviewed,pages:reviewed.pages.map(p=>({...p,fields:p.fields.map(f=>({...f,size:ANSWER_SIZE}))}))};
 }
-function sourceReviewedLayout(form:DigitalForm):DigitalForm {
+function sourceReviewedLayout(source:DigitalForm):DigitalForm {
+  // The ESIC accident book was downloaded from a consultancy site whose advert (web address, city, phone)
+  // sits in the page footer; it is not part of the statutory form and must not print on Radiant's forms.
+  const form=source.id==='compliance-01'?{...source,pages:source.pages.map(p=>({...p,texts:p.texts.filter(t=>!(t.box[1]>p.height-40&&t.box[1]>800))}))}:source;
   if(form.id==='compliance-16') {
     // The supplied consent sheet leaves almost no name space on its first line.
     // Keep every source word, but move this one label pair to two separate lines.
@@ -54,10 +57,10 @@ function sourceReviewedLayout(form:DigitalForm):DigitalForm {
       {id:'review-name',label:'Employee name',box:[260,168.84,511,183],size:10,factKey:'name',placeholder:true},
       {id:'review-father',label:'Father name',box:[74,210.24,424,224],size:10,factKey:'father',placeholder:true},
       {id:'review-dob',label:'Date of birth',box:[148,320.64,530,336],size:10,factKey:'dob'},
-      {id:'review-birthplace',label:'Place of birth',box:[157,362.04,530,381],size:10},
-      {id:'review-education',label:'Educational qualifications',box:[220,403.44,530,423],size:10},
+      {id:'review-birthplace',label:'Place of birth',box:[157,362.04,530,381],size:10,factKey:'birthplace'},
+      {id:'review-education',label:'Educational qualifications',box:[220,403.44,530,423],size:10,factKey:'education'},
       {id:'review-profession',label:'Profession',box:[142,444.78,530,465],size:10,factKey:'designation'},
-      {id:'review-present-address',label:'Present address',box:[174,486.18,530,513],size:10},
+      {id:'review-present-address',label:'Present address',box:[174,486.18,530,513],size:10,factKey:'presentAddress'},
       {id:'review-permanent-address',label:'Permanent address',box:[189,527.58,530,557],size:10,factKey:'address'},
     ];
     return {...form,pages:form.pages.map((p,i)=>i?p:{...p,fields:[...p.fields, ...fields]})};
