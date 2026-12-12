@@ -1,4 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ArrowUpRight, BookOpen, CircleHelp, Search, X } from "lucide-react";
@@ -73,7 +74,9 @@ export function HelpFinder({ mobile = false }: { mobile?: boolean }) {
   const summaryOf = (g: HelpGuide) => (hindi && g.description_hi ? g.description_hi : g.description);
   const departmentName = DEPARTMENTS.find((d) => d.key === department)?.name;
 
-  return (
+  if (typeof document === "undefined") return null;
+  // Portalled to <body>: the admin shell has transformed ancestors that would break position: fixed.
+  return createPortal(
     <>
       <button
         type="button"
@@ -197,6 +200,7 @@ export function HelpFinder({ mobile = false }: { mobile?: boolean }) {
           )}
         </div>
       ) : null}
-    </>
+    </>,
+    document.body,
   );
 }
