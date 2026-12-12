@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, Download, Image as ImageIcon, Pencil, Plus, Receipt, Trash2, Wallet, X, Clock3, HandCoins } from "lucide-react";
+import { Check, CheckCircle2, Download, Image as ImageIcon, Pencil, Plus, Receipt, Trash2, Wallet, X, Clock3, HandCoins, Map as MapIcon, Calculator, Route as RouteIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -32,6 +32,7 @@ import {
   indiaToday,
   isReimbursable,
   openTransportFile,
+  REIMBURSABLE_MODES,
   reviewExpenses,
   rupees,
   summarizeExpenses,
@@ -40,6 +41,8 @@ import {
 } from "@/lib/transport";
 import { AddExpenseDialog, expenseLabel, type EditableExpense } from "@/components/transport/expenses/AddExpenseDialog";
 import { errorText } from "@/lib/form-copy";
+import { FIELD_TRAVEL_EXPENSE_TYPE, fetchClaimsForExpenses, repriceTravelClaim, type TravelClaim } from "@/lib/field-travel";
+import { TravelRatesDialog, TravelRouteDialog, travelClaimSummary } from "@/components/transport/expenses/FieldTravel";
 
 type Search = { status?: string; id?: string };
 
@@ -170,7 +173,7 @@ function ExpensesPage() {
       const { data, error } = await supabase
         .from(ENTITY as never)
         .select(cols)
-        .or(`and(entry_date.gte.${range.from},entry_date.lte.${range.to}),status.eq.submitted,and(status.eq.approved,payment_mode.in.(Cash,UPI))`)
+        .or(`and(entry_date.gte.${range.from},entry_date.lte.${range.to}),status.eq.submitted,and(status.eq.approved,payment_mode.in.(${REIMBURSABLE_MODES.join(",")}))`)
         .order("entry_date", { ascending: false })
         .order("created_at", { ascending: false })
         .limit(2000);
@@ -184,6 +187,25 @@ function ExpensesPage() {
     },
   });
   const all = useMemo(() => entriesQ.data ?? [], [entriesQ.data]);
+
+  // Field officers' travel claims (one per officer per day): km, rate and route live in fo_travel_claims.
+  const travelIds = useMemo(() => all.filter((r) => r.expense_type === FIELD_TRAVEL_EXPENSE_TYPE).map((r) => r.id), [all]);
+  const travelQ = useQuery({
+    queryKey: [...QK, "travel", travelIds.join(",")],
+    enabled: travelIds.length > 0,
+    queryFn: () => fetchClaimsForExpenses(travelIds),
+  });
+  const travelOf = (r: Row): TravelClaim | undefined => travelQ.data?.get(r.id);
+  const [routeFor, setRouteFor] = useState<{ claim: TravelClaim; officer: string } | null>(null);
+  const [ratesOpen, setRatesOpen] = useState(false);
+  const reprice = useMutation({
+    mutationFn: repriceTravelClaim,
+    onSuccess: (res) => {
+      toast.success(res.amount != null ? `Amount set to ${rupees(Number(res.amount))}` : "Still no rate for one of the vehicles — set it under Travel rates.");
+      void qc.invalidateQueries({ queryKey: QK });
+    },
+    onError: (e) => toast.error(errorText(e, "Could not apply the rates")),
+  });
 
   const inPeriod = (r: Row) => r.entry_date >= range.from && r.entry_date <= range.to;
   const owedRow = (r: Row) => r.status === "approved" && isReimbursable(r.payment_mode);
@@ -281,6 +303,8 @@ function ExpensesPage() {
       { label: "Approve", icon: Check, hidden: !canReview || !(r.status === "submitted" || r.status === "rejected"), onClick: () => review.mutate({ ids: [r.id], action: "approve" }) },
       { label: "Reject", icon: X, destructive: true, hidden: !canReview || !(r.status === "submitted" || r.status === "approved"), onClick: () => setRejectFor([r.id]) },
       { label: "Mark paid back", icon: HandCoins, hidden: !canReview || !owedRow(r), onClick: () => setPayFor([r.id]) },
+      { label: "View route", icon: MapIcon, hidden: !travelOf(r), onClick: () => { const c = travelOf(r); if (c) setRouteFor({ claim: c, officer: r.submitter?.full_name ?? "Officer" }); } },
+      { label: "Apply rates", icon: Calculator, hidden: !canReview || !travelOf(r) || r.status !== "submitted", onClick: () => reprice.mutate(r.id) },
       { label: "Edit", icon: Pencil, hidden: !canReview || r.source !== "office", onClick: () => { setEditing(r); setOpen(true); } },
       { label: "Delete", icon: Trash2, destructive: true, hidden: !canDelete || r.source !== "office", onClick: () => void (async () => {
         if (await confirmAction({ title: "Delete expense?", description: `${vehMap.get(r.vehicle_id) ?? "Vehicle"} • ${expenseLabel(r.expense_type)} • ${rupees(r.amount)}`, confirmText: "Delete", destructive: true })) delMut.mutate(r);
@@ -310,6 +334,7 @@ function ExpensesPage() {
             {permissions.canExport("vehicles") && (
               <Button variant="outline" className="rounded-full" onClick={exportCsv}><Download className="mr-2 h-4 w-4" /> Export</Button>
             )}
+            <Button variant="outline" className="rounded-full" onClick={() => setRatesOpen(true)}><RouteIcon className="mr-2 h-4 w-4" /> Travel rates</Button>
             {canReview && <Button className="rounded-full" onClick={() => setOpen(true)}><Plus className="mr-2 h-4 w-4" /> Add expense</Button>}
           </>
         }
@@ -412,6 +437,7 @@ function ExpensesPage() {
               )}
               {pg.pageRows.map((r) => {
                 const acts = rowActions(r);
+                const travel = travelOf(r);
                 const main = acts.find((a) => a.label === "Approve" || a.label === "Mark paid back");
                 const selectable = canReview && (tab === "submitted" || tab === "owed");
                 return (
@@ -419,7 +445,7 @@ function ExpensesPage() {
                     <td data-label="Vehicle · type" className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         {selectable && <Checkbox checked={selected.has(r.id)} onCheckedChange={() => toggle(r.id)} aria-label="Select expense" />}
-                        <RegisterNameCell name={vehMap.get(r.vehicle_id) ?? "—"} secondary={[expenseLabel(r.expense_type), r.description].filter(Boolean).join(" · ")} />
+                        <RegisterNameCell name={travel ? "Own vehicle" : vehMap.get(r.vehicle_id) ?? "—"} secondary={travel ? `${expenseLabel(r.expense_type)} · ${travelClaimSummary(travel)}` : [expenseLabel(r.expense_type), r.description].filter(Boolean).join(" · ")} />
                       </div>
                     </td>
                     <td data-label="Submitted by" className="px-4 py-3">
@@ -427,19 +453,25 @@ function ExpensesPage() {
                     </td>
                     <td data-label="Date" className="whitespace-nowrap px-4 py-3 tabular-nums">{fmtDate(r.entry_date)}{r.entry_time ? <div className="text-[12px] text-muted-foreground">{r.entry_time.slice(0, 5)}</div> : null}</td>
                     <td data-label="Amount" className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                      <div className="font-medium">{rupees(r.amount)}</div>
+                      <div className="font-medium">{travel && travel.amount == null ? "—" : rupees(r.amount)}</div>
+                      {travel && travel.amount == null && <div className="text-[12px] text-warning">Rate not set</div>}
                       <div className="text-[12px] text-muted-foreground">{ALL_PAYMENT_MODE_LABEL[r.payment_mode] ?? (r.payment_mode || "—")}</div>
                     </td>
                     <td data-label="Fuel" className="whitespace-nowrap px-4 py-3 text-[13px] tabular-nums">
-                      {r.expense_type === "fuel" ? <>{r.quantity ? `${r.quantity} L` : "—"}{r.fuel_type ? ` · ${r.fuel_type}` : ""}<div className="text-[12px] text-muted-foreground">{r.odometer_km ? `${r.odometer_km.toLocaleString("en-IN")} km` : "No km"}</div></> : r.odometer_km ? `${r.odometer_km.toLocaleString("en-IN")} km` : "—"}
+                      {travel ? <>{(Number(travel.total_km) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })} km<div className="text-[12px] text-muted-foreground">{travel.trip_count} {travel.trip_count === 1 ? "trip" : "trips"} · {travel.point_count} GPS points</div></> : r.expense_type === "fuel" ? <>{r.quantity ? `${r.quantity} L` : "—"}{r.fuel_type ? ` · ${r.fuel_type}` : ""}<div className="text-[12px] text-muted-foreground">{r.odometer_km ? `${r.odometer_km.toLocaleString("en-IN")} km` : "No km"}</div></> : r.odometer_km ? `${r.odometer_km.toLocaleString("en-IN")} km` : "—"}
                     </td>
                     <td data-label="Proofs" className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
+                        {travel && (
+                          <Button type="button" size="sm" variant="outline" className="h-8 rounded-full px-2.5 text-[12px]" onClick={() => setRouteFor({ claim: travel, officer: r.submitter?.full_name ?? "Officer" })}>
+                            <MapIcon className="mr-1 h-3.5 w-3.5" /> View route
+                          </Button>
+                        )}
                         <ProofButton value={r.odometer_photo_url} label="Odometer" />
                         <ProofButton value={r.receipt_photo_url} label="Receipt" />
                         <ProofButton value={r.pump_photo_url} label="Pump" />
                         <ProofButton value={r.filling_photo_url} label="Filling" />
-                        {!r.odometer_photo_url && !r.receipt_photo_url && !r.pump_photo_url && !r.filling_photo_url && <span className="text-[12px] text-muted-foreground">No photo</span>}
+                        {!travel && !r.odometer_photo_url && !r.receipt_photo_url && !r.pump_photo_url && !r.filling_photo_url && <span className="text-[12px] text-muted-foreground">No photo</span>}
                       </div>
                     </td>
                     <td data-label="Status" className="px-4 py-3">
@@ -466,6 +498,9 @@ function ExpensesPage() {
       <RejectDialog ids={rejectFor} busy={review.isPending} onClose={() => setRejectFor(null)} onSubmit={(reason) => rejectFor && review.mutate({ ids: rejectFor, action: "reject", reason })} />
       <PayBackDialog ids={payFor} total={all.filter((r) => payFor?.includes(r.id)).reduce((s, r) => s + r.amount, 0)} busy={review.isPending} onClose={() => setPayFor(null)}
         onSubmit={(paidOn, mode, reference) => payFor && review.mutate({ ids: payFor, action: "reimburse", paidOn, mode, reference })} />
+
+      <TravelRatesDialog open={ratesOpen} onOpenChange={setRatesOpen} canEdit={canReview} />
+      <TravelRouteDialog claim={routeFor?.claim ?? null} officer={routeFor?.officer ?? ""} onClose={() => setRouteFor(null)} />
 
       <AddExpenseDialog
         open={open}

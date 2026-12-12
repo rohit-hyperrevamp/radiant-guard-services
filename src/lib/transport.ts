@@ -49,6 +49,7 @@ export const ALL_PAYMENT_MODE_LABEL: Record<string, string> = {
   UPI: "UPI",
   FASTag: "FASTag",
   Company: "Company paid",
+  Own: "Own vehicle (paid by person)",
   Other: "Other",
 };
 
@@ -57,7 +58,7 @@ export function normalizePaymentMode(mode: string | null | undefined): string {
   const k = String(mode ?? "").replace(/[^A-Za-z]/g, "").toLowerCase();
   const map: Record<string, string> = {
     cash: "Cash", upi: "UPI", petrocard: "PetroCard", fuelcard: "PetroCard",
-    fastag: "FASTag", company: "Company", other: "Other",
+    fastag: "FASTag", company: "Company", own: "Own", other: "Other",
   };
   return map[k] ?? String(mode ?? "");
 }
@@ -68,11 +69,13 @@ export function normalizeFuelType(fuel: string | null | undefined): string {
   return map[k] ?? String(fuel ?? "");
 }
 
-/** Money is owed back to the person only when he paid himself (cash / UPI). */
+/** Money is owed back to the person only when he paid himself (cash / UPI / own vehicle travel). */
 export function isReimbursable(mode: string | null | undefined): boolean {
   const m = normalizePaymentMode(mode);
-  return m === "Cash" || m === "UPI";
+  return m === "Cash" || m === "UPI" || m === "Own";
 }
+/** Stored payment modes that are owed back (same list as vehicle_expense_reimbursable). */
+export const REIMBURSABLE_MODES = ["Cash", "UPI", "Own"] as const;
 
 /** What a driver can claim from his phone (besides fuel). */
 export const OTHER_EXPENSE_TYPES = [
@@ -95,7 +98,7 @@ export const EXPENSE_CATEGORY_LABEL: Record<ExpenseCategory, string> = {
 /** The four buckets the Transport Manager totals by. */
 export function expenseCategory(type: string | null | undefined): ExpenseCategory {
   const t = String(type ?? "").trim().toLowerCase();
-  if (t === "fuel") return "fuel";
+  if (t === "fuel" || t === "field_travel") return "fuel";
   if (t === "fastag" || t === "toll") return "fastag";
   if (t === "service" || t === "maintenance" || t === "repair") return "service";
   return "other";

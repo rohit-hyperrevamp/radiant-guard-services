@@ -46,6 +46,7 @@ import { readStoredAuthUser } from "@/lib/auth";
 import { PeopleInsightsCard } from "@/components/PeopleInsightsCard";
 import { usePeopleInsights } from "@/lib/people-insights";
 import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
+import { TravelTracker } from "@/components/field/TravelTracker";
 import { cn } from "@/lib/utils";
 import { ListSkeleton } from "@/components/Skeletons";
 import { RADIANT_BILLING_UNIT_ID } from "@/lib/business-constants";
@@ -868,6 +869,7 @@ function FieldOfficerDashboard() {
 
         <MarkAttendanceCard candidateId={data?.meId ?? null} />
         {data?.meId && <FieldSenseSummary candidateId={data.meId} />}
+        {data?.meId && <TravelTracker />}
 
         {pendingIssuances.length > 0 && (
           <section className="rounded-[var(--r-card)] border border-primary/20 bg-primary/5 p-4">

@@ -38,6 +38,7 @@ const PAYMENT_MODES = [...TRANSPORT_PAYMENT_MODES.map((p) => p.value), "Other"] 
 const PAYMENT_LABEL: Record<string, string> = { PetroCard: "Fuel card", Cash: "Cash", UPI: "UPI", Other: "Other" };
 
 export function expenseLabel(value: string) {
+  if (value === "field_travel") return "Fuel – field travel";
   return EXPENSE_TYPES.find((e) => e.value === value)?.label ?? (value ? value.charAt(0).toUpperCase() + value.slice(1) : "—");
 }
 
