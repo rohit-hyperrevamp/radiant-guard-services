@@ -401,7 +401,27 @@ function RBACPage() {
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (target.scope === "role") await saveRolePermissions(target.id, mapToRows(draft));
-      else await saveOverrides(target.scope, target.id, mapToRows(draft), target.dept);
+      else {
+        const rows = mapToRows(draft);
+        if (target.scope === "employee") {
+          // A saved person row with every switch off is a deliberate block ("no access to this
+          // module for this person"). mapToRows drops all-off cells, which would silently give
+          // the module back through designation/department/role — keep the blocks still all off.
+          const { data, error } = await supabase
+            .from("access_overrides" as never)
+            .select("module_key,sub_module_key,can_view,can_edit,can_delete,can_approve")
+            .eq("scope_type", "employee")
+            .eq("scope_id", target.id);
+          if (error) throw error;
+          for (const b of (data ?? []) as unknown as PermissionRow[]) {
+            if (b.can_view || b.can_edit || b.can_delete || b.can_approve) continue;
+            const cell = draft.get(`${b.module_key}::${b.sub_module_key ?? ""}`);
+            if (cell && (cell.can_view || cell.can_edit || cell.can_delete || cell.can_approve)) continue;
+            rows.push({ role_key: "", module_key: b.module_key, sub_module_key: b.sub_module_key ?? "", can_view: false, can_edit: false, can_delete: false, can_approve: false });
+          }
+        }
+        await saveOverrides(target.scope, target.id, rows, target.dept);
+      }
     },
     onSuccess: async () => {
       const role = rolesQuery.data?.find((r) => r.key === activeRole);
