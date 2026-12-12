@@ -22,6 +22,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { SlitDial, StepBars, NEGATIVE } from "@/components/viz/Viz";
 import { ComplianceAccessGate } from "@/components/ComplianceAccessGate";
 import { ComplianceMonthGuide } from "@/components/ComplianceMonthGuide";
+import { SiteRegistersLauncher } from "@/components/SiteRegistersLauncher";
 import { ComplianceFormLibrary } from "@/components/ComplianceFormLibrary";
 import { InsuranceHeadTiles } from "@/components/InsuranceHeadTiles";
 import { MonthYearPicker } from "@/components/MonthYearPicker";
@@ -249,10 +250,13 @@ function CompliancePage() {
       {/* 2. Insurance registers (GPAIP, ESIC, WC) from processed payroll. */}
       <InsuranceHeadTiles ym={ym} scope="posted" />
 
-      {/* 3. Employee forms (EPF Form 11, PF Form 2, ESIC 37, registers) — one employee at a time. */}
+      {/* 3. Whole-site monthly registers, generated from payroll + attendance. */}
+      <SiteRegistersLauncher ym={ym} />
+
+      {/* 4. Employee forms (EPF Form 11, PF Form 2, ESIC 37, registers) — one employee at a time. */}
       <ComplianceFormLibrary month={ym} />
 
-      {/* 4. Not statutory: operational exceptions across modules, on demand. */}
+      {/* 5. Not statutory: operational exceptions across modules, on demand. */}
       <h2 className="mb-2 mt-6 text-[13px] font-medium text-muted-foreground">Operations health check — not part of statutory compliance</h2>
       {/* Most important first: the compliance score (on demand) and where the exceptions sit. */}
       <div className="mb-4 space-y-3 sm:space-y-4">

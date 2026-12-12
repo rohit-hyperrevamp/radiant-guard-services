@@ -12,6 +12,8 @@ import { fetchAttendedCandidateIds } from "@/lib/period-roster";
 import { mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-names";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { SiteRegistersDialog } from "@/components/statutory/SiteRegisters";
+import type { RegisterPayRow } from "@/lib/site-registers";
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePeriodInvoiceLock } from "@/lib/final-invoice";
 import { UnappliedDeductionsBanner } from "@/components/UnappliedDeductionsBanner";
@@ -89,6 +91,7 @@ const searchSchema = z.object({
   start: z.string(),
   end: z.string(),
   candidate: z.string().optional(),
+  registers: z.string().optional(),
 });
 
 /** Billing add-ons an old snapshot still counted inside total_employer (new ones are flagged and excluded). */
@@ -215,7 +218,7 @@ function pickColumns<T>(rows: Record<string, unknown>[], cols: string[]): T[] {
 
 function PayrollUnitPage() {
   const { unitId } = Route.useParams();
-  const { start, end, candidate: highlightCandidate } = Route.useSearch();
+  const { start, end, candidate: highlightCandidate, registers: registersParam } = Route.useSearch();
   const lastScrolledCandidateRef = useRef<string | null>(null);
   const operationalScope = useOperationalUnitScope();
   const scopeDenied = operationalScope.isScoped && !operationalScope.unitIds.has(unitId);
@@ -733,6 +736,45 @@ function PayrollUnitPage() {
         gross: Number(r.wages!.earnedGross) || 0,
         netPay: Number(r.wages!.netPay) || 0,
       }));
+
+  // Monthly statutory registers: processed snapshot when payroll is processed, else live figures (DRAFT).
+  const [registersOpen, setRegistersOpen] = useState(() => !!registersParam);
+  const registerRows = (): { rows: RegisterPayRow[]; final: boolean } => {
+    const designationOf = new Map(rows.map((r) => [r.id, r.designation as string]));
+    const latest = snapshots.filter((s) => Number(s.version) === lastSnapshotVersion);
+    if (isProcessed && !amendmentPending && latest.length) {
+      return {
+        final: true,
+        rows: latest.map((s) => ({
+          candidateId: String(s.candidate_id),
+          employeeCode: String(s.employee_code ?? ""),
+          name: String(s.full_name ?? ""),
+          paidDays: Number(s.paid_days) || 0,
+          edDays: Number(s.ed_days) || 0,
+          gross: Number(s.gross) || 0,
+          netPay: Number(s.net_pay) || 0,
+          earnings: (s.earnings ?? []) as RegisterPayRow["earnings"],
+          deductions: (s.deductions ?? []) as RegisterPayRow["deductions"],
+          designation: designationOf.get(String(s.candidate_id)) ?? null,
+        })),
+      };
+    }
+    return {
+      final: false,
+      rows: buildPayloadRows().map((r) => ({
+        candidateId: r.candidateId,
+        employeeCode: r.employeeCode,
+        name: r.name,
+        paidDays: r.paidDays,
+        edDays: r.edDays,
+        gross: r.gross,
+        netPay: r.netPay,
+        earnings: r.earnings,
+        deductions: r.deductions,
+        designation: designationOf.get(r.candidateId) ?? null,
+      })),
+    };
+  };
 
   // Employees whose money moved between the last paid snapshot and now.
   // An employee can hold several register rows (one per unit designation), so
@@ -1365,6 +1407,10 @@ function PayrollUnitPage() {
 
       </div>
 
+      {registersOpen && !isLoading && (() => {
+        const reg = registerRows();
+        return <SiteRegistersDialog unitId={unitId} start={start} end={end} rows={reg.rows} final={reg.final} onClose={() => setRegistersOpen(false)} />;
+      })()}
       <TempIdNotice unitId={unitId} periodStart={start} periodEnd={end} />
       <InvoiceAttendanceCard unitId={unitId} periodStart={start} periodEnd={end} />
 
@@ -1383,6 +1429,15 @@ function PayrollUnitPage() {
                 Attendance approved
               </span>
             )}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isLoading || rows.length === 0}
+              title="Muster roll, register of wages, wage slips, overtime, fines, deductions and advances for everyone on this payroll"
+              onClick={() => setRegistersOpen(true)}
+            >
+              Monthly registers
+            </Button>
             <Button
               variant="outline"
               size="sm"
