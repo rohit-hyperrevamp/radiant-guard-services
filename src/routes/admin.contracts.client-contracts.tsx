@@ -3116,6 +3116,14 @@ function ClientContractsPage() {
     if (appliedDeepLink.current) return;
     if (!search.status && !search.tab && !search.renewals && !search.unit) return;
     appliedDeepLink.current = true;
+    // A link from a dashboard lists exactly what it counted: clear filters remembered
+    // from an earlier visit (site, organisation, state, city, window, search).
+    setQuery("");
+    setOrgFilter([]);
+    setUnitFilter([]);
+    setStateFilter([]);
+    setCityFilter([]);
+    setWindowFilter("all");
     if (search.tab && !isHrReadOnly) setTab(search.tab);
     if (search.status) setStatusFilter([search.status]);
     if (search.renewals) {
