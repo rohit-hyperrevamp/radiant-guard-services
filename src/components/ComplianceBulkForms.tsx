@@ -25,7 +25,7 @@ import { complianceFormCatalog } from '@/lib/compliance-form-catalog';
 import { reviewedDigitalLayout } from '@/lib/compliance-reviewed-layout';
 import { autoFillDigital, ANSWER_FONT, type AutofillFacts } from '@/lib/compliance-autofill';
 import { digitalPrintHtml, type DigitalForm, type DigitalPage } from '@/lib/compliance-digital';
-import { digitalSheetSvg } from '@/lib/compliance-digital-render';
+import { digitalSheetSvg, isBlankDigitalPage } from '@/lib/compliance-digital-render';
 import { prefillStatutoryForm, missingStatutoryFields, type DraftValues } from '@/lib/statutory-form-data';
 import type { FormId } from '@/lib/statutory-form-schema';
 import { BULK_FORMS, bulkEmployeeFacts, bulkPeriod, isFemale, latestSnapshots, type BulkRun, type BulkSnapshot, type BulkUnit } from '@/lib/compliance-bulk';
@@ -145,7 +145,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
     const svgs: string[] = []; const pages: DigitalPage[] = [];
     for (const person of chosenPeople) {
       const values = autoFillDigital(form, person.facts);
-      form.pages.forEach((page, i) => { svgs.push(digitalSheetSvg(page, i, values, measure)); pages.push(page); });
+      form.pages.forEach((page, i) => { if (isBlankDigitalPage(page)) return; svgs.push(digitalSheetSvg(page, i, values, measure)); pages.push(page); });
     }
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true'); frame.className = 'digital-print-frame'; document.body.appendChild(frame);

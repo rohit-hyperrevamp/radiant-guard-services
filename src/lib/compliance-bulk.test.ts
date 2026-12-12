@@ -49,3 +49,14 @@ describe('bulk compliance forms', () => {
     expect(highestEducation(null)).toBe('');
   });
 });
+
+describe('blank pages', () => {
+  it('skips supplied empty trailing sheets but keeps real pages', async () => {
+    const fs = await import('node:fs');
+    const { isBlankDigitalPage } = await import('./compliance-digital-render');
+    const page = (id: string, i: number) => JSON.parse(fs.readFileSync(`public/compliance-digital/${id}.json`, 'utf8')).pages[i];
+    expect(isBlankDigitalPage(page('compliance-14', 1))).toBe(true);
+    expect(isBlankDigitalPage(page('compliance-43', 3))).toBe(true);
+    expect(isBlankDigitalPage(page('compliance-14', 0))).toBe(false);
+  });
+});

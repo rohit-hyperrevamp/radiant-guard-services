@@ -42,3 +42,10 @@ export function digitalSheetSvg(page: DigitalPage, pageIndex: number, values: Re
   out.push('</svg>');
   return out.join('');
 }
+
+/** A page with nothing printed on it (some supplied originals end with an empty sheet): skipped in bulk output. */
+export function isBlankDigitalPage(page: DigitalPage): boolean {
+  if (page.texts.length || page.fields.length || page.paths.length) return false;
+  // Artwork that is only its clip definition and an empty group draws nothing.
+  return !(page.sourceArtwork ?? '').replace(/<defs[\s\S]*?<\/defs>/g, '').replace(/<g[^>]*>\s*<\/g>/g, '').trim();
+}
