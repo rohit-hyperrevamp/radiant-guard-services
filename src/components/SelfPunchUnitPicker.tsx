@@ -1,0 +1,59 @@
+import { Button } from "@/components/ui/button";
+import { formatDistance } from "@/lib/self-attendance";
+import type { SelfPunchController } from "@/lib/use-self-punch";
+import { cn } from "@/lib/utils";
+
+/** "Where are you logging in?" — shown when a person is mapped to more than one site. */
+export function SelfPunchUnitPicker({ picker }: { picker: SelfPunchController["picker"] }) {
+  if (!picker.open) return null;
+  return (
+    <div className="modal-scrim fixed inset-0 z-[120] flex items-end justify-center p-3 sm:items-center" onClick={picker.onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Select unit"
+        className="w-full max-w-md rounded-2xl border border-border/60 bg-card p-4 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">Select unit</div>
+        <h4 className="mt-0.5 font-display text-base font-bold text-foreground">Where are you logging in?</h4>
+        <p className="mt-1 text-xs text-muted-foreground">Pick your unit. You must be within {picker.proximityThresholdM}m of it.</p>
+        <div className="mt-3 space-y-2">
+          {picker.nearby.map((n) => {
+            const inRange = n.distance <= picker.proximityThresholdM;
+            return (
+              <button
+                key={n.unit.id}
+                type="button"
+                disabled={picker.busy}
+                onClick={() => picker.onPick(n.unit.id)}
+                className={cn(
+                  "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-medium text-foreground disabled:opacity-60",
+                  inRange ? "border-primary/30 bg-primary/5 hover:bg-primary/10" : "border-border/60 bg-background/60 hover:bg-muted/60",
+                )}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block line-clamp-2">{n.unit.name}</span>
+                  <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    {n.unit.isPrimary ? "Primary" : "Extra duty"}
+                  </span>
+                </span>
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold",
+                    inRange ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+                  )}
+                >
+                  {n.distance < 0 ? "Sets location" : inRange ? formatDistance(n.distance) : `${formatDistance(n.distance)} away`}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <Button variant="ghost" className="mt-3 h-9 w-full text-xs" onClick={picker.onClose} disabled={picker.busy}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}

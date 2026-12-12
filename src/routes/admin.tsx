@@ -66,6 +66,7 @@ import { MobileFab } from "@/components/mobile/MobileFab";
 import { MobileMoreSheet, type MoreSection } from "@/components/mobile/MobileMoreSheet";
 import { useT } from "@/lib/i18n";
 import { NotificationBell } from "@/components/NotificationBell";
+import { WorkDayCompanion } from "@/components/WorkDayCompanion";
 import { ImpersonationBanner, ViewAsUserButton } from "@/components/ImpersonationControls";
 import { AppleNativeSetupCard } from "@/components/AppleNativeSetupCard";
 import { Button } from "@/components/ui/button";
@@ -736,6 +737,7 @@ function AdminLayout() {
         </div>
         <TopModulePills groups={visibleGroups} isActive={isActive} isGroupActive={isGroupActive} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          {!mobileApp && <WorkDayCompanion mobile={false} />}
           {(isSuperAdmin || roleKey === "leadership") && (
             <ViewAsUserButton className="relative inline-grid h-11 w-11 shrink-0 place-items-center rounded-full bg-secondary text-foreground transition hover:bg-secondary/70" />
           )}
@@ -918,6 +920,7 @@ function AdminLayout() {
             fallbackTitle={activeGroup?.label}
             trailing={
               <>
+                <WorkDayCompanion mobile />
                 {(isSuperAdmin || roleKey === "leadership") && (
                   <ViewAsUserButton className="grid h-12 w-12 shrink-0 place-items-center rounded-full text-foreground outline-none transition-colors hover:bg-secondary active:bg-secondary focus-visible:ring-2 focus-visible:ring-ring" />
                 )}
