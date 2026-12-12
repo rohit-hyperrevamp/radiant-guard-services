@@ -1,5 +1,5 @@
 import { digitalKey, type DigitalForm, type DigitalField, type DigitalPage } from './compliance-digital';
-import { prefillStatutoryForm, formDate, type EmployeeFormSource } from './statutory-form-data';
+import { prefillStatutoryForm, formDate, personalPfNumber, type EmployeeFormSource } from './statutory-form-data';
 import { inLedgerScope, ledgerAmount, statutoryHead } from './statutory-heads';
 import type { MonthDed, MonthContrib } from './compliance-month';
 import { complianceFieldMappings } from './compliance-field-mappings';
@@ -30,7 +30,7 @@ export function employeeAutofillFacts(employee:EmployeeFormSource,employer:Emplo
   // Employer registration codes use *Code keys: employerPf/employerEsic are reserved for posted monthly amounts.
   const {employerEsic:employerEsicCode='',...esicFacts}=esic;
   const merged:AutofillFacts={...facts,...pf,...esicFacts,employerEsicCode,employerPfCode:String(employer.pf_number??''),
-    uan:pick(compliance.uan,other.pages_uan),esic:pick(compliance.esic_number,other.pages_esic_no),pf:pick(compliance.pf_number,compliance.epf_number,other.pages_epf_no),
+    uan:pick(compliance.uan,other.pages_uan),esic:pick(compliance.esic_number,other.pages_esic_no),pf:personalPfNumber(pick(compliance.pf_number,compliance.epf_number,other.pages_epf_no),pick(compliance.uan,other.pages_uan)),
     presentAddress:[employee.present_address1,employee.present_address2,employee.present_city,employee.present_district,employee.present_state,employee.present_pincode].map(v=>typeof v==='string'||typeof v==='number'?String(v).trim():'').filter(Boolean).join(', '),
     birthplace:pick(employee.birthplace),education:highestEducation(employee.educations),
     designation:String(employee.designation??''),employeeCode:String(employee.employee_code??''),joining:formDate(employee.preferred_joining_date)||formDate(imported.doj)||formDate(other.pages_doj),bankAccount:String(employee.bank_account_number??''),ifsc:String(employee.bank_ifsc??'')};

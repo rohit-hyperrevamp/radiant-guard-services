@@ -60,3 +60,13 @@ describe('blank pages', () => {
     expect(isBlankDigitalPage(page('compliance-14', 0))).toBe(false);
   });
 });
+
+describe('identifiers that must not be misprinted', () => {
+  it('drops a PF number that is really the UAN and login placeholder e-mails', async () => {
+    const { personalPfNumber, personalEmail } = await import('./statutory-form-data');
+    expect(personalPfNumber('101496240350', '101496240350')).toBe('');
+    expect(personalPfNumber('PUPUN0301952000002983', '101573826998')).toBe('PUPUN0301952000002983');
+    expect(personalEmail('43984@radiantguards.com')).toBe('');
+    expect(personalEmail('ramesh@gmail.com')).toBe('ramesh@gmail.com');
+  });
+});

@@ -6,6 +6,10 @@ const object = (v: unknown): Record<string, unknown> => v && typeof v === "objec
 const text = (v: unknown): string => typeof v === "string" || typeof v === "number" ? String(v).trim() : "";
 /** Saved choices are stored in mixed case ("male", "single"); forms print them capitalised. */
 const capital = (s: string) => s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : "";
+/** Imports saved some UANs in the PF-number field; a PF number is never the 12-digit UAN itself. */
+export const personalPfNumber = (pf: string, uan: string) => pf && pf.replace(/\s/g, "") !== uan.replace(/\s/g, "") ? pf : "";
+/** Login placeholders (<employee code>@radiantguards.com) are not the member's own e-mail. */
+export const personalEmail = (email: string) => /^\d+@radiantguards\.com$/i.test(email) ? "" : email;
 export function formDate(v: unknown): string {
   const s = text(v);
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
@@ -17,13 +21,13 @@ export function prefillStatutoryForm(id: FormId, employee: EmployeeFormSource, e
   const name = text(employee.full_name), father = text(other.father_name);
   // Imported payroll records keep identifiers under other_info.pages_* until the profile is completed.
   const imported = object(other.pages_profile);
-  const pf = text(c.pf_number) || text(c.epf_number) || text(other.pages_epf_no);
   const uan = text(c.uan) || text(other.pages_uan);
+  const pf = personalPfNumber(text(c.pf_number) || text(c.epf_number) || text(other.pages_epf_no), uan);
   const esicNo = text(c.esic_number) || text(other.pages_esic_no);
   const joining = formDate(employee.preferred_joining_date) || formDate(imported.doj) || formDate(other.pages_doj);
   const values: DraftValues = {
     name, father, dob: formDate(employee.date_of_birth), gender: capital(text(employee.gender)), marital: capital(text(employee.marital_status)),
-    email: text(employee.email), mobile: text(employee.personal_mobile) || text(employee.mobile),
+    email: personalEmail(text(employee.email)), mobile: text(employee.personal_mobile) || text(employee.mobile),
     esic: esicNo, uan, pf,
     bank: [employee.bank_account_number, employee.bank_ifsc].map(text).filter(Boolean).join(" / "),
     aadhaar: text(employee.aadhaar_number), pan: text(employee.pan_number), address,
