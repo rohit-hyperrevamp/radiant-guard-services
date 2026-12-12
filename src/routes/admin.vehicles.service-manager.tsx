@@ -50,9 +50,10 @@ function ServiceHistoryPage() {
   const qc = useQueryClient();
   const perms = useCurrentPermissions();
   const canEdit = perms.canSub("vehicles", "service_manager", "edit");
-  const vehiclesQ = useVehicleOptions();
-  const vehicles = vehiclesQ.data ?? [];
-  const vMap = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
+  // Names come from every vehicle (history of removed ones too); pickers offer only those in use.
+  const vehiclesQ = useVehicleOptions({ includeRemoved: true });
+  const vehicles = useMemo(() => (vehiclesQ.data ?? []).filter((v) => v.enabled !== false), [vehiclesQ.data]);
+  const vMap = useMemo(() => new Map((vehiclesQ.data ?? []).map((v) => [v.id, v])), [vehiclesQ.data]);
   const [tab, setTab] = useSessionState<"records" | "due">("admin.vehicles.service:tab", "records");
   const [vehicleFilter, setVehicleFilter] = useSessionState("admin.vehicles.service:vehicle", "all");
   const [search, setSearch] = useSessionState("admin.vehicles.service:search", "");
@@ -124,7 +125,7 @@ function ServiceHistoryPage() {
           </Select>
         }
         search={<RegisterSearch value={search} onChange={setSearch} placeholder="Search vehicle, workshop or work done" />}
-        count={tab === "records" ? `${shown.length.toLocaleString("en-IN")} records` : `${shownDue.length.toLocaleString("en-IN")} vehicles`}
+        count={tab === "records" ? `${shown.length.toLocaleString("en-IN")} ${shown.length === 1 ? "record" : "records"}` : `${shownDue.length.toLocaleString("en-IN")} ${shownDue.length === 1 ? "vehicle" : "vehicles"}`}
       >
         <div className="overflow-x-auto">
           {tab === "records" ? (

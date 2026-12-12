@@ -3,7 +3,7 @@ import { ListSkeleton } from "@/components/Skeletons";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, BookOpen, BriefcaseBusiness, ChevronLeft, FileText, Library, Loader2, Package, Radio, RefreshCw, Scale, Shield, Truck, Users, Wallet } from "lucide-react";
+import { ArrowUpRight, BookOpen, BriefcaseBusiness, ChevronLeft, Download, FileText, Footprints, Library, Loader2, Package, Radio, RefreshCw, Scale, Shield, Truck, Users, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,8 @@ import { Input } from "@/components/ui/input";
 import { matchesSearch } from "@/lib/search-match";
 import { useSessionState } from "@/lib/use-session-state";
 import { errorText } from "@/lib/form-copy";
+import { TrainingStepViewer } from "@/components/TrainingStepViewer";
+import { toast } from "sonner";
 
 const BUCKET = "training";
 
@@ -57,6 +59,9 @@ function MyTrainingPage() {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [viewerLoading, setViewerLoading] = useState(false);
   const [viewerError, setViewerError] = useState<string | null>(null);
+  // Step-by-step guides open one step at a time; other documents open whole.
+  const [stepMode, setStepMode] = useState(true);
+  const [downloading, setDownloading] = useState(false);
 
   const modulesQ = useQuery({
     queryKey: ["my-training-modules"],
@@ -96,10 +101,29 @@ function MyTrainingPage() {
   useEffect(() => {
     let active = true;
     setSignedUrl(null);
+    setStepMode(selected ? isStepGuide(selected) : true);
     if (selected) void loadSignedUrl(selected, () => active);
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
+
+  const downloadPdf = async (m: TrainingModule) => {
+    setDownloading(true);
+    try {
+      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(m.file_path, 600, { download: m.file_name || `${m.title}.pdf` });
+      if (error) throw error;
+      const a = document.createElement("a");
+      a.href = data.signedUrl;
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {
+      toast.error(errorText(e, "Could not download the PDF."));
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const selectedIndex = selected ? modules.findIndex((module) => module.id === selected.id) : -1;
 
@@ -220,15 +244,29 @@ function MyTrainingPage() {
                       Document {selectedIndex + 1} of {modules.length}
                     </p>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="shrink-0"
-                    onClick={() => void loadSignedUrl(selected)}
-                    aria-label="Reload document"
-                  >
-                    <RefreshCw className="h-4 w-4" />
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <div className="hidden rounded-full bg-muted p-0.5 sm:flex" role="group" aria-label="Reading mode">
+                      <Button variant={stepMode ? "default" : "ghost"} size="sm" className="h-7 rounded-full px-3 text-xs" onClick={() => setStepMode(true)}>
+                        <Footprints className="mr-1 h-3.5 w-3.5" />Step by step
+                      </Button>
+                      <Button variant={!stepMode ? "default" : "ghost"} size="sm" className="h-7 rounded-full px-3 text-xs" onClick={() => setStepMode(false)}>
+                        Full document
+                      </Button>
+                    </div>
+                    <Button variant="outline" size="sm" className="h-8" onClick={() => void downloadPdf(selected)} disabled={downloading}>
+                      {downloading ? <Loader2 className="h-4 w-4 animate-spin sm:mr-1" /> : <Download className="h-4 w-4 sm:mr-1" />}
+                      <span className="hidden sm:inline">Download PDF</span>
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="shrink-0"
+                      onClick={() => void loadSignedUrl(selected)}
+                      aria-label="Reload document"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
                 <div className="relative min-h-0 flex-1 bg-muted/30">
                   {viewerLoading ? (
@@ -245,6 +283,8 @@ function MyTrainingPage() {
                         </Button>
                       </div>
                     </div>
+                  ) : signedUrl && (stepMode || isPhone()) ? (
+                    <TrainingStepViewer url={signedUrl} title={selected.title} />
                   ) : signedUrl ? (
                     <iframe
                       key={signedUrl}
@@ -265,6 +305,16 @@ function MyTrainingPage() {
       )}
     </div>
   );
+}
+
+/** Step-by-step guides live under a "guides/" folder; they open one step at a time. */
+function isStepGuide(m: { file_path: string }) {
+  return /(^|\/)guides\//.test(m.file_path);
+}
+
+/** Phones can't show an embedded PDF reliably, so they always read page by page. */
+function isPhone() {
+  return typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches;
 }
 
 const CATEGORY_ICONS = [BriefcaseBusiness, Users, Wallet, Package, Truck, Scale, Users, Shield, Radio, Library];

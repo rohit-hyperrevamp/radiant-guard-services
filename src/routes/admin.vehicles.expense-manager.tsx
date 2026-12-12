@@ -335,7 +335,6 @@ function ExpensesPage() {
               <Button variant="outline" className="rounded-full" onClick={exportCsv}><Download className="mr-2 h-4 w-4" /> Export</Button>
             )}
             <Button variant="outline" className="rounded-full" onClick={() => setRatesOpen(true)}><RouteIcon className="mr-2 h-4 w-4" /> Travel rates</Button>
-            {canReview && <Button className="rounded-full" onClick={() => setOpen(true)}><Plus className="mr-2 h-4 w-4" /> Add expense</Button>}
           </>
         }
         kpis={

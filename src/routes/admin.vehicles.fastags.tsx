@@ -108,8 +108,10 @@ function FastTagManagerPage() {
   const [view, setView] = useSessionState<FastagView>("admin.vehicles.fastags:view", "tags");
   useEffect(() => { if (search.tab) setView(search.tab); }, [search.tab, setView]);
   const openRequests = useOpenRechargeCount(true);
-  const { data: vehicles = [] } = useVehicleOptions();
-  const vMap = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
+  // Names come from every vehicle (history of removed ones too); pickers offer only those in use.
+  const { data: allVehicles = [] } = useVehicleOptions({ includeRemoved: true });
+  const vehicles = useMemo(() => allVehicles.filter((v) => v.enabled !== false), [allVehicles]);
+  const vMap = useMemo(() => new Map(allVehicles.map((v) => [v.id, v])), [allVehicles]);
 
   const { data: items = [] } = useQuery({
     queryKey: QK,

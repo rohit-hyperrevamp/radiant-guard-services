@@ -94,9 +94,10 @@ function TripsPage() {
   const qc = useQueryClient();
   const { trip: focusTrip } = Route.useSearch();
   const today = indiaToday();
-  const vehiclesQ = useVehicleOptions();
-  const vehicles = vehiclesQ.data ?? [];
-  const vMap = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
+  // Names come from every vehicle (history of removed ones too); pickers offer only those in use.
+  const vehiclesQ = useVehicleOptions({ includeRemoved: true });
+  const vehicles = useMemo(() => (vehiclesQ.data ?? []).filter((v) => v.enabled !== false), [vehiclesQ.data]);
+  const vMap = useMemo(() => new Map((vehiclesQ.data ?? []).map((v) => [v.id, v])), [vehiclesQ.data]);
   const [tab, setTab] = useSessionState<"all" | TripStatus>("admin.vehicles.trips:tab", "all");
   const [driverFilter, setDriverFilter] = useSessionState("admin.vehicles.trips:driver", "all");
   const [vehicleFilter, setVehicleFilter] = useSessionState("admin.vehicles.trips:vehicle", "all");

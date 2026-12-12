@@ -6,6 +6,8 @@ export type VehicleOption = {
   id: string;
   vehicle_number: string;
   name: string;
+  /** false = taken off the road (only returned with includeRemoved). */
+  enabled?: boolean;
   owner?: string;
   type?: string;
   fuel_type?: string;
@@ -18,9 +20,14 @@ export type VehicleOption = {
   registration_date?: string | null;
 };
 
-export function useVehicleOptions() {
+/**
+ * Vehicles for pickers (in use only). Pass `{ includeRemoved: true }` for register name lookups so
+ * papers, services and tolls of a vehicle taken off the road still show its number.
+ */
+export function useVehicleOptions(opts: { includeRemoved?: boolean } = {}) {
+  const includeRemoved = !!opts.includeRemoved;
   return useQuery({
-    queryKey: ["admin", "vehicles", "options"],
+    queryKey: ["admin", "vehicles", "options", includeRemoved ? "all" : "in-use"],
     queryFn: async (): Promise<VehicleOption[]> => {
       const { data, error } = await supabase
         .from("vehicles" as never)
@@ -40,11 +47,12 @@ export function useVehicleOptions() {
           .sort((a, b) => a.vehicle_number.localeCompare(b.vehicle_number));
       }
       return rows
-        .filter((r) => Boolean(r.enabled ?? true))
+        .filter((r) => includeRemoved || Boolean(r.enabled ?? true))
         .map((r) => ({
           id: String(r.id),
           vehicle_number: String(r.vehicle_number ?? ""),
           name: String(r.name ?? ""),
+          enabled: Boolean(r.enabled ?? true),
           owner: String(r.owner ?? ""),
           type: String(r.type ?? ""),
           fuel_type: String(r.fuel_type ?? ""),

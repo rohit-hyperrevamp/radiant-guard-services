@@ -68,8 +68,10 @@ function rowTo(r: Record<string, unknown>): Puc {
 
 function PucManagerPage() {
   const qc = useQueryClient();
-  const { data: vehicles = [] } = useVehicleOptions();
-  const vMap = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
+  // Names come from every vehicle (history of removed ones too); pickers offer only those in use.
+  const { data: allVehicles = [] } = useVehicleOptions({ includeRemoved: true });
+  const vehicles = useMemo(() => allVehicles.filter((v) => v.enabled !== false), [allVehicles]);
+  const vMap = useMemo(() => new Map(allVehicles.map((v) => [v.id, v])), [allVehicles]);
 
   const { data: items = [] } = useQuery({
     queryKey: QK,
