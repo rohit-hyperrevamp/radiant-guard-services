@@ -48,7 +48,7 @@ async function loadContext(unitId: string, start: string, end: string, rows: Reg
   const [unitRes, orgRes, people, marks] = await Promise.all([
     supabase
       .from("units")
-      .select("name,code,shipping_address1,shipping_address2,shipping_city,shipping_state,billing_state,pt_state,customers(name,billing_address1,billing_address2,billing_city,billing_state)" as never)
+      .select("name,code,shipping_address1,shipping_address2,shipping_city,shipping_state,billing_state,client_state,pt_state,customers(name,billing_address1,billing_address2,billing_city,billing_state)" as never)
       .eq("id", unitId)
       .maybeSingle(),
     supabase.from("org_settings").select("company_name,registered_address").maybeSingle(),
@@ -78,7 +78,8 @@ async function loadContext(unitId: string, start: string, end: string, rows: Reg
     principal: join(cust.name || u.name, cust.billing_address1, cust.billing_address2, cust.billing_city),
     nature: join(designations.join(", ") || "Security services", u.shipping_city),
     period: `${fmt(start)} to ${fmt(end)}`,
-    state: u.pt_state || u.shipping_state || u.billing_state || null,
+    // First real state value (imported sites can hold the text "Null Null Null").
+    state: [u.pt_state, u.client_state, u.shipping_state, u.billing_state].map((v) => String(v ?? "").trim()).find((v) => v && !/^(null\s*)+$/i.test(v)) ?? null,
     profiles: new Map(
       people.map((p) => [
         p.id,
