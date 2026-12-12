@@ -1,31 +1,60 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "@tanstack/react-router";
 import { format } from "date-fns";
 import {
+  Camera,
   Car,
   CheckCircle2,
+  Clock3,
+  CreditCard,
+  Fingerprint,
   Fuel,
   MapPin,
-  UserRound,
-  Clock3,
+  Phone,
+  Receipt,
   Route,
+  UserRound,
+  Users,
+  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import { useMe } from "@/lib/use-me";
 import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
-import { useVehicleOptions, vehicleLabel } from "@/lib/vehicle-helpers";
+import { capturePhoto } from "@/lib/native-camera";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  EXPENSE_STATUS_LABEL,
+  LOW_FASTAG_BALANCE,
+  OTHER_EXPENSE_TYPES,
+  PAYMENT_MODES,
+  TRANSPORT,
+  TRIP_STATUS_LABEL,
+  dataUrlToBlob,
+  fetchMyManagers,
+  fetchMyVehicles,
+  indiaToday,
+  logFastagToll,
+  nextTripAction,
+  openTransportFile,
+  requestFastagRecharge,
+  rupees,
+  submitExpense,
+  tripAction,
+  tripPurposeLabel,
+  uploadTransportFile,
+  type DriverVehicle,
+  type ExpenseStatus,
+  type TripStatus,
+} from "@/lib/transport";
+
+type Panel = "fuel" | "fastag" | "other" | "trips" | null;
 
 type Trip = {
   id: string;
@@ -33,344 +62,1098 @@ type Trip = {
   from_location: string;
   to_location: string;
   purpose: string;
+  purpose_kind: string | null;
+  passengers: string | null;
+  start_time: string | null;
+  end_time: string | null;
   status: string;
   vehicle_id: string | null;
-  vehicle_label: string;
+  decline_reason: string | null;
 };
 
-type FuelEntry = {
+type MyExpense = {
   id: string;
   entry_date: string;
-  vehicle_label: string;
-  quantity: number | null;
+  expense_type: string;
   amount: number | null;
-  odometer_km: number | null;
-  expense_type: string | null;
+  vehicle_id: string | null;
+  status: string;
+  reject_reason: string | null;
+  reimbursed_on: string | null;
+  reimbursed_mode: string | null;
+  receipt_photo_url: string | null;
+  payment_mode: string | null;
 };
 
-function Card({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
+type RechargeRequest = {
+  id: string;
+  vehicle_id: string;
+  status: string;
+  recharged_amount: number | null;
+  recharged_reference: string | null;
+  created_at: string;
+};
+
+type Toll = { id: string; vehicle_id: string; amount: number; happened_at: string; toll_plaza: string | null };
+
+const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+
+const shiftDate = (iso: string, days: number) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+const timeLabel = (t: string | null) => {
+  if (!t) return "";
+  const [h, m] = t.split(":").map(Number);
+  if (!Number.isFinite(h)) return "";
+  const ampm = h >= 12 ? "PM" : "AM";
+  return `${((h + 11) % 12) + 1}:${String(m ?? 0).padStart(2, "0")} ${ampm}`;
+};
+
+const nowLocalInput = () => {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+};
+
+function getGps(): Promise<{ lat: number; lng: number } | null> {
+  if (typeof navigator === "undefined" || !navigator.geolocation) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 },
+    );
+  });
+}
+
+/** Big "Take photo" button: rear camera first, file picker as fallback; shows a thumbnail. */
+function PhotoButton({
+  label,
+  value,
+  onChange,
+  accept = "image/*",
+}: {
+  label: string;
+  value: Blob | null;
+  onChange: (b: Blob | null) => void;
+  accept?: string;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!value || !value.type.startsWith("image/")) {
+      setPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(value);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [value]);
+
+  const take = async () => {
+    try {
+      const data = await capturePhoto({ title: label });
+      if (data) onChange(dataUrlToBlob(data));
+      else fileRef.current?.click();
+    } catch {
+      fileRef.current?.click();
+    }
+  };
+
   return (
-    <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
+    <div className="min-w-0">
+      <input
+        ref={fileRef}
+        type="file"
+        accept={accept}
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onChange(f);
+          e.target.value = "";
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => void take()}
+        className={cn(
+          "flex min-h-[96px] w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl border-2 border-dashed p-2 text-sm font-medium",
+          value ? "border-emerald-500/60 bg-emerald-500/10 text-foreground" : "border-border bg-muted/40 text-muted-foreground",
+        )}
+      >
+        {preview ? (
+          <img src={preview} alt={label} className="max-h-24 w-auto rounded-lg object-contain" />
+        ) : value ? (
+          <CheckCircle2 className="h-6 w-6 text-emerald-600" />
+        ) : (
+          <Camera className="h-6 w-6" />
+        )}
+        <span>{value ? `${label} ✓ (tap to retake)` : `Take photo: ${label}`}</span>
+      </button>
+    </div>
+  );
+}
+
+function ChoiceRow<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: ReadonlyArray<{ value: T; label: string }>;
+  value: T | "";
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          onClick={() => onChange(o.value)}
+          className={cn(
+            "min-h-[48px] rounded-xl border px-2 text-sm font-medium",
+            value === o.value ? "border-primary bg-primary text-primary-foreground" : "border-border bg-muted/40 text-foreground",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function VehicleSelect({
+  vehicles,
+  value,
+  onChange,
+}: {
+  vehicles: DriverVehicle[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div>
+      <Label className="text-sm">Vehicle</Label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="mt-1 h-12 w-full rounded-xl border border-input bg-background px-3 text-base"
+      >
+        <option value="">Choose vehicle</option>
+        {vehicles.map((v) => (
+          <option key={v.id} value={v.id}>
+            {v.vehicle_number}
+            {v.name ? ` — ${v.name}` : ""}
+            {v.on_my_trip ? " (my trip)" : ""}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function Section({ title, icon, children, id }: { title: string; icon: React.ReactNode; children: React.ReactNode; id?: string }) {
+  return (
+    <section id={id} className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
       <header className="mb-3 flex items-center gap-2">
         <span className="text-primary">{icon}</span>
-        <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
+        <h2 className="text-base font-semibold tracking-tight">{title}</h2>
       </header>
       {children}
     </section>
   );
 }
 
+const RECHARGE_WORDS: Record<string, string> = {
+  requested: "Sent to manager",
+  acknowledged: "Manager has seen it",
+  cancelled: "Not needed",
+};
+
 export function DriverHome() {
   const me = useMe();
   const qc = useQueryClient();
-  const vehiclesQ = useVehicleOptions();
-  const vehicleName = (id: string | null) => {
-    if (!id) return "";
-    const v = vehiclesQ.data?.find((x) => x.id === id);
-    return v ? vehicleLabel(v) : "";
-  };
+  const location = useLocation();
+  const search = (location.search ?? {}) as Record<string, unknown>;
+  const today = indiaToday();
 
-  const leaderQ = useQuery({
-    queryKey: ["driver-leader", me.id],
-    enabled: !!me.id,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("candidates" as never)
-        .select("reports_to")
-        .eq("id", me.id!)
-        .maybeSingle();
-      const rid = (data as { reports_to?: string } | null)?.reports_to;
-      if (!rid) return null;
-      const { data: boss } = await supabase
-        .from("candidates" as never)
-        .select("full_name, mobile")
-        .eq("id", rid)
-        .maybeSingle();
-      return (boss as { full_name: string; mobile: string } | null) ?? null;
-    },
-  });
+  const [panel, setPanel] = useState<Panel>(null);
+  const [highlightTrip, setHighlightTrip] = useState<string | null>(null);
+  const attendanceRef = useRef<HTMLDivElement>(null);
+  const expensesRef = useRef<HTMLDivElement>(null);
+
+  const vehiclesQ = useQuery({ queryKey: ["driver-vehicles", me.id], enabled: !!me.id, queryFn: fetchMyVehicles });
+  const managersQ = useQuery({ queryKey: ["driver-managers", me.id], enabled: !!me.id, queryFn: fetchMyManagers });
+  const vehicles = vehiclesQ.data ?? [];
+  const vehicleById = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
+  const vehicleName = (id: string | null) => (id ? vehicleById.get(id)?.vehicle_number ?? "Vehicle" : "");
 
   const tripsQ = useQuery({
     queryKey: ["driver-trips", me.id],
     enabled: !!me.id,
+    refetchInterval: 60_000,
     queryFn: async (): Promise<Trip[]> => {
       const { data, error } = await supabase
         .from("driver_trips" as never)
-        .select("id,trip_date,from_location,to_location,purpose,status,vehicle_id")
+        .select("id,trip_date,from_location,to_location,purpose,purpose_kind,passengers,start_time,end_time,status,vehicle_id,decline_reason")
         .eq("driver_id", me.id!)
-        .gte("trip_date", format(new Date(), "yyyy-MM-dd"))
+        .gte("trip_date", shiftDate(today, -2))
         .order("trip_date", { ascending: true })
-        .order("created_at", { ascending: true })
-        .limit(20);
+        .order("start_time", { ascending: true, nullsFirst: false })
+        .limit(40);
       if (error) throw error;
-      return ((data as unknown) as Omit<Trip, "vehicle_label">[]).map((t) => ({
-        ...t,
-        vehicle_label: vehicleName(t.vehicle_id),
-      }));
+      return (data as unknown as Trip[]) ?? [];
     },
   });
 
-  const fuelQ = useQuery({
-    queryKey: ["driver-fuel", me.id],
+  const expensesQ = useQuery({
+    queryKey: ["driver-expenses", me.id],
     enabled: !!me.id,
-    queryFn: async (): Promise<FuelEntry[]> => {
+    queryFn: async (): Promise<MyExpense[]> => {
       const { data, error } = await supabase
         .from("vehicle_fuel_entries" as never)
-        .select("id,entry_date,vehicle_id,quantity,amount,odometer_km,expense_type,notes")
+        .select("id,entry_date,expense_type,amount,vehicle_id,status,reject_reason,reimbursed_on,reimbursed_mode,receipt_photo_url,payment_mode")
+        .eq("submitted_by", me.id!)
         .order("entry_date", { ascending: false })
         .order("created_at", { ascending: false })
-        .limit(50);
+        .limit(20);
       if (error) throw error;
-      const rows = ((data as unknown) as Array<Record<string, unknown>>) ?? [];
-      return rows
-        .filter((r) => String(r.notes ?? "").includes(me.fullName))
-        .slice(0, 10)
-        .map((r) => ({
-          id: String(r.id),
-          entry_date: String(r.entry_date),
-          vehicle_label: vehicleName((r.vehicle_id as string) ?? null),
-          quantity: r.quantity == null ? null : Number(r.quantity),
-          amount: r.amount == null ? null : Number(r.amount),
-          odometer_km: r.odometer_km == null ? null : Number(r.odometer_km),
-          expense_type: (r.expense_type as string) ?? null,
-        }));
+      return (data as unknown as MyExpense[]) ?? [];
     },
   });
 
-  const ackTrip = useMutation({
-    mutationFn: async (tripId: string) => {
-      const { error } = await supabase
-        .from("driver_trips" as never)
-        .update({ status: "acknowledged", acknowledged_at: new Date().toISOString() } as never)
-        .eq("id", tripId);
+  const rechargesQ = useQuery({
+    queryKey: ["driver-fastag-requests", me.id],
+    enabled: !!me.id,
+    queryFn: async (): Promise<RechargeRequest[]> => {
+      const { data, error } = await supabase
+        .from("fastag_recharge_requests" as never)
+        .select("id,vehicle_id,status,recharged_amount,recharged_reference,created_at")
+        .eq("requested_by", me.id!)
+        .order("created_at", { ascending: false })
+        .limit(5);
       if (error) throw error;
+      return (data as unknown as RechargeRequest[]) ?? [];
     },
-    onSuccess: () => {
-      toast.success("Trip acknowledged");
-      qc.invalidateQueries({ queryKey: ["driver-trips", me.id] });
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not acknowledge"),
   });
 
-  const completeTrip = useMutation({
-    mutationFn: async (tripId: string) => {
-      const { error } = await supabase
-        .from("driver_trips" as never)
-        .update({ status: "completed", completed_at: new Date().toISOString() } as never)
-        .eq("id", tripId);
+  const tollsQ = useQuery({
+    queryKey: ["driver-fastag-tolls", me.id],
+    enabled: !!me.id,
+    queryFn: async (): Promise<Toll[]> => {
+      const { data, error } = await supabase
+        .from("fastag_transactions" as never)
+        .select("id,vehicle_id,amount,happened_at,toll_plaza")
+        .eq("submitted_by", me.id!)
+        .eq("kind", "toll")
+        .order("happened_at", { ascending: false })
+        .limit(5);
       if (error) throw error;
+      return (data as unknown as Toll[]) ?? [];
     },
-    onSuccess: () => {
-      toast.success("Trip completed");
-      qc.invalidateQueries({ queryKey: ["driver-trips", me.id] });
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not update"),
-  });
-
-  // Fuel / expense form
-  const [vehicleId, setVehicleId] = useState("");
-  const [expenseType, setExpenseType] = useState("fuel");
-  const [quantity, setQuantity] = useState("");
-  const [amount, setAmount] = useState("");
-  const [odometer, setOdometer] = useState("");
-  const [place, setPlace] = useState("");
-
-  const saveFuel = useMutation({
-    mutationFn: async () => {
-      if (!vehicleId) throw new Error("Choose the vehicle");
-      if (!amount || Number(amount) <= 0) throw new Error("Enter the amount");
-      const qty = quantity ? Number(quantity) : null;
-      const amt = Number(amount);
-      const { error } = await supabase.from("vehicle_fuel_entries" as never).insert({
-        vehicle_id: vehicleId,
-        entry_date: format(new Date(), "yyyy-MM-dd"),
-        entry_time: format(new Date(), "HH:mm:ss"),
-        expense_type: expenseType,
-        fuel_type: expenseType === "fuel" ? "diesel" : null,
-        quantity: qty,
-        rate: qty && qty > 0 ? Math.round((amt / qty) * 100) / 100 : null,
-        amount: amt,
-        odometer_km: odometer ? Number(odometer) : null,
-        location_text: place || null,
-        payment_mode: "cash",
-        notes: `By ${me.fullName} (driver app)`,
-      } as never);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Expense saved");
-      setQuantity(""); setAmount(""); setOdometer(""); setPlace("");
-      qc.invalidateQueries({ queryKey: ["driver-fuel", me.id] });
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
   });
 
   const trips = tripsQ.data ?? [];
-  const pending = useMemo(() => trips.filter((t) => t.status === "pending"), [trips]);
+  const visibleTrips = useMemo(
+    () => trips.filter((t) => t.trip_date >= today || ["pending", "accepted", "started"].includes(t.status) || t.trip_date >= shiftDate(today, -2)),
+    [trips, today],
+  );
+  const waiting = trips.filter((t) => t.status === "pending").length;
+  const activeTripFor = (vehicleId: string) =>
+    trips.find((t) => t.vehicle_id === vehicleId && t.trip_date === today && (t.status === "started" || t.status === "accepted"))?.id ?? null;
 
-  // A vehicle is "theirs" only while a trip assigns it — pending or
-  // acknowledged, today or upcoming. Drivers never see the full fleet.
-  const assignedVehicles = useMemo(() => {
-    const ids = new Set(
-      trips
-        .filter((t) => (t.status === "pending" || t.status === "acknowledged") && t.vehicle_id)
-        .map((t) => t.vehicle_id as string),
-    );
-    return (vehiclesQ.data ?? []).filter((v) => ids.has(v.id));
-  }, [trips, vehiclesQ.data]);
+  // Deep links from notifications.
+  const deepTrip = typeof search.trip === "string" ? search.trip : null;
+  const deepDriver = typeof search.driver === "string" ? search.driver : null;
+  useEffect(() => {
+    if (deepTrip) {
+      setHighlightTrip(deepTrip);
+      setPanel("trips");
+    } else if (deepDriver === "fastag") {
+      setPanel("fastag");
+    } else if (deepDriver === "expenses") {
+      setTimeout(() => expensesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
+    }
+  }, [deepTrip, deepDriver]);
 
-  // Auto-select when exactly one vehicle is currently assigned.
-  if (!vehicleId && assignedVehicles.length === 1) setVehicleId(assignedVehicles[0].id);
+  const refreshExpenses = () => {
+    void qc.invalidateQueries({ queryKey: ["driver-expenses", me.id] });
+  };
+
+  const expenses = expensesQ.data ?? [];
+  const waitingTotal = expenses.filter((e) => e.status === "submitted").reduce((s, e) => s + Number(e.amount ?? 0), 0);
+  const owedTotal = expenses
+    .filter((e) => e.status === "approved" && (e.payment_mode === "Cash" || e.payment_mode === "UPI"))
+    .reduce((s, e) => s + Number(e.amount ?? 0), 0);
+
+  const manager = managersQ.data?.[0];
+
+  const tiles: Array<{ key: Exclude<Panel, null> | "attendance"; label: string; icon: React.ReactNode; badge?: number }> = [
+    { key: "fuel", label: "Fuel fill-up", icon: <Fuel className="h-7 w-7" /> },
+    { key: "fastag", label: TRANSPORT.fastag, icon: <CreditCard className="h-7 w-7" /> },
+    { key: "other", label: "Other expense", icon: <Receipt className="h-7 w-7" /> },
+    { key: "trips", label: "My trips", icon: <Route className="h-7 w-7" />, badge: waiting },
+    { key: "attendance", label: "Attendance", icon: <Fingerprint className="h-7 w-7" /> },
+  ];
 
   return (
     <div className="mx-auto w-full max-w-xl space-y-4 pb-8">
       <header className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
         <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <Car className="h-5 w-5" />
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <Car className="h-6 w-6" />
           </span>
           <div className="min-w-0">
-            <p className="truncate text-base font-semibold">{me.fullName || "Driver"}</p>
-            <p className="text-xs text-muted-foreground">{me.designation || "Driver"} · Transport</p>
+            <p className="truncate text-lg font-semibold">{me.fullName || "Driver"}</p>
+            <p className="text-sm text-muted-foreground">Driver · {TRANSPORT.module}</p>
           </div>
         </div>
-        <div className="mt-3 flex items-center gap-2 rounded-xl bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-          <UserRound className="h-3.5 w-3.5" />
-          {leaderQ.data ? (
-            <span>
-              Reporting to <span className="font-medium text-foreground">{leaderQ.data.full_name}</span>
-              {leaderQ.data.mobile ? ` · ${leaderQ.data.mobile}` : ""}
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-muted/50 px-3 py-2 text-sm">
+          <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
+            <UserRound className="h-4 w-4 shrink-0" />
+            <span className="truncate">
+              {TRANSPORT.manager}: <span className="font-medium text-foreground">{manager?.full_name ?? "not set"}</span>
             </span>
-          ) : (
-            <span>Reporting to Transport Head</span>
-          )}
+          </span>
+          {manager?.mobile ? (
+            <a href={`tel:${manager.mobile}`} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground">
+              <Phone className="h-4 w-4" /> Call
+            </a>
+          ) : null}
         </div>
       </header>
 
-      <MarkAttendanceCard candidateId={me.id} compact />
-
-      <Card title={`My trips${pending.length ? ` (${pending.length} new)` : ""}`} icon={<Route className="h-4 w-4" />}>
-        {tripsQ.isLoading ? (
-          <p className="text-xs text-muted-foreground">Loading…</p>
-        ) : trips.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No trips assigned yet. You'll get a notification when one is assigned.</p>
-        ) : (
-          <ul className="space-y-2">
-            {trips.map((t) => (
-              <li key={t.id} className="rounded-xl border border-border/50 p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-1 text-sm font-medium">
-                      <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
-                      <span className="truncate">{t.from_location || "Office"} → {t.to_location || "Destination"}</span>
-                    </p>
-                    <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-                      <Clock3 className="h-3 w-3" />
-                      {format(new Date(`${t.trip_date}T00:00:00`), "dd MMM yyyy")}
-                      {t.vehicle_label ? ` · ${t.vehicle_label}` : ""}
-                    </p>
-                    {t.purpose ? <p className="mt-0.5 text-xs text-muted-foreground">{t.purpose}</p> : null}
-                  </div>
-                  {t.status === "pending" ? (
-                    <Button size="sm" onClick={() => ackTrip.mutate(t.id)} disabled={ackTrip.isPending}>
-                      Acknowledge
-                    </Button>
-                  ) : t.status === "acknowledged" ? (
-                    <Button size="sm" variant="outline" onClick={() => completeTrip.mutate(t.id)} disabled={completeTrip.isPending}>
-                      Complete
-                    </Button>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> {t.status}
-                    </span>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
-      <Card title="Add fuel / expense" icon={<Fuel className="h-4 w-4" />}>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="col-span-2">
-            <Label className="text-xs">Vehicle</Label>
-            {assignedVehicles.length === 0 ? (
-              <p className="mt-1 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-                No vehicle assigned to you right now. When a trip with a vehicle is assigned, it will appear here.
-              </p>
-            ) : (
-              <Select value={vehicleId} onValueChange={setVehicleId}>
-                <SelectTrigger className="mt-1"><SelectValue placeholder="Choose vehicle" /></SelectTrigger>
-                <SelectContent>
-                  {assignedVehicles.map((v) => (
-                    <SelectItem key={v.id} value={v.id}>{vehicleLabel(v)}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+      <div className="grid grid-cols-2 gap-3">
+        {tiles.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => {
+              if (t.key === "attendance") attendanceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+              else setPanel(t.key);
+            }}
+            className={cn(
+              "relative flex min-h-[104px] flex-col items-center justify-center gap-2 rounded-2xl border border-border/60 bg-card p-3 text-center text-base font-semibold shadow-sm active:scale-[0.98]",
+              t.key === "attendance" && "col-span-2 min-h-[72px] flex-row",
             )}
-          </div>
+          >
+            <span className="text-primary">{t.icon}</span>
+            {t.label}
+            {t.badge ? (
+              <span className="absolute right-3 top-3 inline-flex min-w-6 items-center justify-center rounded-full bg-destructive px-2 py-0.5 text-xs font-bold text-destructive-foreground">
+                {t.badge}
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+
+      {waiting > 0 && (
+        <button
+          type="button"
+          onClick={() => setPanel("trips")}
+          className="w-full rounded-2xl bg-primary px-4 py-3 text-left text-base font-semibold text-primary-foreground"
+        >
+          {waiting === 1 ? "1 new trip — tap to accept" : `${waiting} new trips — tap to accept`}
+        </button>
+      )}
+
+      <div ref={attendanceRef} className="scroll-mt-20">
+        <MarkAttendanceCard candidateId={me.id} compact />
+      </div>
+
+      <div ref={expensesRef} className="scroll-mt-20">
+        <Section title="My expenses" icon={<Wallet className="h-5 w-5" />}>
+          <p className="mb-3 text-sm text-muted-foreground">
+            Waiting: <span className="font-semibold text-foreground">{rupees(waitingTotal)}</span> · Approved (to be paid back):{" "}
+            <span className="font-semibold text-foreground">{rupees(owedTotal)}</span>
+          </p>
+          {expensesQ.isLoading ? (
+            <p className="text-sm text-muted-foreground">Loading…</p>
+          ) : expensesQ.error ? (
+            <p className="text-sm text-destructive">Your expenses could not load.</p>
+          ) : expenses.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No expenses yet.</p>
+          ) : (
+            <ul className="divide-y divide-border/50">
+              {expenses.map((e) => (
+                <li key={e.id}>
+                  <button
+                    type="button"
+                    className="flex w-full items-start justify-between gap-3 py-3 text-left"
+                    onClick={() => {
+                      if (!e.receipt_photo_url) return;
+                      openTransportFile(e.receipt_photo_url).catch(() => toast.error("The photo could not open."));
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium capitalize">
+                        {e.expense_type} · {vehicleName(e.vehicle_id)}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {format(new Date(`${e.entry_date}T00:00:00`), "dd MMM")} ·{" "}
+                        {EXPENSE_STATUS_LABEL[e.status as ExpenseStatus] ?? e.status}
+                      </p>
+                      {e.status === "rejected" && e.reject_reason ? (
+                        <p className="text-sm text-destructive">{e.reject_reason}</p>
+                      ) : null}
+                      {e.status === "reimbursed" && e.reimbursed_on ? (
+                        <p className="text-sm text-emerald-600">
+                          Paid back on {format(new Date(`${e.reimbursed_on}T00:00:00`), "dd MMM")}
+                          {e.reimbursed_mode ? ` by ${e.reimbursed_mode}` : ""}
+                        </p>
+                      ) : null}
+                    </div>
+                    <span className="shrink-0 text-base font-semibold">{rupees(e.amount)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      </div>
+
+      <FuelDialog
+        open={panel === "fuel"}
+        onClose={() => setPanel(null)}
+        vehicles={vehicles}
+        activeTripFor={activeTripFor}
+        onSaved={refreshExpenses}
+      />
+      <OtherExpenseDialog
+        open={panel === "other"}
+        onClose={() => setPanel(null)}
+        vehicles={vehicles}
+        activeTripFor={activeTripFor}
+        onSaved={refreshExpenses}
+      />
+      <FastagDialog
+        open={panel === "fastag"}
+        onClose={() => setPanel(null)}
+        vehicles={vehicles}
+        activeTripFor={activeTripFor}
+        requests={rechargesQ.data ?? []}
+        tolls={tollsQ.data ?? []}
+        vehicleName={vehicleName}
+        onSaved={() => {
+          void qc.invalidateQueries({ queryKey: ["driver-fastag-requests", me.id] });
+          void qc.invalidateQueries({ queryKey: ["driver-fastag-tolls", me.id] });
+          void qc.invalidateQueries({ queryKey: ["driver-vehicles", me.id] });
+        }}
+      />
+      <TripsDialog
+        open={panel === "trips"}
+        onClose={() => {
+          setPanel(null);
+          setHighlightTrip(null);
+        }}
+        trips={visibleTrips}
+        loading={tripsQ.isLoading}
+        highlight={highlightTrip}
+        vehicleName={vehicleName}
+        onChanged={() => {
+          void qc.invalidateQueries({ queryKey: ["driver-trips", me.id] });
+          void qc.invalidateQueries({ queryKey: ["driver-vehicles", me.id] });
+        }}
+      />
+    </div>
+  );
+}
+
+function defaultVehicle(vehicles: DriverVehicle[]) {
+  return vehicles.find((v) => v.on_my_trip)?.id ?? "";
+}
+
+function useVehicleChoice(open: boolean, vehicles: DriverVehicle[]) {
+  const [vehicleId, setVehicleId] = useState("");
+  useEffect(() => {
+    if (open && !vehicleId) setVehicleId(defaultVehicle(vehicles));
+  }, [open, vehicles, vehicleId]);
+  return [vehicleId, setVehicleId] as const;
+}
+
+function FuelDialog({
+  open,
+  onClose,
+  vehicles,
+  activeTripFor,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  vehicles: DriverVehicle[];
+  activeTripFor: (vehicleId: string) => string | null;
+  onSaved: () => void;
+}) {
+  const [vehicleId, setVehicleId] = useVehicleChoice(open, vehicles);
+  const [mode, setMode] = useState<"PetroCard" | "Cash" | "UPI" | "">("");
+  const [litres, setLitres] = useState("");
+  const [amount, setAmount] = useState("");
+  const [km, setKm] = useState("");
+  const [odoPhoto, setOdoPhoto] = useState<Blob | null>(null);
+  const [receipt, setReceipt] = useState<Blob | null>(null);
+
+  const reset = () => {
+    setMode("");
+    setLitres("");
+    setAmount("");
+    setKm("");
+    setOdoPhoto(null);
+    setReceipt(null);
+  };
+
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!vehicleId) throw new Error("Choose the vehicle");
+      if (!mode) throw new Error("Choose how you paid");
+      if (!(Number(litres) > 0)) throw new Error("Enter the litres filled");
+      if (!(Number(amount) > 0)) throw new Error("Enter the amount paid");
+      if (!(Number(km) > 0)) throw new Error("Enter the odometer km");
+      if (!odoPhoto) throw new Error("Take a photo of the odometer");
+      if (!receipt) throw new Error("Take a photo of the receipt");
+      const [gps, odoPath, receiptPath] = await Promise.all([
+        getGps(),
+        uploadTransportFile(odoPhoto, "odometer", { kind: "me" }),
+        uploadTransportFile(receipt, "fuel-receipt", { kind: "me" }),
+      ]);
+      const v = vehicles.find((x) => x.id === vehicleId);
+      await submitExpense({
+        vehicle_id: vehicleId,
+        expense_type: "fuel",
+        fuel_type: v?.fuel_type || null,
+        amount: Number(amount),
+        quantity: Number(litres),
+        odometer_km: Math.round(Number(km)),
+        payment_mode: mode,
+        odometer_photo: odoPath,
+        receipt_photo: receiptPath,
+        lat: gps?.lat ?? null,
+        lng: gps?.lng ?? null,
+        trip_id: activeTripFor(vehicleId),
+      });
+    },
+    onSuccess: () => {
+      toast.success("Fuel fill-up sent to your manager");
+      reset();
+      onSaved();
+      onClose();
+    },
+    onError: (e) => toast.error(errText(e, "Could not save. Try again.")),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && !save.isPending && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Fuel fill-up</DialogTitle>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate();
+          }}
+        >
+          <VehicleSelect vehicles={vehicles} value={vehicleId} onChange={setVehicleId} />
           <div>
-            <Label className="text-xs">Type</Label>
-            <Select value={expenseType} onValueChange={setExpenseType}>
-              <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="fuel">Fuel</SelectItem>
-                <SelectItem value="toll">Toll</SelectItem>
-                <SelectItem value="parking">Parking</SelectItem>
-                <SelectItem value="repair">Repair</SelectItem>
-                <SelectItem value="other">Other</SelectItem>
-              </SelectContent>
-            </Select>
+            <Label className="text-sm">Paid by</Label>
+            <div className="mt-1">
+              <ChoiceRow options={PAYMENT_MODES} value={mode} onChange={setMode} />
+            </div>
           </div>
-          <div>
-            <Label className="text-xs">Amount (₹)</Label>
-            <Input className="mt-1" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
-          </div>
-          {expenseType === "fuel" && (
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs">Litres</Label>
-              <Input className="mt-1" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="0" />
+              <Label className="text-sm">Litres</Label>
+              <Input className="mt-1 h-12 text-base" inputMode="decimal" value={litres} onChange={(e) => setLitres(e.target.value)} placeholder="0" />
+            </div>
+            <div>
+              <Label className="text-sm">Amount (₹)</Label>
+              <Input className="mt-1 h-12 text-base" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
+            </div>
+            <div className="col-span-2">
+              <Label className="text-sm">Odometer (km)</Label>
+              <Input className="mt-1 h-12 text-base" inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value)} placeholder="e.g. 45210" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <PhotoButton label="Odometer" value={odoPhoto} onChange={setOdoPhoto} />
+            <PhotoButton label="Receipt" value={receipt} onChange={setReceipt} />
+          </div>
+          <Button type="submit" className="h-12 w-full text-base" disabled={save.isPending}>
+            {save.isPending ? "Sending…" : "Send"}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function OtherExpenseDialog({
+  open,
+  onClose,
+  vehicles,
+  activeTripFor,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  vehicles: DriverVehicle[];
+  activeTripFor: (vehicleId: string) => string | null;
+  onSaved: () => void;
+}) {
+  const [vehicleId, setVehicleId] = useVehicleChoice(open, vehicles);
+  const [type, setType] = useState<string>("");
+  const [amount, setAmount] = useState("");
+  const [mode, setMode] = useState<"Cash" | "UPI" | "">("");
+  const [photo, setPhoto] = useState<Blob | null>(null);
+  const [note, setNote] = useState("");
+
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!vehicleId) throw new Error("Choose the vehicle");
+      if (!type) throw new Error("Choose what you paid for");
+      if (!(Number(amount) > 0)) throw new Error("Enter the amount paid");
+      if (!mode) throw new Error("Choose how you paid");
+      if (!photo) throw new Error("Take a photo of the bill");
+      const [gps, path] = await Promise.all([getGps(), uploadTransportFile(photo, `${type}-bill`, { kind: "me" })]);
+      await submitExpense({
+        vehicle_id: vehicleId,
+        expense_type: type,
+        amount: Number(amount),
+        payment_mode: mode,
+        receipt_photo: path,
+        description: note.trim(),
+        lat: gps?.lat ?? null,
+        lng: gps?.lng ?? null,
+        trip_id: activeTripFor(vehicleId),
+      });
+    },
+    onSuccess: () => {
+      toast.success("Expense sent to your manager");
+      setType("");
+      setAmount("");
+      setMode("");
+      setPhoto(null);
+      setNote("");
+      onSaved();
+      onClose();
+    },
+    onError: (e) => toast.error(errText(e, "Could not save. Try again.")),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && !save.isPending && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Other expense</DialogTitle>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate();
+          }}
+        >
+          <VehicleSelect vehicles={vehicles} value={vehicleId} onChange={setVehicleId} />
+          <div>
+            <Label className="text-sm">What for</Label>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {OTHER_EXPENSE_TYPES.map((t) => (
+                <button
+                  key={t.value}
+                  type="button"
+                  onClick={() => setType(t.value)}
+                  className={cn(
+                    "min-h-[44px] rounded-full border px-4 text-sm font-medium",
+                    type === t.value ? "border-primary bg-primary text-primary-foreground" : "border-border bg-muted/40",
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <Label className="text-sm">Amount (₹)</Label>
+            <Input className="mt-1 h-12 text-base" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
+          </div>
+          <div>
+            <Label className="text-sm">Paid by</Label>
+            <div className="mt-1">
+              <ChoiceRow
+                options={PAYMENT_MODES.filter((m) => m.value !== "PetroCard") as Array<{ value: "Cash" | "UPI"; label: string }>}
+                value={mode}
+                onChange={setMode}
+              />
+            </div>
+          </div>
+          <PhotoButton label="Bill" value={photo} onChange={setPhoto} />
+          <div>
+            <Label className="text-sm">Note (optional)</Label>
+            <Input className="mt-1 h-12 text-base" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Parking at client office" />
+          </div>
+          <Button type="submit" className="h-12 w-full text-base" disabled={save.isPending}>
+            {save.isPending ? "Sending…" : "Send"}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FastagDialog({
+  open,
+  onClose,
+  vehicles,
+  activeTripFor,
+  requests,
+  tolls,
+  vehicleName,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  vehicles: DriverVehicle[];
+  activeTripFor: (vehicleId: string) => string | null;
+  requests: RechargeRequest[];
+  tolls: Toll[];
+  vehicleName: (id: string | null) => string;
+  onSaved: () => void;
+}) {
+  const [vehicleId, setVehicleId] = useVehicleChoice(open, vehicles);
+  const [shot, setShot] = useState<Blob | null>(null);
+  const [amount, setAmount] = useState("");
+  const [when, setWhen] = useState(nowLocalInput());
+  const [plaza, setPlaza] = useState("");
+  const [balance, setBalance] = useState("");
+  const [askOpen, setAskOpen] = useState(false);
+  const [askNote, setAskNote] = useState("");
+
+  useEffect(() => {
+    if (open) setWhen(nowLocalInput());
+  }, [open]);
+
+  const vehicle = vehicles.find((v) => v.id === vehicleId);
+  const bal = vehicle?.fastag_balance ?? null;
+  const low = bal != null && bal < LOW_FASTAG_BALANCE;
+  const openRequest = requests.find((r) => r.vehicle_id === vehicleId && (r.status === "requested" || r.status === "acknowledged"));
+
+  const addToll = useMutation({
+    mutationFn: async () => {
+      if (!vehicleId) throw new Error("Choose the vehicle");
+      if (!shot) throw new Error("Add the toll message screenshot");
+      if (!(Number(amount) > 0)) throw new Error("Enter the toll amount");
+      const path = await uploadTransportFile(shot, "toll", { kind: "me" });
+      await logFastagToll({
+        vehicle_id: vehicleId,
+        amount: Number(amount),
+        happened_at: when ? new Date(when).toISOString() : null,
+        toll_plaza: plaza.trim(),
+        balance_after: balance.trim() ? Number(balance) : null,
+        screenshot_path: path,
+        trip_id: activeTripFor(vehicleId),
+      });
+    },
+    onSuccess: () => {
+      toast.success("Toll saved");
+      setShot(null);
+      setAmount("");
+      setPlaza("");
+      setBalance("");
+      setWhen(nowLocalInput());
+      onSaved();
+    },
+    onError: (e) => toast.error(errText(e, "Could not save. Try again.")),
+  });
+
+  const ask = useMutation({
+    mutationFn: async () => {
+      if (!vehicleId) throw new Error("Choose the vehicle");
+      await requestFastagRecharge(vehicleId, bal, askNote.trim());
+    },
+    onSuccess: () => {
+      toast.success("Recharge request sent to your manager");
+      setAskOpen(false);
+      setAskNote("");
+      onSaved();
+    },
+    onError: (e) => toast.error(errText(e, "Could not send. Try again.")),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && !addToll.isPending && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{TRANSPORT.fastag}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4">
+          <VehicleSelect vehicles={vehicles} value={vehicleId} onChange={setVehicleId} />
+          {vehicleId ? (
+            <div className={cn("flex items-center justify-between rounded-xl px-3 py-2 text-sm", low ? "bg-destructive/10 text-destructive" : "bg-muted/50")}>
+              <span>
+                Balance: <span className="font-semibold">{bal == null ? "not known" : rupees(bal)}</span>
+                {low ? " · Low" : ""}
+              </span>
+              {openRequest ? (
+                <span className="text-xs font-medium">{RECHARGE_WORDS[openRequest.status]}</span>
+              ) : (
+                <Button type="button" size="sm" variant={low ? "default" : "outline"} onClick={() => setAskOpen((v) => !v)}>
+                  Ask for recharge
+                </Button>
+              )}
+            </div>
+          ) : null}
+          {askOpen && !openRequest ? (
+            <div className="space-y-2 rounded-xl border border-border p-3">
+              <Label className="text-sm">Note for your manager (optional)</Label>
+              <Input className="h-12 text-base" value={askNote} onChange={(e) => setAskNote(e.target.value)} placeholder="e.g. Long trip tomorrow" />
+              <Button type="button" className="h-11 w-full" disabled={ask.isPending} onClick={() => ask.mutate()}>
+                {ask.isPending ? "Sending…" : "Send recharge request"}
+              </Button>
+            </div>
+          ) : null}
+
+          <form
+            className="space-y-3 rounded-2xl border border-border/60 p-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              addToll.mutate();
+            }}
+          >
+            <p className="text-base font-semibold">Add toll</p>
+            <PhotoButton label="Toll message screenshot" value={shot} onChange={setShot} />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-sm">Amount (₹)</Label>
+                <Input className="mt-1 h-12 text-base" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
+              </div>
+              <div>
+                <Label className="text-sm">Balance in message</Label>
+                <Input className="mt-1 h-12 text-base" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="Optional" />
+              </div>
+              <div className="col-span-2">
+                <Label className="text-sm">Time</Label>
+                <Input className="mt-1 h-12 text-base" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+              </div>
+              <div className="col-span-2">
+                <Label className="text-sm">Toll plaza (optional)</Label>
+                <Input className="mt-1 h-12 text-base" value={plaza} onChange={(e) => setPlaza(e.target.value)} placeholder="e.g. Khed Shivapur" />
+              </div>
+            </div>
+            <Button type="submit" className="h-12 w-full text-base" disabled={addToll.isPending}>
+              {addToll.isPending ? "Saving…" : "Save toll"}
+            </Button>
+          </form>
+
+          {requests.length > 0 && (
+            <div>
+              <p className="mb-1 text-sm font-semibold">My recharge requests</p>
+              <ul className="divide-y divide-border/50 text-sm">
+                {requests.map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-2 py-2">
+                    <span>
+                      {vehicleName(r.vehicle_id)} · {format(new Date(r.created_at), "dd MMM")}
+                    </span>
+                    <span className="text-right font-medium">
+                      {r.status === "recharged"
+                        ? `Recharged ${rupees(r.recharged_amount)}${r.recharged_reference ? ` · ${r.recharged_reference}` : ""}`
+                        : RECHARGE_WORDS[r.status] ?? r.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
-          <div>
-            <Label className="text-xs">Odometer (km)</Label>
-            <Input className="mt-1" inputMode="numeric" value={odometer} onChange={(e) => setOdometer(e.target.value)} placeholder="Optional" />
-          </div>
-          <div className="col-span-2">
-            <Label className="text-xs">Place</Label>
-            <Input className="mt-1" value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Pump / location" />
-          </div>
+          {tolls.length > 0 && (
+            <div>
+              <p className="mb-1 text-sm font-semibold">My last tolls</p>
+              <ul className="divide-y divide-border/50 text-sm">
+                {tolls.map((t) => (
+                  <li key={t.id} className="flex items-center justify-between gap-2 py-2">
+                    <span className="min-w-0 truncate">
+                      {vehicleName(t.vehicle_id)} · {format(new Date(t.happened_at), "dd MMM, h:mm a")}
+                      {t.toll_plaza ? ` · ${t.toll_plaza}` : ""}
+                    </span>
+                    <span className="shrink-0 font-semibold">{rupees(t.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
-        <Button className="mt-3 w-full" onClick={() => saveFuel.mutate()} disabled={saveFuel.isPending || assignedVehicles.length === 0}>
-          {saveFuel.isPending ? "Saving…" : "Save expense"}
-        </Button>
-      </Card>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
-      <Card title="My recent entries" icon={<Clock3 className="h-4 w-4" />}>
-        {fuelQ.isLoading ? (
-          <p className="text-xs text-muted-foreground">Loading…</p>
-        ) : (fuelQ.data ?? []).length === 0 ? (
-          <p className="text-xs text-muted-foreground">No entries yet.</p>
+function TripsDialog({
+  open,
+  onClose,
+  trips,
+  loading,
+  highlight,
+  vehicleName,
+  onChanged,
+}: {
+  open: boolean;
+  onClose: () => void;
+  trips: Trip[];
+  loading: boolean;
+  highlight: string | null;
+  vehicleName: (id: string | null) => string;
+  onChanged: () => void;
+}) {
+  const [ask, setAsk] = useState<{ trip: Trip; kind: "decline" | "start" | "complete" } | null>(null);
+  const [text, setText] = useState("");
+
+  useEffect(() => {
+    if (open && highlight) {
+      setTimeout(() => document.getElementById(`driver-trip-${highlight}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 250);
+    }
+  }, [open, highlight]);
+
+  const act = useMutation({
+    mutationFn: async (v: { trip: string; action: "accept" | "decline" | "start" | "complete"; reason?: string; km?: number | null }) =>
+      tripAction(v.trip, v.action, v.reason ?? "", v.km ?? null),
+    onSuccess: (status) => {
+      toast.success(
+        status === "accepted" ? "Trip accepted" : status === "declined" ? "Your manager has been told" : status === "started" ? "Trip started" : "Trip completed",
+      );
+      setAsk(null);
+      setText("");
+      onChanged();
+    },
+    onError: (e) => toast.error(errText(e, "Could not update the trip.")),
+  });
+
+  const run = (t: Trip, action: "accept" | "start" | "complete") => {
+    if (action === "accept") act.mutate({ trip: t.id, action });
+    else {
+      setText("");
+      setAsk({ trip: t, kind: action });
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>My trips</DialogTitle>
+        </DialogHeader>
+        {ask ? (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (ask.kind === "decline") {
+                if (text.trim().length < 3) {
+                  toast.error("Tell your manager why you cannot go");
+                  return;
+                }
+                act.mutate({ trip: ask.trip.id, action: "decline", reason: text.trim() });
+              } else {
+                const km = text.trim() ? Math.round(Number(text)) : null;
+                if (km != null && !(km > 0)) {
+                  toast.error("Enter a valid km or leave it empty");
+                  return;
+                }
+                act.mutate({ trip: ask.trip.id, action: ask.kind, km });
+              }
+            }}
+          >
+            <p className="text-base font-semibold">
+              {ask.kind === "decline" ? "Why can't you go?" : ask.kind === "start" ? "Start trip" : "Complete trip"}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {ask.trip.from_location || "Office"} → {ask.trip.to_location || "Destination"}
+            </p>
+            {ask.kind === "decline" ? (
+              <Input className="h-12 text-base" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Reason (required)" />
+            ) : (
+              <div>
+                <Label className="text-sm">Odometer km (optional)</Label>
+                <Input className="mt-1 h-12 text-base" inputMode="numeric" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. 45210" />
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <Button type="button" variant="outline" className="h-12" onClick={() => setAsk(null)}>
+                Back
+              </Button>
+              <Button type="submit" className="h-12" variant={ask.kind === "decline" ? "destructive" : "default"} disabled={act.isPending}>
+                {act.isPending ? "Saving…" : ask.kind === "decline" ? "Send" : ask.kind === "start" ? "Start" : "Complete"}
+              </Button>
+            </div>
+          </form>
+        ) : loading ? (
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        ) : trips.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No trips yet. You will get a notification when a trip is given to you.</p>
         ) : (
-          <ul className="divide-y divide-border/50 text-sm">
-            {(fuelQ.data ?? []).map((f) => (
-              <li key={f.id} className="flex items-center justify-between gap-2 py-2">
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{f.vehicle_label || "Vehicle"}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {format(new Date(`${f.entry_date}T00:00:00`), "dd MMM")}
-                    {f.expense_type ? ` · ${f.expense_type}` : ""}
-                    {f.quantity ? ` · ${f.quantity} L` : ""}
-                    {f.odometer_km ? ` · ${f.odometer_km} km` : ""}
+          <ul className="space-y-3">
+            {trips.map((t) => {
+              const next = nextTripAction(t.status);
+              const canDecline = t.status === "pending" || t.status === "accepted";
+              return (
+                <li
+                  key={t.id}
+                  id={`driver-trip-${t.id}`}
+                  className={cn("rounded-2xl border border-border/60 p-3", highlight === t.id && "ring-2 ring-primary")}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-primary">{tripPurposeLabel(t.purpose_kind)}</p>
+                    <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">
+                      {TRIP_STATUS_LABEL[t.status as TripStatus] ?? t.status}
+                    </span>
+                  </div>
+                  <p className="mt-1 flex items-center gap-1 text-base font-medium">
+                    <MapPin className="h-4 w-4 shrink-0 text-primary" />
+                    <span className="min-w-0 break-words">
+                      {t.from_location || "Office"} → {t.to_location || "Destination"}
+                    </span>
                   </p>
-                </div>
-                <span className="shrink-0 font-semibold">₹{f.amount ?? 0}</span>
-              </li>
-            ))}
+                  <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+                    <Clock3 className="h-3.5 w-3.5" />
+                    {format(new Date(`${t.trip_date}T00:00:00`), "dd MMM")}
+                    {t.start_time ? ` · ${timeLabel(t.start_time)}` : ""}
+                    {t.end_time ? `–${timeLabel(t.end_time)}` : ""}
+                    {t.vehicle_id ? ` · ${vehicleName(t.vehicle_id)}` : ""}
+                  </p>
+                  {t.passengers ? (
+                    <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
+                      <Users className="h-3.5 w-3.5" /> {t.passengers}
+                    </p>
+                  ) : null}
+                  {t.purpose ? <p className="mt-1 text-sm text-muted-foreground">{t.purpose}</p> : null}
+                  {t.status === "declined" && t.decline_reason ? (
+                    <p className="mt-1 text-sm text-destructive">You said: {t.decline_reason}</p>
+                  ) : null}
+                  {next ? (
+                    <Button className="mt-3 h-12 w-full text-base" disabled={act.isPending} onClick={() => run(t, next.action)}>
+                      {next.label}
+                    </Button>
+                  ) : null}
+                  {canDecline ? (
+                    <button
+                      type="button"
+                      className="mt-2 w-full text-center text-sm font-medium text-destructive underline-offset-2 hover:underline"
+                      onClick={() => {
+                        setText("");
+                        setAsk({ trip: t, kind: "decline" });
+                      }}
+                    >
+                      Can't go
+                    </button>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         )}
-      </Card>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -1,4 +1,6 @@
-export type WorkPerson = { id: string; full_name: string; employee_code: string | null; kind: 'field_officer' | 'guard' | 'driver'; present: boolean; check_in_at: string | null; check_out_at: string | null; lat: number | null; lng: number | null; accuracy: number | null; located_at: string | null; location_source: 'check_in' | 'telemetry'; unit_name: string | null };
+export type WorkPerson = { id: string; full_name: string; employee_code: string | null; kind: 'field_officer' | 'guard' | 'driver'; present: boolean; check_in_at: string | null; check_out_at: string | null; lat: number | null; lng: number | null; accuracy: number | null; located_at: string | null; location_source: 'check_in' | 'telemetry'; unit_name: string | null;
+  /** Transport map only: the driver's trip for the day (work_map_people transport mode). */
+  trip_id?: string | null; trip_status?: string | null; trip_from?: string | null; trip_to?: string | null; trip_purpose?: string | null; trip_purpose_kind?: string | null; trip_start?: string | null; vehicle_number?: string | null };
 export type WorkPeople = { total: number; present: number; onDuty: number; rows: WorkPerson[] };
 export function indiaDate(now = new Date()) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now); }
 export function locationFreshness(person: Pick<WorkPerson,'located_at'|'location_source'>, now = Date.now()) {

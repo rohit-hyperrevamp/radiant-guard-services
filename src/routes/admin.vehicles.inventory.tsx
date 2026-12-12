@@ -1,7 +1,6 @@
 import { matchesSearch } from "@/lib/search-match";
 import { matchesVehicleFilters, vehicleCardFilters } from "@/lib/vehicle-inventory-filters";
 import { createFileRoute } from "@tanstack/react-router";
-import { RecordViewButton } from "@/components/RecordViewButton";
 import { useCallback, useMemo, useState } from "react";
 import { Car, Download, Edit2, Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,15 +22,21 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { fmtDate } from "@/lib/vehicle-helpers";
 import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFormStep } from "@/components/GuidedForm";
 import { useSessionState } from "@/lib/use-session-state";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { TRANSPORT, expiryState, fetchVehicleOverview, indiaToday, serviceDue, uploadTransportFile, type VehicleOverview } from "@/lib/transport";
+import { VehicleFileDialog, dueClass } from "@/components/transport/VehicleFileDialog";
+import { Badge } from "@/components/ui/badge";
+import { FolderOpen } from "lucide-react";
 
 
 
 export const Route = createFileRoute("/admin/vehicles/inventory")({
   component: VehicleInventoryPage,
   head: () => ({ meta: [
-    { title: "Vehicle Inventory | Radiant Guard Services" },
+    { title: "Vehicles | Radiant Guard Services" },
     { name: "description", content: "Manage fleet vehicles, registration details and vehicle status at Radiant Guard Services." },
-    { property: "og:title", content: "Vehicle Inventory | Radiant Guard Services" },
+    { property: "og:title", content: "Vehicles | Radiant Guard Services" },
     { property: "og:description", content: "Manage Radiant fleet vehicle records and registration details." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
@@ -56,12 +61,13 @@ type Vehicle = {
   notes: string;
   enabled: boolean;
   service_interval_km: number;
+  rc_file_path: string;
 };
 
 const DEFAULT_SERVICE_INTERVAL_KM = 5000;
 
 const QK = ["admin", "vehicles"] as const;
-const MODULE = "Vehicle Inventory";
+const MODULE = "Vehicles";
 const ENTITY = "vehicles";
 const TYPES = ["Car", "SUV", "Sedan", "Hatchback", "Bike", "Scooter", "Truck", "Van", "Bus", "Tempo", "Auto", "Other"];
 const FUEL_TYPES = ["Petrol", "Diesel", "CNG", "Electric", "Hybrid", "LPG"];
@@ -85,6 +91,7 @@ function rowToItem(r: Record<string, unknown>): Vehicle {
     notes: String(r.notes ?? ""),
     enabled: Boolean(r.enabled ?? true),
     service_interval_km: r.service_interval_km == null ? DEFAULT_SERVICE_INTERVAL_KM : Number(r.service_interval_km),
+    rc_file_path: String(r.rc_file_path ?? ""),
   };
 }
 
@@ -95,7 +102,7 @@ function useVehicles() {
     queryFn: async (): Promise<Vehicle[]> => {
       const { data, error } = await supabase
         .from("vehicles" as never)
-        .select("id,vehicle_id,vehicle_number,name,brand,make,type,year,color,registration_date,engine_number,chassis_number,fuel_type,owner,notes,enabled,service_interval_km")
+        .select("id,vehicle_id,vehicle_number,name,brand,make,type,year,color,registration_date,engine_number,chassis_number,fuel_type,owner,notes,enabled,service_interval_km,rc_file_path")
         .order("vehicle_id", { ascending: true });
       if (error) throw error;
       return ((data as unknown) as Record<string, unknown>[]).map(rowToItem);
@@ -103,7 +110,13 @@ function useVehicles() {
   });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: QK });
-  type Payload = Omit<Vehicle, "id" | "vehicle_id">;
+  type Payload = Omit<Vehicle, "id" | "vehicle_id" | "rc_file_path">;
+  const attachRc = async (id: string, rc: File | null | undefined) => {
+    if (!rc) return;
+    const path = await uploadTransportFile(rc, "rc", { kind: "vehicle", vehicleId: id, folder: "rc" });
+    const { error } = await supabase.from("vehicles" as never).update({ rc_file_path: path } as never).eq("id", id);
+    if (error) throw error;
+  };
   const toRow = (p: Payload) => ({
     vehicle_number: p.vehicle_number.trim().toUpperCase(),
     name: p.name.trim(),
@@ -123,19 +136,21 @@ function useVehicles() {
   });
 
   const addMut = useMutation({
-    mutationFn: async (p: Payload) => {
+    mutationFn: async ({ p, rc }: { p: Payload; rc?: File | null }) => {
       if (!p.vehicle_number.trim()) throw new Error("Vehicle number is required");
-      const { error } = await supabase.from("vehicles" as never).insert(toRow(p) as never);
+      const { data, error } = await supabase.from("vehicles" as never).insert(toRow(p) as never).select("id").single();
       if (error) throw error;
+      await attachRc(String((data as unknown as { id: string }).id), rc);
       void logActivity({ module: MODULE, action: "create", entityType: ENTITY, entityLabel: p.vehicle_number, details: p as Record<string, unknown> });
     },
     onSuccess: invalidate,
   });
 
   const updateMut = useMutation({
-    mutationFn: async ({ id, p }: { id: string; p: Payload }) => {
+    mutationFn: async ({ id, p, rc }: { id: string; p: Payload; rc?: File | null }) => {
       const { error } = await supabase.from("vehicles" as never).update(toRow(p) as never).eq("id", id);
       if (error) throw error;
+      await attachRc(id, rc);
       void logActivity({ module: MODULE, action: "update", entityType: ENTITY, entityId: id, entityLabel: p.vehicle_number, details: p as Record<string, unknown> });
     },
     onSuccess: invalidate,
@@ -172,6 +187,14 @@ function VehicleInventoryPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Vehicle | null>(null);
   const [deleting, setDeleting] = useState<Vehicle | null>(null);
+  const [fileOf, setFileOf] = useState<Vehicle | null>(null);
+  const session = useHasSupabaseSession();
+  const perms = useCurrentPermissions();
+  const canEdit = perms.canSub("vehicles", "vehicle_inventory", "edit");
+  const canDelete = perms.canSub("vehicles", "vehicle_inventory", "delete");
+  const overviewQ = useQuery({ queryKey: ["transport", "vehicle-overview"], enabled: session, queryFn: fetchVehicleOverview, staleTime: 60_000 });
+  const overview = useMemo(() => new Map((overviewQ.data ?? []).map((o) => [o.id, o] as [string, VehicleOverview])), [overviewQ.data]);
+  const today = indiaToday();
 
   const selectCard = (card: string) => {
     const next = vehicleCardFilters(card);
@@ -211,9 +234,9 @@ function VehicleInventoryPage() {
   return (
     <div>
       <PageHeader
-        title="Vehicle Inventory"
-        description="Master list of company vehicles."
-        crumbs={[{ label: "Vehicles", to: "/admin/vehicles" }, { label: "Inventory" }]}
+        title={TRANSPORT.vehicles}
+        description="Every company vehicle with its papers, latest odometer and what is due next."
+        crumbs={[{ label: TRANSPORT.module, to: "/admin/vehicles" }, { label: TRANSPORT.vehicles }]}
         actions={
           <>
             <Button
@@ -260,23 +283,23 @@ function VehicleInventoryPage() {
             >
               <Download className="mr-1.5 h-4 w-4" />Export
             </Button>
-            <Button onClick={() => setAddOpen(true)} className="rounded-full">
-              <Plus className="mr-1.5 h-4 w-4" />Add Vehicle
-            </Button>
+            {canEdit && <Button onClick={() => setAddOpen(true)} className="rounded-full">
+              <Plus className="mr-1.5 h-4 w-4" />Add vehicle
+            </Button>}
           </>
         }
         kpis={
           <>
             <PageStat label="Total vehicles" value={stats.total.toLocaleString("en-IN")} icon={Car} onClick={() => selectCard("all")} active={activeCard === "all"} />
-            <PageStat label="Enabled" value={stats.enabled.toLocaleString("en-IN")} onClick={() => selectCard("enabled")} active={activeCard === "enabled"} />
-            <PageStat label="Disabled" value={(stats.total - stats.enabled).toLocaleString("en-IN")} onClick={() => { selectCard("all"); setStatusFilter("disabled"); }} active={statusFilter === "disabled"} />
+            <PageStat label="In use" value={stats.enabled.toLocaleString("en-IN")} onClick={() => selectCard("enabled")} active={activeCard === "enabled"} />
+            <PageStat label="Removed from use" value={(stats.total - stats.enabled).toLocaleString("en-IN")} onClick={() => { selectCard("all"); setStatusFilter("disabled"); }} active={statusFilter === "disabled"} />
           </>
         }
       />
 
       <RegisterCard
-        title="Fleet register"
-        subtitle={`${stats.total.toLocaleString("en-IN")} vehicles · ${stats.enabled.toLocaleString("en-IN")} enabled · ${(stats.total - stats.enabled).toLocaleString("en-IN")} disabled`}
+        title="Vehicle register"
+        subtitle={`${stats.total.toLocaleString("en-IN")} vehicles · ${stats.enabled.toLocaleString("en-IN")} in use · ${(stats.total - stats.enabled).toLocaleString("en-IN")} removed from use`}
         tabs={
           <RegisterTabs
             label="Vehicle filter"
@@ -284,7 +307,7 @@ function VehicleInventoryPage() {
             onChange={selectCard}
             items={[
               { value: "all", label: "All", count: stats.total },
-              { value: "enabled", label: "Enabled", count: stats.enabled },
+              { value: "enabled", label: "In use", count: stats.enabled },
               ...FUEL_TYPES.filter((f) => f !== "LPG" || stats.byFuel[f]).map((f) => ({ value: f, label: f, count: stats.byFuel[f] ?? 0 })),
             ]}
           />
@@ -309,8 +332,8 @@ function VehicleInventoryPage() {
               <SelectTrigger className="h-10 w-full rounded-full sm:w-36"><SelectValue placeholder="Status" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All status</SelectItem>
-                <SelectItem value="enabled">Enabled</SelectItem>
-                <SelectItem value="disabled">Disabled</SelectItem>
+                <SelectItem value="enabled">In use</SelectItem>
+                <SelectItem value="disabled">Removed from use</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -322,7 +345,7 @@ function VehicleInventoryPage() {
           <table className="ios-table w-full text-left text-sm">
             <thead>
               <tr className="border-b border-border text-[12px] text-muted-foreground">
-                {["Vehicle", "Type · Fuel", "Owner", "Registered", "Enabled", ""].map((h, idx) => (
+                {["Vehicle", "Odometer", "Service", "Insurance until", "PUC until", "In use", ""].map((h, idx) => (
                   <th key={h || idx} className="px-4 py-3 font-medium">{h}</th>
                 ))}
               </tr>
@@ -337,16 +360,33 @@ function VehicleInventoryPage() {
                       avatarText={i.name || i.vehicle_number}
                     />
                   </td>
-                  <td data-label="Type · Fuel" className="px-4 py-3 whitespace-nowrap">{[i.type, i.fuel_type].filter(Boolean).join(" · ") || "—"}</td>
-                  <td data-label="Owner" className="px-4 py-3"><span className="block max-w-[14rem] truncate">{i.owner || "—"}</span></td>
-                  <td data-label="Registered" className="px-4 py-3 whitespace-nowrap tabular-nums">{fmtDate(i.registration_date)}</td>
-                  <td data-label="Enabled" className="px-4 py-3">
+                  {(() => {
+                    const o = overview.get(i.id);
+                    const svc = serviceDue(o?.latest_km, o?.next_due_km, o?.next_due_date, today);
+                    const ins = expiryState(o?.insurance_end, today);
+                    const puc = expiryState(o?.puc_expiry, today);
+                    const svcText = svc.state === "none" ? "Not recorded" : svc.state === "expired" ? "Overdue"
+                      : svc.kmLeft != null ? `Due in ${svc.kmLeft.toLocaleString("en-IN")} km` : `Due in ${svc.daysLeft} days`;
+                    const until = (st: typeof ins, d: string | null | undefined) => st.state === "none" ? "Not recorded" : st.state === "expired" ? `Ended ${fmtDate(d)}` : fmtDate(d);
+                    return (
+                      <>
+                        <td data-label="Odometer" className="px-4 py-3 whitespace-nowrap tabular-nums">
+                          {o?.latest_km != null ? <>{o.latest_km.toLocaleString("en-IN")} km<span className="block text-[12px] text-muted-foreground">{fmtDate(o.latest_km_at)} · {o.latest_km_source}</span></> : <span className="text-muted-foreground">No reading</span>}
+                        </td>
+                        <td data-label="Service" className="px-4 py-3"><Badge variant="outline" className={dueClass(svc.state)}>{svcText}</Badge></td>
+                        <td data-label="Insurance until" className="px-4 py-3"><Badge variant="outline" className={dueClass(ins.state)}>{until(ins, o?.insurance_end)}</Badge></td>
+                        <td data-label="PUC until" className="px-4 py-3"><Badge variant="outline" className={dueClass(puc.state)}>{until(puc, o?.puc_expiry)}</Badge></td>
+                      </>
+                    );
+                  })()}
+                  <td data-label="In use" className="px-4 py-3">
                     <Switch
                       checked={i.enabled}
-                      aria-label={i.enabled ? "Disable vehicle" : "Enable vehicle"}
+                      disabled={!canEdit}
+                      aria-label={i.enabled ? "Remove from use" : "Put back in use"}
                       onCheckedChange={(val) =>
                         toggleMut.mutate({ id: i.id, enabled: val }, {
-                          onSuccess: () => toast.success(val ? "Enabled" : "Disabled"),
+                          onSuccess: () => toast.success(val ? "Back in use" : "Removed from use"),
                           onError: (e) => toast.error(e instanceof Error ? e.message : "Update failed"),
                         })
                       }
@@ -354,15 +394,13 @@ function VehicleInventoryPage() {
                   </td>
                   <td data-label="Actions" data-col="actions" className="px-4 py-3">
                     <div className="list-row flex items-center justify-end gap-1">
-                      <RecordViewButton
-                        record={i}
-                        title="Inventory details"
-                        onEdit={() => setEditing(i)}
-                      />
+                      <Button size="sm" variant="outline" className="rounded-full" onClick={() => setFileOf(i)}>
+                        <FolderOpen className="mr-1.5 h-4 w-4" />Open file
+                      </Button>
                       <RowActionsMenu
                         actions={[
-                          { label: "Edit vehicle", icon: Edit2, onClick: () => setEditing(i) },
-                          { label: "Delete vehicle", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
+                          { label: "Edit vehicle", icon: Edit2, hidden: !canEdit, onClick: () => setEditing(i) },
+                          { label: "Delete vehicle", icon: Trash2, destructive: true, hidden: !canDelete, onClick: () => setDeleting(i) },
                         ]}
                       />
                     </div>
@@ -370,7 +408,7 @@ function VehicleInventoryPage() {
                 </tr>
               ))}
               {filtered.length === 0 && (
-                <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">No vehicles found.</td></tr>
+                <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">No vehicles found.</td></tr>
               )}
             </tbody>
           </table>
@@ -380,9 +418,9 @@ function VehicleInventoryPage() {
       <VehicleFormDialog
         open={addOpen}
         onOpenChange={setAddOpen}
-        title="Add Vehicle"
-        onSubmit={async (p) => {
-          try { await addMut.mutateAsync(p); void notifySaved({ title: "Saved", description: "Vehicle added" }); return null; }
+        title="Add vehicle"
+        onSubmit={async (p, rc) => {
+          try { await addMut.mutateAsync({ p, rc }); void notifySaved({ title: "Saved", description: "Vehicle added" }); return null; }
           catch (e) { return e instanceof Error ? e.message : "Could not add vehicle"; }
         }}
       />
@@ -390,20 +428,22 @@ function VehicleInventoryPage() {
         open={!!editing}
         initial={editing}
         onOpenChange={(o) => !o && setEditing(null)}
-        title="Edit Vehicle"
-        onSubmit={async (p) => {
+        title="Edit vehicle"
+        onSubmit={async (p, rc) => {
           if (!editing) return null;
-          try { await updateMut.mutateAsync({ id: editing.id, p }); void notifySaved({ title: "Saved", description: "Vehicle updated" }); setEditing(null); return null; }
+          try { await updateMut.mutateAsync({ id: editing.id, p, rc }); void notifySaved({ title: "Saved", description: "Vehicle updated" }); setEditing(null); return null; }
           catch (e) { return e instanceof Error ? e.message : "Could not update vehicle"; }
         }}
       />
+
+      {fileOf && <VehicleFileDialog vehicle={fileOf} overview={overview.get(fileOf.id)} onOpenChange={(o) => !o && setFileOf(null)} />}
 
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete vehicle?</AlertDialogTitle>
             <AlertDialogDescription>
-              {deleting && <span className="font-semibold text-foreground">{deleting.vehicle_number}</span>} — this will also remove its FastTag, insurance and PUC records.
+              {deleting && <span className="font-semibold text-foreground">{deleting.vehicle_number}</span>} — this also removes its FASTag, insurance and PUC records. To keep its history, switch "In use" off instead.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -428,8 +468,9 @@ function VehicleFormDialog({ open, onOpenChange, title, initial, onSubmit }: {
   onOpenChange: (o: boolean) => void;
   title: string;
   initial?: Vehicle | null;
-  onSubmit: (p: Omit<Vehicle, "id" | "vehicle_id">) => Promise<string | null>;
+  onSubmit: (p: Omit<Vehicle, "id" | "vehicle_id" | "rc_file_path">, rc: File | null) => Promise<string | null>;
 }) {
+  const [rcFile, setRcFile] = useState<File | null>(null);
   const [vehicleNumber, setVehicleNumber] = useState("");
   const [name, setName] = useState("");
   const [owner, setOwner] = useState("");
@@ -465,9 +506,10 @@ function VehicleFormDialog({ open, onOpenChange, title, initial, onSubmit }: {
     setEnabled(initial?.enabled ?? true);
     setServiceIntervalKm(String(initial?.service_interval_km ?? DEFAULT_SERVICE_INTERVAL_KM));
     setStepKey("identity");
+    setRcFile(null);
   });
 
-  type VehicleDraft = Omit<Vehicle, "id" | "vehicle_id">;
+  type VehicleDraft = Omit<Vehicle, "id" | "vehicle_id" | "rc_file_path">;
   const draftValue = useMemo<VehicleDraft>(() => ({
     vehicle_number: vehicleNumber, name, owner, brand, make, type, color, notes, enabled,
     fuel_type: fuelType, engine_number: engineNumber, chassis_number: chassisNumber,
@@ -503,7 +545,7 @@ function VehicleFormDialog({ open, onOpenChange, title, initial, onSubmit }: {
   const saveVehicle = async () => {
     if (!vehicleNumber.trim()) { toast.error("Vehicle number is required"); setStepKey("identity"); return; }
     setSaving(true);
-    const err = await onSubmit(draftValue);
+    const err = await onSubmit(draftValue, rcFile);
     setSaving(false);
     if (err) toast.error(err);
     else { draft.clear(); onOpenChange(false); }
@@ -523,7 +565,7 @@ function VehicleFormDialog({ open, onOpenChange, title, initial, onSubmit }: {
           </div>
           <div className="grid gap-2"><Label>Owner</Label><Input value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Owner name / company" /></div>
           <div className="grid gap-2"><Label>Name / Label</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Manager Car" /></div>
-          <div className="modern-form-toggle sm:col-span-2"><div><div className="text-sm font-medium">Enabled</div><div className="text-xs text-muted-foreground">Show in dropdowns</div></div><Switch checked={enabled} onCheckedChange={setEnabled} /></div>
+          <div className="modern-form-toggle sm:col-span-2"><div><div className="text-sm font-medium">In use</div><div className="text-xs text-muted-foreground">Can be booked for trips and expenses</div></div><Switch checked={enabled} onCheckedChange={setEnabled} /></div>
         </div>}
         {stepKey === "specs" && <div className="modern-form-section grid gap-4 sm:grid-cols-2">
           <div className="grid gap-2">
@@ -549,6 +591,11 @@ function VehicleFormDialog({ open, onOpenChange, title, initial, onSubmit }: {
           <div className="grid gap-2"><Label>Engine Number</Label><Input value={engineNumber} onChange={(e) => setEngineNumber(e.target.value.toUpperCase())} placeholder="Engine no." /></div>
           <div className="grid gap-2"><Label>Chassis Number</Label><Input value={chassisNumber} onChange={(e) => setChassisNumber(e.target.value.toUpperCase())} placeholder="Chassis / VIN" /></div>
           <div className="grid gap-2 sm:col-span-2"><Label>Registration Date</Label><Input type="date" value={registrationDate} onChange={(e) => setRegistrationDate(e.target.value)} /></div>
+          <div className="grid gap-2 sm:col-span-2">
+            <Label>RC copy (photo or PDF)</Label>
+            <Input type="file" accept="image/*,application/pdf" onChange={(e) => setRcFile(e.target.files?.[0] ?? null)} />
+            <p className="text-xs text-muted-foreground">{initial?.rc_file_path ? "An RC copy is saved. Choose a file only to replace it." : "Kept privately; opens with a short-lived link."}</p>
+          </div>
           <div className="grid gap-2 sm:col-span-2"><Label>Notes</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} /></div>
           <div className="grid gap-2 sm:col-span-2">
             <Label>Service Interval (km)</Label>
@@ -560,7 +607,7 @@ function VehicleFormDialog({ open, onOpenChange, title, initial, onSubmit }: {
               onChange={(e) => setServiceIntervalKm(e.target.value)}
               placeholder="e.g. 5000"
             />
-            <p className="text-xs text-muted-foreground">Service Manager uses this to auto-calculate the next service due for this vehicle. Defaults to {DEFAULT_SERVICE_INTERVAL_KM.toLocaleString()} km.</p>
+            <p className="text-xs text-muted-foreground">Used for the next service due when a service record has no next-due km. Defaults to {DEFAULT_SERVICE_INTERVAL_KM.toLocaleString()} km.</p>
           </div>
         </div>}
         {stepKey === "review" && <div className="modern-form-section"><h3 className="modern-form-section-title">Review vehicle</h3><dl className="grid gap-4 text-sm sm:grid-cols-2"><div><dt className="text-xs text-muted-foreground">Vehicle number</dt><dd className="mt-1 font-medium">{vehicleNumber}</dd></div><div><dt className="text-xs text-muted-foreground">Owner</dt><dd className="mt-1 font-medium">{owner || "Not entered"}</dd></div><div><dt className="text-xs text-muted-foreground">Vehicle</dt><dd className="mt-1 font-medium">{[brand, make].filter(Boolean).join(" ") || name || "Not entered"}</dd></div><div><dt className="text-xs text-muted-foreground">Type</dt><dd className="mt-1 font-medium">{type} · {fuelType}</dd></div><div><dt className="text-xs text-muted-foreground">Registration</dt><dd className="mt-1 font-medium">{registrationDate || "Not entered"}</dd></div><div><dt className="text-xs text-muted-foreground">Service interval</dt><dd className="mt-1 font-medium">{Number(serviceIntervalKm || DEFAULT_SERVICE_INTERVAL_KM).toLocaleString()} km</dd></div></dl></div>}

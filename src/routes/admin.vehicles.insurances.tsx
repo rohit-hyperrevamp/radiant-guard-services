@@ -21,6 +21,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useResetOnOpen, useVehicleOptions, fmtDate, type VehicleOption } from "@/lib/vehicle-helpers";
 import { useSessionState } from "@/lib/use-session-state";
+import { TRANSPORT, openTransportFile, uploadTransportFile } from "@/lib/transport";
+import { FileText } from "lucide-react";
 import { SortHeader, sortRows, useSort } from "@/components/SortableHeader";
 
 
@@ -47,10 +49,11 @@ type Insurance = {
   premium_amount: number;
   notes: string;
   enabled: boolean;
+  policy_file_path: string;
 };
 
 const QK = ["admin", "vehicle_insurances"] as const;
-const MODULE = "Vehicle Insurance Manager";
+const MODULE = "Insurance";
 const ENTITY = "vehicle_insurances";
 
 function rowTo(r: Record<string, unknown>): Insurance {
@@ -66,6 +69,7 @@ function rowTo(r: Record<string, unknown>): Insurance {
     premium_amount: Number(r.premium_amount ?? 0),
     notes: String(r.notes ?? ""),
     enabled: Boolean(r.enabled ?? true),
+    policy_file_path: String(r.policy_file_path ?? ""),
   };
 }
 
@@ -79,7 +83,7 @@ function InsuranceManagerPage() {
     queryFn: async (): Promise<Insurance[]> => {
       const { data, error } = await supabase
         .from("vehicle_insurances" as never)
-        .select("id,vehicle_id,engine_number,chassis_number,insurance_company,policy_number,start_date,end_date,premium_amount,notes,enabled")
+        .select("id,vehicle_id,engine_number,chassis_number,insurance_company,policy_number,start_date,end_date,premium_amount,notes,enabled,policy_file_path")
         .order("end_date", { ascending: false });
       if (error) throw error;
       return ((data as unknown) as Record<string, unknown>[]).map(rowTo);
@@ -99,6 +103,7 @@ function InsuranceManagerPage() {
     premium_amount: Number(p.premium_amount) || 0,
     notes: p.notes.trim(),
     enabled: p.enabled,
+    policy_file_path: p.policy_file_path || "",
   });
 
   const addMut = useMutation({
@@ -209,9 +214,9 @@ function InsuranceManagerPage() {
   return (
     <div>
       <PageHeader
-        title="Vehicle Insurance Manager"
-        description="Track insurance policies and validity."
-        crumbs={[{ label: "Vehicles", to: "/admin/vehicles" }, { label: "Insurance" }]}
+        title={TRANSPORT.insurance}
+        description="Insurance policies, validity and the policy copy for every vehicle."
+        crumbs={[{ label: TRANSPORT.module, to: "/admin/vehicles" }, { label: TRANSPORT.insurance }]}
         actions={
           <>
             <Button variant="outline" className="rounded-full" disabled={filtered.length === 0} onClick={() => downloadCsv("vehicle-insurances", filtered.map((i) => {
@@ -329,6 +334,7 @@ function InsuranceManagerPage() {
                         <RecordViewButton record={i} title="Insurance details" onEdit={() => setEditing(i)} />
                         <RowActionsMenu
                           actions={[
+                            { label: "View policy", icon: FileText, hidden: !i.policy_file_path, onClick: () => void openTransportFile(i.policy_file_path).catch(() => toast.error("Could not open the policy copy")) },
                             { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
                             { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
                           ]}
@@ -389,6 +395,7 @@ function InsuranceFormDialog({ open, onOpenChange, title, initial, vehicles, onS
   const [notes, setNotes] = useState("");
   const [enabled, setEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
 
   useResetOnOpen(open, () => {
     setVehicleId(initial?.vehicle_id ?? "");
@@ -401,6 +408,7 @@ function InsuranceFormDialog({ open, onOpenChange, title, initial, vehicles, onS
     setPremiumAmount(String(initial?.premium_amount ?? 0));
     setNotes(initial?.notes ?? "");
     setEnabled(initial?.enabled ?? true);
+    setFile(null);
   });
 
   return (
@@ -431,6 +439,11 @@ function InsuranceFormDialog({ open, onOpenChange, title, initial, vehicles, onS
           <div className="grid gap-2"><Label>End Date</Label><Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></div>
           <div className="grid gap-2 sm:col-span-2"><Label>Premium Amount (₹)</Label><Input type="number" step="0.01" value={premiumAmount} onChange={(e) => setPremiumAmount(e.target.value)} /></div>
           <div className="grid gap-2 sm:col-span-2"><Label>Notes</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} /></div>
+          <div className="grid gap-2 sm:col-span-2">
+            <Label>Policy copy (photo or PDF)</Label>
+            <Input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <p className="text-xs text-muted-foreground">{initial?.policy_file_path ? "A copy is saved. Choose a file only to replace it." : "Kept privately; opens with a short-lived link."}</p>
+          </div>
           <div className="modern-form-toggle sm:col-span-2">
             <div><div className="text-sm font-medium">Enabled</div></div>
             <Switch checked={enabled} onCheckedChange={setEnabled} />
@@ -439,12 +452,18 @@ function InsuranceFormDialog({ open, onOpenChange, title, initial, vehicles, onS
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
           <Button disabled={saving} onClick={async () => {
+            if (!vehicleId) { toast.error("Choose the vehicle"); return; }
             setSaving(true);
+            let policyPath = initial?.policy_file_path ?? "";
+            if (file) {
+              try { policyPath = await uploadTransportFile(file, "insurance-policy", { kind: "vehicle", vehicleId, folder: "insurance" }); }
+              catch (e) { setSaving(false); toast.error(e instanceof Error ? e.message : "Upload failed"); return; }
+            }
             const err = await onSubmit({
               vehicle_id: vehicleId, engine_number: engineNumber, chassis_number: chassisNumber,
               insurance_company: insuranceCompany, policy_number: policyNumber,
               start_date: startDate || null, end_date: endDate || null,
-              premium_amount: Number(premiumAmount) || 0, notes, enabled,
+              premium_amount: Number(premiumAmount) || 0, notes, enabled, policy_file_path: policyPath,
             });
             setSaving(false);
             if (err) toast.error(err); else onOpenChange(false);

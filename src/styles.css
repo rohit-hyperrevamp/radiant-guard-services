@@ -3099,7 +3099,7 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 [data-page-identity="org"]           { --page-h: 268; }
 [data-page-identity="contracts"]     { --page-h: 222; }
 [data-page-identity="inventory"]     { --page-h: 45; }
-[data-page-identity="fleet"]         { --page-h: 128; --page-c: 0.15; }
+[data-page-identity="transport"]         { --page-h: 128; --page-c: 0.15; }
 [data-page-identity="tasks"]         { --page-h: 338; }
 [data-page-identity="compliance"]    { --page-h: 240; --page-c: 0.12; }
 [data-page-identity="field"]         { --page-h: 145; }
@@ -3131,7 +3131,7 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
   color: #fff;
 }
 /* Yellow/orange hues need a slightly deeper base for white text. */
-[data-page-identity="invoice"], [data-page-identity="training"], [data-page-identity="fleet"], [data-page-identity="inventory"] { --hero-l: 0.52; }
+[data-page-identity="invoice"], [data-page-identity="training"], [data-page-identity="transport"], [data-page-identity="inventory"] { --hero-l: 0.52; }
 /* Dark mode: deep panel in the module colour. */
 .dark .page-hero { background: var(--page-ink, #1d1d1d); }
 .page-hero::before {

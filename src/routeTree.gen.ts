@@ -131,9 +131,9 @@ import { Route as AdminPayrollUnitIdRouteImport } from './routes/admin.payroll.$
 import { Route as AdminPayrollHistoryRouteImport } from './routes/admin.payroll.history'
 import { Route as AdminSalesDashboardRouteImport } from './routes/admin.sales.dashboard'
 import { Route as AdminSalesQuotesRouteImport } from './routes/admin.sales.quotes'
+import { Route as AdminVehiclesDriversRouteImport } from './routes/admin.vehicles.drivers'
 import { Route as AdminVehiclesExpenseManagerRouteImport } from './routes/admin.vehicles.expense-manager'
 import { Route as AdminVehiclesFastagsRouteImport } from './routes/admin.vehicles.fastags'
-import { Route as AdminVehiclesInsightLabRouteImport } from './routes/admin.vehicles.insight-lab'
 import { Route as AdminVehiclesInsurancesRouteImport } from './routes/admin.vehicles.insurances'
 import { Route as AdminVehiclesInventoryRouteImport } from './routes/admin.vehicles.inventory'
 import { Route as AdminVehiclesPucsRouteImport } from './routes/admin.vehicles.pucs'
@@ -795,6 +795,11 @@ const AdminSalesQuotesRoute = AdminSalesQuotesRouteImport.update({
   path: '/quotes',
   getParentRoute: () => AdminSalesRoute,
 } as any)
+const AdminVehiclesDriversRoute = AdminVehiclesDriversRouteImport.update({
+  id: '/drivers',
+  path: '/drivers',
+  getParentRoute: () => AdminVehiclesRoute,
+} as any)
 const AdminVehiclesExpenseManagerRoute =
   AdminVehiclesExpenseManagerRouteImport.update({
     id: '/expense-manager',
@@ -804,11 +809,6 @@ const AdminVehiclesExpenseManagerRoute =
 const AdminVehiclesFastagsRoute = AdminVehiclesFastagsRouteImport.update({
   id: '/fastags',
   path: '/fastags',
-  getParentRoute: () => AdminVehiclesRoute,
-} as any)
-const AdminVehiclesInsightLabRoute = AdminVehiclesInsightLabRouteImport.update({
-  id: '/insight-lab',
-  path: '/insight-lab',
   getParentRoute: () => AdminVehiclesRoute,
 } as any)
 const AdminVehiclesInsurancesRoute = AdminVehiclesInsurancesRouteImport.update({
@@ -1071,9 +1071,9 @@ export interface FileRoutesByFullPath {
   '/admin/payroll/history': typeof AdminPayrollHistoryRoute
   '/admin/sales/dashboard': typeof AdminSalesDashboardRoute
   '/admin/sales/quotes': typeof AdminSalesQuotesRoute
+  '/admin/vehicles/drivers': typeof AdminVehiclesDriversRoute
   '/admin/vehicles/expense-manager': typeof AdminVehiclesExpenseManagerRoute
   '/admin/vehicles/fastags': typeof AdminVehiclesFastagsRoute
-  '/admin/vehicles/insight-lab': typeof AdminVehiclesInsightLabRoute
   '/admin/vehicles/insurances': typeof AdminVehiclesInsurancesRoute
   '/admin/vehicles/inventory': typeof AdminVehiclesInventoryRoute
   '/admin/vehicles/pucs': typeof AdminVehiclesPucsRoute
@@ -1218,9 +1218,9 @@ export interface FileRoutesByTo {
   '/admin/payroll/history': typeof AdminPayrollHistoryRoute
   '/admin/sales/dashboard': typeof AdminSalesDashboardRoute
   '/admin/sales/quotes': typeof AdminSalesQuotesRoute
+  '/admin/vehicles/drivers': typeof AdminVehiclesDriversRoute
   '/admin/vehicles/expense-manager': typeof AdminVehiclesExpenseManagerRoute
   '/admin/vehicles/fastags': typeof AdminVehiclesFastagsRoute
-  '/admin/vehicles/insight-lab': typeof AdminVehiclesInsightLabRoute
   '/admin/vehicles/insurances': typeof AdminVehiclesInsurancesRoute
   '/admin/vehicles/inventory': typeof AdminVehiclesInventoryRoute
   '/admin/vehicles/pucs': typeof AdminVehiclesPucsRoute
@@ -1371,9 +1371,9 @@ export interface FileRoutesById {
   '/admin/payroll/history': typeof AdminPayrollHistoryRoute
   '/admin/sales/dashboard': typeof AdminSalesDashboardRoute
   '/admin/sales/quotes': typeof AdminSalesQuotesRoute
+  '/admin/vehicles/drivers': typeof AdminVehiclesDriversRoute
   '/admin/vehicles/expense-manager': typeof AdminVehiclesExpenseManagerRoute
   '/admin/vehicles/fastags': typeof AdminVehiclesFastagsRoute
-  '/admin/vehicles/insight-lab': typeof AdminVehiclesInsightLabRoute
   '/admin/vehicles/insurances': typeof AdminVehiclesInsurancesRoute
   '/admin/vehicles/inventory': typeof AdminVehiclesInventoryRoute
   '/admin/vehicles/pucs': typeof AdminVehiclesPucsRoute
@@ -1525,9 +1525,9 @@ export interface FileRouteTypes {
     | '/admin/payroll/history'
     | '/admin/sales/dashboard'
     | '/admin/sales/quotes'
+    | '/admin/vehicles/drivers'
     | '/admin/vehicles/expense-manager'
     | '/admin/vehicles/fastags'
-    | '/admin/vehicles/insight-lab'
     | '/admin/vehicles/insurances'
     | '/admin/vehicles/inventory'
     | '/admin/vehicles/pucs'
@@ -1672,9 +1672,9 @@ export interface FileRouteTypes {
     | '/admin/payroll/history'
     | '/admin/sales/dashboard'
     | '/admin/sales/quotes'
+    | '/admin/vehicles/drivers'
     | '/admin/vehicles/expense-manager'
     | '/admin/vehicles/fastags'
-    | '/admin/vehicles/insight-lab'
     | '/admin/vehicles/insurances'
     | '/admin/vehicles/inventory'
     | '/admin/vehicles/pucs'
@@ -1824,9 +1824,9 @@ export interface FileRouteTypes {
     | '/admin/payroll/history'
     | '/admin/sales/dashboard'
     | '/admin/sales/quotes'
+    | '/admin/vehicles/drivers'
     | '/admin/vehicles/expense-manager'
     | '/admin/vehicles/fastags'
-    | '/admin/vehicles/insight-lab'
     | '/admin/vehicles/insurances'
     | '/admin/vehicles/inventory'
     | '/admin/vehicles/pucs'
@@ -2734,6 +2734,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSalesQuotesRouteImport
       parentRoute: typeof AdminSalesRoute
     }
+    '/admin/vehicles/drivers': {
+      id: '/admin/vehicles/drivers'
+      path: '/drivers'
+      fullPath: '/admin/vehicles/drivers'
+      preLoaderRoute: typeof AdminVehiclesDriversRouteImport
+      parentRoute: typeof AdminVehiclesRoute
+    }
     '/admin/vehicles/expense-manager': {
       id: '/admin/vehicles/expense-manager'
       path: '/expense-manager'
@@ -2746,13 +2753,6 @@ declare module '@tanstack/react-router' {
       path: '/fastags'
       fullPath: '/admin/vehicles/fastags'
       preLoaderRoute: typeof AdminVehiclesFastagsRouteImport
-      parentRoute: typeof AdminVehiclesRoute
-    }
-    '/admin/vehicles/insight-lab': {
-      id: '/admin/vehicles/insight-lab'
-      path: '/insight-lab'
-      fullPath: '/admin/vehicles/insight-lab'
-      preLoaderRoute: typeof AdminVehiclesInsightLabRouteImport
       parentRoute: typeof AdminVehiclesRoute
     }
     '/admin/vehicles/insurances': {
@@ -3074,9 +3074,9 @@ const AdminSalesRouteWithChildren = AdminSalesRoute._addFileChildren(
 )
 
 interface AdminVehiclesRouteChildren {
+  AdminVehiclesDriversRoute: typeof AdminVehiclesDriversRoute
   AdminVehiclesExpenseManagerRoute: typeof AdminVehiclesExpenseManagerRoute
   AdminVehiclesFastagsRoute: typeof AdminVehiclesFastagsRoute
-  AdminVehiclesInsightLabRoute: typeof AdminVehiclesInsightLabRoute
   AdminVehiclesInsurancesRoute: typeof AdminVehiclesInsurancesRoute
   AdminVehiclesInventoryRoute: typeof AdminVehiclesInventoryRoute
   AdminVehiclesPucsRoute: typeof AdminVehiclesPucsRoute
@@ -3085,9 +3085,9 @@ interface AdminVehiclesRouteChildren {
 }
 
 const AdminVehiclesRouteChildren: AdminVehiclesRouteChildren = {
+  AdminVehiclesDriversRoute: AdminVehiclesDriversRoute,
   AdminVehiclesExpenseManagerRoute: AdminVehiclesExpenseManagerRoute,
   AdminVehiclesFastagsRoute: AdminVehiclesFastagsRoute,
-  AdminVehiclesInsightLabRoute: AdminVehiclesInsightLabRoute,
   AdminVehiclesInsurancesRoute: AdminVehiclesInsurancesRoute,
   AdminVehiclesInventoryRoute: AdminVehiclesInventoryRoute,
   AdminVehiclesPucsRoute: AdminVehiclesPucsRoute,

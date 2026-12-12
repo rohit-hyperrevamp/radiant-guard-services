@@ -1,37 +1,412 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { useDeferredValue,useState } from 'react';
-import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
-import { PageHeader } from '@/components/PageHeader';
-import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from '@/components/RegisterCard';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Dialog,DialogContent,DialogHeader,DialogTitle } from '@/components/ui/dialog';
-import { supabase } from '@/integrations/supabase/client';
-import { useHasSupabaseSession } from '@/lib/supabase-ready';
-import { useCurrentPermissions } from '@/lib/rbac';
-import { useVehicleOptions,vehicleLabel } from '@/lib/vehicle-helpers';
-import { matchesSearch } from '@/lib/search-match';
-import { logActivity } from '@/lib/activity-log';
-export const Route=createFileRoute('/admin/vehicles/trips')({head:()=>({meta:[{title:'Vehicle Trips | Radiant Guard Services'},{name:'description',content:'Fleet trip assignments, drivers, destinations and recorded trip notes.'},{property:'og:title',content:'Vehicle Trips | Radiant Guard Services'},{property:'og:description',content:'Fleet trip assignments, drivers, destinations and recorded trip notes.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary'}]}),component:VehicleTrips});
-type Trip={id:string;driver_id:string;vehicle_id:string|null;trip_date:string;from_location:string;to_location:string;purpose:string;notes:string;status:string;acknowledged_at:string|null;completed_at:string|null;driver:{full_name:string;employee_code:string|null}|null};
-function VehicleTrips(){
- const session=useHasSupabaseSession();const permissions=useCurrentPermissions();const qc=useQueryClient();const vehicles=useVehicleOptions();const [search,setSearch]=useState('');const deferred=useDeferredValue(search);const [status,setStatus]=useState('all');const [page,setPage]=useState(0);const [open,setOpen]=useState(false);
- const [draft,setDraft]=useState({driver_id:'',vehicle_id:'',trip_date:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date()),from_location:'',to_location:'',purpose:'',notes:''});
- const trips=useQuery({queryKey:['vehicle-trips',status,page],enabled:session&&permissions.canSub('vehicles','trips'),queryFn:async()=>{
- let query=supabase.from('driver_trips' as never).select('id,driver_id,vehicle_id,trip_date,from_location,to_location,purpose,notes,status,acknowledged_at,completed_at,driver:candidates!driver_id(full_name,employee_code)',{count:'exact'}).order('trip_date',{ascending:false}).order('id',{ascending:false});if(status!=='all') query=query.eq('status',status);const {data,error,count}=await query.range(page*50,page*50+49);if(error)throw error;return {rows:data as unknown as Trip[],count:count??0};},refetchInterval:60_000});
- const drivers=useQuery({queryKey:['vehicle-trip-drivers'],enabled:session&&open,queryFn:async()=>{const {data,error}=await supabase.rpc('vehicle_trip_drivers' as never);if(error)throw error;return data as unknown as Array<{id:string;full_name:string;employee_code:string|null}>;}});
- const save=useMutation({mutationFn:async()=>{if(!draft.driver_id||!draft.vehicle_id||!draft.to_location.trim())throw Error('Choose a driver, vehicle and destination.');const {error}=await supabase.from('driver_trips' as never).insert({...draft,status:'pending'} as never);if(error)throw error;await logActivity({module:'Vehicle Trips',action:'create',entityType:'driver_trips',entityLabel:draft.to_location,details:{trip_date:draft.trip_date,vehicle_id:draft.vehicle_id}});},onSuccess:()=>{void qc.invalidateQueries({queryKey:['vehicle-trips']});setOpen(false);toast.success('Trip assigned');},onError:e=>toast.error(e instanceof Error?e.message:'Trip could not be assigned.')});
- const vehicle=(id:string|null)=>{const v=vehicles.data?.find(x=>x.id===id);return v?vehicleLabel(v):'—';};
- const rows=(trips.data?.rows??[]).filter(t=>matchesSearch(deferred,[t.driver?.full_name,t.driver?.employee_code,vehicle(t.vehicle_id),t.from_location,t.to_location,t.purpose,t.notes]));
- return <div className="space-y-4"><PageHeader title="Vehicle Trips" crumbs={[{label:'Vehicles',to:'/admin/vehicles'},{label:'Trips'}]} actions={permissions.can('vehicles','edit')&&permissions.canSub('vehicles','trips','edit')?<Button className="rounded-full" onClick={()=>setOpen(true)}>Assign trip</Button>:undefined}/>
- <RegisterCard title="Trip register" subtitle={`${(trips.data?.count??0).toLocaleString('en-IN')} trips in this view · newest first`}
-  tabs={<RegisterTabs label="Trip status" value={status} onChange={v=>{setStatus(v);setPage(0)}} items={['all','pending','acknowledged','completed','cancelled'].map(s=>({value:s,label:s==='all'?'All trips':s.charAt(0).toUpperCase()+s.slice(1)}))}/>}
-  search={<RegisterSearch value={search} onChange={setSearch} placeholder="Search this page’s driver, vehicle or destination"/>}
-  count={`${rows.length.toLocaleString('en-IN')} ${rows.length===1?'trip':'trips'}`}>
- <div className="overflow-x-auto"><table className="ios-table w-full text-left text-sm"><thead><tr className="border-b border-border text-[12px] text-muted-foreground">{['Vehicle · driver','Date','From → To','Purpose / notes','Status'].map(h=><th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead><tbody>{rows.map(t=><tr key={t.id} className="border-t border-border transition-colors hover:bg-secondary/60"><td data-label="Vehicle · driver" className="px-4 py-3"><RegisterNameCell name={vehicle(t.vehicle_id)} secondary={[t.driver?.full_name,t.driver?.employee_code].filter(Boolean).join(' · ')||undefined}/></td><td data-label="Date" className="px-4 py-3 whitespace-nowrap tabular-nums">{t.trip_date}</td><td data-label="From → To" className="px-4 py-3">{t.from_location||'—'} → {t.to_location}</td><td data-label="Purpose / notes" className="max-w-sm whitespace-pre-wrap px-4 py-3">{t.purpose||'—'}<div className="text-muted-foreground">{t.notes}</div></td><td data-label="Status" className="px-4 py-3"><span className="inline-flex rounded-full bg-secondary px-2.5 py-0.5 text-[12px] capitalize">{t.status}</span></td></tr>)}{rows.length===0&&<tr><td colSpan={5} className="p-6 text-center text-muted-foreground">{trips.error?'Trips could not be loaded.':trips.isLoading?'Loading…':'No saved trips in this view.'}</td></tr>}</tbody></table></div>
- </RegisterCard>
- <div className="flex items-center justify-end gap-3"><Button variant="outline" className="rounded-full" disabled={page===0} onClick={()=>setPage(page-1)}>Previous</Button><span className="text-sm tabular-nums text-muted-foreground">{page+1} / {Math.max(1,Math.ceil((trips.data?.count??0)/50))}</span><Button variant="outline" className="rounded-full" disabled={(page+1)*50>=(trips.data?.count??0)} onClick={()=>setPage(page+1)}>Next</Button></div>
- <Dialog open={open} onOpenChange={setOpen}><DialogContent><DialogHeader><DialogTitle>Assign vehicle trip</DialogTitle></DialogHeader><form className="space-y-4" onSubmit={e=>{e.preventDefault();save.mutate()}}><div><Label htmlFor="trip-driver">Driver</Label><select id="trip-driver" required value={draft.driver_id} onChange={e=>setDraft({...draft,driver_id:e.target.value})} className="mt-2 h-10 w-full rounded-md border border-input bg-background px-3"><option value="">Choose driver</option>{drivers.data?.map(d=><option key={d.id} value={d.id}>{d.full_name} · {d.employee_code}</option>)}</select>{drivers.error&&<p className="text-sm text-destructive">Drivers could not be loaded.</p>}</div><div><Label htmlFor="trip-vehicle">Vehicle</Label><select id="trip-vehicle" required value={draft.vehicle_id} onChange={e=>setDraft({...draft,vehicle_id:e.target.value})} className="mt-2 h-10 w-full rounded-md border border-input bg-background px-3"><option value="">Choose vehicle</option>{vehicles.data?.map(v=><option key={v.id} value={v.id}>{vehicleLabel(v)}</option>)}</select></div>{(['trip_date','from_location','to_location','purpose','notes'] as const).map(k=><div key={k}><Label htmlFor={`trip-${k}`}>{({trip_date:'Trip date',from_location:'From',to_location:'Destination',purpose:'Purpose',notes:'Notes'})[k]}</Label><Input id={`trip-${k}`} type={k==='trip_date'?'date':'text'} required={k==='trip_date'||k==='to_location'} value={draft[k]} onChange={e=>setDraft({...draft,[k]:e.target.value})}/></div>)}<Button type="submit" disabled={save.isPending||drivers.isLoading}>{save.isPending?'Saving…':'Assign trip'}</Button></form></DialogContent></Dialog></div>;
+import { createFileRoute } from "@tanstack/react-router";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarClock, Plus, RotateCcw, XCircle } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { PageHeader, PageStat } from "@/components/PageHeader";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { useSessionState } from "@/lib/use-session-state";
+import { matchesSearch } from "@/lib/search-match";
+import { logActivity } from "@/lib/activity-log";
+import { fmtDate, useVehicleOptions, vehicleLabel } from "@/lib/vehicle-helpers";
+import {
+  ACTIVE_TRIP_STATUSES,
+  TRANSPORT,
+  TRIP_PURPOSES,
+  TRIP_STATUS_LABEL,
+  fetchTripOptions,
+  fetchTripPlaces,
+  indiaToday,
+  tripAction,
+  tripPurposeLabel,
+  type TripStatus,
+} from "@/lib/transport";
+
+export const Route = createFileRoute("/admin/vehicles/trips")({
+  validateSearch: (search: Record<string, unknown>): { trip?: string } => (typeof search.trip === "string" && search.trip ? { trip: search.trip } : {}),
+  head: () => ({ meta: [{ title: "Trips | Radiant Guard Services" }, { name: "description", content: "Book trips, see who is free and follow every trip." }] }),
+  component: TripsPage,
+});
+
+type Trip = {
+  id: string;
+  driver_id: string;
+  vehicle_id: string | null;
+  trip_date: string;
+  start_time: string | null;
+  end_time: string | null;
+  purpose_kind: string;
+  purpose: string;
+  customer_id: string | null;
+  unit_id: string | null;
+  passengers: string;
+  from_location: string;
+  to_location: string;
+  notes: string;
+  status: TripStatus;
+  decline_reason: string;
+  start_km: number | null;
+  end_km: number | null;
+  driver: { full_name: string; employee_code: string | null } | null;
+  customer: { name: string } | null;
+  unit: { name: string } | null;
+};
+
+const QK = ["transport", "trips"] as const;
+const STATUS_TABS: Array<{ value: "all" | TripStatus; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "pending", label: TRIP_STATUS_LABEL.pending },
+  { value: "accepted", label: TRIP_STATUS_LABEL.accepted },
+  { value: "started", label: TRIP_STATUS_LABEL.started },
+  { value: "completed", label: TRIP_STATUS_LABEL.completed },
+  { value: "declined", label: TRIP_STATUS_LABEL.declined },
+  { value: "cancelled", label: TRIP_STATUS_LABEL.cancelled },
+];
+const hhmm = (t: string | null | undefined) => (t ? t.slice(0, 5) : "");
+function daysAgo(today: string, n: number) {
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0, 10);
+}
+function statusClass(s: TripStatus) {
+  if (s === "declined") return "border-transparent bg-destructive/15 text-destructive";
+  if (s === "pending") return "border-transparent bg-warning/15 text-warning";
+  if (s === "started") return "border-transparent bg-primary/15 text-primary";
+  if (s === "cancelled") return "text-muted-foreground";
+  return "border-transparent bg-secondary text-foreground";
+}
+
+function TripsPage() {
+  const session = useHasSupabaseSession();
+  const perms = useCurrentPermissions();
+  const canEdit = perms.canSub("vehicles", "trips", "edit");
+  const qc = useQueryClient();
+  const { trip: focusTrip } = Route.useSearch();
+  const today = indiaToday();
+  const vehiclesQ = useVehicleOptions();
+  const vehicles = vehiclesQ.data ?? [];
+  const vMap = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
+  const [tab, setTab] = useSessionState<"all" | TripStatus>("admin.vehicles.trips:tab", "all");
+  const [driverFilter, setDriverFilter] = useSessionState("admin.vehicles.trips:driver", "all");
+  const [vehicleFilter, setVehicleFilter] = useSessionState("admin.vehicles.trips:vehicle", "all");
+  const [clientFilter, setClientFilter] = useSessionState("admin.vehicles.trips:client", "all");
+  const [from, setFrom] = useSessionState("admin.vehicles.trips:from", daysAgo(today, 30));
+  const [to, setTo] = useSessionState("admin.vehicles.trips:to", "");
+  const [search, setSearch] = useSessionState("admin.vehicles.trips:search", "");
+  const deferred = useDeferredValue(search);
+  const [booking, setBooking] = useState<Partial<Trip> | null>(null);
+  const [cancelling, setCancelling] = useState<Trip | null>(null);
+
+  const tripsQ = useQuery({
+    queryKey: [...QK, from, to],
+    enabled: session,
+    refetchInterval: 60_000,
+    queryFn: async (): Promise<Trip[]> => {
+      let q = supabase
+        .from("driver_trips" as never)
+        .select("id,driver_id,vehicle_id,trip_date,start_time,end_time,purpose_kind,purpose,customer_id,unit_id,passengers,from_location,to_location,notes,status,decline_reason,start_km,end_km,driver:candidates!driver_id(full_name,employee_code),customer:customers!customer_id(name),unit:units!unit_id(name)")
+        .order("trip_date", { ascending: false })
+        .order("start_time", { ascending: false, nullsFirst: false })
+        .limit(1000);
+      if (from) q = q.gte("trip_date", from);
+      if (to) q = q.lte("trip_date", to);
+      const { data, error } = await q;
+      if (error) throw error;
+      return (data as unknown as Trip[]) ?? [];
+    },
+  });
+  const placesQ = useQuery({ queryKey: ["transport", "trip-places"], enabled: session, queryFn: fetchTripPlaces, staleTime: 5 * 60_000 });
+  const trips = tripsQ.data ?? [];
+
+  const drivers = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const t of trips) if (t.driver) m.set(t.driver_id, t.driver.full_name);
+    return [...m].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [trips]);
+
+  const base = trips.filter((t) => (driverFilter === "all" || t.driver_id === driverFilter)
+    && (vehicleFilter === "all" || t.vehicle_id === vehicleFilter)
+    && (clientFilter === "all" || t.customer_id === clientFilter)
+    && matchesSearch(deferred, [t.driver?.full_name, t.driver?.employee_code, vMap.get(t.vehicle_id ?? "")?.vehicle_number, t.from_location, t.to_location, t.purpose, t.passengers, t.customer?.name, t.unit?.name]));
+  const shown = tab === "all" ? base : base.filter((t) => t.status === tab);
+  const count = (s: TripStatus) => base.filter((t) => t.status === s).length;
+  const todayCount = trips.filter((t) => t.trip_date === today && t.status !== "cancelled").length;
+
+  useEffect(() => {
+    if (!focusTrip || !trips.length) return;
+    const el = document.getElementById(`trip-${focusTrip}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focusTrip, trips.length]);
+
+  const invalidate = () => void qc.invalidateQueries({ queryKey: QK });
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title={TRANSPORT.trips}
+        description="Book a trip, see who is free, and follow it until the driver finishes."
+        crumbs={[{ label: TRANSPORT.module, to: "/admin/vehicles" }, { label: TRANSPORT.trips }]}
+        primaryAction={canEdit ? { label: "Book trip", icon: Plus, onClick: () => setBooking({}) } : undefined}
+        kpis={
+          <>
+            <PageStat label="Today" value={todayCount.toLocaleString("en-IN")} icon={CalendarClock} onClick={() => { setFrom(today); setTo(today); setTab("all"); }} />
+            <PageStat label="Waiting for driver" value={count("pending").toLocaleString("en-IN")} onClick={() => setTab("pending")} />
+            <PageStat label="On the way" value={count("started").toLocaleString("en-IN")} onClick={() => setTab("started")} />
+            <PageStat label="Declined — needs reassign" value={count("declined").toLocaleString("en-IN")} tone={count("declined") ? "destructive" : undefined} onClick={() => setTab("declined")} />
+          </>
+        }
+      />
+      <RegisterCard
+        title="Trip register"
+        subtitle={`${from ? fmtDate(from) : "Any date"} → ${to ? fmtDate(to) : "upcoming"} · newest first`}
+        tabs={<RegisterTabs label="Trip status" value={tab} onChange={(v) => setTab(v as "all" | TripStatus)} items={STATUS_TABS.map((s) => ({ value: s.value, label: s.label, count: s.value === "all" ? base.length : count(s.value) }))} />}
+        filters={
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={driverFilter} onValueChange={setDriverFilter}>
+              <SelectTrigger className="h-10 w-full rounded-full sm:w-44"><SelectValue placeholder="All drivers" /></SelectTrigger>
+              <SelectContent><SelectItem value="all">All drivers</SelectItem>{drivers.map(([id, n]) => <SelectItem key={id} value={id}>{n}</SelectItem>)}</SelectContent>
+            </Select>
+            <Select value={vehicleFilter} onValueChange={setVehicleFilter}>
+              <SelectTrigger className="h-10 w-full rounded-full sm:w-44"><SelectValue placeholder="All vehicles" /></SelectTrigger>
+              <SelectContent><SelectItem value="all">All vehicles</SelectItem>{vehicles.map((v) => <SelectItem key={v.id} value={v.id}>{vehicleLabel(v)}</SelectItem>)}</SelectContent>
+            </Select>
+            <Select value={clientFilter} onValueChange={setClientFilter}>
+              <SelectTrigger className="h-10 w-full rounded-full sm:w-44"><SelectValue placeholder="All clients" /></SelectTrigger>
+              <SelectContent><SelectItem value="all">All clients</SelectItem>{(placesQ.data?.customers ?? []).map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
+            </Select>
+            <Input type="date" aria-label="From date" className="h-10 w-full rounded-full sm:w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <Input type="date" aria-label="To date" className="h-10 w-full rounded-full sm:w-40" value={to} onChange={(e) => setTo(e.target.value)} />
+          </div>
+        }
+        search={<RegisterSearch value={search} onChange={setSearch} placeholder="Search driver, vehicle, place or passenger" />}
+        count={`${shown.length.toLocaleString("en-IN")} ${shown.length === 1 ? "trip" : "trips"}`}
+      >
+        <div className="overflow-x-auto">
+          <table className="ios-table w-full text-left text-sm">
+            <thead><tr className="border-b border-border text-[12px] text-muted-foreground">
+              {["Vehicle · driver", "When", "Purpose", "From → To", "Passengers", "Status", ""].map((h, i) => <th key={h || i} className="px-4 py-3 font-medium">{h}</th>)}
+            </tr></thead>
+            <tbody>
+              {shown.map((t) => {
+                const v = vMap.get(t.vehicle_id ?? "");
+                const active = ACTIVE_TRIP_STATUSES.includes(t.status);
+                const km = t.start_km != null && t.end_km != null ? `${(t.end_km - t.start_km).toLocaleString("en-IN")} km` : t.start_km != null ? `Start ${t.start_km.toLocaleString("en-IN")} km` : "";
+                return (
+                  <tr key={t.id} id={`trip-${t.id}`} className={`border-t border-border hover:bg-secondary/60 ${focusTrip === t.id ? "bg-accent/10 ring-2 ring-inset ring-accent" : ""}`}>
+                    <td data-label="Vehicle · driver" className="px-4 py-3"><RegisterNameCell name={v?.vehicle_number ?? "No vehicle"} secondary={[t.driver?.full_name, t.driver?.employee_code].filter(Boolean).join(" · ") || undefined} /></td>
+                    <td data-label="When" className="px-4 py-3 whitespace-nowrap tabular-nums">{fmtDate(t.trip_date)}<span className="block text-[12px] text-muted-foreground">{[hhmm(t.start_time), hhmm(t.end_time)].filter(Boolean).join(" – ") || "Time not set"}</span></td>
+                    <td data-label="Purpose" className="px-4 py-3">{tripPurposeLabel(t.purpose_kind)}<span className="block text-[12px] text-muted-foreground">{[t.customer?.name, t.unit?.name, t.purpose].filter(Boolean).join(" · ")}</span></td>
+                    <td data-label="From → To" className="px-4 py-3">{t.from_location || "—"} → {t.to_location || "—"}</td>
+                    <td data-label="Passengers" className="max-w-[12rem] px-4 py-3"><span className="line-clamp-2">{t.passengers || "—"}</span></td>
+                    <td data-label="Status" className="px-4 py-3">
+                      <Badge variant="outline" className={statusClass(t.status)}>{TRIP_STATUS_LABEL[t.status] ?? t.status}</Badge>
+                      {t.status === "declined" && t.decline_reason && <span className="mt-1 block text-[12px] text-destructive">{t.decline_reason}</span>}
+                      {km && <span className="mt-1 block text-[12px] text-muted-foreground">{km}</span>}
+                    </td>
+                    <td data-label="Actions" data-col="actions" className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1">
+                        {canEdit && t.status === "declined" && (
+                          <Button size="sm" className="rounded-full" onClick={() => setBooking({ ...t, driver_id: "", vehicle_id: t.vehicle_id })}><RotateCcw className="mr-1.5 h-4 w-4" />Reassign</Button>
+                        )}
+                        <RowActionsMenu actions={[
+                          { label: "Cancel trip", icon: XCircle, destructive: true, hidden: !canEdit || !active, onClick: () => setCancelling(t) },
+                          { label: "Book again", icon: RotateCcw, hidden: !canEdit, onClick: () => setBooking({ ...t, id: undefined, trip_date: today }) },
+                        ]} />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {shown.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{tripsQ.error ? "Trips could not be loaded." : tripsQ.isLoading ? "Loading…" : "No trips in this view."}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </RegisterCard>
+      {booking && <BookTripDialog initial={booking} places={placesQ.data} onClose={() => setBooking(null)} onSaved={invalidate} />}
+      {cancelling && <CancelDialog trip={cancelling} onClose={() => setCancelling(null)} onSaved={invalidate} />}
+    </div>
+  );
+}
+
+function BookTripDialog({ initial, places, onClose, onSaved }: {
+  initial: Partial<Trip>;
+  places: Awaited<ReturnType<typeof fetchTripPlaces>> | undefined;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [purposeKind, setPurposeKind] = useState(initial.purpose_kind ?? "client_visit");
+  const [purpose, setPurpose] = useState(initial.purpose ?? "");
+  const [customerId, setCustomerId] = useState(initial.customer_id ?? "");
+  const [unitId, setUnitId] = useState(initial.unit_id ?? "");
+  const [siteSearch, setSiteSearch] = useState("");
+  const [passengers, setPassengers] = useState(initial.passengers ?? "");
+  const [fromLoc, setFromLoc] = useState(initial.from_location ?? "");
+  const [toLoc, setToLoc] = useState(initial.to_location ?? "");
+  const [date, setDate] = useState(initial.trip_date && initial.trip_date >= indiaToday() ? initial.trip_date : indiaToday());
+  const [start, setStart] = useState(hhmm(initial.start_time));
+  const [end, setEnd] = useState(hhmm(initial.end_time));
+  const [driverId, setDriverId] = useState(initial.driver_id ?? "");
+  const [vehicleId, setVehicleId] = useState(initial.vehicle_id ?? "");
+  const [notes, setNotes] = useState(initial.notes ?? "");
+
+  const optionsQ = useQuery({
+    queryKey: ["transport", "trip-options", date, start, end],
+    enabled: !!date,
+    queryFn: () => fetchTripOptions(date, start || null, end || null),
+  });
+  const driverOptions = useMemo(() => [...(optionsQ.data?.drivers ?? [])].sort((a, b) => {
+    const rank = (d: typeof a) => (d.busy_with ? 2 : d.present ? 0 : 1);
+    return rank(a) - rank(b) || a.full_name.localeCompare(b.full_name);
+  }), [optionsQ.data]);
+  const vehicleOptions = optionsQ.data?.vehicles ?? [];
+  const chosenDriver = driverOptions.find((d) => d.id === driverId);
+  const chosenVehicle = vehicleOptions.find((v) => v.id === vehicleId);
+
+  const sites = (places?.units ?? []).filter((u) => (!customerId || u.customer_id === customerId) && matchesSearch(siteSearch, [u.name, u.code]));
+
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!driverId) throw new Error("Choose the driver");
+      if (!vehicleId) throw new Error("Choose the vehicle");
+      if (!toLoc.trim()) throw new Error("Enter where the trip goes");
+      if (!date) throw new Error("Choose the date");
+      if (!start) throw new Error("Enter the start time");
+      if (end && end <= start) throw new Error("End time must be after the start time");
+      if (chosenDriver?.busy_with) throw new Error(`The driver is on another trip: ${chosenDriver.busy_with}`);
+      if (chosenVehicle?.busy_with) throw new Error(`The vehicle is on another trip: ${chosenVehicle.busy_with}`);
+      const { error } = await supabase.from("driver_trips" as never).insert({
+        driver_id: driverId, vehicle_id: vehicleId, trip_date: date, start_time: start, end_time: end || null,
+        purpose_kind: purposeKind, purpose: purpose.trim(), customer_id: customerId || null, unit_id: unitId || null,
+        passengers: passengers.trim(), from_location: fromLoc.trim(), to_location: toLoc.trim(), notes: notes.trim(), status: "pending",
+      } as never);
+      if (error) throw error;
+      void logActivity({ module: "Trips", action: "create", entityType: "driver_trips", entityLabel: toLoc.trim(), details: { trip_date: date, start_time: start, vehicle_id: vehicleId, driver_id: driverId } });
+    },
+    onSuccess: () => { toast.success("Trip booked — the driver has been told"); onSaved(); onClose(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Trip could not be booked"),
+  });
+
+  const driverNote = (d: { present: boolean | null; busy_with: string | null }) =>
+    d.busy_with ? `On another trip: ${d.busy_with}` : d.present ? "Present today" : "Not marked";
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{initial.id ? "Reassign trip" : "Book trip"}</DialogTitle>
+          <DialogDescription>Only free drivers and vehicles can be chosen. The driver gets a notice to accept.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-2">
+            <Label>Purpose *</Label>
+            <Select value={purposeKind} onValueChange={setPurposeKind}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>{TRIP_PURPOSES.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-2"><Label>Purpose details</Label><Input value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="e.g. Monthly review meeting" /></div>
+          <div className="grid gap-2">
+            <Label>Client (optional)</Label>
+            <Select value={customerId || "none"} onValueChange={(v) => { setCustomerId(v === "none" ? "" : v); setUnitId(""); }}>
+              <SelectTrigger><SelectValue placeholder="No client" /></SelectTrigger>
+              <SelectContent><SelectItem value="none">No client</SelectItem>{(places?.customers ?? []).map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-2">
+            <Label>Site (optional)</Label>
+            <Select value={unitId || "none"} onValueChange={(v) => {
+              const id = v === "none" ? "" : v;
+              setUnitId(id);
+              const u = places?.units.find((x) => x.id === id);
+              if (u?.customer_id && !customerId) setCustomerId(u.customer_id);
+              if (u && !toLoc) setToLoc(u.name);
+            }}>
+              <SelectTrigger><SelectValue placeholder="No site" /></SelectTrigger>
+              <SelectContent>
+                <div className="p-1"><Input autoFocus={false} value={siteSearch} onChange={(e) => setSiteSearch(e.target.value)} onKeyDown={(e) => e.stopPropagation()} placeholder="Search site" className="h-8" /></div>
+                <SelectItem value="none">No site</SelectItem>
+                {sites.slice(0, 200).map((u) => <SelectItem key={u.id} value={u.id}>{u.name}{u.code ? ` · ${u.code}` : ""}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-2"><Label>From</Label><Input value={fromLoc} onChange={(e) => setFromLoc(e.target.value)} placeholder="e.g. Head office" /></div>
+          <div className="grid gap-2"><Label>To *</Label><Input value={toLoc} onChange={(e) => setToLoc(e.target.value)} placeholder="Where the trip goes" /></div>
+          <div className="grid gap-2"><Label>Date *</Label><Input type="date" min={indiaToday()} value={date} onChange={(e) => setDate(e.target.value)} /></div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="grid gap-2"><Label>Start time *</Label><Input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></div>
+            <div className="grid gap-2"><Label>End time</Label><Input type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></div>
+          </div>
+          <div className="grid gap-2">
+            <Label>Driver *</Label>
+            <Select value={driverId} onValueChange={setDriverId}>
+              <SelectTrigger><SelectValue placeholder={optionsQ.isLoading ? "Checking who is free…" : "Choose driver"} /></SelectTrigger>
+              <SelectContent>
+                {driverOptions.map((d) => (
+                  <SelectItem key={d.id} value={d.id} disabled={!!d.busy_with}>
+                    {d.full_name}{d.employee_code ? ` · ${d.employee_code}` : ""} — {driverNote(d)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {chosenDriver && <p className={chosenDriver.present ? "text-xs text-muted-foreground" : "text-xs text-warning"}>{driverNote(chosenDriver)}</p>}
+          </div>
+          <div className="grid gap-2">
+            <Label>Vehicle *</Label>
+            <Select value={vehicleId} onValueChange={setVehicleId}>
+              <SelectTrigger><SelectValue placeholder="Choose vehicle" /></SelectTrigger>
+              <SelectContent>
+                {vehicleOptions.map((v) => (
+                  <SelectItem key={v.id} value={v.id} disabled={!!v.busy_with}>
+                    {vehicleLabel(v)}{v.busy_with ? ` — On another trip: ${v.busy_with}` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {chosenVehicle?.busy_with && <p className="text-xs text-destructive">On another trip: {chosenVehicle.busy_with}</p>}
+          </div>
+          <div className="grid gap-2 sm:col-span-2"><Label>Passengers</Label><Input value={passengers} onChange={(e) => setPassengers(e.target.value)} placeholder="Names of people travelling" /></div>
+          <div className="grid gap-2 sm:col-span-2"><Label>Notes for the driver</Label><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+        </div>
+        {optionsQ.error && <p className="text-sm text-destructive">Could not check who is free. Try again.</p>}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={save.isPending}>Cancel</Button>
+          <Button onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? "Booking…" : "Book trip"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CancelDialog({ trip, onClose, onSaved }: { trip: Trip; onClose: () => void; onSaved: () => void }) {
+  const [reason, setReason] = useState("");
+  const cancel = useMutation({
+    mutationFn: () => tripAction(trip.id, "cancel", reason.trim()),
+    onSuccess: () => { toast.success("Trip cancelled — the driver has been told"); onSaved(); onClose(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not cancel"),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Cancel this trip?</DialogTitle>
+          <DialogDescription>{fmtDate(trip.trip_date)} {hhmm(trip.start_time)} → {trip.to_location} · {trip.driver?.full_name ?? "driver"}</DialogDescription>
+        </DialogHeader>
+        <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (optional)" />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Keep trip</Button>
+          <Button variant="destructive" onClick={() => cancel.mutate()} disabled={cancel.isPending}>{cancel.isPending ? "Cancelling…" : "Cancel trip"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }

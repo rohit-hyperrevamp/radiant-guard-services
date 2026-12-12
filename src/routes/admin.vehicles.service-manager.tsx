@@ -1,303 +1,303 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { RecordViewButton } from "@/components/RecordViewButton";
-import { useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Pencil, Wrench } from "lucide-react";
+import { useDeferredValue, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FileText, NotebookPen, Plus, Wrench } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { downloadCsv } from "@/lib/csv-export";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
-import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { toast } from "sonner";
-import { cn } from "@/lib/utils";
-import { ADVANCE_ALERT_KM, serviceStatusFor } from "@/lib/vehicle-service";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useSessionState } from "@/lib/use-session-state";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { matchesSearch } from "@/lib/search-match";
 import { logActivity } from "@/lib/activity-log";
-
+import { fmtDate, useVehicleOptions, vehicleLabel } from "@/lib/vehicle-helpers";
+import { TRANSPORT, fetchVehicleOverview, indiaToday, rupees, serviceDue, uploadTransportFile, type VehicleOverview } from "@/lib/transport";
+import { dueClass, viewFile } from "@/components/transport/VehicleFileDialog";
 
 export const Route = createFileRoute("/admin/vehicles/service-manager")({
-  component: ServiceManagerPage,
+  head: () => ({ meta: [{ title: "Service History | Radiant Guard Services" }] }),
+  component: ServiceHistoryPage,
 });
 
-
-type VehicleRow = {
+type ServiceRecord = {
   id: string;
-  vehicle_number: string;
-  name: string;
-  fuel_type: string;
-  enabled: boolean;
-  service_interval_km: number | null;
-  owner: string;
-  type: string;
-  brand: string;
-  make: string;
-  year: number | null;
-  color: string;
-  engine_number: string;
-  chassis_number: string;
-  registration_date: string | null;
+  vehicle_id: string;
+  service_date: string;
+  odometer_km: number;
+  odometer_photo_path: string;
+  workshop: string;
+  cost: number;
+  invoice_photo_path: string;
+  work_done: string;
+  notes: string;
+  next_due_km: number | null;
+  next_due_date: string | null;
 };
-function ServiceManagerPage() {
+
+const QK = ["transport", "vehicle-services"] as const;
+
+function ServiceHistoryPage() {
+  const session = useHasSupabaseSession();
   const qc = useQueryClient();
-  const [search, setSearch] = useSessionState("admin.vehicles.service-manager:search", "");
-  const [fuelFilter, setFuelFilter] = useSessionState<string>("admin.vehicles.service-manager:fuelFilter", "all");
-  const [statusFilter, setStatusFilter] = useSessionState<string>("admin.vehicles.service-manager:statusFilter", "all");
-  const [editing, setEditing] = useState<VehicleRow | null>(null);
+  const perms = useCurrentPermissions();
+  const canEdit = perms.canSub("vehicles", "service_manager", "edit");
+  const vehiclesQ = useVehicleOptions();
+  const vehicles = vehiclesQ.data ?? [];
+  const vMap = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
+  const [tab, setTab] = useSessionState<"records" | "due">("admin.vehicles.service:tab", "records");
+  const [vehicleFilter, setVehicleFilter] = useSessionState("admin.vehicles.service:vehicle", "all");
+  const [search, setSearch] = useSessionState("admin.vehicles.service:search", "");
+  const deferred = useDeferredValue(search);
+  const [adding, setAdding] = useState(false);
+  const [noting, setNoting] = useState<ServiceRecord | null>(null);
+  const today = indiaToday();
 
-  const { data, isLoading } = useQuery({
-
-    queryKey: ["admin", "vehicles", "service-manager"],
-    queryFn: async (): Promise<VehicleRow[]> => {
+  const recordsQ = useQuery({
+    queryKey: QK,
+    enabled: session,
+    queryFn: async (): Promise<ServiceRecord[]> => {
       const { data, error } = await supabase
-        .from("vehicles" as never)
-        .select("id,vehicle_number,name,fuel_type,enabled,service_interval_km,owner,type,brand,make,year,color,engine_number,chassis_number,registration_date")
-        .order("vehicle_number", { ascending: true });
+        .from("vehicle_services" as never)
+        .select("id,vehicle_id,service_date,odometer_km,odometer_photo_path,workshop,cost,invoice_photo_path,work_done,notes,next_due_km,next_due_date")
+        .order("service_date", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(1000);
       if (error) throw error;
-      return (data as unknown as VehicleRow[]) ?? [];
+      return (data as unknown as ServiceRecord[]) ?? [];
     },
   });
+  const overviewQ = useQuery({ queryKey: ["transport", "vehicle-overview"], enabled: session, queryFn: fetchVehicleOverview, staleTime: 60_000 });
+  const overview = useMemo(() => new Map((overviewQ.data ?? []).map((o) => [o.id, o] as [string, VehicleOverview])), [overviewQ.data]);
 
-  const fuelOptions = useMemo(() => {
-    const set = new Set<string>();
-    for (const v of data ?? []) if (v.fuel_type) set.add(v.fuel_type);
-    return Array.from(set).sort();
-  }, [data]);
+  const records = recordsQ.data ?? [];
+  const month = today.slice(0, 7);
+  const dueRows = useMemo(() => vehicles
+    .map((v) => { const o = overview.get(v.id); return { v, o, due: serviceDue(o?.latest_km, o?.next_due_km, o?.next_due_date, today) }; })
+    .filter((r) => r.due.state === "expired" || r.due.state === "soon")
+    .sort((a, b) => (a.due.state === b.due.state ? (a.due.kmLeft ?? 0) - (b.due.kmLeft ?? 0) : a.due.state === "expired" ? -1 : 1)), [vehicles, overview, today]);
+  const overdue = dueRows.filter((r) => r.due.state === "expired").length;
+  const thisMonth = records.filter((r) => r.service_date.startsWith(month));
 
-  const { base, rows } = useMemo(() => {
-    const list = (data ?? []).filter((v) => v.enabled !== false);
-    const q = search.trim().toLowerCase();
-    const filtered = list.filter((v) => {
-      if (fuelFilter !== "all" && (v.fuel_type || "") !== fuelFilter) return false;
-      if (!q) return true;
-      return [v.vehicle_number, v.name, v.fuel_type].some((x) =>
-        String(x ?? "").toLowerCase().includes(q),
-      );
-    });
-    const withStatus = filtered.map((v) => {
-      const status = serviceStatusFor(v.vehicle_number, v.service_interval_km);
-      return { v, ...status };
-    });
-    return {
-      base: withStatus,
-      rows: withStatus.filter((r) => {
-        if (statusFilter === "due") return r.dueSoon;
-        if (statusFilter === "ok") return !r.dueSoon;
-        return true;
-      }),
-    };
-  }, [data, search, fuelFilter, statusFilter]);
-
-  const dueSoonCount = rows.filter((r) => r.dueSoon).length;
-  const baseDue = base.filter((r) => r.dueSoon).length;
-  const totalVehicles = (data ?? []).length;
+  const shown = records.filter((r) => (vehicleFilter === "all" || r.vehicle_id === vehicleFilter)
+    && matchesSearch(deferred, [vMap.get(r.vehicle_id)?.vehicle_number, vMap.get(r.vehicle_id)?.name, r.workshop, r.work_done, r.notes]));
+  const shownDue = dueRows.filter((r) => (vehicleFilter === "all" || r.v.id === vehicleFilter) && matchesSearch(deferred, [r.v.vehicle_number, r.v.name]));
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
-        title="Service Manager"
-        description="Auto-tracked service schedule based on each vehicle's own service interval and current running."
-        crumbs={[{ label: "Vehicles", to: "/admin/vehicles" }, { label: "Service Manager" }]}
-        actions={
-          <Button
-            variant="outline"
-            className="rounded-full"
-            onClick={() =>
-              downloadCsv(
-                "vehicle-service-due.csv",
-                rows.map((r) => ({
-                  vehicle: r.v.vehicle_number,
-                  fuel_type: r.v.fuel_type,
-                  service_interval_km: r.interval,
-                  current_km: r.currentKm,
-                  service_due_km: r.dueKm,
-                  km_to_service: r.kmToService,
-                  status: r.dueSoon ? "due-soon" : "ok",
-                })),
-              )
-            }
-          >
-            <Download className="mr-2 h-4 w-4" />
-            Export
-          </Button>
-        }
+        title={TRANSPORT.service}
+        description="Every service with odometer photo proof. Kept forever as proof."
+        crumbs={[{ label: TRANSPORT.module, to: "/admin/vehicles" }, { label: TRANSPORT.service }]}
+        primaryAction={canEdit ? { label: "Add service record", icon: Plus, onClick: () => setAdding(true) } : undefined}
         kpis={
           <>
-            <PageStat label="Total vehicles" value={totalVehicles.toLocaleString("en-IN")} icon={Wrench} />
-            <PageStat label="In service tracking" value={rows.length.toLocaleString("en-IN")} />
-            <PageStat label={`Due within ${ADVANCE_ALERT_KM.toLocaleString()} km`} value={dueSoonCount.toLocaleString("en-IN")} tone="warning" onClick={() => setStatusFilter("due")} active={statusFilter === "due"} />
+            <PageStat label="Overdue" value={overdue.toLocaleString("en-IN")} tone={overdue ? "destructive" : "default"} onClick={() => setTab("due")} />
+            <PageStat label="Due soon" value={(dueRows.length - overdue).toLocaleString("en-IN")} tone="warning" onClick={() => setTab("due")} />
+            <PageStat label="Serviced this month" value={thisMonth.length.toLocaleString("en-IN")} icon={Wrench} onClick={() => setTab("records")} />
+            <PageStat label="Cost this month" value={rupees(thisMonth.reduce((t, r) => t + Number(r.cost || 0), 0))} />
           </>
         }
       />
-
       <RegisterCard
-        title="Service schedule"
-        subtitle={`Vehicles within ${ADVANCE_ALERT_KM.toLocaleString()} km of the next service are flagged · interval is set per vehicle on Vehicle Inventory`}
-        tabs={
-          <RegisterTabs
-            label="Service status"
-            value={statusFilter}
-            onChange={setStatusFilter}
-            items={[
-              { value: "all", label: "All", count: base.length },
-              { value: "due", label: "Due soon", count: baseDue },
-              { value: "ok", label: "OK", count: base.length - baseDue },
-            ]}
-          />
-        }
+        title={tab === "records" ? "Service records" : "Vehicles due for service"}
+        subtitle="Kept forever as proof — records cannot be deleted; add a note to correct."
+        tabs={<RegisterTabs label="Service view" value={tab} onChange={(v) => setTab(v as "records" | "due")} items={[
+          { value: "records", label: "All records", count: records.length },
+          { value: "due", label: "Due soon", count: dueRows.length },
+        ]} />}
         filters={
-          <Select value={fuelFilter} onValueChange={setFuelFilter}>
-            <SelectTrigger className="h-10 w-full rounded-full sm:w-40"><SelectValue placeholder="All fuels" /></SelectTrigger>
+          <Select value={vehicleFilter} onValueChange={setVehicleFilter}>
+            <SelectTrigger className="h-10 w-full rounded-full sm:w-56"><SelectValue placeholder="All vehicles" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All fuels</SelectItem>
-              {fuelOptions.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}
+              <SelectItem value="all">All vehicles</SelectItem>
+              {vehicles.map((v) => <SelectItem key={v.id} value={v.id}>{vehicleLabel(v)}</SelectItem>)}
             </SelectContent>
           </Select>
         }
-        search={<RegisterSearch value={search} onChange={setSearch} placeholder="Search by vehicle…" />}
-        count={`${rows.length.toLocaleString("en-IN")} ${rows.length === 1 ? "vehicle" : "vehicles"}`}
+        search={<RegisterSearch value={search} onChange={setSearch} placeholder="Search vehicle, workshop or work done" />}
+        count={tab === "records" ? `${shown.length.toLocaleString("en-IN")} records` : `${shownDue.length.toLocaleString("en-IN")} vehicles`}
       >
         <div className="overflow-x-auto">
-          <table className="ios-table w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-border text-[12px] text-muted-foreground">
-                <th className="px-4 py-3 font-medium">Vehicle</th>
-                <th className="px-4 py-3 text-right font-medium">Interval</th>
-                <th className="px-4 py-3 text-right font-medium">Current</th>
-                <th className="px-4 py-3 text-right font-medium">Due at</th>
-                <th className="px-4 py-3 text-right font-medium">Km left</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3" aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.v.id} className="border-t border-border transition-colors hover:bg-secondary/60">
-                  <td data-label="Vehicle" className="px-4 py-3">
-                    <RegisterNameCell name={r.v.vehicle_number} secondary={[r.v.name, r.v.fuel_type].filter(Boolean).join(" · ") || undefined} avatarText={r.v.name || r.v.vehicle_number} />
-                  </td>
-                  <td data-label="Interval" className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{r.interval.toLocaleString()} km</td>
-                  <td data-label="Current" className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{r.currentKm.toLocaleString()} km</td>
-                  <td data-label="Due at" className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{r.dueKm.toLocaleString()} km</td>
-                  <td data-label="Km left" className={cn("px-4 py-3 text-right whitespace-nowrap tabular-nums", r.dueSoon ? "text-amber-600 dark:text-amber-400" : undefined)}>{r.kmToService.toLocaleString()}</td>
-                  <td data-label="Status" className="px-4 py-3">
-                    {r.dueSoon ? (
-                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[12px] text-amber-700 dark:text-amber-300">
-                        <Wrench className="h-3 w-3" /> Due soon
-                      </span>
-                    ) : (
-                      <span className="inline-flex rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[12px] text-emerald-700 dark:text-emerald-400">OK</span>
-                    )}
-                  </td>
-                  <td data-label="Actions" data-col="actions" className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1">
-                      <RecordViewButton record={r} title="Service details" onEdit={() => setEditing(r.v)} />
-                      <RowActionsMenu actions={[{ label: "Edit service interval", icon: Pencil, onClick: () => setEditing(r.v) }]} />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {(isLoading || rows.length === 0) && (
-                <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{isLoading ? "Loading…" : "No vehicles found."}</td></tr>
-              )}
-            </tbody>
-          </table>
+          {tab === "records" ? (
+            <table className="ios-table w-full text-left text-sm">
+              <thead><tr className="border-b border-border text-[12px] text-muted-foreground">
+                {["Vehicle", "Service date", "Odometer", "Workshop · cost", "Work done", "Next due", ""].map((h, i) => <th key={h || i} className="px-4 py-3 font-medium">{h}</th>)}
+              </tr></thead>
+              <tbody>
+                {shown.map((r) => {
+                  const v = vMap.get(r.vehicle_id);
+                  return (
+                    <tr key={r.id} className="border-t border-border hover:bg-secondary/60">
+                      <td data-label="Vehicle" className="px-4 py-3"><RegisterNameCell name={v?.vehicle_number ?? "Vehicle"} secondary={v?.name || undefined} /></td>
+                      <td data-label="Service date" className="px-4 py-3 whitespace-nowrap tabular-nums">{fmtDate(r.service_date)}</td>
+                      <td data-label="Odometer" className="px-4 py-3 whitespace-nowrap tabular-nums">{r.odometer_km.toLocaleString("en-IN")} km</td>
+                      <td data-label="Workshop · cost" className="px-4 py-3">{r.workshop || "—"}<span className="block text-[12px] text-muted-foreground">{rupees(r.cost)}</span></td>
+                      <td data-label="Work done" className="max-w-xs px-4 py-3 whitespace-pre-wrap">{r.work_done || "—"}{r.notes && <span className="block text-[12px] text-muted-foreground">{r.notes}</span>}</td>
+                      <td data-label="Next due" className="px-4 py-3 whitespace-nowrap tabular-nums">{[r.next_due_km != null ? `${r.next_due_km.toLocaleString("en-IN")} km` : "", r.next_due_date ? fmtDate(r.next_due_date) : ""].filter(Boolean).join(" · ") || "—"}</td>
+                      <td data-label="Actions" data-col="actions" className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button size="sm" variant="outline" className="rounded-full" onClick={() => viewFile(r.odometer_photo_path, "odometer photo")}>Odometer photo</Button>
+                          <RowActionsMenu actions={[
+                            { label: "View invoice", icon: FileText, hidden: !r.invoice_photo_path, onClick: () => viewFile(r.invoice_photo_path, "invoice") },
+                            { label: "Add note", icon: NotebookPen, hidden: !canEdit, onClick: () => setNoting(r) },
+                          ]} />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {shown.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{recordsQ.isLoading ? "Loading…" : recordsQ.error ? "Service records could not be loaded." : "No service records yet."}</td></tr>}
+              </tbody>
+            </table>
+          ) : (
+            <table className="ios-table w-full text-left text-sm">
+              <thead><tr className="border-b border-border text-[12px] text-muted-foreground">
+                {["Vehicle", "Odometer now", "Last service", "Next due", "Status"].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
+              </tr></thead>
+              <tbody>
+                {shownDue.map(({ v, o, due }) => (
+                  <tr key={v.id} className="border-t border-border hover:bg-secondary/60">
+                    <td data-label="Vehicle" className="px-4 py-3"><RegisterNameCell name={v.vehicle_number} secondary={v.name || undefined} /></td>
+                    <td data-label="Odometer now" className="px-4 py-3 tabular-nums">{o?.latest_km != null ? `${o.latest_km.toLocaleString("en-IN")} km` : "—"}</td>
+                    <td data-label="Last service" className="px-4 py-3 tabular-nums">{o?.last_service_on ? `${fmtDate(o.last_service_on)} · ${o.last_service_km?.toLocaleString("en-IN")} km` : "—"}</td>
+                    <td data-label="Next due" className="px-4 py-3 tabular-nums">{[o?.next_due_km != null ? `${o.next_due_km.toLocaleString("en-IN")} km` : "", o?.next_due_date ? fmtDate(o.next_due_date) : ""].filter(Boolean).join(" · ") || "—"}</td>
+                    <td data-label="Status" className="px-4 py-3"><Badge variant="outline" className={dueClass(due.state)}>{due.state === "expired" ? "Overdue" : due.kmLeft != null ? `Due in ${due.kmLeft.toLocaleString("en-IN")} km` : `Due in ${due.daysLeft} days`}</Badge></td>
+                  </tr>
+                ))}
+                {shownDue.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">No vehicle is due for service.</td></tr>}
+              </tbody>
+            </table>
+          )}
         </div>
       </RegisterCard>
-
-      <EditIntervalDialog
-        vehicle={editing}
-        onClose={() => setEditing(null)}
-        onSaved={() => {
-          setEditing(null);
-          qc.invalidateQueries({ queryKey: ["admin", "vehicles", "service-manager"] });
-        }}
-      />
+      {adding && <AddServiceDialog vehicles={vehicles} overview={overview} onClose={() => setAdding(false)} onSaved={() => { void qc.invalidateQueries({ queryKey: QK }); void qc.invalidateQueries({ queryKey: ["transport", "vehicle-overview"] }); }} />}
+      {noting && <NoteDialog record={noting} label={vMap.get(noting.vehicle_id)?.vehicle_number ?? "Vehicle"} onClose={() => setNoting(null)} onSaved={() => void qc.invalidateQueries({ queryKey: QK })} />}
     </div>
   );
 }
 
-function EditIntervalDialog({
-  vehicle,
-  onClose,
-  onSaved,
-}: {
-  vehicle: VehicleRow | null;
+function AddServiceDialog({ vehicles, overview, onClose, onSaved }: {
+  vehicles: Array<{ id: string; vehicle_number: string; name: string }>;
+  overview: Map<string, VehicleOverview>;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [value, setValue] = useState<string>("");
-  const [saving, setSaving] = useState(false);
+  const [vehicleId, setVehicleId] = useState("");
+  const [date, setDate] = useState(indiaToday());
+  const [km, setKm] = useState("");
+  const [odoPhoto, setOdoPhoto] = useState<File | null>(null);
+  const [workshop, setWorkshop] = useState("");
+  const [cost, setCost] = useState("");
+  const [invoice, setInvoice] = useState<File | null>(null);
+  const [workDone, setWorkDone] = useState("");
+  const [notes, setNotes] = useState("");
+  const [nextKm, setNextKm] = useState("");
+  const [nextDate, setNextDate] = useState("");
+  const o = overview.get(vehicleId);
+  const latest = o?.latest_km ?? null;
+  const lower = latest != null && km !== "" && Number(km) < latest;
 
-  useEffect(() => {
-    if (vehicle) setValue(String(vehicle.service_interval_km ?? ""));
-  }, [vehicle?.id]);
-
-  const open = !!vehicle;
-
-  async function save() {
-    if (!vehicle) return;
-    const n = Number(value);
-    if (!Number.isFinite(n) || n <= 0) {
-      toast.error("Enter a valid service interval (km)");
-      return;
-    }
-    setSaving(true);
-    const before = { service_interval_km: vehicle.service_interval_km };
-    const after = { service_interval_km: n };
-    const { error } = await supabase
-      .from("vehicles" as never)
-      .update({ service_interval_km: n } as never)
-      .eq("id", vehicle.id);
-    setSaving(false);
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    void logActivity({
-      module: "Service Manager",
-      action: "update",
-      entityType: "vehicle",
-      entityId: vehicle.id,
-      entityLabel: vehicle.vehicle_number,
-      before,
-      after,
-    });
-    toast.success("Service interval updated");
-    onSaved();
-  }
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!vehicleId) throw new Error("Choose the vehicle");
+      if (!date) throw new Error("Enter the service date");
+      if (!(Number(km) > 0)) throw new Error("Enter the odometer km");
+      if (!odoPhoto) throw new Error("Add the odometer photo — it is the proof");
+      const scope = { kind: "vehicle" as const, vehicleId, folder: "service" };
+      const odoPath = await uploadTransportFile(odoPhoto, "odometer", scope);
+      const invoicePath = invoice ? await uploadTransportFile(invoice, "invoice", scope) : "";
+      const { error } = await supabase.from("vehicle_services" as never).insert({
+        vehicle_id: vehicleId, service_date: date, odometer_km: Math.round(Number(km)), odometer_photo_path: odoPath,
+        workshop: workshop.trim(), cost: Number(cost) || 0, invoice_photo_path: invoicePath, work_done: workDone.trim(), notes: notes.trim(),
+        next_due_km: nextKm ? Math.round(Number(nextKm)) : null, next_due_date: nextDate || null,
+      } as never);
+      if (error) throw error;
+      void logActivity({ module: "Service History", action: "create", entityType: "vehicle_services", entityLabel: vehicles.find((v) => v.id === vehicleId)?.vehicle_number ?? "", details: { service_date: date, odometer_km: Number(km), cost: Number(cost) || 0 } });
+    },
+    onSuccess: () => { toast.success("Service record saved"); onSaved(); onClose(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+  });
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Edit Service Interval</DialogTitle>
+          <DialogTitle>Add service record</DialogTitle>
+          <DialogDescription>Saved records are kept forever as proof and cannot be deleted.</DialogDescription>
         </DialogHeader>
-        {vehicle && (
-          <div className="modern-form-section">
-            <div className="text-sm text-muted-foreground">
-              Vehicle: <span className="font-medium text-foreground">{vehicle.vehicle_number}</span>
-              {vehicle.name ? <> · {vehicle.name}</> : null}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="service_interval_km">Service Interval (km)</Label>
-              <Input
-                id="service_interval_km"
-                type="number"
-                min={1}
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                placeholder="e.g. 10000"
-              />
-            </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-2 sm:col-span-2">
+            <Label>Vehicle *</Label>
+            <Select value={vehicleId} onValueChange={(v) => {
+              setVehicleId(v);
+              const ov = overview.get(v);
+              if (!nextKm && ov?.latest_km != null && ov.service_interval_km) setNextKm(String(ov.latest_km + ov.service_interval_km));
+            }}>
+              <SelectTrigger><SelectValue placeholder="Choose vehicle" /></SelectTrigger>
+              <SelectContent>{vehicles.map((v) => <SelectItem key={v.id} value={v.id}>{vehicleLabel(v)}</SelectItem>)}</SelectContent>
+            </Select>
           </div>
-        )}
+          <div className="grid gap-2"><Label>Service date *</Label><Input type="date" max={indiaToday()} value={date} onChange={(e) => setDate(e.target.value)} /></div>
+          <div className="grid gap-2">
+            <Label>Odometer km *</Label>
+            <Input inputMode="numeric" value={km} onChange={(e) => {
+              setKm(e.target.value.replace(/\D/g, ""));
+              const ov = overview.get(vehicleId);
+              if (ov?.service_interval_km && e.target.value) setNextKm(String(Number(e.target.value.replace(/\D/g, "")) + ov.service_interval_km));
+            }} />
+            {latest != null && <p className={lower ? "text-xs text-warning" : "text-xs text-muted-foreground"}>{lower ? `Lower than the last reading (${latest.toLocaleString("en-IN")} km) — check the number.` : `Last reading ${latest.toLocaleString("en-IN")} km`}</p>}
+          </div>
+          <div className="grid gap-2 sm:col-span-2"><Label>Odometer photo * (proof)</Label><Input type="file" accept="image/*" capture="environment" onChange={(e) => setOdoPhoto(e.target.files?.[0] ?? null)} /></div>
+          <div className="grid gap-2"><Label>Workshop</Label><Input value={workshop} onChange={(e) => setWorkshop(e.target.value)} /></div>
+          <div className="grid gap-2"><Label>Cost (₹)</Label><Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></div>
+          <div className="grid gap-2 sm:col-span-2"><Label>Invoice photo (optional)</Label><Input type="file" accept="image/*,application/pdf" onChange={(e) => setInvoice(e.target.files?.[0] ?? null)} /></div>
+          <div className="grid gap-2 sm:col-span-2"><Label>Work done</Label><Textarea rows={2} value={workDone} onChange={(e) => setWorkDone(e.target.value)} placeholder="e.g. Oil change, brake pads" /></div>
+          <div className="grid gap-2"><Label>Next service at km</Label><Input inputMode="numeric" value={nextKm} onChange={(e) => setNextKm(e.target.value.replace(/\D/g, ""))} /></div>
+          <div className="grid gap-2"><Label>Next service by date</Label><Input type="date" value={nextDate} onChange={(e) => setNextDate(e.target.value)} /></div>
+          <div className="grid gap-2 sm:col-span-2"><Label>Notes</Label><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+        </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
+          <Button variant="outline" onClick={onClose} disabled={save.isPending}>Cancel</Button>
+          <Button onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? "Saving…" : "Save record"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NoteDialog({ record, label, onClose, onSaved }: { record: ServiceRecord; label: string; onClose: () => void; onSaved: () => void }) {
+  const [note, setNote] = useState("");
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!note.trim()) throw new Error("Write the note");
+      const stamp = new Date().toLocaleDateString("en-IN");
+      const next = [record.notes, `${stamp}: ${note.trim()}`].filter(Boolean).join("\n");
+      const { error } = await supabase.from("vehicle_services" as never).update({ notes: next } as never).eq("id", record.id);
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success("Note added"); onSaved(); onClose(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
+  });
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add note · {label}</DialogTitle>
+          <DialogDescription>Service on {fmtDate(record.service_date)}. The saved proof stays as it is.</DialogDescription>
+        </DialogHeader>
+        {record.notes && <p className="whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">{record.notes}</p>}
+        <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Cost was ₹200 less — workshop refund" />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? "Saving…" : "Add note"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -21,6 +21,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useResetOnOpen, useVehicleOptions, fmtDate } from "@/lib/vehicle-helpers";
 import { useSessionState } from "@/lib/use-session-state";
+import { TRANSPORT, openTransportFile, uploadTransportFile } from "@/lib/transport";
+import { FileText } from "lucide-react";
 
 type StatusFilter = "all" | "expired" | "renewal" | "due" | "active";
 const STATUS_VALUES: StatusFilter[] = ["all", "expired", "renewal", "due", "active"];
@@ -42,10 +44,11 @@ type Puc = {
   expiry_date: string | null;
   notes: string;
   enabled: boolean;
+  certificate_file_path: string;
 };
 
 const QK = ["admin", "vehicle_pucs"] as const;
-const MODULE = "Vehicle PUC Manager";
+const MODULE = "PUC";
 const ENTITY = "vehicle_pucs";
 
 function rowTo(r: Record<string, unknown>): Puc {
@@ -58,6 +61,7 @@ function rowTo(r: Record<string, unknown>): Puc {
     expiry_date: (r.expiry_date as string) ?? null,
     notes: String(r.notes ?? ""),
     enabled: Boolean(r.enabled ?? true),
+    certificate_file_path: String(r.certificate_file_path ?? ""),
   };
 }
 
@@ -71,7 +75,7 @@ function PucManagerPage() {
     queryFn: async (): Promise<Puc[]> => {
       const { data, error } = await supabase
         .from("vehicle_pucs" as never)
-        .select("id,vehicle_id,puc_number,issuing_authority,issued_date,expiry_date,notes,enabled")
+        .select("id,vehicle_id,puc_number,issuing_authority,issued_date,expiry_date,notes,enabled,certificate_file_path")
         .order("expiry_date", { ascending: false });
       if (error) throw error;
       return ((data as unknown) as Record<string, unknown>[]).map(rowTo);
@@ -88,6 +92,7 @@ function PucManagerPage() {
     expiry_date: p.expiry_date || null,
     notes: p.notes.trim(),
     enabled: p.enabled,
+    certificate_file_path: p.certificate_file_path || "",
   });
 
   const addMut = useMutation({
@@ -182,9 +187,9 @@ function PucManagerPage() {
   return (
     <div>
       <PageHeader
-        title="Vehicle PUC Manager"
-        description="Pollution Under Control certificates for vehicles."
-        crumbs={[{ label: "Vehicles", to: "/admin/vehicles" }, { label: "PUC" }]}
+        title={TRANSPORT.puc}
+        description="Pollution Under Control certificates and their copies."
+        crumbs={[{ label: TRANSPORT.module, to: "/admin/vehicles" }, { label: TRANSPORT.puc }]}
         actions={
           <>
             <Button variant="outline" className="rounded-full" disabled={filtered.length === 0} onClick={() => downloadCsv("vehicle-pucs", filtered.map((i) => {
@@ -289,6 +294,7 @@ function PucManagerPage() {
                         <RecordViewButton record={i} title="Puc details" onEdit={() => setEditing(i)} />
                         <RowActionsMenu
                           actions={[
+                            { label: "View certificate", icon: FileText, hidden: !i.certificate_file_path, onClick: () => void openTransportFile(i.certificate_file_path).catch(() => toast.error("Could not open the certificate")) },
                             { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
                             { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
                           ]}
@@ -346,6 +352,7 @@ function PucFormDialog({ open, onOpenChange, title, initial, vehicles, onSubmit 
   const [notes, setNotes] = useState("");
   const [enabled, setEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
 
   useResetOnOpen(open, () => {
     setVehicleId(initial?.vehicle_id ?? "");
@@ -355,6 +362,7 @@ function PucFormDialog({ open, onOpenChange, title, initial, vehicles, onSubmit 
     setExpiryDate(initial?.expiry_date ?? "");
     setNotes(initial?.notes ?? "");
     setEnabled(initial?.enabled ?? true);
+    setFile(null);
   });
 
   return (
@@ -374,6 +382,11 @@ function PucFormDialog({ open, onOpenChange, title, initial, vehicles, onSubmit 
           </div>
           <div className="grid gap-2"><Label>Expiry Date</Label><Input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} /></div>
           <div className="grid gap-2 sm:col-span-2"><Label>Notes</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} /></div>
+          <div className="grid gap-2 sm:col-span-2">
+            <Label>Certificate copy (photo or PDF)</Label>
+            <Input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <p className="text-xs text-muted-foreground">{initial?.certificate_file_path ? "A copy is saved. Choose a file only to replace it." : "Kept privately; opens with a short-lived link."}</p>
+          </div>
           <div className="modern-form-toggle sm:col-span-2">
             <div><div className="text-sm font-medium">Enabled</div></div>
             <Switch checked={enabled} onCheckedChange={setEnabled} />
@@ -382,10 +395,16 @@ function PucFormDialog({ open, onOpenChange, title, initial, vehicles, onSubmit 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
           <Button disabled={saving} onClick={async () => {
+            if (!vehicleId) { toast.error("Choose the vehicle"); return; }
             setSaving(true);
+            let certPath = initial?.certificate_file_path ?? "";
+            if (file) {
+              try { certPath = await uploadTransportFile(file, "puc-certificate", { kind: "vehicle", vehicleId, folder: "puc" }); }
+              catch (e) { setSaving(false); toast.error(e instanceof Error ? e.message : "Upload failed"); return; }
+            }
             const err = await onSubmit({
               vehicle_id: vehicleId, puc_number: pucNumber, issuing_authority: issuingAuthority,
-              issued_date: issuedDate || null, expiry_date: expiryDate || null, notes, enabled,
+              issued_date: issuedDate || null, expiry_date: expiryDate || null, notes, enabled, certificate_file_path: certPath,
             });
             setSaving(false);
             if (err) toast.error(err); else onOpenChange(false);
