@@ -217,6 +217,29 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
               <ArrowChip to="/admin/compliance-ledger" search={{ ym, scope: "posted" }} label="Open the statutory ledger" />
             </div>
           </div>
+          {/* Per head: counted (processed payroll) vs still waiting on unprocessed payroll. */}
+          <div className="relative mt-5 space-y-2" aria-label="Counted and waiting by head">
+            {HEADS.map((h) => {
+              const x = ledger.data?.[h.key];
+              const counted = x ? x.ee + x.er : 0;
+              const waiting = x ? x.pendingEe + x.pendingEr : 0;
+              const scale = Math.max(1, ...HEADS.map((k) => { const y = ledger.data?.[k.key]; return y ? y.ee + y.er + y.pendingEe + y.pendingEr : 0; }));
+              return (
+                <div key={h.key} className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 text-[12px]" title={`${h.title}: ${complianceMoney(counted)} counted · ${complianceMoney(waiting)} waiting`}>
+                  <span className="truncate text-muted-foreground">{h.short}</span>
+                  <span className="flex h-2.5 gap-[2px] overflow-hidden rounded-full bg-secondary">
+                    {counted > 0 && <span className="h-full rounded-full" style={{ width: `${(100 * counted) / scale}%`, background: PAGE }} />}
+                    {waiting > 0 && <span className="stripes h-full rounded-full bg-warning" style={{ width: `${(100 * waiting) / scale}%` }} />}
+                  </span>
+                  <span className="w-[92px] text-right tabular-nums text-foreground">{ledger.isLoading ? "—" : complianceMoney(counted)}</span>
+                </div>
+              );
+            })}
+            <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: PAGE }} />Counted (processed payroll)</span>
+              <span className="inline-flex items-center gap-1.5"><span className="stripes h-2.5 w-2.5 rounded-full bg-warning" />Waiting on payroll</span>
+            </div>
+          </div>
           <div className="relative mt-auto space-y-3 pt-5">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--r-inner,14px)] bg-secondary/60 p-3 sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:gap-4">
               <div className="min-w-0">
@@ -268,13 +291,13 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
                 <span className="font-medium">{due ? fmtDate(due) : "—"}</span>
               </div>
               <RingDial
-                value={daysLeft == null ? 0 : Math.max(0, Math.min(30, daysLeft))}
+                value={daysLeft == null ? 0 : daysLeft < 0 ? 30 : Math.min(30, daysLeft)}
                 max={30}
                 tone={daysLeft != null && daysLeft < 0 ? "bad" : daysLeft != null && daysLeft <= 5 ? "warn" : "good"}
                 size={68}
                 thickness={8}
                 track="rgb(255 255 255 / 0.14)"
-                display={daysLeft == null ? "—" : `${Math.abs(daysLeft)}d`}
+                display={daysLeft == null ? "—" : daysLeft < 0 ? "Late" : `${daysLeft}d`}
                 valueClassName="text-white text-[16px]"
                 className="shrink-0"
               />
@@ -351,10 +374,10 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
               <div className="display-num mt-auto pt-3 text-[24px] leading-none text-foreground">
                 {ledger.isLoading ? "—" : complianceMoney((x?.ee ?? 0) + (x?.er ?? 0))}
               </div>
-              <div className="mt-1.5 text-[11px] tabular-nums text-muted-foreground">
+              <div className="mt-1.5 truncate text-[11px] tabular-nums text-muted-foreground" title={`EE ${complianceMoney(x?.ee ?? 0)} · ER ${complianceMoney(x?.er ?? 0)} · ${x?.people ?? 0} people`}>
                 EE {complianceMoney(x?.ee ?? 0)} · ER {complianceMoney(x?.er ?? 0)} · {x?.people ?? 0} people
               </div>
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <div className="mt-3 flex min-h-[56px] flex-wrap content-start items-start gap-1.5">
                 <span className="rounded-full bg-secondary px-2.5 py-1 text-[11px] text-foreground">
                   {h.key === "lwf" && !hdue ? "Not due this month" : hdue ? `Pay by ${fmtDate(hdue)}` : "State calendar"}
                 </span>
