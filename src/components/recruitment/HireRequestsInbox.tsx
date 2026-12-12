@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorText } from "@/lib/form-copy";
 import { QK as REC_QK } from "@/lib/recruitment";
-import { decideHireRequest, fetchHireRequests, type HireRequest } from "@/lib/hire-requests";
+import { HIRE_DETAIL_LABELS, decideHireRequest, fetchHireRequests, type HireRequest } from "@/lib/hire-requests";
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "");
 
@@ -27,7 +27,7 @@ export function HireRequestsInbox({ canDecide }: { canDecide: boolean }) {
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-warning/15 text-warning"><Inbox className="h-5 w-5" /></span>
         <div>
           <h2 className="text-base font-medium">Requests from managers <span className="text-muted-foreground">· {rows.length}</span></h2>
-          <p className="text-[12px] text-muted-foreground">Accept to open the post (or start the rehire); decline with a reason the manager sees.</p>
+          <p className="text-[12px] text-muted-foreground">Accept to open the post (a named person is added to Candidates with their details, or start the rehire); decline with a reason the manager sees.</p>
         </div>
       </div>
       <ul className="divide-y divide-border">
@@ -35,13 +35,22 @@ export function HireRequestsInbox({ canDecide }: { canDecide: boolean }) {
           <li key={r.id} className="flex flex-wrap items-center gap-3 py-3">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-sm font-medium">
-                <span className="truncate">{r.kind === "rehire" ? `Rehire ${r.former?.full_name ?? ""} (${r.former?.employee_code ?? "—"})` : `${r.positions} × ${r.designation?.name ?? "Staff"}`}</span>
-                <Badge variant="secondary" className="whitespace-nowrap font-normal">{r.kind === "rehire" ? "Rehire" : "New hire"}</Badge>
+                <span className="truncate">{r.kind === "rehire" ? `Rehire ${r.former?.full_name ?? ""} (${r.former?.employee_code ?? "—"})`
+                  : r.candidate_details?.full_name ? `${r.designation?.name ?? "Staff"} · ${r.candidate_details.full_name}`
+                  : `${r.positions} × ${r.designation?.name ?? "Staff"}`}</span>
+                <Badge variant="secondary" className="whitespace-nowrap font-normal">{r.kind === "rehire" ? "Rehire" : r.candidate_details?.full_name ? "Person named" : "New hire"}</Badge>
               </div>
               <div className="truncate text-[12px] text-muted-foreground">
                 {r.request_no} · {r.requester?.full_name ?? "—"} · {fmt(r.created_at)}{r.needed_by ? ` · needed by ${fmt(r.needed_by)}` : ""}{r.branch?.name ? ` · ${r.branch.name}` : ""}
               </div>
               <div className="truncate text-[13px]" title={[r.reason, r.notes].filter(Boolean).join(" — ")}>{r.reason}{r.notes ? ` — ${r.notes}` : ""}</div>
+              {r.candidate_details?.full_name && (
+                <dl className="mt-1.5 grid grid-cols-1 gap-x-4 gap-y-0.5 rounded-xl bg-muted/40 px-3 py-2 text-[12px] sm:grid-cols-2" data-testid="hire-request-details">
+                  {HIRE_DETAIL_LABELS.filter(([k]) => r.candidate_details?.[k]).map(([k, l]) => (
+                    <div key={k} className="flex min-w-0 gap-1.5"><dt className="text-muted-foreground">{l}:</dt><dd className="truncate">{r.candidate_details?.[k]}</dd></div>
+                  ))}
+                </dl>
+              )}
             </div>
             {canDecide && (
               <div className="flex gap-2">
@@ -66,7 +75,7 @@ function DecideDialog({ r, accept, onClose }: { r: HireRequest; accept: boolean;
   const save = useMutation({
     mutationFn: () => decideHireRequest(r.id, accept, { note: note.trim(), billingClass: billing, workforceClass: workforce, title: title.trim() }),
     onSuccess: () => {
-      toast.success(accept ? (r.kind === "new" ? "Opening created — the manager has been told" : "Accepted — start the rehire in New joiners") : "Declined — the manager has been told");
+      toast.success(accept ? (r.kind === "new" ? (r.candidate_details?.full_name ? `${r.candidate_details.full_name} added to Candidates — the manager has been told` : "Opening created — the manager has been told") : "Accepted — start the rehire in New joiners") : "Declined — the manager has been told");
       void qc.invalidateQueries({ queryKey: ["rec", "hire-requests"] });
       void qc.invalidateQueries({ queryKey: REC_QK.openings });
       onClose();
@@ -79,7 +88,7 @@ function DecideDialog({ r, accept, onClose }: { r: HireRequest; accept: boolean;
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{accept ? "Accept request" : "Decline request"} · {r.request_no}</DialogTitle>
-          <DialogDescription>{newHire ? "A new opening is created with these details." : accept ? "Then start the rehire from Hiring hub → New joiners (Aadhaar finds the old record)." : "The manager sees your reason."}</DialogDescription>
+          <DialogDescription>{newHire && r.candidate_details?.full_name ? `An opening is created and ${r.candidate_details.full_name} is added as an applicant with these details — then interview, fill the employee details and send the offer for approval as usual.` : newHire ? "A new opening is created with these details." : accept ? "Then start the rehire from Hiring hub → New joiners (Aadhaar finds the old record)." : "The manager sees your reason."}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
           {newHire && (

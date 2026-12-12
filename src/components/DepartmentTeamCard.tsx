@@ -9,6 +9,9 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { ScrollingText } from '@/components/ScrollingText';
 import { TileNumber } from '@/components/TileNumber';
+import { useQuery } from '@tanstack/react-query';
+import { fetchTeamPerson } from '@/lib/department-team';
+import { EmployeeAvatar } from '@/components/EmployeeAvatar';
 
 const labels = { all: 'Team members', present: 'Present today', absent: 'Absent / not marked' };
 type Filter = keyof typeof labels;
@@ -16,7 +19,7 @@ const clock = (iso: string | null) => iso ? new Date(iso).toLocaleTimeString('en
 export function DepartmentTeamCard() {
   const { canWidget } = useCurrentPermissions(); const summary = useDepartmentTeam();
   const [open, setOpen] = useState(false); const [filter, setFilter] = useState<Filter>('all');
-  const [search, setSearch] = useState(''); const deferred = useDeferredValue(search); const [page, setPage] = useState(0);
+  const [search, setSearch] = useState(''); const [viewing, setViewing] = useState<string | null>(null); const deferred = useDeferredValue(search); const [page, setPage] = useState(0);
   const list = useDepartmentTeam(deferred, filter, page, indiaDate(), open);
   if (!canWidget('my_team') || (!summary.error && !summary.data?.isHead)) return null;
   const totals = { all: summary.data?.total, present: summary.data?.present, absent: summary.data?.absent };
@@ -31,8 +34,25 @@ export function DepartmentTeamCard() {
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-2xl"><DialogHeader><DialogTitle>My Team — {labels[filter]}</DialogTitle><DialogDescription>{summary.data?.departments.join(', ')} · {indiaDate()}</DialogDescription></DialogHeader>
       <div className="flex flex-wrap gap-2">{(Object.keys(labels) as Filter[]).map(f => <Button key={f} size="sm" variant={filter === f ? 'default' : 'outline'} onClick={() => { setFilter(f); setPage(0); }}>{f === 'all' ? 'All' : f === 'present' ? 'Present' : 'Absent / not marked'} ({totals[f] ?? '…'})</Button>)}</div>
       <Input aria-label="Search my team" placeholder="Search employee name or EMP ID…" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />
-      <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">{list.data?.rows.map(p => <div key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3"><div className="min-w-0"><ScrollingText text={p.full_name} className="text-sm font-medium" /><ScrollingText text={`EMP ${p.employee_code ?? 'Not recorded'} · ${p.designation ?? p.department}`} className="text-xs text-muted-foreground" /><span className="text-xs text-muted-foreground">In {clock(p.check_in_at)} · Out {clock(p.check_out_at)}</span></div><Badge variant={p.present ? 'default' : 'outline'}>{p.present ? 'Present' : 'Not marked'}</Badge></div>)}{list.isLoading && <p className="py-4 text-sm text-muted-foreground">Loading team…</p>}{list.error && <p role="alert" className="py-4 text-sm text-destructive">Could not load team members.</p>}{list.data?.filteredTotal === 0 && <p className="py-4 text-sm text-muted-foreground">No team members match this selection.</p>}</div>
+      <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">{list.data?.rows.map(p => <button type="button" key={p.id} data-testid="my-team-row" aria-label={`View ${p.full_name}`} onClick={() => setViewing(p.id)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 text-left hover:bg-secondary/50"><div className="min-w-0"><ScrollingText text={p.full_name} className="text-sm font-medium" /><ScrollingText text={`EMP ${p.employee_code ?? 'Not recorded'} · ${p.designation ?? p.department}`} className="text-xs text-muted-foreground" /><span className="text-xs text-muted-foreground">In {clock(p.check_in_at)} · Out {clock(p.check_out_at)}</span></div><Badge variant={p.present ? 'default' : 'outline'}>{p.present ? 'Present' : 'Not marked'}</Badge></button>)}{list.isLoading && <p className="py-4 text-sm text-muted-foreground">Loading team…</p>}{list.error && <p role="alert" className="py-4 text-sm text-destructive">Could not load team members.</p>}{list.data?.filteredTotal === 0 && <p className="py-4 text-sm text-muted-foreground">No team members match this selection.</p>}</div>
       <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>{list.data?.filteredTotal ?? 0} members · Page {page + 1}</span><div className="flex gap-2"><Button size="icon" variant="outline" aria-label="Previous team page" disabled={!page} onClick={() => setPage(page - 1)}><ChevronLeft className="h-4 w-4" /></Button><Button size="icon" variant="outline" aria-label="Next team page" disabled={!list.data || (page + 1) * 25 >= list.data.filteredTotal} onClick={() => setPage(page + 1)}><ChevronRight className="h-4 w-4" /></Button></div></div>
     </DialogContent></Dialog>
+    {viewing && <TeamPersonDialog id={viewing} onClose={() => setViewing(null)} />}
   </section>;
+}
+/** Read-only card for one team member (my_team_person: same reach as My Team, no hidden details, no edit). */
+function TeamPersonDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const q = useQuery({ queryKey: ['my-team-person', id], queryFn: () => fetchTeamPerson(id) });
+  const p = q.data;
+  const rows: [string, string | null | undefined][] = p ? [
+    ['Employee ID', p.employee_code], ['Designation', p.designation], ['Department', p.department], ['Mobile', p.mobile],
+    ['Site', p.unit], ['Reports to', p.reports_to], ['Transport manager', p.managers?.join(', ')],
+    ['Today', p.check_in_at ? `In ${clock(p.check_in_at)} · Out ${clock(p.check_out_at)}` : 'Not logged in yet'],
+  ] : [];
+  return <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent className="sm:max-w-md" data-testid="my-team-person">
+    <DialogHeader><DialogTitle className="flex items-center gap-3">{p && <EmployeeAvatar id={p.id} thumbUrl={p.photo_thumb_url} className="h-10 w-10" />}{p?.full_name ?? 'Team member'}</DialogTitle>
+      <DialogDescription>View only</DialogDescription></DialogHeader>
+    {q.error ? <p role="alert" className="text-sm text-destructive">This person could not load.</p> : !p ? <p className="text-sm text-muted-foreground">Loading…</p> :
+      <dl className="divide-y divide-border text-sm">{rows.filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex justify-between gap-4 py-2"><dt className="text-muted-foreground">{k}</dt><dd className="text-right">{v}</dd></div>)}</dl>}
+  </DialogContent></Dialog>;
 }

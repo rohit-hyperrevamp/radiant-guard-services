@@ -114,7 +114,9 @@ export function SensitiveValue({ field, value, subject, approval, className, con
       toast.info(`Your request to see the ${label} is waiting for approval.`);
       return;
     }
-    if (access.state !== "allowed") {
+    // Employee records: the database also lets a department head see their own department's details
+    // (reveal_sensitive_value basis 'department_head'), so try it and fall back to "Request access" when refused.
+    if (access.state !== "allowed" && (approval || !subjectId || subject?.kind === "recruit")) {
       setAsking(true);
       return;
     }

@@ -838,7 +838,6 @@ function FieldOfficerDashboard() {
   return (
     <DashboardShell rightExtras={<FoPeopleInsights />} fixedRightRail>
       <div className="space-y-3 sm:space-y-4">
-        <MyPendingItems />
         <SecondaryDutyCard />
         <AttendanceTodayCard />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -866,6 +865,8 @@ function FieldOfficerDashboard() {
             className="col-span-2 sm:col-span-1"
           />
         </div>
+        {/* Pending sits under the overview tiles, not at the top. */}
+        <MyPendingItems />
 
         <MarkAttendanceCard candidateId={data?.meId ?? null} />
         {data?.meId && <FieldSenseSummary candidateId={data.meId} />}

@@ -1173,7 +1173,6 @@ function DashboardPage() {
             description="Payroll status for the selected payroll window — open, ready for your approval, approved and processed."
             crumbs={[{ label: "Dashboard" }]}
           />
-          <MyPendingAndInterviews />
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 pb-0.5">
             <PayrollWindowPeriodPicker
               options={periodSelection.options}
@@ -1247,7 +1246,9 @@ function DashboardPage() {
               search={{ dashboard: true, window: periodSelection.selectedKey, month, year, status: "processed" }}
             />
           </div>
+          <MyPendingAndInterviews />
           <DepartmentTeamCard />
+          <HireRequestCard />
         </div>
       </div>
     );
@@ -1262,10 +1263,11 @@ function DashboardPage() {
             description="Your assigned clients, payroll schedules, dividing factors and salary-slip requirements."
             crumbs={[{ label: "Dashboard" }]}
           />
-          <MyPendingAndInterviews />
           <HrExecutiveDashboard />
+          <MyPendingAndInterviews />
           <div className="my-4 grid min-h-[124px] grid-cols-1 empty:hidden sm:min-h-[172px]"><DocumentFollowupPanel tile /></div>
           <DepartmentTeamCard />
+          <HireRequestCard />
         </div>
       </DashboardShell>
     );
@@ -1275,8 +1277,8 @@ function DashboardPage() {
     return (
       <DashboardShell>
         <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
-          <MyPendingItems className="mb-3 sm:mb-4" />
           <DriverHome />
+          <MyPendingItems className="mt-3 sm:mt-4" />
         </div>
       </DashboardShell>
     );
@@ -1298,12 +1300,12 @@ function DashboardPage() {
             description="Vehicles, drivers and assets in one view — vehicles in use, running spend, insurance / PUC renewals, asset value and loans."
             crumbs={[{ label: "Dashboard" }]}
           />
-          <MyPendingAndInterviews />
           <TransportFleetAssetsTiles />
+          <div className="my-4"><MyPendingAndInterviews /></div>
           {canWidget("transport") && <div className="my-4"><TransportSummaryCard /></div>}
-          {canWidget("hire_requests") && <HireRequestCard defaultDesignation="Driver" />}
-          {canWidget("open_positions") && <OpenPositionsCard />}
+          {/* My Team first (drivers I lead + Transport department, view only), then requests to Recruitment — no hiring hub, no onboarding here. */}
           <DepartmentTeamCard />
+          <HireRequestCard defaultDesignation="Driver" />
           <WorkTeamMap mode="transport" />
           <AttendanceTodayCard />
         </DashboardShell>
@@ -1320,9 +1322,10 @@ function DashboardPage() {
             description="Live inventory overview with stock value, quantities, procurement, transfers, and issuances."
             crumbs={[{ label: "Dashboard" }]}
           />
-          <MyPendingAndInterviews />
           <InventoryOwnerDashboard />
+          <div className="my-4"><MyPendingAndInterviews /></div>
           <DepartmentTeamCard />
+          <HireRequestCard />
         </DashboardShell>
       </div>
     );
@@ -1338,9 +1341,10 @@ function DashboardPage() {
               description="Your sites with an active contract — which have attendance and which have none."
               crumbs={[{ label: "Dashboard" }]}
             />
-            <MyPendingAndInterviews />
             <UnitAttendanceCoverage />
+            <MyPendingAndInterviews />
             <DepartmentTeamCard />
+            <HireRequestCard />
           </div>
         </div>
       </DashboardShell>
@@ -1357,9 +1361,10 @@ function DashboardPage() {
               description="Live field officers, site-visit progress, and field officer deployment."
               crumbs={[{ label: "Dashboard" }]}
             />
-            <MyPendingAndInterviews />
             <OperationsRadarSummary expanded />
+            <MyPendingAndInterviews />
             <DepartmentTeamCard />
+            <HireRequestCard />
             <LiveFieldOfficersCard />
             <LazyMount minHeight={320}>
               {/* Stacked, not side by side: the long officer roster would stretch the visit card
@@ -1443,9 +1448,6 @@ function DashboardPage() {
 
   return (
     <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
-      <div className="mb-3 empty:hidden sm:mb-4">
-        <MyPendingAndInterviews />
-      </div>
       <div className="mb-3 space-y-3 sm:mb-4 sm:space-y-4">
           {/* Overview header (reference: "Welcome back" title on the canvas, pill controls on the right) */}
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-1">
@@ -1483,11 +1485,6 @@ function DashboardPage() {
             </div>
           </div>
 
-          {/* First priority: approvals waiting on you (and, for leadership, everything stuck), with Remind. */}
-          {canWidget("pending_approvals") && (
-            <PendingTracker hideWhenEmpty limit={4}
-              title={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? "Waiting across the company" : "Waiting on people"} />
-          )}
           {!opsFocus && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}
@@ -1504,6 +1501,12 @@ function DashboardPage() {
               showFinance={financeAvailable && (can("payroll") || can("invoice"))}
               showPayroll={can("payroll")}
             />
+          )}
+          {/* Pending sits mid-page, right under the overview bento — never above it. */}
+          <MyPendingAndInterviews />
+          {canWidget("pending_approvals") && (
+            <PendingTracker hideWhenEmpty limit={4}
+              title={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? "Waiting across the company" : "Waiting on people"} />
           )}
       </div>
       <DashboardShell
@@ -1531,6 +1534,7 @@ function DashboardPage() {
             {can("sales_marketing") && canWidget("sales_mine") && <LazyMount minHeight={120}><MySalesCard /></LazyMount>}
             {can("sales_marketing") && canWidget("sales") && <LazyMount minHeight={120}><SalesTeamCard /></LazyMount>}
             <LazyMount minHeight={120}><DepartmentTeamCard /></LazyMount>
+            <LazyMount minHeight={120}><HireRequestCard /></LazyMount>
             {canWidget("team_clients") && <LazyMount minHeight={240}><TeamClientsCard /></LazyMount>}
             {/* Transport for leadership: a small card mid-page, never at the top. */}
             {can("vehicles") && canWidget("transport") && <LazyMount minHeight={160}><TransportSummaryCard /></LazyMount>}

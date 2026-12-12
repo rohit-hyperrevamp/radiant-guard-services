@@ -26,13 +26,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { logActivity } from "@/lib/activity-log";
 import {
   PERMISSION_ACTIONS,
@@ -243,12 +236,13 @@ function RBACPage() {
   );
   const [draft, setDraft] = useState<PermMap>(new Map());
 
-  const [mode, setMode] = useState<"role" | "department" | "designation" | "employee">("role");
+  // Default: Department → Designation (access follows the post, so a successor inherits it automatically).
+  const [mode, setMode] = useState<"role" | "department" | "designation" | "employee">("department");
   const [personSearch, setPersonSearch] = useSessionState("admin.rbac:person-search", "");
   const [personTab, setPersonTab] = useSessionState("admin.rbac:person-tab", "all");
   const deferredPersonSearch = useDeferredValue(personSearch);
   const [activeDept, setActiveDept] = useState<string>("");
-  const [applyTo, setApplyTo] = useState<"department" | "designation">("department");
+  const [applyTo, setApplyTo] = useState<"department" | "designation">("designation");
   const [activeEmp, setActiveEmp] = useState<{ id: string; label: string } | null>(null);
   const [empSearch, setEmpSearch] = useState("");
 
@@ -462,7 +456,7 @@ function RBACPage() {
       />
 
       <div className="mb-3 inline-flex rounded-lg border border-border bg-card p-1">
-        {(["role", "department", "designation", "employee"] as const).map((m) => (
+        {(["department", "role", "designation", "employee"] as const).map((m) => (
           <button
             key={m}
             type="button"
@@ -472,7 +466,7 @@ function RBACPage() {
               mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {m === "role" ? "Roles" : m === "department" ? "Departments" : m === "designation" ? "Designations" : "Employees"}
+            {m === "role" ? "Roles" : m === "department" ? "Department → Designation" : m === "designation" ? "Designation (all departments)" : "One person (exception)"}
           </button>
         ))}
       </div>
@@ -481,7 +475,7 @@ function RBACPage() {
         <div className="mb-4">
           <RegisterCard
             title="People with their own access"
-            subtitle="Per-person switches beat designation, department and role access for the modules they cover."
+            subtitle="Exceptions only — a person's own switches don't pass to whoever replaces them. Prefer Department → Designation."
             actions={
               <div className="w-full sm:w-72">
                 <EmployeePicker
@@ -625,6 +619,7 @@ function RBACPage() {
       )}
       {mode === "department" && (
         <div className="mb-4 space-y-3">
+          <p className="text-[12px] font-medium text-muted-foreground">Step 1 · Department</p>
           <div className="scrollbar-hide -mx-2 flex flex-nowrap items-center gap-2 overflow-x-auto px-2 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
             {depts.map((d) => (
               <button
@@ -646,55 +641,50 @@ function RBACPage() {
               </button>
             ))}
           </div>
-          <div className="grid gap-3 rounded-xl border border-border bg-card p-3 sm:grid-cols-[220px_minmax(0,1fr)]">
-            <Select
-              value={applyTo}
-              onValueChange={(v) => {
-                setApplyTo(v as "department" | "designation");
-                setActiveEmp(null);
-              }}
-            >
-              <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="department">Entire department</SelectItem>
-                <SelectItem value="designation">Designation in this department</SelectItem>
-              </SelectContent>
-            </Select>
-            {applyTo === "designation" ? (
-              <div className="space-y-2">
-                <Input
-                  value={empSearch}
-                  onChange={(e) => setEmpSearch(e.target.value)}
-                  placeholder={`Search designations in ${deptName}…`}
-                  className="h-10"
-                />
-                <div className="max-h-56 overflow-y-auto rounded-lg border border-border">
-                  {(empQuery.data ?? []).map((e) => {
-                    const label = `${e.full_name ?? "Unnamed"}${e.employee_code ? ` · ${e.employee_code}` : ""}`;
-                    return (
-                      <button
-                        key={e.id}
-                        type="button"
-                        onClick={() => setActiveEmp({ id: e.id, label })}
-                        className={cn(
-                          "block w-full border-b border-border/50 px-3 py-2 text-left text-sm last:border-0 hover:bg-secondary/40",
-                          activeEmp?.id === e.id && "bg-accent/10 font-semibold text-accent",
-                        )}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                  {empQuery.data && empQuery.data.length === 0 && (
-                    <div className="px-3 py-4 text-center text-xs text-muted-foreground">No designations in {deptName} match.</div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <p className="self-center text-xs text-muted-foreground">
-                Changes apply to everyone in {deptName || "this department"} (unless their designation has its own access set).
-              </p>
+          <div className="space-y-2 rounded-xl border border-border bg-card p-3" data-testid="rbac-dept-designation">
+            <p className="text-[12px] font-medium text-muted-foreground">Step 2 · Who in {deptName || "this department"}</p>
+            {(empQuery.data?.length ?? 0) > 12 && (
+              <Input value={empSearch} onChange={(e) => setEmpSearch(e.target.value)} placeholder={`Search designations in ${deptName}…`} className="h-9" />
             )}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => { setApplyTo("department"); setActiveEmp(null); }}
+                className={cn(
+                  "inline-flex items-center rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all",
+                  applyTo === "department" ? "border-accent bg-accent/15 text-accent shadow-sm" : "border-border bg-card text-foreground/75 hover:border-accent/40",
+                )}
+              >
+                Everyone in {deptName || "the department"}
+              </button>
+              {(empQuery.data ?? []).map((e) => {
+                const label = `${e.full_name ?? "Unnamed"}${e.employee_code ? ` · ${e.employee_code}` : ""}`;
+                const on = applyTo === "designation" && activeEmp?.id === e.id;
+                return (
+                  <button
+                    key={e.id}
+                    type="button"
+                    onClick={() => { setApplyTo("designation"); setActiveEmp({ id: e.id, label }); }}
+                    className={cn(
+                      "inline-flex items-center rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all",
+                      on ? "border-accent bg-accent/15 text-accent shadow-sm" : "border-border bg-card text-foreground/75 hover:border-accent/40",
+                    )}
+                  >
+                    {e.full_name ?? "Unnamed"}
+                  </button>
+                );
+              })}
+              {applyTo === "designation" && empQuery.data && empQuery.data.length === 0 && (
+                <span className="text-xs text-muted-foreground">No designations held in {deptName} yet.</span>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {applyTo === "department"
+                ? `Applies to everyone in ${deptName || "this department"} unless their designation has its own access.`
+                : activeEmp
+                  ? `Applies to whoever is ${activeEmp.label.split(" · ")[0]} in ${deptName} — if the person leaves, the next one in that post gets the same access automatically.`
+                  : "Pick a designation. Access follows the post, not the person."}
+            </p>
           </div>
         </div>
       )}

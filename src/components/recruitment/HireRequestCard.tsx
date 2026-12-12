@@ -1,7 +1,6 @@
 import { useDeferredValue, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { History, UserPlus, X } from "lucide-react";
+import { History, UserPlus, UserRoundPen, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -12,11 +11,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMe } from "@/lib/use-me";
-import { useCurrentPermissions } from "@/lib/rbac";
 import { serverSearchWords } from "@/lib/search-match";
 import { errorText } from "@/lib/form-copy";
 import { fetchMasters, QK as REC_QK } from "@/lib/recruitment";
-import { HIRE_REQUEST_STATUS, cancelHireRequest, fetchHireRequests, requestHire, type HireRequest } from "@/lib/hire-requests";
+import { HIRE_REQUEST_STATUS, HIRE_STAGE_LABEL, cancelHireRequest, fetchCanRequestHire, fetchHireRequests, fetchMyHireProgress, requestHire, type HireCandidateDetails, type HireRequest } from "@/lib/hire-requests";
 import { cn } from "@/lib/utils";
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "");
@@ -24,44 +22,46 @@ const TONE: Record<HireRequest["status"], string> = {
   requested: "bg-warning/15 text-warning", accepted: "bg-success/15 text-success", declined: "bg-destructive/15 text-destructive", cancelled: "text-muted-foreground",
 };
 
+type Mode = "count" | "person" | "rehire";
+
 /**
- * Manager dashboards: ask Recruitment for a new hire (e.g. a driver for the transport team) or to rehire a former
- * employee, and follow the answer. People who can add joiners themselves also get the Hiring hub shortcut.
+ * Manager dashboards: ask Recruitment for people (just a number), send the details of a person you found, or ask to
+ * rehire a former employee — then follow the answer. Managers never onboard anyone: Recruitment reviews, the offer
+ * goes through its approval (Workflow Manager) and only then does the person become an employee and get a login.
  */
 export function HireRequestCard({ defaultDesignation }: { defaultDesignation?: string }) {
   const me = useMe();
-  const { canSub } = useCurrentPermissions();
-  const canAddJoiners = canSub("employees", "joiners", "edit");
-  const [open, setOpen] = useState<"new" | "rehire" | null>(null);
+  const [open, setOpen] = useState<Mode | null>(null);
   const qc = useQueryClient();
+  const can = useQuery({ queryKey: ["rec", "can-request-hire", me.id], enabled: !!me.id, queryFn: fetchCanRequestHire, staleTime: 300_000 });
   const q = useQuery({
     queryKey: ["rec", "hire-requests", "mine", me.id],
     enabled: !!me.id,
     queryFn: () => fetchHireRequests({ mine: me.id }),
     refetchInterval: 60_000,
   });
+  const progress = useQuery({ queryKey: ["rec", "hire-requests", "progress", me.id], enabled: !!me.id, queryFn: fetchMyHireProgress, refetchInterval: 60_000 });
   const cancel = useMutation({
     mutationFn: cancelHireRequest,
     onSuccess: () => { toast.success("Request cancelled"); void qc.invalidateQueries({ queryKey: ["rec", "hire-requests"] }); },
     onError: (e) => toast.error(errorText(e, "Could not cancel")),
   });
   const rows = (q.data ?? []).slice(0, 5);
+  if (can.data !== true) return null;
   return (
     <section data-testid="hire-requests" className="rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="grid h-10 w-10 place-items-center rounded-2xl bg-brand-soft text-accent"><UserPlus className="h-5 w-5" /></span>
           <div>
-            <h2 className="text-base font-medium">Hiring for my team</h2>
-            <p className="text-[12px] text-muted-foreground">Ask Recruitment for a new person, or to bring back someone who left.</p>
+            <h2 className="text-base font-medium">Request people for my team</h2>
+            <p className="text-[12px] text-muted-foreground">Recruitment reviews every request, Leadership approves the offer, then the person joins and can log in.</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" className="rounded-full" onClick={() => setOpen("new")}><UserPlus className="mr-1.5 h-4 w-4" />Request new hire</Button>
+          <Button size="sm" className="rounded-full" onClick={() => setOpen("person")}><UserRoundPen className="mr-1.5 h-4 w-4" />Request with details</Button>
+          <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpen("count")}><UserPlus className="mr-1.5 h-4 w-4" />Request new hire</Button>
           <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpen("rehire")}><History className="mr-1.5 h-4 w-4" />Request rehire</Button>
-          {canAddJoiners && (
-            <Button size="sm" variant="outline" className="rounded-full" asChild><Link to="/admin/hr/joiners">Add joiner myself</Link></Button>
-          )}
         </div>
       </div>
       {rows.length === 0 ? (
@@ -72,12 +72,16 @@ export function HireRequestCard({ defaultDesignation }: { defaultDesignation?: s
             <li key={r.id} className="flex items-center gap-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium">
-                  {r.kind === "rehire" ? `Rehire ${r.former?.full_name ?? ""}` : `${r.positions} × ${r.designation?.name ?? "Staff"}`}
+                  {r.kind === "rehire" ? `Rehire ${r.former?.full_name ?? ""}`
+                    : r.candidate_details?.full_name ? `${r.designation?.name ?? "Staff"} · ${r.candidate_details.full_name}`
+                    : `${r.positions} × ${r.designation?.name ?? "Staff"}`}
                   <span className="ml-1.5 text-[12px] font-normal text-muted-foreground">{r.request_no} · {fmt(r.created_at)}</span>
                 </div>
                 <div className="truncate text-[12px] text-muted-foreground">{r.status === "declined" && r.decision_note ? `Reason: ${r.decision_note}` : r.reason}</div>
               </div>
-              <Badge variant="secondary" className={cn("whitespace-nowrap font-normal", TONE[r.status])}>{HIRE_REQUEST_STATUS[r.status]}</Badge>
+              <Badge variant="secondary" className={cn("whitespace-nowrap font-normal", TONE[r.status])}>
+                {progress.data?.[r.id] ? HIRE_STAGE_LABEL[progress.data[r.id].stage] ?? HIRE_REQUEST_STATUS[r.status] : HIRE_REQUEST_STATUS[r.status]}
+              </Badge>
               {r.status === "requested" && (
                 <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Cancel request" title="Cancel request" disabled={cancel.isPending} onClick={() => cancel.mutate(r.id)}>
                   <X className="h-4 w-4" />
@@ -94,8 +98,14 @@ export function HireRequestCard({ defaultDesignation }: { defaultDesignation?: s
 
 type Former = { id: string; full_name: string; employee_code: string | null; designation_id: string | null; no_hire: boolean | null };
 
-function HireRequestDialog({ kind, defaultDesignation, onClose }: { kind: "new" | "rehire"; defaultDesignation?: string; onClose: () => void }) {
+const GENDERS = ["Male", "Female", "Other"];
+const LICENCE_TYPES = ["LMV", "LMV-TR (commercial)", "HMV", "Two-wheeler", "Other"];
+
+function HireRequestDialog({ kind: mode, defaultDesignation, onClose }: { kind: Mode; defaultDesignation?: string; onClose: () => void }) {
+  const kind: "new" | "rehire" = mode === "rehire" ? "rehire" : "new";
   const qc = useQueryClient();
+  const [det, setDet] = useState<HireCandidateDetails>({});
+  const setD = (k: keyof HireCandidateDetails, v: string) => setDet((p) => ({ ...p, [k]: v }));
   const masters = useQuery({ queryKey: REC_QK.masters, queryFn: fetchMasters, staleTime: 600_000 });
   const designations = masters.data?.designations ?? [];
   const branches = masters.data?.branches ?? [];
@@ -127,6 +137,7 @@ function HireRequestDialog({ kind, defaultDesignation, onClose }: { kind: "new" 
     mutationFn: () => requestHire({
       kind, designationId: chosenDesignation || null, positions: Math.max(1, Number(positions) || 1), reason: reason.trim(), notes: notes.trim(),
       neededBy: neededBy || null, branchId: branch || null, rehireCandidateId: former?.id ?? null,
+      details: mode === "person" ? det : null,
     }),
     onSuccess: () => {
       toast.success("Request sent to Recruitment");
@@ -135,14 +146,17 @@ function HireRequestDialog({ kind, defaultDesignation, onClose }: { kind: "new" 
     },
     onError: (e) => toast.error(errorText(e, "Could not send the request")),
   });
-  const ready = reason.trim() && chosenDesignation && (kind === "new" || former);
+  const personOk = mode !== "person" || (!!det.full_name?.trim() && (det.mobile ?? "").replace(/\D/g, "").length >= 10);
+  const ready = reason.trim() && chosenDesignation && (kind === "new" || former) && personOk;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className={cn("max-h-[92dvh] overflow-y-auto", mode === "person" ? "sm:max-w-2xl" : "sm:max-w-lg")}>
         <DialogHeader>
-          <DialogTitle>{kind === "new" ? "Request a new hire" : "Request a rehire"}</DialogTitle>
+          <DialogTitle>{mode === "person" ? "Request a new team member (with details)" : mode === "count" ? "Request a new hire" : "Request a rehire"}</DialogTitle>
           <DialogDescription>
-            {kind === "new" ? "Recruitment turns this into an opening and finds the person." : "Recruitment / HR check the person and start the rehire approval."}
+            {mode === "person" ? "Fill what you know about the person. Recruitment reviews it, completes the rest and sends the offer for approval — after approval the person joins and can log in."
+              : mode === "count" ? "Say how many people you need. Recruitment opens the position and finds them."
+              : "Recruitment / HR check the person and start the rehire approval."}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
@@ -183,7 +197,7 @@ function HireRequestDialog({ kind, defaultDesignation, onClose }: { kind: "new" 
                 <SelectContent>{designations.map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            {kind === "new" && (
+            {mode === "count" && (
               <div className="grid gap-1.5">
                 <Label htmlFor="hr-pos">How many people</Label>
                 <Input id="hr-pos" type="number" min={1} max={200} value={positions} onChange={(e) => setPositions(e.target.value)} />
@@ -201,6 +215,25 @@ function HireRequestDialog({ kind, defaultDesignation, onClose }: { kind: "new" 
               </Select>
             </div>
           </div>
+          {mode === "person" && (
+            <div className="grid gap-3 rounded-2xl border border-border p-3 sm:grid-cols-2" data-testid="hire-person-details">
+              <p className="text-[12px] font-medium text-muted-foreground sm:col-span-2">The person</p>
+              <Field id="hp-name" label="Full name *" value={det.full_name} onChange={(v) => setD("full_name", v)} />
+              <Field id="hp-mobile" label="Mobile *" type="tel" value={det.mobile} onChange={(v) => setD("mobile", v)} />
+              <Field id="hp-father" label="Father's name" value={det.father_name} onChange={(v) => setD("father_name", v)} />
+              <Field id="hp-dob" label="Date of birth" type="date" value={det.date_of_birth} onChange={(v) => setD("date_of_birth", v)} />
+              <Pick label="Gender" value={det.gender} options={GENDERS} onChange={(v) => setD("gender", v)} />
+              <Field id="hp-email" label="Email" type="email" value={det.email} onChange={(v) => setD("email", v)} />
+              <Field id="hp-addr" label="Address" value={det.present_address1} onChange={(v) => setD("present_address1", v)} />
+              <Field id="hp-city" label="City" value={det.present_city} onChange={(v) => setD("present_city", v)} />
+              <Field id="hp-exp" label="Experience (years)" type="number" value={det.experience_years} onChange={(v) => setD("experience_years", v)} />
+              <Field id="hp-sal" label="Expected salary (monthly)" type="number" value={det.expected_salary} onChange={(v) => setD("expected_salary", v)} />
+              <Pick label="Driving licence type" value={det.licence_type} options={LICENCE_TYPES} onChange={(v) => setD("licence_type", v)} />
+              <Field id="hp-lic" label="Licence number" value={det.licence_number} onChange={(v) => setD("licence_number", v)} />
+              <Field id="hp-lang" label="Languages" value={det.languages} onChange={(v) => setD("languages", v)} />
+              <p className="text-[12px] text-muted-foreground sm:col-span-2">Aadhaar, PAN and bank details are collected by Recruitment — don't type them here.</p>
+            </div>
+          )}
           <div className="grid gap-1.5">
             <Label htmlFor="hr-why">Why is the person needed?</Label>
             <Textarea id="hr-why" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={kind === "new" ? "e.g. New vehicle for the Pune office needs a driver" : "e.g. Worked well before, wants to rejoin"} />
@@ -216,5 +249,26 @@ function HireRequestDialog({ kind, defaultDesignation, onClose }: { kind: "new" 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function Field({ id, label, value, onChange, type }: { id: string; label: string; value?: string; onChange: (v: string) => void; type?: string }) {
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} type={type ?? "text"} value={value ?? ""} onChange={(e) => onChange(e.target.value)} autoComplete="off" />
+    </div>
+  );
+}
+
+function Pick({ label, value, options, onChange }: { label: string; value?: string; options: string[]; onChange: (v: string) => void }) {
+  return (
+    <div className="grid gap-1.5">
+      <Label>{label}</Label>
+      <Select value={value ?? ""} onValueChange={onChange}>
+        <SelectTrigger aria-label={label}><SelectValue placeholder="Choose" /></SelectTrigger>
+        <SelectContent>{options.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}</SelectContent>
+      </Select>
+    </div>
   );
 }

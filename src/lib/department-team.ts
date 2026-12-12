@@ -19,3 +19,14 @@ export function useDepartmentTeam(search = '', filter = 'all', page = 0, date = 
     },
   });
 }
+/** One My Team person, read-only (my_team_person: department I head or drivers I lead; no hidden details). */
+export type TeamPerson = {
+  id: string; full_name: string; employee_code: string | null; mobile: string | null; designation: string | null; department: string | null;
+  photo_thumb_url: string | null; status: string; unit: string | null; reports_to: string | null; managers: string[] | null;
+  check_in_at: string | null; check_out_at: string | null;
+};
+export async function fetchTeamPerson(id: string): Promise<TeamPerson> {
+  const { data, error } = await supabase.rpc('my_team_person' as never, { _id: id } as never);
+  if (error) throw error;
+  return data as unknown as TeamPerson;
+}

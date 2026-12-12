@@ -672,8 +672,6 @@ function EmployeeDashboard() {
             </div>
           </header>
 
-          <MyPendingItems />
-
           <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row">
           <div className="min-w-0 lg:flex-[3] [&>*]:h-full">
             {isGuard ? (
@@ -749,6 +747,8 @@ function EmployeeDashboard() {
             </section>
           </div>
           </div>
+          {/* Pending sits under the overview (attendance + this month), not at the top. */}
+          <MyPendingItems />
         </div>
 
 
