@@ -249,7 +249,7 @@ function CompliancePage() {
 
       {/* 2–3. Insurance registers beside the per-site monthly registers. */}
       <div className="mb-4 grid grid-cols-1 gap-4 xl:grid-cols-2 [&>*]:!mb-0 [&>*]:min-w-0">
-        <InsuranceHeadTiles ym={ym} scope="posted" />
+        <InsuranceHeadTiles ym={ym} scope="posted" stacked />
         <SiteRegistersLauncher ym={ym} />
       </div>
 

@@ -225,7 +225,7 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
               const waiting = x ? x.pendingEe + x.pendingEr : 0;
               const scale = Math.max(1, ...HEADS.map((k) => { const y = ledger.data?.[k.key]; return y ? y.ee + y.er + y.pendingEe + y.pendingEr : 0; }));
               return (
-                <div key={h.key} className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 text-[12px]" title={`${h.title}: ${complianceMoney(counted)} counted · ${complianceMoney(waiting)} waiting`}>
+                <div key={h.key} className="grid grid-cols-[112px_minmax(0,1fr)_auto] items-center gap-3 text-[12px]" title={`${h.title}: ${complianceMoney(counted)} counted · ${complianceMoney(waiting)} waiting`}>
                   <span className="truncate text-muted-foreground">{h.short}</span>
                   <span className="flex h-2.5 gap-[2px] overflow-hidden rounded-full bg-secondary">
                     {counted > 0 && <span className="h-full rounded-full" style={{ width: `${(100 * counted) / scale}%`, background: PAGE }} />}

@@ -99,7 +99,8 @@ function useInsuranceTotals(ym: string, scope: LedgerScope) {
   });
 }
 
-export function InsuranceHeadTiles({ ym, scope = "posted" }: { ym: string; scope?: LedgerScope }) {
+/** `stacked`: one tile per row on wide screens (used beside the site registers list on Compliance). */
+export function InsuranceHeadTiles({ ym, scope = "posted", stacked = false }: { ym: string; scope?: LedgerScope; stacked?: boolean }) {
   const { data, isLoading, isError } = useInsuranceTotals(ym, scope);
   const monthLabel = new Date(ym + "-01T00:00:00").toLocaleDateString("en-IN", {
     month: "long",
@@ -112,7 +113,7 @@ export function InsuranceHeadTiles({ ym, scope = "posted" }: { ym: string; scope
         <h2 className="text-lg font-normal leading-tight text-foreground">Insurance registers</h2>
         <span className="rounded-full bg-secondary px-3.5 py-1.5 text-xs text-foreground">{monthLabel}</span>
       </div>
-      <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:gap-3 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))] [&>*]:min-w-0 max-lg:min-[420px]:[&>*:last-child:nth-child(odd)]:col-span-2">
+      <div className={cn(stacked ? "grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-1 [&>*]:min-w-0" : "grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:gap-3 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))] [&>*]:min-w-0 max-lg:min-[420px]:[&>*:last-child:nth-child(odd)]:col-span-2")}>
         {INSURANCE_HEADS.map((h) => {
           const t = data?.[h.key];
           const Icon = h.icon;
