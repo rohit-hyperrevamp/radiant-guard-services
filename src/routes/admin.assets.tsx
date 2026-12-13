@@ -17,6 +17,9 @@ import { BarList, CardGrid, DashCard, EmptyBlock, HeroBento, HeroGaugeCard, KpiT
 import { PillBars } from "@/components/viz/Viz";
 import { supabase } from "@/integrations/supabase/client";
 import { fmtDate } from "@/lib/vehicle-helpers";
+import { indiaDate } from "@/lib/work-location";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { daysBetween, financialYearLabel, financialYearStart, loanState, monthStart, propertyLabel } from "@/lib/asset-finance";
 
 export const Route = createFileRoute("/admin/assets")({
   component: AssetsLayout,
@@ -32,52 +35,66 @@ type Row = Record<string, unknown>;
 
 function AssetsDashboard() {
   const navigate = useNavigate();
+  const ready = useHasSupabaseSession();
+  // India calendar dates: new Date(y, m, 1).toISOString() is the previous day in IST,
+  // which used to pull the last day of the previous month into "this month".
+  const todayStr = indiaDate();
+  const fyStart = financialYearStart(todayStr);
+  const fyLabel = financialYearLabel(fyStart);
   const assetsQ = useQuery({
     queryKey: ["dashboard", "assets"],
+    enabled: ready,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("properties" as never)
         .select(
-          "id,house_number,city,state,configuration,carpet_area_sqft,purchase_value,current_value,enabled",
-        );
+          "id,house_number,name,city,state,configuration,carpet_area_sqft,purchase_value,current_value,enabled",
+        )
+        .limit(2000);
       if (error) throw error;
       return (data as unknown as Row[]) ?? [];
     },
   });
   const loansQ = useQuery({
     queryKey: ["dashboard", "property_loans"],
+    enabled: ready,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("property_loans" as never)
         .select(
-          "id,property_id,lender_name,sanctioned_amount,outstanding_amount,emi_amount,interest_rate,end_date,status,enabled",
-        );
+          "id,property_id,lender_name,sanctioned_amount,outstanding_amount,emi_amount,interest_rate,start_date,end_date,status,enabled",
+        )
+        .limit(5000);
       if (error) throw error;
       return (data as unknown as Row[]) ?? [];
     },
   });
   const expensesQ = useQuery({
-    queryKey: ["dashboard", "property_expenses-mtd"],
+    queryKey: ["dashboard", "property_expenses-mtd", todayStr],
+    enabled: ready,
     queryFn: async () => {
-      const now = new Date();
-      const since = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
       const { data, error } = await supabase
         .from("property_expenses" as never)
         .select("id,property_id,category,amount,expense_date")
-        .gte("expense_date", since);
+        .eq("enabled", true)
+        .gte("expense_date", monthStart(todayStr))
+        .lte("expense_date", todayStr)
+        .limit(20000);
       if (error) throw error;
       return (data as unknown as Row[]) ?? [];
     },
   });
   const expensesYtdQ = useQuery({
-    queryKey: ["dashboard", "property_expenses-ytd"],
+    queryKey: ["dashboard", "property_expenses-fy", fyStart],
+    enabled: ready,
     queryFn: async () => {
-      const now = new Date();
-      const since = new Date(now.getFullYear(), 0, 1).toISOString().slice(0, 10);
       const { data, error } = await supabase
         .from("property_expenses" as never)
         .select("amount,expense_date")
-        .gte("expense_date", since);
+        .eq("enabled", true)
+        .gte("expense_date", fyStart)
+        .lte("expense_date", todayStr)
+        .limit(50000);
       if (error) throw error;
       return (data as unknown as Row[]) ?? [];
     },
@@ -88,30 +105,35 @@ function AssetsDashboard() {
   const expenses = expensesQ.data ?? [];
   const ytdExpenses = expensesYtdQ.data ?? [];
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const diffDays = (iso: string) => {
-    const d = new Date(iso);
-    d.setHours(0, 0, 0, 0);
-    return Math.round((d.getTime() - today.getTime()) / 86400000);
-  };
+  const diffDays = (iso: string) => daysBetween(todayStr, iso.slice(0, 10));
 
   const assetMap = useMemo(() => {
     const m = new Map<string, string>();
-    for (const a of assets) m.set(String(a.id), String(a.house_number ?? ""));
+    for (const a of assets) m.set(String(a.id), propertyLabel({ house_number: String(a.house_number ?? ""), name: String(a.name ?? "") }));
     return m;
   }, [assets]);
 
   const activeAssets = assets.filter((a) => a.enabled !== false);
-  const totalPortfolioValue = assets.reduce(
+  const totalPortfolioValue = activeAssets.reduce(
     (s, a) => s + Number(a.current_value ?? a.purchase_value ?? 0),
     0,
   );
-  const totalCarpet = assets.reduce((s, a) => s + Number(a.carpet_area_sqft ?? 0), 0);
+  const totalCarpet = activeAssets.reduce((s, a) => s + Number(a.carpet_area_sqft ?? 0), 0);
 
-  const activeLoans = loans.filter(
-    (l) => l.enabled !== false && String(l.status ?? "active") === "active",
-  );
+  const loanStateOf = (l: Row) =>
+    loanState(
+      {
+        sanctioned_amount: l.sanctioned_amount == null ? null : Number(l.sanctioned_amount),
+        outstanding_amount: l.outstanding_amount == null ? null : Number(l.outstanding_amount),
+        end_date: (l.end_date as string | null) ?? null,
+        status: String(l.status ?? "active"),
+        enabled: l.enabled !== false,
+      },
+      todayStr,
+    );
+  // Running = active and not closed/default/off (closing soon and past-end-date still count).
+  const activeLoans = loans.filter((l) => ["active", "closing", "overdue"].includes(loanStateOf(l)));
+  const overdueLoans = activeLoans.filter((l) => loanStateOf(l) === "overdue");
   const totalSanctioned = activeLoans.reduce((s, l) => s + Number(l.sanctioned_amount ?? 0), 0);
   const totalOutstanding = activeLoans.reduce((s, l) => s + Number(l.outstanding_amount ?? 0), 0);
   const totalEmi = activeLoans.reduce((s, l) => s + Number(l.emi_amount ?? 0), 0);
@@ -119,11 +141,7 @@ function AssetsDashboard() {
     ? activeLoans.reduce((s, l) => s + Number(l.interest_rate ?? 0), 0) / activeLoans.length
     : 0;
 
-  const closingSoon = activeLoans.filter((l) => {
-    if (!l.end_date) return false;
-    const d = diffDays(String(l.end_date));
-    return d >= 0 && d <= 90;
-  });
+  const closingSoon = activeLoans.filter((l) => loanStateOf(l) === "closing");
 
   const expenseTotal = expenses.reduce((s, e) => s + Number(e.amount ?? 0), 0);
   const expenseYtdTotal = ytdExpenses.reduce((s, e) => s + Number(e.amount ?? 0), 0);
@@ -203,7 +221,7 @@ function AssetsDashboard() {
             facts={[
               { label: "Outstanding", value: rupee(totalOutstanding), tone: totalOutstanding > 0 ? "warn" : undefined, to: "/admin/assets/loan-manager" },
               { label: "EMI / month", value: rupee(totalEmi), to: "/admin/assets/loan-manager" },
-              { label: "Closing ≤90 days", value: closingSoon.length.toLocaleString("en-IN"), to: "/admin/assets/loan-manager" },
+              { label: overdueLoans.length ? "Past end date" : "Closing ≤90 days", value: (overdueLoans.length || closingSoon.length).toLocaleString("en-IN"), tone: overdueLoans.length ? "warn" : undefined, to: "/admin/assets/loan-manager" },
               { label: "Avg interest", value: `${avgInterest.toFixed(2)}%` },
             ]}
           />
@@ -241,9 +259,9 @@ function AssetsDashboard() {
         <KpiTile
           icon={Receipt}
           label="Expenses · month"
-          sub={`${expenses.length} entries · YTD ${rupee(expenseYtdTotal)}`}
+          sub={`${expenses.length} entries · ${fyLabel} ${rupee(expenseYtdTotal)}`}
           value={rupee(expenseTotal)}
-          ring={expenseYtdTotal > 0 ? { value: expenseTotal, max: expenseYtdTotal, label: "Of YTD" } : undefined}
+          ring={expenseYtdTotal > 0 ? { value: expenseTotal, max: expenseYtdTotal, label: `Of ${fyLabel}` } : undefined}
           onClick={() => void navigate({ to: "/admin/assets/expense-manager" })}
         />
       </HeroBento>
