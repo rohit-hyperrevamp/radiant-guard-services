@@ -5161,16 +5161,16 @@ function ContractFormDialog({
               setHasStagedResourceChanges(true);
             }}
             onPresentRateChanged={(resourceId) => {
+              // Re-read the saved lines through the same query the editor opened with.
+              // With nothing else staged, the hydrate effect swaps them in (and the
+              // editor stays "unchanged"); with other edits staged, only this line is
+              // replaced so those edits survive and Save can't write the old rate back.
               void (async () => {
-                const { data } = await supabase
-                  .from("contract_resources" as never)
-                  .select("*")
-                  .eq("id", resourceId)
-                  .maybeSingle();
-                if (!data) return;
-                const fresh = mapContractResourceRow(data as unknown as Record<string, unknown>);
-                setResources((prev) => prev.map((x) => (x.id === resourceId ? fresh : x)));
-                void qc.invalidateQueries({ queryKey: ["admin", "contract-resources"] });
+                const key = ["admin", "contract-resources", editing?.id ?? "none"];
+                await qc.invalidateQueries({ queryKey: key, exact: true });
+                if (resourcesSnapshot === savedResourcesSnapshot) return;
+                const fresh = (qc.getQueryData(key) as ContractResource[] | undefined)?.find((x) => x.id === resourceId);
+                if (fresh) setResources((prev) => prev.map((x) => (x.id === resourceId ? cloneContractResource(fresh) : x)));
               })();
             }}
           />
