@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { topBreakdown } from "@/lib/insight-parts";
-import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -167,15 +167,17 @@ function ItemsPage() {
   const [historyFor, setHistoryFor] = useState<Item | null>(null);
   const [stockFor, setStockFor] = useState<Item | null>(null);
 
+  const [statusTab, setStatusTab] = useSessionState<"enabled" | "disabled" | "all">("admin.inventory.items:status", "enabled");
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = items.filter((i) => {
+      if (statusTab !== "all" && i.enabled !== (statusTab === "enabled")) return false;
       if (catFilter !== "all" && i.category_id !== catFilter) return false;
       if (!matchesProductVendor({ id: i.id, last_purchase_vendor_id: costMap.get(i.id)?.last_purchase_vendor_id ?? null }, vendorFilter, linkedVendorIds)) return false;
       return true;
     });
-    return rankBySearch(list, q, (i) => [i.item_code, i.name, i.item_group, i.colour, i.hsn_code]);
-  }, [items, query, catFilter, vendorFilter, linkedVendorIds, costMap]);
+    return rankBySearch(list, q, (i) => [i.item_code, i.name, i.item_group, i.colour, i.hsn_code], (i) => (i.enabled ? 0 : 1));
+  }, [items, query, catFilter, vendorFilter, linkedVendorIds, costMap, statusTab]);
   const pg = usePagination(filtered);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: QK });
@@ -290,6 +292,7 @@ function ItemsPage() {
             {vendorFilter !== "all" && vendorLinksLoading && <p role="status" className="text-sm text-muted-foreground">Loading vendor products…</p>}
           </div>
         }
+        tabs={<RegisterTabs label="Product status" value={statusTab} onChange={(v) => setStatusTab(v as "enabled" | "disabled" | "all")} items={[{ value: "enabled", label: "Enabled", count: items.filter((x) => x.enabled).length }, { value: "disabled", label: "Disabled", count: items.filter((x) => !x.enabled).length }, { value: "all", label: "All", count: items.length }]} />}
         search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search items…" />}
         count={`${filtered.length.toLocaleString("en-IN")} product${filtered.length === 1 ? "" : "s"}`}
       >

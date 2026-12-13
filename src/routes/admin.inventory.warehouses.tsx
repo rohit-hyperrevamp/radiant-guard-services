@@ -10,7 +10,7 @@ import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader, PageStat } from "@/components/PageHeader";
-import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -67,11 +67,12 @@ function WarehousesPage() {
   const [editing, setEditing] = useState<WH | null>(null);
   const [deleting, setDeleting] = useState<WH | null>(null);
 
+  const [statusTab, setStatusTab] = useSessionState<"enabled" | "disabled" | "all">("admin.inventory.warehouses:status", "enabled");
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return rankBySearch(items, q, (i) => [i.name, i.warehouse_code, i.city]);
-  }, [items, query]);
+    const list = statusTab === "all" ? items : items.filter((w) => w.enabled === (statusTab === "enabled"));
+    return rankBySearch(list, q, (i) => [i.name, i.warehouse_code, i.city], (i) => (i.enabled ? 0 : 1));
+  }, [items, query, statusTab]);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: QK });
   const pg = usePagination(filtered);
@@ -137,6 +138,7 @@ function WarehousesPage() {
       <RegisterCard
         title="Warehouse register"
         subtitle={`Storage for deliveries and branch dispatches · ${items.length} warehouses · ${items.filter((w) => w.enabled).length} enabled`}
+        tabs={<RegisterTabs label="Warehouse status" value={statusTab} onChange={(v) => setStatusTab(v as "enabled" | "disabled" | "all")} items={[{ value: "enabled", label: "Enabled", count: items.filter((x) => x.enabled).length }, { value: "disabled", label: "Disabled", count: items.filter((x) => !x.enabled).length }, { value: "all", label: "All", count: items.length }]} />}
         search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search warehouse, code or city…" />}
         count={`${filtered.length.toLocaleString("en-IN")} warehouse${filtered.length === 1 ? "" : "s"}`}
       >

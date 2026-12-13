@@ -1,4 +1,4 @@
-import { matchesSearch } from "@/lib/search-match";
+import { rankBySearch } from "@/lib/search-match";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
@@ -10,7 +10,7 @@ import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader, PageStat } from "@/components/PageHeader";
-import { RegisterCard, RegisterNameCell, RegisterSearch, RowActionsMenu } from "@/components/RegisterCard";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -132,11 +132,12 @@ function VendorsPage() {
     return m;
   }, [capsQ.data]);
 
+  const [statusTab, setStatusTab] = useSessionState<"enabled" | "disabled" | "all">("admin.inventory.vendors:status", "enabled");
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return vendors;
-    return vendors.filter((v) => matchesSearch(q, [v.name, v.vendor_code, v.gstin, v.state, v.city]) || v.phone.includes(q));
-  }, [vendors, query]);
+    const list = statusTab === "all" ? vendors : vendors.filter((v) => v.enabled === (statusTab === "enabled"));
+    return rankBySearch(list, q, (v) => [v.name, v.vendor_code, v.gstin, v.phone, v.state, v.city], (v) => (v.enabled ? 0 : 1));
+  }, [vendors, query, statusTab]);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: QK });
   const validate = (p: Payload) => {
@@ -227,6 +228,7 @@ function VendorsPage() {
       <RegisterCard
         title="Vendor register"
         subtitle="Suppliers that fulfil warehouse purchase orders."
+        tabs={<RegisterTabs label="Vendor status" value={statusTab} onChange={(v) => setStatusTab(v as "enabled" | "disabled" | "all")} items={[{ value: "enabled", label: "Enabled", count: vendors.filter((x) => x.enabled).length }, { value: "disabled", label: "Disabled", count: vendors.filter((x) => !x.enabled).length }, { value: "all", label: "All", count: vendors.length }]} />}
         search={<RegisterSearch value={query} onChange={setQuery} placeholder="Search by name, code, GSTIN, phone…" />}
         count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "vendor" : "vendors"}${query ? ` of ${vendors.length}` : ""}`}
       >
