@@ -79,6 +79,7 @@ export function ResourceRateRevisions({
   Editor,
   contractStartDate,
   contractEndDate,
+  onPresentChanged,
 }: {
   resource: ContractResource;
   label: string;
@@ -87,6 +88,8 @@ export function ResourceRateRevisions({
   Editor: ComponentType<EditorProps>;
   contractStartDate: string;
   contractEndDate: string;
+  /** Called when the saved line may now hold a different present rate. */
+  onPresentChanged?: () => void;
 }) {
   const [revs, setRevs] = useState<Rev[]>([]);
   const [contractId, setContractId] = useState<string | null>(null);
@@ -245,6 +248,7 @@ export function ResourceRateRevisions({
     toast.success("Upcoming rate updated");
     setEditUpcomingId(null);
     setDatesUpcomingId(null);
+    onPresentChanged?.();
     void load();
   }
 
@@ -276,6 +280,7 @@ export function ResourceRateRevisions({
     setApproveOpen(false);
     setCompareOpen(false);
     void load();
+    onPresentChanged?.();
   }
 
   // Export the visible comparison table (same columns/rows as the dialog).
@@ -450,7 +455,7 @@ export function ResourceRateRevisions({
                 <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => setEditOpen(true)}>
                   <Edit2 className="mr-1 h-3 w-3" /> Edit new rate
                 </Button>
-                 <Button type="button" size="sm" className="h-7 text-[11px]" onClick={() => { setApplicableFrom(""); setApplicableTill(contractEndDate); setApproveOpen(true); }}>
+                 <Button type="button" data-no-confirm="true" size="sm" className="h-7 text-[11px]" onClick={() => { setApplicableFrom(""); setApplicableTill(contractEndDate); setApproveOpen(true); }}>
                   <CheckCircle2 className="mr-1 h-3 w-3" /> Approve
                 </Button>
                 <Button type="button" size="sm" variant="ghost" className="h-7 text-[11px] text-muted-foreground hover:text-destructive" disabled={busy} onClick={discard}>
@@ -534,7 +539,7 @@ export function ResourceRateRevisions({
               </Button>
             ) : <span />}
             {canEdit && !comparedExpired && !comparedUpcoming && (
-              <Button type="button" onClick={() => { setApplicableFrom(""); setApplicableTill(contractEndDate); setApproveOpen(true); }}>
+              <Button type="button" data-no-confirm="true" onClick={() => { setApplicableFrom(""); setApplicableTill(contractEndDate); setApproveOpen(true); }}>
                 <CheckCircle2 className="mr-1.5 h-4 w-4" /> Approve revised rate
               </Button>
             )}
@@ -589,7 +594,7 @@ export function ResourceRateRevisions({
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setApproveOpen(false)}>Cancel</Button>
-             <Button type="button" disabled={busy || !applicableFrom || !applicableTill || applicableTill < applicableFrom} onClick={approve}>
+             <Button type="button" data-no-confirm="true" disabled={busy || !applicableFrom || !applicableTill || applicableTill < applicableFrom} onClick={approve}>
               {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />}
               Approve
             </Button>

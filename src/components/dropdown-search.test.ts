@@ -29,4 +29,12 @@ describe("smart dropdown matching", () => {
     expect(filterDropdownOptions(indexed, "")).toEqual(options);
     expect(indexed.map(({ option }) => option)).toEqual(options);
   });
+  it("puts the exact name first, then names that start with the words", () => {
+    const roles = indexDropdownOptions([
+      { value: "d1", label: "Lady Security Guard" },
+      { value: "d2", label: "Security Guard Supervisor" },
+      { value: "d3", label: "Security Guard" },
+    ]);
+    expect(filterDropdownOptions(roles, "security guard").map((o) => o.value)).toEqual(["d3", "d2", "d1"]);
+  });
 });

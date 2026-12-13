@@ -1966,6 +1966,15 @@ const FORMULA_VAR_LABELS: Record<string, string> = {
   management_fee: "Management Fee",
 };
 
+/** Small grey hint after a line in the salary preview: the formula in words, or "@ 12% of Basic + DA". Never "of —". */
+function previewLineHint(b: BenefitItem): string {
+  if (hasConfiguredFormula(b)) return humanizeFormulaExpression(String(b.formulaExpression ?? ""));
+  if (b.calcType !== "percentage") return "";
+  const bases = (b.baseComponents ?? []).map((x, i) => (i === 0 ? x.label : `${x.operator} ${x.label}`)).join(" ");
+  const cap = b.capAmount ? ` (cap ₹${b.capAmount.toLocaleString("en-IN")})` : "";
+  return bases ? `@ ${b.percentage}% of ${bases}${cap}` : `@ ${b.percentage}%${cap}`;
+}
+
 /** Turn a raw math expression into something a human can read. */
 export function humanizeFormulaExpression(raw: string): string {
   const expr = String(raw ?? "").trim();
@@ -4562,7 +4571,7 @@ function ContractFormDialog({
         </DialogHeader>
 
 
-        <GuidedForm closeGuardRef={closeGuard.ref} title={editing ? "Edit contract" : "New contract"} steps={steps} stepKey={stepKey} onStepChange={requestStep} isStepComplete={isStepComplete} onCancel={() => onOpenChange(false)} onSaveDraft={editing ? undefined : () => { draft.save(); toast.success("Draft saved"); }} onSubmit={() => void saveContract()} saving={saving} submitLabel={editing ? "Save changes" : "Create contract"}>
+        <GuidedForm closeGuardRef={closeGuard.ref} title={editing ? "Edit contract" : "New contract"} steps={steps} stepKey={stepKey} onStepChange={requestStep} isStepComplete={isStepComplete} onCancel={() => onOpenChange(false)} onSaveDraft={editing ? undefined : () => { draft.save(); toast.success("Draft saved"); }} onSubmit={() => void saveContract()} saving={saving} submitLabel={editing ? "Save changes" : "Create contract"} submitConfirms>
         {draft.hasDraft && !editing && stepKey === "client" && <div className="mb-4 flex items-center justify-between rounded-xl border border-accent/25 bg-accent/5 px-4 py-3 text-sm"><span className="text-muted-foreground">Saved draft available</span><Button size="sm" variant="outline" onClick={draft.restore}>Restore</Button></div>}
         <div className="modern-business-form space-y-5">
           <div className={stepKey === "client" ? "space-y-5" : "hidden"}>
@@ -4602,6 +4611,7 @@ function ContractFormDialog({
                   <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
                       <Command shouldFilter={false}>
                       <CommandInput
+                        autoFocus
                         placeholder="Search by unit ID or name…"
                         value={unitQuery}
                         onValueChange={setUnitQuery}
@@ -5150,6 +5160,19 @@ function ContractFormDialog({
               setResources((prev) => prev.filter((_, i) => i !== idx));
               setHasStagedResourceChanges(true);
             }}
+            onPresentRateChanged={(resourceId) => {
+              void (async () => {
+                const { data } = await supabase
+                  .from("contract_resources" as never)
+                  .select("*")
+                  .eq("id", resourceId)
+                  .maybeSingle();
+                if (!data) return;
+                const fresh = mapContractResourceRow(data as unknown as Record<string, unknown>);
+                setResources((prev) => prev.map((x) => (x.id === resourceId ? fresh : x)));
+                void qc.invalidateQueries({ queryKey: ["admin", "contract-resources"] });
+              })();
+            }}
           />
           </div>
           <div className={stepKey === "review" ? "space-y-5" : "hidden"}>
@@ -5301,6 +5324,7 @@ function ResourcesSection({
   onEdit,
   onCopy,
   onDelete,
+  onPresentRateChanged,
 }: {
   resources: ContractResource[];
   payrollWindow?: PayrollWindow;
@@ -5310,6 +5334,8 @@ function ResourcesSection({
   onEdit: (idx: number) => void;
   onCopy: (idx: number) => void;
   onDelete: (idx: number) => void;
+  /** A rate revision changed the saved line (approval promotes it): reload it so a later Save can't write the old rate back. */
+  onPresentRateChanged?: (resourceId: string) => void;
 }) {
   const [viewIdx, setViewIdx] = useState<number | null>(null);
   const { canSub: canSubPerm, isSuperAdmin: isSuperPerm, canExplicit } = useCurrentPermissions();
@@ -5598,6 +5624,7 @@ function ResourcesSection({
                         Editor={ResourceFormDialog}
                         contractStartDate={contractStartDate}
                         contractEndDate={contractEndDate}
+                        onPresentChanged={() => onPresentRateChanged?.(String(r.id))}
                       />
                     ) : null}
                   </div>
@@ -6919,6 +6946,7 @@ export function ResourceFormDialog({
                 >
                   <Command shouldFilter={false}>
                     <CommandInput
+                      autoFocus
                       placeholder="Search designation…"
                       value={designationQuery}
                       onValueChange={setDesignationQuery}
@@ -7098,6 +7126,7 @@ export function ResourceFormDialog({
                 >
                   <Command shouldFilter={false}>
                     <CommandInput
+                      autoFocus
                       placeholder="Search allowance…"
                       value={allowanceQuery}
                       onValueChange={setAllowanceQuery}
@@ -7524,6 +7553,7 @@ export function ResourceFormDialog({
                 >
                   <Command key={deductionOptionsKey} shouldFilter={false}>
                     <CommandInput
+                      autoFocus
                       placeholder="Which deduction would you like to add?"
                       value={deductionQuery}
                       onValueChange={setDeductionQuery}
@@ -7542,8 +7572,8 @@ export function ResourceFormDialog({
                               <span className="text-[11px] text-muted-foreground">
                                 {c.description
                                   ? c.description
-                                  : c.calcType === "percentage"
-                                    ? `${c.percentage}% of ${c.baseComponents.map((b, i) => (i === 0 ? b.label : `${b.operator} ${b.label}`)).join(" ") || "—"}`
+                                  : hasConfiguredFormula(c) || c.calcType === "percentage"
+                                    ? previewLineHint(c as unknown as BenefitItem).replace(/^@ /, "")
                                     : c.amount != null && c.amount > 0
                                       ? `Fixed ₹${c.amount.toLocaleString("en-IN")}`
                                       : "Fixed amount (manual)"}
@@ -7697,6 +7727,7 @@ export function ResourceFormDialog({
                 >
                   <Command key={employerOptionsKey} shouldFilter={false}>
                     <CommandInput
+                      autoFocus
                       placeholder="Which contribution would you like to add?"
                       value={employerQuery}
                       onValueChange={setEmployerQuery}
@@ -7715,8 +7746,8 @@ export function ResourceFormDialog({
                               <span className="text-[11px] text-muted-foreground">
                                 {c.description
                                   ? c.description
-                                  : c.calcType === "percentage"
-                                    ? `${c.percentage}% of ${c.baseComponents.map((b, i) => (i === 0 ? b.label : `${b.operator} ${b.label}`)).join(" ") || "—"}`
+                                  : hasConfiguredFormula(c) || c.calcType === "percentage"
+                                    ? previewLineHint(c as unknown as BenefitItem).replace(/^@ /, "")
                                     : c.amount != null && c.amount > 0
                                       ? `Fixed ₹${c.amount.toLocaleString("en-IN")}`
                                       : "Fixed amount (manual)"}
@@ -8198,14 +8229,8 @@ export function SalaryBreakdownTable({
                     <tr key={`b-${b.costComponentId}`}>
                       <td>
                         {standardPayItemName(b.name)}
-                        {b.calcType === "percentage" && (
-                          <span className="ml-2 text-[11px] text-muted-foreground">
-                            @ {b.percentage}% of{" "}
-                            {b.baseComponents
-                              .map((x, i) => (i === 0 ? x.label : `${x.operator} ${x.label}`))
-                              .join(" ") || "—"}
-                            {b.capAmount ? ` (cap ₹${b.capAmount.toLocaleString("en-IN")})` : ""}
-                          </span>
+                        {previewLineHint(b) && (
+                          <span className="ml-2 text-[11px] text-muted-foreground">{previewLineHint(b)}</span>
                         )}
                       </td>
                       <td className="text-center tabular-nums">{Number(b.amount).toFixed(2)}</td>
@@ -8321,14 +8346,8 @@ export function SalaryBreakdownTable({
               <tr key={`r-${b.costComponentId}`}>
                 <td>
                   {standardPayItemName(b.name)}
-                  {b.calcType === "percentage" && (
-                    <span className="ml-2 text-[11px] text-muted-foreground">
-                      @ {b.percentage}% of{" "}
-                      {b.baseComponents
-                        .map((x, i) => (i === 0 ? x.label : `${x.operator} ${x.label}`))
-                        .join(" ") || "—"}
-                      {b.capAmount ? ` (cap ₹${b.capAmount.toLocaleString("en-IN")})` : ""}
-                    </span>
+                  {previewLineHint(b) && (
+                    <span className="ml-2 text-[11px] text-muted-foreground">{previewLineHint(b)}</span>
                   )}
                 </td>
                 <td className="text-center tabular-nums">{liveAmount.toFixed(2)}</td>
@@ -8351,14 +8370,8 @@ export function SalaryBreakdownTable({
               <tr key={`m-${b.costComponentId}`} className="bg-amber-50 dark:bg-amber-500/10">
                 <td className="font-semibold">
                   {standardPayItemName(b.name)}
-                  {b.calcType === "percentage" && (
-                    <span className="ml-2 text-[11px] text-muted-foreground">
-                      @ {b.percentage}% of{" "}
-                      {b.baseComponents
-                        .map((x, i) => (i === 0 ? x.label : `${x.operator} ${x.label}`))
-                        .join(" ") || "—"}
-                      {b.capAmount ? ` (cap ₹${b.capAmount.toLocaleString("en-IN")})` : ""}
-                    </span>
+                  {previewLineHint(b) && (
+                    <span className="ml-2 text-[11px] text-muted-foreground">{previewLineHint(b)}</span>
                   )}
                 </td>
                 <td className="text-center tabular-nums">{liveAmount.toFixed(2)}</td>

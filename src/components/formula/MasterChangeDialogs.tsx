@@ -106,6 +106,7 @@ export function FormulaScopeDialog({
         <DialogFooter>
           <Button variant="outline" onClick={() => onDone(null)}>Back to editing</Button>
           <Button
+            data-no-confirm="true"
             disabled={pick === "copy" && !copyName.trim()}
             onClick={() => onDone(pick === "copy" ? { kind: "copy", name: copyName.trim() } : { kind: pick })}
           >
@@ -145,10 +146,23 @@ export function ApplyToContractsDialog({
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // The database bumps formula_version when the master is saved; read it so the
+  // revised contract lines carry the same version as the master they now follow.
+  const version = useQuery({
+    queryKey: ["master-formula-version", master?.kind, master?.id],
+    enabled: open && !!master,
+    queryFn: async () => {
+      const table = master!.kind === "cost" ? "cost_components" : "allowance_types";
+      const { data } = await supabase.from(table as never).select("formula_version").eq("id", master!.id).maybeSingle();
+      const v = (data as { formula_version?: number | null } | null)?.formula_version;
+      return v == null ? null : Number(v);
+    },
+  });
   const rows: Row[] = useMemo(() => {
-    if (!master || !usage.data || !allowanceTypes.length) return [];
-    return usage.data.filter((u) => u.follows.length > 0).map((u) => ({ u, ...roleWithMaster(u, master, allowanceTypes) }));
-  }, [master, usage.data, allowanceTypes]);
+    if (!master || !usage.data || !allowanceTypes.length || version.isLoading) return [];
+    const m = { ...master, formulaVersion: version.data ?? master.formulaVersion ?? null };
+    return usage.data.filter((u) => u.follows.length > 0).map((u) => ({ u, ...roleWithMaster(u, m, allowanceTypes) }));
+  }, [master, usage.data, allowanceTypes, version.isLoading, version.data]);
   const ownVersion = (usage.data ?? []).filter((u) => u.follows.length === 0 && u.ownVersion.length > 0);
   const changing = rows.filter((r) => !r.upToDate && r.lines.length > 0);
 
@@ -310,7 +324,7 @@ export function ApplyToContractsDialog({
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>Close — change nothing</Button>
           {changing.length > 0 && (
-            <Button onClick={apply} disabled={busy || !agree || !chosen.length || !from || canEdit.data !== true || blocks.isLoading}>
+            <Button data-no-confirm="true" onClick={apply} disabled={busy || !agree || !chosen.length || !from || canEdit.data !== true || blocks.isLoading}>
               {busy ? <><Loader2 className="mr-1.5 h-4 w-4 animate-spin" />Applying…</> : `Apply to ${chosen.length} role${chosen.length === 1 ? "" : "s"}`}
             </Button>
           )}

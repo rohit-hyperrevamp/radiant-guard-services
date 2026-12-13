@@ -24,6 +24,8 @@ type GuidedFormProps = {
   saving?: boolean;
   savingDraft?: boolean;
   submitLabel?: string;
+  /** The submit handler asks its own confirmation — skip the global "Save changes?" prompt. */
+  submitConfirms?: boolean;
   /** Override the automatic edit detection used by the close prompt. */
   isDirty?: boolean;
   /** Word used in the close prompt, e.g. "client". */
@@ -73,6 +75,7 @@ export function GuidedForm({
   saving = false,
   savingDraft = false,
   submitLabel = "Save",
+  submitConfirms = false,
   isDirty,
   entityLabel,
   closeGuardRef,
@@ -226,7 +229,7 @@ export function GuidedForm({
             <Save className="mr-1 h-4 w-4" /> {savingDraft ? "Saving…" : "Draft"}
           </Button>
           {isLast ? (
-            <Button type="button" onClick={onSubmit} disabled={saving || savingDraft}>{saving ? "Saving…" : submitLabel}</Button>
+            <Button type="button" data-no-confirm={submitConfirms ? "true" : undefined} onClick={onSubmit} disabled={saving || savingDraft}>{saving ? "Saving…" : submitLabel}</Button>
           ) : (
             <Button type="button" onClick={() => onStepChange(steps[stepIndex + 1]?.key ?? stepKey)}>
               Next <ChevronRight className="ml-1 h-4 w-4" />

@@ -443,8 +443,11 @@ function MusterRollPage() {
   const search = Route.useSearch();
   const now = new Date();
   const todayStr = ymd(now.getFullYear(), now.getMonth(), now.getDate());
-  const [year, setYear] = useState(search.year ?? now.getFullYear());
-  const [monthIdx, setMonthIdx] = useState(search.month ?? now.getMonth());
+  // A deep link with only start/end (from registers, payroll, invoices) names the
+  // month by its period end, like the registers do — never today's month.
+  const linkedEnd = /^\d{4}-\d{2}-\d{2}$/.test(String(search.end ?? "")) ? String(search.end) : null;
+  const [year, setYear] = useState(search.year ?? (linkedEnd ? Number(linkedEnd.slice(0, 4)) : now.getFullYear()));
+  const [monthIdx, setMonthIdx] = useState(search.month ?? (linkedEnd ? Number(linkedEnd.slice(5, 7)) - 1 : now.getMonth()));
   const [musterQuery, setMusterQuery] = useState("");
 
   type AttendanceUnitRow = {
