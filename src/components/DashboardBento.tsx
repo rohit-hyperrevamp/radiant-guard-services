@@ -348,6 +348,7 @@ export function DashboardBento({
   contractsActive,
   renewals,
   finance,
+  marginFinance,
   showInvoice,
   showFinance,
   showPayroll = true,
@@ -360,6 +361,8 @@ export function DashboardBento({
   contractsActive: number | null;
   renewals: number | null;
   finance: BentoFinance | null;
+  /** Profit Margin = invoiced (Processed) client sites only, same set as Client Profitability. */
+  marginFinance?: BentoFinance | null;
   showInvoice: boolean;
   showFinance: boolean;
   /** Payroll Register shortcut — only for people with Payroll access. */
@@ -538,7 +541,7 @@ export function DashboardBento({
             <BarsCard finance={finance} showInvoice={showInvoice} monthLabel={monthLabel} />
           </div>
           <div className="h-full min-w-0 lg:col-span-5">
-            <GaugeCard finance={finance} showInvoice={showInvoice} />
+            <GaugeCard finance={showInvoice ? (marginFinance ?? null) : finance} showInvoice={showInvoice} />
           </div>
         </>
       )}

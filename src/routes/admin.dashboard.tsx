@@ -1423,6 +1423,23 @@ function DashboardPage() {
           { committedPayroll: 0, actualPayroll: 0, committedInvoice: 0, actualInvoice: 0, employer: 0 },
         )
     : null;
+  // Profit Margin counts only client sites whose main invoice is generated (Processed) —
+  // exactly the rows Client Profitability lists, so both show the same margin.
+  const marginFinance =
+    pnlQuery.data && lifecycleQuery.data
+      ? (data?.pnlRows ?? [])
+          .filter((r) => r.totals_status === "ready" && !r.internal && lifecycleQuery.data?.get(r.unit_id)?.invoice === "processed")
+          .reduce(
+            (t, r) => ({
+              committedPayroll: t.committedPayroll + Number(r.committed_payroll ?? 0),
+              actualPayroll: t.actualPayroll + Number(r.payroll_cost ?? 0),
+              committedInvoice: t.committedInvoice + (canSeeCommercial ? Number(r.contract_value ?? 0) : 0),
+              actualInvoice: t.actualInvoice + (canSeeCommercial ? Number(r.invoice_amount ?? 0) : 0),
+              employer: t.employer + Number(r.employer_contribution ?? 0),
+            }),
+            { committedPayroll: 0, actualPayroll: 0, committedInvoice: 0, actualInvoice: 0, employer: 0 },
+          )
+      : null;
   const financeRows: UnitFinanceRow[] = (data?.pnlRows ?? []).map((r) => ({
     unit_id: r.unit_id,
     unit_code: r.unit_code,
@@ -1499,6 +1516,7 @@ function DashboardPage() {
               contractsActive={data?.contractsActive ?? null}
               renewals={data && can("contracts") ? data.contractsExpiring.length : null}
               finance={bentoFinance}
+              marginFinance={marginFinance}
               showInvoice={canSeeCommercial}
               showFinance={financeAvailable && (can("payroll") || can("invoice"))}
               showPayroll={can("payroll")}
