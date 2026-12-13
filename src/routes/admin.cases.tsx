@@ -99,7 +99,7 @@ type Case = {
 const STATUS: Record<string, { label: string; cls: string }> = {
   open: { label: "Open", cls: "bg-accent/15 text-accent" },
   in_progress: { label: "In progress", cls: "bg-primary/10 text-primary" },
-  on_hold: { label: "On hold", cls: "bg-muted text-muted-foreground" },
+  on_hold: { label: "On hold", cls: "bg-secondary text-foreground" },
   closed: { label: "Closed", cls: "bg-primary/20 text-primary" },
 };
 const PRIORITY = ["low", "medium", "high", "critical"];
@@ -1520,7 +1520,9 @@ function CaseDetail({
                 onClick={() => setStatus(k)}
                 className={cn(
                   "rounded-full px-3 py-1 text-xs font-medium ring-1 ring-border transition-colors disabled:cursor-default",
-                  c.status === k ? cn(s.cls, "ring-transparent") : "text-muted-foreground enabled:hover:bg-muted",
+                  c.status === k
+                    ? cn(s.cls, "font-semibold ring-2 ring-foreground/25")
+                    : "text-muted-foreground enabled:hover:bg-muted",
                 )}
               >
                 {s.label}
