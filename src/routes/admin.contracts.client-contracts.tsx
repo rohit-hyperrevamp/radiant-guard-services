@@ -886,13 +886,24 @@ function useContracts() {
     mutationFn: async (p: Payload): Promise<string> => {
       if (!p.unitId) throw new Error("Client is required");
       const uidRes = await supabase.auth.getUser();
-      const insertRow = { ...toRow(p, { isNew: true }), created_by: uidRes.data.user?.id ?? null };
-      const { data, error } = await supabase
-        .from("client_contracts" as never)
-        .insert(insertRow as never)
-        .select("id")
-        .single();
-      if (error) throw error;
+      const insertRow: Record<string, unknown> = { ...toRow(p, { isNew: true }), created_by: uidRes.data.user?.id ?? null };
+      // The suggested Contract ID comes from the rows on screen; if someone (or an older
+      // record) already holds it, take the next free one from the whole table and retry.
+      let data: unknown = null;
+      for (let attempt = 0; ; attempt++) {
+        const res = await supabase
+          .from("client_contracts" as never)
+          .insert(insertRow as never)
+          .select("id")
+          .single();
+        if (!res.error) { data = res.data; break; }
+        if (attempt < 3 && isUniqueViolation(res.error) && /prospect_code/i.test(String((res.error as { message?: string }).message ?? ""))) {
+          insertRow.prospect_code = await generateNextProspectCode();
+          p = { ...p, prospectCode: String(insertRow.prospect_code) };
+          continue;
+        }
+        throw res.error;
+      }
       const id = String((data as Record<string, unknown>).id);
       await syncUnitDates(p.unitId, p.startDate, p.endDate);
       void logActivity({ module: "Client Contracts", action: "create", entityType: "client_contracts", entityId: id, entityLabel: p.prospectCode, details: p as unknown as Record<string, unknown> });
@@ -4336,6 +4347,8 @@ function ContractFormDialog({
     } else {
       setContractCode("");
       setProspectCode(nextProspectCode(existingProspectCodes));
+      // The on-screen list is only one page: ask for the real next free ID.
+      void generateNextProspectCode().then((code) => setProspectCode((cur) => (cur === nextProspectCode(existingProspectCodes) ? code : cur))).catch(() => {});
       setUnitId("");
       setStartDate("");
       setEndDate("");
