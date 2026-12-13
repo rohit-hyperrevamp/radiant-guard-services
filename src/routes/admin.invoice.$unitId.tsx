@@ -679,6 +679,9 @@ function PayrollUnitPage() {
     }
     const list = Array.from(groups.values());
     const totalQuantity = roundDutyDays(list.reduce((s, g) => s + g.quantity, 0));
+    // Only extra lines counted in duties/hours add to the total quantity (a lump-sum arrears line is not a duty).
+    const extraQtyIn = (unit: "duty" | "hrs") =>
+      activeExtras.reduce((n, c) => n + (c.calcMode !== "percent" && (c.perLabel || "Duty").trim().toLowerCase().replace(/s$/, "") === unit.replace(/s$/, "") ? c.quantity : 0), 0);
     const quantityUnit = list[0]?.unitLabel ?? "Duty";
     const monthIdx = Number(start.split("-")[1]) - 1;
     const monthAbbr = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][monthIdx] ?? "";
@@ -761,8 +764,8 @@ function PayrollUnitPage() {
       ],
       totalQuantityLabel:
         quantityUnit === "hrs"
-          ? `${formatDutyQty(totalQuantity + activeExtras.reduce((n, c) => n + (c.calcMode === "percent" ? 0 : c.quantity), 0))} hrs`
-          : `${formatDutyQty(totalQuantity + activeExtras.reduce((n, c) => n + (c.calcMode === "percent" ? 0 : c.quantity), 0))} Duty`,
+          ? `${formatDutyQty(totalQuantity + extraQtyIn("hrs"))} hrs`
+          : `${formatDutyQty(totalQuantity + extraQtyIn("duty"))} Duty`,
       taxableValue,
       gstEnabled,
       cgstRate: GST_RATE / 2,
