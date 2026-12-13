@@ -30,13 +30,25 @@ export default defineConfig(({ command, mode }) => {
     define,
     ...(isDevBuild
       ? {
-          environments: {
-            client: { define: { "process.env.NODE_ENV": JSON.stringify("development") } },
-          },
           esbuild: { keepNames: true },
         }
       : {}),
     css: { transformer: "lightningcss" },
+    // Fewer, larger browser files: every page used to pull 100+ tiny chunks (one per icon or helper)
+    // before its data could start. Icons share one chunk and chunks under ~20 KB merge into their importer.
+    environments: {
+      client: {
+        ...(isDevBuild ? { define: { "process.env.NODE_ENV": JSON.stringify("development") } } : {}),
+        build: {
+          rollupOptions: {
+            output: {
+              experimentalMinChunkSize: 20_000,
+              manualChunks: (id: string) => (id.includes("/node_modules/lucide-react/") ? "icons" : undefined),
+            },
+          },
+        },
+      },
+    },
     resolve: {
       alias: { "@": `${process.cwd()}/src` },
       dedupe: [
