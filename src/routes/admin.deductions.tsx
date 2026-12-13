@@ -232,12 +232,12 @@ function DeductionsPage() {
 
 function useDeductionTypes() {
   return useQuery({
-    queryKey: ["admin", "deduction-types", "active"],
+    // All types: old deductions keep showing a switched-off type; the picker offers active ones only.
+    queryKey: ["admin", "deduction-types", "all"],
     queryFn: async (): Promise<DType[]> => {
       const { data, error } = await supabase
         .from("deduction_types" as never)
         .select("id,name,code,is_active")
-        .eq("is_active", true)
         .order("sort_order");
       if (error) throw error;
       return (data as unknown) as DType[];
@@ -1069,7 +1069,7 @@ function DeductionForm() {
             <SearchSelect
               value={typeId}
               onChange={setTypeId}
-              options={(types.data ?? []).map((t) => ({ value: t.id, label: t.name, hint: t.code || undefined }))}
+              options={(types.data ?? []).filter((t) => t.is_active !== false || t.id === typeId).map((t) => ({ value: t.id, label: t.name, hint: t.code || undefined }))}
               placeholder="Select type"
               searchPlaceholder="Search deduction type…"
               emptyText="No type found."

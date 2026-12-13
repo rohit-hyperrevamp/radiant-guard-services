@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useMemo, useState } from "react";
-import { Coins, Edit2, Plus, Search, Trash2 } from "lucide-react";
+import { Coins, Edit2, Lock, Plus, Search, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
@@ -31,6 +31,13 @@ type DType = { id: string; name: string; code: string; is_active: boolean; sort_
 
 const QK = ["admin", "deduction-types"] as const;
 
+/** Payroll posting finds these by code (payroll-process pickDeductionTypeId) — same list as the DB guard. */
+const SYSTEM_CODES = new Set([
+  "epf_employee", "esi_employee", "professional_tax", "lwf_employee", "welfare_fund",
+  "uniform", "gpaip", "recruitment_fee", "salary_advance", "general_deduction", "miscellaneous",
+]);
+const codeLocked = (t: DType, uses: number) => SYSTEM_CODES.has(t.code) || uses > 0;
+
 function slugify(s: string) {
   return s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
@@ -49,7 +56,16 @@ function DeductionTypeManagerPage() {
     },
   });
 
-  const inv = () => qc.invalidateQueries({ queryKey: QK });
+  const usageQ = useQuery({
+    queryKey: [...QK, "usage"],
+    queryFn: async (): Promise<Map<string, number>> => {
+      const { data, error } = await supabase.rpc("deduction_type_usage" as never);
+      if (error) throw error;
+      return new Map(((data ?? []) as { deduction_type_id: string; uses: number }[]).map((r) => [r.deduction_type_id, Number(r.uses)]));
+    },
+  });
+  const usesOf = (id: string) => usageQ.data?.get(id) ?? 0;
+  const inv = () => qc.invalidateQueries({ queryKey: ["admin", "deduction-types"] });
 
   const addMut = useMutation({
     mutationFn: async (p: { name: string; code: string; is_active: boolean }) => {
@@ -112,6 +128,7 @@ function DeductionTypeManagerPage() {
             <tr>
               <th className="px-5 py-3">Name</th>
               <th className="px-5 py-3">Code</th>
+              <th className="px-5 py-3 text-right">Used on</th>
               <th className="px-5 py-3">Status</th>
               <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
             </tr>
@@ -120,7 +137,15 @@ function DeductionTypeManagerPage() {
             {pg.pageRows.map((i) => (
               <tr key={i.id} className="hover:bg-secondary/30">
                 <td className="px-5 py-3 font-medium"><span className="inline-flex items-center gap-2"><Coins className="h-4 w-4 text-muted-foreground" />{i.name}</span></td>
-                <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{i.code}</td>
+                <td data-label="Code" className="px-5 py-3 font-mono text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    {i.code}
+                    {SYSTEM_CODES.has(i.code) && <span title="Used by payroll — code is fixed"><Lock className="h-3 w-3" /></span>}
+                  </span>
+                </td>
+                <td data-label="Used on" className="px-5 py-3 text-right tabular-nums text-muted-foreground">
+                  {usageQ.data ? (usesOf(i.id) ? `${usesOf(i.id).toLocaleString("en-IN")} deductions` : "Not used") : "…"}
+                </td>
                 <td className="px-5 py-3">
                   <Switch checked={i.is_active} onCheckedChange={(v) => updateMut.mutate({ id: i.id, p: { is_active: v } }, { onSuccess: () => toast.success(v ? "Active" : "Inactive") })} />
                 </td>
@@ -137,7 +162,7 @@ function DeductionTypeManagerPage() {
                 </td>
               </tr>
             ))}
-            {filtered.length === 0 && <tr><td colSpan={4} className="px-5 py-12 text-center text-sm text-muted-foreground">No deduction types.</td></tr>}
+            {filtered.length === 0 && <tr><td colSpan={5} className="px-5 py-12 text-center text-sm text-muted-foreground">No deduction types.</td></tr>}
           </tbody>
         </table>
         <DataPagination {...pg} />
@@ -151,7 +176,7 @@ function DeductionTypeManagerPage() {
         }}
       />
       <FormDialog
-        open={!!editing} initial={editing} onOpenChange={(o) => !o && setEditing(null)} title="Edit Deduction Type"
+        open={!!editing} initial={editing} lockCode={editing ? codeLocked(editing, usesOf(editing.id)) : false} onOpenChange={(o) => !o && setEditing(null)} title="Edit Deduction Type"
         onSubmit={async (p) => {
           if (!editing) return null;
           try { await updateMut.mutateAsync({ id: editing.id, p }); toast.success("Updated"); setEditing(null); return null; }
@@ -161,11 +186,27 @@ function DeductionTypeManagerPage() {
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete deduction type?</AlertDialogTitle>
-            <AlertDialogDescription>{deleting?.name}</AlertDialogDescription>
+            <AlertDialogTitle>{deleting && codeLocked(deleting, usesOf(deleting.id)) ? "This type can't be deleted" : "Delete deduction type?"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleting && SYSTEM_CODES.has(deleting.code)
+                ? `“${deleting.name}” is used by payroll. Switch it off instead if you no longer want it in the list.`
+                : deleting && usesOf(deleting.id) > 0
+                  ? `“${deleting.name}” is used on ${usesOf(deleting.id).toLocaleString("en-IN")} deductions. Switch it off instead — it leaves the dropdown and old deductions keep their type.`
+                  : <>“{deleting?.name}” is not used anywhere. Delete it?</>}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{deleting && codeLocked(deleting, usesOf(deleting.id)) ? "Close" : "Cancel"}</AlertDialogCancel>
+            {deleting && codeLocked(deleting, usesOf(deleting.id)) ? (
+              deleting.is_active && (
+                <AlertDialogAction
+                  onClick={() => {
+                    updateMut.mutate({ id: deleting.id, p: { is_active: false } }, { onSuccess: () => toast.success("Switched off") });
+                    setDeleting(null);
+                  }}
+                >Switch off</AlertDialogAction>
+              )
+            ) : (
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={async () => {
@@ -174,6 +215,7 @@ function DeductionTypeManagerPage() {
                 catch (e) { toast.error(errorText(e, "Delete failed")); }
               }}
             >Delete</AlertDialogAction>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -181,9 +223,9 @@ function DeductionTypeManagerPage() {
   );
 }
 
-function FormDialog({ open, onOpenChange, title, initial, onSubmit }: {
+function FormDialog({ open, onOpenChange, title, initial, lockCode = false, onSubmit }: {
   open: boolean; onOpenChange: (o: boolean) => void; title: string;
-  initial?: DType | null;
+  initial?: DType | null; lockCode?: boolean;
   onSubmit: (p: { name: string; code: string; is_active: boolean }) => Promise<string | null>;
 }) {
   const [name, setName] = useState("");
@@ -213,10 +255,14 @@ function FormDialog({ open, onOpenChange, title, initial, onSubmit }: {
           </div>
           <div className="grid gap-2">
             <Label>Code</Label>
-            <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="security_deposit" />
+            <Input value={code} disabled={lockCode} onChange={(e) => setCode(slugify(e.target.value))} placeholder="security_deposit" />
+            {lockCode && <p className="text-[11px] text-muted-foreground">The code is fixed because payroll or existing deductions use it. You can still rename the type.</p>}
           </div>
           <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div className="text-sm font-medium">Active</div>
+            <div>
+              <div className="text-sm font-medium">Active</div>
+              <div className="text-[11px] text-muted-foreground">Off = hidden from the dropdown; old deductions keep it.</div>
+            </div>
             <Switch checked={active} onCheckedChange={setActive} />
           </div>
         </div>
