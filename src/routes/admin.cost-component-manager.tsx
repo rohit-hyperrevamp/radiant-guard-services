@@ -251,7 +251,10 @@ function buildDescription(c: Pick<CostComponent, "calc_type" | "percentage" | "b
 
 /** Stored description wins; otherwise describe the configured formula. */
 function displayDescription(c: CostComponent): string {
-  return c.description?.trim() ? c.description.trim() : buildDescription(c);
+  if (c.description?.trim()) return c.description.trim();
+  // Formula items: describe the saved formula itself (the old percentage fields stay 0 for them).
+  if (c.calc_type !== "fixed" && c.formula_expression?.trim()) return formulaInWords(c.formula_mode, c.formula_expression);
+  return buildDescription(c);
 }
 
 /**

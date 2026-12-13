@@ -133,8 +133,9 @@ function rowToItem(r: Record<string, unknown>): Allowance {
   };
 }
 
-function buildFormulaPreview(a: Pick<Allowance, "calc_type" | "percentage" | "base_components" | "cap_amount">): string {
+function buildFormulaPreview(a: Pick<Allowance, "calc_type" | "percentage" | "base_components" | "cap_amount" | "formula_mode" | "formula_expression">): string {
   if (a.calc_type === "fixed") return "Manual amount entered per contract";
+  if (a.formula_expression?.trim()) return formulaInWords(a.formula_mode, a.formula_expression);
   const parts = a.base_components.map((b, i) => (i === 0 ? b.label : `${b.operator === "-" ? "− " : "+ "}${b.label}`));
   const base = parts.length ? parts.join(" ") : "—";
   const tail = a.cap_amount && a.cap_amount > 0 ? ` (capped at ₹${a.cap_amount.toLocaleString("en-IN")})` : "";

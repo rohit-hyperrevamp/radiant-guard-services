@@ -794,10 +794,15 @@
   }
 
   @media (min-width: 640px) {
-    [data-slot="dialog-content"]:has(form) [data-slot="dialog-footer"] {
+    /* Desktop dialogs have 1.5rem padding: the sticky footer must reach the real bottom edge,
+       otherwise scrolled fields show through the gap under Save/Cancel. */
+    [data-slot="dialog-content"]:has(form) [data-slot="dialog-footer"],
+    [data-slot="dialog-content"]:has(input, textarea, [role="combobox"]):not([role="alertdialog"]) [data-slot="dialog-footer"] {
+      bottom: -1.5rem;
       margin-inline: -1.5rem;
       margin-bottom: -1.5rem;
       padding-inline: 1.5rem;
+      padding-bottom: 1.25rem;
     }
   }
 
