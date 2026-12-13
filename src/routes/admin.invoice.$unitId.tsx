@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { TaxInvoiceSheet, type TaxInvoiceData } from "@/components/TaxInvoiceSheet";
 import { InvoiceExtraChargesCard, resolveExtraCharges, useInvoiceExtraCharges } from "@/components/InvoiceExtraCharges";
+import { ArrearsBeforeFinalDialog, PendingArrearsPanel, usePendingArrears } from "@/components/PendingArrearsPanel";
 
 import { supabase } from "@/integrations/supabase/client";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
@@ -242,6 +243,8 @@ function PayrollUnitPage() {
   const [activePart, setActivePart] = useState<string>("main");
   const finalInvoice = finalInvoicesQ.data?.get(unitPeriodKey(unitId, start, end, activePart)) ?? null;
   const [finalDialogOpen, setFinalDialogOpen] = useState(false);
+  const [arrearsGateOpen, setArrearsGateOpen] = useState(false);
+  const arrears = usePendingArrears(unitId, start, end);
   // Reopening a finalised invoice is a Super-Admin-only action (also enforced in reopen_final_invoice).
   const [reopenOpen, setReopenOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState("");
@@ -1172,7 +1175,7 @@ function PayrollUnitPage() {
               size="sm"
               disabled={sheet?.status !== "approved" || !!error || !data || unbilledRows.length > 0 || generateTargets.length === 0}
               title={unbilledRows.length > 0 ? "Some attendance duties have no contract rate and would not be billed - see the warning below" : undefined}
-              onClick={() => setFinalDialogOpen(true)}
+              onClick={() => (arrears.undecided.length > 0 ? setArrearsGateOpen(true) : setFinalDialogOpen(true))}
             >
               <FileCheck2 className="mr-1.5 h-4 w-4" /> Generate final invoice{generateTargets.length > 1 ? ` (${generateTargets.length} parts)` : ""}
             </Button>
@@ -1190,6 +1193,8 @@ function PayrollUnitPage() {
 
       {/* Period documents: the client's attendance card and real invoice always sit side by side,
           each showing "not attached" when missing, so every invoice page has the same layout. */}
+      <PendingArrearsPanel unitId={unitId} start={start} end={end} canEdit={canFinaliseInvoice} finalised={finalisedParts.length > 0 && pendingParts.length === 0} />
+
       <div className="grid gap-3 md:grid-cols-2">
       <InvoiceAttendanceCard unitId={unitId} periodStart={start} periodEnd={end} />
       {sheet && !sheet.tally_invoice_path && (
@@ -1560,6 +1565,14 @@ function PayrollUnitPage() {
         open={finalDialogOpen}
         onOpenChange={setFinalDialogOpen}
         targets={generateTargets}
+      />
+      <ArrearsBeforeFinalDialog
+        open={arrearsGateOpen}
+        onOpenChange={setArrearsGateOpen}
+        unitId={unitId}
+        start={start}
+        end={end}
+        onContinue={() => setFinalDialogOpen(true)}
       />
 
       <div className="space-y-4">

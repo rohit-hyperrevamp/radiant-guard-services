@@ -78,6 +78,14 @@ async function loadChecked(): Promise<Checked[]> {
       sheets.set(`${x.unit_id}|${x.period_start}|${x.period_end}`, x.status);
   }
   const finals = await loadFinalInvoicesForUnits(ids);
+  // Pending arrears (approved closed-month rate changes) must be added on the site's invoice page first.
+  type PendingArrear = { period_end: string; amount: number; deferrals: { invoice_period_end: string }[] | null };
+  const arrears = new Map<string, PendingArrear[]>();
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data: a } = await supabase.from("contract_rate_arrears" as never).select("unit_id, period_end, amount, deferrals").eq("status", "pending").in("unit_id", ids.slice(i, i + 150));
+    for (const x of (a ?? []) as unknown as (PendingArrear & { unit_id: string })[])
+      arrears.set(x.unit_id, [...(arrears.get(x.unit_id) ?? []), x]);
+  }
   const engine = new Map<string, DashboardUnitFinance>();
   for (let i = 0; i < queue.length; i += 25) {
     const m = new Map(queue.slice(i, i + 25).map((r) => [r.unit_id, { start: r.period_start, end: r.period_end }]));
@@ -93,11 +101,15 @@ async function loadChecked(): Promise<Checked[]> {
     const finalNos = (parts.length > 1 ? parts.map((p) => p.key) : ["main"])
       .map((k) => finals.get(unitPeriodKey(r.unit_id, r.period_start, r.period_end, k))?.invoice_no)
       .filter((x): x is string => Boolean(x));
+    // Arrears of earlier months not added and not skipped (with a reason) for this invoice.
+    const owed = (arrears.get(r.unit_id) ?? []).filter((a) => a.period_end < r.period_start && !(a.deferrals ?? []).some((d) => d.invoice_period_end === r.period_end));
     let reason = "";
     if (!unit) reason = "Site not found";
     else if (sheet !== "approved") reason = `Attendance ${sheet ?? "missing"} (must be approved)`;
     else if (finalNos.length) reason = `Already final: ${finalNos.join(", ")}`;
     else if (live == null || live <= 0) reason = "Nothing billable";
+    else if (owed.length)
+      reason = `Pending arrears ${fmtMoney(owed.reduce((t, a) => t + Number(a.amount), 0))} — add them (or skip with a reason) on the site's invoice page`;
     else if (f?.unbilled.length) reason = `Duties without a contract rate (would bill 0): ${f.unbilled.map((u) => `${u.name} · ${u.designation} · ${u.duties}`).join("; ")}`;
     else if (Math.abs(live - Number(r.expected_taxable)) > tolerance(Number(r.expected_taxable)))
       reason = `Changed since the check: now ${fmtMoney(live)} vs ${fmtMoney(Number(r.expected_taxable))}`;

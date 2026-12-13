@@ -16,6 +16,7 @@ import { Link } from "@tanstack/react-router";
 import { PendingTracker, PENDING_QK } from "@/components/PendingTracker";
 import { fetchMasters, inr } from "@/lib/recruitment";
 import { SensitiveValue } from "@/components/SensitiveValue";
+import { openFileInViewer } from "@/components/FileViewer";
 import { sensitiveFieldOf, SENSITIVE_GRANT_HOURS, type SensitiveField, type SensitiveKind } from "@/lib/sensitive";
 
 type Search = { request?: string };
@@ -286,13 +287,14 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
               <div className="font-medium">{by?.full_name ?? "—"} {by?.employee_code ? `(${by.employee_code})` : ""}</div>
               <div className="text-xs text-muted-foreground">{[by?.designation, by?.department].filter(Boolean).join(" · ")}</div>
             </div>
-            <div className="rounded-xl bg-secondary/50 p-3">
+            {r.workflow_key !== "contract_rate_backdate" && <div className="rounded-xl bg-secondary/50 p-3">
               <div className="text-xs text-muted-foreground">For employee</div>
               <div className="font-medium">{target?.full_name ?? r.payload?.employee_name ?? "—"} {target?.employee_code ? `(${target.employee_code})` : r.payload?.employee_code ? `(${r.payload.employee_code})` : ""}</div>
               <div className="text-xs text-muted-foreground">{[target?.designation, target?.department].filter(Boolean).join(" · ")}</div>
-            </div>
+            </div>}
           </div>
-          {r.reason && <div><span className="text-muted-foreground">Note: </span>{r.reason}</div>}
+          {r.reason && <div><span className="text-muted-foreground">{r.workflow_key === "contract_rate_backdate" ? "Reason: " : "Note: "}</span>{r.reason}</div>}
+          {r.workflow_key === "contract_rate_backdate" && <RateChangeSummary payload={r.payload} />}
           {r.workflow_key === "recruitment_onboarding" && <OfferSummary req={r} />}
           {r.workflow_key === "sales_deal_approval" && <DealSummary payload={r.payload} entityId={r.entity_id} />}
           {r.workflow_key === "employee_onboarding" && r.entity_id && (
@@ -413,6 +415,53 @@ type DealPayload = {
 };
 
 /** Sales deal: what the client accepted and which contract drafts go live on approval. */
+type RateChangePayload = {
+  label?: string; from?: string; to?: string; first_open?: string; closed_reason?: string; proof_path?: string;
+  arrears?: { period_start: string; period_end: string; old_amount: number; new_amount: number; amount: number }[];
+  arrears_total?: number; rate?: { gross?: number };
+};
+const rs = (n: number) => `₹${Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const day = (d?: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—");
+
+/** Closed-month rate change: what changes, from when, the frozen arrears and the proof. */
+function RateChangeSummary({ payload }: { payload: unknown }) {
+  const p = (payload ?? {}) as RateChangePayload;
+  const forward = p.first_open && p.to && p.first_open <= p.to;
+  async function openProof() {
+    if (!p.proof_path) return;
+    const { data, error } = await supabase.storage.from("contract-copies").createSignedUrl(p.proof_path, 300);
+    if (error || !data?.signedUrl) return toast.error(error?.message ?? "Could not open the proof");
+    const name = p.proof_path.split("/").pop() ?? "proof";
+    if (!openFileInViewer({ url: data.signedUrl, name })) window.open(data.signedUrl, "_blank", "noopener");
+  }
+  return (
+    <div className="grid gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
+      <div className="font-medium">{p.label || "Contract role"} · new rate requested from {day(p.from)} till {day(p.to)}</div>
+      <div className="text-xs text-muted-foreground">{p.closed_reason}</div>
+      <ul className="list-disc pl-4 text-xs">
+        <li>Closed months keep the amount already invoiced and paid.</li>
+        <li>{forward ? <>On approval the new rate starts from <b>{day(p.first_open)}</b>.</> : <>Only closed months are in this range — approval creates arrears only.</>}</li>
+        <li>The arrears below are shown on the next invoice for finance to add.</li>
+      </ul>
+      <table className="w-full text-sm">
+        <thead className="text-xs text-muted-foreground"><tr><th className="py-1 text-left">Month</th><th className="text-right">Invoice now</th><th className="text-right">With new rate</th><th className="text-right">Arrears</th></tr></thead>
+        <tbody>
+          {(p.arrears ?? []).map((a) => (
+            <tr key={a.period_start} className="border-t border-border">
+              <td className="py-1">{day(a.period_start)} – {day(a.period_end)}</td>
+              <td className="text-right tabular-nums">{rs(a.old_amount)}</td>
+              <td className="text-right tabular-nums">{rs(a.new_amount)}</td>
+              <td className="text-right font-semibold tabular-nums">{rs(a.amount)}</td>
+            </tr>
+          ))}
+          <tr className="border-t-2 border-border font-semibold"><td colSpan={3} className="py-1">Total arrears (before GST)</td><td className="text-right tabular-nums">{rs(p.arrears_total ?? 0)}</td></tr>
+        </tbody>
+      </table>
+      {p.proof_path && <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => void openProof()}>View proof</Button>}
+    </div>
+  );
+}
+
 function DealSummary({ payload, entityId }: { payload: unknown; entityId: string | null }) {
   const p = (payload ?? {}) as DealPayload;
   return (

@@ -19,6 +19,8 @@ import {
 import { logActivity } from "@/lib/activity-log";
 import { confirmAction } from "@/components/ConfirmProvider";
 import type { ContractResource } from "@/routes/admin.contracts.client-contracts";
+import { ClosedMonthRateRequest } from "@/components/ClosedMonthRateRequest";
+import { fetchClosedInfo, type ClosedInfo } from "@/lib/rate-arrears";
 
 type Rev = {
   id: string;
@@ -99,6 +101,8 @@ export function ResourceRateRevisions({
   const [approveOpen, setApproveOpen] = useState(false);
   const [applicableFrom, setApplicableFrom] = useState("");
   const [applicableTill, setApplicableTill] = useState(contractEndDate);
+  const [closedInfo, setClosedInfo] = useState<ClosedInfo | null>(null);
+  const [pendingRequest, setPendingRequest] = useState<{ id: string; created_at: string } | null>(null);
 
   const load = useCallback(async () => {
     if (!resource.id) return;
@@ -115,6 +119,14 @@ export function ResourceRateRevisions({
       .eq("id", resource.id)
       .maybeSingle();
     setContractId(((cr as { contract_id?: string } | null)?.contract_id) ?? null);
+    const { data: req } = await supabase
+      .from("approval_requests" as never)
+      .select("id, created_at")
+      .eq("workflow_key", "contract_rate_backdate")
+      .eq("entity_id", resource.id)
+      .eq("status", "pending")
+      .maybeSingle();
+    setPendingRequest((req as { id: string; created_at: string } | null) ?? null);
   }, [resource.id]);
 
   useEffect(() => {
@@ -255,6 +267,17 @@ export function ResourceRateRevisions({
   async function approve() {
     if (!draft || !applicableFrom || !applicableTill) return toast.error("Choose both applicable dates");
     if (applicableTill < applicableFrom) return toast.error("Applicable till cannot be before applicable from");
+    // A month already invoiced or paid is never changed directly: it goes for approval and becomes arrears.
+    try {
+      const info = await fetchClosedInfo(String(resource.id), applicableFrom, applicableTill);
+      if (info.closed) {
+        setApproveOpen(false);
+        setClosedInfo(info);
+        return;
+      }
+    } catch (e) {
+      return toast.error(e instanceof Error ? e.message : String(e));
+    }
     const confirmed = await confirmAction({
       title: "Approve revised rate?",
       description: `The revised rate will apply from ${fmtDate(applicableFrom)} till ${fmtDate(applicableTill)}. The present rate will end on the previous day, and earlier payroll and invoices will remain unchanged.`,
@@ -434,6 +457,11 @@ export function ResourceRateRevisions({
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="rounded-full bg-rate-revised px-2 py-0.5 text-[11px] font-semibold text-rate-revised-foreground">Revised rate</span>
               <span className="text-muted-foreground">Not used until approved</span>
+              {pendingRequest ? (
+                <a href={`/admin/approvals?request=${pendingRequest.id}`} className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 underline-offset-2 hover:underline dark:text-amber-300">
+                  Closed month — waiting for approval
+                </a>
+              ) : null}
             </div>
             <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => { setCompareRevId(null); setCompareOpen(true); }}>
               <GitCompare className="mr-1 h-3 w-3" /> Review present vs revised
@@ -450,7 +478,7 @@ export function ResourceRateRevisions({
             </span>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {canEdit && (
+            {canEdit && !pendingRequest && (
               <>
                 <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => setEditOpen(true)}>
                   <Edit2 className="mr-1 h-3 w-3" /> Edit new rate
@@ -573,6 +601,21 @@ export function ResourceRateRevisions({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {draft && closedInfo ? (
+        <ClosedMonthRateRequest
+          open={!!closedInfo}
+          onOpenChange={(o) => { if (!o) setClosedInfo(null); }}
+          info={closedInfo}
+          revisionId={draft.id}
+          resourceId={String(resource.id)}
+          rate={draft as unknown as Record<string, unknown>}
+          label={label}
+          from={applicableFrom}
+          to={applicableTill}
+          onSent={() => { setCompareOpen(false); void load(); }}
+        />
+      ) : null}
 
       <Dialog open={approveOpen} onOpenChange={setApproveOpen}>
         <DialogContent className="sm:max-w-md">
