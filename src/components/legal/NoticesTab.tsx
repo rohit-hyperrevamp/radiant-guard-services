@@ -1,6 +1,6 @@
 import { matchesSearch } from "@/lib/search-match";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Download, FileText, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -19,12 +19,16 @@ import {
   ensureAdvocate,
   ensureParty,
   LEGAL_MASTERS_KEY,
+  LEGAL_NOTICES_KEY,
   NOTICE_TEMPLATES,
+  noticeReplyDue,
   useLegalMasters,
+  useLegalNotices,
 } from "@/lib/legal";
 import { logActivity } from "@/lib/activity-log";
 import { cn } from "@/lib/utils";
-import { RegisterTabs } from "@/components/RegisterCard";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
+import { EmptyHint } from "@/components/legal/EmptyHint";
 import { errorText } from "@/lib/form-copy";
 
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -54,72 +58,58 @@ type Notice = {
 const STATUS: Record<string, string> = { draft: "Draft", sent: "Sent", replied: "Replied", closed: "Closed" };
 const MODES = ["RPAD", "Speed Post", "Registered Post A.D.", "Email", "Hand delivery", "Courier"];
 
-/** Reply due = sent date + days to comply (only while the notice is out and unanswered). */
-const replyDue = (n: Notice) => {
-  if (n.status !== "sent" || !n.sent_on || n.deadline_days == null) return null;
-  const due = new Date(n.sent_on + "T00:00:00");
-  due.setDate(due.getDate() + Number(n.deadline_days));
-  const t = new Date();
-  t.setHours(0, 0, 0, 0);
-  return { date: format(due, "yyyy-MM-dd"), days: Math.round((due.getTime() - t.getTime()) / 86400000) };
-};
-
 export function NoticesTab({
   canEdit,
   canDelete = false,
   cases,
+  statusF,
+  onStatusF,
 }: {
   canEdit: boolean;
   canDelete?: boolean;
   cases: { id: string; case_number: string; title: string }[];
+  /** Status tab, kept by the page so its summary tiles can switch it. */
+  statusF: string;
+  onStatusF: (v: string) => void;
 }) {
   const qc = useQueryClient();
   const m = useLegalMasters();
   const [editing, setEditing] = useState<Notice | null>(null);
   const [q, setQ] = useState("");
-  const [statusF, setStatusF] = useState("all");
-  const list = useQuery({
-    queryKey: ["legal-notices"],
-    queryFn: async () => {
-      const { data, error } = await db.from("legal_notices").select("*").order("created_at", { ascending: false }).limit(2000);
-      if (error) throw error;
-      return (data ?? []) as Notice[];
-    },
-  });
+  const list = useLegalNotices();
   const org = m.data?.org;
   const company = org?.company_name || "Radiant Guard Services Pvt. Ltd.";
   const blank = (): Notice => {
     const t = NOTICE_TEMPLATES[0];
     const ctx = { company, toName: "", deadline: 15 };
     return {
-    template: "payment_recovery",
-    status: "draft",
-    case_id: null,
-    party_id: null,
-    customer_id: null,
-    employee_id: null,
-    advocate_id: null,
-    notice_date: new Date().toISOString().slice(0, 10),
-    mode: "RPAD",
-    to_name: "",
-    to_address: "",
-    from_name: company,
-    from_address: [org?.corporate_address || org?.registered_address, org?.phone, org?.email].filter(Boolean).join(" · "),
-    subject: t.subject(ctx),
-    body: t.body(ctx),
-    demand_amount: null,
-    deadline_days: 15,
-    sent_on: null,
+      template: "payment_recovery",
+      status: "draft",
+      case_id: null,
+      party_id: null,
+      customer_id: null,
+      employee_id: null,
+      advocate_id: null,
+      notice_date: format(new Date(), "yyyy-MM-dd"),
+      mode: "RPAD",
+      to_name: "",
+      to_address: "",
+      from_name: company,
+      from_address: [org?.corporate_address || org?.registered_address, org?.phone, org?.email].filter(Boolean).join(" · "),
+      subject: t.subject(ctx),
+      body: t.body(ctx),
+      demand_amount: null,
+      deadline_days: 15,
+      sent_on: null,
     };
   };
-  const all = list.data ?? [];
+  const all = (list.data ?? []) as Notice[];
   const rows = all.filter(
     (n) =>
-      (statusF === "all" ||
-        (statusF === "due" ? (replyDue(n)?.days ?? 1) < 0 : n.status === statusF)) &&
+      (statusF === "all" || (statusF === "due" ? (noticeReplyDue(n)?.days ?? 1) < 0 : n.status === statusF)) &&
       matchesSearch(q, [n.notice_number, n.to_name, n.subject, STATUS[n.status]]),
   );
-  const overdueCount = all.filter((n) => (replyDue(n)?.days ?? 1) < 0).length;
+  const overdueCount = all.filter((n) => (noticeReplyDue(n)?.days ?? 1) < 0).length;
   const remove = async (n: Notice) => {
     if (
       !(await confirmAction({
@@ -140,7 +130,7 @@ export function NoticesTab({
       entityLabel: `${n.notice_number} ${n.subject}`,
     });
     toast.success("Draft deleted");
-    qc.invalidateQueries({ queryKey: ["legal-notices"] });
+    qc.invalidateQueries({ queryKey: LEGAL_NOTICES_KEY });
   };
   const signer = (n: Notice) => {
     const a = m.data?.advocates.find((x) => x.id === n.advocate_id);
@@ -161,78 +151,108 @@ export function NoticesTab({
       body: n.body,
       ...signer(n),
     });
+  const count = (st: string) => all.filter((n) => n.status === st).length;
   return (
-    <div className="space-y-3">
-      <div className="flex gap-2">
-        <Input placeholder="Search notice no., recipient, subject…" value={q} onChange={(e) => setQ(e.target.value)} />
-        {canEdit && (
-          <Button onClick={() => setEditing(blank())}>
-            <Plus className="mr-1 h-4 w-4" /> New notice
-          </Button>
-        )}
-      </div>
-      <RegisterTabs
-        label="Notice status"
-        value={statusF}
-        onChange={setStatusF}
-        items={[
-          { value: "all", label: "All", count: all.length },
-          ...Object.entries(STATUS).map(([value, label]) => ({
-            value,
-            label,
-            count: all.filter((n) => n.status === value).length,
-          })),
-          ...(overdueCount ? [{ value: "due", label: "Reply overdue", count: overdueCount }] : []),
-        ]}
-      />
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
-        {rows.map((n) => {
-          const due = replyDue(n);
-          return (
-          <div key={n.id} className="flex items-center gap-3 border-b border-border p-3 last:border-0">
-            <FileText className="h-4 w-4 shrink-0 text-primary" />
-            <button data-panel="true" className="min-w-0 flex-1 text-left" onClick={() => setEditing(n)}>
-              <div className="truncate font-medium text-foreground">
-                <span className="mr-2 text-xs text-muted-foreground">{n.notice_number}</span>
-                {n.subject || "Untitled notice"}
-              </div>
-              <div className="truncate text-xs text-muted-foreground">
-                To {n.to_name || "—"} · {d(n.notice_date)} · {n.mode}
-                {n.case_id ? ` · ${cases.find((c) => c.id === n.case_id)?.case_number ?? ""}` : ""}
-              </div>
-            </button>
-            {due && (
-              <span
-                className={cn(
-                  "hidden whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium sm:inline",
-                  due.days < 0 ? "bg-destructive/15 text-destructive" : due.days <= 3 ? "bg-accent/15 text-accent" : "bg-muted text-muted-foreground",
-                )}
-              >
-                {due.days < 0 ? `Reply ${-due.days}d overdue` : due.days === 0 ? "Reply due today" : `Reply due ${d(due.date)}`}
-              </span>
-            )}
-            <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", n.status === "draft" ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary")}>
-              {STATUS[n.status]}
-            </span>
-            <Button size="icon" variant="ghost" aria-label="Download PDF" onClick={() => void pdf(n)}>
-              <Download className="h-4 w-4" />
+    <>
+      <RegisterCard
+        title="Legal notices"
+        subtitle="Draft from a ready template, download the signed PDF, and follow the reply deadline."
+        actions={
+          canEdit ? (
+            <Button onClick={() => setEditing(blank())}>
+              <Plus className="mr-1 h-4 w-4" /> New notice
             </Button>
-            {canDelete && n.status === "draft" && (
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label={`Delete draft ${n.notice_number}`}
-                className="text-muted-foreground hover:text-destructive"
-                onClick={() => void remove(n)}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
+          ) : undefined
+        }
+        tabs={
+          <RegisterTabs
+            label="Notice status"
+            value={statusF}
+            onChange={onStatusF}
+            items={[
+              { value: "all", label: "All", count: all.length },
+              ...Object.entries(STATUS).map(([value, label]) => ({ value, label, count: count(value) })),
+              ...(overdueCount ? [{ value: "due", label: "Reply overdue", count: overdueCount }] : []),
+            ]}
+          />
+        }
+        search={
+          <RegisterSearch value={q} onChange={setQ} placeholder="Search notice no., recipient, subject…" className="sm:w-96" />
+        }
+        count={`Showing ${rows.length} of ${all.length}`}
+      >
+        {rows.map((n) => {
+          const due = noticeReplyDue(n);
+          const caseNo = n.case_id ? cases.find((c) => c.id === n.case_id)?.case_number : null;
+          return (
+            <div
+              key={n.id}
+              className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-0 hover:bg-secondary/60 sm:flex-row sm:items-center sm:gap-4 sm:px-5"
+            >
+              <button data-panel="true" type="button" className="min-w-0 flex-1 text-left" onClick={() => setEditing(n)}>
+                <RegisterNameCell
+                  name={n.subject || "Untitled notice"}
+                  avatarText={n.to_name || n.subject}
+                  secondary={`${n.notice_number} · To ${n.to_name || "—"} · ${d(n.notice_date)} · ${n.mode}${caseNo ? ` · ${caseNo}` : ""}${
+                    n.demand_amount ? ` · ₹${Number(n.demand_amount).toLocaleString("en-IN")}` : ""
+                  }`}
+                />
+              </button>
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-12 sm:pl-0">
+                {due && (
+                  <span
+                    className={cn(
+                      "whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium",
+                      due.days < 0
+                        ? "bg-destructive/15 text-destructive"
+                        : due.days <= 3
+                          ? "bg-accent/15 text-accent"
+                          : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {due.days < 0 ? `Reply ${-due.days}d overdue` : due.days === 0 ? "Reply due today" : `Reply due ${d(due.date)}`}
+                  </span>
+                )}
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                    n.status === "draft" ? "bg-secondary text-foreground" : "bg-primary/10 text-primary",
+                  )}
+                >
+                  {STATUS[n.status]}
+                </span>
+                <Button size="icon" variant="ghost" aria-label="Download PDF" title="Download PDF" onClick={() => void pdf(n)}>
+                  <Download className="h-4 w-4" />
+                </Button>
+                {canDelete && n.status === "draft" && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Delete draft ${n.notice_number}`}
+                    title="Delete draft"
+                    className="text-muted-foreground hover:text-destructive"
+                    onClick={() => void remove(n)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+            </div>
           );
         })}
-        {!list.isLoading && rows.length === 0 && <div className="p-8 text-center text-sm text-muted-foreground">No legal notices yet.</div>}
-      </div>
+        {!list.isLoading && rows.length === 0 && (
+          <EmptyHint
+            icon={FileText}
+            title={all.length ? "No notices match" : "No legal notices yet"}
+            text={
+              all.length
+                ? "Try another status or search."
+                : "Pick a template (recovery of dues, breach, cheque bounce, employee absence), fill the party and amount, and download a ready-to-sign PDF."
+            }
+          />
+        )}
+        {list.isLoading && <div className="p-8 text-center text-sm text-muted-foreground">Loading…</div>}
+      </RegisterCard>
       {editing && (
         <NoticeEditor
           initial={editing}
@@ -242,12 +262,12 @@ export function NoticesTab({
           onPdf={pdf}
           onClose={() => setEditing(null)}
           onSaved={() => {
-            qc.invalidateQueries({ queryKey: ["legal-notices"] });
+            qc.invalidateQueries({ queryKey: LEGAL_NOTICES_KEY });
             qc.invalidateQueries({ queryKey: LEGAL_MASTERS_KEY });
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 

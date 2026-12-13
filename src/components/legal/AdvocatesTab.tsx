@@ -1,8 +1,8 @@
 import { matchesSearch } from "@/lib/search-match";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Plus } from "lucide-react";
+import { Plus, Scale } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -11,40 +11,39 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SearchSelect } from "@/components/SearchSelect";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { useLegalMasters, LEGAL_MASTERS_KEY, type Advocate } from "@/lib/legal";
+import { useAdvocateLog, useLegalMasters, LEGAL_MASTERS_KEY, type Advocate } from "@/lib/legal";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
+import { EmptyHint } from "@/components/legal/EmptyHint";
 import { logActivity } from "@/lib/activity-log";
 
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const d = (v?: string | null) => (v ? format(new Date(v), "dd MMM yyyy") : "—");
 const KIND = { in_house: "Our advocate", retainer: "Retainer (third-party)" } as const;
 
-export function AdvocatesTab({ canEdit }: { canEdit: boolean }) {
+export function AdvocatesTab({
+  canEdit,
+  kindF,
+  onKindF,
+  openCaseAdvocates,
+}: {
+  canEdit: boolean;
+  /** all | in_house | retainer | inactive — kept by the page so its tiles can switch it. */
+  kindF: string;
+  onKindF: (v: string) => void;
+  /** Advocate ids on cases that are not closed. */
+  openCaseAdvocates: Set<string>;
+}) {
   const m = useLegalMasters();
   const qc = useQueryClient();
   const [editing, setEditing] = useState<Partial<Advocate> | null>(null);
   const [q, setQ] = useState("");
-  const log = useQuery({
-    queryKey: ["legal-advocate-log"],
-    queryFn: async () => {
-      const { data } = await db
-        .from("legal_case_advocate_log")
-        .select("id,advocate_id,advocate_name,from_date,to_date,note,legal_cases(case_number,title,status)")
-        .order("from_date", { ascending: false })
-        .limit(2000);
-      return (data ?? []) as {
-        id: string;
-        advocate_id: string | null;
-        advocate_name: string;
-        from_date: string;
-        to_date: string | null;
-        note: string;
-        legal_cases: { case_number: string; title: string; status: string } | null;
-      }[];
-    },
-  });
+  const log = useAdvocateLog();
   const [open, setOpen] = useState<string | null>(null);
-  const list = (m.data?.advocates ?? []).filter((a) =>
-    matchesSearch(q, [a.name, a.firm, a.phone, a.email]),
+  const all = m.data?.advocates ?? [];
+  const list = all.filter(
+    (a) =>
+      (kindF === "all" ? true : kindF === "inactive" ? !a.is_active : a.is_active && a.kind === kindF) &&
+      matchesSearch(q, [a.name, a.firm, a.phone, a.email, a.bar_council_no]),
   );
   const save = async () => {
     const f = editing!;
@@ -79,41 +78,79 @@ export function AdvocatesTab({ canEdit }: { canEdit: boolean }) {
     setEditing(null);
   };
   const set = (k: keyof Advocate, v: unknown) => setEditing((p) => ({ ...p, [k]: v }));
+  const n = (pred: (a: Advocate) => boolean) => all.filter(pred).length;
   return (
-    <div className="space-y-3">
-      <div className="flex gap-2">
-        <Input placeholder="Search advocate, firm, phone…" value={q} onChange={(e) => setQ(e.target.value)} />
-        {canEdit && (
-          <Button onClick={() => setEditing({ kind: "retainer", is_active: true })}>
-            <Plus className="mr-1 h-4 w-4" /> Add advocate
-          </Button>
-        )}
-      </div>
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
+    <>
+      <RegisterCard
+        title="Advocates & retainers"
+        subtitle="Our own advocates and outside retainers, with every case they have handled."
+        actions={
+          canEdit ? (
+            <Button onClick={() => setEditing({ kind: "retainer", is_active: true })}>
+              <Plus className="mr-1 h-4 w-4" /> Add advocate
+            </Button>
+          ) : undefined
+        }
+        tabs={
+          <RegisterTabs
+            label="Advocate type"
+            value={kindF}
+            onChange={onKindF}
+            items={[
+              { value: "all", label: "All", count: all.length },
+              { value: "in_house", label: "Our advocates", count: n((a) => a.is_active && a.kind === "in_house") },
+              { value: "retainer", label: "Retainers", count: n((a) => a.is_active && a.kind === "retainer") },
+              { value: "inactive", label: "Inactive", count: n((a) => !a.is_active) },
+            ]}
+          />
+        }
+        search={<RegisterSearch value={q} onChange={setQ} placeholder="Search advocate, firm, phone, enrolment no.…" className="sm:w-96" />}
+        count={`Showing ${list.length} of ${all.length}`}
+      >
         {list.map((a) => {
           const used = (log.data ?? []).filter((l) => l.advocate_id === a.id);
           const caseCount = new Set(used.map((l) => l.legal_cases?.case_number ?? l.id)).size;
+          const expanded = open === a.id;
           return (
             <div key={a.id} className="border-b border-border last:border-0">
-              <button data-panel="true" className="flex w-full items-center gap-3 p-3 text-left hover:bg-accent/5" onClick={() => setOpen(open === a.id ? null : a.id)}>
+              <button
+                type="button"
+                data-panel="true"
+                aria-expanded={expanded}
+                className="flex w-full flex-col gap-2 px-4 py-3 text-left hover:bg-secondary/60 sm:flex-row sm:items-center sm:gap-4 sm:px-5"
+                onClick={() => setOpen(expanded ? null : a.id)}
+              >
                 <div className="min-w-0 flex-1">
-                  <div className="font-medium text-foreground">{a.name}</div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {KIND[a.kind]}
-                    {a.firm ? ` · ${a.firm}` : ""}
-                    {a.phone ? ` · ${a.phone}` : ""}
-                    {a.email ? ` · ${a.email}` : ""}
-                    {a.engaged_on ? ` · engaged ${d(a.engaged_on)}` : ""}
-                  </div>
+                  <RegisterNameCell
+                    name={a.name}
+                    secondary={[KIND[a.kind], a.firm, a.phone, a.email, a.engaged_on ? `engaged ${d(a.engaged_on)}` : ""]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
                 </div>
-                <span className="text-xs text-muted-foreground">{caseCount} case{caseCount === 1 ? "" : "s"}</span>
-                {!a.is_active && <span className="rounded-full bg-muted px-2 text-[11px]">Inactive</span>}
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-12 sm:pl-0">
+                  {openCaseAdvocates.has(a.id) && (
+                    <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">On open cases</span>
+                  )}
+                  <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium tabular-nums text-foreground">
+                    {caseCount} case{caseCount === 1 ? "" : "s"}
+                  </span>
+                  {!a.is_active && (
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">Inactive</span>
+                  )}
+                </div>
               </button>
-              {open === a.id && (
-                <div className="space-y-1 px-3 pb-3 text-xs">
+              {expanded && (
+                <div className="space-y-1.5 px-4 pb-3 text-xs sm:pl-[68px] sm:pr-5">
+                  {(a.bar_council_no || a.address || a.notes) && (
+                    <div className="text-muted-foreground">
+                      {[a.bar_council_no && `Enrolment ${a.bar_council_no}`, a.address, a.notes].filter(Boolean).join(" · ")}
+                    </div>
+                  )}
                   {used.map((l) => (
-                    <div key={l.id} className="rounded bg-muted/40 px-2 py-1">
-                      {l.legal_cases?.case_number} · {l.legal_cases?.title} · {d(l.from_date)} – {l.to_date ? d(l.to_date) : "now"}
+                    <div key={l.id} className="rounded-lg bg-secondary/60 px-2.5 py-1.5">
+                      <span className="font-medium text-foreground">{l.legal_cases?.case_number}</span> · {l.legal_cases?.title} ·{" "}
+                      {d(l.from_date)} – {l.to_date ? d(l.to_date) : "now"}
                     </div>
                   ))}
                   {used.length === 0 && <div className="text-muted-foreground">Not used on any case yet.</div>}
@@ -127,8 +164,18 @@ export function AdvocatesTab({ canEdit }: { canEdit: boolean }) {
             </div>
           );
         })}
-        {!m.isLoading && list.length === 0 && <div className="p-8 text-center text-sm text-muted-foreground">No advocates yet.</div>}
-      </div>
+        {!m.isLoading && list.length === 0 && (
+          <EmptyHint
+            icon={Scale}
+            title={all.length ? "No advocates match" : "No advocates yet"}
+            text={
+              all.length
+                ? "Try another type or search."
+                : "Add the advocates and retainer firms you work with — they can then be picked on a case and sign legal notices."
+            }
+          />
+        )}
+      </RegisterCard>
       {editing && (
         <Dialog open onOpenChange={(o) => !o && setEditing(null)}>
           <DialogContent className="sm:max-w-2xl">
@@ -168,6 +215,6 @@ export function AdvocatesTab({ canEdit }: { canEdit: boolean }) {
           </DialogContent>
         </Dialog>
       )}
-    </div>
+    </>
   );
 }

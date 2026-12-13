@@ -315,3 +315,75 @@ export async function downloadNoticePdf(n: NoticeForPdf) {
   doc.text(ascii(n.signatoryLine), M, y);
   doc.save(`${n.notice_number}.pdf`);
 }
+
+// ---------------- Shared lists (one cache for the tabs and the page tiles) ----------------
+export type LegalNoticeRow = {
+  id: string;
+  notice_number: string;
+  template: string;
+  status: string;
+  case_id: string | null;
+  party_id: string | null;
+  customer_id: string | null;
+  employee_id: string | null;
+  advocate_id: string | null;
+  notice_date: string;
+  mode: string;
+  to_name: string;
+  to_address: string;
+  from_name: string;
+  from_address: string;
+  subject: string;
+  body: string;
+  demand_amount: number | null;
+  deadline_days: number | null;
+  sent_on: string | null;
+};
+export const LEGAL_NOTICES_KEY = ["legal-notices"];
+export function useLegalNotices(enabled = true) {
+  return useQuery({
+    queryKey: LEGAL_NOTICES_KEY,
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await db.from("legal_notices").select("*").order("created_at", { ascending: false }).limit(2000);
+      if (error) throw error;
+      return (data ?? []) as LegalNoticeRow[];
+    },
+  });
+}
+
+/** Reply due = sent date + days to comply, only while a notice is out and unanswered. */
+export function noticeReplyDue(n: { status: string; sent_on: string | null; deadline_days: number | null }) {
+  if (n.status !== "sent" || !n.sent_on || n.deadline_days == null) return null;
+  const due = new Date(n.sent_on + "T00:00:00");
+  due.setDate(due.getDate() + Number(n.deadline_days));
+  const t = new Date();
+  t.setHours(0, 0, 0, 0);
+  const iso = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, "0")}-${String(due.getDate()).padStart(2, "0")}`;
+  return { date: iso, days: Math.round((due.getTime() - t.getTime()) / 86400000) };
+}
+
+export type AdvocateLogRow = {
+  id: string;
+  advocate_id: string | null;
+  advocate_name: string;
+  from_date: string;
+  to_date: string | null;
+  note: string;
+  legal_cases: { case_number: string; title: string; status: string } | null;
+};
+export const ADVOCATE_LOG_KEY = ["legal-advocate-log"];
+export function useAdvocateLog(enabled = true) {
+  return useQuery({
+    queryKey: ADVOCATE_LOG_KEY,
+    enabled,
+    queryFn: async () => {
+      const { data } = await db
+        .from("legal_case_advocate_log")
+        .select("id,advocate_id,advocate_name,from_date,to_date,note,legal_cases(case_number,title,status)")
+        .order("from_date", { ascending: false })
+        .limit(2000);
+      return (data ?? []) as AdvocateLogRow[];
+    },
+  });
+}

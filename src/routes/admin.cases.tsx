@@ -32,12 +32,20 @@ import { CreatableSelect } from "@/components/CreatableSelect";
 import { CourtHistory, courtOptions } from "@/components/legal/CourtHistory";
 import { HearingDiary } from "@/components/legal/HearingDiary";
 import { CaseMoney } from "@/components/legal/CaseMoney";
-import { EmployeeSummaryDialog, EmployeeSummaryView } from "@/components/legal/EmployeeSummary";
+import { EmployeeSummaryDialog, EmployeeSummaryTab } from "@/components/legal/EmployeeSummary";
 import { AdvocatesTab } from "@/components/legal/AdvocatesTab";
 import { PartyHistoryTab } from "@/components/legal/PartyHistoryTab";
 import { NoticesTab } from "@/components/legal/NoticesTab";
 import { useSessionState } from "@/lib/use-session-state";
-import { ensureAdvocate, ensureCourt, ensureParty, LEGAL_MASTERS_KEY, useLegalMasters } from "@/lib/legal";
+import {
+  ensureAdvocate,
+  ensureCourt,
+  ensureParty,
+  LEGAL_MASTERS_KEY,
+  noticeReplyDue,
+  useLegalMasters,
+  useLegalNotices,
+} from "@/lib/legal";
 import { errorText } from "@/lib/form-copy";
 import { downloadCsv } from "@/lib/csv-export";
 
@@ -235,6 +243,10 @@ function CaseDesk() {
   const [editing, setEditing] = useState<Partial<Case> | null>(null);
   const [openId, setOpenId] = useState<string | null>(search.case ?? null);
   const lk = useLookups();
+  const [noticeF, setNoticeF] = useSessionState("admin.cases:notice", "all");
+  const [advF, setAdvF] = useSessionState("admin.cases:adv", "all");
+  const noticesQ = useLegalNotices(tabs.some((t) => t.key === "notices" || t.key === "history" || t.key === "employee"));
+  const masters = useLegalMasters();
   const casesQ = useQuery({
     queryKey: ["legal-cases"],
     queryFn: async () => {
@@ -253,10 +265,11 @@ function CaseDesk() {
         new Set(
           (casesQ.data ?? [])
             .flatMap((c) => [c.employee_id, c.owner_id, c.filed_by_id, c.representative_id])
+            .concat((noticesQ.data ?? []).map((n) => n.employee_id))
             .filter(Boolean) as string[],
         ),
       ).sort(),
-    [casesQ.data],
+    [casesQ.data, noticesQ.data],
   );
   const namesQ = useQuery({
     queryKey: ["case-people", caseIds.join(",")],
@@ -364,6 +377,42 @@ function CaseDesk() {
     (type !== "all" ? 1 : 0) + (stateF !== "all" ? 1 : 0) + (courtF !== "all" ? 1 : 0) +
     (partyF !== "all" ? 1 : 0) + (refQ ? 1 : 0);
   const stateTotals = new Map(stateCounts.map(([k, v]) => [k, v.total]));
+  // Tiles for the other Case Desk sections.
+  const notices = noticesQ.data ?? [];
+  const monthStart = format(new Date(), "yyyy-MM-01");
+  const overdueNotices = notices.filter((n) => (noticeReplyDue(n)?.days ?? 1) < 0).length;
+  const advocates = masters.data?.advocates ?? [];
+  const openCaseAdvocates = new Set(
+    allCases.filter((c) => c.status !== "closed" && c.advocate_id).map((c) => c.advocate_id as string),
+  );
+  const openWithoutAdvocate = allCases.filter((c) => c.status !== "closed" && !c.advocate_id).length;
+  const partyStats = (() => {
+    const m = new Map<string, { n: number; open: boolean }>();
+    const add = (raw: string | null | undefined, open: boolean) => {
+      const k = (raw ?? "").trim().toLowerCase();
+      if (!k || k === "—") return;
+      const v = m.get(k) ?? { n: 0, open: false };
+      v.n++;
+      v.open ||= open;
+      m.set(k, v);
+    };
+    for (const c of allCases) {
+      add(c.party_name, c.status !== "closed");
+      add(c.opposing_party, c.status !== "closed");
+    }
+    for (const n of notices) add(n.to_name, false);
+    const vs = Array.from(m.values());
+    return { total: vs.length, withOpen: vs.filter((v) => v.open).length, repeat: vs.filter((v) => v.n > 1).length };
+  })();
+  const employeeStats = (() => {
+    const withCase = allCases.filter((c) => c.employee_id);
+    const people = new Set([...withCase.map((c) => c.employee_id), ...notices.map((n) => n.employee_id)].filter(Boolean));
+    return {
+      people: people.size,
+      open: new Set(withCase.filter((c) => c.status !== "closed").map((c) => c.employee_id)).size,
+      cases: withCase.length,
+    };
+  })();
   // Export exactly the list on screen (filters + sort) — doubles as a printable cause list with "Sort: Next case date".
   const exportRows = () =>
     downloadCsv(
@@ -457,6 +506,67 @@ function CaseDesk() {
                 onClick={() => setAttention(!attention)}
               />
             </>
+          ) : tab === "notices" ? (
+            <>
+              <PageStat
+                label="Legal notices"
+                value={notices.length}
+                sub={`${notices.filter((n) => n.notice_date >= monthStart).length} this month`}
+                active={noticeF === "all"}
+                onClick={() => setNoticeF("all")}
+              />
+              <PageStat label="Drafts" value={notices.filter((n) => n.status === "draft").length} active={noticeF === "draft"} onClick={() => setNoticeF(noticeF === "draft" ? "all" : "draft")} />
+              <PageStat
+                label="Awaiting reply"
+                value={notices.filter((n) => n.status === "sent").length}
+                active={noticeF === "sent"}
+                onClick={() => setNoticeF(noticeF === "sent" ? "all" : "sent")}
+              />
+              <PageStat
+                label="Reply overdue"
+                value={overdueNotices}
+                tone={overdueNotices ? "destructive" : "default"}
+                active={noticeF === "due"}
+                onClick={() => setNoticeF(noticeF === "due" ? "all" : "due")}
+              />
+            </>
+          ) : tab === "advocates" ? (
+            <>
+              <PageStat
+                label="Advocates"
+                value={advocates.length}
+                sub={`${advocates.filter((a) => a.is_active).length} active`}
+                active={advF === "all"}
+                onClick={() => setAdvF("all")}
+              />
+              <PageStat
+                label="Our advocates"
+                value={advocates.filter((a) => a.is_active && a.kind === "in_house").length}
+                active={advF === "in_house"}
+                onClick={() => setAdvF(advF === "in_house" ? "all" : "in_house")}
+              />
+              <PageStat
+                label="Retainers"
+                value={advocates.filter((a) => a.is_active && a.kind === "retainer").length}
+                active={advF === "retainer"}
+                onClick={() => setAdvF(advF === "retainer" ? "all" : "retainer")}
+              />
+              <PageStat label="On open cases" value={openCaseAdvocates.size} sub={`${openWithoutAdvocate} open cases without one`} />
+            </>
+          ) : tab === "history" ? (
+            <>
+              <PageStat label="Parties on record" value={partyStats.total} sub="clients, opposite parties, notice recipients" />
+              <PageStat label="With open cases" value={partyStats.withOpen} />
+              <PageStat label="Repeat parties" value={partyStats.repeat} sub="2 or more cases / notices" />
+              <PageStat label="Notices sent" value={notices.filter((n) => n.status !== "draft").length} />
+            </>
+          ) : tab === "employee" ? (
+            <>
+              <PageStat label="Employees in cases" value={employeeStats.people} sub="named on a case or notice" />
+              <PageStat label="With open cases" value={employeeStats.open} />
+              <PageStat label="Cases naming an employee" value={employeeStats.cases} sub={`of ${allCases.length} cases`} />
+              <PageStat label="Notices to employees" value={notices.filter((n) => n.employee_id).length} />
+            </>
           ) : undefined
         }
       />
@@ -472,26 +582,23 @@ function CaseDesk() {
         <NoticesTab
           canEdit={canEdit}
           canDelete={can("legal_cases", "delete")}
+          statusF={noticeF}
+          onStatusF={setNoticeF}
           cases={(casesQ.data ?? []).map((c) => ({ id: c.id, case_number: c.case_number, title: c.title }))}
         />
       )}
-      {tab === "advocates" && <AdvocatesTab canEdit={canEdit} />}
-      {tab === "history" && (
-        <PartyHistoryTab
-          onOpenCase={(id) => {
-            setOpenId(id);
-          }}
-        />
+      {tab === "advocates" && (
+        <AdvocatesTab canEdit={canEdit} kindF={advF} onKindF={setAdvF} openCaseAdvocates={openCaseAdvocates} />
       )}
+      {tab === "history" && <PartyHistoryTab onOpenCase={(id) => setOpenId(id)} cases={allCases} notices={notices} />}
       {tab === "employee" && (
-        <div className="space-y-3">
-          <EmployeePicker value={summaryId} onChange={setSummaryId} placeholder="Search any employee by name, ID or phone" />
-          {summaryId && (
-            <div className="rounded-[22px] bg-card p-4 sm:p-6">
-              <EmployeeSummaryView candidateId={summaryId} />
-            </div>
-          )}
-        </div>
+        <EmployeeSummaryTab
+          value={summaryId}
+          onChange={setSummaryId}
+          cases={allCases}
+          notices={notices}
+          personName={personName}
+        />
       )}
       {tab === "cases" && (
       <RegisterCard
