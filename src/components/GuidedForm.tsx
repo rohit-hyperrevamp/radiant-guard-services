@@ -89,11 +89,20 @@ export function GuidedForm({
 
   // Any typing or selection inside the form body counts as unsaved work.
   const touchedRef = useRef(false);
-  const markTouched = () => { touchedRef.current = true; };
+  // Panels that save themselves (wrapped in <SelfSavingArea>, e.g. the rate
+  // revision timeline and every pop-up it opens) are not unsaved edits of this
+  // form. The area tags the event after this capture handler runs, so decide
+  // once the event has finished.
+  const markTouched = (event: React.SyntheticEvent<HTMLDivElement>) => {
+    const native = event.nativeEvent as Event & { radiantSelfSaving?: boolean };
+    queueMicrotask(() => {
+      if (!native.radiantSelfSaving) touchedRef.current = true;
+    });
+  };
   const markTouchedFromPointer = (event: React.PointerEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
     if (!target?.closest?.('input, textarea, select, button, [role="combobox"], [role="checkbox"], [role="switch"], [contenteditable="true"]')) return;
-    touchedRef.current = true;
+    markTouched(event);
   };
   const requestCancel = async () => {
     const dirty = isDirty ?? touchedRef.current;
@@ -313,4 +322,16 @@ export function useGuidedFormDraft<T>({
       setHasDraft(false);
     },
   }), [hasDraft, storageKey, value, onRestore]);
+}
+
+/** Wrap a panel that saves on its own (and the pop-ups it opens) so a surrounding GuidedForm does not count its clicks and typing as unsaved edits. */
+export function SelfSavingArea({ children }: { children: ReactNode }) {
+  const tag = (event: React.SyntheticEvent) => {
+    (event.nativeEvent as Event & { radiantSelfSaving?: boolean }).radiantSelfSaving = true;
+  };
+  return (
+    <div style={{ display: "contents" }} onInputCapture={tag} onChangeCapture={tag} onPointerDownCapture={tag}>
+      {children}
+    </div>
+  );
 }

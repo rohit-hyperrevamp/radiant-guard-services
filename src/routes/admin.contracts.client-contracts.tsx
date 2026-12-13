@@ -80,7 +80,7 @@ import { PageHeader, PageInsights, PageStat } from "@/components/PageHeader";
 import { InsightStrip } from "@/components/viz/InsightStrip";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu, type RegisterTab, type RowAction } from "@/components/RegisterCard";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFormStep } from "@/components/GuidedForm";
+import { GuidedForm, SelfSavingArea, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFormStep } from "@/components/GuidedForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -5616,6 +5616,7 @@ function ResourcesSection({
                       </span>
                     </div>
                     {r.id ? (
+                      <SelfSavingArea>
                       <ResourceRateRevisions
                         resource={r}
                         label={dn?.name ?? "Resource"}
@@ -5626,6 +5627,7 @@ function ResourcesSection({
                         contractEndDate={contractEndDate}
                         onPresentChanged={() => onPresentRateChanged?.(String(r.id))}
                       />
+                      </SelfSavingArea>
                     ) : null}
                   </div>
                   <div className="flex shrink-0 gap-1">
