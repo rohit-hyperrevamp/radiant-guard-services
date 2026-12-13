@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { downloadCsv } from "@/lib/csv-export";
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { useSessionState } from "@/lib/use-session-state";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -87,14 +87,17 @@ function LeadsPage() {
     return !!st && !st.is_won && !st.is_lost && st.phase !== "lead";
   };
   const owners = useMemo(() => [...new Map(leads.filter((l) => l.owner_id).map((l) => [l.owner_id!, l.owner_name || "—"])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [leads]);
-  const filtered = enriched.filter((e) => {
-    if (!inTab(e, activeTab)) return false;
-    if (search.stage && e.lead.stage_key !== search.stage) return false;
-    if (owner !== "all" && e.lead.owner_id !== owner) return false;
-    if (source !== "all" && e.lead.source !== source) return false;
-    const l = e.lead;
-    return matchesSearch(deferredQ, [l.lead_code, l.company_name, l.contact_name, l.contact_phone, l.city, l.state, l.owner_name]);
-  });
+  const filtered = rankBySearch(
+    enriched.filter((e) => {
+      if (!inTab(e, activeTab)) return false;
+      if (search.stage && e.lead.stage_key !== search.stage) return false;
+      if (owner !== "all" && e.lead.owner_id !== owner) return false;
+      if (source !== "all" && e.lead.source !== source) return false;
+      return true;
+    }),
+    deferredQ,
+    ({ lead: l }) => [l.lead_code, l.company_name, l.contact_name, l.contact_phone, l.city, l.state, l.owner_name],
+  );
   const pg = usePagination(filtered, 25);
   const count = (t: Tab) => enriched.filter((e) => inTab(e, t)).length;
   const open = enriched.filter((e) => inTab(e, "new") || inTab(e, "pipeline"));

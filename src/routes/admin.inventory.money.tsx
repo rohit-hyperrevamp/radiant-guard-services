@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useSessionState } from "@/lib/use-session-state";
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { cleanDbError, inr, moneySummary, PLACE_LABEL, useCanViewCosts, type PlaceType } from "@/lib/inventory-api";
 import { errorText } from "@/lib/form-copy";
 
@@ -130,7 +130,7 @@ function MoneyInner() {
   const giverRows = useMemo(() => (m?.by_giver ?? []).filter((r) => matchesSearch(dq, [r.name, GIVER_LABEL[r.type]])), [m, dq]);
   const employeeRows = useMemo(() => (m?.by_employee ?? []).filter((r) => matchesSearch(dq, [r.name])), [m, dq]);
   const costRows = useMemo(
-    () => entries.filter((e) => matchesSearch(dq, [e.note, e.kind, e.branch_id ? branchName.get(e.branch_id) : ""])),
+    () => rankBySearch(entries, dq, (e) => [e.note, e.kind, e.branch_id ? branchName.get(e.branch_id) : ""]),
     [entries, dq, branchName],
   );
   const branchPg = usePagination(branchRows, 50);

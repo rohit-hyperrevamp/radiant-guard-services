@@ -1,4 +1,4 @@
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { TileNumber } from "@/components/TileNumber";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -440,9 +440,7 @@ function DeploymentCharterDialog({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter((r) =>
-      matchesSearch(q, [r.unitName, r.orgName, r.contractCode]),
-    );
+    return rankBySearch(rows, q, (r) => [r.unitName, r.orgName, r.contractCode]);
   }, [query, rows]);
 
   const paged = usePaged(filtered, `${query}|${rows.length}`);

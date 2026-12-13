@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { invalidateReference } from "@/lib/reference-data";
 import { QK_CLIENT_HOLIDAYS } from "@/lib/public-holidays";
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -264,7 +264,7 @@ function AddClientHolidayDialog({
   const customerHits = useMemo(
     () =>
       deferredCustomer.trim()
-        ? customers.filter((c) => matchesSearch(deferredCustomer, [c.name])).slice(0, 12)
+        ? rankBySearch(customers, deferredCustomer, (c) => [c.name]).slice(0, 12)
         : [],
     [customers, deferredCustomer],
   );

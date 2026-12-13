@@ -1,4 +1,4 @@
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -147,9 +147,7 @@ function EsicBranchManagerPage() {
     const byStatus =
       statusTab === "all" ? items : items.filter((i) => i.enabled === (statusTab === "enabled"));
     if (!q) return byStatus;
-    return byStatus.filter(
-      (i) => matchesSearch(q, [i.location, i.esic_code]),
-    );
+    return rankBySearch(byStatus, q, (i) => [i.location, i.esic_code]);
   }, [items, query, statusTab]);
 
   const pg = usePagination(filtered);

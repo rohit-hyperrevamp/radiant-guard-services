@@ -1,4 +1,4 @@
-import { matchesSearch as matchesSearchText, buildSearchHay, compileSearch, type SearchHay } from "@/lib/search-match";
+import { matchesSearch as matchesSearchText, buildSearchHay, compileSearch, type SearchHay, rankBySearch } from "@/lib/search-match";
 import { EmployeeRowActions } from "@/components/EmployeeRowActions";
 import { requestEmployeeStatusAction } from "@/lib/employee-status-action";
 import { hasEmployeeOffboarding } from "@/lib/employee-workspace";
@@ -2806,9 +2806,17 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   }, [candidates]);
 
   const mineScope = useOperationalUnitScope();
+  // Searching: best matches on top (ID / name / phone that equals or starts with the text), active before inactive.
+  const rankHits = <T extends CandidateListItem>(list: T[]) =>
+    rankBySearch(
+      list,
+      deferredSearch,
+      (c) => [c.employee_code, c.full_name, c.mobile, c.candidate_code, c.email, c.aadhaar_number],
+      (c) => (c.is_enabled && c.status !== "inactive" ? 0 : 1),
+    );
   const employees = useMemo(
     () =>
-      rowCandidates.filter((c) => {
+      rankHits(rowCandidates.filter((c) => {
         if (!isEmployeeStatus(c.status)) return false;
         if (rehireByCandidate.has(c.id)) return false;
         if (supersededEmployeeIds.has(c.id)) return false;
@@ -2823,13 +2831,14 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         if (empStatusTab === "active" && !isActive) return false;
         if (empStatusTab === "inactive" && isActive) return false;
         return true;
-      }),
+      })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       rowCandidates,
       supersededEmployeeIds,
       rehireByCandidate,
       searchTest,
+      deferredSearch,
       searchHayById,
       filterRole,
       filterDesignation,
@@ -2851,7 +2860,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   );
   const candidateRows = useMemo(
     () =>
-      rowCandidates.filter((c) => {
+      rankHits(rowCandidates.filter((c) => {
         const hasRehire = rehireByCandidate.has(c.id);
         if (isEmployeeStatus(c.status) && !hasRehire) return false;
         if (!matchesSearch(c)) return false;
@@ -2864,9 +2873,9 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           if (c.status === "approved" && !hasRehire) return false;
         }
         return true;
-      }),
+      })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rowCandidates, rehireByCandidate, searchTest, searchHayById, isFieldOfficer, currentUserId, scopedUnitIdSet],
+    [rowCandidates, rehireByCandidate, searchTest, deferredSearch, searchHayById, isFieldOfficer, currentUserId, scopedUnitIdSet],
   );
 
   const pgEmployees = usePagination(employees);

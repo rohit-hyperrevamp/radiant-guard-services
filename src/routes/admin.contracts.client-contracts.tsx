@@ -10,7 +10,7 @@ import {
   type InvoiceEdUnit,
 } from "@/lib/invoice-split";
 import { applyCtcPass, refreshBillingAddOns, formulaReferencesBillingBase, isBillingAddOn, isMgmtFeeLine, isRelieverLine, liveAddOnAmount as libLiveAddOnAmount } from "@/lib/contract-billing-addons";
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { applyBillingAddOnRule, applyLineRule, asContractManualAmount, type LineRule, type LineRuleMode } from "@/lib/contract-line-override";
 import { isHiddenAllowanceChoice, mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-names";
 import { unknownFormulaVariables, normalizeOtEsi, type OtEsiSetting } from "@/lib/payroll-calc";
@@ -3239,9 +3239,16 @@ function ClientContractsPage() {
       if (stateSet.size && !stateSet.has((c.stateLabel ?? "").trim().toLowerCase())) return false;
       if (citySet.size && !citySet.has((c.cityLabel ?? "").trim().toLowerCase())) return false;
       if (windowFilter !== "all" && (c.payrollWindowId ?? "") !== windowFilter) return false;
-      if (!q) return true;
-      return matchesSearch(q, [c.contractCode, c.prospectCode, c.unitName, c.unitCode, c.orgName, c.stateLabel, c.cityLabel, c.description]);
+      return true;
     });
+    // Searching: best match on top (code/site name exact or starting with the text), active before expired.
+    if (q)
+      return rankBySearch(
+        rows,
+        q,
+        (c) => [c.contractCode, c.unitCode, c.unitName, c.orgName, c.prospectCode, c.stateLabel, c.cityLabel, c.description],
+        (c) => contractStatusRank(deriveStatus(c)),
+      );
     // Active contracts first, expired last; original order kept within each group (stable sort).
     return rows
       .map((c, i) => ({ c, i, r: contractStatusRank(deriveStatus(c)) }))
@@ -6241,23 +6248,17 @@ export function ResourceFormDialog({
   const filteredAvailableBenefits = useMemo(() => {
     const q = benefitQuery.trim().toLowerCase();
     if (!q) return availableBenefits;
-    return availableBenefits.filter((c) =>
-      matchesSearch(q, [c.name, c.description, c.state, c.id]),
-    );
+    return rankBySearch(availableBenefits, q, (c) => [c.name, c.description, c.state, c.id]);
   }, [benefitQuery, availableBenefits]);
   const filteredAvailableDeductions = useMemo(() => {
     const q = deductionQuery.trim().toLowerCase();
     if (!q) return availableDeductions;
-    return availableDeductions.filter((c) =>
-      matchesSearch(q, [c.name, c.description, c.state, c.id]),
-    );
+    return rankBySearch(availableDeductions, q, (c) => [c.name, c.description, c.state, c.id]);
   }, [deductionQuery, availableDeductions]);
   const filteredAvailableEmployer = useMemo(() => {
     const q = employerQuery.trim().toLowerCase();
     if (!q) return availableEmployer;
-    return availableEmployer.filter((c) =>
-      matchesSearch(q, [c.name, c.description, c.state, c.id]),
-    );
+    return rankBySearch(availableEmployer, q, (c) => [c.name, c.description, c.state, c.id]);
   }, [employerQuery, availableEmployer]);
   const benefitOptionsKey = useMemo(
     () => availableBenefits.map((c) => c.id).join("|") || "empty",

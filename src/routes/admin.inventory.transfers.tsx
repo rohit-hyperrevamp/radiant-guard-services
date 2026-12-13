@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useSessionState } from "@/lib/use-session-state";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { useUserBranchScope } from "@/lib/use-user-branch-scope";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { cn } from "@/lib/utils";
@@ -359,7 +359,7 @@ function PlacePicker({ value, onChange, exclude, places, only }: {
         .map((o) => ({ id: o.id, label: o.full_name, sub: o.employee_code ?? undefined }));
     }
     list = list.filter((o) => !(exclude && exclude.type === kind && exclude.id === o.id));
-    return q.trim() ? list.filter((o) => matchesSearch(q, [o.label, o.sub])) : list;
+    return q.trim() ? rankBySearch(list, q, (o) => [o.label, o.sub]) : list;
   }, [kind, places, exclude, q, only]);
   const warehouseList = only
     ? only.filter((p) => p.location_type === "warehouse").map((p) => ({ id: p.location_id, name: p.label }))

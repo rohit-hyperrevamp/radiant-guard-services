@@ -1,4 +1,4 @@
-import { matchesSearch, statusRank } from "@/lib/search-match";
+import { matchesSearch, statusRank, rankBySearch } from "@/lib/search-match";
 import { organizationCounts } from "@/lib/organization-counts";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -130,7 +130,7 @@ function CustomerManagerPage() {
         return na - nb;
       });
     if (!query.trim()) return list;
-    return list.filter((c) => matchesSearch(query, [c.code, c.name, c.website, c.phone, c.address]));
+    return rankBySearch(list, query, (c) => [c.code, c.name, c.website, c.phone, c.address], (c) => statusRank(c.status));
   }, [customers, query, statusFilter]);
 
   const counts = organizationCounts(customers, statusFilter);

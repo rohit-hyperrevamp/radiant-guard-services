@@ -1,6 +1,6 @@
 import { StripedProgress, StripedSplitBar } from "@/components/charts/ReferenceBars";
 import { financeProfit, financeLossReason, financeSummaryAmount } from "@/lib/finance-totals";
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { TileNumber } from "@/components/TileNumber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -422,7 +422,7 @@ function CharterDialog({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter((r) => matchesSearch(q, [r.unit_name, r.customer_name, r.unit_code]));
+    return rankBySearch(rows, q, (r) => [r.unit_name, r.customer_name, r.unit_code]);
   }, [query, rows]);
 
   const paged = usePaged(filtered, `${query}|${rows.length}`);
@@ -789,7 +789,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = q
-      ? scopedRows.filter((r) => matchesSearch(q, [r.unit_name, r.customer_name, r.unit_code]))
+      ? rankBySearch(scopedRows, q, (r) => [r.unit_name, r.customer_name, r.unit_code])
       : scopedRows;
     // Same margin the row displays (0 when there is no invoice).
     const marginOf = (r: UnitFinanceRow) =>

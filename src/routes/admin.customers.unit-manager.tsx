@@ -1,4 +1,4 @@
-import { matchesSearch, statusRank } from "@/lib/search-match";
+import { matchesSearch, statusRank, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { notifySaved } from "@/components/ConfirmProvider";
@@ -254,8 +254,7 @@ function UnitManagerPage() {
       return true;
     });
     if (!query.trim()) return filtered;
-    return filtered.filter((u) =>
-      matchesSearch(query, [
+    return rankBySearch(filtered, query, (u) => [
         u.code,
         u.name,
         u.location,
@@ -265,8 +264,7 @@ function UnitManagerPage() {
         u.cityLabel,
         u.zone,
         u.branchSapCode,
-      ]),
-    );
+      ], (u) => statusRank(u.status));
   }, [scopedUnits, branchById, customerById, stateById, query, statusFilter, orgFilter, stateFilter, cityFilter]);
 
   const pg = usePagination(rows);

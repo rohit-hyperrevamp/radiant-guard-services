@@ -75,3 +75,68 @@ export function compileSearch(query: string): ((hay: SearchHay) => boolean) | nu
     return tokens.every((t) => tokenIn(t, hay.text, squeezedHay));
   };
 }
+
+/**
+ * How well a row matches a search — lower is better, Infinity = no match.
+ * Fields are given most important first (name/code before description).
+ * Tiers: 0 exact field · 1 field starts with the query · 2 every word starts a word in one field
+ *        3 query inside one field · 4 words spread over fields · 5 only with doubled letters forgiven.
+ * A phone-number query that hits a number counts as tier 1.
+ */
+export function searchScore(query: string, fields: Array<string | null | undefined>): number {
+  const tokens = searchTokens(query);
+  if (tokens.length === 0) return 0;
+  const norm = (s: string) => s.toLowerCase().replace(/[.,]/g, " ").replace(/\s+/g, " ").trim();
+  const q = tokens.join(" ");
+  const phoneQuery = digitsOnly(query);
+  if (phoneQuery.length >= 4 && /^[\d\s+()-]+$/.test(query.trim())) {
+    const p = phoneQuery.length > 10 && phoneQuery.startsWith("91") ? phoneQuery.slice(-10) : phoneQuery;
+    const i = fields.findIndex((f) => digitsOnly(f ?? "").includes(p));
+    if (i >= 0) return 10 + Math.min(i, 9);
+  }
+  let best = Infinity;
+  fields.forEach((raw, i) => {
+    if (!raw) return;
+    const f = norm(String(raw));
+    if (!f) return;
+    const idx = Math.min(i, 9);
+    let tier = Infinity;
+    if (f === q) tier = 0;
+    else if (f.startsWith(q)) tier = 1;
+    else {
+      const words = f.split(/[\s/()\-_:]+/).filter(Boolean);
+      if (tokens.every((t) => words.some((w) => w.startsWith(t)))) tier = 2;
+      else if (f.includes(q)) tier = 3;
+    }
+    if (tier < Infinity) best = Math.min(best, tier * 10 + idx);
+  });
+  if (best < Infinity) return best;
+  const hay = norm(fields.filter(Boolean).join(" "));
+  if (tokens.every((t) => hay.includes(t))) return 40;
+  const sq = squeeze(hay);
+  if (tokens.every((t) => sq.includes(squeeze(t)))) return 50;
+  return Infinity;
+}
+
+/**
+ * Filter + rank a list for a search box: best matches on top, then (optionally) active before inactive,
+ * then the list's own order. With an empty query the list comes back unchanged.
+ * `groupOf` returns a small number (e.g. statusRank) — lower sorts first within the same match quality.
+ */
+export function rankBySearch<T>(
+  rows: readonly T[],
+  query: string,
+  fieldsOf: (row: T) => Array<string | null | undefined>,
+  groupOf?: (row: T) => number,
+): T[] {
+  if (searchTokens(query).length === 0) return rows as T[];
+  const scored: { row: T; tier: number; idx: number; group: number; i: number }[] = [];
+  rows.forEach((row, i) => {
+    const s = searchScore(query, fieldsOf(row));
+    if (s === Infinity) return;
+    // Exact / prefix / word-start matches (tiers 0–2) beat partial ones whatever their status.
+    scored.push({ row, tier: s < 30 ? 0 : Math.floor(s / 10), idx: s, group: groupOf ? groupOf(row) : 0, i });
+  });
+  scored.sort((a, b) => a.tier - b.tier || a.group - b.group || a.idx - b.idx || a.i - b.i);
+  return scored.map((x) => x.row);
+}

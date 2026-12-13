@@ -1,4 +1,4 @@
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
@@ -232,10 +232,7 @@ function AllowanceManagerPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return items;
-    return items.filter(
-      (i) =>
-        matchesSearch(q, [i.name, i.earning_type, i.display_name, i.short_name]),
-    );
+    return rankBySearch(items, q, (i) => [i.name, i.earning_type, i.display_name, i.short_name]);
   }, [items, query]);
 
   // Labels usable as formula bases: built-ins + every other allowance's short/display name.

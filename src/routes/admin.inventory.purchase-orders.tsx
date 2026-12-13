@@ -6,7 +6,7 @@
 // (?id=<po>) shows the plan, every delivery (challan) received against it, what
 // is still to come and — for people with the Money switch only — the money.
 // Prices, totals and rate cards are never read without useCanViewCosts().
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Eye, Pencil, Plus, Printer, Trash2, Truck, Wallet, X, Ban, ThumbsUp, Send, Split, PackageCheck } from "lucide-react";
@@ -199,11 +199,10 @@ function POPage() {
   const [tab, setTab] = useSessionState("admin.inventory.purchase-orders:tab", "all");
   const filtered = useMemo(() => {
     const allowed = TAB_STATUSES[tab];
-    return pos.filter((p) => {
-      if (allowed && !allowed.includes(p.status)) return false;
-      if (!query.trim()) return true;
+    const list = pos.filter((p) => !allowed || allowed.includes(p.status));
+    return rankBySearch(list, query, (p) => {
       const v = p.vendor_id ? vendorMap.get(p.vendor_id) : undefined;
-      return matchesSearch(query, [p.po_number, v?.name, v?.state]);
+      return [p.po_number, v?.name, v?.state];
     });
   }, [pos, tab, query, vendorMap]);
   const pg = usePagination(filtered);

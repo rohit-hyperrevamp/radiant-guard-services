@@ -1,4 +1,4 @@
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
@@ -66,10 +66,7 @@ function RolesManagerPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return roles;
-    return roles.filter(
-      (r) =>
-        matchesSearch(q, [r.name, r.key, r.description]),
-    );
+    return rankBySearch(roles, q, (r) => [r.name, r.key, r.description]);
   }, [roles, search]);
 
   const saveMut = useMutation({

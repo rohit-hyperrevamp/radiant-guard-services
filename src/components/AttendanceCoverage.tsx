@@ -1,4 +1,4 @@
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { TileNumber } from "@/components/TileNumber";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -417,14 +417,12 @@ function AttendanceCharterDialog({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return rows.filter((r) => {
-      if (onlyGaps && r.absent === 0 && r.unmarked === 0) return false;
-      if (!q) return true;
-      return (
-        matchesSearch(q, [r.unitName, r.orgName, r.contractCode]) ||
-        r.people.some((p) => p.name.toLowerCase().includes(q))
-      );
-    });
+    const list = rows.filter((r) => !onlyGaps || r.absent > 0 || r.unmarked > 0);
+    if (!q) return list;
+    // Site matches ranked first (best match on top), then sites found only through a person's name.
+    const bySite = rankBySearch(list, q, (r) => [r.contractCode, r.unitName, r.orgName]);
+    const hit = new Set(bySite);
+    return bySite.concat(list.filter((r) => !hit.has(r) && r.people.some((p) => matchesSearch(q, [p.name]))));
   }, [rows, query, onlyGaps]);
 
   const paged = usePaged(filtered, `${query}|${onlyGaps}|${rows.length}`);

@@ -47,6 +47,7 @@ import {
   useLegalNotices,
 } from "@/lib/legal";
 import { errorText } from "@/lib/form-copy";
+import { rankBySearch } from "@/lib/search-match";
 import { downloadCsv } from "@/lib/csv-export";
 
 export const Route = createFileRoute("/admin/cases")({
@@ -324,12 +325,28 @@ function CaseDesk() {
         (courtF === "all" || c.court_or_authority === courtF) &&
         (partyF === "all" || (c.party_name || c.opposing_party) === partyF) &&
         (!refQ.trim() ||
-          `${c.reference_no ?? ""} ${histQ.data?.get(c.id) ?? ""}`.toLowerCase().includes(refQ.trim().toLowerCase())) &&
-        (!s ||
-          `${c.case_number} ${c.title} ${typeName(c.case_type_id)} ${c.priority} ${c.opposing_party ?? ""} ${c.party_name ?? ""} ${c.state ?? ""} ${c.court_or_authority ?? ""} ${c.reference_no ?? ""} ${histQ.data?.get(c.id) ?? ""} ${personName(c.employee_id)} ${unitName(c.unit_id)}`
-            .toLowerCase()
-            .includes(s)),
+          `${c.reference_no ?? ""} ${histQ.data?.get(c.id) ?? ""}`.toLowerCase().includes(refQ.trim().toLowerCase())),
     );
+    // Searching: best matches on top (case no. / title / party), open cases before closed — sort choice applies when not searching.
+    if (s)
+      return rankBySearch(
+        out,
+        s,
+        (c) => [
+          c.case_number,
+          c.title,
+          c.party_name,
+          c.opposing_party,
+          c.reference_no,
+          typeName(c.case_type_id),
+          c.court_or_authority,
+          personName(c.employee_id),
+          unitName(c.unit_id),
+          c.state,
+          histQ.data?.get(c.id),
+        ],
+        (c) => (c.status === "closed" ? 1 : 0),
+      );
     if (sort === "hearing")
       out.sort(
         (a, b) =>

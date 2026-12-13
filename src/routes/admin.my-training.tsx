@@ -13,7 +13,7 @@ import { ScrollingText } from "@/components/ScrollingText";
 import { TRAINING_CATEGORIES, categoryDocuments, trainingCategory, type TrainingDocument } from "@/lib/training-library";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { Input } from "@/components/ui/input";
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { useSessionState } from "@/lib/use-session-state";
 import { errorText } from "@/lib/form-copy";
 import { TrainingStepViewer } from "@/components/TrainingStepViewer";
@@ -114,7 +114,7 @@ function MyTrainingPage() {
     void navigateTo({ search: {}, replace: true });
   }, [openId, modules]); // eslint-disable-line react-hooks/exhaustive-deps
   const category = TRAINING_CATEGORIES.find((c) => c.key === categoryKey);
-  const visibleModules = useMemo(() => categoryDocuments(modules, categoryKey ?? "").filter((m) => matchesSearch(search, [m.title, m.description, m.title_hi, m.description_hi])), [modules, categoryKey, search]);
+  const visibleModules = useMemo(() => rankBySearch(categoryDocuments(modules, categoryKey ?? ""), search, (m) => [m.title, m.description, m.title_hi, m.description_hi]), [modules, categoryKey, search]);
   const selected = modules.find((m) => m.id === selectedId) ?? null;
 
   const loadSignedUrl = async (m: TrainingModule, valid: () => boolean = () => true) => {

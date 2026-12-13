@@ -1,4 +1,4 @@
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -156,9 +156,7 @@ function DesignationManagerPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return items;
-    return items.filter(
-      (i) => matchesSearch(q, [i.name, i.code]),
-    );
+    return rankBySearch(items, q, (i) => [i.name, i.code]);
   }, [items, query]);
 
   const pg = usePagination(filtered);

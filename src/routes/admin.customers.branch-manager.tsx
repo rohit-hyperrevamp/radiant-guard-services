@@ -1,4 +1,4 @@
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useEffect, useMemo, useState } from "react";
@@ -87,10 +87,7 @@ function BranchManagerPage() {
       });
     if (!query.trim()) return list;
     const q = query.trim().toLowerCase();
-    return list.filter(
-      (b) =>
-        matchesSearch(q, [b.code, b.stateName, b.name, b.description]),
-    );
+    return rankBySearch(list, q, (b) => [b.code, b.stateName, b.name, b.description]);
   }, [branches, stateById, query]);
 
   const availableStates = useMemo(

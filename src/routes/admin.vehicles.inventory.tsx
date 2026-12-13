@@ -1,4 +1,4 @@
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { matchesVehicleFilters, vehicleCardFilters } from "@/lib/vehicle-inventory-filters";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
@@ -212,13 +212,8 @@ function VehicleInventoryPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return items.filter((i) => {
-      if (!matchesVehicleFilters(i, { query, typeFilter, fuelFilter, statusFilter })) return false;
-      if (!q) return true;
-      return (
-        matchesSearch(q, [i.vehicle_id, i.vehicle_number, i.name, i.brand, i.make, i.engine_number, i.chassis_number, i.owner])
-      );
-    });
+    const list = items.filter((i) => matchesVehicleFilters(i, { query, typeFilter, fuelFilter, statusFilter }));
+    return rankBySearch(list, q, (i) => [i.vehicle_number, i.vehicle_id, i.name, i.brand, i.make, i.engine_number, i.chassis_number, i.owner]);
   }, [items, query, typeFilter, fuelFilter, statusFilter]);
 
   const stats = useMemo(() => {

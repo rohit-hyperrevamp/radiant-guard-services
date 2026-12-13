@@ -20,7 +20,7 @@ import { confirmAction } from "@/components/ConfirmProvider";
 import { EmployeePicker } from "@/components/EmployeePicker";
 import { PageHeader } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { useSessionState } from "@/lib/use-session-state";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -329,9 +329,7 @@ function RBACPage() {
   const personTabRows = personList.filter((p) =>
     personTab === "active" ? personIsActive(p) : personTab === "inactive" ? !personIsActive(p) : true,
   );
-  const personRows = personTabRows.filter((p) =>
-    matchesSearch(deferredPersonSearch, [p.full_name, p.employee_code, p.designation, p.department, p.role_key]),
-  );
+  const personRows = rankBySearch(personTabRows, deferredPersonSearch, (p) => [p.full_name, p.employee_code, p.designation, p.department, p.role_key]);
 
   const personBaseQuery = useQuery({
     queryKey: ["rbac", "effective-base", activeEmp?.id ?? ""],

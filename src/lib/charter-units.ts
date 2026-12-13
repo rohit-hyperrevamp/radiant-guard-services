@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { fetchActiveClientIds } from "@/lib/active-clients";
 import { visibleClientRows } from "@/lib/client-visibility";
-import { buildSearchHay, compileSearch, type SearchHay } from "@/lib/search-match";
+import { buildSearchHay, compileSearch, type SearchHay, searchScore } from "@/lib/search-match";
 import { payrollPeriodForMonth, type PayrollWindow } from "@/lib/payroll-period";
 
 /**
@@ -309,7 +309,16 @@ function unitHay(u: SearchableUnit): SearchHay {
 export function filterCharterUnitsBySearch<T extends SearchableUnit>(units: readonly T[], query: string): T[] {
   const test = compileSearch(query);
   if (!test) return units.slice();
-  return units.filter((u) => test(unitHay(u)));
+  // Best match on top: site code / name / contract code that equals or starts with the text first;
+  // sites found only through a deployed guard's name come last. Ties keep the register's order.
+  return units
+    .filter((u) => test(unitHay(u)))
+    .map((u, i) => {
+      const s = searchScore(query, [u.code, u.name, ...(u.contract_codes ?? []), u.customer_code, u.customer_name, u.location]);
+      return { u, i, s: s === Infinity ? 1e6 : s < 30 ? 0 : s };
+    })
+    .sort((a, b) => a.s - b.s || a.i - b.i)
+    .map((x) => x.u);
 }
 
 /** One client contract's validity, as returned in `contract_ranges` (ISO dates; `e` null = open-ended). */

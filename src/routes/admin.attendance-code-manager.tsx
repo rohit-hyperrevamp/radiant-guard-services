@@ -1,5 +1,5 @@
 import { LongText } from "@/components/LongText";
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
@@ -174,10 +174,7 @@ function AttendanceCodeManagerPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return items;
-    return items.filter(
-      (i) =>
-        matchesSearch(q, [i.code, i.label, i.description]),
-    );
+    return rankBySearch(items, q, (i) => [i.code, i.label, i.description]);
   }, [items, query]);
 
   const pg = usePagination(filtered);

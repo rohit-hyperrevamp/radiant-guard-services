@@ -1,4 +1,4 @@
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { matchesProductVendor, vendorProductIds, type VendorProductLink } from "@/lib/inventory-vendor-filter";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { deleteInventoryProduct, productDeleteFailure } from "@/lib/inventory-product-delete";
@@ -169,12 +169,12 @@ function ItemsPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return items.filter((i) => {
+    const list = items.filter((i) => {
       if (catFilter !== "all" && i.category_id !== catFilter) return false;
       if (!matchesProductVendor({ id: i.id, last_purchase_vendor_id: costMap.get(i.id)?.last_purchase_vendor_id ?? null }, vendorFilter, linkedVendorIds)) return false;
-      if (!q) return true;
-      return matchesSearch(q, [i.name, i.colour, i.item_group, i.item_code, i.hsn_code]);
+      return true;
     });
+    return rankBySearch(list, q, (i) => [i.item_code, i.name, i.item_group, i.colour, i.hsn_code]);
   }, [items, query, catFilter, vendorFilter, linkedVendorIds, costMap]);
   const pg = usePagination(filtered);
 

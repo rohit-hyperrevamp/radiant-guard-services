@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useSessionState } from "@/lib/use-session-state";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { useUserBranchScope } from "@/lib/use-user-branch-scope";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { useItemSizeOptions } from "@/lib/inv-sizes";
@@ -533,7 +533,7 @@ function AskDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenCha
   const itemMap = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const sizes = pickItem ? sizeOptions?.get(pickItem)?.options ?? [] : [];
   const sized = !!itemMap.get(pickItem)?.is_sized;
-  const shownBranches = branchQ.trim() ? branches.filter((b) => matchesSearch(branchQ, [b.name, b.code])) : branches;
+  const shownBranches = branchQ.trim() ? rankBySearch(branches, branchQ, (b) => [b.name, b.code]) : branches;
 
   const addLine = () => {
     const qty = Math.floor(Number(pickQty) || 0);

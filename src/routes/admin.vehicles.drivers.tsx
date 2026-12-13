@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { useSessionState } from "@/lib/use-session-state";
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { TRANSPORT, TRIP_STATUS_LABEL, fetchDriversRegister, rupees, type DriverRegisterRow, type TripStatus } from "@/lib/transport";
 import { errorText } from "@/lib/form-copy";
 
@@ -44,7 +44,7 @@ function DriversPage() {
   const regQ = useQuery({ queryKey: QK, enabled: session, queryFn: fetchDriversRegister, refetchInterval: 60_000 });
   const drivers = regQ.data?.drivers ?? [];
   const managers = regQ.data?.managers ?? [];
-  const searched = drivers.filter((d) => matchesSearch(deferred, [d.full_name, d.employee_code, d.mobile, d.unit_name, ...d.managers.map((m) => m.full_name)]));
+  const searched = rankBySearch(drivers, deferred, (d) => [d.full_name, d.employee_code, d.mobile, d.unit_name, ...d.managers.map((m) => m.full_name)]);
   const present = searched.filter((d) => d.present);
   const onTrip = searched.filter((d) => d.trip?.status === "started");
   const shown = tab === "present" ? present : tab === "absent" ? searched.filter((d) => !d.present) : tab === "trip" ? onTrip : searched;

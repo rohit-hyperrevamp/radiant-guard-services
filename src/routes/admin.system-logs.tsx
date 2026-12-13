@@ -1,4 +1,4 @@
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import {
@@ -162,10 +162,7 @@ function SystemLogsPage() {
   const filtered = useMemo(() => {
     const t = text.trim().toLowerCase();
     if (!t) return logs;
-    return logs.filter(
-      (l) =>
-        matchesSearch(t, [l.module, l.action, l.entity_label, l.actor_name, l.entity_type, l.user_phone, l.ip_address, l.error_message]),
-    );
+    return rankBySearch(logs, t, (l) => [l.module, l.action, l.entity_label, l.actor_name, l.entity_type, l.user_phone, l.ip_address, l.error_message]);
   }, [logs, text]);
 
   const pg = usePagination(filtered);

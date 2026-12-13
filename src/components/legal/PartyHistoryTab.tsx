@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { RegisterCard, RegisterNameCell } from "@/components/RegisterCard";
 import { EmptyHint } from "@/components/legal/EmptyHint";
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const d = (v?: string | null) => (v ? format(new Date(v), "dd MMM yyyy") : "—");
@@ -114,7 +114,7 @@ export function PartyHistoryTab({
     }
     return Array.from(m.values()).sort((a, b) => b.cases + b.notices - (a.cases + a.notices) || a.name.localeCompare(b.name));
   }, [cases, notices]);
-  const shown = parties.filter((p) => matchesSearch(listQ, [p.name]));
+  const shown = rankBySearch(parties, listQ, (p) => [p.name]);
   const check = (name: string) => {
     setText(name);
     setTerm(name.trim());

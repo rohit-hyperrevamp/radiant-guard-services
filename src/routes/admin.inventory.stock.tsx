@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useCurrentPermissions } from "@/lib/rbac";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useSessionState } from "@/lib/use-session-state";
-import { matchesSearch } from "@/lib/search-match";
+import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { logActivity } from "@/lib/activity-log";
 import { stockCorrectionDelta } from "@/lib/stock-correction";
 import {
@@ -205,7 +205,7 @@ function StockPage() {
   }, [balances, people, whMap, brMap, costMap, canCosts, dq]);
 
   const lowFiltered = useMemo(
-    () => lowRows.filter((r) => matchesSearch(dq, [r.item_name, r.size_value])),
+    () => rankBySearch(lowRows, dq, (r) => [r.item_name, r.size_value]),
     [lowRows, dq],
   );
 
