@@ -196,24 +196,15 @@ describe("fetchAttendedCandidateIds preloaded rows", () => {
 });
 
 describe("hydrateFormulasFromMaster", () => {
-  it("reads both master tables in parallel; allowance then cost precedence kept", async () => {
+  it("keeps the contract's own formulas and reads no master table", async () => {
     const started: string[] = [];
-    let release!: () => void;
-    const gate = new Promise<void>((r) => { release = r; });
-    handler = async (c) => {
-      started.push(c.name);
-      if (started.length === 2) release();
-      await gate;
-      return c.name === "allowance_types"
-        ? [{ id: "a1", formula_mode: "advanced", formula_expression: "basic*2", formula_version: 3 }]
-        : [{ id: "k1", formula_mode: "advanced", formula_expression: "basic*0.12", formula_version: 1 }];
+    handler = async (c) => { started.push(c.name); return []; };
+    const resource = {
+      components: [{ name: "HRA", amount: 0, allowanceId: "a1", formulaExpression: "basic*0.4" }],
+      deductions: [{ name: "PF", amount: 0, costComponentId: "k1", formulaExpression: "basic*0.12" }],
     };
-    const [r] = await hydrateFormulasFromMaster([{
-      components: [{ name: "HRA", amount: 0, allowanceId: "a1" }],
-      deductions: [{ name: "PF", amount: 0, costComponentId: "k1" }],
-    }]);
-    expect(started.sort()).toEqual(["allowance_types", "cost_components"]);
-    expect((r.components[0] as { formulaExpression?: string }).formulaExpression).toBe("basic*2");
-    expect((r.deductions![0] as { formulaExpression?: string }).formulaExpression).toBe("basic*0.12");
+    const [r] = await hydrateFormulasFromMaster([resource]);
+    expect(started).toEqual([]);
+    expect(r).toBe(resource);
   });
 });

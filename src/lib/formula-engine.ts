@@ -131,24 +131,41 @@ function tokenize(src: string): Tok[] {
     if (c === ")") { out.push({ t: "rp" }); i++; continue; }
     if (c === ",") { out.push({ t: "comma" }); i++; continue; }
     if ("+-*/".includes(c)) { out.push({ t: "op", v: c }); i++; continue; }
+    // Comparisons for "only when" rules: if(gross <= 21000, gross * 0.0075, 0).
+    if (c === "<" || c === ">") {
+      const v = src[i + 1] === "=" ? `${c}=` : c;
+      out.push({ t: "op", v }); i += v.length; continue;
+    }
     throw new Error(`Unexpected character '${c}' at ${i}`);
   }
   return out;
 }
+
+/** The operator of a token, or null. */
+const opOf = (t: Tok | undefined): string | null => (t?.t === "op" ? t.v : null);
 
 class Parser {
   constructor(private toks: Tok[], private pos = 0) {}
   peek() { return this.toks[this.pos]; }
   eat() { return this.toks[this.pos++]; }
   parse(): Node {
-    const e = this.expr();
+    const e = this.compare();
     if (this.pos !== this.toks.length) throw new Error("Unexpected trailing tokens");
     return e;
   }
+  compare(): Node { // < <= > >= (yields 1 or 0)
+    const left = this.expr();
+    const op = opOf(this.peek());
+    if (op && ["<", "<=", ">", ">="].includes(op)) {
+      this.eat();
+      return { type: "bin", op, left, right: this.expr() };
+    }
+    return left;
+  }
   expr(): Node { // + -
     let left = this.term();
-    while (this.peek()?.t === "op" && (this.peek() as any).v.match(/[+-]/)) {
-      const op = (this.eat() as any).v;
+    while (opOf(this.peek()) === "+" || opOf(this.peek()) === "-") {
+      const op = opOf(this.eat())!;
       const right = this.term();
       left = { type: "bin", op, left, right };
     }
@@ -156,16 +173,16 @@ class Parser {
   }
   term(): Node { // * /
     let left = this.unary();
-    while (this.peek()?.t === "op" && (this.peek() as any).v.match(/[*/]/)) {
-      const op = (this.eat() as any).v;
+    while (opOf(this.peek()) === "*" || opOf(this.peek()) === "/") {
+      const op = opOf(this.eat())!;
       const right = this.unary();
       left = { type: "bin", op, left, right };
     }
     return left;
   }
   unary(): Node {
-    if (this.peek()?.t === "op" && ((this.peek() as any).v === "-" || (this.peek() as any).v === "+")) {
-      const op = (this.eat() as any).v;
+    if (opOf(this.peek()) === "-" || opOf(this.peek()) === "+") {
+      const op = opOf(this.eat())!;
       return { type: "unary", op, arg: this.unary() };
     }
     return this.primary();
@@ -174,14 +191,14 @@ class Parser {
     const t = this.eat();
     if (!t) throw new Error("Unexpected end");
     if (t.t === "num") return { type: "num", v: t.v };
-    if (t.t === "lp") { const e = this.expr(); if (this.eat()?.t !== "rp") throw new Error("Expected )"); return e; }
+    if (t.t === "lp") { const e = this.compare(); if (this.eat()?.t !== "rp") throw new Error("Expected )"); return e; }
     if (t.t === "id") {
       if (this.peek()?.t === "lp") {
         this.eat();
         const args: Node[] = [];
         if (this.peek()?.t !== "rp") {
-          args.push(this.expr());
-          while (this.peek()?.t === "comma") { this.eat(); args.push(this.expr()); }
+          args.push(this.compare());
+          while (this.peek()?.t === "comma") { this.eat(); args.push(this.compare()); }
         }
         if (this.eat()?.t !== "rp") throw new Error("Expected )");
         return { type: "call", name: t.v, args };
@@ -260,10 +277,20 @@ function evalNode(n: Node, ctx: FormulaContext): number {
         case "-": return a - b;
         case "*": return a * b;
         case "/": return b === 0 ? 0 : a / b;
+        case "<": return a < b ? 1 : 0;
+        case "<=": return a <= b ? 1 : 0;
+        case ">": return a > b ? 1 : 0;
+        case ">=": return a >= b ? 1 : 0;
       }
       return 0;
     }
     case "call": {
+      if (n.name === "if") {
+        // if(condition, then, else): else defaults to 0.
+        return evalNode(n.args[0] ?? { type: "num", v: 0 }, ctx) !== 0
+          ? evalNode(n.args[1] ?? { type: "num", v: 0 }, ctx)
+          : (n.args[2] ? evalNode(n.args[2], ctx) : 0);
+      }
       const args = n.args.map((a) => evalNode(a, ctx));
       if (n.name === "min") return Math.min(...args);
       if (n.name === "max") return Math.max(...args);
@@ -303,10 +330,46 @@ export function evaluateExpression(expr: string, ctx: FormulaContext): number {
 }
 
 
+/** Functions a formula may use. Any other name followed by "(" is a mistake. */
+export const FORMULA_FUNCTIONS = ["min", "max", "round", "floor", "ceil", "if"] as const;
+const FUNCTION_SET = new Set<string>(FORMULA_FUNCTIONS);
+
+function callNames(n: Node, out: Set<string>) {
+  if (n.type === "call") { out.add(n.name); n.args.forEach((a) => callNames(a, out)); }
+  else if (n.type === "bin") { callNames(n.left, out); callNames(n.right, out); }
+  else if (n.type === "unary") callNames(n.arg, out);
+}
+
 export function validateExpression(expr: string): { ok: true } | { ok: false; error: string } {
-  try { new Parser(tokenize(expr)).parse(); return { ok: true }; }
+  try {
+    const ast = new Parser(tokenize(expr)).parse();
+    const names = new Set<string>();
+    callNames(ast, names);
+    const bad = [...names].filter((n) => !FUNCTION_SET.has(n));
+    if (bad.length) return { ok: false, error: `Unknown function ${bad.map((b) => `"${b}"`).join(", ")} — use min, max, round, floor, ceil or if` };
+    return { ok: true };
+  }
   catch (e) { return { ok: false, error: errorText(e, "Invalid expression") }; }
 }
+
+/** Variable names an expression reads (lower-case), for "is every name a real pay item?" checks. */
+export function expressionVariables(expr: string): string[] {
+  const out = new Set<string>();
+  const walk = (n: Node) => {
+    if (n.type === "id") out.add(n.name);
+    else if (n.type === "call") n.args.forEach(walk);
+    else if (n.type === "bin") { walk(n.left); walk(n.right); }
+    else if (n.type === "unary") walk(n.arg);
+  };
+  try { walk(new Parser(tokenize(expr)).parse()); } catch { /* invalid: no names */ }
+  return [...out];
+}
+
+/** Parsed syntax tree (null when invalid) — used by the simple formula editor. */
+export function parseExpressionTree(expr: string): FormulaNode | null {
+  try { return new Parser(tokenize(expr)).parse(); } catch { return null; }
+}
+export type FormulaNode = Node;
 
 // ---------------- Preset → expression ----------------
 

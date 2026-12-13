@@ -2,7 +2,7 @@ import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
-import { Coins, Download, Edit2, Plus, Search, Trash2 } from "lucide-react";
+import { Coins, Download, Edit2, Plus, Search, Trash2, Users } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateReference } from "@/lib/reference-data";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,8 +15,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { FormulaBuilder } from "@/components/FormulaBuilder";
-import { parseFormulaConfig, serializeFormulaConfig, type FormulaConfig, DEFAULT_PRESET } from "@/lib/formula-engine";
+import { SimpleFormulaEditor } from "@/components/formula/SimpleFormulaEditor";
+import { ApplyToContractsDialog, FormulaScopeDialog, type ScopeChoice } from "@/components/formula/MasterChangeDialogs";
+import { formulaInWords, useMasterUsage, type MasterFormula } from "@/components/formula/master-change";
+import { configToExpression, sameAmounts } from "@/lib/formula-recipe";
+import { expressionVariables, parseFormulaConfig, serializeFormulaConfig, type FormulaConfig, DEFAULT_PRESET } from "@/lib/formula-engine";
 import {
   Select,
   SelectContent,
@@ -228,6 +231,11 @@ function AllowanceManagerPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Allowance | null>(null);
   const [deleting, setDeleting] = useState<Allowance | null>(null);
+  const [scopeAsk, setScopeAsk] = useState<{ master: MasterFormula; before: string; after: string; resolve: (c: ScopeChoice | null) => void } | null>(null);
+  const scopeUsage = useMasterUsage(scopeAsk?.master ?? null, !!scopeAsk);
+  const [applyFor, setApplyFor] = useState<MasterFormula | null>(null);
+  const askScope = (master: MasterFormula, before: string, after: string) =>
+    new Promise<ScopeChoice | null>((resolve) => setScopeAsk({ master, before, after, resolve }));
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -401,6 +409,16 @@ function AllowanceManagerPage() {
                         size="sm"
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                        onClick={() => setApplyFor(allowanceMaster(i))}
+                        aria-label="Contracts using it"
+                        title="Contracts using it"
+                      >
+                        <Users className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                         onClick={() => setEditing(i)}
                         aria-label="Edit"
                       >
@@ -457,15 +475,43 @@ function AllowanceManagerPage() {
         onSubmit={async (p) => {
           if (!editing) return null;
           try {
-            await updateMut.mutateAsync({ id: editing.id, p });
-            toast.success("Allowance updated");
+            if (p.calc_type !== "percentage" || !allowanceFormulaChanged(editing, p.formula_mode, p.formula_expression)) {
+              await updateMut.mutateAsync({ id: editing.id, p });
+              toast.success("Allowance updated");
+              setEditing(null);
+              return null;
+            }
+            const labels = labelsFor(editing);
+            const next = { ...allowanceMaster(editing), formulaMode: p.formula_mode, formulaExpression: p.formula_expression };
+            const choice = await askScope(next, formulaInWords(editing.formula_mode, editing.formula_expression, labels), formulaInWords(p.formula_mode, p.formula_expression, labels));
+            setScopeAsk(null);
+            if (!choice) return false;
+            if (choice.kind === "copy") {
+              await addMut.mutateAsync({ ...p, name: choice.name, display_name: choice.name, is_default: false });
+              toast.success(`Saved as a new allowance “${choice.name}”. “${editing.name}” is unchanged.`);
+            } else {
+              await updateMut.mutateAsync({ id: editing.id, p });
+              if (choice.kind === "existing") setApplyFor(next);
+              else toast.success("Saved. New contracts get the new formula; existing contracts keep their numbers.");
+            }
             setEditing(null);
             return null;
           } catch (e) {
+            setScopeAsk(null);
             return errorText(e, "Could not update allowance");
           }
         }}
       />
+
+      <FormulaScopeDialog
+        open={!!scopeAsk}
+        itemName={scopeAsk?.master.name ?? ""}
+        before={scopeAsk?.before ?? ""}
+        after={scopeAsk?.after ?? ""}
+        usage={scopeUsage.data}
+        onDone={(c) => scopeAsk?.resolve(c)}
+      />
+      <ApplyToContractsDialog open={!!applyFor} master={applyFor} payItems={labelsFor(null)} onClose={() => setApplyFor(null)} />
 
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>
@@ -497,6 +543,19 @@ function AllowanceManagerPage() {
       </AlertDialog>
     </div>
   );
+}
+
+function allowanceMaster(a: Allowance): MasterFormula {
+  return { id: a.id, kind: "allowance", name: a.display_name || a.name, formulaMode: a.formula_mode, formulaExpression: a.formula_expression };
+}
+
+/** Did the edit change what the formula gives (not just how it is written)? */
+function allowanceFormulaChanged(initial: Allowance, mode: string | null, expr: string | null): boolean {
+  const was = configToExpression(legacyToFormulaConfig(initial));
+  const now = configToExpression(parseFormulaConfig(mode, expr));
+  if (!was.trim() || !now.trim()) return was.trim() !== now.trim();
+  const keys = [...new Set([...expressionVariables(was), ...expressionVariables(now)])];
+  return !sameAmounts(was, now, keys);
 }
 
 function legacyToFormulaConfig(initial: Allowance | null | undefined): FormulaConfig | null {
@@ -538,7 +597,8 @@ function AllowanceFormDialog({
   title: string;
   initial?: Allowance | null;
   baseLabels?: string[];
-  onSubmit: (p: Omit<Allowance, "id">) => Promise<string | null>;
+  /** null = saved (close) · text = error · false = stay open quietly. */
+  onSubmit: (p: Omit<Allowance, "id">) => Promise<string | null | false>;
 }) {
   const [name, setName] = useState("");
   const [earningType, setEarningType] = useState("");
@@ -620,7 +680,7 @@ function AllowanceFormDialog({
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="manual">Manual amount — entered on each contract</SelectItem>
-                <SelectItem value="formula">Formula — auto-calculated from a preset or expression</SelectItem>
+                <SelectItem value="formula">Worked out automatically (percentage or formula)</SelectItem>
               </SelectContent>
             </Select>
             <p className="text-[11px] text-muted-foreground">
@@ -629,7 +689,7 @@ function AllowanceFormDialog({
           </div>
 
           {mode === "formula" && (
-            <FormulaBuilder value={formulaCfg} onChange={setFormulaCfg} availableBases={baseLabels} />
+            <SimpleFormulaEditor key={initial?.id ?? "new"} value={formulaCfg} onChange={setFormulaCfg} payItems={baseLabels ?? []} />
           )}
 
           {mode === "manual" && (
@@ -760,6 +820,7 @@ function AllowanceFormDialog({
                 fixed_duty_divisor: fixedDutyDivisor,
               });
               setSaving(false);
+              if (err === false) return;
               if (err) toast.error(err);
               else onOpenChange(false);
             }}

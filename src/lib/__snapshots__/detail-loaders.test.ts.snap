@@ -37,30 +37,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
     },
     "lwfRows": [],
     "masters": {
-      "__map": [
-        [
-          "al1",
-          {
-            "expr": null,
-            "fixedCalcMethod": null,
-            "fixedDutyComponents": null,
-            "fixedDutyDivisor": null,
-            "mode": null,
-            "version": null,
-          },
-        ],
-        [
-          "cc1",
-          {
-            "expr": "Basic * 0.12",
-            "fixedCalcMethod": null,
-            "fixedDutyComponents": null,
-            "fixedDutyDivisor": null,
-            "mode": "formula",
-            "version": 1,
-          },
-        ],
-      ],
+      "__map": [],
     },
     "pdbs": [
       {
@@ -123,9 +100,6 @@ exports[`invoice detail loader > produces the same invoice as the original seque
             {
               "allowanceId": "al1",
               "amount": 3000,
-              "fixedCalcMethod": null,
-              "fixedDutyComponents": null,
-              "fixedDutyDivisor": null,
               "formulaExpression": null,
               "formulaMode": null,
               "formulaVersion": null,
@@ -136,12 +110,6 @@ exports[`invoice detail loader > produces the same invoice as the original seque
             {
               "amount": 0,
               "costComponentId": "cc1",
-              "fixedCalcMethod": null,
-              "fixedDutyComponents": null,
-              "fixedDutyDivisor": null,
-              "formulaExpression": "Basic * 0.12",
-              "formulaMode": "formula",
-              "formulaVersion": 1,
               "name": "EPF",
             },
           ],
@@ -379,9 +347,6 @@ exports[`invoice detail loader > produces the same invoice as the original seque
             {
               "allowanceId": "al1",
               "amount": 3000,
-              "fixedCalcMethod": null,
-              "fixedDutyComponents": null,
-              "fixedDutyDivisor": null,
               "formulaExpression": null,
               "formulaMode": null,
               "formulaVersion": null,
@@ -510,9 +475,6 @@ exports[`invoice detail loader > produces the same invoice as the original seque
             {
               "allowanceId": "al1",
               "amount": 3000,
-              "fixedCalcMethod": null,
-              "fixedDutyComponents": null,
-              "fixedDutyDivisor": null,
               "formulaExpression": null,
               "formulaMode": null,
               "formulaVersion": null,
@@ -759,9 +721,6 @@ exports[`invoice detail loader > produces the same invoice as the original seque
             {
               "allowanceId": "al1",
               "amount": 3000,
-              "fixedCalcMethod": null,
-              "fixedDutyComponents": null,
-              "fixedDutyDivisor": null,
               "formulaExpression": null,
               "formulaMode": null,
               "formulaVersion": null,
@@ -890,9 +849,6 @@ exports[`invoice detail loader > produces the same invoice as the original seque
             {
               "allowanceId": "al1",
               "amount": 3000,
-              "fixedCalcMethod": null,
-              "fixedDutyComponents": null,
-              "fixedDutyDivisor": null,
               "formulaExpression": null,
               "formulaMode": null,
               "formulaVersion": null,

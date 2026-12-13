@@ -1,17 +1,18 @@
-// Hydrate contract_resources JSONB lines with the latest formula_mode /
-// formula_expression / formula_version from the Control Center masters
-// (allowance_types, cost_components) by allowanceId / costComponentId.
+// Contract lines are the single source of truth for formulas.
 //
-// Why: contract_resources are a snapshot of monetary amounts and base
-// configuration, but the FORMULA itself should always evaluate against the
-// latest master so that "change the formula in Allowance Manager → payroll
-// recalculates" works without re-saving every contract.
+// A contract role stores every pay line WITH its formula (copied from the Control Center
+// master when the line was added). Payroll, invoices, dashboards and the contract editor all
+// evaluate that saved formula. Editing a master in Control Center changes only contracts made
+// afterwards; existing contracts change only when someone chooses "Apply to existing
+// contracts", which writes a dated rate revision (old rate until the day before, new rate from
+// the chosen date) — so a master edit can never silently move payroll or invoice numbers,
+// including months already issued.
 //
-// Used by Payroll detail and Invoice/Paysheet routes right after the raw
-// resources are loaded and before computeWages runs.
+// Until 14-Dec-2026 these helpers overlaid the latest master formula at calculation time
+// (invoices and internal payroll followed every master edit immediately and retroactively,
+// client payroll did not). They are kept as no-ops so every caller has one behaviour.
 
 import { supabase } from "@/integrations/supabase/client";
-import { getReference } from "@/lib/reference-data";
 
 type LineWithIds = {
   name: string;
@@ -63,93 +64,17 @@ export function formulaMasterIds<T extends ResourceShape>(resources: T[]) {
   return { allowanceIds, costIds };
 }
 
-const toMaster = (m: Record<string, unknown>): FormulaMaster => ({
-  mode: (m.formula_mode as string | null) ?? null,
-  expr: (m.formula_expression as string | null) ?? null,
-  version: m.formula_version == null ? null : Number(m.formula_version),
-  fixedCalcMethod: (m.fixed_calc_method as string | null) ?? null,
-  fixedDutyComponents: Array.isArray(m.fixed_duty_components) ? (m.fixed_duty_components as string[]) : null,
-  fixedDutyDivisor: (m.fixed_duty_divisor as string | null) ?? null,
-});
-const MASTER_COLS = "id, formula_mode, formula_expression, formula_version, fixed_calc_method, fixed_duty_components, fixed_duty_divisor";
-
-/** Every allowance and cost-component master (bulk callers hydrate thousands of lines at once). */
-export async function loadAllFormulaMasters(db = supabase): Promise<Map<string, FormulaMaster>> {
-  const out = new Map<string, FormulaMaster>();
-  // App client: the shared session-cached masters (the allowance / cost component
-  // managers invalidate them on save). Same rows, allowance rows applied first.
-  if (db === supabase) {
-    const [allowances, costs] = await Promise.all([
-      getReference<Record<string, unknown>>("allowanceTypes"),
-      getReference<Record<string, unknown>>("costComponents"),
-    ]);
-    for (const m of [...allowances, ...costs]) out.set(String(m.id), toMaster(m));
-    return out;
-  }
-  for (const table of ["allowance_types", "cost_components"] as const) {
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await db.from(table).select(MASTER_COLS).order("id").range(from, from + 999);
-      if (error) throw error;
-      for (const m of (data ?? []) as Array<Record<string, unknown>>) out.set(String(m.id), toMaster(m));
-      if ((data ?? []).length < 1000) break;
-    }
-  }
-  return out;
+/** Kept for callers: masters are no longer overlaid, so nothing is loaded. */
+export async function loadAllFormulaMasters(_db: unknown = supabase): Promise<Map<string, FormulaMaster>> {
+  return new Map();
 }
 
-export async function hydrateFormulasFromMaster<T extends ResourceShape>(
-  resources: T[],
-): Promise<T[]> {
-  if (!resources.length) return resources;
-  const { allowanceIds, costIds } = formulaMasterIds(resources);
-  const masterById = new Map<string, FormulaMaster>();
-  // Both master tables in parallel; allowance rows are applied first, exactly
-  // as the sequential reads did.
-  const read = async (table: "allowance_types" | "cost_components", ids: Set<string>) => {
-    if (ids.size === 0) return [] as Array<Record<string, unknown>>;
-    const { data } = await supabase.from(table).select(MASTER_COLS).in("id", Array.from(ids));
-    return (data ?? []) as Array<Record<string, unknown>>;
-  };
-  const [allowances, costs] = await Promise.all([read("allowance_types", allowanceIds), read("cost_components", costIds)]);
-  for (const m of [...allowances, ...costs]) masterById.set(String(m.id), toMaster(m));
-  return hydrateFormulasWith(resources, masterById);
+/** Contract lines as saved — their own formulas are authoritative. */
+export async function hydrateFormulasFromMaster<T extends ResourceShape>(resources: T[]): Promise<T[]> {
+  return resources;
 }
 
-/** Overlay already-loaded master formulas (same rules as hydrateFormulasFromMaster). */
-export function hydrateFormulasWith<T extends ResourceShape>(
-  resources: T[],
-  masterById: Map<string, FormulaMaster>,
-): T[] {
-  const overlay = (line: LineWithIds): LineWithIds => {
-    // A line edited on the contract itself (amount, % or formula) belongs to
-    // the contract — the master must never overwrite it.
-    if (line.contractOverride === true) return line;
-    // Source-card contracts deliberately keep exact fixed amounts. A linked
-    // master ID is retained for traceability, but must not turn that fixed
-    // snapshot back into a live formula during payroll or invoicing.
-    if (line.calcType === "fixed" && !String(line.formulaExpression ?? "").trim()) return line;
-    const id = line.allowanceId ?? line.costComponentId;
-    if (!id) return line;
-    const m = masterById.get(String(id));
-    if (!m) return line;
-    const next: LineWithIds = { ...line };
-    // Always overlay master formula state (including cleared/disabled formulas),
-    // so that "update master → click Sync on contract" reflects exactly what the
-    // master currently says.
-    next.formulaMode = m.mode;
-    next.formulaExpression = m.expr;
-    next.formulaVersion = m.version;
-    if (m.fixedCalcMethod !== undefined) next.fixedCalcMethod = m.fixedCalcMethod;
-    if (m.fixedDutyComponents !== undefined) next.fixedDutyComponents = m.fixedDutyComponents;
-    if (m.fixedDutyDivisor !== undefined) next.fixedDutyDivisor = m.fixedDutyDivisor;
-    return next;
-  };
-
-  return resources.map((r) => ({
-    ...r,
-    components: (r.components ?? []).map(overlay),
-    benefits: (r.benefits ?? []).map(overlay),
-    deductions: (r.deductions ?? []).map(overlay),
-    employerContributions: (r.employerContributions ?? []).map(overlay),
-  })) as T[];
+/** Contract lines as saved — their own formulas are authoritative. */
+export function hydrateFormulasWith<T extends ResourceShape>(resources: T[], _masterById?: Map<string, FormulaMaster>): T[] {
+  return resources;
 }

@@ -2192,8 +2192,14 @@ export function settleStepComponents(prev: ResourceComponent[], allowanceTypes: 
         // must not recalculate this imported contract line.
         if (c.calcType === "fixed" && !hasConfiguredFormula(c)) return c;
         if (c.contractOverride) return c;
-        const at = findAllowanceForResourceComponent(c, allowanceTypes);
-        if (!at) return c;
+        const master = findAllowanceForResourceComponent(c, allowanceTypes);
+        if (!master) return c;
+        // A line keeps the formula it was saved with. A Control Center edit reaches existing
+        // contracts only through "Apply to existing contracts" (a dated rate revision), never
+        // because someone happened to edit another line of this role.
+        const at: AllowanceType = hasConfiguredFormula(c)
+          ? { ...master, formulaMode: c.formulaMode ?? null, formulaExpression: c.formulaExpression ?? null, formulaVersion: c.formulaVersion ?? null }
+          : master;
         const hasFormula = hasConfiguredFormula(at);
         if (!hasFormula && at.calcType !== "percentage") return c;
         const others = prev.filter((x) => x !== c);
@@ -6177,16 +6183,8 @@ export function ResourceFormDialog({
     setEmployerContributions((prev) => settleStepEmployer(prev, components, benefits, allowanceTypes));
   }, [components, benefits, allowanceTypes]);
 
-  // Overlay latest formula_mode / formula_expression from Cost Component master
-  // onto loaded benefits/deductions/employer rows so existing contracts pick up
-  // formula edits made in Control Center without needing to re-save the row.
-  useEffect(() => {
-    if (!costComponents.length || !linesEdited()) return;
-    const step = settleStepOverlay(costComponents, components, benefits, allowanceTypes);
-    setBenefits(step.benefits);
-    setDeductions(step.deductions);
-    setEmployerContributions(step.employer);
-  }, [allowanceTypes, benefits, components, costComponents]);
+  // Saved lines keep their own formulas: Control Center edits are not pulled in here (they
+  // reach existing contracts only through "Apply to existing contracts", with a start date).
 
   const PT_SYNTHETIC_ID = "__pt__";
   const ptSynthetic: CostComponentOption = {

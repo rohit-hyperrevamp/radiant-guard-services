@@ -61,8 +61,9 @@ describe("Contract lines can be edited on the contract", () => {
     const edited = applyLineRule(pfLine, { mode: "formula", expression: "basic * 0.1" });
     const [r] = await hydrateFormulasFromMaster([{ components: [], deductions: [edited, pfLine] }]);
     expect(r.deductions?.[0].formulaExpression).toBe("basic * 0.1");
-    // An unedited line still follows the master.
-    expect(r.deductions?.[1].formulaVersion).toBe(7);
+    // An unedited line keeps its own saved formula too: master edits reach existing
+    // contracts only through "Apply to existing contracts" (a dated rate revision).
+    expect(r.deductions?.[1]).toBe(pfLine);
   });
 
   it("an ESI amount typed on the contract is paid instead of the statutory amount", () => {

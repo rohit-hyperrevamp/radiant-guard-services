@@ -1066,45 +1066,7 @@ export async function loadInvoiceGlobals(resources: Row[] = [], revisions: RateR
   };
 }
 
-/** Formula masters referenced by these raw contract_resources rows (and their revisions). */
-export async function loadFormulaMastersFor(resources: Row[], revisions: RateRevisionRow[] | null = null, db = supabase): Promise<Map<string, FormulaMaster>> {
-  const shape = (r: Row) => ({
-    components: (Array.isArray(r.components) ? r.components : []) as never[],
-    benefits: (Array.isArray(r.benefits) ? r.benefits : []) as never[],
-    deductions: (Array.isArray(r.deductions) ? r.deductions : []) as never[],
-    employerContributions: (Array.isArray(r.employer_contributions) ? r.employer_contributions : []) as never[],
-  });
-  const { allowanceIds, costIds } = formulaMasterIds([...resources, ...((revisions ?? []) as Row[])].map(shape));
-  const out = new Map<string, FormulaMaster>();
-  // App client: the referenced rows of the shared session-cached masters
-  // (invalidated by the allowance / cost component managers on save).
-  if (db === supabase) {
-    const [allowances, costs] = await Promise.all([
-      allowanceIds.size ? getReference<Row>("allowanceTypes") : Promise.resolve([] as Row[]),
-      costIds.size ? getReference<Row>("costComponents") : Promise.resolve([] as Row[]),
-    ]);
-    for (const m of [...allowances.filter((r) => allowanceIds.has(String(r.id))), ...costs.filter((r) => costIds.has(String(r.id)))]) out.set(String(m.id), masterFromRow(m));
-    return out;
-  }
-  const cols = "id, formula_mode, formula_expression, formula_version, fixed_calc_method, fixed_duty_components, fixed_duty_divisor";
-  const load = async (table: "allowance_types" | "cost_components", ids: string[]) => {
-    for (let i = 0; i < ids.length; i += 150) {
-      const { data, error } = await db.from(table).select(cols).in("id", ids.slice(i, i + 150));
-      if (error) throw error;
-      for (const m of (data ?? []) as Row[]) out.set(String(m.id), masterFromRow(m));
-    }
-  };
-  await Promise.all([load("allowance_types", [...allowanceIds]), load("cost_components", [...costIds])]);
-  return out;
-}
-
-function masterFromRow(m: Row): FormulaMaster {
-  return {
-    mode: (m.formula_mode as string | null) ?? null,
-    expr: (m.formula_expression as string | null) ?? null,
-    version: m.formula_version == null ? null : Number(m.formula_version),
-    fixedCalcMethod: (m.fixed_calc_method as string | null) ?? null,
-    fixedDutyComponents: Array.isArray(m.fixed_duty_components) ? (m.fixed_duty_components as string[]) : null,
-    fixedDutyDivisor: (m.fixed_duty_divisor as string | null) ?? null,
-  };
+/** Kept for callers: contract lines keep their own formulas (see contract-hydrate), nothing to load. */
+export async function loadFormulaMastersFor(_resources: Row[], _revisions: RateRevisionRow[] | null = null, _db = supabase): Promise<Map<string, FormulaMaster>> {
+  return new Map();
 }

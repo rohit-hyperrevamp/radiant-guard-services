@@ -4,7 +4,7 @@ import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
-import { Calculator, Download, Edit2, Plus, Search, Trash2 } from "lucide-react";
+import { Calculator, Download, Edit2, Plus, Search, Trash2, Users } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateReference } from "@/lib/reference-data";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,8 +18,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { FormulaBuilder } from "@/components/FormulaBuilder";
-import { parseFormulaConfig, serializeFormulaConfig, type FormulaConfig, DEFAULT_PRESET } from "@/lib/formula-engine";
+import { SimpleFormulaEditor } from "@/components/formula/SimpleFormulaEditor";
+import { ApplyToContractsDialog, FormulaScopeDialog, type ScopeChoice } from "@/components/formula/MasterChangeDialogs";
+import { formulaInWords, useMasterUsage, type MasterFormula } from "@/components/formula/master-change";
+import { expressionVariables, parseFormulaConfig, serializeFormulaConfig, type FormulaConfig, DEFAULT_PRESET } from "@/lib/formula-engine";
+import { configToExpression, sameAmounts } from "@/lib/formula-recipe";
 import {
   Select,
   SelectContent,
@@ -267,6 +270,51 @@ function displayPercent(c: CostComponent): string {
   return `${c.percentage}%`;
 }
 
+/** The formula as the engine reads it (preset JSON and plain text compare equal). */
+function formulaText(mode: string | null, expr: string | null, compact = true): string {
+  const t = configToExpression(parseFormulaConfig(mode, expr));
+  return compact ? t.replace(/\s+/g, "") : t;
+}
+
+/**
+ * The formula an item opens with: its saved formula, else one rebuilt from the legacy
+ * percentage + base items, else none (a new item starts on an empty "Percentage of pay").
+ */
+function seedFormula(initial: CostComponent | null | undefined): FormulaConfig | null {
+  if (initial?.formula_expression && initial.formula_expression.trim()) {
+    const cfg = parseFormulaConfig(initial.formula_mode, initial.formula_expression);
+    if (cfg) return cfg;
+  }
+  if (initial && initial.calc_type === "percentage") {
+    const components = (initial.base_components ?? []).map((b) => ({ name: b.label, operator: b.operator }));
+    return {
+      mode: "preset",
+      preset: {
+        base: components.length > 0 ? { kind: "composite", components } : { kind: "basic" },
+        operator: "percent",
+        percent: initial.percentage || 0,
+        capAmount: initial.cap_amount ?? null,
+        floorAmount: null,
+        multipliers: [],
+      },
+    };
+  }
+  return initial ? { mode: "preset", preset: DEFAULT_PRESET } : null;
+}
+
+/** Did the edit change what the formula gives (not just how it is written)? */
+function formulaChanged(initial: CostComponent, mode: string | null, expr: string | null): boolean {
+  const was = configToExpression(seedFormula(initial));
+  const now = formulaText(mode, expr, false);
+  if (!was.trim() || !now.trim()) return was.trim() !== now.trim();
+  const keys = [...new Set([...expressionVariables(was), ...expressionVariables(now)])];
+  return !sameAmounts(was, now, keys);
+}
+
+function masterOf(c: CostComponent): MasterFormula {
+  return { id: c.id, kind: "cost", name: c.name, formulaMode: c.formula_mode, formulaExpression: c.formula_expression };
+}
+
 function useCostComponents() {
   const qc = useQueryClient();
   const { data: items = [] } = useQuery({
@@ -392,6 +440,12 @@ function CostComponentManagerPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<CostComponent | null>(null);
   const [deleting, setDeleting] = useState<CostComponent | null>(null);
+  // "Where should this change apply?" — asked when a used item's formula changes.
+  const [scopeAsk, setScopeAsk] = useState<{ master: MasterFormula; before: string; after: string; resolve: (c: ScopeChoice | null) => void } | null>(null);
+  const scopeUsage = useMasterUsage(scopeAsk?.master ?? null, !!scopeAsk);
+  const [applyFor, setApplyFor] = useState<MasterFormula | null>(null);
+  const askScope = (master: MasterFormula, before: string, after: string) =>
+    new Promise<ScopeChoice | null>((resolve) => setScopeAsk({ master, before, after, resolve }));
 
   const baseLabels = useMemo(() => {
     const set = new Set<string>(BUILTIN_BASES);
@@ -534,6 +588,9 @@ function CostComponentManagerPage() {
                         title="Cost Component details"
                         onEdit={() => setEditing(i)}
                       />
+                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={() => setApplyFor(masterOf(i))} aria-label="Contracts using it" title="Contracts using it">
+                        <Users className="h-4 w-4" />
+                      </Button>
                       <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={() => setEditing(i)} aria-label="Edit">
                         <Edit2 className="h-4 w-4" />
                       </Button>
@@ -584,15 +641,42 @@ function CostComponentManagerPage() {
         onSubmit={async (p) => {
           if (!editing) return null;
           try {
-            await updateMut.mutateAsync({ id: editing.id, p });
-            toast.success("Cost component updated");
+            if (p.calc_type !== "percentage" || !formulaChanged(editing, p.formula_mode, p.formula_expression)) {
+              await updateMut.mutateAsync({ id: editing.id, p });
+              toast.success("Cost component updated");
+              setEditing(null);
+              return null;
+            }
+            const next = { ...masterOf(editing), formulaMode: p.formula_mode, formulaExpression: p.formula_expression };
+            const choice = await askScope(next, formulaInWords(editing.formula_mode, editing.formula_expression, baseLabels), formulaInWords(p.formula_mode, p.formula_expression, baseLabels));
+            setScopeAsk(null);
+            if (!choice) return false;
+            if (choice.kind === "copy") {
+              await addMut.mutateAsync({ ...p, name: choice.name });
+              toast.success(`Saved as a new item “${choice.name}”. “${editing.name}” is unchanged.`);
+            } else {
+              await updateMut.mutateAsync({ id: editing.id, p });
+              if (choice.kind === "existing") setApplyFor(next);
+              else toast.success("Saved. New contracts get the new formula; existing contracts keep their numbers.");
+            }
             setEditing(null);
             return null;
           } catch (e) {
+            setScopeAsk(null);
             return errorText(e, "Could not update");
           }
         }}
       />
+
+      <FormulaScopeDialog
+        open={!!scopeAsk}
+        itemName={scopeAsk?.master.name ?? ""}
+        before={scopeAsk?.before ?? ""}
+        after={scopeAsk?.after ?? ""}
+        usage={scopeUsage.data}
+        onDone={(c) => scopeAsk?.resolve(c)}
+      />
+      <ApplyToContractsDialog open={!!applyFor} master={applyFor} payItems={baseLabels} onClose={() => setApplyFor(null)} />
 
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>
@@ -641,7 +725,8 @@ function CostComponentDialog({
   initial?: CostComponent | null;
   baseLabels: string[];
   states: StateRow[];
-  onSubmit: (p: Omit<CostComponent, "id">) => Promise<string | null>;
+  /** null = saved (close) · text = error · false = stay open quietly (user went back to editing). */
+  onSubmit: (p: Omit<CostComponent, "id">) => Promise<string | null | false>;
 }) {
   const [name, setName] = useState("");
   const [calcType, setCalcType] = useState<"percentage" | "fixed">("percentage");
@@ -676,29 +761,7 @@ function CostComponentDialog({
     setFixedCalcMethod(initial?.fixed_calc_method ?? "flat");
     setFixedDutyComponents(initial?.fixed_duty_components ?? []);
     setFixedDutyDivisor(initial?.fixed_duty_divisor ?? "base_days");
-    // Seed formula: explicit saved formula_expression wins; otherwise rebuild a
-    // preset from legacy calc_type=percentage + base_components + percentage so
-    // existing rows open with their original chips populated in the builder.
-    let cfg: FormulaConfig | null = null;
-    if (initial?.formula_expression && initial.formula_expression.trim()) {
-      cfg = parseFormulaConfig(initial.formula_mode, initial.formula_expression);
-    }
-    if (!cfg && initial && initial.calc_type === "percentage") {
-      const components = (initial.base_components ?? []).map((b) => ({ name: b.label, operator: b.operator }));
-      cfg = {
-        mode: "preset",
-        preset: {
-          base: components.length > 0 ? { kind: "composite", components } : { kind: "basic" },
-          operator: "percent",
-          percent: initial.percentage || 0,
-          capAmount: initial.cap_amount ?? null,
-          floorAmount: null,
-          multipliers: [],
-        },
-      };
-    }
-    if (!cfg) cfg = { mode: "preset", preset: DEFAULT_PRESET };
-    setFormulaCfg(cfg);
+    setFormulaCfg(seedFormula(initial));
   });
 
 
@@ -740,8 +803,8 @@ function CostComponentDialog({
               <Select value={calcType} onValueChange={(v) => setCalcType(v as "percentage" | "fixed")}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="percentage">Formula — auto-calculated from preset or expression</SelectItem>
-                  <SelectItem value="fixed">Fixed amount — manual or per-duty</SelectItem>
+                  <SelectItem value="percentage">Worked out automatically (percentage or formula)</SelectItem>
+                  <SelectItem value="fixed">Amount typed on each contract (or per duty)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -772,7 +835,7 @@ function CostComponentDialog({
           </div>
 
           {calcType === "percentage" ? (
-            <FormulaBuilder value={formulaCfg} onChange={setFormulaCfg} availableBases={baseLabels} />
+            <SimpleFormulaEditor key={initial?.id ?? "new"} value={formulaCfg} onChange={setFormulaCfg} payItems={baseLabels} />
           ) : (
             <div className="grid gap-3">
               <div className="grid gap-2">
@@ -934,6 +997,7 @@ function CostComponentDialog({
               });
 
               setSaving(false);
+              if (err === false) return;
               if (err) toast.error(err);
               else onOpenChange(false);
             }}

@@ -458,7 +458,7 @@ const BUILTIN_FORMULA_VARS = new Set([
   "earnedwages", "fixed_gross", "ed_amount", "ph_amount", "ctc", "total_ctc",
   "extra_duty", "paid_holiday",
 ]);
-const FORMULA_FUNCS = new Set(["min", "max", "round", "floor", "ceil"]);
+const FORMULA_FUNCS = new Set(["min", "max", "round", "floor", "ceil", "if"]);
 
 /**
  * Billing add-on variables. They are resolved in the billing step (after Total
