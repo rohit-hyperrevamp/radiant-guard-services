@@ -1362,11 +1362,12 @@ function DashboardPage() {
               description="Live field officers, site-visit progress, and field officer deployment."
               crumbs={[{ label: "Dashboard" }]}
             />
+            {/* Owner (13-Dec): the field officer list leads the Radar dashboard, the map follows. */}
+            <LiveFieldOfficersCard />
             <OperationsRadarSummary expanded />
             <MyPendingAndInterviews />
             <DepartmentTeamCard />
             <HireRequestCard />
-            <LiveFieldOfficersCard />
             <LazyMount minHeight={320}>
               {/* Stacked, not side by side: the long officer roster would stretch the visit card
                   into an empty panel. */}
@@ -2416,7 +2417,7 @@ function TransportFleetAssetsTiles() {
           .gte("expiry_date", todayStr)
           .lte("expiry_date", horizonStr),
         supabase.from("properties").select("current_value,purchase_value").eq("enabled", true),
-        supabase.from("property_expenses").select("amount").gte("expense_date", monthStart),
+        supabase.from("property_expenses").select("amount").eq("enabled", true).gte("expense_date", monthStart).lte("expense_date", todayStr),
         supabase.from("property_loans").select("outstanding_amount").eq("enabled", true),
       ]);
 

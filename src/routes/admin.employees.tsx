@@ -2441,9 +2441,16 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           unit_price: Number(it.standard_issue_price ?? 0) || 0,
         }));
 
+      // Asset Manager items (ID card, phone, laptop…) are not stock-tracked unless an
+      // inventory item carries the same name; untracked ones stay pickable (available_qty undefined).
+      const invNameSet = new Set(
+        ((invItemsRes.data as unknown as Array<{ name: string }>) ?? []).map((it) => (it.name ?? "").trim().toLowerCase()),
+      );
       const merged = rows.map((a) => ({
         ...a,
-        available_qty: availByName.get((a.name ?? "").trim().toLowerCase()) ?? 0,
+        available_qty: invNameSet.has((a.name ?? "").trim().toLowerCase())
+          ? availByName.get((a.name ?? "").trim().toLowerCase()) ?? 0
+          : undefined,
         unit_price: Number(a.unit_price ?? 0) || 0,
       }));
       return [...merged, ...invRows];
@@ -10864,7 +10871,8 @@ function AssetMultiPicker({
   );
 
   // Only surface assets that actually have live inventory available.
-  const pickable = useMemo(() => assets.filter((a) => (a.available_qty ?? 0) > 0), [assets]);
+  // Stock-tracked items need stock; Asset Manager items without stock tracking are always pickable.
+  const pickable = useMemo(() => assets.filter((a) => a.available_qty == null || a.available_qty > 0), [assets]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -11116,9 +11124,11 @@ function AssetMultiPicker({
                                 }
                                 return null;
                               })()}
-                              <span className="ml-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                                {a.available_qty} in stock
-                              </span>
+                              {a.available_qty != null && (
+                                <span className="ml-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                                  {a.available_qty} in stock
+                                </span>
+                              )}
                             </button>
                           );
                         })}
