@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Download, Eye, FileUp, Paperclip, X } from "lucide-react";
+import { Download, Eye, FileUp, Paperclip, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { PendingDocument } from "@/lib/named-documents";
@@ -86,12 +86,15 @@ export function SavedDocumentRow({
   date,
   onView,
   onDownload,
+  onDelete,
 }: {
   title: string;
   filename: string;
   date?: string;
   onView: () => void;
   onDownload: () => void;
+  /** Optional: shown as a bin button (callers check permission and confirm). */
+  onDelete?: () => void;
 }) {
   return (
     <div className="flex items-center gap-2 border-b border-border py-3 last:border-0">
@@ -123,6 +126,19 @@ export function SavedDocumentRow({
       >
         <Download className="h-4 w-4" />
       </Button>
+      {onDelete && (
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          title="Delete document"
+          aria-label={`Delete ${title}`}
+          className="text-muted-foreground hover:text-destructive"
+          onClick={onDelete}
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      )}
     </div>
   );
 }

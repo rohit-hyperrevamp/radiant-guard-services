@@ -28,6 +28,17 @@ const STATUSES = [
   { value: "received", label: "Received" },
   { value: "waived", label: "Waived / not applicable" },
 ];
+// Which way the money usually flows for each kind (still changeable in the form).
+const DEFAULT_DIRECTION: Record<string, "payable" | "receivable"> = {
+  penalty: "payable",
+  deposit: "payable",
+  advocate_fee: "payable",
+  court_fee: "payable",
+  recovery: "receivable",
+  compensation: "receivable",
+};
+const statusesFor = (direction: string) =>
+  STATUSES.filter((s) => (direction === "receivable" ? s.value !== "paid" : s.value !== "received"));
 type Row = {
   id: string;
   kind: string;
@@ -76,7 +87,8 @@ export function CaseMoney({
     penalties: sum((r) => r.kind === "penalty"),
     spent: sum((r) => r.direction === "payable" && r.status === "paid"),
     received: sum((r) => r.direction === "receivable" && r.status === "received"),
-    pending: sum((r) => r.status === "pending" && r.kind !== "claim"),
+    toPay: sum((r) => r.status === "pending" && r.kind !== "claim" && r.direction === "payable"),
+    toReceive: sum((r) => r.status === "pending" && r.kind !== "claim" && r.direction === "receivable"),
   };
 
   const save = async () => {
@@ -139,13 +151,14 @@ export function CaseMoney({
           </Button>
         )}
       </div>
-      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {[
           ["Claimed", tot.claimed],
           ["Penalties", tot.penalties],
           ["Paid by us", tot.spent],
           ["Received", tot.received],
-          ["Still pending", tot.pending],
+          ["Still to pay", tot.toPay],
+          ["Still to receive", tot.toReceive],
         ].map(([l, v]) => (
           <div key={l as string} className="rounded-lg bg-muted/40 p-2">
             <div className="text-[11px] text-muted-foreground">{l}</div>
@@ -156,10 +169,19 @@ export function CaseMoney({
 
       {f && (
         <div className="mb-3 grid gap-2 rounded-lg bg-muted/40 p-3 sm:grid-cols-3">
-          <SearchSelect value={f.kind} onChange={(v) => setF({ ...f, kind: v })} options={MONEY_KINDS} />
+          <SearchSelect
+            value={f.kind}
+            onChange={(v) => {
+              const direction = DEFAULT_DIRECTION[v] ?? f.direction;
+              setF({ ...f, kind: v, direction, status: statusesFor(direction).some((s) => s.value === f.status) ? f.status : "pending" });
+            }}
+            options={MONEY_KINDS}
+          />
           <SearchSelect
             value={f.direction}
-            onChange={(v) => setF({ ...f, direction: v })}
+            onChange={(v) =>
+              setF({ ...f, direction: v, status: statusesFor(v).some((s) => s.value === f.status) ? f.status : "pending" })
+            }
             options={[
               { value: "payable", label: "We pay" },
               { value: "receivable", label: "We receive" },
@@ -167,7 +189,7 @@ export function CaseMoney({
           />
           <Input type="number" placeholder="Amount ₹" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
           <Input type="date" value={f.entry_on} onChange={(e) => setF({ ...f, entry_on: e.target.value })} />
-          <SearchSelect value={f.status} onChange={(v) => setF({ ...f, status: v })} options={STATUSES} />
+          <SearchSelect value={f.status} onChange={(v) => setF({ ...f, status: v })} options={statusesFor(f.direction)} />
           <Input placeholder="Note (optional)" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
           <div className="flex gap-2 sm:col-span-3">
             <Button size="sm" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
@@ -195,7 +217,7 @@ export function CaseMoney({
                 </div>
               </div>
               {canEdit ? (
-                <SearchSelect className="w-40" value={r.status} onChange={(v) => setStatus(r, v)} options={STATUSES} />
+                <SearchSelect className="w-40" value={r.status} onChange={(v) => setStatus(r, v)} options={statusesFor(r.direction)} />
               ) : (
                 <span className="text-muted-foreground">{lbl(STATUSES, r.status)}</span>
               )}

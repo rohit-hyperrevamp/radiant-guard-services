@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
-import { CalendarClock, ChevronDown, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { CalendarClock, ChevronDown, Download, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
@@ -39,6 +39,7 @@ import { NoticesTab } from "@/components/legal/NoticesTab";
 import { useSessionState } from "@/lib/use-session-state";
 import { ensureAdvocate, ensureCourt, ensureParty, LEGAL_MASTERS_KEY, useLegalMasters } from "@/lib/legal";
 import { errorText } from "@/lib/form-copy";
+import { downloadCsv } from "@/lib/csv-export";
 
 export const Route = createFileRoute("/admin/cases")({
   head: () => ({
@@ -91,6 +92,7 @@ type Case = {
   advocate_id?: string | null;
   representative_id?: string | null;
   outcome: string | null;
+  closed_at?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -205,8 +207,7 @@ function useLookups() {
 }
 
 function CaseDesk() {
-  const { can } = useCurrentPermissions();
-  const { canSwitch } = useCurrentPermissions();
+  const { can, canSwitch, canExport } = useCurrentPermissions();
   const canEdit = can("legal_cases", "edit");
   const qc = useQueryClient();
   const [tab, setTab] = useSessionState("admin.cases:tab", "cases");
@@ -363,6 +364,51 @@ function CaseDesk() {
     (type !== "all" ? 1 : 0) + (stateF !== "all" ? 1 : 0) + (courtF !== "all" ? 1 : 0) +
     (partyF !== "all" ? 1 : 0) + (refQ ? 1 : 0);
   const stateTotals = new Map(stateCounts.map(([k, v]) => [k, v.total]));
+  // Export exactly the list on screen (filters + sort) — doubles as a printable cause list with "Sort: Next case date".
+  const exportRows = () =>
+    downloadCsv(
+      `case-desk-${format(new Date(), "yyyy-MM-dd")}`,
+      rows.map((c) => ({
+        case_number: c.case_number,
+        title: c.title,
+        type: typeName(c.case_type_id),
+        status: STATUS[c.status]?.label ?? c.status,
+        priority: c.priority[0]?.toUpperCase() + c.priority.slice(1),
+        party: c.party_name || "",
+        opposite_party: c.opposing_party || "",
+        employee: c.employee_id ? personName(c.employee_id) : "",
+        site: c.unit_id ? unitName(c.unit_id) : "",
+        state: c.state || "",
+        court: c.court_or_authority || "",
+        reference_no: c.reference_no || "",
+        filed_on: c.filed_on ? d(c.filed_on) : "",
+        next_date: c.status !== "closed" && c.next_hearing_on ? d(c.next_hearing_on) : "",
+        next_time: c.status !== "closed" ? tm(c.next_hearing_time) : "",
+        amount: c.amount_involved ?? "",
+        handled_by: c.owner_id ? personName(c.owner_id) : "",
+        outcome: c.outcome || "",
+      })),
+      [
+        { key: "case_number", header: "Case no." },
+        { key: "title", header: "Title" },
+        { key: "type", header: "Type" },
+        { key: "status", header: "Status" },
+        { key: "priority", header: "Priority" },
+        { key: "party", header: "Client / party" },
+        { key: "opposite_party", header: "Opposite party" },
+        { key: "employee", header: "Employee" },
+        { key: "site", header: "Site" },
+        { key: "state", header: "State" },
+        { key: "court", header: "Court / authority" },
+        { key: "reference_no", header: "Reference no." },
+        { key: "filed_on", header: "Filed on" },
+        { key: "next_date", header: "Next case date" },
+        { key: "next_time", header: "Time" },
+        { key: "amount", header: "Amount (Rs.)" },
+        { key: "handled_by", header: "Handled by" },
+        { key: "outcome", header: "Outcome" },
+      ],
+    );
 
   return (
     <div className="space-y-4">
@@ -425,6 +471,7 @@ function CaseDesk() {
       {tab === "notices" && (
         <NoticesTab
           canEdit={canEdit}
+          canDelete={can("legal_cases", "delete")}
           cases={(casesQ.data ?? []).map((c) => ({ id: c.id, case_number: c.case_number, title: c.title }))}
         />
       )}
@@ -515,6 +562,12 @@ function CaseDesk() {
                   Clear filters
                 </Button>
               )}
+              {canExport("legal_cases") && rows.length > 0 && (
+                <Button type="button" variant="outline" className="h-10 rounded-full sm:ml-auto" onClick={exportRows}>
+                  <Download className="mr-1.5 h-4 w-4" />
+                  Export
+                </Button>
+              )}
             </div>
             {moreOpen && (
               <div className="grid gap-2 rounded-[18px] bg-secondary/50 p-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -593,9 +646,12 @@ function CaseDesk() {
                   <>
                     {c.case_number} · {typeName(c.case_type_id)} ·{" "}
                     {c.party_name || (c.employee_id ? personName(c.employee_id) : unitName(c.unit_id))}
-                    {c.court_or_authority ? ` · ${c.court_or_authority}` : ""} · Next date{" "}
-                    {d(c.next_hearing_on)}
-                    {c.next_hearing_time ? ` ${tm(c.next_hearing_time)}` : ""}
+                    {c.court_or_authority ? ` · ${c.court_or_authority}` : ""}
+                    {c.status === "closed"
+                      ? c.closed_at
+                        ? ` · Closed ${d(c.closed_at)}`
+                        : ""
+                      : ` · Next date ${c.next_hearing_on ? d(c.next_hearing_on) : "not set"}${c.next_hearing_time && c.next_hearing_on ? ` ${tm(c.next_hearing_time)}` : ""}`}
                   </>
                 }
               />
@@ -710,6 +766,9 @@ function CaseForm({
   const set = (k: keyof Case, v: unknown) => setF((p) => ({ ...p, [k]: v === "" ? null : v }));
   const save = async () => {
     if (!f.title?.trim()) return toast.error("Enter a case title");
+    if (f.amount_involved != null && !(Number(f.amount_involved) >= 0))
+      return toast.error("Amount involved cannot be negative");
+    if (f.next_hearing_time && !f.next_hearing_on) return toast.error("Choose the next case date for this time");
     if (documents.some((doc) => !doc.title.trim()))
       return toast.error("Enter a name for every document");
     if (
@@ -758,7 +817,13 @@ function CaseForm({
       owner_id: f.owner_id ?? null,
       filed_by_id: f.filed_by_id ?? null,
       outcome: f.outcome ?? null,
-      closed_at: f.status === "closed" ? new Date().toISOString() : null,
+      // Keep the original closing date when a closed case is only re-edited.
+      closed_at:
+        f.status === "closed"
+          ? initial.status === "closed" && initial.closed_at
+            ? initial.closed_at
+            : new Date().toISOString()
+          : null,
     };
     const res = f.id
       ? await db
@@ -773,6 +838,72 @@ function CaseForm({
       return toast.error(res.error.message);
     }
     setF((previous) => ({ ...previous, id: res.data.id, case_number: res.data.case_number }));
+    // History rows first, so a failed document upload can never skip them.
+    const followUps: { error: unknown }[] = [];
+    if (!f.id && payload.court_or_authority)
+      followUps.push(await db.from("legal_case_courts").insert({
+        case_id: res.data.id,
+        court_name: payload.court_or_authority,
+        reference_no: payload.reference_no,
+        state: payload.state,
+        from_date: payload.filed_on,
+        note: "Original filing",
+        is_current: true,
+      }));
+    if (advocate_id && advocate_id !== (initial.advocate_id ?? null)) {
+      const today = new Date().toISOString().slice(0, 10);
+      if (f.id)
+        followUps.push(
+          await db
+            .from("legal_case_advocate_log")
+            .update({ to_date: today })
+            .eq("case_id", res.data.id)
+            .is("to_date", null),
+        );
+      followUps.push(
+        await db.from("legal_case_advocate_log").insert({
+          case_id: res.data.id,
+          advocate_id,
+          advocate_name: advocateName ?? "Advocate",
+          from_date: today,
+        }),
+      );
+      if (f.id)
+        followUps.push(
+          await db.from("legal_case_notes").insert({
+            case_id: res.data.id,
+            kind: "advocate",
+            note: `Advocate changed to ${advocateName}`,
+          }),
+        );
+    }
+    if (f.id && initial.status !== payload.status)
+      followUps.push(
+        await db.from("legal_case_notes").insert({
+          case_id: f.id,
+          kind: "status",
+          note: `Status changed to ${STATUS[payload.status].label}`,
+        }),
+      );
+    if (!f.id && payload.next_hearing_on)
+      followUps.push(
+        await db.from("legal_case_notes").insert({
+          case_id: res.data.id,
+          kind: "hearing",
+          note: `Next case date set to ${d(payload.next_hearing_on)}${payload.next_hearing_time ? ` at ${tm(payload.next_hearing_time)}` : ""}`,
+        }),
+      );
+    else if (f.id && (initial.next_hearing_on ?? null) !== payload.next_hearing_on)
+      followUps.push(
+        await db.from("legal_case_notes").insert({
+          case_id: f.id,
+          kind: "hearing",
+          note: payload.next_hearing_on
+            ? `Next case date set to ${d(payload.next_hearing_on)}${payload.next_hearing_time ? ` at ${tm(payload.next_hearing_time)}` : ""}`
+            : "Next case date cleared",
+        }),
+      );
+    const failedFollowUp = followUps.find((r) => r.error);
     try {
       for (const doc of documents) {
         await saveCaseDocument(res.data.id, doc);
@@ -781,50 +912,10 @@ function CaseForm({
     } catch (error) {
       setBusy(false);
       onSaved();
-      return toast.error(
-        `Case saved, but a document could not be saved: ${errorText(error)}`,
-      );
+      return toast.error(`Case saved, but a document could not be saved: ${errorText(error)}`);
     }
     setBusy(false);
-    if (!f.id && payload.court_or_authority)
-      await db.from("legal_case_courts").insert({
-        case_id: res.data.id,
-        court_name: payload.court_or_authority,
-        reference_no: payload.reference_no,
-        state: payload.state,
-        from_date: payload.filed_on,
-        note: "Original filing",
-        is_current: true,
-      });
-    if (advocate_id && advocate_id !== (initial.advocate_id ?? null)) {
-      const today = new Date().toISOString().slice(0, 10);
-      if (f.id)
-        await db
-          .from("legal_case_advocate_log")
-          .update({ to_date: today })
-          .eq("case_id", res.data.id)
-          .is("to_date", null);
-      await db.from("legal_case_advocate_log").insert({
-        case_id: res.data.id,
-        advocate_id,
-        advocate_name: advocateName ?? "Advocate",
-        from_date: today,
-      });
-      if (f.id)
-        await db.from("legal_case_notes").insert({
-          case_id: res.data.id,
-          kind: "advocate",
-          note: `Advocate changed to ${advocateName}`,
-        });
-    }
-    if (f.id && initial.status !== payload.status)
-      await db
-        .from("legal_case_notes")
-        .insert({
-          case_id: f.id,
-          kind: "status",
-          note: `Status changed to ${STATUS[payload.status].label}`,
-        });
+    if (failedFollowUp) toast.warning(`Case saved, but its history could not be fully updated: ${errorText(failedFollowUp.error)}`);
     void logActivity({
       module: "Case Desk",
       action: f.id ? "update" : "create",
@@ -1127,6 +1218,7 @@ function CaseDetail({
   onChanged: () => void;
 }) {
   const qc = useQueryClient();
+  const [section, setSection] = useState("overview");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const extra = useQuery({
@@ -1144,6 +1236,20 @@ function CaseDetail({
           .eq("case_id", c.id)
           .order("created_at", { ascending: false }),
       ]);
+      const noteRows = (notes.data ?? []) as {
+        id: string;
+        kind: string;
+        note: string;
+        author_id: string | null;
+        created_at: string;
+      }[];
+      // Note authors are whoever wrote them — not always people already named on the case.
+      const authorIds = Array.from(new Set(noteRows.map((n) => n.author_id).filter(Boolean))) as string[];
+      const authors = new Map<string, string>();
+      if (authorIds.length) {
+        const { data } = await db.from("candidates").select("id,full_name").in("id", authorIds);
+        for (const r of (data ?? []) as { id: string; full_name: string }[]) authors.set(r.id, r.full_name);
+      }
       return {
         docs: (docs.data ?? []) as {
           id: string;
@@ -1153,13 +1259,8 @@ function CaseDetail({
           uploaded_by: string | null;
           created_at: string;
         }[],
-        notes: (notes.data ?? []) as {
-          id: string;
-          kind: string;
-          note: string;
-          author_id: string | null;
-          created_at: string;
-        }[],
+        notes: noteRows,
+        authors,
       };
     },
   });
@@ -1167,7 +1268,15 @@ function CaseDetail({
   const [pending, setPending] = useState<PendingDocument[]>([]);
   const [nextDate, setNextDate] = useState(c.next_hearing_on ?? "");
   const [nextTime, setNextTime] = useState(c.next_hearing_time?.slice(0, 5) ?? "");
+  // The hearing diary and court history can move the date too — keep this box in step with the saved case.
+  useEffect(() => {
+    setNextDate(c.next_hearing_on ?? "");
+    setNextTime(c.next_hearing_time?.slice(0, 5) ?? "");
+  }, [c.next_hearing_on, c.next_hearing_time]);
+  const dateChanged =
+    nextDate !== (c.next_hearing_on ?? "") || (nextDate && nextTime !== (c.next_hearing_time?.slice(0, 5) ?? ""));
   const saveNext = async () => {
+    if (nextTime && !nextDate) return toast.error("Choose the date for this time");
     if (
       !(await confirmAction({
         title: "Save the next case date?",
@@ -1187,15 +1296,13 @@ function CaseDetail({
       })
       .eq("id", c.id);
     if (error) return toast.error(error.message);
-    await db
-      .from("legal_case_notes")
-      .insert({
-        case_id: c.id,
-        kind: "hearing",
-        note: nextDate
-          ? `Next case date set to ${d(nextDate)}${nextTime ? ` at ${tm(nextTime)}` : ""}`
-          : "Next case date cleared",
-      });
+    await db.from("legal_case_notes").insert({
+      case_id: c.id,
+      kind: "hearing",
+      note: nextDate
+        ? `Next case date set to ${d(nextDate)}${nextTime ? ` at ${tm(nextTime)}` : ""}`
+        : "Next case date cleared",
+    });
     void logActivity({
       module: "Case Desk",
       action: "update",
@@ -1204,7 +1311,7 @@ function CaseDetail({
       entityLabel: c.case_number,
       details: { next_hearing_on: nextDate, next_hearing_time: nextTime },
     });
-    toast.success("Next case date saved; Legal and Leadership are notified");
+    toast.success(nextDate ? "Next case date saved; Legal and Leadership are notified" : "Next case date cleared");
     onChanged();
     reload();
   };
@@ -1231,6 +1338,29 @@ function CaseDetail({
       setBusy(false);
       reload();
     }
+  };
+  const removeDoc = async (doc: { id: string; path: string; title: string | null; file_name: string }) => {
+    if (
+      !(await confirmAction({
+        title: `Delete "${doc.title || doc.file_name}"?`,
+        description: "The file is removed from this case and cannot be recovered.",
+        confirmText: "Delete document",
+        destructive: true,
+      }))
+    )
+      return;
+    const { error } = await db.from("legal_case_documents").delete().eq("id", doc.id);
+    if (error) return toast.error(error.message);
+    await supabase.storage.from("legal-docs").remove([doc.path]);
+    void logActivity({
+      module: "Case Desk",
+      action: "delete",
+      entityType: "legal_case_document",
+      entityId: c.id,
+      entityLabel: `${c.case_number} · ${doc.title || doc.file_name}`,
+    });
+    toast.success("Document deleted");
+    reload();
   };
   const viewFile = useFileViewer();
   const { canSwitch } = useCurrentPermissions();
@@ -1261,25 +1391,20 @@ function CaseDetail({
   };
   const addNote = async () => {
     if (!note.trim()) return;
-    if (
-      !(await confirmAction({
-        title: "Add this update to the case?",
-        confirmText: "Yes, add",
-        cancelText: "Keep editing",
-      }))
-    )
-      return;
-    const { error } = await db
-      .from("legal_case_notes")
-      .insert({ case_id: c.id, note: note.trim() });
+    const { error } = await db.from("legal_case_notes").insert({ case_id: c.id, note: note.trim() });
     if (error) return toast.error(error.message);
     setNote("");
+    toast.success("Update added");
     reload();
   };
   const setStatus = async (s: string) => {
     if (
       !(await confirmAction({
         title: `Change status to "${STATUS[s].label}"?`,
+        description:
+          s === "closed"
+            ? "Reminders stop for a closed case. Record the outcome with “Edit details” if it isn't written yet."
+            : undefined,
         confirmText: "Yes, change",
         cancelText: "Keep as is",
       }))
@@ -1305,9 +1430,20 @@ function CaseDetail({
     reload();
   };
   const del = async () => {
-    if (!confirm(`Delete case ${c.case_number}? This cannot be undone.`)) return;
+    if (
+      !(await confirmAction({
+        title: `Delete case ${c.case_number}?`,
+        description:
+          "Its hearings, court history, money entries, timeline and documents are deleted too. This cannot be undone — closing the case keeps the record.",
+        confirmText: "Delete case",
+        destructive: true,
+      }))
+    )
+      return;
+    const paths = (extra.data?.docs ?? []).map((x) => x.path);
     const { error } = await db.from("legal_cases").delete().eq("id", c.id);
     if (error) return toast.error(error.message);
+    if (paths.length) await supabase.storage.from("legal-docs").remove(paths);
     void logActivity({
       module: "Case Desk",
       action: "delete",
@@ -1315,202 +1451,280 @@ function CaseDetail({
       entityId: c.id,
       entityLabel: `${c.case_number} ${c.title}`,
     });
+    toast.success(`Case ${c.case_number} deleted`);
     onChanged();
     onClose();
   };
-  const info: Array<[string, string]> = [
-    ["Type", typeName(c.case_type_id)],
+  const closed = c.status === "closed";
+  const people: Array<[string, string]> = [
     ["Filed by", personName(c.filed_by_id ?? null)],
     ["Handled by", personName(c.owner_id)],
-    ["Employee", personName(c.employee_id)],
-    ["Client / party", c.party_name ?? "—"],
-    ["State", c.state ?? "—"],
-    ["Site", unitName(c.unit_id)],
+    ["Representative", personName(c.representative_id ?? null)],
     [
       "Advocate",
       advocate
         ? `${advocate.name}${advocate.kind === "retainer" ? " (retainer)" : ""}${advocate.phone ? ` · ${advocate.phone}` : ""}`
         : "—",
     ],
-    ["Representative", personName(c.representative_id ?? null)],
+  ];
+  const facts: Array<[string, string]> = [
+    ["Type", typeName(c.case_type_id)],
+    ["Client / party", c.party_name ?? "—"],
     ["Opposite party", c.opposing_party ?? "—"],
+    ["Employee", personName(c.employee_id)],
+    ["Site", unitName(c.unit_id)],
+    ["State", c.state ?? "—"],
     ["Court / authority", c.court_or_authority ?? "—"],
     ["Reference no.", c.reference_no ?? "—"],
-    [
-      "Amount",
-      c.amount_involved != null ? `₹${Number(c.amount_involved).toLocaleString("en-IN")}` : "—",
-    ],
+    ["Amount", c.amount_involved != null ? `₹${Number(c.amount_involved).toLocaleString("en-IN")}` : "—"],
     ["Filed on", d(c.filed_on)],
-    [
-      "Next case date",
-      c.next_hearing_on
-        ? `${d(c.next_hearing_on)}${c.next_hearing_time ? ` ${tm(c.next_hearing_time)}` : ""}`
-        : "—",
-    ],
+    ...(closed ? ([["Closed on", d(c.closed_at)]] as Array<[string, string]>) : []),
     ["Last updated", d(c.updated_at)],
   ];
+  const docs = extra.data?.docs ?? [];
+  const notes = extra.data?.notes ?? [];
+  const author = (id: string | null) => (id ? (extra.data?.authors.get(id) ?? personName(id)) : "System");
+  const Facts = ({ title, items }: { title: string; items: Array<[string, string]> }) => (
+    <div className="rounded-2xl bg-secondary/50 p-3">
+      <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</div>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs sm:grid-cols-3">
+        {items.map(([k, v]) => (
+          <div key={k} className="min-w-0">
+            <dt className="text-muted-foreground">{k}</dt>
+            <dd className="capitalize-first break-words font-medium text-foreground">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] sm:max-w-4xl overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="pr-6">
-            {c.case_number} · {c.title}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4 text-sm">
-          <div className="flex flex-wrap items-center gap-1.5">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+        <DialogHeader className="space-y-2 text-left">
+          <div className="flex flex-wrap items-center gap-1.5 pr-6 text-xs text-muted-foreground">
+            <span className="font-medium tabular-nums">{c.case_number}</span>
+            <span>·</span>
+            <span>{typeName(c.case_type_id)}</span>
             <PriorityBadge p={c.priority} />
+            <Countdown date={c.next_hearing_on} time={c.next_hearing_time} closed={closed} />
+          </div>
+          <DialogTitle className="pr-6 text-lg leading-snug">{c.title}</DialogTitle>
+          <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Case status">
             {Object.entries(STATUS).map(([k, s]) => (
               <button
                 key={k}
+                type="button"
+                role="radio"
+                aria-checked={c.status === k}
                 disabled={!canEdit || c.status === k}
                 onClick={() => setStatus(k)}
                 className={cn(
-                  "rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-border",
-                  c.status === k ? s.cls : "text-muted-foreground hover:bg-muted",
+                  "rounded-full px-3 py-1 text-xs font-medium ring-1 ring-border transition-colors disabled:cursor-default",
+                  c.status === k ? cn(s.cls, "ring-transparent") : "text-muted-foreground enabled:hover:bg-muted",
                 )}
               >
                 {s.label}
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/40 p-3 text-xs sm:grid-cols-3">
-            {info.map(([k, v]) => (
-              <div key={k}>
-                <div className="text-muted-foreground">{k}</div>
-                <div className="capitalize-first">{v}</div>
-              </div>
-            ))}
-          </div>
-          {canEdit && c.status !== "closed" && (
-            <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border p-3">
-              <div className="flex items-center gap-1.5 text-xs font-medium">
-                <CalendarClock className="h-4 w-4 text-primary" />
-                Next case date
-              </div>
-              <Input
-                type="date"
-                className="h-8 w-40"
-                value={nextDate}
-                onChange={(e) => setNextDate(e.target.value)}
-              />
-              <Input
-                type="time"
-                className="h-8 w-28"
-                value={nextTime}
-                onChange={(e) => setNextTime(e.target.value)}
-              />
-              <Button size="sm" data-no-confirm="true" onClick={saveNext}>
-                Save date
-              </Button>
-              <Countdown date={c.next_hearing_on} time={c.next_hearing_time} />
-            </div>
-          )}
-          {c.employee_id && canSwitch("legal_cases", "employee_summary") && (
-            <Button size="sm" variant="outline" onClick={() => setShowSummary(true)}>
-              View employee summary — {personName(c.employee_id)}
-            </Button>
+        </DialogHeader>
+        <RegisterTabs
+          label="Case sections"
+          value={section}
+          onChange={setSection}
+          items={[
+            { value: "overview", label: "Overview" },
+            { value: "hearings", label: "Hearings" },
+            { value: "court", label: "Court" },
+            { value: "money", label: "Money" },
+            { value: "documents", label: "Documents", count: docs.length },
+            { value: "timeline", label: "Timeline", count: notes.length },
+          ]}
+        />
+        <div className="space-y-4 text-sm">
+          {section === "overview" && (
+            <>
+              {canEdit && !closed && (
+                <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border p-3">
+                  <div className="flex items-center gap-1.5 text-xs font-medium">
+                    <CalendarClock className="h-4 w-4 text-primary" />
+                    Next case date
+                  </div>
+                  <Input
+                    type="date"
+                    aria-label="Next case date"
+                    className="h-9 w-40"
+                    value={nextDate}
+                    onChange={(e) => setNextDate(e.target.value)}
+                  />
+                  <Input
+                    type="time"
+                    aria-label="Time"
+                    className="h-9 w-28"
+                    value={nextTime}
+                    onChange={(e) => setNextTime(e.target.value)}
+                  />
+                  <Button size="sm" data-no-confirm="true" disabled={!dateChanged} onClick={saveNext}>
+                    Save date
+                  </Button>
+                  <span className="text-[11px] text-muted-foreground sm:ml-auto">
+                    After a hearing, record it under Hearings — its next date moves here.
+                  </span>
+                </div>
+              )}
+              <Facts title="Case" items={facts} />
+              <Facts title="People" items={people} />
+              {c.employee_id && canSwitch("legal_cases", "employee_summary") && (
+                <Button size="sm" variant="outline" onClick={() => setShowSummary(true)}>
+                  View employee summary — {personName(c.employee_id)}
+                </Button>
+              )}
+              {c.description && (
+                <div>
+                  <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Details</div>
+                  <p className="whitespace-pre-wrap">{c.description}</p>
+                </div>
+              )}
+              {c.outcome ? (
+                <p className="whitespace-pre-wrap rounded-2xl bg-primary/5 p-3 text-xs">
+                  <b>Outcome:</b> {c.outcome}
+                </p>
+              ) : (
+                closed && (
+                  <p className="rounded-2xl bg-accent/10 p-3 text-xs text-accent">
+                    This case is closed but no outcome is written yet.
+                    {canEdit ? " Use “Edit details” to record it." : ""}
+                  </p>
+                )
+              )}
+              {(advLog.data?.length ?? 0) > 0 && (
+                <div className="rounded-2xl border border-border p-3 text-xs">
+                  <div className="mb-1 text-sm font-medium">Advocate history</div>
+                  {advLog.data!.map((l) => (
+                    <div key={l.id}>
+                      {l.advocate_name} · {d(l.from_date)} – {l.to_date ? d(l.to_date) : "now"}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
           )}
           {showSummary && c.employee_id && (
             <EmployeeSummaryDialog candidateId={c.employee_id} onClose={() => setShowSummary(false)} />
           )}
-          <CourtHistory
-            caseId={c.id}
-            caseNumber={c.case_number}
-            caseState={c.state ?? null}
-            canEdit={canEdit}
-            onChanged={onChanged}
-          />
-          <HearingDiary
-            caseId={c.id}
-            caseNumber={c.case_number}
-            court={c.court_or_authority}
-            hearingOn={c.next_hearing_on}
-            hearingTime={c.next_hearing_time ?? null}
-            canEdit={canEdit}
-            canDelete={canDelete}
-            onChanged={onChanged}
-          />
-          <CaseMoney caseId={c.id} caseNumber={c.case_number} canEdit={canEdit} canDelete={canDelete} />
-          {(advLog.data?.length ?? 0) > 0 && (
-            <div className="rounded-lg border border-border p-3 text-xs">
-              <div className="mb-1 text-sm font-medium">Advocate history</div>
-              {advLog.data!.map((l) => (
-                <div key={l.id}>
-                  {l.advocate_name} · {d(l.from_date)} – {l.to_date ? d(l.to_date) : "now"}
+          {section === "court" && (
+            <CourtHistory
+              caseId={c.id}
+              caseNumber={c.case_number}
+              caseState={c.state ?? null}
+              canEdit={canEdit}
+              onChanged={() => {
+                onChanged();
+                reload();
+              }}
+            />
+          )}
+          {section === "hearings" && (
+            <HearingDiary
+              caseId={c.id}
+              caseNumber={c.case_number}
+              court={c.court_or_authority}
+              hearingOn={c.next_hearing_on}
+              hearingTime={c.next_hearing_time ?? null}
+              canEdit={canEdit}
+              canDelete={canDelete}
+              onChanged={() => {
+                onChanged();
+                reload();
+              }}
+            />
+          )}
+          {section === "money" && (
+            <CaseMoney caseId={c.id} caseNumber={c.case_number} canEdit={canEdit} canDelete={canDelete} />
+          )}
+          {section === "documents" && (
+            <div>
+              {canEdit && <NamedDocumentsPicker value={pending} onChange={setPending} disabled={busy} />}
+              {pending.length > 0 && (
+                <div className="mt-3 flex justify-end">
+                  <Button size="sm" disabled={busy} data-no-confirm="true" onClick={upload}>
+                    {busy ? "Saving…" : "Save documents"}
+                  </Button>
                 </div>
-              ))}
-            </div>
-          )}
-          {c.description && <p className="whitespace-pre-wrap">{c.description}</p>}
-          {c.outcome && (
-            <p className="whitespace-pre-wrap rounded-lg bg-primary/5 p-2 text-xs">
-              <b>Outcome:</b> {c.outcome}
-            </p>
-          )}
-          <div>
-            {canEdit ? (
-              <NamedDocumentsPicker value={pending} onChange={setPending} disabled={busy} />
-            ) : (
-              <h3 className="font-medium">Documents</h3>
-            )}
-            {pending.length > 0 && (
-              <div className="mt-3 flex justify-end">
-                <Button size="sm" disabled={busy} data-no-confirm="true" onClick={upload}>
-                  {busy ? "Saving…" : "Save documents"}
-                </Button>
-              </div>
-            )}
-            <div className="space-y-1">
-              {(extra.data?.docs ?? []).map((doc) => (
-                <SavedDocumentRow
-                  key={doc.id}
-                  title={doc.title || doc.file_name}
-                  filename={doc.file_name}
-                  date={d(doc.created_at)}
-                  onView={() => void openDoc(doc.path, doc.title || doc.file_name, doc.file_name)}
-                  onDownload={() =>
-                    void openDoc(doc.path, doc.title || doc.file_name, doc.file_name, true)
-                  }
-                />
-              ))}
-              {extra.data?.docs.length === 0 && (
-                <div className="text-xs text-muted-foreground">No documents yet.</div>
               )}
-            </div>
-          </div>
-          <div>
-            <div className="mb-1.5 font-medium">Timeline</div>
-            {canEdit && (
-              <div className="mb-2 flex gap-2">
-                <Input
-                  placeholder="Add an update, hearing note…"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                />
-                <Button size="sm" data-no-confirm="true" onClick={addNote}>
-                  Add
-                </Button>
+              <div className="space-y-1">
+                {docs.map((doc) => (
+                  <SavedDocumentRow
+                    key={doc.id}
+                    title={doc.title || doc.file_name}
+                    filename={doc.file_name}
+                    date={d(doc.created_at)}
+                    onView={() => void openDoc(doc.path, doc.title || doc.file_name, doc.file_name)}
+                    onDownload={() => void openDoc(doc.path, doc.title || doc.file_name, doc.file_name, true)}
+                    onDelete={canDelete ? () => void removeDoc(doc) : undefined}
+                  />
+                ))}
+                {!extra.isLoading && docs.length === 0 && (
+                  <div className="py-6 text-center text-xs text-muted-foreground">No documents yet.</div>
+                )}
               </div>
-            )}
-            <div className="space-y-1.5">
-              {(extra.data?.notes ?? []).map((n) => (
-                <div key={n.id} className="rounded-md bg-muted/40 px-2 py-1.5 text-xs">
-                  <div>{n.note}</div>
-                  <div className="text-muted-foreground">
-                    {personName(n.author_id)} ·{" "}
-                    {format(new Date(n.created_at), "dd MMM yyyy, h:mm a")}
-                  </div>
-                </div>
-              ))}
             </div>
-          </div>
+          )}
+          {section === "timeline" && (
+            <div>
+              {canEdit && (
+                <form
+                  className="mb-3 flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void addNote();
+                  }}
+                >
+                  <Input
+                    placeholder="Add an update, call note, instruction…"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                  />
+                  <Button type="submit" size="sm" className="h-10" data-confirm-title="Add this update to the case?" disabled={!note.trim()}>
+                    Add
+                  </Button>
+                </form>
+              )}
+              <ol className="relative space-y-3 border-l border-border pl-4">
+                {notes.map((n) => (
+                  <li key={n.id} className="relative text-xs">
+                    <span
+                      className={cn(
+                        "absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full ring-2 ring-background",
+                        n.kind === "status"
+                          ? "bg-primary"
+                          : n.kind === "hearing"
+                            ? "bg-accent"
+                            : n.kind === "court"
+                              ? "bg-primary/50"
+                              : "bg-muted-foreground/50",
+                      )}
+                    />
+                    <div className="text-foreground">{n.note}</div>
+                    <div className="text-muted-foreground">
+                      {author(n.author_id)} · {format(new Date(n.created_at), "dd MMM yyyy, h:mm a")}
+                    </div>
+                  </li>
+                ))}
+                {!extra.isLoading && notes.length === 0 && (
+                  <li className="text-xs text-muted-foreground">Nothing recorded yet.</li>
+                )}
+              </ol>
+            </div>
+          )}
         </div>
-        <DialogFooter>
-          {canDelete && (
-            <Button variant="ghost" onClick={del}>
-              Delete
+        <DialogFooter className="gap-2 sm:justify-between">
+          {canDelete ? (
+            <Button variant="ghost" className="text-destructive hover:text-destructive" data-no-confirm="true" onClick={del}>
+              Delete case
             </Button>
+          ) : (
+            <span />
           )}
           {canEdit && (
             <Button variant="outline" onClick={onEdit}>

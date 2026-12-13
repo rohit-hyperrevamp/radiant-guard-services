@@ -92,6 +92,7 @@ export function AdvocatesTab({ canEdit }: { canEdit: boolean }) {
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         {list.map((a) => {
           const used = (log.data ?? []).filter((l) => l.advocate_id === a.id);
+          const caseCount = new Set(used.map((l) => l.legal_cases?.case_number ?? l.id)).size;
           return (
             <div key={a.id} className="border-b border-border last:border-0">
               <button data-panel="true" className="flex w-full items-center gap-3 p-3 text-left hover:bg-accent/5" onClick={() => setOpen(open === a.id ? null : a.id)}>
@@ -105,7 +106,7 @@ export function AdvocatesTab({ canEdit }: { canEdit: boolean }) {
                     {a.engaged_on ? ` · engaged ${d(a.engaged_on)}` : ""}
                   </div>
                 </div>
-                <span className="text-xs text-muted-foreground">{used.length} case{used.length === 1 ? "" : "s"}</span>
+                <span className="text-xs text-muted-foreground">{caseCount} case{caseCount === 1 ? "" : "s"}</span>
                 {!a.is_active && <span className="rounded-full bg-muted px-2 text-[11px]">Inactive</span>}
               </button>
               {open === a.id && (

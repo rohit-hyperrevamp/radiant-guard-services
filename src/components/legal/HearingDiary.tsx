@@ -26,7 +26,8 @@ type Entry = {
   next_purpose: string | null;
 };
 const d = (v?: string | null) => (v ? format(new Date(v), "dd MMM yyyy") : "—");
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => format(new Date(), "yyyy-MM-dd");
+const tm = (t?: string | null) => (t ? format(new Date(`2000-01-01T${t}`), "h:mm a") : "");
 
 /** Hearing diary: what happened on each date. Saving a next date also moves the case's next hearing (reminders follow it). */
 export function HearingDiary({
@@ -75,6 +76,9 @@ export function HearingDiary({
 
   const save = async () => {
     if (!f?.hearing_on) return toast.error("Enter the hearing date");
+    if (f.next_hearing_on && f.next_hearing_on <= f.hearing_on)
+      return toast.error("The next date must be after this hearing's date");
+    if (f.next_hearing_time && !f.next_hearing_on) return toast.error("Choose the next date for this time");
     setBusy(true);
     const payload = {
       case_id: caseId,
@@ -97,11 +101,30 @@ export function HearingDiary({
       setBusy(false);
       return toast.error(res.error.message);
     }
-    if (payload.next_hearing_on && (!hearingOn || payload.next_hearing_on >= (hearingOn ?? ""))) {
-      await db
+    // The latest hearing's next date is the case's next date — also when the court brings it forward.
+    const latest = (q.data ?? []).filter((e) => e.id !== f.id).every((e) => e.hearing_on <= payload.hearing_on);
+    if (
+      latest &&
+      payload.next_hearing_on &&
+      (payload.next_hearing_on !== hearingOn || (payload.next_hearing_time?.slice(0, 5) ?? null) !== (hearingTime?.slice(0, 5) ?? null))
+    ) {
+      const up = await db
         .from("legal_cases")
         .update({ next_hearing_on: payload.next_hearing_on, next_hearing_time: payload.next_hearing_time })
         .eq("id", caseId);
+      if (up.error) toast.error(`Diary saved, but the case's next date could not be moved: ${up.error.message}`);
+      else
+        await db.from("legal_case_notes").insert({
+          case_id: caseId,
+          kind: "hearing",
+          note: `Hearing on ${d(payload.hearing_on)} recorded · next date ${d(payload.next_hearing_on)}${payload.next_hearing_time ? ` at ${tm(payload.next_hearing_time)}` : ""}${payload.next_purpose ? ` (${payload.next_purpose})` : ""}`,
+        });
+    } else if (!f.id) {
+      await db.from("legal_case_notes").insert({
+        case_id: caseId,
+        kind: "hearing",
+        note: `Hearing on ${d(payload.hearing_on)} recorded${payload.purpose ? ` · ${payload.purpose}` : ""}`,
+      });
     }
     await logActivity({
       module: "Case Desk",
@@ -194,7 +217,7 @@ export function HearingDiary({
               <Input value={f.next_purpose ?? ""} onChange={(e) => set("next_purpose", e.target.value)} />
             </label>
           </div>
-          <p className="text-[11px] text-muted-foreground">The next date becomes the case's next hearing, and reminders follow it.</p>
+          <p className="text-[11px] text-muted-foreground">On the latest hearing, the next date becomes the case's next case date (even if brought forward), and reminders follow it.</p>
           <div className="flex gap-2">
             <Button size="sm" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
             <Button size="sm" variant="ghost" onClick={() => setF(null)}>Cancel</Button>
@@ -211,7 +234,7 @@ export function HearingDiary({
               <div className="flex items-start justify-between gap-2">
                 <div className="font-medium text-foreground">
                   {d(e.hearing_on)}
-                  {e.hearing_time ? ` · ${e.hearing_time.slice(0, 5)}` : ""}
+                  {e.hearing_time ? ` · ${tm(e.hearing_time)}` : ""}
                   {e.purpose ? ` · ${e.purpose}` : ""}
                 </div>
                 <div className="flex gap-1">
@@ -241,7 +264,7 @@ export function HearingDiary({
               {e.next_hearing_on && (
                 <p className="mt-1 text-muted-foreground">
                   Next: <b className="text-foreground">{d(e.next_hearing_on)}</b>
-                  {e.next_hearing_time ? ` ${e.next_hearing_time.slice(0, 5)}` : ""}
+                  {e.next_hearing_time ? ` ${tm(e.next_hearing_time)}` : ""}
                   {e.next_purpose ? ` · ${e.next_purpose}` : ""}
                 </p>
               )}

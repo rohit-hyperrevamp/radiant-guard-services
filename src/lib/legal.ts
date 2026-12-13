@@ -88,7 +88,7 @@ export function useLegalMasters() {
 /** Find a saved party by name (case-insensitive) or save a new one. */
 export async function ensureParty(name: string, extra: Partial<Party> = {}): Promise<string> {
   const n = name.trim();
-  const found = await db.from("legal_parties").select("id").ilike("name", n.replace(/[%_]/g, "\\$&")).maybeSingle();
+  const found = await db.from("legal_parties").select("id").ilike("name", n.replace(/[%_]/g, "\\$&")).limit(1).maybeSingle();
   if (found.data?.id) return found.data.id as string;
   const { data, error } = await db
     .from("legal_parties")
@@ -101,7 +101,7 @@ export async function ensureParty(name: string, extra: Partial<Party> = {}): Pro
 
 export async function ensureAdvocate(name: string, kind: Advocate["kind"] = "retainer"): Promise<string> {
   const n = name.trim();
-  const found = await db.from("legal_advocates").select("id").ilike("name", n.replace(/[%_]/g, "\\$&")).maybeSingle();
+  const found = await db.from("legal_advocates").select("id").ilike("name", n.replace(/[%_]/g, "\\$&")).limit(1).maybeSingle();
   if (found.data?.id) return found.data.id as string;
   const { data, error } = await db.from("legal_advocates").insert({ name: n, kind }).select("id").single();
   if (error) throw error;
@@ -110,7 +110,7 @@ export async function ensureAdvocate(name: string, kind: Advocate["kind"] = "ret
 
 export async function ensureCourt(name: string, state = ""): Promise<string> {
   const n = name.trim();
-  const found = await db.from("legal_courts").select("id").eq("name", n).eq("state", state).eq("city", "").maybeSingle();
+  const found = await db.from("legal_courts").select("id").eq("name", n).eq("state", state).eq("city", "").limit(1).maybeSingle();
   if (found.data?.id) return found.data.id as string;
   const { data, error } = await db
     .from("legal_courts")

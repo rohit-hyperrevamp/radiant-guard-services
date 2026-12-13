@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
+import { confirmAction } from "@/components/ConfirmProvider";
 
 export const Route = createFileRoute("/admin/case-type-manager")({
   head: () => ({
@@ -55,7 +56,15 @@ function CaseTypes() {
     refresh();
   };
   const remove = async (t: T) => {
-    if (!confirm(`Delete "${t.name}"? Cases using it keep their data but lose the type.`)) return;
+    if (
+      !(await confirmAction({
+        title: `Delete "${t.name}"?`,
+        description: "Cases using it keep their data but lose the type. Switching it off hides it from new cases instead.",
+        confirmText: "Delete type",
+        destructive: true,
+      }))
+    )
+      return;
     const { error } = await db.from("legal_case_types").delete().eq("id", t.id);
     if (error) return toast.error(error.message);
     void logActivity({ module: "Case Types", action: "delete", entityType: "case_type", entityId: t.id, entityLabel: t.name });

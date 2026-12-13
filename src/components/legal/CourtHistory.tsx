@@ -95,7 +95,8 @@ export function CourtHistory({
         cid = null;
       }
     }
-    await db.from("legal_case_courts").update({ is_current: false }).eq("case_id", caseId);
+    const prev = await db.from("legal_case_courts").update({ is_current: false }).eq("case_id", caseId);
+    if (prev.error) return toast.error(prev.error.message);
     const { error } = await db.from("legal_case_courts").insert({
       case_id: caseId,
       court_id: cid,
@@ -107,10 +108,11 @@ export function CourtHistory({
       is_current: true,
     });
     if (error) return toast.error(error.message);
-    await db
+    const up = await db
       .from("legal_cases")
       .update({ court_or_authority: name, reference_no: ref.trim() || null, ...(state ? { state } : {}) })
       .eq("id", caseId);
+    if (up.error) toast.error(`History saved, but the case's current court could not be updated: ${up.error.message}`);
     await db.from("legal_case_notes").insert({
       case_id: caseId,
       kind: "court",

@@ -2,7 +2,7 @@ import { matchesSearch } from "@/lib/search-match";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Download, FileText, Plus } from "lucide-react";
+import { Download, FileText, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ import {
 } from "@/lib/legal";
 import { logActivity } from "@/lib/activity-log";
 import { cn } from "@/lib/utils";
+import { RegisterTabs } from "@/components/RegisterCard";
 import { errorText } from "@/lib/form-copy";
 
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -53,11 +54,30 @@ type Notice = {
 const STATUS: Record<string, string> = { draft: "Draft", sent: "Sent", replied: "Replied", closed: "Closed" };
 const MODES = ["RPAD", "Speed Post", "Registered Post A.D.", "Email", "Hand delivery", "Courier"];
 
-export function NoticesTab({ canEdit, cases }: { canEdit: boolean; cases: { id: string; case_number: string; title: string }[] }) {
+/** Reply due = sent date + days to comply (only while the notice is out and unanswered). */
+const replyDue = (n: Notice) => {
+  if (n.status !== "sent" || !n.sent_on || n.deadline_days == null) return null;
+  const due = new Date(n.sent_on + "T00:00:00");
+  due.setDate(due.getDate() + Number(n.deadline_days));
+  const t = new Date();
+  t.setHours(0, 0, 0, 0);
+  return { date: format(due, "yyyy-MM-dd"), days: Math.round((due.getTime() - t.getTime()) / 86400000) };
+};
+
+export function NoticesTab({
+  canEdit,
+  canDelete = false,
+  cases,
+}: {
+  canEdit: boolean;
+  canDelete?: boolean;
+  cases: { id: string; case_number: string; title: string }[];
+}) {
   const qc = useQueryClient();
   const m = useLegalMasters();
   const [editing, setEditing] = useState<Notice | null>(null);
   const [q, setQ] = useState("");
+  const [statusF, setStatusF] = useState("all");
   const list = useQuery({
     queryKey: ["legal-notices"],
     queryFn: async () => {
@@ -92,9 +112,36 @@ export function NoticesTab({ canEdit, cases }: { canEdit: boolean; cases: { id: 
     sent_on: null,
     };
   };
-  const rows = (list.data ?? []).filter((n) =>
-    matchesSearch(q, [n.notice_number, n.to_name, n.subject, n.status]),
+  const all = list.data ?? [];
+  const rows = all.filter(
+    (n) =>
+      (statusF === "all" ||
+        (statusF === "due" ? (replyDue(n)?.days ?? 1) < 0 : n.status === statusF)) &&
+      matchesSearch(q, [n.notice_number, n.to_name, n.subject, STATUS[n.status]]),
   );
+  const overdueCount = all.filter((n) => (replyDue(n)?.days ?? 1) < 0).length;
+  const remove = async (n: Notice) => {
+    if (
+      !(await confirmAction({
+        title: `Delete draft ${n.notice_number}?`,
+        description: "Only drafts can be deleted; sent notices stay on record.",
+        confirmText: "Delete draft",
+        destructive: true,
+      }))
+    )
+      return;
+    const { error } = await db.from("legal_notices").delete().eq("id", n.id);
+    if (error) return toast.error(error.message);
+    void logActivity({
+      module: "Case Desk",
+      action: "delete",
+      entityType: "legal_notice",
+      entityId: n.id,
+      entityLabel: `${n.notice_number} ${n.subject}`,
+    });
+    toast.success("Draft deleted");
+    qc.invalidateQueries({ queryKey: ["legal-notices"] });
+  };
   const signer = (n: Notice) => {
     const a = m.data?.advocates.find((x) => x.id === n.advocate_id);
     return a
@@ -124,8 +171,24 @@ export function NoticesTab({ canEdit, cases }: { canEdit: boolean; cases: { id: 
           </Button>
         )}
       </div>
+      <RegisterTabs
+        label="Notice status"
+        value={statusF}
+        onChange={setStatusF}
+        items={[
+          { value: "all", label: "All", count: all.length },
+          ...Object.entries(STATUS).map(([value, label]) => ({
+            value,
+            label,
+            count: all.filter((n) => n.status === value).length,
+          })),
+          ...(overdueCount ? [{ value: "due", label: "Reply overdue", count: overdueCount }] : []),
+        ]}
+      />
       <div className="overflow-hidden rounded-xl border border-border bg-card">
-        {rows.map((n) => (
+        {rows.map((n) => {
+          const due = replyDue(n);
+          return (
           <div key={n.id} className="flex items-center gap-3 border-b border-border p-3 last:border-0">
             <FileText className="h-4 w-4 shrink-0 text-primary" />
             <button data-panel="true" className="min-w-0 flex-1 text-left" onClick={() => setEditing(n)}>
@@ -135,16 +198,39 @@ export function NoticesTab({ canEdit, cases }: { canEdit: boolean; cases: { id: 
               </div>
               <div className="truncate text-xs text-muted-foreground">
                 To {n.to_name || "—"} · {d(n.notice_date)} · {n.mode}
+                {n.case_id ? ` · ${cases.find((c) => c.id === n.case_id)?.case_number ?? ""}` : ""}
               </div>
             </button>
+            {due && (
+              <span
+                className={cn(
+                  "hidden whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium sm:inline",
+                  due.days < 0 ? "bg-destructive/15 text-destructive" : due.days <= 3 ? "bg-accent/15 text-accent" : "bg-muted text-muted-foreground",
+                )}
+              >
+                {due.days < 0 ? `Reply ${-due.days}d overdue` : due.days === 0 ? "Reply due today" : `Reply due ${d(due.date)}`}
+              </span>
+            )}
             <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", n.status === "draft" ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary")}>
               {STATUS[n.status]}
             </span>
             <Button size="icon" variant="ghost" aria-label="Download PDF" onClick={() => void pdf(n)}>
               <Download className="h-4 w-4" />
             </Button>
+            {canDelete && n.status === "draft" && (
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={`Delete draft ${n.notice_number}`}
+                className="text-muted-foreground hover:text-destructive"
+                onClick={() => void remove(n)}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            )}
           </div>
-        ))}
+          );
+        })}
         {!list.isLoading && rows.length === 0 && <div className="p-8 text-center text-sm text-muted-foreground">No legal notices yet.</div>}
       </div>
       {editing && (
@@ -193,11 +279,29 @@ function NoticeEditor({
     ...(m.data?.customers ?? []).map((c) => ({ value: `c:${c.id}`, label: c.name, hint: `Our client${c.code ? ` · ${c.code}` : ""}${c.billing_state ? ` · ${c.billing_state}` : ""}` })),
     ...(m.data?.parties ?? []).map((p) => ({ value: `p:${p.id}`, label: p.name, hint: `Saved party${p.state ? ` · ${p.state}` : ""}` })),
   ];
-  const applyTemplate = (key = f.template, n = f) => {
+  const templateText = (key: string, n: Notice) => {
     const t = NOTICE_TEMPLATES.find((x) => x.key === key) ?? NOTICE_TEMPLATES[0];
     const caseRef = cases.find((c) => c.id === n.case_id)?.case_number;
     const ctx = { company, toName: n.to_name, amount: n.demand_amount, deadline: n.deadline_days, employee: n.to_name, caseRef };
-    setF({ ...n, template: key, subject: t.subject(ctx), body: t.body(ctx) });
+    return { subject: t.subject(ctx), body: t.body(ctx) };
+  };
+  // Never overwrite hand-edited text without asking.
+  const applyTemplate = async (key = f.template, n = f) => {
+    const current = templateText(n.template, n);
+    const edited = n.body.trim() && n.body.trim() !== current.body.trim();
+    if (
+      edited &&
+      !(await confirmAction({
+        title: "Replace the notice text?",
+        description: "You have edited the text. Filling from the notice type replaces the subject and text.",
+        confirmText: "Replace text",
+        cancelText: "Keep my text",
+      }))
+    ) {
+      if (key !== n.template) setF({ ...n, template: key });
+      return;
+    }
+    setF({ ...n, template: key, ...templateText(key, n) });
   };
   const pickParty = (v: string) => {
     setTypedParty(null);
@@ -238,8 +342,11 @@ function NoticeEditor({
       if (typedParty) party_id = await ensureParty(typedParty, { address: f.to_address });
       let advocate_id = f.advocate_id;
       if (typedAdvocate) advocate_id = await ensureAdvocate(typedAdvocate);
-      const { id, notice_number, ...rest } = f;
-      void notice_number;
+      const { id, notice_number, created_at, updated_at, created_by, ...rest } = f as Notice & {
+        created_at?: string;
+        updated_at?: string;
+        created_by?: string;
+      };
       const payload = { ...rest, party_id, advocate_id, sent_on: f.status === "sent" && !f.sent_on ? new Date().toISOString().slice(0, 10) : f.sent_on };
       const res = id
         ? await db.from("legal_notices").update(payload).eq("id", id).select("*").single()
@@ -275,7 +382,7 @@ function NoticeEditor({
         <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
           <label className="space-y-1">
             <span className="text-muted-foreground">Notice type</span>
-            <SearchSelect disabled={ro} value={f.template} onChange={(v) => applyTemplate(v)} options={NOTICE_TEMPLATES.map((t) => ({ value: t.key, label: t.label }))} />
+            <SearchSelect disabled={ro} value={f.template} onChange={(v) => void applyTemplate(v)} options={NOTICE_TEMPLATES.map((t) => ({ value: t.key, label: t.label }))} />
           </label>
           <label className="space-y-1">
             <span className="text-muted-foreground">Date</span>
@@ -301,7 +408,9 @@ function NoticeEditor({
           </label>
           <label className="space-y-1">
             <span className="text-muted-foreground">Or an employee</span>
-            <EmployeePicker value={f.employee_id ?? ""} onChange={(v) => void pickEmployee(v)} placeholder="Search employee" />
+            <div className={cn(ro && "pointer-events-none opacity-60")} aria-disabled={ro}>
+              <EmployeePicker value={f.employee_id ?? ""} onChange={(v) => void pickEmployee(v)} placeholder="Search employee" />
+            </div>
           </label>
           <label className="space-y-1">
             <span className="text-muted-foreground">To (name) *</span>
@@ -361,7 +470,7 @@ function NoticeEditor({
           </label>
           <div className="flex items-end">
             {canEdit && (
-              <Button type="button" variant="outline" className="w-full" onClick={() => applyTemplate()}>
+              <Button type="button" variant="outline" className="w-full" onClick={() => void applyTemplate()}>
                 Fill text from notice type
               </Button>
             )}
