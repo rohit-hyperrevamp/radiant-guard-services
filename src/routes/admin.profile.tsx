@@ -1,5 +1,6 @@
 import { MyLiveStatusCard } from "@/components/MyLiveStatusCard";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
+import { AssetsHeld } from "@/components/assets/AssetsHeld";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -877,6 +878,8 @@ function ProfilePage() {
         <aside className="min-w-0 space-y-4 lg:h-full lg:overflow-y-auto lg:pr-1">
           {/* Wrapper keeps the card's h-full from stretching it to the whole aside height. */}
           <div className="shrink-0"><MyDocumentFollowup /></div>
+          {/* Company items issued to me (Asset Manager); hidden when none were ever issued. */}
+          <AssetsHeld candidateId={profile.id} className="shrink-0" />
       <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
         <div className="flex flex-col items-center gap-4 p-5 text-center">
           <div className="relative shrink-0">

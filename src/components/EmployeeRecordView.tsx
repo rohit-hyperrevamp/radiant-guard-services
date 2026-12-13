@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmployeeAvatar } from "@/components/EmployeeAvatar";
 import { SensitiveValue } from "@/components/SensitiveValue";
+import { AssetsHeld } from "@/components/assets/AssetsHeld";
 import type { SensitiveField } from "@/lib/sensitive";
 import { cn } from "@/lib/utils";
 
@@ -176,6 +177,7 @@ export function EmployeeRecordView({
                 </section>
               );
             })}
+            <AssetsHeld candidateId={r.id} className="rounded-xl border-border/60 p-3" />
             {sendingBack && (
               <div className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
                 <div className="text-sm font-medium">What needs to change?</div>
