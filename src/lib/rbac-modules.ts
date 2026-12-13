@@ -367,13 +367,15 @@ export const RBAC_MODULES: ModuleDef[] = [
     label: "Tasks",
     path: "/admin/tasks",
     icon: ClipboardList,
-    // No row = default (leaders, Legal and managers with reports may assign;
-    // Leadership sees all). An explicit row decides.
+    // Everyone can receive, comment on and complete their own tasks. No row = default:
+    // create = back-office staff (not guards); view_all = none (Leadership has a role row);
+    // manage = view_all holders; labels = anyone who may create. An explicit row decides.
+    // Tasks are cancelled with a reason, never deleted (history stays).
     subModules: [
       { key: "create", label: "Create & assign tasks (Edit)", path: "/admin/tasks#create", icon: ClipboardList },
       { key: "view_all", label: "See everyone's tasks (View)", path: "/admin/tasks#view-all", icon: ClipboardList },
-      { key: "manage", label: "Change dates / cancel / reopen others' tasks (Edit)", path: "/admin/tasks#manage", icon: ClipboardList },
-      { key: "delete", label: "Delete tasks (Delete)", path: "/admin/tasks#delete", icon: ClipboardList },
+      { key: "manage", label: "Change dates / reassign / cancel / reopen others' tasks (Edit)", path: "/admin/tasks#manage", icon: ClipboardList },
+      { key: "labels", label: "Add & edit task labels (Edit)", path: "/admin/tasks#labels", icon: ClipboardList },
     ],
   },
   {
