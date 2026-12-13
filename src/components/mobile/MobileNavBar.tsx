@@ -53,8 +53,8 @@ export function MobileNavBar({
   );
 
   const nav = (
-    <nav aria-label="Primary" data-bottom-nav data-m3-nav>
-      <div className="mx-auto grid h-20 w-full max-w-xl grid-flow-col auto-cols-fr">
+    <nav aria-label="Primary" data-bottom-nav data-m3-nav data-glass="dock">
+      <div className="mx-auto grid h-full w-full grid-flow-col auto-cols-fr">
         {primary.map((it) => {
           const active = Boolean(it.active) && !moreActive;
           const label = t(shortNavLabel(it.label));

@@ -18,7 +18,7 @@ const LANG_KEY = "radiant.training.lang";
  * Floating "?" — asks which department you are from, then what you are stuck on, and lists the
  * training guides that answer it. A guide opens in My Training (`/admin/my-training?open=<id>`).
  */
-export function HelpFinder({ mobile = false }: { mobile?: boolean }) {
+export function HelpFinder({ mobile = false, inMenu = false }: { mobile?: boolean; inMenu?: boolean }) {
   const [open, setOpen] = useState(false);
   const [department, setDepartment] = useState<string | null>(null);
   const [step, setStep] = useState<"department" | "ask">("department");
@@ -53,6 +53,13 @@ export function HelpFinder({ mobile = false }: { mobile?: boolean }) {
     if (open && step === "ask") inputRef.current?.focus();
   }, [open, step]);
 
+  // Phones open help from the "More" sheet, so no floating button covers page content.
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener("radiant:help-open", onOpen);
+    return () => window.removeEventListener("radiant:help-open", onOpen);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -79,20 +86,26 @@ export function HelpFinder({ mobile = false }: { mobile?: boolean }) {
   return createPortal(
     <>
       {/* Fixed wrapper: global button styles set position: relative on buttons. */}
+      {!(mobile && inMenu && !open) && (
       <div
-        className={cn("fixed z-40", mobile ? "left-4" : "bottom-6 right-6")}
-        style={mobile ? { bottom: "calc(env(safe-area-inset-bottom) + 92px)" } : undefined}
+        className={cn("fixed z-40", mobile ? "right-4" : "bottom-6 right-6")}
+        style={mobile ? { bottom: "calc(env(safe-area-inset-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 14px)" } : undefined}
       >
         <button
           type="button"
           aria-label={open ? "Close help" : "Help — find a training guide"}
           data-testid="help-finder-button"
           onClick={() => setOpen((v) => !v)}
-          className="grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg outline-none transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring"
+          data-glass={mobile ? "pill" : undefined}
+          className={cn(
+            "grid place-items-center rounded-full outline-none transition-transform hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring",
+            mobile ? "relative h-11 w-11 text-foreground shadow-[var(--glass-shadow)]" : "h-12 w-12 bg-primary text-primary-foreground shadow-lg",
+          )}
         >
           {open ? <X className="h-5 w-5" /> : <CircleHelp className="h-6 w-6" />}
         </button>
       </div>
+      )}
 
       {open ? (
         <div
@@ -101,9 +114,9 @@ export function HelpFinder({ mobile = false }: { mobile?: boolean }) {
           data-testid="help-finder"
           className={cn(
             "fixed z-40 flex max-h-[70dvh] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[24px] border border-border/60 bg-card text-foreground shadow-2xl",
-            mobile ? "left-4" : "bottom-[84px] right-6",
+            mobile ? "inset-x-3 w-auto" : "bottom-[84px] right-6",
           )}
-          style={mobile ? { bottom: "calc(env(safe-area-inset-bottom) + 152px)" } : undefined}
+          style={mobile ? { bottom: "calc(env(safe-area-inset-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 74px)" } : undefined}
         >
           <div className="flex items-center gap-2 border-b border-border/50 px-4 py-3">
             {step === "ask" ? (

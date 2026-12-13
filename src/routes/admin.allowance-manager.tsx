@@ -46,6 +46,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
+import { duplicateFormulaMessage, findSameFormula } from "@/lib/formula-duplicate";
 import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/allowance-manager")({
@@ -458,6 +459,8 @@ function AllowanceManagerPage() {
         baseLabels={labelsFor(null)}
         onSubmit={async (p) => {
           try {
+            const same = p.calc_type === "percentage" ? findSameFormula(p, items) : null;
+            if (same) return duplicateFormulaMessage(same);
             await addMut.mutateAsync(p);
             toast.success("Allowance added");
             return null;
@@ -488,6 +491,8 @@ function AllowanceManagerPage() {
             setScopeAsk(null);
             if (!choice) return false;
             if (choice.kind === "copy") {
+              const same = findSameFormula(p, items, editing.id);
+              if (same) return duplicateFormulaMessage(same);
               await addMut.mutateAsync({ ...p, name: choice.name, display_name: choice.name, is_default: false });
               toast.success(`Saved as a new allowance “${choice.name}”. “${editing.name}” is unchanged.`);
             } else {

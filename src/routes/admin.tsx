@@ -726,6 +726,7 @@ function AdminLayout() {
           "fixed inset-x-0 top-0 z-30 hidden h-[84px] items-center gap-4 bg-frame pr-6 lg:flex",
           nativeShell && "lg:hidden",
         )}
+        data-glass="bar"
       >
         <div className={cn("flex shrink-0 items-center", collapsed ? "w-[84px] justify-center" : "w-[260px] pl-7")}>
           {collapsed ? (
@@ -833,6 +834,8 @@ function AdminLayout() {
           nativeShell && "lg:hidden",
           sidebarWidth,
         )}
+        data-glass="side"
+        data-collapsed={collapsed ? "true" : "false"}
       >
         {!collapsed && (
           <div className="px-7 pb-5 pt-4">
@@ -976,7 +979,7 @@ function AdminLayout() {
         </div>
       </main>
 
-      {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} /> : null}
+      {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} inMenu={mobileApp && !isGuard} /> : null}
 
       {/* Phone / native: Material navigation bar + "More" sheet + FAB */}
       {mobileApp && (() => {

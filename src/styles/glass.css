@@ -1,0 +1,209 @@
+/* Liquid glass chrome — the app frame (desktop top bar + sidebar, phone top bar + floating dock).
+ *
+ * Glass = a translucent tint over a soft ambient canvas, a strong backdrop blur, and an edge-lit
+ * rim (bright top-left, dim bottom-right) that imitates light bending through the glass edge the
+ * way iOS draws it. Content cards stay solid so tables and figures keep full contrast.
+ * Loaded after mobile-app.css: dock rules here replace the edge-to-edge Material bar.
+ */
+
+:root {
+  --glass-tint: color-mix(in oklab, var(--frame) 64%, transparent);
+  --glass-tint-strong: color-mix(in oklab, var(--frame) 78%, transparent);
+  --glass-blur: blur(26px) saturate(185%);
+  --glass-rim-a: rgb(255 255 255 / 0.95);
+  --glass-rim-b: rgb(255 255 255 / 0.18);
+  --glass-rim-c: rgb(255 255 255 / 0.55);
+  --glass-hairline: rgb(15 23 42 / 0.07);
+  --glass-shadow: 0 18px 40px -18px rgb(15 23 42 / 0.28), 0 2px 8px -2px rgb(15 23 42 / 0.08);
+  --glass-sheen: linear-gradient(160deg, rgb(255 255 255 / 0.55) 0%, rgb(255 255 255 / 0.08) 34%, rgb(255 255 255 / 0) 60%);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dock-h: 66px;
+  --dock-gap: 10px;
+}
+.dark {
+  --glass-tint: color-mix(in oklab, var(--frame) 58%, transparent);
+  --glass-tint-strong: color-mix(in oklab, var(--frame) 74%, transparent);
+  --glass-rim-a: rgb(255 255 255 / 0.30);
+  --glass-rim-b: rgb(255 255 255 / 0.04);
+  --glass-rim-c: rgb(255 255 255 / 0.14);
+  --glass-hairline: rgb(255 255 255 / 0.06);
+  --glass-shadow: 0 18px 44px -16px rgb(0 0 0 / 0.65), 0 2px 8px -2px rgb(0 0 0 / 0.4);
+  --glass-sheen: linear-gradient(160deg, rgb(255 255 255 / 0.10) 0%, rgb(255 255 255 / 0.02) 34%, rgb(255 255 255 / 0) 60%);
+}
+
+/* ---------------------------------------------------------------- */
+/* Ambient canvas behind the glass (soft brand light, no grid)       */
+/* ---------------------------------------------------------------- */
+.app-canvas {
+  background:
+    radial-gradient(48vw 42vh at 0% 0%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 70%),
+    radial-gradient(40vw 46vh at 0% 100%, color-mix(in oklab, #8b5cf6 10%, transparent), transparent 70%),
+    radial-gradient(46vw 40vh at 100% 0%, color-mix(in oklab, #06b6d4 10%, transparent), transparent 70%),
+    var(--frame) !important;
+}
+.dark .app-canvas {
+  background:
+    radial-gradient(48vw 42vh at 0% 0%, color-mix(in oklab, var(--accent) 20%, transparent), transparent 70%),
+    radial-gradient(40vw 46vh at 0% 100%, color-mix(in oklab, #8b5cf6 14%, transparent), transparent 70%),
+    radial-gradient(46vw 40vh at 100% 0%, color-mix(in oklab, #06b6d4 10%, transparent), transparent 70%),
+    var(--frame) !important;
+}
+
+/* ---------------------------------------------------------------- */
+/* Shared glass surface                                               */
+/* ---------------------------------------------------------------- */
+[data-glass] {
+  background: var(--glass-tint) !important;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  isolation: isolate;
+}
+/* Edge-lit rim: a 1px gradient border drawn with a mask, so the glass edge catches light. */
+[data-glass="side"]::after,
+[data-glass="dock"]::after,
+[data-glass="pill"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(150deg, var(--glass-rim-a) 0%, var(--glass-rim-b) 38%, var(--glass-rim-b) 62%, var(--glass-rim-c) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+/* Specular sheen across the top-left of the pane. */
+[data-glass="side"]::before,
+[data-glass="dock"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--glass-sheen);
+  pointer-events: none;
+  z-index: 0;
+}
+[data-glass] > * { position: relative; z-index: 1; }
+
+/* ---------------------------------------------------------------- */
+/* Desktop: glass top bar + floating glass sidebar                    */
+/* ---------------------------------------------------------------- */
+@media (min-width: 1024px) {
+  header[data-glass="bar"] {
+    box-shadow: 0 1px 0 var(--glass-hairline);
+  }
+  aside[data-glass="side"] {
+    left: 12px !important;
+    top: 88px !important;
+    bottom: 20px !important;
+    width: calc(var(--side-w, 260px) - 24px) !important;
+    border-radius: 28px;
+    box-shadow: var(--glass-shadow);
+    overflow: hidden;
+  }
+  aside[data-glass="side"][data-collapsed="true"] { --side-w: 84px; }
+  aside[data-glass="side"] nav { padding-left: 12px !important; padding-right: 12px !important; }
+  aside[data-glass="side"][data-collapsed="true"] nav { padding-left: 0 !important; padding-right: 0 !important; }
+  /* Welcome block sits inside the pane's padding. */
+  aside[data-glass="side"] > div:first-child:not(:last-child) { padding-left: 22px; padding-right: 18px; }
+}
+
+/* ---------------------------------------------------------------- */
+/* Phone / app: glass top bar                                         */
+/* ---------------------------------------------------------------- */
+header[data-m3-appbar][data-scrolled="true"] {
+  background: var(--glass-tint-strong) !important;
+  -webkit-backdrop-filter: var(--glass-blur) !important;
+  backdrop-filter: var(--glass-blur) !important;
+  box-shadow: 0 1px 0 var(--glass-hairline) !important;
+}
+
+/* ---------------------------------------------------------------- */
+/* Phone / app: floating liquid-glass dock                            */
+/* ---------------------------------------------------------------- */
+html[data-mobile-app] {
+  --m3-nav-h: calc(var(--dock-h) + var(--dock-gap));
+  --mobile-dock-clearance: calc(var(--dock-h) + var(--dock-gap) + env(safe-area-inset-bottom, 0px) + 12px);
+}
+nav[data-bottom-nav][data-m3-nav][data-glass="dock"] {
+  left: max(12px, env(safe-area-inset-left, 0px)) !important;
+  right: max(12px, env(safe-area-inset-right, 0px)) !important;
+  bottom: calc(var(--dock-gap) + env(safe-area-inset-bottom, 0px)) !important;
+  margin-inline: auto;
+  max-width: 520px;
+  height: var(--dock-h);
+  padding: 0 6px !important;
+  border-radius: 30px !important;
+  box-shadow: var(--glass-shadow) !important;
+  overflow: hidden !important;
+  transition: transform 0.38s var(--spring), opacity 0.2s ease !important;
+}
+nav[data-glass="dock"] > div {
+  height: 100% !important;
+  max-width: none !important;
+}
+nav[data-glass="dock"] [data-m3-dest] {
+  padding: 7px 0 6px;
+  border-radius: 24px;
+}
+nav[data-glass="dock"] [data-m3-dest] > span { gap: 2px !important; }
+nav[data-glass="dock"] [data-m3-indicator] {
+  height: 32px !important;
+  width: 52px !important;
+  transition: background-color 0.25s ease, color 0.25s ease, transform 0.45s var(--spring), box-shadow 0.25s ease;
+}
+nav[data-glass="dock"] [data-m3-indicator] svg { width: 22px !important; height: 22px !important; }
+nav[data-glass="dock"] [data-m3-indicator][data-active="true"] {
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 -1px 0 color-mix(in oklab, var(--accent) 22%, transparent);
+  animation: dock-pop 0.5s var(--spring);
+}
+.dark nav[data-glass="dock"] [data-m3-indicator][data-active="true"] {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+nav[data-glass="dock"] [data-m3-dest]:active [data-m3-indicator] { transform: scale(0.86); }
+nav[data-glass="dock"] [data-m3-label] { font-size: 11px !important; line-height: 14px !important; }
+@keyframes dock-pop {
+  0% { transform: scale(0.7); }
+  60% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+html[data-m3-sheet-open] nav[data-bottom-nav][data-glass="dock"] {
+  transform: translateY(calc(100% + 40px)) !important;
+  opacity: 0;
+}
+
+/* Content and the FAB clear the floating dock. */
+html[data-mobile-app] main[data-admin-scroll] {
+  padding-bottom: calc(var(--dock-h) + var(--dock-gap) + env(safe-area-inset-bottom, 0px) + 28px) !important;
+}
+html[data-mobile-app][data-has-fab] main[data-admin-scroll] {
+  padding-bottom: calc(var(--dock-h) + var(--dock-gap) + env(safe-area-inset-bottom, 0px) + var(--m3-fab-h, 56px) + 36px) !important;
+}
+[data-m3-fab] {
+  bottom: calc(var(--dock-h) + var(--dock-gap) + env(safe-area-inset-bottom, 0px) + 14px) !important;
+  border-radius: 20px !important;
+  transition: padding 0.22s cubic-bezier(0.2, 0, 0, 1), gap 0.22s, transform 0.4s var(--spring), filter 0.15s !important;
+}
+[data-m3-fab]:active { transform: scale(0.92) !important; }
+
+/* ---------------------------------------------------------------- */
+/* Satisfying, quiet press feedback                                   */
+/* ---------------------------------------------------------------- */
+[data-slot="button"]:not(:disabled):active { transform: scale(0.96); transition-duration: 0.08s; }
+[data-panel]:active, .dashboard-summary-tile:active { transform: scale(0.985); }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="button"], [data-m3-fab], nav[data-glass="dock"] [data-m3-indicator] {
+    transition: none !important;
+    animation: none !important;
+  }
+  [data-slot="button"]:active, [data-m3-fab]:active { transform: none !important; }
+}
+
+/* Browsers without backdrop-filter get a solid frame, never unreadable glass. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-glass] { background: var(--frame) !important; }
+}

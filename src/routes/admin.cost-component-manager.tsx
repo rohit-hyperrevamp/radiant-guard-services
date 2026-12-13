@@ -6,6 +6,7 @@ import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
 import { Calculator, Download, Edit2, Plus, Search, Trash2, Users } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { duplicateFormulaMessage, findSameFormula } from "@/lib/formula-duplicate";
 import { invalidateReference } from "@/lib/reference-data";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
@@ -625,6 +626,8 @@ function CostComponentManagerPage() {
         states={states}
         onSubmit={async (p) => {
           try {
+            const same = p.calc_type === "percentage" ? findSameFormula(p, items) : null;
+            if (same) return duplicateFormulaMessage(same);
             await addMut.mutateAsync(p);
             toast.success("Cost component added");
             return null;
@@ -655,6 +658,8 @@ function CostComponentManagerPage() {
             setScopeAsk(null);
             if (!choice) return false;
             if (choice.kind === "copy") {
+              const same = findSameFormula(p, items, editing.id);
+              if (same) return duplicateFormulaMessage(same);
               await addMut.mutateAsync({ ...p, name: choice.name });
               toast.success(`Saved as a new item “${choice.name}”. “${editing.name}” is unchanged.`);
             } else {
