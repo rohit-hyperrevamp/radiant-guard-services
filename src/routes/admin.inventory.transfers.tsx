@@ -36,11 +36,12 @@ import {
 } from "@/lib/inventory-api";
 import { errorText } from "@/lib/form-copy";
 
-type TransfersSearch = { id?: string };
+type TransfersSearch = { id?: string; new?: "1" };
 
 export const Route = createFileRoute("/admin/inventory/transfers")({
   validateSearch: (s: Record<string, unknown>): TransfersSearch => ({
     id: typeof s.id === "string" && s.id ? s.id : undefined,
+    ...(s.new === "1" || s.new === 1 || s.new === true ? { new: "1" as const } : {}),
   }),
   component: TransfersPage,
 });
@@ -169,6 +170,13 @@ function TransfersPage() {
   const [query, setQuery] = useSessionState("admin.inventory.transfers:query", "");
   const deferredQuery = useDeferredValue(query);
   const [sendOpen, setSendOpen] = useState(false);
+  // Dashboard "Send stock" lands here with ?new=1: open the send form once.
+  useEffect(() => {
+    if (search.new !== "1") return;
+    setSendOpen(true);
+    void navigate({ search: {}, replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.new]);
   const [receiving, setReceiving] = useState<Transfer | null>(null);
   const [callingBack, setCallingBack] = useState<Transfer | null>(null);
 

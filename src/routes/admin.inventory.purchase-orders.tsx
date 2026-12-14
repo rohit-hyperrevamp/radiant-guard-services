@@ -38,12 +38,13 @@ import {
 import { istAddDays, istDate } from "@/lib/dashboard-base";
 import { errorText } from "@/lib/form-copy";
 
-type PoSearch = { id?: string; request?: string };
+type PoSearch = { id?: string; request?: string; new?: "1" };
 
 export const Route = createFileRoute("/admin/inventory/purchase-orders")({
   validateSearch: (s: Record<string, unknown>): PoSearch => ({
     ...(typeof s.id === "string" && s.id ? { id: s.id } : {}),
     ...(typeof s.request === "string" && s.request ? { request: s.request } : {}),
+    ...(s.new === "1" || s.new === 1 || s.new === true ? { new: "1" as const } : {}),
   }),
   component: POPage,
 });
@@ -251,6 +252,13 @@ function POPage() {
   const closeTimeline = () => { setAutoReceive(false); void navigate({ search: {} }); };
   const openNew = () => { setFormEditId(null); setFormRequest(null); setFormOpen(true); };
   const openEdit = (id: string) => { setFormEditId(id); setFormRequest(null); setFormOpen(true); };
+  // Dashboard "Order from vendor" lands here with ?new=1: open the new order form once.
+  useEffect(() => {
+    if (search.new !== "1" || !canEdit) return;
+    openNew();
+    void navigate({ search: {}, replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.new, canEdit]);
   const closeForm = () => {
     setFormOpen(false);
     if (search.request) void navigate({ search: search.id ? { id: search.id } : {}, replace: true });

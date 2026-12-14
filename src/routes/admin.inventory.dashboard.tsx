@@ -1978,11 +1978,14 @@ function TodayStrip({ card, loading }: { card: NonNullable<Awaited<ReturnType<ty
     { label: "Low stock at HQ", value: card?.low_stock ?? 0, to: "/admin/inventory/stock", search: { low: 1 }, show: canSub("inventory", "stock_report") },
     { label: "Open purchase orders", value: card?.open_pos ?? 0, to: "/admin/inventory/purchase-orders", show: canSub("inventory", "purchase_orders") },
   ];
-  const jobs: { label: string; to: string; icon: React.ComponentType<{ className?: string }>; show: boolean }[] = [
-    { label: "Give to guard", to: "/admin/inventory/issuances", icon: UserPlus, show: canSub("inventory", "issuances", "edit") },
-    { label: "Send stock", to: "/admin/inventory/transfers", icon: Truck, show: canSub("inventory", "transfers", "edit") },
-    { label: "Receive delivery", to: "/admin/inventory/purchase-orders", icon: PackageOpen, show: canSub("inventory", "purchase_orders") },
-    { label: "Requests", to: "/admin/inventory/demands", icon: ClipboardList, show: canSub("inventory", "demands") },
+  // One tap = the form already open (pages read ?new=1), so the common jobs never start on a list.
+  const jobs: { label: string; hint: string; to: string; search?: Record<string, unknown>; icon: React.ComponentType<{ className?: string }>; show: boolean }[] = [
+    { label: "Order from vendor", hint: "New purchase order", to: "/admin/inventory/purchase-orders", search: { new: "1" }, icon: ShoppingCart, show: canSub("inventory", "purchase_orders", "edit") },
+    { label: "Receive delivery", hint: "Goods arrived from vendor", to: "/admin/inventory/purchase-orders", icon: PackageOpen, show: canSub("inventory", "purchase_orders") },
+    { label: "Send to field officer / branch", hint: "Send stock out", to: "/admin/inventory/transfers", search: { new: "1" }, icon: Truck, show: canSub("inventory", "transfers", "edit") },
+    { label: "Give to guard", hint: "Hand over with guard's code", to: "/admin/inventory/issuances", icon: UserPlus, show: canSub("inventory", "issuances", "edit") },
+    { label: "Ask for stock", hint: "Request from HQ", to: "/admin/inventory/demands", search: { new: "1" }, icon: Zap, show: canSub("inventory", "demands") },
+    { label: "Requests", hint: "Waiting with you", to: "/admin/inventory/demands", icon: ClipboardList, show: canSub("inventory", "demands") },
   ];
   const visibleTiles = tiles.filter((t) => t.show);
   const visibleJobs = jobs.filter((j) => j.show);
@@ -1990,12 +1993,15 @@ function TodayStrip({ card, loading }: { card: NonNullable<Awaited<ReturnType<ty
   return (
     <section className="min-w-0 space-y-3 rounded-[22px] bg-card p-4 sm:p-5">
       {visibleJobs.length > 0 && (
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {visibleJobs.map((j) => (
-            <Button key={j.label} asChild size="lg" className="h-14 min-w-0 rounded-2xl text-[15px]">
-              <Link to={j.to as "/admin/inventory/issuances"}>
+            <Button key={j.label} asChild size="lg" className="h-auto min-h-14 min-w-0 justify-start rounded-2xl py-2.5 text-left text-[15px]">
+              <Link to={j.to as "/admin/inventory/issuances"} search={(j.search ?? {}) as never}>
                 <j.icon className="h-5 w-5 shrink-0" />
-                <span className="truncate">{j.label}</span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate">{j.label}</span>
+                  <span className="truncate text-[12px] font-normal opacity-75">{j.hint}</span>
+                </span>
               </Link>
             </Button>
           ))}

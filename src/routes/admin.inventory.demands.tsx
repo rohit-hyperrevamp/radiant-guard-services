@@ -37,11 +37,12 @@ import {
 } from "@/lib/inventory-api";
 import { errorText } from "@/lib/form-copy";
 
-type RequestsSearch = { id?: string };
+type RequestsSearch = { id?: string; new?: "1" };
 
 export const Route = createFileRoute("/admin/inventory/demands")({
   validateSearch: (s: Record<string, unknown>): RequestsSearch => ({
     id: typeof s.id === "string" && s.id ? s.id : undefined,
+    ...(s.new === "1" || s.new === 1 || s.new === true ? { new: "1" as const } : {}),
   }),
   component: RequestsPage,
 });
@@ -97,6 +98,13 @@ function RequestsPage() {
   const [query, setQuery] = useSessionState("admin.inventory.demands:query", "");
   const deferredQuery = useDeferredValue(query);
   const [askOpen, setAskOpen] = useState(false);
+  // Dashboard "Ask for stock" lands here with ?new=1: open the request form once.
+  useEffect(() => {
+    if (search.new !== "1") return;
+    setAskOpen(true);
+    void navigate({ search: {}, replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.new]);
 
   const inbox = useQuery({ queryKey: ["inv", "requests", "inbox"], enabled: hasSession, queryFn: () => listRequests("inbox", "active") });
   const all = useQuery({ queryKey: ["inv", "requests", "all"], enabled: hasSession, queryFn: () => listRequests("all", "all") });
