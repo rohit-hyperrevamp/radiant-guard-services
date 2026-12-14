@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { FileCheck2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -132,6 +133,40 @@ export function FinalInvoiceDialog({
     const supplier = resolveGstBillingBranch(gstBranchesQ.data ?? [], state, orgQ.data ?? null);
     if (!supplier || norm(supplier.stateName) === norm(state)) return null;
     return list.find((s) => norm(s.state_name) === norm(supplier.stateName)) ?? null;
+  };
+
+  // A Super-Admin-reopened invoice for exactly the same sites / period / part is re-issued
+  // by generate_final_invoice under its ORIGINAL number — show that number, not the next one.
+  const periodsKey = Array.from(new Set(targets.map((t) => `${t.periodStart}|${t.periodEnd}`))).sort().join(",");
+  const reservedQ = useQuery({
+    queryKey: ["final-invoice-reserved", periodsKey],
+    enabled: open && targets.length > 0,
+    queryFn: async () => {
+      const starts = Array.from(new Set(targets.map((t) => t.periodStart)));
+      const { data, error } = await supabase
+        .from("final_invoices" as never)
+        .select("id, invoice_no, period_start, period_end, part_key, final_invoice_reopens(unit_ids, reopened_at), final_invoice_units(id)")
+        .not("reopened_at", "is", null)
+        .in("period_start", starts);
+      if (error) return [];
+      return ((data ?? []) as unknown as Array<{
+        invoice_no: string; period_start: string; period_end: string; part_key: string | null;
+        final_invoice_reopens: { unit_ids: string[]; reopened_at: string }[] | null;
+        final_invoice_units: { id: string }[] | null;
+      }>)
+        .filter((f) => !(f.final_invoice_units ?? []).length)
+        .map((f) => {
+          const last = [...(f.final_invoice_reopens ?? [])].sort((a, b) => b.reopened_at.localeCompare(a.reopened_at))[0];
+          return {
+            invoiceNo: f.invoice_no,
+            key: `${f.period_start}|${f.period_end}|${f.part_key ?? "main"}|${[...(last?.unit_ids ?? [])].sort().join(",")}`,
+          };
+        });
+    },
+  });
+  const reservedNo = (g: { periodStart: string; periodEnd: string; partKey: string | null; targets: { unitId: string }[] }) => {
+    const key = `${g.periodStart}|${g.periodEnd}|${g.partKey ?? "main"}|${Array.from(new Set(g.targets.map((t) => t.unitId))).sort().join(",")}`;
+    return (reservedQ.data ?? []).find((r) => r.key === key)?.invoiceNo ?? null;
   };
 
   // Hard stop: a selection spanning states can never become one invoice.
@@ -282,7 +317,10 @@ export function FinalInvoiceDialog({
               const stateTokens = (tokensQ.data ?? []).filter(
                 (t) => t.enabled && t.state_code === series?.state_code,
               );
-              const preview = series
+              const reserved = reservedNo(g);
+              const preview = reserved
+                ? `${reserved} (reserved — re-issued)`
+                : series
                 ? buildInvoiceNumber({
                     prefix: series.number_prefix,
                     monthCode: mc,
