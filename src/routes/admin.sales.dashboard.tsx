@@ -8,7 +8,7 @@ import { BarList, CardGrid, DashCard, HeroBento, HeroGaugeCard, KpiTile, Signatu
 import { NEGATIVE, SlitBar, WaveChart } from "@/components/viz/Viz";
 import { Button } from "@/components/ui/button";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
-import { crmRpc, fetchActivitiesSince, fetchLeads, fetchQuotes, inr, leadProbability, QK, QUOTE_LABEL, stageTone, type CrmQuote } from "@/lib/crm";
+import { crmRpc, fetchActivitiesSince, fetchLeads, fetchQuotes, inr, latestQuoteByLead, leadProbability, QK, QUOTE_LABEL, stageTone, type CrmQuote } from "@/lib/crm";
 import { ALERT_TEXT, repPerformance, staleReasons, type RepStats } from "@/lib/crm-insights";
 import { AcknowledgeButton, useCrmMe, useMyOpenAlerts, useStages } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
@@ -88,7 +88,9 @@ function SalesDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stages, stagesAll.byKey, leads, quotesByLead]);
 
-  const quoteCount = (s: CrmQuote["status"]) => quotes.filter((q) => q.status === s).length;
+  // Same rule as the Prospects "Proposal" filter: each prospect's newest proposal version.
+  const latestQuotes = useMemo(() => [...latestQuoteByLead(quotes).values()], [quotes]);
+  const quoteCount = (s: CrmQuote["status"]) => latestQuotes.filter((q) => q.status === s).length;
   const alert = useMutation({
     mutationFn: (a: (typeof stats.attention)[number]) => crmRpc("crm_alert_rep", { _lead: a.lead.id, _kind: a.reason.kind, _message: ALERT_TEXT[a.reason.kind] }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Alert sent to the rep"); },
@@ -137,8 +139,8 @@ function SalesDashboard() {
             facts={[
               { label: "Won this month", value: stats.wonMonth, tone: "good" },
               { label: "Lost this month", value: stats.lostMonth, tone: stats.lostMonth > 0 ? "bad" : undefined },
-              { label: "Waiting on client", value: quoteCount("sent"), to: "/admin/sales/quotes", search: { status: "sent" } },
-              { label: "Accepted proposals", value: quoteCount("signed"), to: "/admin/sales/quotes", search: { status: "signed" } },
+              { label: "Waiting on client", value: quoteCount("sent"), to: "/admin/sales/prospects", search: { tab: "all", proposal: "sent" } },
+              { label: "Accepted proposals", value: quoteCount("signed"), to: "/admin/sales/prospects", search: { tab: "all", proposal: "signed" } },
             ]}
           />
         }
@@ -233,7 +235,7 @@ function SalesDashboard() {
         <DashCard title="Proposals">
           <div className="grid grid-cols-2 gap-2">
             {(["draft", "sent", "changes", "signed"] as const).map((k) => (
-              <Link key={k} to="/admin/sales/quotes" search={{ status: k }} className="rounded-[var(--r-inner)] bg-secondary/60 p-3 transition-colors hover:bg-secondary">
+              <Link key={k} to="/admin/sales/prospects" search={{ tab: "all", proposal: k }} className="rounded-[var(--r-inner)] bg-secondary/60 p-3 transition-colors hover:bg-secondary">
                 <div className="break-words text-xs leading-snug text-muted-foreground">{QUOTE_LABEL[k]}</div>
                 <div className={cn("font-display text-lg font-medium tabular-nums", k === "signed" ? "text-success" : k === "changes" ? "text-warning" : "text-foreground")}>{quoteCount(k)}</div>
               </Link>

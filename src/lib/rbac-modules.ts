@@ -97,7 +97,7 @@ export const RBAC_MODULES: ModuleDef[] = [
     subModules: [
       { key: "dashboard", label: "Sales Dashboard", path: "/admin/sales/dashboard", icon: LayoutDashboard },
       { key: "prospects", label: "Prospects (add / edit / delete; reps see their own)", path: "/admin/sales/prospects", icon: Users },
-      { key: "quotes",    label: "Proposals", path: "/admin/sales/quotes", icon: FileText },
+      { key: "quotes",    label: "Proposals (make, send and record the client's answer — on each prospect)", path: "/admin/sales/prospects#proposals", icon: FileText },
       { key: "clients",   label: "Clients (every contract — billing & salary rates, proofs, rate timeline; read-only, Edit asks leadership)", path: "/admin/sales/clients", icon: FileText },
       { key: "view_all",  label: "See every rep's prospects, team numbers & send alerts (View)", path: "/admin/sales/prospects#view-all", icon: Users },
     ],

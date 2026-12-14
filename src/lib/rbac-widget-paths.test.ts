@@ -7,7 +7,7 @@ describe("dashboard widgets never own module pages", () => {
   const pages: Array<[string, string]> = [
     ["/admin/sales/prospects", "sales_marketing"],
     ["/admin/sales/dashboard", "sales_marketing"],
-    ["/admin/sales/quotes", "sales_marketing"],
+    ["/admin/sales/clients", "sales_marketing"],
     ["/admin/vehicles", "vehicles"],
     ["/admin/vehicles/trips", "vehicles"],
     ["/admin/inventory/money", "inventory"],

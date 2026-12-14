@@ -16,26 +16,27 @@ import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { useSessionState } from "@/lib/use-session-state";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useCurrentPermissions } from "@/lib/rbac";
-import { crmDb, crmRpc, fetchDesignations, fetchLeads, fetchQuotes, fmtDate, inr, LEAD_SOURCES, QK, type CrmLead } from "@/lib/crm";
+import { crmDb, crmRpc, fetchDesignations, fetchLeads, fetchQuotes, fmtDate, inr, latestQuoteByLead, LEAD_SOURCES, PROPOSAL_FILTERS, QK, QUOTE_LABEL, QUOTE_TONE, type CrmLead, type ProposalFilter } from "@/lib/crm";
 import { ALERT_TEXT, staleReasons } from "@/lib/crm-insights";
 import { Field, LogActivityDialog, OwnerSelect, StageBadge, useCrmMe, useStages } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/form-copy";
 
 type Tab = "new" | "pipeline" | "attention" | "won" | "lost" | "all";
-type Search = { tab?: Tab; overdue?: true; stage?: string };
+type Search = { tab?: Tab; overdue?: true; stage?: string; proposal?: ProposalFilter };
 
 export const Route = createFileRoute("/admin/sales/prospects/")({
   validateSearch: (s: Record<string, unknown>): Search => ({
     tab: ["new", "pipeline", "attention", "won", "lost", "all"].includes(String(s.tab)) ? (s.tab as Tab) : undefined,
     overdue: s.overdue === true || s.overdue === "true" ? true : undefined,
     stage: typeof s.stage === "string" ? s.stage : undefined,
+    proposal: PROPOSAL_FILTERS.some((p) => p.value === s.proposal) ? (s.proposal as ProposalFilter) : undefined,
   }),
   head: () => ({
     meta: [
       { title: "Prospects — Radiant Sales" },
       { name: "description", content: "Every prospect from first call to won or lost." },
-      { property: "og:title", content: "Leads — Radiant Sales" },
+      { property: "og:title", content: "Prospects — Radiant Sales" },
       { property: "og:description", content: "Every prospect from first call to won or lost." },
     ],
   }),
@@ -59,18 +60,27 @@ function LeadsPage() {
   const [q, setQ] = useSessionState("admin.sales.prospects:q", "");
   const [owner, setOwner] = useSessionState("admin.sales.prospects:owner", "all");
   const [source, setSource] = useSessionState("admin.sales.prospects:source", "all");
+  const [proposalPick, setProposalPick] = useSessionState<ProposalFilter>("admin.sales.prospects:proposal", "any");
+  const proposal: ProposalFilter = search.proposal ?? proposalPick;
+  const pickProposal = (v: ProposalFilter) => { setProposalPick(v); if (search.proposal) navigate({ search: {}, replace: true }); };
   const deferredQ = useDeferredValue(q);
   const [createOpen, setCreateOpen] = useState(false);
   const [logFor, setLogFor] = useState<CrmLead | null>(null);
   // Dashboard links choose the tab once.
   const activeTab: Tab = search.tab ?? (search.overdue ? "attention" : tab);
-  const pickTab = (t: Tab) => { setTab(t); if (search.tab || search.overdue || search.stage) navigate({ search: {}, replace: true }); };
+  const pickTab = (t: Tab) => { setTab(t); if (search.tab || search.overdue || search.stage || search.proposal) navigate({ search: {}, replace: true }); };
 
   const quotesByLead = useMemo(() => {
     const m = new Map<string, NonNullable<typeof quotesQ.data>>();
     for (const x of quotesQ.data ?? []) m.set(x.lead_id, [...(m.get(x.lead_id) ?? []), x]);
     return m;
   }, [quotesQ.data]);
+  const latestQuote = useMemo(() => latestQuoteByLead(quotesQ.data ?? []), [quotesQ.data]);
+  const proposalOk = (leadId: string) => {
+    if (proposal === "any") return true;
+    const lq = latestQuote.get(leadId);
+    return proposal === "none" ? !lq : lq?.status === proposal;
+  };
   const now = Date.now();
   const enriched = useMemo(() => leads.map((l) => {
     const st = stages.byKey.get(l.stage_key);
@@ -91,6 +101,7 @@ function LeadsPage() {
   const filtered = rankBySearch(
     enriched.filter((e) => {
       if (!inTab(e, activeTab)) return false;
+      if (!proposalOk(e.lead.id)) return false;
       if (search.stage && e.lead.stage_key !== search.stage) return false;
       if (owner !== "all" && e.lead.owner_id !== owner) return false;
       if (source !== "all" && e.lead.source !== source) return false;
@@ -163,6 +174,10 @@ function LeadsPage() {
                 <SelectContent><SelectItem value="all">All reps</SelectItem>{owners.map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}</SelectContent>
               </Select>
             )}
+            <Select value={proposal} onValueChange={(v) => pickProposal(v as ProposalFilter)}>
+              <SelectTrigger className="h-10 w-[210px]" aria-label="Proposal"><SelectValue /></SelectTrigger>
+              <SelectContent>{PROPOSAL_FILTERS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}</SelectContent>
+            </Select>
             <Select value={source} onValueChange={setSource}>
               <SelectTrigger className="h-10 w-[170px]" aria-label="Source"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="all">All sources</SelectItem>{LEAD_SOURCES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
@@ -178,6 +193,7 @@ function LeadsPage() {
               <tr>
                 <th className="px-5 py-3.5 font-medium">Client</th>
                 <th className="px-5 py-3.5 font-medium">Stage</th>
+                <th className="px-5 py-3.5 font-medium">Proposal</th>
                 <th className="px-5 py-3.5 font-medium">Value / month</th>
                 {viewAll && <th className="px-5 py-3.5 font-medium">Owner</th>}
                 <th className="px-5 py-3.5 font-medium">Next follow-up</th>
@@ -196,6 +212,16 @@ function LeadsPage() {
                     <td data-label="Stage" className="px-5 py-3">
                       <StageBadge stage={e.stage} fallback={l.stage_key} />
                       {e.stale[0] && <div className="mt-1 text-xs text-amber-700 dark:text-amber-300">{e.stale[0].label}</div>}
+                    </td>
+                    <td data-label="Proposal" className="px-5 py-3">
+                      {(() => {
+                        const lq = latestQuote.get(l.id);
+                        return lq ? (
+                          <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium", QUOTE_TONE[lq.status])}>
+                            <span className="tabular-nums">v{lq.version}</span> · {QUOTE_LABEL[lq.status]}
+                          </span>
+                        ) : <span className="text-xs text-muted-foreground">Not made yet</span>;
+                      })()}
                     </td>
                     <td data-label="Value / month" className="px-5 py-3 tabular-nums">{inr(l.estimated_monthly_value)}</td>
                     {viewAll && <td data-label="Owner" className="px-5 py-3">{l.owner_name || "—"}</td>}
@@ -219,10 +245,10 @@ function LeadsPage() {
                 );
               })}
               {!leadsQ.isLoading && filtered.length === 0 && (
-                <tr><td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">No leads here.{me.data?.can_edit ? " Add one with “New lead”." : ""}</td></tr>
+                <tr><td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">No prospects here.{me.data?.can_edit ? " Add one with “New prospect”." : ""}</td></tr>
               )}
-              {leadsQ.isLoading && <tr><td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">Loading…</td></tr>}
-              {leadsQ.error && <tr><td colSpan={6} className="px-5 py-10 text-center text-destructive">{(leadsQ.error as Error).message}</td></tr>}
+              {leadsQ.isLoading && <tr><td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">Loading…</td></tr>}
+              {leadsQ.error && <tr><td colSpan={7} className="px-5 py-10 text-center text-destructive">{(leadsQ.error as Error).message}</td></tr>}
             </tbody>
           </table>
         </div>

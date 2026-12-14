@@ -413,3 +413,23 @@ export function templateStructure(t: RateTemplate): RateStructure {
     sourceLabel: [t.contract_code, t.unit_code, t.unit_name].filter(Boolean).join(" · "),
   };
 }
+
+/** A prospect's current proposal = its newest version that is not a retired draft (one rule for list, filter and dashboard). */
+export function latestQuoteByLead(quotes: CrmQuote[]): Map<string, CrmQuote> {
+  const m = new Map<string, CrmQuote>();
+  for (const q of quotes) {
+    if (q.status === "rejected") continue;
+    const cur = m.get(q.lead_id);
+    if (!cur || q.version > cur.version) m.set(q.lead_id, q);
+  }
+  return m;
+}
+export type ProposalFilter = "any" | "none" | "draft" | "sent" | "changes" | "signed";
+export const PROPOSAL_FILTERS: { value: ProposalFilter; label: string }[] = [
+  { value: "any", label: "Any proposal status" },
+  { value: "none", label: "No proposal yet" },
+  { value: "draft", label: "Proposal drafted" },
+  { value: "sent", label: "Waiting on client" },
+  { value: "changes", label: "Client asked for changes" },
+  { value: "signed", label: "Client accepted" },
+];

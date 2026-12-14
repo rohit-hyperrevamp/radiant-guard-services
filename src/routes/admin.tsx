@@ -143,7 +143,6 @@ type GroupItem = {
 const salesChildren: LeafItem[] = [
   { to: "/admin/sales/dashboard", label: "Sales Dashboard", icon: LayoutDashboard, sub: "dashboard" },
   { to: "/admin/sales/prospects", label: "Prospects", icon: Users, sub: "prospects" },
-  { to: "/admin/sales/quotes", label: "Quotes", icon: FileText, sub: "quotes" },
   { to: "/admin/sales/clients", label: "Clients", icon: FileText, sub: "clients" },
 ];
 
