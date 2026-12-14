@@ -81,7 +81,12 @@ describe("separate salary structure", () => {
     expect(settled.gross).toBe(12000 + 3900 + 4770);
     // Copies, not links: the billing bonus still bills (basic + da) / 2.
     expect(b.components[2].formulaExpression).toBe("(basic + da) / 2");
-    expect(s.employerContributions.some((l) => /reliever/i.test(l.name))).toBe(false);
+    // Reliever / management fee are copied like every billing line and kept by the salary,
+    // shown apart from the salary cost (payroll records them, never pays them as wages).
+    expect(s.employerContributions.some((l) => /reliever/i.test(l.name))).toBe(true);
+    expect(settled.lines.employerContributions.some((l) => /reliever/i.test(l.name))).toBe(true);
+    expect(settled.addOns).toBeGreaterThan(0);
+    expect(settled.cost).toBe(settled.gross + settled.employer);
     const billTotals = contractEditorTotals({ ...b, roundOffTotals: {} }, { liveEsi: false });
     expect(billTotals.gross).toBe(12000 + 3900 + 7950);
   });
