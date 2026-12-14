@@ -4384,6 +4384,17 @@ function ContractViewDialog({
           )}
         </div>
 
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="rounded-xl border border-border p-3">
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Contract copy</div>
+            <ContractCopySection contractId={contract.id} />
+          </div>
+          <div className="rounded-xl border border-border p-3">
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Signed agreement</div>
+            <ContractCopySection contractId={contract.id} kind="agreement" />
+          </div>
+        </div>
+
         {isClient && contract.unitId ? (
           <ContractHistoryPanel unitId={contract.unitId} currentId={contract.id} />
         ) : null}
@@ -4866,6 +4877,11 @@ function ContractFormDialog({
           {editing?.id ? (
             <Section title="Contract Copy">
               <ContractCopySection contractId={editing.id} />
+            </Section>
+          ) : null}
+          {editing?.id ? (
+            <Section title="Signed Agreement">
+              <ContractCopySection contractId={editing.id} kind="agreement" />
             </Section>
           ) : null}
 

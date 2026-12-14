@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ContractCopySection } from "@/components/ContractCopySection";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, BellRing, CheckCircle2, Download, FileText, Hourglass, PhoneCall, Plus, RotateCcw, Trash2 } from "lucide-react";
@@ -270,6 +271,12 @@ function DraftCard({ drafts, cur, curLines }: { drafts: DealDraft[]; cur: CrmQuo
                   );
                 })}
               </ul>
+              {live || d.quote_id === cur?.id ? (
+                <div className="mt-3 border-t border-border pt-3">
+                  <div className="mb-1.5 text-xs font-semibold text-muted-foreground">Signed agreement (sent by us, signed by the client)</div>
+                  <ContractCopySection contractId={d.contract_id} kind="agreement" />
+                </div>
+              ) : null}
             </div>
           );
         })}

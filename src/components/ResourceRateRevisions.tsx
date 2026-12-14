@@ -86,6 +86,7 @@ export function ResourceRateRevisions({
   contractStartDate,
   contractEndDate,
   onPresentChanged,
+  approveViaWorkflow = false,
 }: {
   resource: ContractResource;
   label: string;
@@ -96,7 +97,10 @@ export function ResourceRateRevisions({
   contractEndDate: string;
   /** Called when the saved line may now hold a different present rate. */
   onPresentChanged?: () => void;
+  /** Sales rate-revision journey: drafts only — approval happens through leadership's workflow, approved rates are not edited here. */
+  approveViaWorkflow?: boolean;
 }) {
+  const canChangeApproved = canEdit && !approveViaWorkflow;
   const [revs, setRevs] = useState<Rev[]>([]);
   const [contractId, setContractId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -412,7 +416,7 @@ export function ResourceRateRevisions({
             <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => { setCompareRevId(u.id); setCompareOpen(true); }}>
               <GitCompare className="mr-1 h-3 w-3" /> Compare with present
             </Button>
-            {canEdit && (
+            {canChangeApproved && (
               <>
                 <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => setEditUpcomingId(u.id)}>
                   <Edit2 className="mr-1 h-3 w-3" /> Edit wages
@@ -489,9 +493,11 @@ export function ResourceRateRevisions({
                 <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => setEditOpen(true)}>
                   <Edit2 className="mr-1 h-3 w-3" /> Edit new rate
                 </Button>
+                 {!approveViaWorkflow && (
                  <Button type="button" data-no-confirm="true" size="sm" className="h-7 text-[11px]" onClick={() => { setApplicableFrom(""); setApplicableTill(contractEndDate); setApproveOpen(true); }}>
                   <CheckCircle2 className="mr-1 h-3 w-3" /> Approve
                 </Button>
+                 )}
                 <Button type="button" size="sm" variant="ghost" className="h-7 text-[11px] text-muted-foreground hover:text-destructive" disabled={busy} onClick={discard}>
                   <X className="mr-1 h-3 w-3" /> Discard
                 </Button>
@@ -572,7 +578,7 @@ export function ResourceRateRevisions({
                 <Download className="mr-1.5 h-4 w-4" /> Export comparison
               </Button>
             ) : <span />}
-            {canEdit && !comparedExpired && !comparedUpcoming && (
+            {canEdit && !approveViaWorkflow && !comparedExpired && !comparedUpcoming && (
               <Button type="button" data-no-confirm="true" onClick={() => { setApplicableFrom(""); setApplicableTill(contractEndDate); setApproveOpen(true); }}>
                 <CheckCircle2 className="mr-1.5 h-4 w-4" /> Approve revised rate
               </Button>

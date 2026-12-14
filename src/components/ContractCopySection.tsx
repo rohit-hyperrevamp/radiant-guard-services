@@ -33,25 +33,41 @@ type Row = {
   file_name: string;
   sources: Source[] | null;
   review_period: string | null;
+  signed_on?: string | null;
+};
+export type ContractDocKind = "contract" | "agreement";
+const COPY: Record<ContractDocKind, { none: string; upload: string; done: string; fail: string; open: string; source: string }> = {
+  contract: { none: "No contract copy attached to this contract yet.", upload: "Upload contract copy", done: "Contract copy uploaded", fail: "Could not upload the contract copy", open: "Could not open the contract copy", source: "Uploaded copy" },
+  agreement: { none: "No signed agreement attached yet.", upload: "Upload signed agreement", done: "Signed agreement saved", fail: "Could not upload the agreement", open: "Could not open the agreement", source: "Signed agreement" },
 };
 
-/** The client rate card / signed copy this contract was reviewed against (contract_copies, private bucket). */
-export function ContractCopySection({ contractId }: { contractId: string }) {
+/**
+ * The client rate card / signed copy this contract was reviewed against (kind "contract"), or the agreement our
+ * team sent and the client signed (kind "agreement") — both in contract_copies (doc_kind) + private bucket.
+ */
+export function ContractCopySection({ contractId, kind = "contract" }: { contractId: string; kind?: ContractDocKind }) {
+  const text = COPY[kind];
   const session = useHasSupabaseSession();
   const viewFile = useFileViewer();
   const qc = useQueryClient();
   const { canSub, isSuperAdmin } = useCurrentPermissions();
-  const canUpload = isSuperAdmin || canSub("contracts", "client_contracts", "edit");
+  const agreementQ = useQuery({
+    queryKey: ["can-upload-agreement"], enabled: session && kind === "agreement", staleTime: 5 * 60_000,
+    queryFn: async () => Boolean((await db.rpc("current_user_can_upload_agreement")).data),
+  });
+  const canUpload = kind === "agreement" ? isSuperAdmin || !!agreementQ.data : isSuperAdmin || canSub("contracts", "client_contracts", "edit");
+  const [signedOn, setSignedOn] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const q = useQuery({
-    queryKey: ["contract-copies", contractId],
+    queryKey: ["contract-copies", contractId, kind],
     enabled: session && !!contractId,
     queryFn: async () => {
       const { data, error } = await db
         .from("contract_copies")
-        .select("id,storage_path,file_name,sources,review_period")
+        .select("id,storage_path,file_name,sources,review_period,signed_on")
         .eq("contract_id", contractId)
+        .eq("doc_kind", kind)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return (data ?? []) as Row[];
@@ -61,7 +77,7 @@ export function ContractCopySection({ contractId }: { contractId: string }) {
     const { data, error } = await supabase.storage
       .from(BUCKET)
       .createSignedUrl(r.storage_path, SIGN_TTL);
-    if (error || !data) return toast.error("Could not open the contract copy");
+    if (error || !data) return toast.error(text.open);
     viewFile({ url: data.signedUrl, name: r.file_name, mime: mimeFor(r.storage_path) });
   };
   const upload = async (file: File) => {
@@ -69,7 +85,7 @@ export function ContractCopySection({ contractId }: { contractId: string }) {
     if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return toast.error("Upload a PDF, JPG or PNG");
     setUploading(true);
     try {
-      const path = `uploads/${contractId}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
+      const path = `${kind === "agreement" ? "agreements" : "uploads"}/${contractId}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
       const up = await supabase.storage
         .from(BUCKET)
         .upload(path, file, { contentType: mimeFor(file.name) });
@@ -78,16 +94,18 @@ export function ContractCopySection({ contractId }: { contractId: string }) {
         contract_id: contractId,
         storage_path: path,
         file_name: file.name,
-        sources: [{ file: file.name, label: "Uploaded copy" }],
+        sources: [{ file: file.name, label: text.source }],
+        doc_kind: kind,
+        signed_on: kind === "agreement" && signedOn ? signedOn : null,
       });
       if (ins.error) {
         await supabase.storage.from(BUCKET).remove([path]);
         throw ins.error;
       }
-      toast.success("Contract copy uploaded");
+      toast.success(text.done);
       await qc.invalidateQueries({ queryKey: ["contract-copies", contractId] });
     } catch (e) {
-      toast.error(errorText(e, "Could not upload the contract copy"));
+      toast.error(errorText(e, text.fail));
     } finally {
       setUploading(false);
     }
@@ -105,6 +123,12 @@ export function ContractCopySection({ contractId }: { contractId: string }) {
           if (f) void upload(f);
         }}
       />
+      {kind === "agreement" ? (
+        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          Signed on
+          <input type="date" value={signedOn} onChange={(e) => setSignedOn(e.target.value)} className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground" />
+        </label>
+      ) : null}
       <Button
         type="button"
         variant="outline"
@@ -113,7 +137,7 @@ export function ContractCopySection({ contractId }: { contractId: string }) {
         onClick={() => inputRef.current?.click()}
       >
         <Upload className="mr-2 h-4 w-4" />
-        {uploading ? "Uploading…" : "Upload contract copy"}
+        {uploading ? "Uploading…" : text.upload}
       </Button>
     </>
   ) : null;
@@ -122,10 +146,8 @@ export function ContractCopySection({ contractId }: { contractId: string }) {
   if (!rows.length)
     return (
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm text-muted-foreground">
-          No contract copy attached to this contract yet.
-        </span>
-        {uploadButton}
+        <span className="text-sm text-muted-foreground">{text.none}</span>
+        <span className="flex flex-wrap items-center gap-2">{uploadButton}</span>
       </div>
     );
   return (
@@ -140,7 +162,9 @@ export function ContractCopySection({ contractId }: { contractId: string }) {
           <FileText className="h-5 w-5 shrink-0 text-primary" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium">{r.file_name}</span>
-            {r.sources?.length ? (
+            {kind === "agreement" ? (
+              <span className="block truncate text-xs text-muted-foreground">Signed agreement{r.signed_on ? ` · signed on ${new Date(r.signed_on).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : ""}</span>
+            ) : r.sources?.length ? (
               <span className="block truncate text-xs text-muted-foreground">
                 Rate card: {r.sources.map((s) => s.label).join(" · ")}
               </span>
@@ -151,7 +175,7 @@ export function ContractCopySection({ contractId }: { contractId: string }) {
           </span>
         </button>
       ))}
-      {uploadButton ? <div className="flex justify-end">{uploadButton}</div> : null}
+      {uploadButton ? <div className="flex flex-wrap items-center justify-end gap-2">{uploadButton}</div> : null}
     </div>
   );
 }
