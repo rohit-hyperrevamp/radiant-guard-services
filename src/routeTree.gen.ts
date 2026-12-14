@@ -152,6 +152,8 @@ import { Route as AdminHrRecruitmentDocumentsRouteImport } from './routes/admin.
 import { Route as AdminHrRecruitmentInterviewsRouteImport } from './routes/admin.hr.recruitment.interviews'
 import { Route as AdminHrRecruitmentOnboardingRouteImport } from './routes/admin.hr.recruitment.onboarding'
 import { Route as AdminHrRecruitmentOpeningsRouteImport } from './routes/admin.hr.recruitment.openings'
+import { Route as AdminSalesClientsIndexRouteImport } from './routes/admin.sales.clients.index'
+import { Route as AdminSalesClientsUnitIdRouteImport } from './routes/admin.sales.clients.$unitId'
 import { Route as AdminSalesProspectsIndexRouteImport } from './routes/admin.sales.prospects.index'
 import { Route as AdminSalesProspectsLeadIdRouteImport } from './routes/admin.sales.prospects.$leadId'
 import { Route as ApiPublicHooksAlertcheckinSyncRouteImport } from './routes/api/public/hooks/alertcheckin-sync'
@@ -914,6 +916,16 @@ const AdminHrRecruitmentOpeningsRoute =
     path: '/openings',
     getParentRoute: () => AdminHrRecruitmentRoute,
   } as any)
+const AdminSalesClientsIndexRoute = AdminSalesClientsIndexRouteImport.update({
+  id: '/clients/',
+  path: '/clients/',
+  getParentRoute: () => AdminSalesRoute,
+} as any)
+const AdminSalesClientsUnitIdRoute = AdminSalesClientsUnitIdRouteImport.update({
+  id: '/clients/$unitId',
+  path: '/clients/$unitId',
+  getParentRoute: () => AdminSalesRoute,
+} as any)
 const AdminSalesProspectsIndexRoute =
   AdminSalesProspectsIndexRouteImport.update({
     id: '/prospects/',
@@ -1116,6 +1128,7 @@ export interface FileRoutesByFullPath {
   '/admin/hr/recruitment/interviews': typeof AdminHrRecruitmentInterviewsRoute
   '/admin/hr/recruitment/onboarding': typeof AdminHrRecruitmentOnboardingRoute
   '/admin/hr/recruitment/openings': typeof AdminHrRecruitmentOpeningsRoute
+  '/admin/sales/clients/$unitId': typeof AdminSalesClientsUnitIdRoute
   '/admin/sales/prospects/$leadId': typeof AdminSalesProspectsLeadIdRoute
   '/api/public/hooks/alertcheckin-sync': typeof ApiPublicHooksAlertcheckinSyncRoute
   '/api/public/hooks/daily-people-pings': typeof ApiPublicHooksDailyPeoplePingsRoute
@@ -1124,6 +1137,7 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/sohcm-sync': typeof ApiPublicHooksSohcmSyncRoute
   '/api/public/native/push': typeof ApiPublicNativePushRoute
   '/admin/hr/recruitment/': typeof AdminHrRecruitmentIndexRoute
+  '/admin/sales/clients/': typeof AdminSalesClientsIndexRoute
   '/admin/sales/prospects/': typeof AdminSalesProspectsIndexRoute
   '/admin/hr/recruitment/candidates/$recId': typeof AdminHrRecruitmentCandidatesRecIdRoute
   '/admin/hr/recruitment/candidates/': typeof AdminHrRecruitmentCandidatesIndexRoute
@@ -1266,6 +1280,7 @@ export interface FileRoutesByTo {
   '/admin/hr/recruitment/interviews': typeof AdminHrRecruitmentInterviewsRoute
   '/admin/hr/recruitment/onboarding': typeof AdminHrRecruitmentOnboardingRoute
   '/admin/hr/recruitment/openings': typeof AdminHrRecruitmentOpeningsRoute
+  '/admin/sales/clients/$unitId': typeof AdminSalesClientsUnitIdRoute
   '/admin/sales/prospects/$leadId': typeof AdminSalesProspectsLeadIdRoute
   '/api/public/hooks/alertcheckin-sync': typeof ApiPublicHooksAlertcheckinSyncRoute
   '/api/public/hooks/daily-people-pings': typeof ApiPublicHooksDailyPeoplePingsRoute
@@ -1274,6 +1289,7 @@ export interface FileRoutesByTo {
   '/api/public/hooks/sohcm-sync': typeof ApiPublicHooksSohcmSyncRoute
   '/api/public/native/push': typeof ApiPublicNativePushRoute
   '/admin/hr/recruitment': typeof AdminHrRecruitmentIndexRoute
+  '/admin/sales/clients': typeof AdminSalesClientsIndexRoute
   '/admin/sales/prospects': typeof AdminSalesProspectsIndexRoute
   '/admin/hr/recruitment/candidates/$recId': typeof AdminHrRecruitmentCandidatesRecIdRoute
   '/admin/hr/recruitment/candidates': typeof AdminHrRecruitmentCandidatesIndexRoute
@@ -1422,6 +1438,7 @@ export interface FileRoutesById {
   '/admin/hr/recruitment/interviews': typeof AdminHrRecruitmentInterviewsRoute
   '/admin/hr/recruitment/onboarding': typeof AdminHrRecruitmentOnboardingRoute
   '/admin/hr/recruitment/openings': typeof AdminHrRecruitmentOpeningsRoute
+  '/admin/sales/clients/$unitId': typeof AdminSalesClientsUnitIdRoute
   '/admin/sales/prospects/$leadId': typeof AdminSalesProspectsLeadIdRoute
   '/api/public/hooks/alertcheckin-sync': typeof ApiPublicHooksAlertcheckinSyncRoute
   '/api/public/hooks/daily-people-pings': typeof ApiPublicHooksDailyPeoplePingsRoute
@@ -1430,6 +1447,7 @@ export interface FileRoutesById {
   '/api/public/hooks/sohcm-sync': typeof ApiPublicHooksSohcmSyncRoute
   '/api/public/native/push': typeof ApiPublicNativePushRoute
   '/admin/hr/recruitment/': typeof AdminHrRecruitmentIndexRoute
+  '/admin/sales/clients/': typeof AdminSalesClientsIndexRoute
   '/admin/sales/prospects/': typeof AdminSalesProspectsIndexRoute
   '/admin/hr/recruitment/candidates/$recId': typeof AdminHrRecruitmentCandidatesRecIdRoute
   '/admin/hr/recruitment/candidates/': typeof AdminHrRecruitmentCandidatesIndexRoute
@@ -1579,6 +1597,7 @@ export interface FileRouteTypes {
     | '/admin/hr/recruitment/interviews'
     | '/admin/hr/recruitment/onboarding'
     | '/admin/hr/recruitment/openings'
+    | '/admin/sales/clients/$unitId'
     | '/admin/sales/prospects/$leadId'
     | '/api/public/hooks/alertcheckin-sync'
     | '/api/public/hooks/daily-people-pings'
@@ -1587,6 +1606,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/sohcm-sync'
     | '/api/public/native/push'
     | '/admin/hr/recruitment/'
+    | '/admin/sales/clients/'
     | '/admin/sales/prospects/'
     | '/admin/hr/recruitment/candidates/$recId'
     | '/admin/hr/recruitment/candidates/'
@@ -1729,6 +1749,7 @@ export interface FileRouteTypes {
     | '/admin/hr/recruitment/interviews'
     | '/admin/hr/recruitment/onboarding'
     | '/admin/hr/recruitment/openings'
+    | '/admin/sales/clients/$unitId'
     | '/admin/sales/prospects/$leadId'
     | '/api/public/hooks/alertcheckin-sync'
     | '/api/public/hooks/daily-people-pings'
@@ -1737,6 +1758,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/sohcm-sync'
     | '/api/public/native/push'
     | '/admin/hr/recruitment'
+    | '/admin/sales/clients'
     | '/admin/sales/prospects'
     | '/admin/hr/recruitment/candidates/$recId'
     | '/admin/hr/recruitment/candidates'
@@ -1884,6 +1906,7 @@ export interface FileRouteTypes {
     | '/admin/hr/recruitment/interviews'
     | '/admin/hr/recruitment/onboarding'
     | '/admin/hr/recruitment/openings'
+    | '/admin/sales/clients/$unitId'
     | '/admin/sales/prospects/$leadId'
     | '/api/public/hooks/alertcheckin-sync'
     | '/api/public/hooks/daily-people-pings'
@@ -1892,6 +1915,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/sohcm-sync'
     | '/api/public/native/push'
     | '/admin/hr/recruitment/'
+    | '/admin/sales/clients/'
     | '/admin/sales/prospects/'
     | '/admin/hr/recruitment/candidates/$recId'
     | '/admin/hr/recruitment/candidates/'
@@ -2920,6 +2944,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminHrRecruitmentOpeningsRouteImport
       parentRoute: typeof AdminHrRecruitmentRoute
     }
+    '/admin/sales/clients/': {
+      id: '/admin/sales/clients/'
+      path: '/clients'
+      fullPath: '/admin/sales/clients/'
+      preLoaderRoute: typeof AdminSalesClientsIndexRouteImport
+      parentRoute: typeof AdminSalesRoute
+    }
+    '/admin/sales/clients/$unitId': {
+      id: '/admin/sales/clients/$unitId'
+      path: '/clients/$unitId'
+      fullPath: '/admin/sales/clients/$unitId'
+      preLoaderRoute: typeof AdminSalesClientsUnitIdRouteImport
+      parentRoute: typeof AdminSalesRoute
+    }
     '/admin/sales/prospects/': {
       id: '/admin/sales/prospects/'
       path: '/prospects'
@@ -3120,14 +3158,18 @@ const AdminPayrollRouteWithChildren = AdminPayrollRoute._addFileChildren(
 interface AdminSalesRouteChildren {
   AdminSalesDashboardRoute: typeof AdminSalesDashboardRoute
   AdminSalesQuotesRoute: typeof AdminSalesQuotesRoute
+  AdminSalesClientsUnitIdRoute: typeof AdminSalesClientsUnitIdRoute
   AdminSalesProspectsLeadIdRoute: typeof AdminSalesProspectsLeadIdRoute
+  AdminSalesClientsIndexRoute: typeof AdminSalesClientsIndexRoute
   AdminSalesProspectsIndexRoute: typeof AdminSalesProspectsIndexRoute
 }
 
 const AdminSalesRouteChildren: AdminSalesRouteChildren = {
   AdminSalesDashboardRoute: AdminSalesDashboardRoute,
   AdminSalesQuotesRoute: AdminSalesQuotesRoute,
+  AdminSalesClientsUnitIdRoute: AdminSalesClientsUnitIdRoute,
   AdminSalesProspectsLeadIdRoute: AdminSalesProspectsLeadIdRoute,
+  AdminSalesClientsIndexRoute: AdminSalesClientsIndexRoute,
   AdminSalesProspectsIndexRoute: AdminSalesProspectsIndexRoute,
 }
 

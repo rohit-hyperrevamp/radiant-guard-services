@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, Download, ExternalLink, PhoneCall, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, PageStat } from "@/components/PageHeader";
+import { SalesViewToggle } from "@/components/sales/SalesViewToggle";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/admin/sales/prospects/")({
   }),
   head: () => ({
     meta: [
-      { title: "Leads — Radiant Sales" },
+      { title: "Prospects — Radiant Sales" },
       { name: "description", content: "Every lead from first call to won or lost." },
       { property: "og:title", content: "Leads — Radiant Sales" },
       { property: "og:description", content: "Every lead from first call to won or lost." },
@@ -125,22 +126,23 @@ function LeadsPage() {
     <div>
       <PageHeader
         eyebrow="Sales & Marketing"
-        title="Leads"
-        description={viewAll ? "Every rep's leads, from first call to won." : "Your leads, from first call to won."}
-        crumbs={[{ label: "Sales & Marketing" }, { label: "Leads" }]}
-        primaryAction={me.data?.can_edit ? { label: "New lead", icon: Plus, onClick: () => setCreateOpen(true) } : undefined}
+        title="Prospects"
+        description={viewAll ? "Every rep's prospects, from first call to won." : "Your prospects, from first call to won."}
+        crumbs={[{ label: "Sales & Marketing" }, { label: "Prospects" }]}
+        primaryAction={me.data?.can_edit ? { label: "New prospect", icon: Plus, onClick: () => setCreateOpen(true) } : undefined}
         kpis={
           <>
-            <PageStat label="Open leads" value={open.length} onClick={() => pickTab("pipeline")} active={activeTab === "pipeline"} />
+            <PageStat label="Open prospects" value={open.length} onClick={() => pickTab("pipeline")} active={activeTab === "pipeline"} />
             <PageStat label="Open value / month" value={inr(open.reduce((t, e) => t + Number(e.lead.estimated_monthly_value || 0), 0))} />
             <PageStat label="Need attention" value={count("attention")} tone="warning" onClick={() => pickTab("attention")} active={activeTab === "attention"} />
             <PageStat label="Won this month" value={wonMonth.length} tone="success" sub={inr(wonMonth.reduce((t, e) => t + Number(e.lead.estimated_monthly_value || 0), 0)) + " / month"} />
           </>
         }
       />
+      <SalesViewToggle active="prospects" />
 
       <RegisterCard
-        title={viewAll ? "All leads" : "My leads"}
+        title={viewAll ? "All prospects" : "My prospects"}
         subtitle="Open a lead to see its next step"
         actions={canExport("sales_marketing") ? <Button variant="outline" onClick={exportCsv}><Download className="mr-1.5 h-4 w-4" /> Export</Button> : undefined}
         tabs={
@@ -189,7 +191,7 @@ function LeadsPage() {
                 return (
                   <tr key={l.id} className="cursor-pointer hover:bg-secondary/70" onClick={() => navigate({ to: "/admin/sales/prospects/$leadId", params: { leadId: l.id } })}>
                     <td data-label="Client" className="px-5 py-3">
-                      <RegisterNameCell name={l.company_name} secondary={[l.lead_code, l.contact_name, l.city].filter(Boolean).join(" · ")} />
+                      <RegisterNameCell name={l.company_name} secondary={[l.lead_code ? `Prospect no. ${l.lead_code}` : null, l.contact_name, l.city].filter(Boolean).join(" · ")} />
                     </td>
                     <td data-label="Stage" className="px-5 py-3">
                       <StageBadge stage={e.stage} fallback={l.stage_key} />
