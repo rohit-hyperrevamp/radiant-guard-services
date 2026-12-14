@@ -3341,3 +3341,12 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 @media (prefers-reduced-motion: reduce) {
   .viz-seg-s, .viz-seg-b, .viz-pop, .viz-grow, .viz-wipe { animation: none; }
 }
+
+/* Contract role: Billing (blue) and Salary (green) structures are the same table — equal
+   row heights keep the two side-by-side columns aligned line for line. */
+[data-structure] [data-structure-header] { min-height: 9.75rem; }
+[data-structure] [data-rate-grid] thead tr { height: 2rem; }
+[data-structure] [data-rate-grid] tr[data-section-row] { height: 2.75rem; }
+[data-structure] [data-rate-grid] tr[data-line-row] { height: 3.5rem; }
+[data-structure] [data-rate-grid] tr[data-total-row] { height: 2.75rem; }
+

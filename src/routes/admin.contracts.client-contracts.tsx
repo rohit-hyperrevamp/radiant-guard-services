@@ -6200,6 +6200,14 @@ function GridMoveButtons({ onUp, onDown, label, disabled }: { onUp: () => void; 
 }
 
 /** "+ Add" button with a searchable list (keeps its own open/search state). */
+/** A line's formula as people read it (preset JSON configs shown as their expression). */
+export function readableFormula(l: { formulaMode?: string | null; formulaExpression?: string | null }): string {
+  const raw = String(l.formulaExpression ?? "").trim();
+  const cfg = parseFormulaConfig(l.formulaMode || (raw.startsWith("{") ? "preset" : "advanced"), raw);
+  if (!cfg) return raw;
+  try { return cfg.mode === "preset" ? presetToExpression(cfg.preset) : cfg.expression; } catch { return raw; }
+}
+
 function AddLinePicker({ label, placeholder, items, onPick }: { label: string; placeholder: string; items: { id: string; title: string; hint?: string }[]; onPick: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -6207,7 +6215,7 @@ function AddLinePicker({ label, placeholder, items, onPick }: { label: string; p
   return (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQ(""); }}>
       <PopoverTrigger asChild>
-        <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground">
+        <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs">
           <Plus className="mr-1 h-3.5 w-3.5" /> {label}
         </Button>
       </PopoverTrigger>
@@ -6322,80 +6330,103 @@ function SalaryStructureCard({
     onChange({ ...lines, [section]: [...(lines[section] as unknown[]), line] } as SalaryLines);
   };
 
+  // Same table, columns and row heights as the billing structure (rows line up side by side);
+  // salary is green, billing is blue.
   const sectionHead = (title: string, note: string | null, picker: React.ReactNode) => (
-    <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 pb-1.5 pt-4">
-      <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-        {title}{note ? <span className="font-normal normal-case tracking-normal"> · {note}</span> : null}
-      </span>
-      {canEdit ? picker : null}
-    </div>
+    <tr className="bg-muted/40" data-section-row>
+      <td colSpan={4} className="px-3 py-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            {title}{note ? <span className="font-normal normal-case tracking-normal"> · {note}</span> : null}
+          </span>
+          {canEdit ? picker : null}
+        </div>
+      </td>
+    </tr>
   );
   const totalRow = (label: string, v: number, strong = false, hint?: string) => (
-    <div className={cn("flex items-center justify-between border-b border-sky-500/15 px-4 py-2 text-sm", strong ? "bg-sky-500/20 font-bold" : "bg-sky-500/10 font-semibold")} data-total-row>
-      <span className="text-xs uppercase tracking-wider text-sky-700 dark:text-sky-300">{label}{hint ? <span className="ml-1 normal-case tracking-normal text-[10px] font-normal">{hint}</span> : null}</span>
-      <span className="tabular-nums">{fmtGrid(v)}</span>
-    </div>
+    <tr className={cn("border-b border-emerald-500/15", strong ? "bg-emerald-500/20" : "bg-emerald-500/10")} data-total-row>
+      <td />
+      <td className="px-3 py-2">
+        <div className={cn("truncate text-xs uppercase tracking-wider text-emerald-700 dark:text-emerald-300", strong ? "font-bold" : "font-semibold")}>
+          {label}{hint ? <span className="ml-1 normal-case tracking-normal text-[10px] font-normal">{hint}</span> : null}
+        </div>
+      </td>
+      <td className={cn("px-3 py-2 text-right tabular-nums text-foreground", strong ? "font-bold" : "font-semibold")}>{fmtGrid(v)}</td>
+      <td />
+    </tr>
   );
   const lineRow = (section: SalarySection, line: ResourceComponent | BenefitItem, idx: number, earning: boolean) => {
     const name = standardPayItemName(line.name);
     const key = pickKey(section, idx);
     const amount = Number((shown?.[section]?.[idx] as { amount?: unknown } | undefined)?.amount ?? line.amount) || 0;
     const hasF = hasConfiguredFormula(line as BenefitItem);
+    const formula = hasF ? readableFormula(line) : "";
     const payout = payoutOf(line);
     return (
-      <div key={key} className="group border-b border-border/50 px-4 py-2 last:border-b-0">
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium text-foreground">{name}</div>
-            <div className="truncate text-[11px] text-muted-foreground" title={hasF ? String(line.formulaExpression ?? "") : undefined}>{hasF ? <span className="font-mono">{String(line.formulaExpression ?? "")}</span> : describe(line)}</div>
-          </div>
-          {earning ? (
-            <Select value={payout} onValueChange={(v) => edit(section, idx, (l: ResourceComponent) => ({ ...l, payout: v === "monthly" ? undefined : (v as PayoutCycle) }))} disabled={!canEdit}>
-              <SelectTrigger className={cn("h-7 w-[7.5rem] rounded-full text-[11px]", payout !== "monthly" && "border-sky-500/60 bg-sky-500/10 text-sky-800 dark:text-sky-200")} aria-label={`When ${name} is paid`}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PAYOUT_CYCLES.map((c) => <SelectItem key={c} value={c}>{PAYOUT_LABEL[c]}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          ) : null}
-          <RoundOffToggle on={!!line.roundOff} label={name} onToggle={() => canEdit && edit(section, idx, (l: BenefitItem) => ({ ...l, roundOff: !l.roundOff }))} />
-          <fieldset disabled={!canEdit} className="contents">
-            <DecimalAmountInput value={Math.round(amount * 100) / 100} className="h-8 w-28" onValueChange={(a) => edit(section, idx, (l: BenefitItem) => asFixedLine(l, a))} />
-          </fieldset>
-          {canEdit ? (
-            <div className="flex items-center gap-0.5">
-              <button type="button" onClick={() => setFormulaKey((k) => (k === key ? null : key))} className={cn("grid h-7 w-7 place-items-center rounded-md hover:bg-muted", formulaKey === key ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")} title="Edit formula (salary only)" aria-label={`Edit salary formula for ${name}`}><Edit2 className="h-3.5 w-3.5" /></button>
-              <div className="flex flex-col opacity-40 group-hover:opacity-100">
-                <button type="button" onClick={() => move(section, idx, -1)} className="text-muted-foreground hover:text-foreground" aria-label={`Move ${name} up`}><ChevronUp className="h-3 w-3" /></button>
-                <button type="button" onClick={() => move(section, idx, 1)} className="text-muted-foreground hover:text-foreground" aria-label={`Move ${name} down`}><ChevronDown className="h-3 w-3" /></button>
-              </div>
-              <button type="button" onClick={() => remove(section, idx)} className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-destructive" aria-label={`Remove ${name}`}><X className="h-3.5 w-3.5" /></button>
+      <Fragment key={key}>
+        <tr className="group border-b border-border/60 hover:bg-muted/20" data-line-row>
+          <td className="px-1 py-1.5 text-center">
+            {earning ? (
+              <Select value={payout} onValueChange={(v) => edit(section, idx, (l: ResourceComponent) => ({ ...l, payout: v === "monthly" ? undefined : (v as PayoutCycle) }))} disabled={!canEdit}>
+                <SelectTrigger className={cn("h-7 w-full rounded-full px-1.5 text-[10px] [&>svg]:h-3 [&>svg]:w-3", payout !== "monthly" ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200" : "text-muted-foreground")} aria-label={`When ${name} is paid`} title="When this earning is paid">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PAYOUT_CYCLES.map((c) => <SelectItem key={c} value={c}>{PAYOUT_LABEL[c]}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            ) : null}
+          </td>
+          <td className="px-3 py-1.5">
+            <div className="truncate font-medium text-foreground" title={name}>{name}</div>
+            <div className={cn("truncate text-[10px] text-muted-foreground", hasF && "font-mono")} title={hasF ? formula : undefined}>{hasF ? formula : describe(line)}</div>
+          </td>
+          <td className="px-3 py-1.5">
+            <div className="flex items-center justify-end gap-1.5">
+              <RoundOffToggle on={!!line.roundOff} label={name} onToggle={() => canEdit && edit(section, idx, (l: BenefitItem) => ({ ...l, roundOff: !l.roundOff }))} />
+              <fieldset disabled={!canEdit} className="contents">
+                <DecimalAmountInput value={Math.round(amount * 100) / 100} className="h-8 w-28" onValueChange={(a) => edit(section, idx, (l: BenefitItem) => asFixedLine(l, a))} />
+              </fieldset>
             </div>
-          ) : null}
-        </div>
+          </td>
+          <td className="px-2 py-1.5">
+            {canEdit ? (
+              <div className="flex items-center justify-end gap-1">
+                <button type="button" onClick={() => setFormulaKey((k) => (k === key ? null : key))} className={cn("grid h-7 w-7 place-items-center rounded-full", formulaKey === key ? "bg-emerald-600 text-white" : "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300")} title="Edit formula (salary only)" aria-label={`Edit salary formula for ${name}`}><Edit2 className="h-3.5 w-3.5" /></button>
+                <GridMoveButtons label={name} onUp={() => move(section, idx, -1)} onDown={() => move(section, idx, 1)} />
+                <button type="button" onClick={() => remove(section, idx)} className="text-muted-foreground hover:text-destructive" aria-label={`Remove ${name}`}><X className="h-3.5 w-3.5" /></button>
+              </div>
+            ) : null}
+          </td>
+        </tr>
         {formulaKey === key ? (
-          <div className="mt-2">
-            <FormulaBox
-              label={name}
-              initial={String(line.formulaExpression ?? "")}
-              varNames={varNames.filter((v) => v !== slugifyVar(line.name))}
-              onCancel={() => setFormulaKey(null)}
-              onApply={(f) => { edit(section, idx, (l: BenefitItem) => asFormulaLine(l, f)); setFormulaKey(null); }}
-            />
-          </div>
+          <tr className="border-b border-border/60 bg-muted/10">
+            <td colSpan={4} className="px-3 py-2">
+              <FormulaBox
+                label={name}
+                initial={formula}
+                varNames={varNames.filter((v) => v !== slugifyVar(line.name))}
+                onCancel={() => setFormulaKey(null)}
+                onApply={(f) => { edit(section, idx, (l: BenefitItem) => asFormulaLine(l, f)); setFormulaKey(null); }}
+              />
+            </td>
+          </tr>
         ) : null}
-      </div>
+      </Fragment>
     );
   };
 
   return (
-    <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm" data-salary-structure>
-      <header className="space-y-2 border-b border-border bg-secondary/30 px-4 py-3">
+    <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-emerald-500/40 bg-card shadow-sm" data-salary-structure data-structure="salary">
+      <header className="space-y-2 border-b border-emerald-500/30 border-t-4 border-t-emerald-500 bg-emerald-500/[0.06] px-4 py-3" data-structure-header>
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="text-sm font-semibold text-foreground">Salary structure</div>
-            <div className="text-[11px] text-muted-foreground">Payroll pays this. Invoices never read it.</div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">Salary</span>
+              Salary structure
+            </div>
+            <div className="mt-0.5 text-[11px] text-muted-foreground">Payroll pays this. Invoices never read it.</div>
           </div>
           {lines && canEdit ? (
             <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-muted-foreground" onClick={() => onCopyAll()} title="Replace the salary lines with a fresh copy of every billing line">
@@ -6416,20 +6447,36 @@ function SalaryStructureCard({
           {canEdit ? <Button type="button" size="sm" onClick={onCopyAll}><Copy className="mr-1 h-3.5 w-3.5" /> Copy billing to salary</Button> : null}
         </div>
       ) : (
-        <div className="flex-1">
-          {sectionHead("Earnings", null, <AddLinePicker label="Add" placeholder="Add an earning…" items={earningOptions} onPick={(id) => { const o = earningOptions.find((x) => x.id === id); if (o) add("components", o.make()); }} />)}
-          {lines.components.length + lines.benefits.length === 0 ? <div className="px-4 py-3 text-xs text-muted-foreground">No earnings — add Basic, DA…</div> : null}
+        <div className="min-w-0 flex-1">
+          <table className="w-full table-fixed border-collapse text-sm" data-rate-grid>
+            <colgroup>
+              <col className="w-16" />
+              <col />
+              <col className="w-[13.5rem]" />
+              <col className="w-[6.5rem]" />
+            </colgroup>
+            <thead>
+              <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <th className="px-0 py-1.5 text-center font-semibold tracking-normal text-emerald-700 dark:text-emerald-300" title="When each earning is paid">Paid</th>
+                <th className="px-3 py-1.5 text-left font-semibold">Component</th>
+                <th className="px-3 py-1.5 text-right font-semibold">Monthly amount</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+          {sectionHead("Earnings", null, <AddLinePicker label="Add earning" placeholder="Add an earning…" items={earningOptions} onPick={(id) => { const o = earningOptions.find((x) => x.id === id); if (o) add("components", o.make()); }} />)}
+          {lines.components.length + lines.benefits.length === 0 ? <tr><td colSpan={4} className="px-4 py-3 text-xs text-muted-foreground">No earnings — add Basic, DA…</td></tr> : null}
           {lines.components.map((c, i) => lineRow("components", c, i, true))}
           {lines.benefits.map((b, i) => lineRow("benefits", b, i, true))}
-          {totalRow("Gross · monthly", settled?.gross ?? 0)}
+          {totalRow("Gross", settled?.gross ?? 0)}
           {settled && settled.periodic > 0 ? totalRow("Paid later", settled.periodic, false, "quarterly / half-yearly / yearly — not on the monthly payslip") : null}
 
-          {sectionHead("Deductions", "from the employee", <AddLinePicker label="Add" placeholder="Add a deduction…" items={deductionOptions} onPick={(id) => { const o = deductionOptions.find((x) => x.id === id); if (o) add("deductions", o.make()); }} />)}
+          {sectionHead("Deductions", "from the employee", <AddLinePicker label="Add deduction" placeholder="Add a deduction…" items={deductionOptions} onPick={(id) => { const o = deductionOptions.find((x) => x.id === id); if (o) add("deductions", o.make()); }} />)}
           {lines.deductions.map((b, i) => lineRow("deductions", b, i, false))}
           {totalRow("Total deductions", settled?.deductions ?? 0)}
           {totalRow("Net pay", settled?.net ?? 0, true)}
 
-          {sectionHead("Employer contributions", null, <AddLinePicker label="Add" placeholder="Add a contribution…" items={employerOptions} onPick={(id) => { const o = employerOptions.find((x) => x.id === id); if (o) add("employerContributions", o.make()); }} />)}
+          {sectionHead("Employer contributions", "actually paid",  <AddLinePicker label="Add contribution" placeholder="Add a contribution…" items={employerOptions} onPick={(id) => { const o = employerOptions.find((x) => x.id === id); if (o) add("employerContributions", o.make()); }} />)}
           {lines.employerContributions.map((b, i) => (isBillingAddOn(b) ? null : lineRow("employerContributions", b, i, false)))}
           {totalRow("Employer contribution", settled?.employer ?? 0)}
           {totalRow("Salary cost", settled?.cost ?? 0, true, settled && settled.periodic > 0 ? "incl. paid later" : undefined)}
@@ -6440,6 +6487,8 @@ function SalaryStructureCard({
               {totalRow("Salary cost + reliever & fee", Math.round(((settled?.cost ?? 0) + (settled?.addOns ?? 0)) * 100) / 100, true)}
             </>
           ) : null}
+            </tbody>
+          </table>
         </div>
       )}
     </section>
@@ -7532,8 +7581,9 @@ export function ResourceFormDialog({
     .concat(addOnMasters.filter((c) => !salaryUsed("employerContributions").has(c.id)).map((c) => ({ id: c.id, title: c.name, hint: "reliever / fee as a contribution", make: () => asPlacedLine(c) })));
   // Tick a billing line to copy it (same formula) into the salary structure; untick removes it.
   const showSalaryTick = !isWages;
+  // Same line = same pay-item name (ids differ between master-filled billing and copied salary).
   const salaryKeyOf = (l: { allowanceId?: string | null; costComponentId?: string | null; name?: string }) =>
-    `${l.allowanceId ?? l.costComponentId ?? ""}|${String(l.name ?? "").trim().toLowerCase()}`;
+    standardPayItemName(String(l.name ?? "")).trim().toLowerCase().replace(/\s+/g, " ");
   const inSalary = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem) =>
     !!salaryLines && (salaryLines[section] as (ResourceComponent | BenefitItem)[]).some((x) => salaryKeyOf(x) === salaryKeyOf(l));
   const billingOf = (section: keyof SalaryLines): (ResourceComponent | BenefitItem)[] =>
@@ -7820,12 +7870,15 @@ export function ResourceFormDialog({
 
           {/* Two structures side by side: Billing (invoice) and Salary (payroll) — no link between them */}
           <div className={cn("grid items-start gap-4", !isWages && "xl:grid-cols-2")}>
-          <section className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-sm" data-billing-structure>
+          <section className={cn("min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm", isWages ? "border-border" : "border-primary/40")} data-billing-structure data-structure="billing">
             {!isWages ? (
-              <header className="space-y-2 border-b border-border bg-secondary/30 px-4 py-3">
+              <header className="space-y-2 border-b border-primary/30 border-t-4 border-t-primary bg-primary/[0.06] px-4 py-3" data-structure-header>
                 <div>
-                  <div className="text-sm font-semibold text-foreground">Billing structure</div>
-                  <div className="text-[11px] text-muted-foreground">The invoice bills this. Payroll never reads it once a salary structure exists.</div>
+                  <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                    <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary-foreground">Billing</span>
+                    Billing structure
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">The invoice bills this. Payroll never reads it.</div>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                   <SearchSelect
@@ -7887,7 +7940,7 @@ export function ResourceFormDialog({
 
               {/* ── Earnings ─────────────────────────────────────────── */}
               <tbody>
-                <tr className="bg-muted/40">
+                <tr className="bg-muted/40" data-section-row>
                   <td colSpan={gridCols} className="px-3 py-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Earnings</span>
@@ -7906,13 +7959,15 @@ export function ResourceFormDialog({
                 {components.map((c, ci) => {
                   const name = standardPayItemName(c.name);
                   return (
-                    <tr key={`c-${c.allowanceId}-${ci}`} className="border-b border-border/60 hover:bg-muted/20">
+                    <tr key={`c-${c.allowanceId}-${ci}`} className="border-b border-border/60 hover:bg-muted/20" data-line-row>
                       {salaryTick("components", c)}
                       <td data-label="Component" className="px-3 py-1.5">
                         <div className="truncate font-medium text-foreground" title={name}>{name}</div>
                         {hasConfiguredFormula(c) ? (
-                          <div className="truncate font-mono text-[10px] text-muted-foreground" title={String(c.formulaExpression ?? "")}>{String(c.formulaExpression ?? "")}</div>
-                        ) : null}
+                          <div className="truncate font-mono text-[10px] text-muted-foreground" title={readableFormula(c)}>{readableFormula(c)}</div>
+                        ) : (
+                          <div className="truncate text-[10px] text-muted-foreground">Fixed amount</div>
+                        )}
                       </td>
                       <td data-label="Amount" className="px-3 py-1.5">
                         <div className="flex items-center justify-end gap-1.5">
@@ -7942,7 +7997,7 @@ export function ResourceFormDialog({
                   if (isBillingAddOn(b)) return null;
                   const name = standardPayItemName(b.name);
                   return (
-                    <tr key={`b-${b.costComponentId}-${bi}`} className="border-b border-border/60 hover:bg-muted/20">
+                    <tr key={`b-${b.costComponentId}-${bi}`} className="border-b border-border/60 hover:bg-muted/20" data-line-row>
                       {salaryTick("benefits", b)}
                       <td data-label="Component" className="px-3 py-1.5">
                         <div className="truncate font-medium text-foreground" title={name}>{name}</div>
@@ -7971,7 +8026,7 @@ export function ResourceFormDialog({
 
               {/* ── Deductions (employee — paid out of salary, not billed) ── */}
               <tbody>
-                <tr className="bg-muted/40">
+                <tr className="bg-muted/40" data-section-row>
                   <td colSpan={gridCols} className="px-3 py-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
@@ -8001,7 +8056,7 @@ export function ResourceFormDialog({
                   );
                   return (
                     <Fragment key={key}>
-                      <tr className="border-b border-border/60 hover:bg-muted/20">
+                      <tr className="border-b border-border/60 hover:bg-muted/20" data-line-row>
                         {salaryTick("deductions", b)}
                         <td data-label="Component" className="px-3 py-1.5">
                           <div className="flex min-w-0 items-center gap-1.5">
@@ -8046,7 +8101,7 @@ export function ResourceFormDialog({
 
               {/* ── Employer contributions ─────────────────────────────── */}
               <tbody>
-                <tr className="bg-muted/40">
+                <tr className="bg-muted/40" data-section-row>
                   <td colSpan={gridCols} className="px-3 py-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
@@ -8071,7 +8126,7 @@ export function ResourceFormDialog({
                   const shown = round2Display(!(b.calcType === "fixed" && !hasConfiguredFormula(b)) && isStatutoryEsi(b) ? esiEmployerAmount : Number(b.amount) || 0);
                   return (
                     <Fragment key={key}>
-                      <tr className="border-b border-border/60 hover:bg-muted/20">
+                      <tr className="border-b border-border/60 hover:bg-muted/20" data-line-row>
                         {salaryTick("employerContributions", b)}
                         <td data-label="Component" className="px-3 py-1.5">
                           <div className="flex min-w-0 items-center gap-1.5">
@@ -8122,7 +8177,7 @@ export function ResourceFormDialog({
               {/* ── Billing add-ons (after CTC, billing only) ─────────────── */}
               {!isWages ? (
                 <tbody>
-                  <tr className="bg-muted/40">
+                  <tr className="bg-muted/40" data-section-row>
                     <td colSpan={gridCols} className="px-3 py-1.5">
                       <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                         Billing add-ons <span className="font-normal normal-case tracking-normal">· after Total CTC, billing only</span>
@@ -8137,7 +8192,7 @@ export function ResourceFormDialog({
                     const key = `addon-${cfg.kind}`;
                     return (
                       <Fragment key={cfg.kind}>
-                        <tr className="border-b border-border/60 hover:bg-muted/20">
+                        <tr className="border-b border-border/60 hover:bg-muted/20" data-line-row>
                           {showSalaryTick ? (item ? salaryTick("employerContributions", item) : <td className="w-10" />) : null}
                           <td data-label="Component" className="px-3 py-1.5">
                             <div className="font-medium text-foreground">{cfg.label}</div>
