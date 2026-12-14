@@ -138,7 +138,7 @@ function DealPage() {
             )}
             {step.title === "Rate card needed" && (
               <Button variant="outline" size="sm" asChild>
-                <Link to="/admin/contracts/client-contracts" search={{ tab: "prospect" }}><FileText className="mr-1.5 h-4 w-4" /> Open Client Contracts</Link>
+                <Link to="/admin/contracts/client-contracts" search={{ tab: "prospect", unit: drafts.find((d) => d.approval_status === "pending")?.unit_id ?? undefined }}><FileText className="mr-1.5 h-4 w-4" /> Open Client Contracts</Link>
               </Button>
             )}
             <RowActionsMenu actions={[

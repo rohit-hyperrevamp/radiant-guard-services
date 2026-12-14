@@ -798,7 +798,9 @@ function useContracts() {
           ? directoryResult.data
           : []) as Record<string, unknown>[];
         const unitsById = new Map(directoryRows.map((row) => [String(row.unit_id), row]));
-        return uniqueRowsById(contractRows.filter((row) => !row.unit_id || activeIds.has(String(row.unit_id))).map((row) => {
+        // Drafts from Sales sit on a new site that stays inactive until the deal is approved,
+        // so prospects are listed whatever their site's status; live contracts follow active sites.
+        return uniqueRowsById(contractRows.filter((row) => row.record_type === "prospect" || !row.unit_id || activeIds.has(String(row.unit_id))).map((row) => {
           const unit = unitsById.get(String(row.unit_id ?? ""));
           return rowToContract({
             ...row,
@@ -3164,7 +3166,7 @@ function ClientContractsPage() {
       if (typeof search.renewals === "number") setRenewalDays(search.renewals);
     }
     if (search.unit) {
-      setTab("client");
+      setTab(search.tab && !isHrReadOnly ? search.tab : "client");
       setUnitFilter([search.unit]);
     }
   }, [search.status, search.tab, search.renewals, search.unit]);
