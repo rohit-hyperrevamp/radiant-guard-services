@@ -143,7 +143,7 @@ function ClientsPage() {
       <Dialog open={!!viewing} onOpenChange={(o) => { if (!o) setViewing(null); }}>
         <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
           <DialogTitle className="sr-only">{viewing?.unit_name ?? "Client"}</DialogTitle>
-          {viewing ? <ClientView unitId={viewing.unit_id} /> : null}
+          {viewing ? <ClientView unitId={viewing.unit_id} initialName={viewing.unit_name} /> : null}
         </DialogContent>
       </Dialog>
     </div>

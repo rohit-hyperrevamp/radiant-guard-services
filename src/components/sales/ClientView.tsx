@@ -94,7 +94,7 @@ function ratesOf(row: Row, allowanceTypes: ReturnType<typeof useAllowanceTypes>)
 const shiftText = (h: unknown) => `${Number(h) || 8}-hour duty`;
 
 /** One client: summary, rate structure and agreement. Used as the Clients pop-up and on /admin/sales/clients/$unitId. */
-export function ClientView({ unitId }: { unitId: string }) {
+export function ClientView({ unitId, initialName }: { unitId: string; initialName?: string }) {
   const session = useHasSupabaseSession();
   const qc = useQueryClient();
   const allowanceTypes = useAllowanceTypes();
@@ -214,7 +214,8 @@ export function ClientView({ unitId }: { unitId: string }) {
   const [editingContract, setEditingContract] = useState(false);
 
 
-  const name = unitQ.data?.name ?? "Client";
+  const name = unitQ.data?.name ?? initialName ?? "Client";
+  const loadingFigures = resQ.isLoading || !contract;
   const windowLabel = contract?.payroll_window_id ? refQ.data?.window.get(contract.payroll_window_id) : null;
   const revisionDoc: RevisionDoc | null = contract ? {
     client: unitQ.data?.customer || name,
@@ -251,15 +252,15 @@ export function ClientView({ unitId }: { unitId: string }) {
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
-          <Stat label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "role" : "roles"}`} tint="slate" />
-          <Stat label="Billing / month" value={inr(totalsNow.billing)} sub="what the client pays" tint="blue" />
-          <Stat label="Salary cost / month" value={inr(totalsNow.salary)} sub="what payroll pays" tint="emerald" />
-          <Stat label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub="billing − salary cost" tint="violet" />
+          <Stat loading={loadingFigures} label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "role" : "roles"}`} tint="slate" />
+          <Stat loading={loadingFigures} label="Billing / month" value={inr(totalsNow.billing)} sub="what the client pays" tint="blue" />
+          <Stat loading={loadingFigures} label="Salary cost / month" value={inr(totalsNow.salary)} sub="what payroll pays" tint="emerald" />
+          <Stat loading={loadingFigures} label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub="billing − salary cost" tint="violet" />
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
           <Select value={contract?.id ?? ""} onValueChange={(v) => { setPicked(v); setRoleId(null); setPeriodKey(null); }}>
-            <SelectTrigger className="h-9 w-auto min-w-[11rem] rounded-full font-mono text-xs" aria-label="Contract">
+            <SelectTrigger className="h-9 w-auto min-w-[11rem] rounded-full text-xs font-medium" aria-label="Contract">
               <SelectValue placeholder={contractsQ.isLoading ? "Loading…" : "No contract"} />
             </SelectTrigger>
             <SelectContent>
@@ -344,7 +345,6 @@ export function ClientView({ unitId }: { unitId: string }) {
               <>
                 {multi ? <RateTimeline periods={role.periods} selected={period.key} now={now} onPick={setPeriodKey} /> : null}
                 <div className="flex flex-wrap gap-1.5">
-                  <Chip label="Rate">{periodLabel(period, now)}</Chip>
                   <Chip label="Duty">{shiftText(period.row.shift_hours)}</Chip>
                   <Chip label="People">{String(Number(role.res.quantity) || 0)}</Chip>
                   <Chip label="Billing days">{refQ.data?.days.get(String(period.row.billing_day_base_id)) ?? "—"}</Chip>
@@ -478,12 +478,12 @@ function EditButton({ edit, onAsk, onEdit }: { edit: EditStatus | undefined; onA
   return <Button variant="outline" className="rounded-full" onClick={onAsk}><Lock className="mr-1.5 h-4 w-4" /> Edit</Button>;
 }
 
-function Stat({ label, value, sub, tint }: { label: string; value: string; sub?: string; tint: "slate" | "blue" | "emerald" | "violet" }) {
+function Stat({ label, value, sub, tint, loading }: { label: string; value: string; sub?: string; tint: "slate" | "blue" | "emerald" | "violet"; loading?: boolean }) {
   const bg = { slate: "bg-[rgb(var(--tint-slate))]", blue: "bg-[rgb(var(--tint-blue))]", emerald: "bg-[rgb(var(--tint-emerald))]", violet: "bg-[rgb(var(--tint-violet))]" }[tint];
   return (
     <div className={cn("rounded-[var(--r-inner)] px-4 py-3", bg)}>
       <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <div className="mt-1 font-display text-xl font-semibold tabular-nums tracking-tight">{value}</div>
+      {loading ? <div className="mt-2 h-6 w-24 animate-pulse rounded-md bg-foreground/10" /> : <div className="mt-1 font-display text-xl font-semibold tabular-nums tracking-tight">{value}</div>}
       {sub ? <div className="text-[11px] text-muted-foreground">{sub}</div> : null}
     </div>
   );
