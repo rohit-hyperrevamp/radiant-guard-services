@@ -7915,7 +7915,7 @@ export function ResourceFormDialog({
               <thead>
                 {showSalaryTick ? (
                   <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    <th className="px-0 py-1.5 text-center font-semibold tracking-normal text-emerald-700 dark:text-emerald-300" title="Ticked lines are copied into the salary structure">Salary</th>
+                    <th className="px-0 py-1.5 text-center text-[11px] font-semibold normal-case tracking-normal text-emerald-700 dark:text-emerald-300" title="Ticked lines are copied into the salary structure">Salary</th>
                     <th className="px-3 py-1.5 text-left font-semibold">Component</th>
                     <th className="px-3 py-1.5 text-right font-semibold">Monthly amount</th>
                     <th />
