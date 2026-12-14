@@ -7720,7 +7720,7 @@ export function ResourceFormDialog({
             {/* Fixed columns: the table always fits its panel (long names/formulas end in "…"), never scrolls sideways. */}
             <table className="w-full table-fixed border-collapse text-sm" data-rate-grid>
               <colgroup>
-                {showSalaryTick ? <col className="w-10" /> : null}
+                {showSalaryTick ? <col className="w-16" /> : null}
                 <col />
                 <col className="w-[13.5rem]" />
                 <col className="w-[6.5rem]" />
