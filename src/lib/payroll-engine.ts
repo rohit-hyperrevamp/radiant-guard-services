@@ -141,7 +141,7 @@ function designationRowsFor(all: AnyRow[], ids: string[]): { id: string; name: s
 }
 
 const PAYROLL_RESOURCE_COLS =
-  "id, designation_id, components, benefits, deductions, employer_contributions, payroll_day_base_id, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_totals, sort_order";
+  "id, designation_id, components, benefits, deductions, employer_contributions, payroll_day_base_id, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_totals, sort_order, salary_structure";
 const PAYROLL_CANDIDATE_COLS =
   "id, employee_code, full_name, designation_id, gender, is_disabled, bank_account_holder, bank_account_number, bank_ifsc, bank_name, bank_branch, approved_at, preferred_joining_date, application_date, pan_number, compliance";
 
@@ -337,12 +337,11 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
   else if (contractId) resources = (await pre!.contractLines).resources;
   const savedRevisions = src ? src.rateRevisions ?? [] : resources.length ? (await pre!.contractLines).revisions : [];
   if (savedRevisions === null) throw new Error("Saved contract rate history could not be loaded. Payroll was not calculated from a guessed current rate.");
-  // Payroll pays the role's salary structure: lines with a salary rule (not in salary,
-  // own formula, own amount) are swapped for their payroll copy. Rows without a rule
-  // are returned unchanged, so invoices (which never come here) and every existing
-  // contract keep the billing lines.
-  resources = resources.map(toSalaryRow);
-  const revisions = savedRevisions.map(toSalaryRow);
+  // Client-site payroll pays ONLY the role's salary structure (invoices never come here
+  // and read the billing lines). A rate without a salary structure gets no lines and is
+  // blocked below — it never borrows billing. Internal sites pay from employee salaries.
+  if (contractOnly) resources = resources.map(toSalaryRow);
+  const revisions = contractOnly ? savedRevisions.map(toSalaryRow) : savedRevisions;
   const rawPayrollSegments = new Map<string, RateSegment<Record<string, unknown>>[]>();
   if (contractOnly) {
     const byResource = payrollRateSegmentsWith(resources, revisions, start, end);
@@ -665,6 +664,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
         : null,
       // Salary structure lines paid quarterly / half-yearly / yearly (toSalaryRow).
       salaryDeferred: Array.isArray(r.salary_deferred) ? (r.salary_deferred as DeferredLine[]) : [],
+      salaryMissing: r.salary_missing === true,
     };
   }
   const segmentsByShiftKey = new Map<string, PreparedPayrollRateSegment[]>();
@@ -888,6 +888,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     if (contractOnly && new Set(codedDates).size !== codedDates.length) calculationIssues.push({ kind: "possible_duplicate", side: "attendance", component: "Same-day duties", detail: "Attendance overlaps after resolving the saved role and shift. No duty was silently dropped or counted twice; review the source sheet.", blocking: true });
     const applicableSegments = segmentsByShiftKey.get(shiftKey(did, resolvedShift)) ?? [];
     if (contractOnly && resource && lineEntries.some((e) => (Boolean(e.code) || Number(e.ot_hours) > 0) && !applicableSegments.some((s) => e.entry_date >= s.from && e.entry_date <= s.to))) calculationIssues.push({ kind: "missing_setting", side: "contract", component: "Dated role / shift rate", detail: "An attended date has no saved rate for this role and shift. No duty was silently omitted from payroll.", blocking: true });
+    if (contractOnly && resource && lineEntries.some((e) => (Boolean(e.code) || Number(e.ot_hours) > 0) && applicableSegments.some((s) => s.resource.salaryMissing && e.entry_date >= s.from && e.entry_date <= s.to))) calculationIssues.push({ kind: "missing_setting", side: "contract", component: designationName, detail: "No salary structure for this role. Payroll pays only the salary structure — open the contract role and copy the billing lines into Salary (or build it).", blocking: true });
     if (contractOnly && !resource) calculationIssues.push({ kind: "missing_setting", side: "contract", component: designationName, detail: "No saved contract rate for this attended role and shift.", blocking: true });
     const phOverride = isPrimaryForAdj ? phCashByCandidate.get(c.id) : undefined;
     let wages: ReturnType<typeof computeWages> | null = null;

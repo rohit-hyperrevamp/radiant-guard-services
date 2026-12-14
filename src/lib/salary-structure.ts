@@ -96,7 +96,19 @@ export type DeferredLine = { name: string; amount: number; payout: PayoutCycle }
  */
 export function toSalaryRow<R extends Record<string, unknown>>(row: R): R {
   const s = salaryStructureOf(row);
-  if (!s) return row;
+  // Payroll follows the salary structure only. A role without one has NO salary lines —
+  // it never borrows the billing lines; payroll blocks it ("No salary structure").
+  if (!s) {
+    return {
+      ...row,
+      components: [],
+      benefits: [],
+      deductions: [],
+      employer_contributions: [],
+      salary_deferred: [],
+      salary_missing: true,
+    };
+  }
   const monthly = (l: Record<string, unknown>) => payoutOf(l) === "monthly";
   const deferred: DeferredLine[] = [...s.components, ...s.benefits]
     .filter((l) => !monthly(l))
@@ -108,6 +120,7 @@ export function toSalaryRow<R extends Record<string, unknown>>(row: R): R {
     deductions: s.deductions,
     employer_contributions: s.employer_contributions,
     salary_deferred: deferred,
+    salary_missing: false,
   };
 }
 
@@ -173,5 +186,24 @@ export function salaryLinesToJson(s: SalaryLinesOf<unknown, unknown> | null | un
     benefits: s.benefits as Record<string, unknown>[],
     deductions: s.deductions as Record<string, unknown>[],
     employer_contributions: s.employerContributions as Record<string, unknown>[],
+  };
+}
+
+/**
+ * A rate row whose salary structure is an exact copy of its billing lines (what the
+ * 15-Dec backfill did for invoiced sites, and "Copy all billing lines" does in the editor).
+ * Rows that already have a salary structure are returned unchanged.
+ */
+export function withSalaryCopyOfBilling<R extends Record<string, unknown>>(row: R): R {
+  if (salaryStructureOf(row)) return row;
+  const arr = (v: unknown) => (Array.isArray(v) ? v : []);
+  return {
+    ...row,
+    salary_structure: {
+      components: arr(row.components),
+      benefits: arr(row.benefits),
+      deductions: arr(row.deductions),
+      employer_contributions: arr(row.employer_contributions),
+    },
   };
 }

@@ -6,6 +6,7 @@
  * database and pins the full output with a snapshot recorded from the
  * ORIGINAL sequential loaders: same inputs must give byte-identical outputs.
  */
+import { withSalaryCopyOfBilling } from "./salary-structure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
@@ -28,10 +29,10 @@ const DB: Record<string, Row[]> = {
   ],
   client_contracts: [{ id: "k1", unit_id: U, record_type: "client", status: "active", start_date: "2026-01-01", end_date: null, payroll_window_id: null, billing_type_id: "bt1", gst_option: "18", wo_as_present: false, exact_day_rate: false, is_internal: false, created_at: "2026-01-01" }],
   billing_types: [{ id: "bt1", code: "man_days" }, { id: "bt2", code: "lumpsum" }],
-  contract_resources: [
+  contract_resources: ([
     { id: "r1", contract_id: "k1", designation_id: "d1", quantity: 2, sort_order: 1, components: [{ name: "Basic", amount: 15000 }, { name: "HRA", amount: 3000, allowanceId: "al1" }], benefits: [], deductions: [{ name: "EPF", amount: 0, costComponentId: "cc1" }], employer_contributions: [], payroll_day_base_id: "pdb1", billing_day_base_id: null, invoice_present_cap: null, shift_hours: 8, ot_multiplier: 1, ot_basis: "components", ot_formula: null, ot_esi: null, ot_hourly_rate: null, ot_hourly_esic: null, round_off_final: null, round_off_totals: {} },
     { id: "r2", contract_id: "k1", designation_id: "d2", quantity: 1, sort_order: 2, components: [{ name: "Basic", amount: 18000 }], benefits: [], deductions: [], employer_contributions: [], payroll_day_base_id: "pdb1", billing_day_base_id: null, invoice_present_cap: null, shift_hours: 8, ot_multiplier: 1, ot_basis: "components", ot_formula: null, ot_esi: null, ot_hourly_rate: null, ot_hourly_esic: null, round_off_final: null, round_off_totals: {} },
-  ],
+  ] as Record<string, unknown>[]).map(withSalaryCopyOfBilling),
   contract_rate_revisions: [],
   additions: [{ id: "ad1", candidate_id: "c1", addition_type_id: null, addition_name: "Bonus", calculation_type: "fixed", amount: 500, installments: 1, status: "active", entry_mode: null, days: null, include_in_total_days: false, affects_days_for: null, repeat_monthly: false, prorate_by_days: false, counts_for_pf: false, counts_for_esi: false, formula_expression: null, per_day_amount: null, source_kind: null, addition_date: "2026-09-10", end_date: null, unit_id: null }],
   deductions: [{ id: "de1", candidate_id: "c2", deduction_name: "Uniform", calculation_type: "fixed", amount: 200, installments: 1, status: "active", entry_mode: null, days: null, include_in_total_days: false, affects_days_for: null, source_kind: null, deduction_date: "2026-09-12", unit_id: null }],

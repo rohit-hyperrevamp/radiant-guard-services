@@ -157,7 +157,8 @@ export async function fetchLiveContractDeductions(args: {
 
   const { data: savedResources } = await supabase
     .from("contract_resources")
-    .select("designation_id, components, benefits, deductions, employer_contributions, payroll_day_base_id")
+    // salary_structure is newer than the generated types; the row shape is unchanged otherwise.
+    .select("designation_id, components, benefits, deductions, employer_contributions, payroll_day_base_id, salary_structure" as "designation_id, components, benefits, deductions, employer_contributions, payroll_day_base_id")
     .eq("contract_id", contractId);
   // Salary structure (payroll copy of each line), as the payroll register uses.
   const rawResources = (savedResources ?? []).map((r) => toSalaryRow(r as Record<string, unknown>) as typeof r);

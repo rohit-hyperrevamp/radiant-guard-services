@@ -7,7 +7,7 @@ import {
   type ResourceComponent,
 } from "@/routes/admin.contracts.client-contracts";
 import { groupPeriodicLines } from "@/components/PeriodicPayPanel";
-import { deferredEarned, payoutCycleOf, salaryLinesToJson, salaryStructureOf, toSalaryRow } from "./salary-structure";
+import { withSalaryCopyOfBilling, deferredEarned, payoutCycleOf, salaryLinesToJson, salaryStructureOf, toSalaryRow } from "./salary-structure";
 
 const comp = (name: string, amount: number, extra: Partial<ResourceComponent> = {}): ResourceComponent => ({
   allowanceId: `a-${name}`,
@@ -41,10 +41,15 @@ const billing = () => ({
 });
 
 describe("separate salary structure", () => {
-  it("a role without a salary structure pays its billing lines (same object)", () => {
+  it("a role without a salary structure has NO salary lines — never the billing lines", () => {
     const row = { components: [comp("Basic", 1)], deductions: [], employer_contributions: [] };
-    expect(toSalaryRow(row)).toBe(row);
-    expect(toSalaryRow({ ...row, salary_structure: {} }).components).toEqual(row.components);
+    const paid = toSalaryRow(row) as Record<string, unknown>;
+    expect(paid.components).toEqual([]);
+    expect(paid.salary_missing).toBe(true);
+    expect((toSalaryRow({ ...row, salary_structure: {} }) as Record<string, unknown>).components).toEqual([]);
+    const copied = toSalaryRow(withSalaryCopyOfBilling(row)) as Record<string, unknown>;
+    expect(copied.components).toEqual(row.components);
+    expect(copied.salary_missing).toBe(false);
     expect(salaryStructureOf({ salary_structure: { components: [] } })).toBeNull();
   });
 

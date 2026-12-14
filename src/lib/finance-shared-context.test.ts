@@ -3,6 +3,7 @@
  * the rows their own per-batch reads returned: same invoice and payroll money
  * for every site, with the period-wide inputs read once instead of per batch.
  */
+import { withSalaryCopyOfBilling } from "./salary-structure";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -104,7 +105,7 @@ const CONTRACTS: Row[] = [
   // Internal cost centre: own wages, per-person additions / deductions and the joining-fee lead-in apply.
   { id: "k2", unit_id: "u2", status: "active", start_date: "2026-01-01", end_date: null, created_at: "2026-01-01", billing_type_id: "bt1", wo_as_present: false, exact_day_rate: false, is_internal: true, gst_option: "18" },
 ];
-const RESOURCES = [res("r1", "k1", "d1", 15000), res("r2", "k1", "d2", 18000), res("r3", "k2", "d1", 14000), res("r4", "k2", "d2", 17000)];
+const RESOURCES = [res("r1", "k1", "d1", 15000), res("r2", "k1", "d2", 18000), res("r3", "k2", "d1", 14000), res("r4", "k2", "d2", 17000)].map(withSalaryCopyOfBilling);
 const PEOPLE: Record<string, unknown[]> = {
   c1: ["c1", "u1", true, "active", "E1", "Asha", "d1", "female", false, "2026-01-01"],
   c2: ["c2", "u2", true, "active", "E2", "Bala", "d2", "male", false, "2026-01-01"],

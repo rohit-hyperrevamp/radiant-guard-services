@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { isPayrollReconciliationItem } from "./payroll-reconciliation";
-import { computePayrollUnitRows, type PayrollUnitSource } from "./payroll-engine";
+import { computePayrollUnitRows as computeRows, type PayrollUnitSource } from "./payroll-engine";
+import { withSalaryCopyOfBilling } from "./salary-structure";
+
+// Client payroll pays only the salary structure; these rates' salary = their billing lines.
+const computePayrollUnitRows = (input: Parameters<typeof computeRows>[0], src: PayrollUnitSource) =>
+  computeRows(input, { ...src, resources: src.resources.map(withSalaryCopyOfBilling), rateRevisions: src.rateRevisions?.map(withSalaryCopyOfBilling) } as PayrollUnitSource);
 
 describe("reconciliation balancing entries", () => {
   it("rejects reconciliation provenance even after a balancing entry is renamed", () => {

@@ -28,6 +28,8 @@ const RATE_FIELDS = [
   "gross",
   // Payroll copy only (toSalaryRow): periodic salary lines of the window's rate.
   "salary_deferred",
+  // Payroll copy only: this window's rate has no salary structure (payroll blocks it).
+  "salary_missing",
 ] as const;
 const ARRAY_FIELDS = ["components", "benefits", "deductions", "employer_contributions"] as const;
 

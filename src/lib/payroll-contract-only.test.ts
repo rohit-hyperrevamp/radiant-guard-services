@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { computePayrollUnitRows, type PayrollUnitSource } from "./payroll-engine";
+import { computePayrollUnitRows as computeRows, type PayrollUnitSource } from "./payroll-engine";
+import { withSalaryCopyOfBilling } from "./salary-structure";
+
+// Client payroll pays only the salary structure; these rates' salary = their billing lines.
+const computePayrollUnitRows = (input: Parameters<typeof computeRows>[0], src: PayrollUnitSource) =>
+  computeRows(input, { ...src, resources: src.resources.map(withSalaryCopyOfBilling), rateRevisions: src.rateRevisions?.map(withSalaryCopyOfBilling) } as PayrollUnitSource);
 import { computeWages, type ContractResourceLike } from "./payroll-calc";
 import { prepareContractPayrollResource } from "./payroll-contract-rules";
 
@@ -34,6 +39,12 @@ function fixture(): PayrollUnitSource {
 const input = { unitId: "site", start: "2026-09-01", end: "2026-09-30", periodDates: dates, ptState: null, ptPincode: null, epfCapEnabled: true, esiRoundUp: true, woAsPresent: false, unitPh: null, phConfig: null, ptSlabs: [], pincodeRanges: [], lwfRows: [] };
 
 describe("contract-only client payroll", () => {
+  it("blocks a role that has no salary structure instead of paying its billing lines", async () => {
+    const rows = await computeRows(input, fixture());
+    expect(rows[0]?.wages).toBeNull();
+    expect(rows[0]?.calculationIssues.some((i) => i.blocking && /No salary structure/.test(i.detail))).toBe(true);
+  });
+
   it("ignores ledger cash/day adjustments, personal salary and imported PT allocations", async () => {
     const rows = await computePayrollUnitRows(input, fixture());
     const row = rows[0];

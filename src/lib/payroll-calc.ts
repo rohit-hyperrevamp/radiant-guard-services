@@ -307,6 +307,8 @@ export type ContractResourceLike = {
   otEsi?: OtEsiSetting | null;
   /** Salary-structure lines paid quarterly / half-yearly / yearly — never in monthly gross. */
   salaryDeferred?: { name: string; amount: number; payout: "monthly" | "quarterly" | "half_yearly" | "yearly" }[];
+  /** The rate has no salary structure: payroll has no lines to pay and blocks this role. */
+  salaryMissing?: boolean;
   payrollDayBase: {
     method: "actual_days" | "fixed_days" | "actual_minus_weekly_off" | "custom_weekdays" | "fixed_annual_average" | "actual_minus_days";
     fixedDays: number | null;

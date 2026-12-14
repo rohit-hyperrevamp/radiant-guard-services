@@ -663,7 +663,7 @@ function ProfilePage() {
         const { data, error: rErr } = await supabase
           .from("contract_resources")
           .select(
-            "id, gross, components, deductions, benefits, employer_contributions, designation_id, payroll_day_base_id",
+            "id, gross, components, deductions, benefits, employer_contributions, designation_id, payroll_day_base_id, salary_structure",
           )
           .eq("contract_id", contract.id)
           .eq("designation_id", profile.designation_id)
@@ -686,7 +686,7 @@ function ProfilePage() {
         const { data, error: rErr } = await supabase
           .from("contract_resources")
           .select(
-            "id, gross, components, deductions, benefits, employer_contributions, designation_id, payroll_day_base_id",
+            "id, gross, components, deductions, benefits, employer_contributions, designation_id, payroll_day_base_id, salary_structure",
           )
           .eq("contract_id", contract.id)
           .eq("role_key" as never, profile.role_key as never)

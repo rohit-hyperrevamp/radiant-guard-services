@@ -5743,8 +5743,8 @@ function ResourcesSection({
                   <div className="hidden text-right tabular-nums text-muted-foreground md:block">{fmtRate(gross)}</div>
                   <div className="hidden md:block">
                     {r.salaryStructure
-                      ? <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">Own structure</span>
-                      : <span className="text-[11px] text-muted-foreground">Same as billing</span>}
+                      ? <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">Salary structure</span>
+                      : <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300" title="Payroll is blocked for this role until a salary structure is built">No salary structure</span>}
                   </div>
                   <div className="hidden text-right font-semibold tabular-nums text-foreground md:block">{fmtRate(dayRates[idx]?.monthly ?? 0)}</div>
                   <div className="flex flex-col items-end gap-1 md:block">
@@ -6304,8 +6304,8 @@ function SalaryStructureCard({
     </div>
   );
   const totalRow = (label: string, v: number, strong = false, hint?: string) => (
-    <div className={cn("flex items-center justify-between px-4 py-2 text-sm", strong ? "bg-secondary/60 font-bold" : "bg-secondary/25 font-semibold")}>
-      <span className={cn("text-xs uppercase tracking-wider", strong ? "text-foreground" : "text-muted-foreground")}>{label}{hint ? <span className="ml-1 normal-case tracking-normal text-[10px] font-normal">{hint}</span> : null}</span>
+    <div className={cn("flex items-center justify-between border-b border-sky-500/15 px-4 py-2 text-sm", strong ? "bg-sky-500/20 font-bold" : "bg-sky-500/10 font-semibold")} data-total-row>
+      <span className="text-xs uppercase tracking-wider text-sky-700 dark:text-sky-300">{label}{hint ? <span className="ml-1 normal-case tracking-normal text-[10px] font-normal">{hint}</span> : null}</span>
       <span className="tabular-nums">{fmtGrid(v)}</span>
     </div>
   );
@@ -6371,8 +6371,8 @@ function SalaryStructureCard({
             <div className="text-[11px] text-muted-foreground">Payroll pays this. Invoices never read it.</div>
           </div>
           {lines && canEdit ? (
-            <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-muted-foreground" onClick={() => onChange(null)}>
-              <RotateCcw className="mr-1 h-3 w-3" /> Follow billing
+            <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-muted-foreground" onClick={() => onCopyAll()} title="Replace the salary lines with a fresh copy of every billing line">
+              <RotateCcw className="mr-1 h-3 w-3" /> Re-copy billing
             </Button>
           ) : null}
         </div>
@@ -6381,12 +6381,12 @@ function SalaryStructureCard({
 
       {!lines ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-          <div className="text-sm font-medium text-foreground">Salary follows the billing structure</div>
+          <div className="text-sm font-semibold text-amber-700 dark:text-amber-300">No salary structure — payroll will not pay this role</div>
           <p className="max-w-sm text-xs text-muted-foreground">
-            Tick <span className="font-semibold text-sky-700 dark:text-sky-300">Salary</span> on the billing lines you want here — each is copied with the same formula.
-            Then press <Edit2 className="inline h-3 w-3" /> on any salary line to give it its own formula.
+            Payroll pays only the salary structure; it never uses the billing lines. Press <span className="font-semibold text-foreground">Copy billing to salary</span> to duplicate every billing line here
+            (same formulas), then untick what salary should not have, move lines up/down, or press <Edit2 className="inline h-3 w-3" /> to give a line its own formula.
           </p>
-          {canEdit ? <Button type="button" size="sm" variant="outline" onClick={onCopyAll}><Copy className="mr-1 h-3.5 w-3.5" /> Copy all billing lines</Button> : null}
+          {canEdit ? <Button type="button" size="sm" onClick={onCopyAll}><Copy className="mr-1 h-3.5 w-3.5" /> Copy billing to salary</Button> : null}
         </div>
       ) : (
         <div className="flex-1">
@@ -7336,9 +7336,10 @@ export function ResourceFormDialog({
   const { canUnlessDenied } = useCurrentPermissions();
   const canEditSalary = !readOnly && !isWages && canUnlessDenied("contracts", "salary_structure", "edit");
   const gridCols = isWages ? 3 : 4;
-  const salaryGross = salarySettled ? salarySettled.gross : summaryGross;
-  const salaryNet = salarySettled ? salarySettled.net : summaryNetPayable;
-  const salaryCost = salarySettled ? salarySettled.cost : summaryTotalCtc;
+  // No salary structure = nothing for payroll to pay (never the billing figures).
+  const salaryGross = salarySettled ? salarySettled.gross : 0;
+  const salaryNet = salarySettled ? salarySettled.net : 0;
+  const salaryCost = salarySettled ? salarySettled.cost : 0;
   const salaryWarnings: string[] = [];
   if (salaryLines && !isWages) {
     for (const l of [...salaryLines.components, ...salaryLines.benefits, ...salaryLines.deductions, ...salaryLines.employerContributions]) {
@@ -7503,10 +7504,10 @@ export function ResourceFormDialog({
     </Popover>
   );
   const gridTotalRow = (t: { label: string; value: number; roundKey: string; strong?: boolean }) => (
-    <tr className={cn("border-b border-border bg-secondary/25", t.strong && "bg-secondary/60")}>
+    <tr className={cn("border-b border-primary/15", t.strong ? "bg-primary/20" : "bg-primary/10")} data-total-row>
       {showSalaryTick ? <td /> : null}
       <td className="px-3 py-2">
-        <div className={cn("flex items-center gap-2 text-xs uppercase tracking-wider", t.strong ? "font-bold text-foreground" : "font-semibold text-muted-foreground")}>
+        <div className={cn("flex items-center gap-2 text-xs uppercase tracking-wider text-primary", t.strong ? "font-bold" : "font-semibold")}>
           {t.label}
           <RoundOffToggle
             on={!!roundTotals[t.roundKey]}
@@ -8075,7 +8076,7 @@ export function ResourceFormDialog({
                       </Fragment>
                     );
                   })}
-                  <tr className="border-t-2 border-primary/40 bg-primary/5">
+                  <tr className="border-t-2 border-primary/50 bg-primary/25" data-total-row>
                     {showSalaryTick ? <td /> : null}
                     <td className="px-3 py-2 font-semibold text-foreground">
                       <div className="flex items-center gap-2">
