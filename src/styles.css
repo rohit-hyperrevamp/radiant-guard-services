@@ -2841,10 +2841,13 @@ html body [data-slot="button"][data-size="icon"]:hover { background: var(--row-a
   }
 }
 @media (min-width: 640px) {
-  /* Contract role editor: Billing and Salary structures side by side — use the whole screen. */
-  [data-slot="dialog-content"][data-dialog-size="document"][data-rate-editor] {
-    width: min(calc(100vw - 2rem), 112rem);
-    max-width: min(calc(100vw - 2rem), 112rem);
+  /* Workspace dialogs (contract form, contract view, role editor): one size — the whole screen
+     less a 1rem margin — so moving between them never jumps between a big and a small window. */
+  [data-slot="dialog-content"][data-workspace] {
+    width: calc(100vw - 2rem) !important;
+    max-width: calc(100vw - 2rem) !important;
+    height: calc(100dvh - 2rem) !important;
+    max-height: calc(100dvh - 2rem) !important;
   }
 }
 [data-slot="dialog-content"][data-dialog-size="document"] [data-slot="dialog-header"] {

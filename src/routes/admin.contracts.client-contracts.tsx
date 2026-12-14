@@ -4247,7 +4247,7 @@ function ContractViewDialog({
 
   return (
     <Dialog open={!!contract} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[94dvh] overflow-y-auto sm:w-[calc(100vw-3rem)] sm:max-w-6xl xl:max-w-7xl">
+      <DialogContent data-workspace="" className="overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <span className="font-mono">
@@ -4696,7 +4696,7 @@ function ContractFormDialog({
   const closeGuard = useGuidedFormCloseGuard(() => onOpenChange(false));
   return (
     <Dialog open={open} onOpenChange={closeGuard.onOpenChange}>
-      <DialogContent className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-card p-0 sm:h-auto sm:max-h-[94dvh] sm:w-[96vw] sm:max-w-6xl sm:rounded-xl sm:border">
+      <DialogContent data-workspace="" className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-card p-0 sm:rounded-2xl sm:border">
         <DialogHeader className="sr-only">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -5696,64 +5696,152 @@ function ResourcesSection({
               ))}
             </div>
           </div>
+          <div className="overflow-hidden rounded-xl border border-border bg-card" data-resource-list>
+            <div className="hidden grid-cols-[minmax(0,2.4fr)_4rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_9.5rem] items-center gap-3 border-b border-border bg-secondary/40 px-4 py-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground md:grid">
+              <span>Role</span>
+              <span className="text-right">Qty</span>
+              <span className="text-right">Gross</span>
+              <span>Salary</span>
+              <span className="text-right">Billing / month</span>
+              <span className="text-right">Actions</span>
+            </div>
+            {resources.length === 0 ? (
+              <div className="px-4 py-8 text-center text-sm text-muted-foreground">No roles yet — add the first resource.</div>
+            ) : null}
           {resources.map((r, idx) => {
             const dn = dById.get(r.designationId);
             const sn = sById.get(r.serviceTypeId);
             const rn = r.roleKey ? roleByKey.get(r.roleKey) : null;
+            const gross = (r.components ?? []).reduce((t, c) => t + (Number(c.amount) || 0), 0);
+            const openRole = () => (r.id ? setViewIdx(idx) : onEdit(idx));
             return (
-              <div
-                key={idx}
-                className="rounded-lg border border-border bg-card p-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-foreground">
-                        {dn?.name ?? "—"}
-                      </span>
-                      {dn?.code && (
-                        <span className="font-mono text-[11px] text-muted-foreground">
-                          {dn.code}
-                        </span>
-                      )}
-                      {rn && (
-                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-                          {rn.name}
-                        </span>
-                      )}
-                      <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] uppercase tracking-wider text-muted-foreground">
-                        {sn?.name ?? "—"}
-                      </span>
-                      <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
-                        Qty {r.quantity}
-                      </span>
-                      {r.id && (
-                        <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                          Approved
-                        </span>
-                      )}
+              <div key={idx} className="border-b border-border last:border-b-0">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={openRole}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openRole(); } }}
+                  className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 transition-colors hover:bg-muted/30 focus-visible:bg-muted/30 focus-visible:outline-none md:grid-cols-[minmax(0,2.4fr)_4rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_9.5rem]"
+                  title={r.id ? "Open the role (full screen)" : "Edit this role"}
+                >
+                  <div className="min-w-0">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate font-semibold text-foreground">{dn?.name ?? "—"}</span>
+                      {dn?.code ? <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{dn.code}</span> : null}
                     </div>
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      {mergePayItems(r.components).map((c) => (
-                        <span
-                          key={c.name}
-                          className="rounded bg-secondary/60 px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <span className="uppercase tracking-wider">{sn?.name ?? "—"}</span>
+                      <span>· {r.shiftHours ?? 8}h</span>
+                      {rn ? <span className="rounded-full bg-primary/10 px-1.5 py-px font-semibold text-primary">{rn.name}</span> : null}
+                      {r.id
+                        ? <span className="rounded-full bg-emerald-500/10 px-1.5 py-px font-semibold text-emerald-700 dark:text-emerald-400">Approved</span>
+                        : <span className="rounded-full bg-amber-500/10 px-1.5 py-px font-semibold text-amber-700 dark:text-amber-300">Not saved</span>}
+                      <span className="md:hidden">· Qty {r.quantity}</span>
+                    </div>
+                  </div>
+                  <div className="hidden text-right tabular-nums md:block">{r.quantity}</div>
+                  <div className="hidden text-right tabular-nums text-muted-foreground md:block">{fmtRate(gross)}</div>
+                  <div className="hidden md:block">
+                    {r.salaryStructure
+                      ? <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">Own structure</span>
+                      : <span className="text-[11px] text-muted-foreground">Same as billing</span>}
+                  </div>
+                  <div className="hidden text-right font-semibold tabular-nums text-foreground md:block">{fmtRate(dayRates[idx]?.monthly ?? 0)}</div>
+                  <div className="flex flex-col items-end gap-1 md:block">
+                    <span className="font-semibold tabular-nums text-foreground md:hidden">{fmtRate(dayRates[idx]?.monthly ?? 0)}</span>
+                  <div className="flex shrink-0 items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                      {r.id ? (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-8 w-8 p-0"
+                            onClick={() => setViewIdx(idx)}
+                            aria-label="View rate"
+                            title="View present rate (locked)"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </Button>
+                          {canEditExisting ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 w-8 p-0"
+                              onClick={() => onEdit(idx)}
+                              aria-label="Edit existing rate"
+                              title="Edit existing contract rate"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" />
+                            </Button>
+                          ) : (
+                          <span
+                            className="flex h-8 w-8 items-center justify-center text-muted-foreground"
+                            title="Present rate is locked — use Copy as revised rate to change it"
+                            aria-label="Present rate locked"
+                          >
+                            <Lock className="h-3.5 w-3.5" />
+                          </span>
+                          )}
+                          {canDeleteSavedResources ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 w-8 p-0 text-destructive hover:text-destructive"
+                              onClick={() => {
+                                if (window.confirm(`Delete the "${dn?.name ?? "resource"}" role from this contract? It is removed when you save the contract.`)) onDelete(idx);
+                              }}
+                              aria-label="Delete resource"
+                              title="Delete resource"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          ) : null}
+                        </>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 w-8 p-0"
+                          onClick={() => onEdit(idx)}
+                          aria-label="Edit"
                         >
-                          {standardPayItemName(c.name)}: {c.amount.toFixed(2)}
-                        </span>
-                      ))}
-                      {r.components.length === 0 && (
-                        <span className="text-[11px] italic text-muted-foreground">
-                          No wage components
-                        </span>
+                          <Edit2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                      {canManageResources && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 w-8 p-0"
+                        onClick={() => onCopy(idx)}
+                        aria-label="Copy"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </Button>
+                      )}
+                      {!r.id && canManageResources && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                          onClick={() => onDelete(idx)}
+                          aria-label="Remove"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
                       )}
                     </div>
-                    <div className="mt-1.5 text-xs font-semibold text-foreground">
-                      <span>
-                        Billing: {fmtRate(dayRates[idx]?.monthly ?? 0)}
-                      </span>
-                    </div>
-                    {r.id ? (
+  
+                  </div>
+                </div>
+                {r.id ? (
+                  <div className="border-t border-dashed border-border/60 bg-secondary/10 px-4 py-2">
                       <SelfSavingArea>
                       <ResourceRateRevisions
                         resource={r}
@@ -5766,100 +5854,12 @@ function ResourcesSection({
                         onPresentChanged={() => onPresentRateChanged?.(String(r.id))}
                       />
                       </SelfSavingArea>
-                    ) : null}
                   </div>
-                  <div className="flex shrink-0 gap-1">
-                    {r.id ? (
-                      <>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 w-8 p-0"
-                          onClick={() => setViewIdx(idx)}
-                          aria-label="View rate"
-                          title="View present rate (locked)"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                        </Button>
-                        {canEditExisting ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="h-8 w-8 p-0"
-                            onClick={() => onEdit(idx)}
-                            aria-label="Edit existing rate"
-                            title="Edit existing contract rate"
-                          >
-                            <Edit2 className="h-3.5 w-3.5" />
-                          </Button>
-                        ) : (
-                        <span
-                          className="flex h-8 w-8 items-center justify-center text-muted-foreground"
-                          title="Present rate is locked — use Copy as revised rate to change it"
-                          aria-label="Present rate locked"
-                        >
-                          <Lock className="h-3.5 w-3.5" />
-                        </span>
-                        )}
-                        {canDeleteSavedResources ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="h-8 w-8 p-0 text-destructive hover:text-destructive"
-                            onClick={() => {
-                              if (window.confirm(`Delete the "${dn?.name ?? "resource"}" role from this contract? It is removed when you save the contract.`)) onDelete(idx);
-                            }}
-                            aria-label="Delete resource"
-                            title="Delete resource"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        ) : null}
-                      </>
-                    ) : (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0"
-                        onClick={() => onEdit(idx)}
-                        aria-label="Edit"
-                      >
-                        <Edit2 className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                    {canManageResources && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 w-8 p-0"
-                      onClick={() => onCopy(idx)}
-                      aria-label="Copy"
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                    </Button>
-                    )}
-                    {!r.id && canManageResources && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => onDelete(idx)}
-                        aria-label="Remove"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
+                ) : null}
               </div>
             );
           })}
+          </div>
 {canManageResources && (
           <Button
             type="button"
@@ -6254,7 +6254,9 @@ function SalaryStructureCard({
   employerOptions,
   describe,
   onChange,
+  onCopyAll,
 }: {
+  onCopyAll: () => void;
   value: SalaryLines | null;
   settled: SalarySettled | null;
   billing: SalaryLines;
@@ -6267,25 +6269,7 @@ function SalaryStructureCard({
   onChange: (next: SalaryLines | null) => void;
 }) {
   const [formulaKey, setFormulaKey] = useState<string | null>(null);
-  const [choosing, setChoosing] = useState(false);
   const pickKey = (section: SalarySection, i: number) => `${section}:${i}`;
-  const billingRows = useMemo(
-    () => [
-      ...billing.components.map((l, i) => ({ section: "components" as const, i, line: l as ResourceComponent | BenefitItem })),
-      ...billing.benefits.map((l, i) => ({ section: "benefits" as const, i, line: l as ResourceComponent | BenefitItem })).filter((x) => !isBillingAddOn(x.line as BenefitItem)),
-      ...billing.deductions.map((l, i) => ({ section: "deductions" as const, i, line: l as ResourceComponent | BenefitItem })),
-      ...billing.employerContributions.map((l, i) => ({ section: "employerContributions" as const, i, line: l as ResourceComponent | BenefitItem })).filter((x) => !isBillingAddOn(x.line as BenefitItem)),
-    ],
-    [billing],
-  );
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const openChooser = () => { setPicked(new Set(billingRows.map((r) => pickKey(r.section, r.i)))); setChoosing(true); };
-  const create = () => {
-    const keep = (section: SalarySection, list: unknown[]) => (line: unknown) => picked.has(pickKey(section, list.indexOf(line)));
-    onChange(salaryLinesFromBilling(billing, (section, line) => keep(section, billing[section] as unknown[])(line)));
-    setChoosing(false);
-  };
-
   const lines = value;
   const shown = settled?.lines ?? lines;
   const varNames = Array.from(new Set([...(lines?.components ?? []), ...(lines?.benefits ?? [])].map((c) => slugifyVar(c.name)).filter(Boolean).concat("gross")));
@@ -6354,7 +6338,7 @@ function SalaryStructureCard({
           </fieldset>
           {canEdit ? (
             <div className="flex items-center gap-0.5">
-              <button type="button" onClick={() => setFormulaKey((k) => (k === key ? null : key))} className={cn("grid h-7 w-7 place-items-center rounded-md text-sm font-semibold italic hover:bg-muted", hasF ? "text-primary" : "text-muted-foreground")} title="Formula" aria-label={`Formula for ${name}`}>ƒ</button>
+              <button type="button" onClick={() => setFormulaKey((k) => (k === key ? null : key))} className={cn("grid h-7 w-7 place-items-center rounded-md hover:bg-muted", formulaKey === key ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")} title="Edit formula (salary only)" aria-label={`Edit salary formula for ${name}`}><Edit2 className="h-3.5 w-3.5" /></button>
               <div className="flex flex-col opacity-40 group-hover:opacity-100">
                 <button type="button" onClick={() => move(section, idx, -1)} className="text-muted-foreground hover:text-foreground" aria-label={`Move ${name} up`}><ChevronUp className="h-3 w-3" /></button>
                 <button type="button" onClick={() => move(section, idx, 1)} className="text-muted-foreground hover:text-foreground" aria-label={`Move ${name} down`}><ChevronDown className="h-3 w-3" /></button>
@@ -6396,32 +6380,13 @@ function SalaryStructureCard({
       </header>
 
       {!lines ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center">
           <div className="text-sm font-medium text-foreground">Salary follows the billing structure</div>
-          <p className="max-w-xs text-xs text-muted-foreground">Payroll pays the same lines and amounts as the invoice. Create a salary structure to choose its own components, formulas and when each is paid.</p>
-          {canEdit && !choosing ? <Button type="button" size="sm" onClick={openChooser}><Plus className="mr-1 h-3.5 w-3.5" /> Create salary structure</Button> : null}
-          {choosing ? (
-            <div className="w-full max-w-sm rounded-xl border border-border bg-background p-3 text-left">
-              <div className="mb-2 text-xs font-semibold text-foreground">Start from these billing components</div>
-              <div className="max-h-64 space-y-1 overflow-y-auto">
-                {billingRows.map((r) => {
-                  const k = pickKey(r.section, r.i);
-                  return (
-                    <label key={k} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-muted/50">
-                      <input type="checkbox" className="h-4 w-4 accent-primary" checked={picked.has(k)} onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(k); else n.delete(k); return n; })} />
-                      <span className="flex-1 truncate">{standardPayItemName(r.line.name)}</span>
-                      <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{r.section === "deductions" ? "deduction" : r.section === "employerContributions" ? "employer" : "earning"}</span>
-                    </label>
-                  );
-                })}
-              </div>
-              <p className="mt-2 text-[11px] text-muted-foreground">They are copied — changing one side later never changes the other. Add more components after.</p>
-              <div className="mt-2 flex justify-end gap-2">
-                <Button type="button" size="sm" variant="ghost" onClick={() => setChoosing(false)}>Cancel</Button>
-                <Button type="button" size="sm" disabled={![...picked].some((k) => k.startsWith("components:") || k.startsWith("benefits:"))} onClick={create}>Create</Button>
-              </div>
-            </div>
-          ) : null}
+          <p className="max-w-sm text-xs text-muted-foreground">
+            Tick <span className="font-semibold text-sky-700 dark:text-sky-300">Salary</span> on the billing lines you want here — each is copied with the same formula.
+            Then press <Edit2 className="inline h-3 w-3" /> on any salary line to give it its own formula.
+          </p>
+          {canEdit ? <Button type="button" size="sm" variant="outline" onClick={onCopyAll}><Copy className="mr-1 h-3.5 w-3.5" /> Copy all billing lines</Button> : null}
         </div>
       ) : (
         <div className="flex-1">
@@ -7370,7 +7335,7 @@ export function ResourceFormDialog({
   // ---- Two structures: Billing (invoice) | Salary (payroll) ----------------------
   const { canUnlessDenied } = useCurrentPermissions();
   const canEditSalary = !readOnly && !isWages && canUnlessDenied("contracts", "salary_structure", "edit");
-  const gridCols = 3;
+  const gridCols = isWages ? 3 : 4;
   const salaryGross = salarySettled ? salarySettled.gross : summaryGross;
   const salaryNet = salarySettled ? salarySettled.net : summaryNetPayable;
   const salaryCost = salarySettled ? salarySettled.cost : summaryTotalCtc;
@@ -7431,6 +7396,53 @@ export function ResourceFormDialog({
   const salaryEmployerOptions = costComponents
     .filter((c) => c.party !== "employee" && !isRelieverLine(c) && !isMgmtFeeLine(c) && !salaryUsed("employerContributions").has(c.id))
     .map((c) => ({ id: c.id, title: standardPayItemName(c.name), hint: c.state && c.state !== "N/A" ? c.state : undefined, make: () => costLine(c) }));
+  // Tick a billing line to copy it (same formula) into the salary structure; untick removes it.
+  const showSalaryTick = !isWages;
+  const salaryKeyOf = (l: { allowanceId?: string | null; costComponentId?: string | null; name?: string }) =>
+    `${l.allowanceId ?? l.costComponentId ?? ""}|${String(l.name ?? "").trim().toLowerCase()}`;
+  const inSalary = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem) =>
+    !!salaryLines && (salaryLines[section] as (ResourceComponent | BenefitItem)[]).some((x) => salaryKeyOf(x) === salaryKeyOf(l));
+  const billingOf = (section: keyof SalaryLines): (ResourceComponent | BenefitItem)[] =>
+    section === "components" ? components : section === "benefits" ? benefits : section === "deductions" ? deductions : employerContributions;
+  const copyLine = <L extends ResourceComponent | BenefitItem>(l: L): L =>
+    ("costComponentId" in l ? cloneBenefitItem(l as BenefitItem) : { ...l, amount: Number(l.amount) || 0 }) as L;
+  const setInSalary = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem, on: boolean) => {
+    preserveDialogScroll(() =>
+      setSalaryLines((prev) => {
+        const base: SalaryLines = prev ?? { components: [], benefits: [], deductions: [], employerContributions: [] };
+        const current = base[section] as (ResourceComponent | BenefitItem)[];
+        const key = salaryKeyOf(l);
+        const billingKeys = billingOf(section).map(salaryKeyOf);
+        // Keep billing order: billing lines that are (or now become) in salary, then salary-only lines.
+        const ordered = billingOf(section)
+          .filter((b) => (salaryKeyOf(b) === key ? on : current.some((x) => salaryKeyOf(x) === salaryKeyOf(b))))
+          .map((b) => current.find((x) => salaryKeyOf(x) === salaryKeyOf(b)) ?? copyLine(b));
+        const extra = current.filter((x) => !billingKeys.includes(salaryKeyOf(x)));
+        const next = { ...base, [section]: [...ordered, ...extra] } as SalaryLines;
+        const empty = next.components.length + next.benefits.length + next.deductions.length + next.employerContributions.length === 0;
+        return empty ? null : next;
+      }),
+    );
+  };
+  const salaryTick = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem) =>
+    showSalaryTick ? (
+      <td className="w-10 px-2 py-1.5 text-center" data-label="In salary">
+        <input
+          type="checkbox"
+          className="h-4 w-4 cursor-pointer accent-sky-600 disabled:cursor-default"
+          checked={inSalary(section, l)}
+          disabled={!canEditSalary}
+          onChange={(e) => setInSalary(section, l, e.target.checked)}
+          aria-label={`Use ${standardPayItemName(l.name)} in the salary structure`}
+          title={inSalary(section, l) ? "In the salary structure — untick to remove it there" : "Tick to copy into the salary structure (same formula)"}
+        />
+      </td>
+    ) : null;
+  const copyAllToSalary = () =>
+    preserveDialogScroll(() =>
+      setSalaryLines(salaryLinesFromBilling({ components, benefits, deductions, employerContributions }, () => true)),
+    );
+
   const dayBaseHint = (p: { method: string; fixedDays?: number | null }) =>
     p.method === "fixed_days"
       ? `Fixed ${p.fixedDays ?? 26} days`
@@ -7492,6 +7504,7 @@ export function ResourceFormDialog({
   );
   const gridTotalRow = (t: { label: string; value: number; roundKey: string; strong?: boolean }) => (
     <tr className={cn("border-b border-border bg-secondary/25", t.strong && "bg-secondary/60")}>
+      {showSalaryTick ? <td /> : null}
       <td className="px-3 py-2">
         <div className={cn("flex items-center gap-2 text-xs uppercase tracking-wider", t.strong ? "font-bold text-foreground" : "font-semibold text-muted-foreground")}>
           {t.label}
@@ -7706,6 +7719,14 @@ export function ResourceFormDialog({
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-sm" data-rate-grid>
               <thead>
+                {showSalaryTick ? (
+                  <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <th className="w-10 px-2 py-1.5 text-center font-semibold text-sky-700 dark:text-sky-300" title="Ticked lines are copied into the salary structure">Salary</th>
+                    <th className="px-3 py-1.5 text-left font-semibold">Component</th>
+                    <th className="px-3 py-1.5 text-right font-semibold">Monthly amount</th>
+                    <th />
+                  </tr>
+                ) : null}
                 {isWages ? (
                   <tr className="border-b border-border">
                     <td colSpan={3} className="px-3 py-2">
@@ -7745,6 +7766,7 @@ export function ResourceFormDialog({
                   const name = standardPayItemName(c.name);
                   return (
                     <tr key={`c-${c.allowanceId}-${ci}`} className="border-b border-border/60 hover:bg-muted/20">
+                      {salaryTick("components", c)}
                       <td data-label="Component" className="px-3 py-1.5">
                         <div className="font-medium text-foreground">{name}</div>
                         {hasConfiguredFormula(c) ? (
@@ -7780,6 +7802,7 @@ export function ResourceFormDialog({
                   const name = standardPayItemName(b.name);
                   return (
                     <tr key={`b-${b.costComponentId}-${bi}`} className="border-b border-border/60 hover:bg-muted/20">
+                      {salaryTick("benefits", b)}
                       <td data-label="Component" className="px-3 py-1.5">
                         <div className="font-medium text-foreground">{name}</div>
                         <div className="truncate text-[10px] text-muted-foreground">{describeFormulaItem(b)}</div>
@@ -7838,6 +7861,7 @@ export function ResourceFormDialog({
                   return (
                     <Fragment key={key}>
                       <tr className="border-b border-border/60 hover:bg-muted/20">
+                        {salaryTick("deductions", b)}
                         <td data-label="Component" className="px-3 py-1.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-medium text-foreground">{name}</span>
@@ -7907,6 +7931,7 @@ export function ResourceFormDialog({
                   return (
                     <Fragment key={key}>
                       <tr className="border-b border-border/60 hover:bg-muted/20">
+                        {salaryTick("employerContributions", b)}
                         <td data-label="Component" className="px-3 py-1.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-medium text-foreground">{name}</span>
@@ -7972,6 +7997,7 @@ export function ResourceFormDialog({
                     return (
                       <Fragment key={cfg.kind}>
                         <tr className="border-b border-border/60 hover:bg-muted/20">
+                          {showSalaryTick ? <td className="w-10" /> : null}
                           <td data-label="Component" className="px-3 py-1.5">
                             <div className="font-medium text-foreground">{cfg.label}</div>
                             <SearchSelect
@@ -8043,6 +8069,7 @@ export function ResourceFormDialog({
                     );
                   })}
                   <tr className="border-t-2 border-primary/40 bg-primary/5">
+                    {showSalaryTick ? <td /> : null}
                     <td className="px-3 py-2 font-semibold text-foreground">
                       <div className="flex items-center gap-2">
                         Final billing rate
@@ -8071,6 +8098,7 @@ export function ResourceFormDialog({
               deductionOptions={salaryDeductionOptions}
               employerOptions={salaryEmployerOptions}
               describe={(l) => ("costComponentId" in l ? lineRuleText(l as BenefitItem) : "Fixed amount")}
+              onCopyAll={copyAllToSalary}
               onChange={(next) => preserveDialogScroll(() => setSalaryLines(next))}
               header={
                 <div className="space-y-2">
@@ -8439,6 +8467,7 @@ export function ResourceFormDialog({
         // full screen on phones) instead of the 56rem form cap.
         size="document"
         data-rate-editor=""
+        data-workspace=""
       >
         <DialogHeader>
           <DialogTitle>
