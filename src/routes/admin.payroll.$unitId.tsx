@@ -1,5 +1,5 @@
 import { computePayrollUnitRows, prefetchPayrollUnit, takePayrollPrefetch, type PayrollPrefetchSlot } from "@/lib/payroll-engine";
-import { isBillingAddOn } from "@/lib/contract-billing-addons";
+import { isBillingAddOn, isPlacedAsOrdinaryLine } from "@/lib/contract-billing-addons";
 import { TempIdNotice } from "@/components/TempIdNotice";
 import { InvoiceAttendanceCard } from "@/components/AttendanceCardSection";
 import { withContractEdRule } from "@/lib/ed-rule";
@@ -726,7 +726,8 @@ function PayrollUnitPage() {
         earnings: (r.wages!.components ?? []).map((c) => ({ name: c.name, amount: Number(c.amount) || 0 })),
         deductions: (r.wages!.deductions ?? []).map((d) => ({ name: cleanLedgerName(d.name) || d.name, amount: Number(d.amount) || 0 })),
         employerContributions: [
-          ...(r.wages!.employerContributions ?? []).map((d) => ({ name: d.name, amount: Number(d.amount) || 0 })),
+          // A reliever / fee placed as an ordinary contribution keeps its marker, so later readers count it as one.
+          ...(r.wages!.employerContributions ?? []).map((d) => ({ name: d.name, amount: Number(d.amount) || 0, ...(isPlacedAsOrdinaryLine(d) ? { billing_add_on: false } : {}) })),
           // Reliever / management fee ride along in the snapshot as a record, flagged, never as a contribution.
           ...(r.wages!.billingAddOns ?? []).map((d) => ({ name: d.name, amount: Number(d.amount) || 0, billing_add_on: true })),
         ],

@@ -337,6 +337,8 @@ export type AllowanceType = {
 
 export type ResourceComponent = {
   allowanceId: string;
+  /** A reliever / fee placed in earnings keeps its master id. */
+  costComponentId?: string | null;
   name: string;
   amount: number;
   calcType?: "fixed" | "percentage";
@@ -356,6 +358,8 @@ export type ResourceComponent = {
   /** Salary (payroll) rule — absent = paid as billed (salary-structure). */
   /** Salary structure only: when this earning is paid (default monthly). */
   payout?: PayoutCycle | null;
+  /** false = a reliever / management fee placed here as an ordinary line (counts in this section). */
+  billingAddOn?: boolean;
 };
 
 type FixedCalcMethod = "flat" | "per_duty";
@@ -388,6 +392,8 @@ export type BenefitItem = {
   /** Salary (payroll) rule — absent = paid as billed (salary-structure). */
   /** Salary structure only: when this earning is paid (default monthly). */
   payout?: PayoutCycle | null;
+  /** false = a reliever / management fee placed here as an ordinary line (counts in this section). */
+  billingAddOn?: boolean;
 };
 
 /** Toggle round-off on a line; manual amounts keep their exact value for un-toggling. */
@@ -7195,6 +7201,72 @@ export function ResourceFormDialog({
     });
   };
 
+  // ---- Place a reliever / management fee anywhere (owner, 15-Dec) --------------
+  // By default they are billing add-ons after Total CTC. "Place in" moves the line into
+  // earnings (counts in gross), employer contributions or deductions as an ORDINARY line
+  // (billingAddOn: false): payroll, invoice and finance then count it like any line there.
+  // A formula built on Total CTC / billing rate cannot sit inside gross, so it becomes its
+  // current amount (✎ gives it a new formula). "Move back" returns it to the add-on slot.
+  type AddOnPlace = "earnings" | "employer" | "deductions";
+  const addOnKindOf = (l: { name?: unknown }) =>
+    isMgmtFeeLine({ name: l.name }) ? "mgmt" : isRelieverLine({ name: l.name }) ? "reliever" : null;
+  const placedAddOn = (kind: "reliever" | "mgmt"): { line: ResourceComponent | BenefitItem; place: AddOnPlace } | null => {
+    const hit = <T extends { name?: unknown; billingAddOn?: boolean }>(arr: T[]) => arr.find((l) => l.billingAddOn === false && addOnKindOf(l) === kind);
+    const c = hit(components); if (c) return { line: c, place: "earnings" };
+    const e = hit(employerContributions); if (e) return { line: e, place: "employer" };
+    const d = hit(deductions); if (d) return { line: d, place: "deductions" };
+    return null;
+  };
+  const PLACE_LABEL: Record<AddOnPlace, string> = { earnings: "Earnings (in gross)", employer: "Employer contributions", deductions: "Deductions" };
+  const placeAddOn = (kind: "reliever" | "mgmt", place: AddOnPlace) => {
+    const match = kind === "reliever" ? isRelieverLine : isMgmtFeeLine;
+    const item = employerContributions.find((b) => match(b));
+    if (!item) return;
+    const amount = Math.round((isComputedLine(item) ? liveAddOnAmount(kind, item) : Number(item.amount) || 0) * 100) / 100;
+    const keepFormula = hasConfiguredFormula(item) && !formulaReferencesBillingBase(item.formulaExpression);
+    const placed: BenefitItem = {
+      ...item,
+      amount,
+      billingAddOn: false,
+      ...(keepFormula ? {} : { calcType: "fixed" as const, percentage: 0, formulaMode: null, formulaExpression: null, formulaVersion: null }),
+    };
+    preserveDialogScroll(() => {
+      setRuleEditKey(null);
+      setEmployerContributions((prev) => {
+        const rest = prev.filter((b) => b !== item);
+        return place === "employer" ? [...rest, placed] : rest;
+      });
+      if (place === "earnings") {
+        setComponents((prev) => [...prev, {
+          allowanceId: placed.costComponentId || `placed-${kind}`,
+          costComponentId: placed.costComponentId,
+          name: placed.name,
+          amount,
+          includeInOt: false,
+          formulaMode: placed.formulaMode ?? null,
+          formulaExpression: placed.formulaExpression ?? null,
+          formulaVersion: placed.formulaVersion ?? null,
+          roundOff: placed.roundOff,
+          billingAddOn: false,
+        }]);
+      }
+      if (place === "deductions") setDeductions((prev) => [...prev, placed]);
+    });
+  };
+  const returnAddOn = (kind: "reliever" | "mgmt") => {
+    const found = placedAddOn(kind);
+    if (!found) return;
+    const { line, place } = found;
+    const { billingAddOn: _flag, allowanceId: _a, includeInOt: _o, ...rest } = line as BenefitItem & { allowanceId?: string; includeInOt?: boolean };
+    const defaults = { calcType: "fixed", percentage: 0, baseComponents: [], capAmount: null, capFlatAmount: null };
+    const back = { ...defaults, ...(rest as Partial<BenefitItem>) } as BenefitItem;
+    preserveDialogScroll(() => {
+      if (place === "earnings") setComponents((prev) => prev.filter((c) => c !== line));
+      if (place === "deductions") setDeductions((prev) => prev.filter((d) => d !== line));
+      setEmployerContributions((prev) => [...prev.filter((b) => b !== line && !(kind === "reliever" ? isRelieverLine(b) : isMgmtFeeLine(b))), back]);
+    });
+  };
+
   // Unchanged lines are saved exactly as they were loaded (no silent ESI refill).
   const savedEsiLines = resolveStatutoryEsiLines({ components, benefits, deductions, employerContributions }, linesEdited());
   /** Salary structure as payroll will pay it (formulas worked out, statutory ESI live). */
@@ -7370,6 +7442,28 @@ export function ResourceFormDialog({
         fixedDutyDivisor: a.fixedDutyDivisor ?? "base_days",
       }),
     }));
+  // Reliever / management fee as an earning (counts in salary gross).
+  const salaryAddOnEarningOptions = costComponents
+    .filter((c) => (isRelieverLine(c) || isMgmtFeeLine(c)) && !salaryUsed("components").has(c.id))
+    .map((c) => ({
+      id: c.id,
+      title: c.name,
+      hint: "reliever / fee as an earning",
+      make: (): ResourceComponent => {
+        const keep = !formulaReferencesBillingBase(c.formulaExpression);
+        return {
+          allowanceId: c.id,
+          costComponentId: c.id,
+          name: c.name,
+          amount: c.calcType === "fixed" ? Number(c.amount ?? 0) : 0,
+          includeInOt: false,
+          formulaMode: keep ? c.formulaMode ?? null : null,
+          formulaExpression: keep ? c.formulaExpression ?? null : null,
+          formulaVersion: keep ? c.formulaVersion ?? null : null,
+          billingAddOn: false,
+        };
+      },
+    }));
   const costLine = (c: CostComponentOption): BenefitItem => ({
     costComponentId: c.id,
     name: c.name,
@@ -7388,15 +7482,26 @@ export function ResourceFormDialog({
     formulaExpression: c.formulaExpression ?? null,
     formulaVersion: c.formulaVersion ?? null,
   });
+  // Reliever / management fee may sit in any salary section as an ORDINARY line
+  // (billingAddOn: false); a Total CTC / billing-rate formula cannot apply there.
+  const addOnMasters = costComponents.filter((c) => isRelieverLine(c) || isMgmtFeeLine(c));
+  const asPlacedLine = (c: CostComponentOption): BenefitItem => {
+    const line = costLine(c);
+    return formulaReferencesBillingBase(line.formulaExpression)
+      ? { ...line, billingAddOn: false, calcType: "fixed", percentage: 0, formulaMode: null, formulaExpression: null, formulaVersion: null }
+      : { ...line, billingAddOn: false };
+  };
   const salaryDeductionOptions = [
-    ...costComponents.filter((c) => c.party !== "employer"),
+    ...costComponents.filter((c) => c.party !== "employer" && !isRelieverLine(c) && !isMgmtFeeLine(c)),
     ptSynthetic,
   ]
     .filter((c) => !salaryUsed("deductions").has(c.id))
-    .map((c) => ({ id: c.id, title: standardPayItemName(c.name), hint: c.state && c.state !== "N/A" ? c.state : undefined, make: () => costLine(c) }));
+    .map((c) => ({ id: c.id, title: standardPayItemName(c.name), hint: c.state && c.state !== "N/A" ? c.state : undefined, make: () => costLine(c) }))
+    .concat(addOnMasters.filter((c) => !salaryUsed("deductions").has(c.id)).map((c) => ({ id: c.id, title: c.name, hint: "reliever / fee as a deduction", make: () => asPlacedLine(c) })));
   const salaryEmployerOptions = costComponents
     .filter((c) => c.party !== "employee" && !isRelieverLine(c) && !isMgmtFeeLine(c) && !salaryUsed("employerContributions").has(c.id))
-    .map((c) => ({ id: c.id, title: standardPayItemName(c.name), hint: c.state && c.state !== "N/A" ? c.state : undefined, make: () => costLine(c) }));
+    .map((c) => ({ id: c.id, title: standardPayItemName(c.name), hint: c.state && c.state !== "N/A" ? c.state : undefined, make: () => costLine(c) }))
+    .concat(addOnMasters.filter((c) => !salaryUsed("employerContributions").has(c.id)).map((c) => ({ id: c.id, title: c.name, hint: "reliever / fee as a contribution", make: () => asPlacedLine(c) })));
   // Tick a billing line to copy it (same formula) into the salary structure; untick removes it.
   const showSalaryTick = !isWages;
   const salaryKeyOf = (l: { allowanceId?: string | null; costComponentId?: string | null; name?: string }) =>
@@ -8022,6 +8127,34 @@ export function ResourceFormDialog({
                               emptyText="Nothing found."
                             />
                             {item ? <div className="mt-0.5 truncate text-[10px] text-muted-foreground">{describeFormulaItem(item)}</div> : null}
+                            {(() => {
+                              const placed = placedAddOn(cfg.kind);
+                              if (placed) {
+                                return (
+                                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                                    <span className="rounded-full bg-primary/10 px-2 py-0.5 font-semibold text-primary">Placed in {PLACE_LABEL[placed.place]}</span>
+                                    {!readOnly ? <button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => returnAddOn(cfg.kind)}>Move back to add-ons</button> : null}
+                                  </div>
+                                );
+                              }
+                              if (!item || readOnly) return null;
+                              return (
+                                <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                  <span>Place in</span>
+                                  <select
+                                    className="h-7 rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground"
+                                    value=""
+                                    aria-label={`Place ${cfg.label} in another section`}
+                                    onChange={(e) => { const v = e.target.value as AddOnPlace | ""; if (v) placeAddOn(cfg.kind, v); }}
+                                  >
+                                    <option value="">Billing add-on (after Total CTC)</option>
+                                    <option value="earnings">Earnings — counts in gross</option>
+                                    <option value="employer">Employer contributions</option>
+                                    <option value="deductions">Deductions</option>
+                                  </select>
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td data-label="Amount" className="px-3 py-1.5">
                             {item ? (
@@ -8102,7 +8235,7 @@ export function ResourceFormDialog({
               settled={salarySettled}
               billing={{ components, benefits, deductions, employerContributions }}
               canEdit={canEditSalary}
-              earningOptions={salaryEarningOptions}
+              earningOptions={[...salaryEarningOptions, ...salaryAddOnEarningOptions]}
               deductionOptions={salaryDeductionOptions}
               employerOptions={salaryEmployerOptions}
               describe={(l) => ("costComponentId" in l ? lineRuleText(l as BenefitItem) : "Fixed amount")}

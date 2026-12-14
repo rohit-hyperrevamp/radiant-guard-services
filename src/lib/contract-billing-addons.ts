@@ -48,14 +48,24 @@ export type AddOnResource = {
 const STATUTORY_HEAD = /^\s*(?:(?:ER|EE|Employer|Employee|PFL)\s+)?(?:E?PF|ESI[C]?|EDLI|LWF|PT|Professional\s+Tax|Gratuity)\b/i;
 const lineHead = (name: string) => name.replace(/\([^)]*\)/g, " ").trim() || name;
 export const isStatutoryLine = (x: { name?: unknown }) => STATUTORY_HEAD.test(String(x?.name ?? ""));
+/**
+ * A reliever / management-fee line the user deliberately PLACED as an ordinary line
+ * (earnings → gross, a deduction, or an employer contribution) — in billing or in the
+ * salary structure. It then counts exactly like any line of that section, never as an add-on.
+ * `billing_add_on: false` is the same marker on payroll snapshot lines.
+ */
+export const isPlacedAsOrdinaryLine = (x: unknown) => {
+  const o = x as { billingAddOn?: unknown; billing_add_on?: unknown } | null | undefined;
+  return o?.billingAddOn === false || o?.billing_add_on === false;
+};
 export const isMgmtFeeLine = (x: { name?: unknown }) => {
   const n = String(x?.name ?? "");
-  if (isStatutoryLine(x)) return false;
+  if (isStatutoryLine(x) || isPlacedAsOrdinaryLine(x)) return false;
   return /management\s*fee|\bmgmt\s*fee\b/i.test(n) || /management\s*charges?|service\s*(?:fees?|charges?)|agency\s*(?:fees?|charges?)/i.test(lineHead(n));
 };
 // "Management Fee 10% (CTC + Reliever)" names its base, it is not a reliever.
 export const isRelieverLine = (x: { name?: unknown }) =>
-  /reliev/i.test(String(x?.name ?? "")) && !isMgmtFeeLine(x) && !isStatutoryLine(x);
+  /reliev/i.test(String(x?.name ?? "")) && !isMgmtFeeLine(x) && !isStatutoryLine(x) && !isPlacedAsOrdinaryLine(x);
 export const isBillingAddOn = (x: { name?: unknown }) =>
   isRelieverLine(x) || isMgmtFeeLine(x);
 

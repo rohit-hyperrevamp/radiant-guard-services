@@ -46,7 +46,7 @@ import { buildTallyVoucherRows, writeTallyBillingXlsx } from "@/lib/tally-billin
 import { normShift, shiftKey } from "@/lib/shift-resources";
 import { applyRateRevisionsForPeriod, rateSegmentsForPeriod } from "@/lib/rate-revisions";
 import { hydrateFormulasFromMaster } from "@/lib/contract-hydrate";
-import { refreshBillingAddOns } from "@/lib/contract-billing-addons";
+import { isPlacedAsOrdinaryLine, refreshBillingAddOns } from "@/lib/contract-billing-addons";
 import { resolvePayrollDayCount } from "@/lib/payroll-days";
 import { useOrgSettings } from "@/lib/org-settings";
 import { normalizeState, resolveGstBillingBranch, taxSplit, useGstBillingBranches } from "@/lib/gst-billing";
@@ -181,9 +181,10 @@ function contractEsiAmounts(resource: {
 }
 
 /** Billing add-ons that sit after Total CTC on the contract rate card. */
-const isRelieverLine = (x: { name?: unknown }) => /reliever/i.test(String(x?.name ?? ""));
+// A reliever / fee placed as an ordinary line (earnings, contribution…) is not an add-on.
+const isRelieverLine = (x: { name?: unknown }) => /reliever/i.test(String(x?.name ?? "")) && !isPlacedAsOrdinaryLine(x);
 const isMgmtFeeLine = (x: { name?: unknown }) =>
-  /management\s*fee|\bmgmt\s*fee\b/i.test(String(x?.name ?? ""));
+  /management\s*fee|\bmgmt\s*fee\b/i.test(String(x?.name ?? "")) && !isPlacedAsOrdinaryLine(x);
 const isBillingAddOn = (x: { name?: unknown }) => isRelieverLine(x) || isMgmtFeeLine(x);
 
 /**
