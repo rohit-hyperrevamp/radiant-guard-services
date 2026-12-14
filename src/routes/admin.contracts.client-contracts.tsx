@@ -9,6 +9,7 @@ import {
   type InvoiceEdMode,
   type InvoiceEdUnit,
 } from "@/lib/invoice-split";
+import { anySalaryOverride, asFixedLine, asFormulaLine, salaryRuleOf, type SalaryMode, type SalaryRule } from "@/lib/salary-structure";
 import { applyCtcPass, refreshBillingAddOns, formulaReferencesBillingBase, isBillingAddOn, isMgmtFeeLine, isRelieverLine, liveAddOnAmount as libLiveAddOnAmount } from "@/lib/contract-billing-addons";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { applyBillingAddOnRule, applyLineRule, asContractManualAmount, type LineRule, type LineRuleMode } from "@/lib/contract-line-override";
@@ -19,7 +20,8 @@ import { Link as RouterLink } from "@tanstack/react-router";
 import { createFileRoute } from "@tanstack/react-router";
 import { ResourceRateRevisions } from "@/components/ResourceRateRevisions";
 import { ContractHistoryPanel } from "@/components/ContractHistoryPanel";
-import { useDeferredValue, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useDeferredValue, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { StructureProofs } from "@/components/StructureProofs";
 import * as XLSX from "xlsx";
 import { MultiSelectFilter } from "@/components/MultiSelectFilter";
 import { SearchSelect } from "@/components/SearchSelect";
@@ -30,6 +32,8 @@ import {
   Check,
   CheckCircle2,
   ChevronsUpDown,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Lock,
   Download,
@@ -349,6 +353,8 @@ export type ResourceComponent = {
   unroundedAmount?: number | null;
   /** Edited on this contract: the master never overwrites this line again. */
   contractOverride?: boolean;
+  /** Salary (payroll) rule — absent = paid as billed (salary-structure). */
+  salary?: SalaryRule | null;
 };
 
 type FixedCalcMethod = "flat" | "per_duty";
@@ -378,6 +384,8 @@ export type BenefitItem = {
   unroundedAmount?: number | null;
   /** Edited on this contract: the master never overwrites this line again. */
   contractOverride?: boolean;
+  /** Salary (payroll) rule — absent = paid as billed (salary-structure). */
+  salary?: SalaryRule | null;
 };
 
 /** Toggle round-off on a line; manual amounts keep their exact value for un-toggling. */
@@ -1720,6 +1728,170 @@ export function contractEditorTotals(r: EditorTotalsInput, opts: { liveEsi?: boo
     /** Add-on lines with the amounts billing uses (same order as saved). */
     relieverLines: addOns.filter(isRelieverLine) as BenefitItem[],
     mgmtFeeLines: addOns.filter(isMgmtFeeLine) as BenefitItem[],
+  };
+}
+
+/**
+ * Salary (payroll) column of the rate grid. Each line's salary rule (`salary-structure`)
+ * is applied and the role is settled with the editor's own steps; "same as billing"
+ * lines show the billing figure plus whatever another line's rule changed in their base
+ * (settled salary − settled billing), so a role with no salary rule shows the billing
+ * figures to the paisa. Billing add-ons (reliever, management fee) are billing only.
+ */
+export type SalaryEditorView = {
+  active: boolean;
+  components: number[];
+  benefits: (number | null)[];
+  deductions: number[];
+  employer: (number | null)[];
+  gross: number;
+  deductionsTotal: number;
+  net: number;
+  employer_total: number;
+  ctc: number;
+};
+
+export function salaryEditorView(
+  r: EditorTotalsInput,
+  allowanceTypes: AllowanceType[],
+  billing: ReturnType<typeof contractEditorTotals>,
+): SalaryEditorView {
+  const shownDeduction = (b: BenefitItem) =>
+    !(b.calcType === "fixed" && !hasConfiguredFormula(b)) && isStatutoryEsi(b) ? billing.esiEmployeeAmount : Number(b.amount) || 0;
+  const shownEmployer = (b: BenefitItem) =>
+    !(b.calcType === "fixed" && !hasConfiguredFormula(b)) && isStatutoryEsi(b) ? billing.esiEmployerAmount : Number(b.amount) || 0;
+  const active = anySalaryOverride([r.components, r.benefits, r.deductions, r.employerContributions]);
+  if (!active) {
+    return {
+      active,
+      components: r.components.map((c) => Number(c.amount) || 0),
+      benefits: r.benefits.map((b) => (isBillingAddOn(b) ? null : Number(b.amount) || 0)),
+      deductions: r.deductions.map(shownDeduction),
+      employer: r.employerContributions.map((b) => (isBillingAddOn(b) ? null : shownEmployer(b))),
+      gross: billing.gross,
+      deductionsTotal: billing.deductions,
+      net: billing.net,
+      employer_total: billing.employer,
+      ctc: billing.ctc,
+    };
+  }
+  const amt = (x: { amount?: unknown }) => Number(x.amount) || 0;
+  const prep = <T extends ResourceComponent | BenefitItem>(line: T): T => {
+    const rule = salaryRuleOf(line);
+    if (rule.mode === "off") return asFixedLine(line, 0);
+    if (rule.mode === "fixed") return asFixedLine(line, rule.amount ?? 0);
+    if (rule.mode === "formula") return asFormulaLine(line, rule.formula ?? "");
+    return line;
+  };
+  const settle = (res: Pick<EditorTotalsInput, "components" | "benefits" | "deductions" | "employerContributions">) => {
+    let comps = res.components;
+    for (let i = 0; i < 10; i++) {
+      let next = settleStepComponents(comps, allowanceTypes);
+      next = next.map((c) =>
+        hasConfiguredFormula(c) && !c.contractOverride && !findAllowanceForResourceComponent(c, allowanceTypes)
+          ? { ...c, amount: computeBenefitAmount({ ...(c as unknown as BenefitItem), percentage: 0, baseComponents: [], capAmount: null, capFlatAmount: null }, next.filter((x) => x !== c), [], allowanceTypes) }
+          : c,
+      );
+      const stable = next.every((c, k) => Math.abs(amt(c) - amt(comps[k])) < 0.005);
+      comps = next;
+      if (stable) break;
+    }
+    const bens = settleStepBenefits(res.benefits, comps, allowanceTypes);
+    return {
+      components: comps,
+      benefits: bens,
+      deductions: settleStepDeductions(res.deductions, comps, bens, allowanceTypes),
+      employerContributions: settleStepEmployer(res.employerContributions, comps, bens, allowanceTypes),
+    };
+  };
+  const noAddOns = (x: ReturnType<typeof settle>) => ({
+    ...x,
+    benefits: x.benefits.filter((b) => !isBillingAddOn(b)),
+    employerContributions: x.employerContributions.filter((b) => !isBillingAddOn(b)),
+  });
+  const B = settle({ components: r.components, benefits: r.benefits, deductions: r.deductions, employerContributions: r.employerContributions });
+  const S = settle({
+    components: r.components.map(prep),
+    benefits: r.benefits.map(prep),
+    deductions: r.deductions.map(prep),
+    employerContributions: r.employerContributions.map(prep),
+  });
+  const tB = contractEditorTotals({ ...noAddOns(B), roundOffTotals: {} }, { liveEsi: true });
+  const tS = contractEditorTotals({ ...noAddOns(S), roundOffTotals: {} }, { liveEsi: true });
+  const line = <T extends ResourceComponent | BenefitItem>(orig: T, shown: number, b: T, sv: T, esi?: "ee" | "er"): number => {
+    const rule = salaryRuleOf(orig);
+    if (rule.mode === "off") return 0;
+    if (rule.mode === "fixed") return rule.amount ?? 0;
+    if (rule.mode === "formula") return amt(sv);
+    if (esi && isStatutoryEsi(orig as BenefitItem) && !(orig.calcType === "fixed" && !hasConfiguredFormula(orig))) {
+      return shown + (esi === "ee" ? tS.esiEmployeeAmount - tB.esiEmployeeAmount : tS.esiEmployerAmount - tB.esiEmployerAmount);
+    }
+    return Math.round((shown + amt(sv) - amt(b)) * 100) / 100;
+  };
+  const components = r.components.map((c, i) => line(c, amt(c), B.components[i], S.components[i]));
+  const benefits = r.benefits.map((b, i) => (isBillingAddOn(b) ? null : line(b, amt(b), B.benefits[i], S.benefits[i])));
+  const deductions = r.deductions.map((d, i) => line(d, shownDeduction(d), B.deductions[i], S.deductions[i], "ee"));
+  const employer = r.employerContributions.map((e, i) => (isBillingAddOn(e) ? null : line(e, shownEmployer(e), B.employerContributions[i], S.employerContributions[i], "er")));
+  const roundTotals = r.roundOffTotals ?? {};
+  const rt = (k: string, v: number) => (roundTotals[k] ? Math.round(v) : Math.round(v * 100) / 100);
+  const sum = (xs: (number | null)[]) => xs.reduce<number>((s, x) => s + (x ?? 0), 0);
+  const gross = rt("gross", sum(components) + sum(benefits));
+  const deductionsTotal = rt("deductions", sum(deductions));
+  const employerTotal = rt("employer", sum(employer));
+  return {
+    active,
+    components,
+    benefits,
+    deductions,
+    employer,
+    gross,
+    deductionsTotal,
+    net: rt("net", gross - deductionsTotal),
+    employer_total: employerTotal,
+    ctc: rt("ctc", gross + employerTotal),
+  };
+}
+
+/**
+ * Lines as saved: with any salary rule on the role, every earning line stores the
+ * monthly salary amount the grid shows (`value`) and the billing amount it was worked
+ * out from (`billed`); with none, salary keys are removed so the role is saved exactly
+ * as before.
+ */
+export function withSalaryValues<T extends EditorTotalsInput>(r: T, view: SalaryEditorView): T {
+  const strip = <L extends { salary?: unknown }>(l: L): L => {
+    if (l.salary == null) return l;
+    const { salary: _s, ...rest } = l;
+    return rest as L;
+  };
+  if (!view.active) {
+    return {
+      ...r,
+      components: r.components.map(strip),
+      benefits: r.benefits.map(strip),
+      deductions: r.deductions.map(strip),
+      employerContributions: r.employerContributions.map(strip),
+    };
+  }
+  const earning = <L extends ResourceComponent | BenefitItem>(l: L, value: number | null): L => {
+    if (value == null) return strip(l);
+    const rule = salaryRuleOf(l);
+    const billed = Number(l.amount) || 0;
+    if (rule.mode === "same" && Math.abs(value - billed) < 0.005) return strip(l);
+    return { ...l, salary: { ...rule, value: Math.round(value * 100) / 100, billed } };
+  };
+  const other = <L extends BenefitItem>(l: L): L => {
+    const rule = salaryRuleOf(l);
+    if (rule.mode === "same") return strip(l);
+    const { value: _v, billed: _b, ...keep } = rule;
+    return { ...l, salary: keep };
+  };
+  return {
+    ...r,
+    components: r.components.map((c, i) => earning(c, view.components[i] ?? null)),
+    benefits: r.benefits.map((b, i) => earning(b, view.benefits[i] ?? null)),
+    deductions: r.deductions.map(other),
+    employerContributions: r.employerContributions.map((e) => (isBillingAddOn(e) ? strip(e) : other(e))),
   };
 }
 
@@ -6007,6 +6179,170 @@ export type WagesSubject = {
   departmentName?: string | null;
 };
 
+/* ------------------------------------------------------------------ */
+/* Rate structure grid helpers (Billing | Salary)                      */
+/* ------------------------------------------------------------------ */
+
+const fmtGrid = (n: number | null | undefined) =>
+  n == null ? "—" : (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** True when two lines differ only in their salary rule (so billing figures stay as loaded). */
+function sameExceptSalary(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  if (a === b) return true;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) {
+    if (k === "salary") continue;
+    if (a[k] !== b[k]) return false;
+  }
+  return true;
+}
+
+/** Same lines as loaded, in any order, ignoring salary rules. */
+function sameLinesAsLoaded(now: object[], loaded: object[]): boolean {
+  if (now === loaded) return true;
+  if (now.length !== loaded.length) return false;
+  const left = [...now] as Record<string, unknown>[];
+  for (const l of loaded as Record<string, unknown>[]) {
+    const i = left.findIndex((x) => sameExceptSalary(x, l));
+    if (i < 0) return false;
+    left.splice(i, 1);
+  }
+  return true;
+}
+
+function withoutSalary<T extends { salary?: unknown }>(line: T): T {
+  if (line.salary == null) return line;
+  const { salary: _s, ...rest } = line;
+  return rest as T;
+}
+
+/** Move `target` one step up/down among the lines `eligible` accepts; others keep their slots. */
+function moveLine<T>(list: T[], target: T, dir: -1 | 1, eligible: (x: T) => boolean = () => true): T[] {
+  const i = list.indexOf(target);
+  if (i < 0) return list;
+  let j = i + dir;
+  while (j >= 0 && j < list.length && !eligible(list[j])) j += dir;
+  if (j < 0 || j >= list.length) return list;
+  const next = [...list];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
+
+function GridMoveButtons({ onUp, onDown, label, disabled }: { onUp: () => void; onDown: () => void; label: string; disabled?: boolean }) {
+  return (
+    <span className="inline-flex flex-col leading-none">
+      <button type="button" disabled={disabled} onClick={onUp} className="text-muted-foreground hover:text-foreground disabled:opacity-30" aria-label={`Move ${label} up`} title="Move up">
+        <ChevronUp className="h-3.5 w-3.5" />
+      </button>
+      <button type="button" disabled={disabled} onClick={onDown} className="text-muted-foreground hover:text-foreground disabled:opacity-30" aria-label={`Move ${label} down`} title="Move down">
+        <ChevronDown className="h-3.5 w-3.5" />
+      </button>
+    </span>
+  );
+}
+
+const SALARY_MODE_LABEL: Record<SalaryMode, string> = {
+  same: "= Billing",
+  off: "Not in salary",
+  formula: "Own formula",
+  fixed: "Own amount",
+};
+
+/**
+ * Salary cell of one line: the monthly salary amount, how it is decided (same as
+ * billing / not in salary / own formula / own amount) and, for a rule of its own, the
+ * formula or amount. Formulas use the same names as billing formulas (basic, da, …).
+ */
+function SalaryCell({
+  value,
+  billing,
+  rule,
+  canEdit,
+  onRule,
+  varNames,
+  label,
+}: {
+  value: number | null;
+  billing: number;
+  rule: SalaryRule;
+  canEdit: boolean;
+  onRule: (rule: SalaryRule | null) => void;
+  varNames: string[];
+  label: string;
+}) {
+  const [draft, setDraft] = useState(rule.formula ?? "");
+  useEffect(() => setDraft(rule.formula ?? ""), [rule.formula]);
+  const differs = value != null && Math.abs(value - billing) > 0.004;
+  const check = rule.mode === "formula" && draft.trim() ? validateExpression(draft) : null;
+  return (
+    <div className="flex min-w-0 flex-col items-end gap-1">
+      <div className="flex items-center gap-1.5">
+        {canEdit ? (
+          <Select
+            value={rule.mode}
+            onValueChange={(v) => {
+              const mode = v as SalaryMode;
+              if (mode === "same") return onRule(null);
+              if (mode === "off") return onRule({ mode: "off" });
+              if (mode === "fixed") return onRule({ mode: "fixed", amount: Math.round((value ?? billing) * 100) / 100 });
+              return onRule({ mode: "formula", formula: rule.formula ?? "" });
+            }}
+          >
+            <SelectTrigger className="h-6 w-auto gap-1 rounded-md border-dashed px-1.5 text-[10px] font-medium" aria-label={`Salary rule for ${label}`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(SALARY_MODE_LABEL) as SalaryMode[]).map((m) => (
+                <SelectItem key={m} value={m} className="text-xs">{SALARY_MODE_LABEL[m]}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : rule.mode !== "same" ? (
+          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">{SALARY_MODE_LABEL[rule.mode]}</span>
+        ) : null}
+        {rule.mode === "fixed" && canEdit ? (
+          <DecimalAmountInput
+            value={rule.amount ?? 0}
+            className="h-8 w-28"
+            onValueChange={(amount) => onRule({ mode: "fixed", amount })}
+          />
+        ) : (
+          <span
+            className={cn(
+              "min-w-[5.5rem] rounded-md px-2 py-1 text-right text-sm tabular-nums",
+              rule.mode === "off" ? "text-muted-foreground line-through" : differs ? "bg-amber-500/10 font-semibold text-amber-800 dark:text-amber-200" : "text-foreground",
+            )}
+            title={differs ? `Billing ${fmtGrid(billing)} · salary ${fmtGrid(value)}` : undefined}
+          >
+            {fmtGrid(value)}
+          </span>
+        )}
+      </div>
+      {rule.mode === "formula" ? (
+        <div className="w-full max-w-[18rem] space-y-0.5">
+          <Input
+            className="h-7 font-mono text-[11px]"
+            value={draft}
+            disabled={!canEdit}
+            placeholder="e.g. (basic + da) * 30 / 100"
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => onRule({ mode: "formula", formula: draft.trim() })}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onRule({ mode: "formula", formula: draft.trim() }); } }}
+            aria-label={`Salary formula for ${label}`}
+          />
+          {check && !check.ok ? (
+            <p className="text-right text-[10px] text-destructive">Formula is not valid.</p>
+          ) : (
+            <p className="truncate text-right text-[10px] text-muted-foreground" title={varNames.join(", ")}>
+              Names: {varNames.slice(0, 6).join(", ")}{varNames.length > 6 ? "…" : ""}
+            </p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function ResourceFormDialog({
   open,
   onOpenChange,
@@ -6220,7 +6556,8 @@ export function ResourceFormDialog({
     const loaded = loadedLinesRef.current;
     if (!loaded) return true; // new role: formulas run as the user builds it
     if (loaded.load !== loadNo) return false; // this render predates the load
-    return components !== loaded.components || benefits !== loaded.benefits;
+    // A salary rule alone never counts: billing figures stay exactly as loaded.
+    return !sameLinesAsLoaded(components, loaded.components) || !sameLinesAsLoaded(benefits, loaded.benefits);
   };
   const gross = components.reduce((s, c) => s + (Number(c.amount) || 0), 0);
   const usedIds = new Set(components.map((c) => c.allowanceId));
@@ -6786,6 +7123,16 @@ export function ResourceFormDialog({
 
   // Unchanged lines are saved exactly as they were loaded (no silent ESI refill).
   const savedEsiLines = resolveStatutoryEsiLines({ components, benefits, deductions, employerContributions }, linesEdited());
+  /** Lines as saved, with each earning's salary figure (or no salary keys when salary = billing). */
+  const salarySaved = () =>
+    withSalaryValues(
+      { components, benefits, deductions, employerContributions: savedEsiLines.employerContributions },
+      salaryEditorView(
+        { components, benefits, deductions, employerContributions, roundOffFinal, roundOffTotals: roundTotals },
+        allowanceTypes,
+        contractEditorTotals({ components, benefits, deductions, employerContributions, roundOffFinal, roundOffTotals: roundTotals }, { liveEsi: linesEdited() }),
+      ),
+    );
 
   const handleSubmit = () => {
     if (!isWages && !designationId) {
@@ -6805,6 +7152,7 @@ export function ResourceFormDialog({
       toast.error("Quantity must be at least 1");
       return;
     }
+    const saved = salarySaved();
     onSubmit({
       id: initial?.id,
       designationId,
@@ -6812,15 +7160,15 @@ export function ResourceFormDialog({
       serviceTypeId,
       quantity: q,
       shiftHours: ([8, 10, 12].includes(Number.parseInt(shiftHours, 10)) ? (Number.parseInt(shiftHours, 10) as 8 | 10 | 12) : 8),
-      components,
+      components: saved.components,
       payrollDayBaseId: payrollDayBaseId || null,
       billingDayBaseId: billingDayBaseId || null,
       invoicePresentCap,
-      benefits,
-      deductions,
+      benefits: saved.benefits,
+      deductions: saved.deductions,
       // Store the employer statutory ESI amount the editor shows, so the saved (billed)
       // figure always equals the figure on screen.
-      employerContributions: savedEsiLines.employerContributions,
+      employerContributions: saved.employerContributions,
       roundOffFinal,
       roundOffTotals: roundTotals,
       otMultiplier: Number(otMultiplier) > 0 ? Number(otMultiplier) : 1,
@@ -6842,6 +7190,7 @@ export function ResourceFormDialog({
   useEffect(() => {
     if (!inline || !onChangeRef.current || resourceBaselineSnapshot === "") return;
     if (currentResourceSnapshot === resourceBaselineSnapshot) return;
+    const saved = salarySaved();
     onChangeRef.current({
       id: initial?.id,
       designationId,
@@ -6849,15 +7198,15 @@ export function ResourceFormDialog({
       serviceTypeId,
       quantity: isWages ? 1 : parseInt(quantity, 10) || 1,
       shiftHours: ([8, 10, 12].includes(Number.parseInt(shiftHours, 10)) ? (Number.parseInt(shiftHours, 10) as 8 | 10 | 12) : 8),
-      components,
+      components: saved.components,
       payrollDayBaseId: payrollDayBaseId || null,
       billingDayBaseId: billingDayBaseId || null,
       invoicePresentCap,
-      benefits,
-      deductions,
+      benefits: saved.benefits,
+      deductions: saved.deductions,
       // Store the employer statutory ESI amount the editor shows, so the saved (billed)
       // figure always equals the figure on screen.
-      employerContributions: savedEsiLines.employerContributions,
+      employerContributions: saved.employerContributions,
       roundOffFinal,
       roundOffTotals: roundTotals,
       otMultiplier: Number(otMultiplier) > 0 ? Number(otMultiplier) : 1,
@@ -6905,48 +7254,138 @@ export function ResourceFormDialog({
   const summaryFinalRaw = editorTotals.finalRaw;
   const summaryFinal = editorTotals.final;
 
+  // ---- Rate grid: Billing (invoice) | Salary (payroll) -------------------------
+  const { canUnlessDenied } = useCurrentPermissions();
+  const canEditSalary = !readOnly && !isWages && canUnlessDenied("contracts", "salary_structure", "edit");
+  const gridCols = isWages ? 3 : 4;
+  const salaryView = salaryEditorView(
+    { components, benefits, deductions, employerContributions, roundOffFinal, roundOffTotals: roundTotals },
+    allowanceTypes,
+    editorTotals,
+  );
+  const rawSalaryRule = (line: { salary?: SalaryRule | null }): SalaryRule =>
+    line.salary && typeof line.salary === "object" && line.salary.mode ? line.salary : { mode: "same" };
+  const salaryVarNames = Array.from(new Set([
+    ...components.map((c) => slugifyVar(c.name)),
+    ...benefits.filter((b) => !isBillingAddOn(b)).map((b) => slugifyVar(b.name)),
+    "gross",
+  ].filter(Boolean)));
+  const setSalaryRule = (section: "components" | "benefits" | "employer", target: object, rule: SalaryRule | null) => {
+    const apply = <L extends { salary?: SalaryRule | null }>(l: L): L =>
+      l !== target ? l : rule && rule.mode !== "same" ? { ...l, salary: rule } : withoutSalary(l);
+    preserveDialogScroll(() => {
+      if (section === "components") setComponents((p) => p.map(apply));
+      else if (section === "benefits") setBenefits((p) => p.map(apply));
+      else setEmployerContributions((p) => p.map(apply));
+    });
+  };
+  const salaryWarnings: string[] = [];
+  if (!isWages) {
+    for (const c of [...components, ...benefits.filter((b) => !isBillingAddOn(b))]) {
+      const r = rawSalaryRule(c);
+      if (r.mode === "off" && (Number(c.amount) || 0) > 0) {
+        salaryWarnings.push(`${standardPayItemName(c.name)} is billed (₹${fmtGrid(Number(c.amount))}) but not in the monthly salary — it must still reach the employee (e.g. paid yearly) or be removed from billing.`);
+      }
+      if (r.mode === "formula" && r.formula && !validateExpression(r.formula).ok) {
+        salaryWarnings.push(`${standardPayItemName(c.name)}: the salary formula is not valid.`);
+      }
+    }
+    for (const e of employerContributions.filter((b) => !isBillingAddOn(b))) {
+      const r = rawSalaryRule(e);
+      if (r.mode === "off" && /\b(pf|epf|esi|esic|lwf)\b/i.test(e.name)) {
+        salaryWarnings.push(`${standardPayItemName(e.name)} is a statutory contribution billed to the client but marked "not in salary" — it is still owed to the authority.`);
+      }
+    }
+    if (salaryView.active && summaryFinal - salaryView.ctc < 0) {
+      salaryWarnings.push("Salary cost is higher than the final billing rate.");
+    }
+  }
+  const dayBaseHint = (p: { method: string; fixedDays?: number | null }) =>
+    p.method === "fixed_days"
+      ? `Fixed ${p.fixedDays ?? 26} days`
+      : p.method === "fixed_annual_average"
+        ? "Fixed 30.4166 days"
+        : p.method === "actual_minus_weekly_off"
+          ? "Actual − weekly off"
+          : p.method === "actual_minus_days"
+            ? `Actual days − ${p.fixedDays ?? 0} (31-day month = ${31 - (p.fixedDays ?? 0)}, 30-day = ${30 - (p.fixedDays ?? 0)})`
+            : "Actual days in month";
+  const costOptionHint = (c: CostComponentOption) =>
+    (c.description
+      ? c.description
+      : hasConfiguredFormula(c) || c.calcType === "percentage"
+        ? previewLineHint(c as unknown as BenefitItem).replace(/^@ /, "")
+        : c.amount != null && c.amount > 0
+          ? `Fixed ₹${c.amount.toLocaleString("en-IN")}`
+          : "Fixed amount (manual)") + (!c.description && c.state && c.state !== "N/A" ? ` · ${c.state}` : "");
+  const lineRuleText = (b: BenefitItem) =>
+    hasConfiguredFormula(b)
+      ? describeFormulaItem(b)
+      : b.calcType === "percentage"
+        ? isStatutoryEsi(b)
+          ? `${b.percentage}% · ${ESI_CONTRACT_NOTE}`
+          : `${b.percentage}% of ${b.baseComponents.map((x, i) => (i === 0 ? x.label : `${x.operator} ${x.label}`)).join(" ") || "—"}${b.capAmount ? ` · cap ₹${b.capAmount.toLocaleString("en-IN")}` : ""}`
+        : /management\s*fee/i.test(b.name)
+          ? "Prorated by T Days"
+          : "Fixed amount";
+  const gridPicker = (o: {
+    open: boolean; setOpen: (v: boolean) => void; query: string; setQuery: (v: string) => void;
+    placeholder: string; empty: string; label: string; keyStr?: string;
+    items: { id: string; title: string; hint?: string }[]; onPick: (id: string) => void;
+  }) => (
+    <Popover open={o.open} onOpenChange={o.setOpen}>
+      <PopoverTrigger asChild>
+        <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs">
+          <Plus className="mr-1 h-3.5 w-3.5" /> {o.label}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 p-0" align="end" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <Command key={o.keyStr} shouldFilter={false}>
+          <CommandInput autoFocus placeholder={o.placeholder} value={o.query} onValueChange={o.setQuery} />
+          <CommandList className="max-h-64 overflow-y-auto overscroll-contain" onWheel={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()}>
+            <CommandEmpty>{o.empty}</CommandEmpty>
+            <CommandGroup>
+              {o.items.map((it) => (
+                <CommandItem key={it.id} value={`${it.title} ${it.id}`} onSelect={() => o.onPick(it.id)}>
+                  <div className="flex flex-col">
+                    <span className="text-sm">{it.title}</span>
+                    {it.hint ? <span className="text-[11px] text-muted-foreground">{it.hint}</span> : null}
+                  </div>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+  const gridTotalRow = (t: { label: string; billing: number | null; salary: number | null; roundKey: string; salaryOnly?: boolean; strong?: boolean }) => (
+    <tr className={cn("border-b border-border bg-secondary/30", t.strong && "bg-secondary/60")}>
+      <td className="px-3 py-1.5">
+        <div className={cn("flex items-center gap-2 text-xs uppercase tracking-wider", t.strong ? "font-bold text-foreground" : "font-semibold text-muted-foreground")}>
+          {t.label}
+          <RoundOffToggle
+            on={!!roundTotals[t.roundKey]}
+            label={t.label}
+            onToggle={() => preserveDialogScroll(() => setRoundTotals((p) => ({ ...p, [t.roundKey]: !p[t.roundKey] })))}
+          />
+        </div>
+      </td>
+      <td className="px-3 py-1.5 text-right font-semibold tabular-nums text-foreground">
+        {isWages ? fmtGrid(t.salaryOnly ? t.salary : t.billing) : t.billing == null ? <span className="text-xs font-normal text-muted-foreground">—</span> : fmtGrid(t.billing)}
+      </td>
+      {!isWages ? (
+        <td className={cn("px-3 py-1.5 text-right font-semibold tabular-nums", t.salary != null && t.billing != null && Math.abs(t.salary - t.billing) > 0.004 ? "text-amber-700 dark:text-amber-300" : "text-foreground")}>
+          {t.salary == null ? <span className="text-xs font-normal text-muted-foreground">—</span> : fmtGrid(t.salary)}
+        </td>
+      ) : null}
+      <td />
+    </tr>
+  );
+
   const content = (
         <div className="space-y-4 py-2">
-          {/* Total summary — shown on top, before the breakdown */}
-          <div className="rounded-xl border border-border bg-secondary/30 p-3">
-            <h4 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              Total Summary
-            </h4>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              {([
-                { key: "gross", label: "Gross Pay", value: summaryGross },
-                { key: "deductions", label: "Employee Deductions", value: summaryDeductions },
-                { key: "net", label: "Net Payable", value: summaryNetPayable },
-                { key: "employer", label: "Employer Contribution", value: summaryEmployer },
-                { key: "ctc", label: "Total CTC", value: summaryTotalCtc },
-                { key: "billing", label: "Billing Rate", value: summaryBillingRate },
-              ]).map((t) => (
-                <div key={t.label} className="rounded-lg border border-border bg-card px-3 py-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="truncate text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t.label}</div>
-                    <RoundOffToggle on={!!roundTotals[t.key]} label={t.label} onToggle={() => preserveDialogScroll(() => setRoundTotals((p) => ({ ...p, [t.key]: !p[t.key] })))} />
-                  </div>
-                  <div className="mt-0.5 text-sm font-bold tabular-nums text-foreground">
-                    ₹{t.value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </div>
-                </div>
-              ))}
-              <div className="rounded-lg border border-primary/40 bg-primary/5 px-3 py-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Final Billing Rate</div>
-                  <RoundOffToggle on={roundOffFinal} label="Final billing rate" onToggle={() => preserveDialogScroll(() => setRoundOffFinal((v) => !v))} />
-                </div>
-                <div className="mt-0.5 text-sm font-bold tabular-nums text-foreground">
-                  ₹{summaryFinal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </div>
-                {roundOffFinal && summaryFinal !== summaryFinalRaw ? (
-                  <div className="text-[10px] text-muted-foreground">
-                    exact ₹{summaryFinalRaw.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </div>
+          {/* Role — who and how many */}
           <div className="grid gap-4 sm:grid-cols-3">
             {!isWages && (<>
             <Field label="Designation *">
@@ -7072,173 +7511,513 @@ export function ResourceFormDialog({
 
           )}
 
-          <Field label="Payroll Days *">
-            <SearchSelect
-              value={payrollDayBaseId}
-              onChange={setPayrollDayBaseId}
-              options={payrollDayBases.map((p) => ({
-                value: p.id,
-                label: p.name,
-                hint:
-                  p.method === "fixed_days"
-                    ? `Fixed ${p.fixedDays ?? 26} days`
-                    : p.method === "fixed_annual_average"
-                      ? "Fixed 30.4166 days"
-                      : p.method === "actual_minus_weekly_off"
-                        ? "Actual − weekly off"
-                        : p.method === "actual_minus_days"
-                          ? `Actual days − ${p.fixedDays ?? 0} (31-day month = ${31 - (p.fixedDays ?? 0)}, 30-day = ${30 - (p.fixedDays ?? 0)})`
-                          : "Actual days in month",
-              }))}
-              placeholder="Select payroll-days rule"
-              searchPlaceholder="Search payroll-days rule…"
-              emptyText="No payroll-days rule found."
-            />
-          </Field>
-
-          {!isWages && <Field label="Invoice Present limit — Billing Days × strength">
-            <Switch
-              aria-label="Limit invoice Present duties by Billing Days times contract strength"
-              checked={invoicePresentCap}
-              disabled={!billingDayBaseId || readOnly}
-              onCheckedChange={setInvoicePresentCap}
-            />
-          </Field>}
-
-          <Field label="Billing Days">
-            <SearchSelect
-              value={billingDayBaseId}
-              onChange={(value) => { setBillingDayBaseId(value); if (!value) setInvoicePresentCap(false); }}
-              options={billingDayBases.map((p) => ({
-                value: p.id,
-                label: p.name,
-                hint:
-                  p.method === "fixed_days"
-                    ? `Fixed ${p.fixedDays ?? 26} days`
-                    : p.method === "fixed_annual_average"
-                      ? "Fixed 30.4166 days"
-                      : p.method === "actual_minus_weekly_off"
-                        ? "Actual − weekly off"
-                        : p.method === "actual_minus_days"
-                          ? `Actual days − ${p.fixedDays ?? 0} (31-day month = ${31 - (p.fixedDays ?? 0)}, 30-day = ${30 - (p.fixedDays ?? 0)})`
-                          : "Actual days in month",
-              }))}
-              placeholder="Same as payroll days"
-              searchPlaceholder="Search billing-days rule…"
-              emptyText="No billing-days rule found."
-            />
-          </Field>
-
-          <div className="rounded-xl border border-border bg-secondary/30 p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <h4 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                Wages Components
-              </h4>
-              <Popover
-                open={allowancePickerOpen}
-                onOpenChange={setAllowancePickerOpen}
+          {/* Key figures */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {([
+              { label: "Gross (billing)", value: summaryGross },
+              { label: isWages ? "Net pay" : "Net pay (salary)", value: salaryView.net },
+              { label: "Total CTC", value: summaryTotalCtc },
+              { label: "Billing rate", value: summaryBillingRate },
+              { label: "Final billing rate", value: summaryFinal, strong: true },
+              ...(!isWages ? [{ label: "Margin over salary cost", value: summaryFinal - salaryView.ctc, margin: true }] : []),
+            ] as { label: string; value: number; strong?: boolean; margin?: boolean }[]).map((t) => (
+              <div
+                key={t.label}
+                className={cn(
+                  "min-h-[3.5rem] rounded-lg border px-3 py-2",
+                  t.strong ? "border-primary/40 bg-primary/5" : "border-border bg-card",
+                  t.margin && t.value < 0 && "border-destructive/50 bg-destructive/10",
+                )}
               >
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8"
-                    disabled={availableExtras.length === 0}
-                  >
-                    <Plus className="mr-1 h-3.5 w-3.5" /> Add allowance
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  className="w-72 p-0"
-                  align="end"
-                  onOpenAutoFocus={(e) => e.preventDefault()}
-                >
-                  <Command shouldFilter={false}>
-                    <CommandInput
-                      autoFocus
-                      placeholder="Search allowance…"
-                      value={allowanceQuery}
-                      onValueChange={setAllowanceQuery}
-                    />
-                    <CommandList className="max-h-64 overflow-y-auto overscroll-contain" onWheel={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()}>
-                      <CommandEmpty>No more allowances.</CommandEmpty>
-                      <CommandGroup>
-                        {filteredAvailableExtras.map((a) => (
-                          <CommandItem
-                            key={a.id}
-                            value={`${a.shortName} ${a.displayName} ${a.name} ${a.id}`}
-                            onSelect={() => addComponent(a)}
-                          >
-                            <div className="flex flex-col">
-                              <span className="text-sm">
-                                {standardPayItemName(a.shortName || a.displayName || a.name)}
-                              </span>
-                              <span className="text-[11px] text-muted-foreground">
-                                {a.name}
-                              </span>
-                            </div>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-            </div>
-
-            {components.length === 0 ? (
-              <div className="py-4 text-center text-xs text-muted-foreground">
-                No wage components yet.
+                <div className="truncate text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t.label}</div>
+                <div className="mt-0.5 text-sm font-bold tabular-nums text-foreground">₹{fmtGrid(t.value)}</div>
+                {t.margin && summaryFinal > 0 ? (
+                  <div className="text-[10px] text-muted-foreground">{((t.value / summaryFinal) * 100).toFixed(1)}% of billing</div>
+                ) : null}
               </div>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-3">
-                {components.map((c, ci) => (
-                  <div key={`${c.allowanceId}-${ci}`} className="grid gap-1">
-                    <Label className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
-                      <span className="truncate">{standardPayItemName(c.name)}</span>
-                      <span className="flex items-center gap-1.5">
-                      {c.contractOverride && (
-                        <button
-                          type="button"
-                          onClick={() => resetComponentLine(c)}
-                          className="text-muted-foreground hover:text-foreground"
-                          title="Edited on this contract — reset to the master formula"
-                          aria-label={`Reset ${standardPayItemName(c.name)} to master`}
-                        >
-                          <RotateCcw className="h-3 w-3" />
-                        </button>
-                      )}
-                      <RoundOffToggle on={!!c.roundOff} label={standardPayItemName(c.name)} onToggle={() => toggleComponentRoundOff(c)} />
-                      <button
-                        type="button"
-                        onClick={() => removeComponent(c)}
-                        className="text-muted-foreground hover:text-destructive"
-                        aria-label={`Remove ${standardPayItemName(c.name)}`}
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                      </span>
-                    </Label>
-                    <DecimalAmountInput
-                      value={c.amount}
-                      onValueChange={(amount) => updateAmount(c, amount)}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="mt-3 flex items-center justify-end border-t border-border pt-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Gross
-              </span>
-              <span className="ml-3 text-base font-bold text-foreground">
-                {gross.toFixed(2)}
-              </span>
-            </div>
+            ))}
           </div>
 
+          {salaryWarnings.length > 0 ? (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-100">
+              <ul className="list-disc space-y-0.5 pl-4">
+                {salaryWarnings.map((w) => <li key={w}>{w}</li>)}
+              </ul>
+            </div>
+          ) : null}
+
+          {/* The rate structure: one row per line, Billing (invoice) beside Salary (payroll) */}
+          <div className="overflow-x-auto rounded-xl border border-border bg-card">
+            <table className="w-full min-w-[720px] border-collapse text-sm" data-rate-grid>
+              <thead>
+                <tr className="border-b border-border bg-secondary/40 align-top">
+                  <th className="w-[34%] px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                    Component
+                  </th>
+                  <th className="w-[26%] px-3 py-2 text-right align-top">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-foreground">{isWages ? "Amount" : "Billing · invoice"}</div>
+                    {!isWages ? (
+                      <div className="mt-1.5 space-y-1.5 text-left font-normal">
+                        <SearchSelect
+                          className="h-8 text-xs"
+                          value={billingDayBaseId}
+                          onChange={(value) => { setBillingDayBaseId(value); if (!value) setInvoicePresentCap(false); }}
+                          options={billingDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p) }))}
+                          placeholder="Divide by: same as payroll"
+                          searchPlaceholder="Search billing-days rule…"
+                          emptyText="No billing-days rule found."
+                        />
+                        <label className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground" title="Limit invoice Present duties to Billing Days × contract strength">
+                          Present limit (days × strength)
+                          <Switch
+                            aria-label="Limit invoice Present duties by Billing Days times contract strength"
+                            checked={invoicePresentCap}
+                            disabled={!billingDayBaseId || readOnly}
+                            onCheckedChange={setInvoicePresentCap}
+                          />
+                        </label>
+                        <StructureProofs resourceId={initial?.id} kind="billing" canEdit={!readOnly} compact />
+                      </div>
+                    ) : null}
+                  </th>
+                  {!isWages ? (
+                    <th className="w-[30%] px-3 py-2 text-right align-top">
+                      <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-foreground">Salary · payroll</div>
+                      <div className="mt-1.5 space-y-1.5 text-left font-normal">
+                        <SearchSelect
+                          className="h-8 text-xs"
+                          value={payrollDayBaseId}
+                          onChange={setPayrollDayBaseId}
+                          options={payrollDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p) }))}
+                          placeholder="Divide by (required)"
+                          searchPlaceholder="Search payroll-days rule…"
+                          emptyText="No payroll-days rule found."
+                        />
+                        <StructureProofs resourceId={initial?.id} kind="salary" canEdit={canEditSalary} compact />
+                      </div>
+                    </th>
+                  ) : null}
+                  <th className="w-[10%] px-2 py-2" aria-label="Actions" />
+                </tr>
+                {isWages ? (
+                  <tr className="border-b border-border">
+                    <td colSpan={3} className="px-3 py-2">
+                      <SearchSelect
+                        className="h-8 max-w-sm text-xs"
+                        value={payrollDayBaseId}
+                        onChange={setPayrollDayBaseId}
+                        options={payrollDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p) }))}
+                        placeholder="Payroll days (required)"
+                        searchPlaceholder="Search payroll-days rule…"
+                        emptyText="No payroll-days rule found."
+                      />
+                    </td>
+                  </tr>
+                ) : null}
+              </thead>
+
+              {/* ── Earnings ─────────────────────────────────────────── */}
+              <tbody>
+                <tr className="bg-muted/40">
+                  <td colSpan={gridCols} className="px-3 py-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Earnings</span>
+                      {!readOnly ? gridPicker({
+                        open: allowancePickerOpen, setOpen: setAllowancePickerOpen, query: allowanceQuery, setQuery: setAllowanceQuery,
+                        placeholder: "Search allowance…", empty: "No more allowances.", label: "Add earning",
+                        items: filteredAvailableExtras.map((a) => ({ id: a.id, title: standardPayItemName(a.shortName || a.displayName || a.name), hint: a.name })),
+                        onPick: (id) => { const a = availableExtras.find((x) => x.id === id); if (a) addComponent(a); },
+                      }) : null}
+                    </div>
+                  </td>
+                </tr>
+                {components.length === 0 ? (
+                  <tr><td colSpan={gridCols} className="px-3 py-4 text-center text-xs text-muted-foreground">No earnings yet — add Basic, DA, HRA…</td></tr>
+                ) : null}
+                {components.map((c, ci) => {
+                  const name = standardPayItemName(c.name);
+                  return (
+                    <tr key={`c-${c.allowanceId}-${ci}`} className="border-b border-border/60 hover:bg-muted/20">
+                      <td data-label="Component" className="px-3 py-1.5">
+                        <div className="font-medium text-foreground">{name}</div>
+                        {hasConfiguredFormula(c) ? (
+                          <div className="truncate font-mono text-[10px] text-muted-foreground" title={String(c.formulaExpression ?? "")}>{String(c.formulaExpression ?? "")}</div>
+                        ) : null}
+                      </td>
+                      <td data-label="Billing" className="px-3 py-1.5">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {c.contractOverride && !readOnly ? (
+                            <button type="button" onClick={() => resetComponentLine(c)} className="text-muted-foreground hover:text-foreground" title="Edited on this contract — reset to the master formula" aria-label={`Reset ${name} to master`}>
+                              <RotateCcw className="h-3 w-3" />
+                            </button>
+                          ) : null}
+                          <RoundOffToggle on={!!c.roundOff} label={name} onToggle={() => toggleComponentRoundOff(c)} />
+                          <DecimalAmountInput value={c.amount} className="h-8 w-32" onValueChange={(amount) => updateAmount(c, amount)} />
+                        </div>
+                      </td>
+                      {!isWages ? (
+                        <td data-label="Salary" className="px-3 py-1.5">
+                          <SalaryCell
+                            value={salaryView.components[ci] ?? null}
+                            billing={Number(c.amount) || 0}
+                            rule={rawSalaryRule(c)}
+                            canEdit={canEditSalary}
+                            onRule={(rule) => setSalaryRule("components", c, rule)}
+                            varNames={salaryVarNames}
+                            label={name}
+                          />
+                        </td>
+                      ) : null}
+                      <td className="px-2 py-1.5">
+                        {!readOnly ? (
+                          <div className="flex items-center justify-end gap-1">
+                            <GridMoveButtons label={name} onUp={() => setComponents((p) => moveLine(p, c, -1))} onDown={() => setComponents((p) => moveLine(p, c, 1))} />
+                            <button type="button" onClick={() => removeComponent(c)} className="text-muted-foreground hover:text-destructive" aria-label={`Remove ${name}`}>
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {benefits.map((b, bi) => {
+                  if (isBillingAddOn(b)) return null;
+                  const name = standardPayItemName(b.name);
+                  return (
+                    <tr key={`b-${b.costComponentId}-${bi}`} className="border-b border-border/60 hover:bg-muted/20">
+                      <td data-label="Component" className="px-3 py-1.5">
+                        <div className="font-medium text-foreground">{name}</div>
+                        <div className="truncate text-[10px] text-muted-foreground">{describeFormulaItem(b)}</div>
+                      </td>
+                      <td data-label="Billing" className="px-3 py-1.5">
+                        <div className="flex items-center justify-end">
+                          <DecimalAmountInput value={Number(b.amount) || 0} className="h-8 w-32" onValueChange={(amount) => updateBenefitAmount(b, amount)} />
+                        </div>
+                      </td>
+                      {!isWages ? (
+                        <td data-label="Salary" className="px-3 py-1.5">
+                          <SalaryCell
+                            value={salaryView.benefits[bi] ?? null}
+                            billing={Number(b.amount) || 0}
+                            rule={rawSalaryRule(b)}
+                            canEdit={canEditSalary}
+                            onRule={(rule) => setSalaryRule("benefits", b, rule)}
+                            varNames={salaryVarNames}
+                            label={name}
+                          />
+                        </td>
+                      ) : null}
+                      <td className="px-2 py-1.5">
+                        {!readOnly ? (
+                          <div className="flex items-center justify-end gap-1">
+                            <GridMoveButtons label={name} onUp={() => setBenefits((p) => moveLine(p, b, -1, (x) => !isBillingAddOn(x)))} onDown={() => setBenefits((p) => moveLine(p, b, 1, (x) => !isBillingAddOn(x)))} />
+                            <button type="button" onClick={() => removeBenefit(b)} className="text-muted-foreground hover:text-destructive" aria-label={`Remove ${name}`}>
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {gridTotalRow({ label: "Gross", billing: summaryGross, salary: salaryView.gross, roundKey: "gross" })}
+              </tbody>
+
+              {/* ── Deductions (employee — paid out of salary, not billed) ── */}
+              <tbody>
+                <tr className="bg-muted/40">
+                  <td colSpan={gridCols} className="px-3 py-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                        Deductions <span className="font-normal normal-case tracking-normal">· from the employee, not billed</span>
+                      </span>
+                      {!readOnly ? gridPicker({
+                        open: deductionPickerOpen, setOpen: setDeductionPickerOpen, query: deductionQuery, setQuery: setDeductionQuery,
+                        placeholder: "Which deduction would you like to add?", empty: "No more components.", label: "Add deduction", keyStr: deductionOptionsKey,
+                        items: filteredAvailableDeductions.map((c) => ({ id: c.id, title: standardPayItemName(c.name), hint: costOptionHint(c) })),
+                        onPick: (id) => { const c = availableDeductions.find((x) => x.id === id); if (c) addDeduction(c); },
+                      }) : null}
+                    </div>
+                  </td>
+                </tr>
+                {deductions.length === 0 ? (
+                  <tr><td colSpan={gridCols} className="px-3 py-3 text-center text-xs text-muted-foreground">No deductions — add PF, ESIC, PT, LWF…</td></tr>
+                ) : null}
+                {deductions.map((b, bi) => {
+                  const name = standardPayItemName(b.name);
+                  const key = `d-${b.costComponentId}-${bi}`;
+                  const shown = round2Display(!(b.calcType === "fixed" && !hasConfiguredFormula(b)) && isStatutoryEsi(b) ? esiEmployeeAmount : Number(b.amount) || 0);
+                  const amountInput = (
+                    <div className="flex items-center justify-end gap-1.5">
+                      <RoundOffToggle on={!!b.roundOff} label={name} onToggle={() => toggleDeductionRoundOff(b)} />
+                      <DecimalAmountInput value={isWages ? shown : round2Display(salaryView.deductions[bi] ?? shown)} className="h-8 w-32" onValueChange={(amount) => updateDeductionAmount(b, amount)} />
+                    </div>
+                  );
+                  return (
+                    <Fragment key={key}>
+                      <tr className="border-b border-border/60 hover:bg-muted/20">
+                        <td data-label="Component" className="px-3 py-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-medium text-foreground">{name}</span>
+                            {b.state && b.state !== "N/A" ? <span className="rounded bg-secondary px-1 text-[9px] uppercase tracking-wider text-muted-foreground">{b.state}</span> : null}
+                            {b.contractOverride ? <ContractOverrideBadge /> : null}
+                          </div>
+                          <div className="truncate text-[10px] text-muted-foreground" title={hasConfiguredFormula(b) ? String(b.formulaExpression ?? "") : undefined}>{lineRuleText(b)}</div>
+                        </td>
+                        <td data-label="Billing" className="px-3 py-1.5 text-right">
+                          {isWages ? amountInput : <span className="text-xs text-muted-foreground">not billed</span>}
+                        </td>
+                        {!isWages ? <td data-label="Salary" className="px-3 py-1.5">{amountInput}</td> : null}
+                        <td className="px-2 py-1.5">
+                          {!readOnly ? (
+                            <div className="flex items-center justify-end gap-1">
+                              <LineRuleActions
+                                editing={ruleEditKey === key}
+                                onToggle={() => setRuleEditKey((k) => (k === key ? null : key))}
+                                showReset={!!b.contractOverride}
+                                onReset={() => resetDeductionLine(b)}
+                                label={name}
+                              />
+                              <GridMoveButtons label={name} onUp={() => setDeductions((p) => moveLine(p, b, -1))} onDown={() => setDeductions((p) => moveLine(p, b, 1))} />
+                              <button type="button" onClick={() => removeDeduction(b)} className="text-muted-foreground hover:text-destructive" aria-label={`Remove ${name}`}>
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : null}
+                        </td>
+                      </tr>
+                      {ruleEditKey === key ? (
+                        <tr className="border-b border-border/60 bg-muted/10">
+                          <td colSpan={gridCols} className="px-3 py-2">
+                            <LineRuleEditor item={b} componentNames={components.map((x) => x.name)} onApply={(next) => applyDeductionLineRule(b, next)} onCancel={() => setRuleEditKey(null)} />
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
+                {gridTotalRow({ label: "Total deductions", billing: null, salary: isWages ? summaryDeductions : salaryView.deductionsTotal, roundKey: "deductions", salaryOnly: true })}
+                {gridTotalRow({ label: "Net pay", billing: null, salary: isWages ? summaryNetPayable : salaryView.net, roundKey: "net", salaryOnly: true, strong: true })}
+              </tbody>
+
+              {/* ── Employer contributions ─────────────────────────────── */}
+              <tbody>
+                <tr className="bg-muted/40">
+                  <td colSpan={gridCols} className="px-3 py-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                        Employer contributions <span className="font-normal normal-case tracking-normal">· billed · salary = actually paid</span>
+                      </span>
+                      {!readOnly ? gridPicker({
+                        open: employerPickerOpen, setOpen: setEmployerPickerOpen, query: employerQuery, setQuery: setEmployerQuery,
+                        placeholder: "Which contribution would you like to add?", empty: "No more components.", label: "Add contribution", keyStr: employerOptionsKey,
+                        items: filteredAvailableEmployer.map((c) => ({ id: c.id, title: standardPayItemName(c.name), hint: costOptionHint(c) })),
+                        onPick: (id) => { const c = availableEmployer.find((x) => x.id === id); if (c) addEmployerContribution(c); },
+                      }) : null}
+                    </div>
+                  </td>
+                </tr>
+                {employerContributions.filter((b) => !isBillingAddOn(b)).length === 0 ? (
+                  <tr><td colSpan={gridCols} className="px-3 py-3 text-center text-xs text-muted-foreground">No employer contributions — add ER PF, ER ESIC, Bonus, Gratuity…</td></tr>
+                ) : null}
+                {employerContributions.map((b, bi) => {
+                  if (isBillingAddOn(b)) return null;
+                  const name = standardPayItemName(b.name);
+                  const key = `e-${b.costComponentId}-${bi}`;
+                  const shown = round2Display(!(b.calcType === "fixed" && !hasConfiguredFormula(b)) && isStatutoryEsi(b) ? esiEmployerAmount : Number(b.amount) || 0);
+                  return (
+                    <Fragment key={key}>
+                      <tr className="border-b border-border/60 hover:bg-muted/20">
+                        <td data-label="Component" className="px-3 py-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-medium text-foreground">{name}</span>
+                            {b.state && b.state !== "N/A" ? <span className="rounded bg-secondary px-1 text-[9px] uppercase tracking-wider text-muted-foreground">{b.state}</span> : null}
+                            {b.contractOverride ? <ContractOverrideBadge /> : null}
+                          </div>
+                          <div className="truncate text-[10px] text-muted-foreground" title={hasConfiguredFormula(b) ? String(b.formulaExpression ?? "") : undefined}>{lineRuleText(b)}</div>
+                        </td>
+                        <td data-label="Billing" className="px-3 py-1.5">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <RoundOffToggle on={!!b.roundOff} label={name} onToggle={() => toggleEmployerRoundOff(b)} />
+                            <DecimalAmountInput value={shown} className="h-8 w-32" onValueChange={(amount) => updateEmployerAmount(b, amount)} />
+                          </div>
+                        </td>
+                        {!isWages ? (
+                          <td data-label="Salary" className="px-3 py-1.5">
+                            <SalaryCell
+                              value={salaryView.employer[bi] ?? null}
+                              billing={shown}
+                              rule={rawSalaryRule(b)}
+                              canEdit={canEditSalary}
+                              onRule={(rule) => setSalaryRule("employer", b, rule)}
+                              varNames={salaryVarNames}
+                              label={name}
+                            />
+                          </td>
+                        ) : null}
+                        <td className="px-2 py-1.5">
+                          {!readOnly ? (
+                            <div className="flex items-center justify-end gap-1">
+                              <LineRuleActions
+                                editing={ruleEditKey === key}
+                                onToggle={() => setRuleEditKey((k) => (k === key ? null : key))}
+                                showReset={!!b.contractOverride}
+                                onReset={() => resetEmployerLine(b)}
+                                label={name}
+                              />
+                              <GridMoveButtons label={name} onUp={() => setEmployerContributions((p) => moveLine(p, b, -1, (x) => !isBillingAddOn(x)))} onDown={() => setEmployerContributions((p) => moveLine(p, b, 1, (x) => !isBillingAddOn(x)))} />
+                              <button type="button" onClick={() => removeEmployerContribution(b)} className="text-muted-foreground hover:text-destructive" aria-label={`Remove ${name}`}>
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : null}
+                        </td>
+                      </tr>
+                      {ruleEditKey === key ? (
+                        <tr className="border-b border-border/60 bg-muted/10">
+                          <td colSpan={gridCols} className="px-3 py-2">
+                            <LineRuleEditor item={b} componentNames={components.map((x) => x.name)} onApply={(next) => applyEmployerLineRule(b, next)} onCancel={() => setRuleEditKey(null)} />
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
+                {gridTotalRow({ label: "Employer contribution", billing: summaryEmployer, salary: salaryView.employer_total, roundKey: "employer" })}
+                {gridTotalRow({ label: isWages ? "Total CTC" : "Total CTC · salary cost", billing: summaryTotalCtc, salary: salaryView.ctc, roundKey: "ctc", strong: true })}
+              </tbody>
+
+              {/* ── Billing add-ons (after CTC, billing only) ─────────────── */}
+              {!isWages ? (
+                <tbody>
+                  <tr className="bg-muted/40">
+                    <td colSpan={gridCols} className="px-3 py-1.5">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                        Billing add-ons <span className="font-normal normal-case tracking-normal">· after Total CTC, billing only</span>
+                      </span>
+                    </td>
+                  </tr>
+                  {([
+                    { kind: "reliever" as const, label: "Reliever charges", masters: relieverMasters, selected: selectedRelieverId },
+                    { kind: "mgmt" as const, label: "Management fee", masters: mgmtFeeMasters, selected: selectedMgmtFeeId },
+                  ]).map((cfg) => {
+                    const item = employerContributions.find((b) => (cfg.kind === "reliever" ? isRelieverLine(b) : isMgmtFeeLine(b)));
+                    const key = `addon-${cfg.kind}`;
+                    return (
+                      <Fragment key={cfg.kind}>
+                        <tr className="border-b border-border/60 hover:bg-muted/20">
+                          <td data-label="Component" className="px-3 py-1.5">
+                            <div className="font-medium text-foreground">{cfg.label}</div>
+                            <SearchSelect
+                              className="mt-1 h-8 max-w-xs text-xs"
+                              value={cfg.selected || "__none__"}
+                              onChange={(v) => setBillingAddOn(cfg.kind, v)}
+                              options={[
+                                { value: "__none__", label: "Not applicable" },
+                                ...cfg.masters.map((c) => ({ value: c.id, label: c.name, hint: c.code ?? undefined })),
+                                { value: cfg.kind === "mgmt" ? CUSTOM_MANAGEMENT_FEE_ID : CUSTOM_RELIEVER_ID, label: "Custom amount" },
+                              ]}
+                              placeholder={`Select ${cfg.label.toLowerCase()}`}
+                              searchPlaceholder={`Search ${cfg.label.toLowerCase()}…`}
+                              emptyText="Nothing found."
+                            />
+                            {item ? <div className="mt-0.5 truncate text-[10px] text-muted-foreground">{describeFormulaItem(item)}</div> : null}
+                          </td>
+                          <td data-label="Billing" className="px-3 py-1.5">
+                            {item ? (
+                              <div className="flex items-center justify-end gap-1.5">
+                                <RoundOffToggle on={!!item.roundOff} label={cfg.label} onToggle={() => toggleAddOnRoundOff(cfg.kind)} />
+                                {!isComputedLine(item) ? (
+                                  <DecimalAmountInput
+                                    value={Number(item.roundOff ? item.unroundedAmount ?? item.amount : item.amount) || 0}
+                                    className="h-8 w-32"
+                                    onValueChange={(amount) => updateEmployerAmount(item, Math.max(0, amount))}
+                                  />
+                                ) : (
+                                  <span className="min-w-[5.5rem] px-2 text-right text-sm tabular-nums">{fmtGrid(liveAddOnAmount(cfg.kind, item))}</span>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="text-right text-xs text-muted-foreground">—</div>
+                            )}
+                          </td>
+                          <td data-label="Salary" className="px-3 py-1.5 text-right text-xs text-muted-foreground">billing only</td>
+                          <td className="px-2 py-1.5">
+                            {item && !readOnly ? (
+                              <div className="flex items-center justify-end gap-1">
+                                {item.contractOverride ? <ContractOverrideBadge /> : null}
+                                <LineRuleActions
+                                  editing={ruleEditKey === key}
+                                  onToggle={() => setRuleEditKey((k) => (k === key ? null : key))}
+                                  showReset={!!item.contractOverride && cfg.masters.some((m) => m.id === item.costComponentId)}
+                                  onReset={() => resetEmployerLine(item)}
+                                  label={cfg.label}
+                                />
+                              </div>
+                            ) : null}
+                          </td>
+                        </tr>
+                        {item && ruleEditKey === key ? (
+                          <tr className="border-b border-border/60 bg-muted/10">
+                            <td colSpan={gridCols} className="px-3 py-2">
+                              <LineRuleEditor
+                                key={`${cfg.kind}-${item.costComponentId}`}
+                                item={item}
+                                componentNames={[...components.map((x) => x.name), ...benefits.filter((x) => !isBillingAddOn(x)).map((x) => x.name)]}
+                                billingAddOn
+                                onApply={(next) => applyEmployerLineRule(item, next)}
+                                onCancel={() => setRuleEditKey(null)}
+                              />
+                            </td>
+                          </tr>
+                        ) : null}
+                        {cfg.kind === "reliever"
+                          ? gridTotalRow({ label: "Billing rate", billing: summaryBillingRate, salary: null, roundKey: "billing" })
+                          : null}
+                      </Fragment>
+                    );
+                  })}
+                  <tr className="border-t-2 border-primary/40 bg-primary/5">
+                    <td className="px-3 py-2 font-semibold text-foreground">
+                      <div className="flex items-center gap-2">
+                        Final billing rate
+                        <RoundOffToggle on={roundOffFinal} label="Final billing rate" onToggle={() => preserveDialogScroll(() => setRoundOffFinal((v) => !v))} />
+                      </div>
+                      {roundOffFinal && summaryFinal !== summaryFinalRaw ? (
+                        <div className="text-[10px] font-normal text-muted-foreground">exact ₹{fmtGrid(summaryFinalRaw)}</div>
+                      ) : null}
+                    </td>
+                    <td className="px-3 py-2 text-right text-base font-bold tabular-nums text-foreground">₹{fmtGrid(summaryFinal)}</td>
+                    <td className="px-3 py-2 text-right">
+                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Margin over salary cost</div>
+                      <div className={cn("text-sm font-bold tabular-nums", summaryFinal - salaryView.ctc < 0 ? "text-destructive" : "text-foreground")}>
+                        ₹{fmtGrid(summaryFinal - salaryView.ctc)}
+                      </div>
+                    </td>
+                    <td />
+                  </tr>
+                </tbody>
+              ) : null}
+            </table>
+          </div>
+
+          {/* Extra Duty and invoice-only rules (unchanged settings, folded away) */}
+          <details className="group rounded-xl border border-border bg-secondary/20">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5">
+              <span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Extra Duty &amp; invoice-only rules</span>
+                <span className="ml-2 text-xs text-muted-foreground">
+                  ED on {otBasis === "components" ? "selected components" : otBasis === "gross" ? "Gross" : otBasis === "earned_gross" ? "Earned Gross" : otBasis === "hourly" ? "per-hour rate" : "custom formula"}
+                  {otBasis !== "formula" && otBasis !== "hourly" ? ` × ${Number(otMultiplier) > 0 ? Number(otMultiplier) : 1}` : ""}
+                  {invoiceDayRateFormula.trim() ? " · invoice day rate set" : ""}
+                  {invoiceEdRateFormula.trim() ? " · invoice ED rate set" : ""}
+                  {otEsi?.enabled ? " · ESI on ED" : ""}
+                </span>
+              </span>
+              <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="px-1 pb-1">
           {/* Overtime basis — per-resource selection of wage components */}
           <div className="rounded-xl border border-border bg-secondary/30 p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -7549,488 +8328,8 @@ export function ResourceFormDialog({
               </>
             )}
           </div>
-
-
-
-
-          {/* Deductions Management */}
-          <div className="rounded-xl border border-border bg-secondary/30 p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <div>
-                <h4 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                  Deductions
-                </h4>
-                <p className="text-[11px] text-muted-foreground">
-                  Add deduction components (LWF, PT, etc.) that reduce gross to arrive at net payable.
-                </p>
-              </div>
-              <Popover open={deductionPickerOpen} onOpenChange={setDeductionPickerOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8"
-                    
-                  >
-                    <Plus className="mr-1 h-3.5 w-3.5" /> Add component
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  className="w-80 p-0"
-                  align="end"
-                  onOpenAutoFocus={(e) => e.preventDefault()}
-                >
-                  <Command key={deductionOptionsKey} shouldFilter={false}>
-                    <CommandInput
-                      autoFocus
-                      placeholder="Which deduction would you like to add?"
-                      value={deductionQuery}
-                      onValueChange={setDeductionQuery}
-                    />
-                    <CommandList className="max-h-64 overflow-y-auto overscroll-contain" onWheel={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()}>
-                      <CommandEmpty>No more components.</CommandEmpty>
-                      <CommandGroup>
-                        {filteredAvailableDeductions.map((c) => (
-                          <CommandItem
-                            key={c.id}
-                            value={`${standardPayItemName(c.name)} ${c.state} ${c.id}`}
-                            onSelect={() => addDeduction(c)}
-                          >
-                            <div className="flex flex-col">
-                              <span className="text-sm">{standardPayItemName(c.name)}</span>
-                              <span className="text-[11px] text-muted-foreground">
-                                {c.description
-                                  ? c.description
-                                  : hasConfiguredFormula(c) || c.calcType === "percentage"
-                                    ? previewLineHint(c as unknown as BenefitItem).replace(/^@ /, "")
-                                    : c.amount != null && c.amount > 0
-                                      ? `Fixed ₹${c.amount.toLocaleString("en-IN")}`
-                                      : "Fixed amount (manual)"}
-                                {!c.description && c.state && c.state !== "N/A" ? ` · ${c.state}` : ""}
-                              </span>
-                            </div>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
             </div>
-
-            {deductions.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border bg-card/50 px-4 py-6 text-center">
-                <div className="text-sm font-medium text-foreground">No deductions added</div>
-                <div className="mt-0.5 text-xs text-muted-foreground">
-                  Click <span className="font-semibold text-foreground">Add component</span> to attach LWF, PT…
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {deductions.map((b, bi) => (
-                  <div
-                    key={`${b.costComponentId}-${bi}`}
-                    className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-3 py-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-foreground">{standardPayItemName(b.name)}</span>
-                        {b.state && b.state !== "N/A" && (
-                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-muted-foreground">
-                            {b.state}
-                          </span>
-                        )}
-                        <span
-                          className={cn(
-                            "rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider",
-                            hasConfiguredFormula(b)
-                              ? "bg-violet-500/15 text-violet-700 dark:text-violet-300"
-                              : b.calcType === "percentage"
-                              ? "bg-accent/15 text-accent"
-                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-                          )}
-                          title={hasConfiguredFormula(b) ? String(b.formulaExpression ?? "") : undefined}
-                        >
-                          {hasConfiguredFormula(b)
-                            ? "Formula"
-                            : b.calcType === "percentage"
-                            ? `${b.percentage}%`
-                            : "Fixed"}
-                        </span>
-                        {hasConfiguredFormula(b) && b.formulaVersion != null && !b.contractOverride && (
-                          <span className="rounded bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-mono text-violet-700 dark:text-violet-300" title="Formula master version">
-                            v{b.formulaVersion}
-                          </span>
-                        )}
-                        {b.contractOverride && <ContractOverrideBadge />}
-                      </div>
-                      <div className="mt-0.5 text-[11px] text-muted-foreground" title={hasConfiguredFormula(b) ? String(b.formulaExpression ?? "") : undefined}>
-                        {hasConfiguredFormula(b)
-                          ? describeFormulaItem(b)
-                          : b.calcType === "percentage"
-                          ? isStatutoryEsi(b)
-                            ? `${b.percentage}% · ${ESI_CONTRACT_NOTE}`
-                            : `${b.percentage}% of ${b.baseComponents.map((x, i) => (i === 0 ? x.label : `${x.operator} ${x.label}`)).join(" ") || "—"}${b.capAmount ? ` · cap ₹${b.capAmount.toLocaleString("en-IN")}` : ""}`
-                          : "Manual entry"}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <RoundOffToggle on={!!b.roundOff} label={standardPayItemName(b.name)} onToggle={() => toggleDeductionRoundOff(b)} />
-                      <DecimalAmountInput
-                        value={round2Display(
-                          !(b.calcType === "fixed" && !hasConfiguredFormula(b)) && isStatutoryEsi(b)
-                            ? esiEmployeeAmount
-                            : Number(b.amount) || 0,
-                        )}
-                        className="h-9 w-28"
-                        onValueChange={(amount) => updateDeductionAmount(b, amount)}
-                      />
-                      <LineRuleActions
-                        editing={ruleEditKey === `d-${b.costComponentId}-${bi}`}
-                        onToggle={() => setRuleEditKey((k) => (k === `d-${b.costComponentId}-${bi}` ? null : `d-${b.costComponentId}-${bi}`))}
-                        showReset={!!b.contractOverride}
-                        onReset={() => resetDeductionLine(b)}
-                        label={standardPayItemName(b.name)}
-                      />
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => removeDeduction(b)}
-                        aria-label="Remove"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                    {ruleEditKey === `d-${b.costComponentId}-${bi}` && (
-                      <div className="basis-full">
-                        <LineRuleEditor
-                          item={b}
-                          componentNames={components.map((c) => c.name)}
-                          onApply={(next) => applyDeductionLineRule(b, next)}
-                          onCancel={() => setRuleEditKey(null)}
-                        />
-                      </div>
-                    )}
-                  </div>
-                ))}
-                <div className="flex items-center justify-end border-t border-border pt-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Total Deductions
-                  </span>
-                  <span className="ml-3 text-base font-bold text-foreground">
-                    {totalDeductions.toFixed(2)}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Employer Contribution */}
-          <div className="rounded-xl border border-border bg-secondary/30 p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <div>
-                <h4 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                  Employer Contribution
-                </h4>
-                <p className="text-[11px] text-muted-foreground">
-                  Add employer-side cost components (PF, ESIC, LWF, Gratuity, Bonus, Uniform, Management Fee, etc.) to compute Total CTC.
-                </p>
-              </div>
-              <Popover open={employerPickerOpen} onOpenChange={setEmployerPickerOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8"
-                  >
-                    <Plus className="mr-1 h-3.5 w-3.5" /> Add component
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  className="w-80 p-0"
-                  align="end"
-                  onOpenAutoFocus={(e) => e.preventDefault()}
-                >
-                  <Command key={employerOptionsKey} shouldFilter={false}>
-                    <CommandInput
-                      autoFocus
-                      placeholder="Which contribution would you like to add?"
-                      value={employerQuery}
-                      onValueChange={setEmployerQuery}
-                    />
-                    <CommandList className="max-h-64 overflow-y-auto overscroll-contain" onWheel={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()}>
-                      <CommandEmpty>No more components.</CommandEmpty>
-                      <CommandGroup>
-                        {filteredAvailableEmployer.map((c) => (
-                          <CommandItem
-                            key={c.id}
-                            value={`${standardPayItemName(c.name)} ${c.state} ${c.id}`}
-                            onSelect={() => addEmployerContribution(c)}
-                          >
-                            <div className="flex flex-col">
-                              <span className="text-sm">{standardPayItemName(c.name)}</span>
-                              <span className="text-[11px] text-muted-foreground">
-                                {c.description
-                                  ? c.description
-                                  : hasConfiguredFormula(c) || c.calcType === "percentage"
-                                    ? previewLineHint(c as unknown as BenefitItem).replace(/^@ /, "")
-                                    : c.amount != null && c.amount > 0
-                                      ? `Fixed ₹${c.amount.toLocaleString("en-IN")}`
-                                      : "Fixed amount (manual)"}
-                                {!c.description && c.state && c.state !== "N/A" ? ` · ${c.state}` : ""}
-                              </span>
-                            </div>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-            </div>
-
-            {employerContributions.filter((b) => !isRelieverLine(b) && !isMgmtFeeLine(b)).length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border bg-card/50 px-4 py-6 text-center">
-                <div className="text-sm font-medium text-foreground">No employer contributions added</div>
-                <div className="mt-0.5 text-xs text-muted-foreground">
-                  Click <span className="font-semibold text-foreground">Add component</span> to attach PF, ESIC, Gratuity, Bonus…
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {employerContributions.filter((b) => !isRelieverLine(b) && !isMgmtFeeLine(b)).map((b, bi) => (
-                  <div
-                    key={`${b.costComponentId}-${bi}`}
-                    className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-3 py-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-foreground">{standardPayItemName(b.name)}</span>
-                        {b.state && b.state !== "N/A" && (
-                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-muted-foreground">
-                            {b.state}
-                          </span>
-                        )}
-                        <span
-                          className={cn(
-                            "rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider",
-                            hasConfiguredFormula(b)
-                              ? "bg-violet-500/15 text-violet-700 dark:text-violet-300"
-                              : b.calcType === "percentage"
-                              ? "bg-accent/15 text-accent"
-                              : /management\s*fee/i.test(b.name)
-                                ? "bg-primary/15 text-primary"
-                                : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-                          )}
-                          title={hasConfiguredFormula(b) ? String(b.formulaExpression ?? "") : undefined}
-                        >
-                          {hasConfiguredFormula(b)
-                            ? "Formula"
-                            : b.calcType === "percentage"
-                            ? `${b.percentage}%`
-                            : /management\s*fee/i.test(b.name)
-                              ? "Prorated"
-                              : "Fixed"}
-                        </span>
-                        {hasConfiguredFormula(b) && b.formulaVersion != null && !b.contractOverride && (
-                          <span className="rounded bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-mono text-violet-700 dark:text-violet-300" title="Formula master version">
-                            v{b.formulaVersion}
-                          </span>
-                        )}
-                        {b.contractOverride && <ContractOverrideBadge />}
-                      </div>
-                      <div className="mt-0.5 text-[11px] text-muted-foreground" title={hasConfiguredFormula(b) ? String(b.formulaExpression ?? "") : undefined}>
-                        {hasConfiguredFormula(b)
-                          ? describeFormulaItem(b)
-                          : b.calcType === "percentage"
-                          ? isStatutoryEsi(b)
-                            ? `${b.percentage}% · ${ESI_CONTRACT_NOTE}`
-                            : `${b.percentage}% of ${b.baseComponents.map((x, i) => (i === 0 ? x.label : `${x.operator} ${x.label}`)).join(" ") || "—"}${b.capAmount ? ` · cap ₹${b.capAmount.toLocaleString("en-IN")}` : ""}`
-                          : /management\s*fee/i.test(b.name)
-                            ? "Prorated by T Days (per-day × actual payable days)"
-                            : "Fixed amount"}
-                      </div>
-
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <RoundOffToggle on={!!b.roundOff} label={standardPayItemName(b.name)} onToggle={() => toggleEmployerRoundOff(b)} />
-                      <DecimalAmountInput
-                        value={round2Display(
-                          !(b.calcType === "fixed" && !hasConfiguredFormula(b)) && isStatutoryEsi(b)
-                            ? esiEmployerAmount
-                            : Number(b.amount) || 0,
-                        )}
-                        className="h-9 w-28"
-                        onValueChange={(amount) => updateEmployerAmount(b, amount)}
-                      />
-                      <LineRuleActions
-                        editing={ruleEditKey === `e-${b.costComponentId}-${bi}`}
-                        onToggle={() => setRuleEditKey((k) => (k === `e-${b.costComponentId}-${bi}` ? null : `e-${b.costComponentId}-${bi}`))}
-                        showReset={!!b.contractOverride}
-                        onReset={() => resetEmployerLine(b)}
-                        label={standardPayItemName(b.name)}
-                      />
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => removeEmployerContribution(b)}
-                        aria-label="Remove"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                    {ruleEditKey === `e-${b.costComponentId}-${bi}` && (
-                      <div className="basis-full">
-                        <LineRuleEditor
-                          item={b}
-                          componentNames={components.map((c) => c.name)}
-                          onApply={(next) => applyEmployerLineRule(b, next)}
-                          onCancel={() => setRuleEditKey(null)}
-                        />
-                      </div>
-                    )}
-                  </div>
-                ))}
-                <div className="flex items-center justify-end border-t border-border pt-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Total Employer Contribution
-                  </span>
-                  <span className="ml-3 text-base font-bold text-foreground">
-                    {totalEmployer.toFixed(2)}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Reliever & Management Fee (billing add-ons) */}
-          <div className="rounded-xl border border-border bg-secondary/30 p-3">
-            <div className="mb-2">
-              <h4 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                Reliever &amp; Management Fee
-              </h4>
-              <p className="text-[11px] text-muted-foreground">
-                Billing add-ons applied after Total CTC: Total CTC → Reliever → Billing Rate → Management Fee → Final Billing Rate.
-              </p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {([
-                { kind: "reliever" as const, label: "Reliever charges", masters: relieverMasters, selected: selectedRelieverId },
-                { kind: "mgmt" as const, label: "Management fee", masters: mgmtFeeMasters, selected: selectedMgmtFeeId },
-              ]).map((cfg) => {
-                const item = employerContributions.find((b) =>
-                  cfg.kind === "reliever" ? isRelieverLine(b) : isMgmtFeeLine(b),
-                );
-                return (
-                  <div key={cfg.kind} className="min-w-0 space-y-2 border-b border-border pb-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Label className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                        {cfg.label}
-                      </Label>
-                      {item && (
-                        <span className="flex items-center gap-2">
-                          {item.contractOverride && <ContractOverrideBadge />}
-                          <LineRuleActions
-                            editing={ruleEditKey === `addon-${cfg.kind}`}
-                            onToggle={() => setRuleEditKey((key) => key === `addon-${cfg.kind}` ? null : `addon-${cfg.kind}`)}
-                            showReset={!!item.contractOverride && cfg.masters.some((master) => master.id === item.costComponentId)}
-                            onReset={() => resetEmployerLine(item)}
-                            label={cfg.label}
-                          />
-                        </span>
-                      )}
-                    </div>
-                    <SearchSelect
-                      className="mt-1 h-9"
-                      value={cfg.selected || "__none__"}
-                      onChange={(v) => setBillingAddOn(cfg.kind, v)}
-                      options={[
-                        { value: "__none__", label: "Not applicable" },
-                        ...cfg.masters.map((c) => ({ value: c.id, label: c.name, hint: c.code ?? undefined })),
-                        {
-                          value: cfg.kind === "mgmt" ? CUSTOM_MANAGEMENT_FEE_ID : CUSTOM_RELIEVER_ID,
-                          label: "Custom amount",
-                        },
-                      ]}
-                      placeholder={`Select ${cfg.label.toLowerCase()}`}
-                      searchPlaceholder={`Search ${cfg.label.toLowerCase()}…`}
-                      emptyText="Nothing found."
-                    />
-                    {item && !isComputedLine(item) && (
-                      <div className="mt-2">
-                        <Label className="sr-only" htmlFor={`custom-${cfg.kind}-amount`}>
-                          Custom {cfg.label.toLowerCase()} amount
-                        </Label>
-                        <Input
-                          id={`custom-${cfg.kind}-amount`}
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={Number(item.roundOff ? item.unroundedAmount ?? item.amount : item.amount) || ""}
-                          placeholder="Enter custom amount"
-                          onChange={(event) =>
-                            updateEmployerAmount(
-                              item,
-                              Math.max(0, Number(event.target.value) || 0),
-                            )
-                          }
-                        />
-                      </div>
-                    )}
-                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                      <span className="min-w-0 break-words text-[11px] text-muted-foreground">
-                        {item ? describeFormulaItem(item) : "None selected"}
-                      </span>
-                      {item && (
-                        <span className="flex shrink-0 items-center gap-2">
-                          <RoundOffToggle on={!!item.roundOff} label={cfg.label} onToggle={() => toggleAddOnRoundOff(cfg.kind)} />
-                          <span className="whitespace-nowrap text-sm font-semibold text-foreground">
-                            {liveAddOnAmount(cfg.kind, item).toFixed(2)}
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                    {item && ruleEditKey === `addon-${cfg.kind}` && (
-                      <LineRuleEditor
-                        key={`${cfg.kind}-${item.costComponentId}`}
-                        item={item}
-                        componentNames={[
-                          ...components.map((component) => component.name),
-                          ...benefits.filter((benefit) => !isBillingAddOn(benefit)).map((benefit) => benefit.name),
-                        ]}
-                        billingAddOn
-                        onApply={(next) => applyEmployerLineRule(item, next)}
-                        onCancel={() => setRuleEditKey(null)}
-                      />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-
-
-          {/* Salary Breakdown Preview */}
-          <SalaryBreakdownTable
-            designationName={selectedDesignation?.name ?? ""}
-            payrollDayBase={payrollDayBases.find((p) => p.id === payrollDayBaseId)}
-            components={components}
-            benefits={benefits}
-            deductions={deductions}
-            employerContributions={employerContributions}
-            componentDescriptions={componentDescriptions}
-            roundOffFinal={roundOffFinal}
-            roundOffTotals={roundTotals}
-            liveEsi={linesEdited()}
-          />
-
+          </details>
         </div>
   );
 

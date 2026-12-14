@@ -15,6 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getReference, type ReferenceName } from "@/lib/reference-data";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { normShift, shiftKey } from "@/lib/shift-resources";
+import { toSalaryRow } from "@/lib/salary-structure";
 import { applyRateRevisionsWith, fetchRevisions, payrollRateSegmentsWith, type RateRevisionRow, type RateSegment } from "@/lib/rate-revisions";
 import { computeContractRateSegments, type PayrollRateBreakdown, type PreparedPayrollRateSegment } from "@/lib/payroll-rate-segments";
 import { hydrateFormulasFromMaster } from "@/lib/contract-hydrate";
@@ -334,8 +335,14 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
   let resources: Record<string, unknown>[] = [];
   if (src) resources = contractId ? src.resources : [];
   else if (contractId) resources = (await pre!.contractLines).resources;
-  const revisions = src ? src.rateRevisions ?? [] : resources.length ? (await pre!.contractLines).revisions : [];
-  if (revisions === null) throw new Error("Saved contract rate history could not be loaded. Payroll was not calculated from a guessed current rate.");
+  const savedRevisions = src ? src.rateRevisions ?? [] : resources.length ? (await pre!.contractLines).revisions : [];
+  if (savedRevisions === null) throw new Error("Saved contract rate history could not be loaded. Payroll was not calculated from a guessed current rate.");
+  // Payroll pays the role's salary structure: lines with a salary rule (not in salary,
+  // own formula, own amount) are swapped for their payroll copy. Rows without a rule
+  // are returned unchanged, so invoices (which never come here) and every existing
+  // contract keep the billing lines.
+  resources = resources.map(toSalaryRow);
+  const revisions = savedRevisions.map(toSalaryRow);
   const rawPayrollSegments = new Map<string, RateSegment<Record<string, unknown>>[]>();
   if (contractOnly) {
     const byResource = payrollRateSegmentsWith(resources, revisions, start, end);

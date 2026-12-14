@@ -168,6 +168,8 @@ export function useCurrentPermissions(): {
   canExplicit: (moduleKey: string, subKey: string) => boolean;
   /** Feature switch: explicit row wins, else module View. */
   canSwitch: (moduleKey: string, subKey: string) => boolean;
+  /** Restriction switch: an explicit Access Control row decides; no row = allowed. */
+  canUnlessDenied: (moduleKey: string, subKey: string, action?: PermissionAction) => boolean;
 } {
   const { user } = useAuth();
   // Separate useAuth consumers hydrate independently. Read the already-written
@@ -319,6 +321,13 @@ export function useCurrentPermissions(): {
     return r ? r.can_view : can(moduleKey, "view");
   };
 
+  // Restriction switch: explicit <module>::<sub> row decides, else allowed (whoever reaches the screen).
+  const canUnlessDenied = (moduleKey: string, subKey: string, action: PermissionAction = "edit") => {
+    if (isSuperAdmin) return true;
+    const r = map.get(`${moduleKey}::${subKey}`);
+    return r ? valueFor(r, action) : true;
+  };
+
   return {
     // Cached values prevent blank screens, but routing must wait for the live
     // role and permission reads so an old device cache cannot select a stale dashboard.
@@ -335,6 +344,7 @@ export function useCurrentPermissions(): {
     canExport,
     canExplicit,
     canSwitch,
+    canUnlessDenied,
   };
 }
 

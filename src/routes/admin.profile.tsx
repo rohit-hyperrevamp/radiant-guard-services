@@ -1,4 +1,5 @@
 import { MyLiveStatusCard } from "@/components/MyLiveStatusCard";
+import { toSalaryRow } from "@/lib/salary-structure";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
 import { AssetsHeld } from "@/components/assets/AssetsHeld";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -698,6 +699,8 @@ function ProfilePage() {
       }
 
       if (!res) return { contract, resource: null as null, wages: null as null, pdb: null as null };
+      // The employee's pay follows the role's salary structure, not the billing lines.
+      res = toSalaryRow(res as Record<string, unknown>) as typeof res;
 
 
       let pdb: any = null;

@@ -13,6 +13,7 @@
 // recruitment fee) rows.
 
 import { supabase } from "@/integrations/supabase/client";
+import { toSalaryRow } from "@/lib/salary-structure";
 import { hydrateFormulasFromMaster } from "@/lib/contract-hydrate";
 import { fetchAttendanceEntriesForPeriod } from "@/lib/attendance-fetch";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
@@ -154,10 +155,12 @@ export async function fetchLiveContractDeductions(args: {
   const contractCode = (contracts?.[0]?.contract_code as string) || "—";
   if (!contractId) return empty;
 
-  const { data: rawResources } = await supabase
+  const { data: savedResources } = await supabase
     .from("contract_resources")
     .select("designation_id, components, benefits, deductions, employer_contributions, payroll_day_base_id")
     .eq("contract_id", contractId);
+  // Salary structure (payroll copy of each line), as the payroll register uses.
+  const rawResources = (savedResources ?? []).map((r) => toSalaryRow(r as Record<string, unknown>) as typeof r);
 
   const designationIds = new Set<string>();
   for (const c of roster) if (c.designation_id) designationIds.add(String(c.designation_id));
