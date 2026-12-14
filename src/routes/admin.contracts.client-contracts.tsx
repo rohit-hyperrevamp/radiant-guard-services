@@ -1844,6 +1844,12 @@ export function settleSalaryLines(s: SalaryLines, allowanceTypes: AllowanceType[
 }
 
 /** A fresh salary structure from the billing lines the user picked (copies — no link back). */
+/** "section|pay-item name" keys of every billing line (matches the Salary tick's name rule). */
+function billingKeysOf(b: SalaryLines): string[] {
+  const k = (l: { name?: string }) => standardPayItemName(String(l.name ?? "")).trim().toLowerCase().replace(/\s+/g, " ");
+  return (["components", "benefits", "deductions", "employerContributions"] as const).flatMap((sec) => (b[sec] as { name?: string }[]).map((l) => `${sec}|${k(l)}`));
+}
+
 export function salaryLinesFromBilling(
   billing: SalaryLines,
   pick: (section: keyof SalaryLines, line: ResourceComponent | BenefitItem) => boolean,
@@ -6579,6 +6585,10 @@ export function ResourceFormDialog({
    * the editor shows the saved figures, identical to the resource list, view and invoice.
    */
   const loadedLinesRef = useRef<{ components: ResourceComponent[]; benefits: BenefitItem[]; load: number } | null>(null);
+  // Billing lines already known when the editor opened ("section|name"); any billing line added after that is
+  // copied into the salary structure by default (untick to remove it there).
+  const seenBillingRef = useRef<Set<string> | null>(null);
+  const seenBillingBaseRef = useRef<ResourceComponent[] | null>(null); // the components array the editor opened with
   // Bumped on every load, so effects still holding the previous render's lines are skipped.
   const [loadNo, setLoadNo] = useState(0);
   /** Which deduction / employer line has its rule editor open. */
@@ -6634,7 +6644,11 @@ export function ResourceFormDialog({
       setInvoiceDayRateFormula(initial.invoiceDayRateFormula ?? "");
       setInvoiceEdPerHour(initial.invoiceEdPerHour === true);
       setInvoiceEdLabel(initial.invoiceEdLabel ?? "");
-      setSalaryLines(initial.salaryStructure ? cloneSalaryLines(initial.salaryStructure) : null);
+      // Default: no salary structure yet = an exact copy of billing (untick / edit afterwards).
+      const billingNow: SalaryLines = { components: nextComponents, benefits: nextBenefits, deductions: nextDeductions, employerContributions: nextEmployerContributions };
+      setSalaryLines(initial.salaryStructure ? cloneSalaryLines(initial.salaryStructure) : isWages ? null : salaryLinesFromBilling(billingNow, () => true));
+      seenBillingRef.current = new Set(billingKeysOf(billingNow));
+      seenBillingBaseRef.current = nextComponents;
       setResourceBaselineSnapshot(serializeContractResources([{ ...initial, otMultiplier: Number(initial.otMultiplier ?? 1) || 1, otBasis: initial.otBasis ?? "components", otFormula: initial.otFormula ?? "", otEsi: initial.otEsi?.enabled ? { ...initial.otEsi } : null, components: nextComponents, benefits: nextBenefits, deductions: nextDeductions, employerContributions: nextEmployerContributions, roundOffFinal: initial.roundOffFinal === true, roundOffTotals: { ...(initial.roundOffTotals ?? {}) } }]));
     } else {
       loadedLinesRef.current = null;
@@ -6667,7 +6681,10 @@ export function ResourceFormDialog({
       setEmployerContributions([]);
       setRoundOffFinal(false);
       setRoundTotals({});
-      setSalaryLines(null);
+      // New role: salary starts as a copy of billing and follows every billing line added while building it.
+      setSalaryLines(isWages ? null : salaryLinesFromBilling({ components: nextComponents, benefits: [], deductions: [], employerContributions: [] }, () => true));
+      seenBillingRef.current = new Set(billingKeysOf({ components: nextComponents, benefits: [], deductions: [], employerContributions: [] }));
+      seenBillingBaseRef.current = nextComponents;
       setResourceBaselineSnapshot(serializeContractResources([{ designationId: "", serviceTypeId: "", quantity: 1, shiftHours: 8, components: nextComponents, payrollDayBaseId: null, billingDayBaseId: null, benefits: [], deductions: [], employerContributions: [], roundOffFinal: false, roundOffTotals: {} }]));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -7608,6 +7625,35 @@ export function ResourceFormDialog({
       }),
     );
   };
+  // A billing line added in the editor is copied into salary by default (same formula, then independent).
+  useEffect(() => {
+    const seen = seenBillingRef.current;
+    if (!seen || isWages) return;
+    // Until the opened role's own lines are in state, ignore (a previous role's lines must never be copied).
+    if (seenBillingBaseRef.current) {
+      if (components !== seenBillingBaseRef.current) return;
+      seenBillingBaseRef.current = null;
+      return;
+    }
+    const billingNow: SalaryLines = { components, benefits, deductions, employerContributions };
+    const added: [keyof SalaryLines, ResourceComponent | BenefitItem][] = [];
+    for (const section of ["components", "benefits", "deductions", "employerContributions"] as const) {
+      for (const l of billingNow[section] as (ResourceComponent | BenefitItem)[]) {
+        const k = `${section}|${salaryKeyOf(l)}`;
+        if (!seen.has(k)) { seen.add(k); added.push([section, l]); }
+      }
+    }
+    if (!added.length || !canEditSalary) return;
+    setSalaryLines((prev) => {
+      const next: SalaryLines = prev ? { ...prev } : { components: [], benefits: [], deductions: [], employerContributions: [] };
+      for (const [section, l] of added) {
+        const list = next[section] as (ResourceComponent | BenefitItem)[];
+        if (!list.some((x) => salaryKeyOf(x) === salaryKeyOf(l))) (next as Record<string, unknown>)[section] = [...list, copyLine(l)];
+      }
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [components, benefits, deductions, employerContributions]);
   const salaryTick = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem) =>
     showSalaryTick ? (
       <td className="w-10 px-2 py-1.5 text-center" data-label="In salary">
