@@ -5775,7 +5775,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             <Button
               size="sm"
               onClick={() => moveAmendment.mutate("submitted")}
-              disabled={moveAmendment.isPending || amendmentDiff.length === 0}
+              disabled={moveAmendment.isPending}
+              title={amendmentDiff.length === 0 ? "No cells changed: payroll will adjust only PF / ESIC / PT / LWF corrections, never wages" : undefined}
             >
               <Send className="mr-1.5 h-4 w-4" /> Submit v{currentVersion} for approval
             </Button>
@@ -5948,7 +5949,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               </div>
               {amendmentDiff.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  No changes yet — edit a cell to record an amendment.
+                  No cell changes yet — edit a cell to record an amendment. Submitted as it is, this version is a
+                  statutory-only correction: payroll adjusts only PF / ESIC / PT / LWF that changed, never wages.
                 </p>
               ) : (
                 <div className="max-h-48 overflow-auto rounded-lg border border-border/60 sm:max-h-64">
