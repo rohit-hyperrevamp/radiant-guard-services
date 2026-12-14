@@ -6296,8 +6296,14 @@ function SalaryStructureCard({
   describe,
   onChange,
   onCopyAll,
+  addOnMasters,
+  buildAddOn,
 }: {
   onCopyAll: () => void;
+  /** Same reliever / management-fee formula lists as billing's dropdowns. */
+  addOnMasters: { reliever: { id: string; name: string; code?: string | null }[]; mgmt: { id: string; name: string; code?: string | null }[] };
+  /** A salary line for the chosen master ("__none__" = none); same builder billing uses. */
+  buildAddOn: (kind: "reliever" | "mgmt", id: string, previousAmount: number) => BenefitItem | null;
   value: SalaryLines | null;
   settled: SalarySettled | null;
   billing: SalaryLines;
@@ -6407,7 +6413,68 @@ function SalaryStructureCard({
       </div>
     );
   };
-  const lineRow = (section: SalarySection, line: ResourceComponent | BenefitItem, idx: number, earning: boolean) => {
+  const addOnIdx = (kind: "reliever" | "mgmt") =>
+    lines ? lines.employerContributions.findIndex((b) => isBillingAddOn(b) && addOnKind(b) === kind) : -1;
+  const addOnAmount = (kind: "reliever" | "mgmt") => {
+    const i = addOnIdx(kind);
+    if (!lines || i < 0) return 0;
+    return Number((shown?.employerContributions?.[i] as { amount?: unknown } | undefined)?.amount ?? lines.employerContributions[i].amount) || 0;
+  };
+  const placedSection = (kind: "reliever" | "mgmt"): string | null => {
+    if (!lines) return null;
+    const hit = (arr: { name?: unknown; billingAddOn?: boolean }[]) => arr.some((l) => l.billingAddOn === false && addOnKind(l) === kind);
+    if (hit(lines.components) || hit(lines.benefits)) return "Earnings (in gross)";
+    if (hit(lines.employerContributions)) return "Employer contributions";
+    if (hit(lines.deductions)) return "Deductions";
+    return null;
+  };
+  const pickAddOn = (kind: "reliever" | "mgmt", id: string) => {
+    const base: SalaryLines = lines ?? { components: [], benefits: [], deductions: [], employerContributions: [] };
+    const i = addOnIdx(kind);
+    const previous = i >= 0 ? addOnAmount(kind) : 0;
+    const built = buildAddOn(kind, id, previous);
+    const rest = base.employerContributions.filter((b) => !(isBillingAddOn(b) && addOnKind(b) === kind));
+    const list = built ? (i >= 0 ? [...rest.slice(0, i), built, ...rest.slice(i)] : [...rest, built]) : rest;
+    setFormulaKey(null);
+    onChange({ ...base, employerContributions: list });
+  };
+  const addOnPicker = (kind: "reliever" | "mgmt", selected: string) => (
+    <SearchSelect
+      className="mt-1 h-8 max-w-xs text-xs"
+      value={selected}
+      onChange={(v) => canEdit && pickAddOn(kind, v)}
+      disabled={!canEdit}
+      options={[
+        { value: "__none__", label: "Not applicable" },
+        ...addOnMasters[kind].map((c) => ({ value: c.id, label: c.name, hint: c.code ?? undefined })),
+        { value: kind === "mgmt" ? CUSTOM_MANAGEMENT_FEE_ID : CUSTOM_RELIEVER_ID, label: "Custom amount" },
+      ]}
+      placeholder={`Select ${kind === "mgmt" ? "management fee" : "reliever charges"}`}
+      searchPlaceholder={`Search ${kind === "mgmt" ? "management fee" : "reliever charges"}…`}
+      emptyText="Nothing found."
+    />
+  );
+  const addOnRow = (kind: "reliever" | "mgmt") => {
+    const label = kind === "mgmt" ? "Management fee" : "Reliever charges";
+    const i = addOnIdx(kind);
+    if (lines && i >= 0) {
+      const line = lines.employerContributions[i];
+      return lineRow("employerContributions", line, i, false, addOnPicker(kind, String(line.costComponentId || "__none__")), label);
+    }
+    const placed = placedSection(kind);
+    return (
+      <tr key={`addon-${kind}`} className="border-b border-border/60" data-line-row>
+        <td />
+        <td className="px-3 py-1.5">
+          <div className="font-medium text-foreground">{label}</div>
+          {placed ? <div className="text-[11px] text-emerald-700 dark:text-emerald-300">Placed in {placed} — change it from that line</div> : addOnPicker(kind, "__none__")}
+        </td>
+        <td />
+        <td />
+      </tr>
+    );
+  };
+  const lineRow = (section: SalarySection, line: ResourceComponent | BenefitItem, idx: number, earning: boolean, picker?: React.ReactNode, label?: string) => {
     const name = standardPayItemName(line.name);
     const key = pickKey(section, idx);
     const amount = Number((shown?.[section]?.[idx] as { amount?: unknown } | undefined)?.amount ?? line.amount) || 0;
@@ -6432,7 +6499,8 @@ function SalaryStructureCard({
             ) : null}
           </td>
           <td className="px-3 py-1.5">
-            <div className="truncate font-medium text-foreground" title={name}>{name}</div>
+            <div className="truncate font-medium text-foreground" title={name}>{label ?? name}</div>
+            {picker}
             <div className={cn("truncate text-[10px] text-muted-foreground", hasF && "font-mono")} title={hasF ? formula : undefined}>{hasF ? formula : describe(line)}</div>
             {place}
           </td>
@@ -6534,18 +6602,11 @@ function SalaryStructureCard({
           {lines.employerContributions.map((b, i) => (isBillingAddOn(b) ? null : lineRow("employerContributions", b, i, false)))}
           {totalRow("Employer contribution", settled?.employer ?? 0)}
           {totalRow("Salary cost", settled?.cost ?? 0, true, settled && settled.periodic > 0 ? "incl. paid later" : undefined)}
-          {lines.employerContributions.some((b) => isBillingAddOn(b)) ? (
-            <>
-              {sectionHead("Reliever & management fee", "after salary cost, as in billing", null)}
-              {lines.employerContributions.map((b, i) => (isBillingAddOn(b) && !isMgmtFeeLine(b) ? lineRow("employerContributions", b, i, false) : null))}
-              {lines.employerContributions.some((b) => isBillingAddOn(b) && isMgmtFeeLine(b)) ? (() => {
-                const relieverSum = lines.employerContributions.reduce((t, b, i) => t + (isBillingAddOn(b) && !isMgmtFeeLine(b) ? Number((shown?.employerContributions?.[i] as { amount?: unknown } | undefined)?.amount ?? b.amount) || 0 : 0), 0);
-                return totalRow("Salary cost + reliever", Math.round(((settled?.cost ?? 0) + relieverSum) * 100) / 100);
-              })() : null}
-              {lines.employerContributions.map((b, i) => (isBillingAddOn(b) && isMgmtFeeLine(b) ? lineRow("employerContributions", b, i, false) : null))}
-              {totalRow("Salary cost + reliever & fee", Math.round(((settled?.cost ?? 0) + (settled?.addOns ?? 0)) * 100) / 100, true)}
-            </>
-          ) : null}
+          {sectionHead("Reliever & management fee", "after salary cost, as in billing", null)}
+          {addOnRow("reliever")}
+          {totalRow("Salary cost + reliever", Math.round(((settled?.cost ?? 0) + addOnAmount("reliever")) * 100) / 100)}
+          {addOnRow("mgmt")}
+          {totalRow("Salary cost + reliever & fee", Math.round(((settled?.cost ?? 0) + (settled?.addOns ?? 0)) * 100) / 100, true)}
             </tbody>
           </table>
         </div>
@@ -8425,6 +8486,22 @@ export function ResourceFormDialog({
               employerOptions={salaryEmployerOptions}
               describe={(l) => ("costComponentId" in l ? lineRuleText(l as BenefitItem) : "Fixed amount")}
               onCopyAll={copyAllToSalary}
+              addOnMasters={{ reliever: relieverMasters, mgmt: mgmtFeeMasters }}
+              buildAddOn={(kind, id, previousAmount) => {
+                if (id === "__none__") return null;
+                if (id === CUSTOM_MANAGEMENT_FEE_ID || id === CUSTOM_RELIEVER_ID) {
+                  const mgmt = kind === "mgmt";
+                  return {
+                    costComponentId: mgmt ? CUSTOM_MANAGEMENT_FEE_ID : CUSTOM_RELIEVER_ID,
+                    name: mgmt ? "Custom Management Fee" : "Custom Reliever Charges",
+                    calcType: "fixed", percentage: 0, baseComponents: [], capAmount: null, capFlatAmount: null,
+                    amount: Number(previousAmount) || 0, state: "Custom fixed amount",
+                    formulaMode: null, formulaExpression: null, formulaVersion: null,
+                  } as BenefitItem;
+                }
+                const master = costComponents.find((c) => c.id === id);
+                return master ? buildEmployerItem(master) : null;
+              }}
               onChange={(next) => preserveDialogScroll(() => setSalaryLines(next))}
               header={
                 <div className="space-y-2">
