@@ -118,6 +118,9 @@ export type RateStructure = {
   roundOffFinal?: boolean;
   roundOffTotals?: Record<string, boolean>;
   sourceLabel?: string;
+  /** Built in the proposal with the contract role editor: the full contract_resources row (billing + salary),
+   *  copied into the contract exactly as built (crm_build_contract_draft). */
+  resource?: Record<string, unknown>;
 };
 
 export type CrmQuoteLine = {

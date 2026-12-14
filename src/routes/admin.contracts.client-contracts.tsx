@@ -1445,6 +1445,41 @@ function useContractResources(contractId: string | null) {
 }
 
 /** One saved contract_resources row → ContractResource (also used by the rate audit). */
+/** A role as its contract_resources row (without contract_id / sort_order) — the one mapping used by the
+ *  contract save and by Sales proposals built with the same editor (copied into the contract as built). */
+export function contractResourceToRow(r: ContractResource) {
+  return {
+    designation_id: r.designationId || null,
+    role_key: r.roleKey || null,
+    service_type_id: r.serviceTypeId || null,
+    quantity: r.quantity,
+    shift_hours: ([8,10,12].includes(Number(r.shiftHours)) ? (Number(r.shiftHours) as 8 | 10 | 12) : 8),
+    components: r.components,
+    gross: r.components.reduce((s, c) => s + (Number(c.amount) || 0), 0),
+    payroll_day_base_id: r.payrollDayBaseId || null,
+    billing_day_base_id: r.billingDayBaseId || null,
+    invoice_present_cap: r.invoicePresentCap === true,
+    benefits: r.benefits,
+    deductions: r.deductions,
+    employer_contributions: r.employerContributions,
+    round_off_final: r.roundOffFinal === true,
+    round_off_totals: r.roundOffTotals ?? {},
+    ot_multiplier: Number(r.otMultiplier) > 0 ? Number(r.otMultiplier) : 1,
+    ot_basis: r.otBasis ?? "components",
+    ot_formula: r.otBasis === "formula" ? (r.otFormula ?? "").trim() || null : null,
+    ot_esi: r.otEsi?.enabled ? r.otEsi : null,
+    ot_hourly_rate: r.otBasis === "hourly" ? Number(r.otHourlyRate) || 0 : null,
+    ot_hourly_esic: r.otBasis === "hourly" ? Number(r.otHourlyEsic) || 0 : null,
+    invoice_ed_rate_formula: r.invoiceEdRateFormula?.trim() || null,
+    invoice_day_rate_formula: r.invoiceDayRateFormula?.trim() || null,
+    invoice_ed_per_hour: r.invoiceEdPerHour === true,
+    invoice_ed_label: r.invoiceEdLabel?.trim() || null,
+    // Never wipe a salary structure a screen did not load (undefined). A deliberate "none" is
+    // saved as {} — the database ignores a NULL over an existing structure (stale screens).
+    ...(r.salaryStructure === undefined ? {} : { salary_structure: salaryLinesToJson(r.salaryStructure) ?? {} }),
+  };
+}
+
 export function mapContractResourceRow(r: Record<string, unknown>): ContractResource {
   return ({
         id: String(r.id),
@@ -2618,38 +2653,7 @@ async function persistResources(contractId: string, resources: ContractResource[
     }
     return;
   }
-  const rows = normalizedResources.map((r, idx) => ({
-    contract_id: contractId,
-    designation_id: r.designationId || null,
-    role_key: r.roleKey || null,
-    service_type_id: r.serviceTypeId || null,
-    quantity: r.quantity,
-    shift_hours: ([8,10,12].includes(Number(r.shiftHours)) ? (Number(r.shiftHours) as 8 | 10 | 12) : 8),
-    components: r.components,
-    gross: r.components.reduce((s, c) => s + (Number(c.amount) || 0), 0),
-    sort_order: idx,
-    payroll_day_base_id: r.payrollDayBaseId || null,
-    billing_day_base_id: r.billingDayBaseId || null,
-    invoice_present_cap: r.invoicePresentCap === true,
-    benefits: r.benefits,
-    deductions: r.deductions,
-    employer_contributions: r.employerContributions,
-    round_off_final: r.roundOffFinal === true,
-    round_off_totals: r.roundOffTotals ?? {},
-    ot_multiplier: Number(r.otMultiplier) > 0 ? Number(r.otMultiplier) : 1,
-    ot_basis: r.otBasis ?? "components",
-    ot_formula: r.otBasis === "formula" ? (r.otFormula ?? "").trim() || null : null,
-    ot_esi: r.otEsi?.enabled ? r.otEsi : null,
-    ot_hourly_rate: r.otBasis === "hourly" ? Number(r.otHourlyRate) || 0 : null,
-    ot_hourly_esic: r.otBasis === "hourly" ? Number(r.otHourlyEsic) || 0 : null,
-    invoice_ed_rate_formula: r.invoiceEdRateFormula?.trim() || null,
-    invoice_day_rate_formula: r.invoiceDayRateFormula?.trim() || null,
-    invoice_ed_per_hour: r.invoiceEdPerHour === true,
-    invoice_ed_label: r.invoiceEdLabel?.trim() || null,
-    // Never wipe a salary structure a screen did not load (undefined). A deliberate "none" is
-    // saved as {} — the database ignores a NULL over an existing structure (stale screens).
-    ...(r.salaryStructure === undefined ? {} : { salary_structure: salaryLinesToJson(r.salaryStructure) ?? {} }),
-  }));
+  const rows = normalizedResources.map((r, idx) => ({ contract_id: contractId, sort_order: idx, ...contractResourceToRow(r) }));
   // Save first and delete stale rows only after every write succeeds. The old
   // delete-then-insert sequence could permanently empty a contract whenever
   // an insert failed or a stale client submitted an empty resource array.

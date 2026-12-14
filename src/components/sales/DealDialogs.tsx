@@ -19,6 +19,7 @@ import {
 import { printProposal, proposalMailto, proposalTotal, type ProposalDoc } from "@/lib/crm-proposal";
 import { Field } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
+import { ResourceFormDialog, contractResourceToRow, mapContractResourceRow, useAllowanceTypes, type ContractResource } from "@/routes/admin.contracts.client-contracts";
 import { errorMessage, errorText } from "@/lib/form-copy";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -58,6 +59,14 @@ export function ProposalEditorDialog({
   const linesQ = useQuery({ queryKey: QK.quoteLines(base?.id ?? "none"), queryFn: () => fetchQuoteLines(base!.id), enabled: !!base });
   const [lines, setLines] = useState<EditLine[] | null>(null);
   const [validUntil, setValidUntil] = useState(base?.valid_until ?? "");
+  const [building, setBuilding] = useState<EditLine | null>(null);
+  const allowanceTypes = useAllowanceTypes();
+  // Same default earnings a new contract role starts with (master defaults).
+  const defaultComponents = () => allowanceTypes.filter((a) => a.isDefault).map((a) => ({
+    allowanceId: a.id, name: a.shortName || a.displayName, amount: 0, includeInOt: a.includeInOt !== false,
+    formulaMode: a.formulaMode ?? null, formulaExpression: a.formulaExpression ?? null, formulaVersion: a.formulaVersion ?? null,
+    fixedCalcMethod: a.fixedCalcMethod ?? "flat", fixedDutyComponents: a.fixedDutyComponents ?? [], fixedDutyDivisor: a.fixedDutyDivisor ?? "base_days",
+  }));
   const [notes, setNotes] = useState(base?.notes ?? "");
   const [pick, setPick] = useState<EditLine | null>(null);
 
@@ -104,13 +113,15 @@ export function ProposalEditorDialog({
         <DialogHeader>
           <DialogTitle>{base && !editingDraft ? `New version of the proposal (v${base.version + 1})` : "Proposal"}</DialogTitle>
           <DialogDescription>
-            For each role: how many people, the shift, and one price per person per month. That is all the client sees.
+            For each role: how many people, the shift, and its full Billing (what the client pays) and Salary (what payroll pays)
+            structure — press “Build billing & salary”. The client sees only the price per person per month.
             {base?.status === "changes" && base.client_response_note ? ` Client asked: “${base.client_response_note}”.` : ""}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           {rows.map((l, i) => {
             const fromCard = !!l.structure;
+            const built = !!l.structure?.resource;
             return (
               <div key={l.key} className="rounded-2xl border border-border p-3">
                 <div className="mb-2 flex items-center justify-between">
@@ -141,14 +152,23 @@ export function ProposalEditorDialog({
                   </Field>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  {fromCard ? (
+                  <Button type="button" size="sm" variant={built ? "outline" : "default"} className="h-8 rounded-full" onClick={() => setBuilding(l)}>
+                    {built ? "Edit billing & salary" : "Build billing & salary"}
+                  </Button>
+                  {built ? (
+                    <>
+                      <span className="rounded-full bg-blue-500/10 px-2 py-1 text-blue-700 dark:text-blue-300">Billing</span>
+                      <span className="rounded-full bg-emerald-500/10 px-2 py-1 text-emerald-700 dark:text-emerald-300">Salary {inr(Number(l.gross_salary) || 0)} gross</span>
+                      <button type="button" className="text-muted-foreground underline" onClick={() => upd(l.key, { structure: null, source_resource_id: null })}>Remove</button>
+                    </>
+                  ) : fromCard ? (
                     <>
                       <span className="rounded-full bg-emerald-500/10 px-2 py-1 text-emerald-700 dark:text-emerald-300">Rate card from {l.structure?.sourceLabel || "an existing contract"}</span>
                       <button type="button" className="text-muted-foreground underline" onClick={() => upd(l.key, { structure: null, source_resource_id: null })}>Type my own rate</button>
                     </>
                   ) : (
                     <button type="button" disabled={!l.designation_id} className="font-medium text-primary underline disabled:opacity-40" onClick={() => setPick(l)}>
-                      Or copy the price from an existing contract
+                      Or copy from an existing contract
                     </button>
                   )}
                   <span className="ml-auto tabular-nums text-muted-foreground">= {inr((Number(l.quantity) || 0) * (Number(l.billing_rate) || 0))} / month</span>
@@ -162,8 +182,8 @@ export function ProposalEditorDialog({
             <Field label="Note on the proposal (optional)"><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
           </div>
           <p className="text-xs text-muted-foreground">
-            A rate card copied from an existing contract goes onto the new contract exactly as saved. A typed rate is what the client sees;
-            the contracts team then fills its rate card in Client Contracts before leadership approves.
+            A structure built here (or a rate card copied from an existing contract) goes onto the new contract exactly as saved —
+            billing and salary — once leadership approves. A typed price alone leaves the rate card for the contracts team.
           </p>
         </div>
         <DialogFooter className="items-center gap-2 sm:justify-between">
@@ -173,6 +193,32 @@ export function ProposalEditorDialog({
             <Button onClick={() => save.mutate()} disabled={!ready || save.isPending}>{save.isPending ? "Saving…" : "Save proposal"}</Button>
           </div>
         </DialogFooter>
+        {building ? (
+          <ResourceFormDialog
+            open
+            onOpenChange={(o) => { if (!o) setBuilding(null); }}
+            initial={building.structure?.resource
+              ? { ...mapContractResourceRow({ ...building.structure.resource, id: undefined } as Record<string, unknown>), id: undefined }
+              : building.designation_id
+                ? ({ designationId: building.designation_id, serviceTypeId: "", quantity: Number(building.quantity) || 1, shiftHours: Number(building.shift_hours) || 8,
+                     components: defaultComponents() as ContractResource["components"], benefits: [], deductions: [], employerContributions: [], payrollDayBaseId: null, billingDayBaseId: null } as ContractResource)
+                : null}
+            onSubmit={(r: ContractResource) => {
+              const row = contractResourceToRow(r) as unknown as Record<string, unknown>;
+              const structure: RateStructure = {
+                components: r.components as never, benefits: r.benefits as never, employerContributions: r.employerContributions as never,
+                roundOffFinal: r.roundOffFinal === true, roundOffTotals: r.roundOffTotals ?? {}, sourceLabel: "Built in this proposal", resource: row,
+              };
+              const rates = structureRates(structure);
+              upd(building.key, {
+                designation_id: r.designationId || building.designation_id, quantity: String(r.quantity || building.quantity),
+                shift_hours: String(r.shiftHours || building.shift_hours), structure, source_resource_id: null,
+                billing_rate: String(rates.billing), gross_salary: String(rates.gross),
+              });
+              setBuilding(null);
+            }}
+          />
+        ) : null}
         {pick && (
           <RateTemplateDialog
             designationId={pick.designation_id}
