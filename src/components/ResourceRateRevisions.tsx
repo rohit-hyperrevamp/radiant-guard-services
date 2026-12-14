@@ -18,7 +18,8 @@ import {
 } from "@/components/ui/dialog";
 import { logActivity } from "@/lib/activity-log";
 import { confirmAction } from "@/components/ConfirmProvider";
-import type { ContractResource } from "@/routes/admin.contracts.client-contracts";
+import type { BenefitItem, ContractResource, ResourceComponent } from "@/routes/admin.contracts.client-contracts";
+import { salaryLinesFromJson, salaryLinesToJson } from "@/lib/salary-structure";
 import { ClosedMonthRateRequest } from "@/components/ClosedMonthRateRequest";
 import { fetchClosedInfo, type ClosedInfo } from "@/lib/rate-arrears";
 
@@ -37,6 +38,8 @@ type Rev = {
   billing_day_base_id: string | null;
   shift_hours: number;
   promoted_at: string | null;
+  /** Salary structure of this rate (null/{} = salary follows billing). */
+  salary_structure?: unknown;
 };
 
 type EditorProps = {
@@ -70,6 +73,7 @@ function revToResource(base: ContractResource, r: Rev): ContractResource {
     payrollDayBaseId: r.payroll_day_base_id,
     billingDayBaseId: r.billing_day_base_id,
     shiftHours: ([8,10,12].includes(Number(r.shift_hours)) ? (Number(r.shift_hours) as 8 | 10 | 12) : 8),
+    salaryStructure: r.salary_structure === undefined ? base.salaryStructure ?? null : salaryLinesFromJson<ResourceComponent, BenefitItem>({ salary_structure: r.salary_structure }),
   };
 }
 
@@ -203,6 +207,7 @@ export function ResourceRateRevisions({
         payroll_day_base_id: r.payrollDayBaseId,
         billing_day_base_id: r.billingDayBaseId,
         shift_hours: r.shiftHours,
+        salary_structure: salaryLinesToJson(r.salaryStructure) ?? {},
         updated_at: new Date().toISOString(),
       } as never)
       .eq("id", draft.id);
@@ -249,6 +254,7 @@ export function ResourceRateRevisions({
           payroll_day_base_id: r.payrollDayBaseId ?? "",
           billing_day_base_id: r.billingDayBaseId ?? "",
           shift_hours: r.shiftHours,
+          salary_structure: salaryLinesToJson(r.salaryStructure) ?? {},
         }
       : null;
     const { error } = await supabase.rpc("update_scheduled_contract_rate_revision" as never, {

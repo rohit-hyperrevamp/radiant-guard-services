@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   contractEditorTotals,
-  salaryEditorView,
-  withSalaryValues,
+  salaryLinesFromBilling,
+  settleSalaryLines,
   type BenefitItem,
   type ResourceComponent,
 } from "@/routes/admin.contracts.client-contracts";
-import { salaryRuleOf, toSalaryLine, toSalaryRow } from "./salary-structure";
+import { groupPeriodicLines } from "@/components/PeriodicPayPanel";
+import { deferredEarned, payoutCycleOf, salaryLinesToJson, salaryStructureOf, toSalaryRow } from "./salary-structure";
 
 const comp = (name: string, amount: number, extra: Partial<ResourceComponent> = {}): ResourceComponent => ({
   allowanceId: `a-${name}`,
@@ -32,91 +33,86 @@ const line = (name: string, amount: number, extra: Partial<BenefitItem> = {}): B
     ...extra,
   }) as BenefitItem;
 
-function role(over: { components?: ResourceComponent[]; employer?: BenefitItem[]; deductions?: BenefitItem[] } = {}) {
-  return {
-    components: over.components ?? [comp("Basic", 12000), comp("DA", 3900), comp("Bonus", 7950, { formulaMode: "advanced", formulaExpression: "(basic + da) / 2", calcType: undefined })],
-    benefits: [] as BenefitItem[],
-    deductions: over.deductions ?? [line("EE PF 12%", 1908, { formulaMode: "advanced", formulaExpression: "(basic + da) * 12 / 100" })],
-    employerContributions: over.employer ?? [line("ER PF 13%", 2067, { formulaMode: "advanced", formulaExpression: "(basic + da) * 13 / 100" }), line("Reliever Charges", 1000)],
-    roundOffFinal: false,
-    roundOffTotals: {},
-  };
-}
-
-describe("salary rules", () => {
-  it("reads absent / unknown rules as same as billing", () => {
-    expect(salaryRuleOf({})).toEqual({ mode: "same" });
-    expect(salaryRuleOf({ salary: { mode: "weird" } })).toEqual({ mode: "same" });
-    expect(salaryRuleOf({ salary: { mode: "formula", formula: "  " } }).mode).toBe("same");
-  });
-
-  it("payroll copy: off drops the line, fixed and formula replace billing", () => {
-    expect(toSalaryLine(line("Bonus", 500, { salary: { mode: "off" } }), true)).toBeNull();
-    const fixed = toSalaryLine(line("Bonus", 500, { salary: { mode: "fixed", amount: 250 } }), true)!;
-    expect(fixed.amount).toBe(250);
-    expect(fixed.formulaExpression).toBeNull();
-    const f = toSalaryLine(comp("Bonus", 7950, { salary: { mode: "formula", formula: "(basic + da) * 30 / 100", value: 4770, billed: 7950 } }), true)!;
-    expect(f.amount).toBe(4770);
-    expect(f.formulaExpression).toBe("(basic + da) * 30 / 100");
-    expect("salary" in f).toBe(false);
-  });
-
-  it("a 'same' line pays its worked-out value only while billing is unchanged", () => {
-    const fresh = toSalaryLine(comp("HRA", 800, { salary: { mode: "same", value: 600, billed: 800 } }), true)!;
-    expect(fresh.amount).toBe(600);
-    // Billing moved since (bulk revision): follow billing again.
-    const stale = toSalaryLine(comp("HRA", 900, { salary: { mode: "same", value: 600, billed: 800 } }), true)!;
-    expect(stale.amount).toBe(900);
-  });
-
-  it("rows without any rule are returned as the same object", () => {
-    const row = { components: [comp("Basic", 1)], deductions: [], employer_contributions: [] };
-    expect(toSalaryRow(row)).toBe(row);
-    const withRule = { components: [comp("Basic", 1), comp("Bonus", 5, { salary: { mode: "off" } })], deductions: [] };
-    expect((toSalaryRow(withRule).components as unknown[]).length).toBe(1);
-  });
+const billing = () => ({
+  components: [comp("Basic", 12000), comp("DA", 3900), comp("Bonus", 7950, { formulaMode: "advanced", formulaExpression: "(basic + da) / 2", calcType: undefined })],
+  benefits: [] as BenefitItem[],
+  deductions: [line("EE PF 12%", 1908, { formulaMode: "advanced", formulaExpression: "(basic + da) * 12 / 100" })],
+  employerContributions: [line("ER PF 13%", 2067, { formulaMode: "advanced", formulaExpression: "(basic + da) * 13 / 100" }), line("Reliever Charges", 1000)],
 });
 
-describe("salary column of the rate grid", () => {
-  it("with no salary rule, salary equals billing to the paisa and nothing extra is saved", () => {
-    const r = role();
-    const billing = contractEditorTotals(r);
-    const view = salaryEditorView(r, [], billing);
-    expect(view.active).toBe(false);
-    expect(view.gross).toBe(billing.gross);
-    expect(view.ctc).toBe(billing.ctc);
-    expect(view.net).toBe(billing.net);
-    const saved = withSalaryValues(r, view);
-    expect(JSON.stringify(saved.components)).toBe(JSON.stringify(r.components));
-    expect(JSON.stringify(saved.employerContributions)).toBe(JSON.stringify(r.employerContributions));
+describe("separate salary structure", () => {
+  it("a role without a salary structure pays its billing lines (same object)", () => {
+    const row = { components: [comp("Basic", 1)], deductions: [], employer_contributions: [] };
+    expect(toSalaryRow(row)).toBe(row);
+    expect(toSalaryRow({ ...row, salary_structure: {} }).components).toEqual(row.components);
+    expect(salaryStructureOf({ salary_structure: { components: [] } })).toBeNull();
   });
 
-  it("own bonus formula changes salary only; billing totals stay", () => {
-    const r = role();
-    r.components[2] = { ...r.components[2], salary: { mode: "formula", formula: "(basic + da) * 30 / 100" } };
-    const billing = contractEditorTotals(r);
-    const view = salaryEditorView(r, [], billing);
-    expect(view.active).toBe(true);
-    expect(view.components[2]).toBeCloseTo(4770, 2);
-    expect(view.gross).toBeCloseTo(12000 + 3900 + 4770, 2);
-    expect(billing.gross).toBeCloseTo(12000 + 3900 + 7950, 2);
-    // Saved: the bonus keeps its billing line and carries the salary value + billed amount.
-    const saved = withSalaryValues(r, view);
-    expect(saved.components[2].amount).toBe(7950);
-    expect(saved.components[2].salary).toMatchObject({ mode: "formula", value: 4770, billed: 7950 });
-    // Payroll copy pays 4770.
-    const pay = toSalaryRow({ components: saved.components } as Record<string, unknown>);
-    expect((pay.components as ResourceComponent[])[2].amount).toBe(4770);
+  it("payroll reads the salary lines; periodic earnings travel apart", () => {
+    const row = {
+      components: [comp("Basic", 12000)],
+      deductions: [],
+      employer_contributions: [],
+      salary_structure: {
+        components: [comp("Basic", 11000), comp("Bonus", 4770, { payout: "yearly" })],
+        benefits: [],
+        deductions: [line("EE PF 12%", 1320)],
+        employer_contributions: [],
+      },
+    };
+    const pay = toSalaryRow(row) as Record<string, unknown>;
+    expect((pay.components as ResourceComponent[]).map((c) => c.name)).toEqual(["Basic"]);
+    expect((pay.components as ResourceComponent[])[0].amount).toBe(11000);
+    expect(pay.salary_deferred).toEqual([{ name: "Bonus", amount: 4770, payout: "yearly" }]);
+    expect(row.components[0].amount).toBe(12000); // billing untouched
   });
 
-  it("a line not in salary leaves salary gross and the billing add-on stays billing only", () => {
-    const r = role();
-    r.components[2] = { ...r.components[2], salary: { mode: "off" } };
-    const billing = contractEditorTotals(r);
-    const view = salaryEditorView(r, [], billing);
-    expect(view.components[2]).toBe(0);
-    expect(view.gross).toBeCloseTo(15900, 2);
-    expect(view.employer[1]).toBeNull(); // reliever
-    expect(view.employer_total).toBeCloseTo(2067, 2);
+  it("salary formulas are its own: bonus 30% in salary, half in billing", () => {
+    const b = billing();
+    const s = salaryLinesFromBilling(b, () => true);
+    s.components = s.components.map((c) => (c.name === "Bonus" ? { ...c, formulaExpression: "(basic + da) * 30 / 100" } : c));
+    const settled = settleSalaryLines(s, []);
+    expect(settled.lines.components.find((c) => c.name === "Bonus")!.amount).toBe(4770);
+    expect(settled.gross).toBe(12000 + 3900 + 4770);
+    // Copies, not links: the billing bonus still bills (basic + da) / 2.
+    expect(b.components[2].formulaExpression).toBe("(basic + da) / 2");
+    expect(s.employerContributions.some((l) => /reliever/i.test(l.name))).toBe(false);
+    const billTotals = contractEditorTotals({ ...b, roundOffTotals: {} }, { liveEsi: false });
+    expect(billTotals.gross).toBe(12000 + 3900 + 7950);
+  });
+
+  it("periodic earnings are out of monthly gross and carry no deductions", () => {
+    const s = salaryLinesFromBilling(billing(), (_sec, l) => l.name !== "ER PF 13%");
+    s.components = s.components.map((c) => (c.name === "Bonus" ? { ...c, payout: "yearly" as const } : c));
+    s.deductions = [line("EE PF 12%", 0, { formulaMode: "advanced", formulaExpression: "(basic + da + bonus) * 12 / 100" })];
+    const settled = settleSalaryLines(s, []);
+    expect(settled.gross).toBe(15900);
+    expect(settled.periodic).toBe(7950);
+    expect(settled.deductions).toBe(1908); // bonus is not on the monthly payslip
+    expect(settled.cost).toBe(15900 + 7950);
+    expect(salaryLinesToJson(settled.lines)!.components.find((c) => c.name === "Bonus")!.payout).toBe("yearly");
+  });
+
+  it("each month accrues the earned share; cycles follow the financial year", () => {
+    expect(deferredEarned([{ name: "Bonus", amount: 1000, payout: "quarterly" }], { earnedGross: 7500, contractGross: 15000, components: [] })).toEqual([{ name: "Bonus", amount: 500, payout: "quarterly" }]);
+    expect(deferredEarned([{ name: "Bonus", amount: 1000, payout: "yearly" }], { earnedGross: 16000, contractGross: 15000, components: [{ name: "Extra Duty", amount: 1000 }] })[0].amount).toBe(1000);
+    expect(payoutCycleOf("2026-12-20", "quarterly")).toMatchObject({ start: "2026-10-01", end: "2026-12-31" });
+    expect(payoutCycleOf("2027-02-28", "yearly")).toMatchObject({ start: "2026-04-01", end: "2027-03-31" });
+    expect(payoutCycleOf("2026-09-30", "half_yearly")).toMatchObject({ start: "2026-04-01", end: "2026-09-30" });
+    expect(payoutCycleOf("2027-01-31", "half_yearly")).toMatchObject({ start: "2026-10-01", end: "2027-03-31" });
+  });
+
+  it("the payout list sums the latest payslip of each month and marks paid cycles", () => {
+    const snap = (run: string, version: number, end: string, amount: number) => ({
+      payroll_run_id: run, candidate_id: "c1", version, employee_code: "E1", full_name: "A", deferred: [{ name: "Bonus", amount, payout: "quarterly" as const }], payroll_runs: { period_end: end },
+    });
+    const lines = groupPeriodicLines(
+      [snap("r10", 1, "2026-10-20", 100), snap("r11", 1, "2026-11-20", 100), snap("r11", 2, "2026-11-20", 120), snap("r12", 1, "2026-12-20", 100), snap("r1", 1, "2027-01-20", 90)],
+      [{ id: "p", candidate_id: "c1", line_name: "Bonus", payout: "quarterly", cycle_start: "2027-01-01", cycle_end: "2027-03-31", amount: 90, paid_on: "2027-01-25", paid_note: "UTR" }],
+    );
+    expect(lines.map((l) => [l.cycleStart, l.months, l.amount, !!l.paid])).toEqual([
+      ["2026-10-01", 3, 320, false],
+      ["2027-01-01", 1, 90, true],
+    ]);
   });
 });

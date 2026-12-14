@@ -26,6 +26,8 @@ const RATE_FIELDS = [
   "billing_day_base_id",
   "shift_hours",
   "gross",
+  // Payroll copy only (toSalaryRow): periodic salary lines of the window's rate.
+  "salary_deferred",
 ] as const;
 const ARRAY_FIELDS = ["components", "benefits", "deductions", "employer_contributions"] as const;
 

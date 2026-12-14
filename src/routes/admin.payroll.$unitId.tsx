@@ -17,6 +17,7 @@ import type { RegisterPayRow } from "@/lib/site-registers";
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePeriodInvoiceLock } from "@/lib/final-invoice";
 import { PayArrearsPanel } from "@/components/PayArrearsPanel";
+import { PeriodicPayPanel } from "@/components/PeriodicPayPanel";
 import { UnappliedDeductionsBanner } from "@/components/UnappliedDeductionsBanner";
 import { ChevronLeft, Download, CheckCircle2, XCircle, Send, ChevronDown, ChevronUp, Banknote, PauseCircle, PlayCircle, FileText, Loader2, RotateCcw, Lock } from "lucide-react";
 import { toast } from "sonner";
@@ -737,6 +738,7 @@ function PayrollUnitPage() {
         edDays: Number(r.totals?.otDays) || 0,
         gross: Number(r.wages!.earnedGross) || 0,
         netPay: Number(r.wages!.netPay) || 0,
+        deferred: r.deferredPay ?? [],
       }));
 
   // Monthly statutory registers: processed snapshot when payroll is processed, else live figures (DRAFT).
@@ -1430,6 +1432,7 @@ function PayrollUnitPage() {
       <TempIdNotice unitId={unitId} periodStart={start} periodEnd={end} />
       <InvoiceAttendanceCard unitId={unitId} periodStart={start} periodEnd={end} />
       <PayArrearsPanel unitId={unitId} periodStart={start} canPay={canSubmitPayroll || canProcess} />
+      <PeriodicPayPanel unitId={unitId} periodEnd={end} canPay={canSubmitPayroll || canProcess} />
 
       <div className="rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
         <div className="flex flex-wrap items-end justify-between gap-3">

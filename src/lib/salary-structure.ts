@@ -1,28 +1,32 @@
 /**
- * Salary structure = the payroll side of a contract role, kept beside the billing
- * side on the same saved lines. Each line may carry an optional `salary` rule:
+ * Salary structure = the payroll side of a contract role, kept SEPARATE from the billing
+ * structure. Billing lines (components / benefits / deductions / employer_contributions)
+ * feed the invoice; the role's `salary_structure` holds its own lines with their own
+ * amounts and formulas and feeds payroll only. A role without a salary structure pays
+ * exactly its billing lines, as before.
  *
- *   absent / "same"  → payroll uses the billing line (today's behaviour)
- *   "off"            → billed, not part of the monthly salary
- *   "formula"        → payroll uses its own formula (e.g. bonus 30% of basic+da)
- *   "fixed"          → payroll uses its own fixed amount
- *
- * `value` is the monthly salary amount the editor worked out when the role was
- * saved (earnings are paid from saved amounts, like billing). Invoices never read
- * any of this — billing stays exactly the saved line.
+ * Earning lines may be paid monthly (default) or quarterly / half-yearly / yearly
+ * (`payout`). Periodic lines stay out of the monthly payslip; each month's earned share
+ * is kept on the payslip snapshot (`deferred`) and paid at the end of the cycle
+ * (Indian financial year: Apr–Jun, Jul–Sep, Oct–Dec, Jan–Mar; Apr–Sep, Oct–Mar; Apr–Mar).
  */
-export type SalaryMode = "same" | "off" | "formula" | "fixed";
+import { normalizeFormulaLineBases } from "@/lib/base-components";
 
-export type SalaryRule = {
-  mode: SalaryMode;
-  /** Own formula ("formula" mode), same variables as the billing formulas. */
-  formula?: string | null;
-  /** Own fixed monthly amount ("fixed" mode). */
-  amount?: number | null;
-  /** Monthly salary amount worked out on save (earnings). */
-  value?: number | null;
-  /** The billing amount of the line when `value` was worked out. */
-  billed?: number | null;
+export type PayoutCycle = "monthly" | "quarterly" | "half_yearly" | "yearly";
+
+export const PAYOUT_CYCLES: PayoutCycle[] = ["monthly", "quarterly", "half_yearly", "yearly"];
+export const PAYOUT_LABEL: Record<PayoutCycle, string> = {
+  monthly: "Monthly",
+  quarterly: "Quarterly",
+  half_yearly: "Half-yearly",
+  yearly: "Yearly",
+};
+
+export type SalaryStructureJson = {
+  components: Record<string, unknown>[];
+  benefits: Record<string, unknown>[];
+  deductions: Record<string, unknown>[];
+  employer_contributions: Record<string, unknown>[];
 };
 
 type LineLike = {
@@ -37,33 +41,28 @@ type LineLike = {
   unroundedAmount?: number | null;
   contractOverride?: boolean;
   fixedCalcMethod?: string;
-  salary?: SalaryRule | null;
+  payout?: PayoutCycle | null;
 };
 
-const MODES: SalaryMode[] = ["same", "off", "formula", "fixed"];
+const arr = (v: unknown): Record<string, unknown>[] =>
+  Array.isArray(v) ? (v.filter((x) => x && typeof x === "object") as Record<string, unknown>[]) : [];
 
-export function salaryRuleOf(line: { salary?: unknown } | null | undefined): SalaryRule {
-  const raw = (line?.salary ?? null) as Partial<SalaryRule> | null;
-  if (!raw || typeof raw !== "object" || !MODES.includes(raw.mode as SalaryMode))
-    return { mode: "same" };
-  const rule: SalaryRule = { mode: raw.mode as SalaryMode };
-  if (rule.mode === "formula") rule.formula = String(raw.formula ?? "").trim() || null;
-  if (rule.mode === "fixed") rule.amount = Number(raw.amount) || 0;
-  if (raw.value != null && Number.isFinite(Number(raw.value))) rule.value = Number(raw.value);
-  if (raw.billed != null && Number.isFinite(Number(raw.billed))) rule.billed = Number(raw.billed);
-  // A formula rule with no formula is the same as billing.
-  if (rule.mode === "formula" && !rule.formula)
-    return { mode: "same", value: rule.value, billed: rule.billed };
-  return rule;
+/** The role's salary structure, or null when salary follows the billing lines. */
+export function salaryStructureOf(row: Record<string, unknown> | null | undefined): SalaryStructureJson | null {
+  const raw = (row?.salary_structure ?? row?.salaryStructure ?? null) as Record<string, unknown> | null;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const s: SalaryStructureJson = {
+    components: arr(raw.components),
+    benefits: arr(raw.benefits),
+    deductions: arr(raw.deductions),
+    employer_contributions: arr(raw.employer_contributions ?? raw.employerContributions),
+  };
+  return s.components.length + s.benefits.length > 0 ? s : null;
 }
 
-/** True when the line pays differently from how it bills. */
-export function salaryDiffers(line: { salary?: unknown }): boolean {
-  return salaryRuleOf(line).mode !== "same";
-}
-
-export function anySalaryOverride(lists: ({ salary?: unknown }[] | null | undefined)[]): boolean {
-  return lists.some((l) => (l ?? []).some(salaryDiffers));
+export function payoutOf(line: { payout?: unknown } | null | undefined): PayoutCycle {
+  const p = line?.payout;
+  return PAYOUT_CYCLES.includes(p as PayoutCycle) ? (p as PayoutCycle) : "monthly";
 }
 
 /** The line as a fixed amount (no formula, no percentage, no rounding left to do). */
@@ -83,92 +82,96 @@ export function asFixedLine<T extends LineLike>(line: T, amount: number): T {
   };
 }
 
-/** The line with its salary formula in place of the billing formula. */
+/** The line with its own formula. */
 export function asFormulaLine<T extends LineLike>(line: T, formula: string): T {
   return { ...line, formulaMode: "advanced", formulaExpression: formula, contractOverride: false };
 }
 
-/**
- * The payroll copy of one saved line, or null when it is not part of salary.
- * `earning` lines take the saved monthly `value` (payroll pays earnings from
- * amounts); deductions and contributions keep their formula so payroll works it
- * out on what the person actually earned.
- */
-export function toSalaryLine<T extends LineLike>(line: T, earning: boolean): T | null {
-  const rule = salaryRuleOf(line);
-  const { salary: _drop, ...rest } = line;
-  const base = rest as T;
-  switch (rule.mode) {
-    case "off":
-      return null;
-    case "fixed":
-      return asFixedLine(base, rule.amount ?? 0);
-    case "formula": {
-      const withFormula = asFormulaLine(base, rule.formula ?? "");
-      return earning && rule.value != null ? { ...withFormula, amount: rule.value } : withFormula;
-    }
-    default: {
-      // "Same as billing" pays a worked-out amount only while billing is still what it
-      // was then (another line's salary rule changed its base). If billing has moved
-      // since (bulk revision, master apply), the line follows billing again.
-      const billedNow = Number(base.amount) || 0;
-      const fresh = rule.billed != null && Math.abs(rule.billed - billedNow) < 0.005;
-      return earning && rule.value != null && fresh && Math.abs(rule.value - billedNow) > 0.004
-        ? { ...base, amount: rule.value }
-        : base;
-    }
-  }
-}
-
-export function toSalaryLines<T extends LineLike>(lines: unknown, earning: boolean): T[] {
-  if (!Array.isArray(lines)) return [];
-  const out: T[] = [];
-  for (const line of lines as T[]) {
-    if (!line || typeof line !== "object") continue;
-    const s = toSalaryLine(line, earning);
-    if (s) out.push(s);
-  }
-  return out;
-}
-
-const LINE_COLUMNS: [string, boolean][] = [
-  ["components", true],
-  ["benefits", true],
-  ["deductions", false],
-  ["employer_contributions", false],
-];
+export type DeferredLine = { name: string; amount: number; payout: PayoutCycle };
 
 /**
- * Payroll copy of a saved contract_resources / contract_rate_revisions row.
- * Rows without any salary rule are returned unchanged (same object), so every
- * existing contract pays exactly as before.
+ * Payroll copy of a saved contract_resources / contract_rate_revisions row: with a salary
+ * structure, its monthly lines replace the billing lines and its periodic earnings travel as
+ * `salary_deferred`. Rows without one are returned unchanged (same object).
  */
 export function toSalaryRow<R extends Record<string, unknown>>(row: R): R {
-  const has = LINE_COLUMNS.some(
-    ([col]) =>
-      Array.isArray(row[col]) &&
-      (row[col] as { salary?: unknown }[]).some(
-        (l) => l && typeof l === "object" && l.salary != null,
-      ),
-  );
-  if (!has) return row;
-  const next: Record<string, unknown> = { ...row };
-  for (const [col, earning] of LINE_COLUMNS) {
-    if (Array.isArray(row[col])) next[col] = toSalaryLines(row[col], earning);
-  }
-  return next as R;
+  const s = salaryStructureOf(row);
+  if (!s) return row;
+  const monthly = (l: Record<string, unknown>) => payoutOf(l) === "monthly";
+  const deferred: DeferredLine[] = [...s.components, ...s.benefits]
+    .filter((l) => !monthly(l))
+    .map((l) => ({ name: String(l.name ?? ""), amount: Number(l.amount) || 0, payout: payoutOf(l) }));
+  return {
+    ...row,
+    components: s.components.filter(monthly),
+    benefits: s.benefits.filter(monthly),
+    deductions: s.deductions,
+    employer_contributions: s.employer_contributions,
+    salary_deferred: deferred,
+  };
 }
 
-/** Short words for a rule, for tables and exports. */
-export function salaryRuleLabel(rule: SalaryRule): string {
-  switch (rule.mode) {
-    case "off":
-      return "Not in salary";
-    case "fixed":
-      return `Own amount ₹${(rule.amount ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-    case "formula":
-      return `Own formula: ${rule.formula}`;
-    default:
-      return "Same as billing";
-  }
+/**
+ * This period's earned share of each periodic line: the monthly amount scaled like the
+ * regular wage (earned gross without Extra Duty ÷ contract gross).
+ */
+export function deferredEarned(
+  lines: DeferredLine[] | null | undefined,
+  wages: { earnedGross: number; contractGross: number; components?: { name: string; amount: number }[] } | null | undefined,
+  isExtraDuty: (name: string) => boolean = (n) => /\b(extra\s*duty|ot|overtime)\b/i.test(n),
+): DeferredLine[] {
+  if (!lines?.length || !wages || !(wages.contractGross > 0)) return [];
+  const ed = (wages.components ?? []).filter((c) => isExtraDuty(c.name)).reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  const factor = Math.max(0, (Number(wages.earnedGross) || 0) - ed) / wages.contractGross;
+  return lines
+    .map((l) => ({ ...l, amount: Math.round((Number(l.amount) || 0) * factor * 100) / 100 }))
+    .filter((l) => l.amount > 0);
+}
+
+/** The pay-out cycle (Indian financial year) a payroll period ending on `periodEnd` belongs to. */
+export function payoutCycleOf(periodEnd: string, payout: PayoutCycle): { start: string; end: string; label: string } {
+  const [y, m] = periodEnd.slice(0, 7).split("-").map(Number);
+  const fyStart = m >= 4 ? y : y - 1; // FY starts in April
+  const monthsIn = payout === "quarterly" ? 3 : payout === "half_yearly" ? 6 : payout === "yearly" ? 12 : 1;
+  const idx = (m - 4 + 12) % 12; // 0 = April
+  const first = Math.floor(idx / monthsIn) * monthsIn;
+  const at = (k: number) => ({ yy: fyStart + Math.floor((3 + k) / 12), mm: ((3 + k) % 12) + 1 });
+  const a = at(first);
+  const b = at(first + monthsIn - 1);
+  const lastDay = new Date(Date.UTC(b.yy, b.mm, 0)).getUTCDate();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const mon = (k: { yy: number; mm: number }) =>
+    new Date(Date.UTC(k.yy, k.mm - 1, 1)).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
+  return {
+    start: `${a.yy}-${pad(a.mm)}-01`,
+    end: `${b.yy}-${pad(b.mm)}-${pad(lastDay)}`,
+    label: monthsIn === 1 ? mon(a) : `${mon(a)} – ${mon(b)}`,
+  };
+}
+
+/** A role's salary structure in editor shape (line types given by the caller). */
+export type SalaryLinesOf<C, B> = { components: C[]; benefits: B[]; deductions: B[]; employerContributions: B[] };
+
+export function salaryLinesFromJson<C = Record<string, unknown>, B = Record<string, unknown>>(
+  row: Record<string, unknown> | null | undefined,
+): SalaryLinesOf<C, B> | null {
+  const s = salaryStructureOf(row);
+  if (!s) return null;
+  return {
+    components: s.components.map((c) => ({ ...c, amount: Number(c.amount) || 0 })) as unknown as C[],
+    benefits: normalizeFormulaLineBases<B>(s.benefits),
+    deductions: normalizeFormulaLineBases<B>(s.deductions),
+    employerContributions: normalizeFormulaLineBases<B>(s.employer_contributions),
+  };
+}
+
+/** Saved form: null when there is no salary structure (salary follows billing). */
+export function salaryLinesToJson(s: SalaryLinesOf<unknown, unknown> | null | undefined): SalaryStructureJson | null {
+  if (!s || s.components.length + s.benefits.length === 0) return null;
+  return {
+    components: s.components as Record<string, unknown>[],
+    benefits: s.benefits as Record<string, unknown>[],
+    deductions: s.deductions as Record<string, unknown>[],
+    employer_contributions: s.employerContributions as Record<string, unknown>[],
+  };
 }

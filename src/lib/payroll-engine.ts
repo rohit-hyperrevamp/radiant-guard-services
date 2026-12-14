@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getReference, type ReferenceName } from "@/lib/reference-data";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { normShift, shiftKey } from "@/lib/shift-resources";
-import { toSalaryRow } from "@/lib/salary-structure";
+import { deferredEarned, toSalaryRow, type DeferredLine } from "@/lib/salary-structure";
 import { applyRateRevisionsWith, fetchRevisions, payrollRateSegmentsWith, type RateRevisionRow, type RateSegment } from "@/lib/rate-revisions";
 import { computeContractRateSegments, type PayrollRateBreakdown, type PreparedPayrollRateSegment } from "@/lib/payroll-rate-segments";
 import { hydrateFormulasFromMaster } from "@/lib/contract-hydrate";
@@ -663,6 +663,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       payrollDayBase: r.payroll_day_base_id
         ? pdbMap.get(String(r.payroll_day_base_id)) ?? null
         : null,
+      // Salary structure lines paid quarterly / half-yearly / yearly (toSalaryRow).
+      salaryDeferred: Array.isArray(r.salary_deferred) ? (r.salary_deferred as DeferredLine[]) : [],
     };
   }
   const segmentsByShiftKey = new Map<string, PreparedPayrollRateSegment[]>();
@@ -1031,6 +1033,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       isReliever: lineEntries.length > 0 && lineEntries.every((e) => !!(e as { is_reliever?: boolean | null }).is_reliever),
       totals,
       wages,
+      // Earned share of periodic salary lines: kept on the payslip snapshot, paid at cycle end.
+      deferredPay: contractOnly ? deferredEarned(contractResource?.salaryDeferred, wages, (n) => EXTRA_DUTY_COMPONENT_RE.test(n)) : [],
       resource: mergedResource ?? null,
       hasContract: !!resource,
       pt: ptResolved,

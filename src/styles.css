@@ -2840,6 +2840,13 @@ html body [data-slot="button"][data-size="icon"]:hover { background: var(--row-a
     padding: 1.25rem;
   }
 }
+@media (min-width: 640px) {
+  /* Contract role editor: Billing and Salary structures side by side — use the whole screen. */
+  [data-slot="dialog-content"][data-dialog-size="document"][data-rate-editor] {
+    width: min(calc(100vw - 2rem), 112rem);
+    max-width: min(calc(100vw - 2rem), 112rem);
+  }
+}
 [data-slot="dialog-content"][data-dialog-size="document"] [data-slot="dialog-header"] {
   position: static;
   margin: 0;
