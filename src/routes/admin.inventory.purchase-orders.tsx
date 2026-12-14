@@ -409,6 +409,14 @@ function PoFormDialog({
   const [busy, setBusy] = useState<null | "draft" | "send">(null);
   const savedId = useRef<string | null>(null);
   const loadedFor = useRef<string | null>(null);
+  const qc = useQueryClient();
+  // A vendor we are dealing with for the first time can be added right here (name is enough);
+  // the full record (address, PAN, bank) is completed later in Vendors.
+  const [newVendor, setNewVendor] = useState<null | { name: string; phone: string; state: string; gstin: string }>(null);
+  const [creatingVendor, setCreatingVendor] = useState(false);
+  // Prices typed for a product the vendor has no price for are saved to its price list,
+  // so the next order fills them in (and multiplies quantity × price + tax) by itself.
+  const [savePrices, setSavePrices] = useState(true);
 
   const itemMap = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const vendorMap = useMemo(() => new Map(vendors.map((v) => [v.id, v])), [vendors]);
@@ -421,7 +429,7 @@ function PoFormDialog({
     if (open) {
       setStepKey("items");
       setReachedStep(0);
-      setVendorId(""); setNotes(""); setExpectedDate(addDays(7)); setWarehouseId(""); setBusy(null);
+      setVendorId(""); setNotes(""); setExpectedDate(addDays(7)); setWarehouseId(""); setBusy(null); setNewVendor(null); setSavePrices(true);
       savedId.current = editId; loadedFor.current = null;
       if (request) {
         setLines(request.lines.map((l) => ({ ...blankLine(), item_id: l.item_id, size_value: l.size_value ?? "", qty: Number(l.qty) || 0 })));
@@ -460,6 +468,59 @@ function PoFormDialog({
       };
     }));
   }, [open, editId, draftQ.data, canCosts]);
+
+  // Which vendors supply each product (cost viewers see the price list; cheapest first).
+  const suppliersByItem = useMemo(() => {
+    const m = new Map<string, { name: string; landed: number }[]>();
+    for (const it of items) {
+      const best = bestVendorPrices(rateCards, it.id, "");
+      const all = best.length ? best : bestVendorPrices(rateCards.map((c) => ({ ...c, size_value: "" })), it.id, "");
+      const named = all.map((p) => ({ name: vendorMap.get(p.vendor_id)?.name ?? "Vendor", landed: p.landed }));
+      if (named.length) m.set(it.id, named);
+    }
+    return m;
+  }, [items, rateCards, vendorMap]);
+  const productOptions = useMemo(() => {
+    const opts = items.map((i) => {
+      const sup = suppliersByItem.get(i.id);
+      const supplied = sup?.length
+        ? `${sup[0].name} ${inr(sup[0].landed)}${sup.length > 1 ? ` · +${sup.length - 1} more vendor${sup.length > 2 ? "s" : ""}` : ""}`
+        : canCosts ? "No vendor price yet" : "";
+      return { value: i.id, label: productName(i.name, i.colour), hint: [supplied, i.item_group].filter(Boolean).join(" · "), supplied: !!sup?.length };
+    });
+    // Products a vendor already supplies come first.
+    return [...opts.filter((o) => o.supplied), ...opts.filter((o) => !o.supplied)].map(({ supplied: _s, ...o }) => o);
+  }, [items, suppliersByItem, canCosts]);
+
+  async function createVendor() {
+    if (!newVendor) return;
+    const name = newVendor.name.trim();
+    if (!name) { toast.warning("Type the vendor's name"); return; }
+    if (vendors.some((v) => v.name.trim().toLowerCase() === name.toLowerCase())) { toast.warning(`${name} is already in the vendor list — pick it above`); return; }
+    setCreatingVendor(true);
+    try {
+      const { data: seq, error: seqErr } = await supabase.rpc("nextval" as never, { sequence_name: "inv_vendor_code_seq" } as never);
+      if (seqErr) throw seqErr;
+      const code = `VEN-${String(Number(seq)).padStart(3, "0")}`;
+      const { data, error } = await supabase.from("inv_vendors" as never).insert({
+        vendor_code: code, name, phone: newVendor.phone.trim() || null, state: newVendor.state.trim() || null,
+        gstin: newVendor.gstin.trim().toUpperCase() || null, enabled: true,
+        notes: "Added while making a purchase order — complete address, PAN and bank details in Vendors.",
+      } as never).select("id,name,state,enabled").single();
+      if (error) throw error;
+      const v = data as unknown as Vendor;
+      qc.setQueryData<Vendor[]>(["inv", "po-vendors"], (old) => [...(old ?? []), { ...v, state: v.state ?? "" }].sort((a, b) => a.name.localeCompare(b.name)));
+      void qc.invalidateQueries({ queryKey: ["inv", "vendors"] });
+      setVendorId(v.id);
+      setLines((ls) => ls.map((l) => ({ ...l, price: "", tax: "" })));
+      setNewVendor(null);
+      toast.success(`${name} added (${code}). Type the prices below; finish the vendor's details later in Vendors.`);
+    } catch (e) {
+      toast.error(errorText(e, "Could not add the vendor"));
+    } finally {
+      setCreatingVendor(false);
+    }
+  }
 
   const patchLine = (key: string, patch: Partial<FormLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const lineName = (l: Pick<FormLine, "item_id" | "size_value">) => {
@@ -574,6 +635,18 @@ function PoFormDialog({
         })),
       });
       savedId.current = id;
+      if (canCosts && savePrices) {
+        const fresh = lines.flatMap((l, i) => {
+          if (l.price.trim() === "" || priceByLine[i]?.has(vendorId)) return [];
+          return [{ vendor_id: vendorId, item_id: l.item_id, size_value: l.size_value.trim(), unit_price: Number(l.price) || 0,
+            tax_percent: l.tax.trim() !== "" ? Number(l.tax) || 0 : 0, enabled: true }];
+        });
+        if (fresh.length) {
+          const { error: rcErr } = await supabase.from("inv_vendor_rate_cards" as never).insert(fresh as never);
+          if (rcErr) toast.warning(`Order saved, but the prices were not added to the price list: ${errorText(rcErr, "")}`);
+          else void qc.invalidateQueries({ queryKey: ["inv", "po-rate-cards"] });
+        }
+      }
       if (send) {
         const status = await submitPo(id);
         if (request) {
@@ -650,7 +723,7 @@ function PoFormDialog({
                             const o = sizeOptions.get(v)?.options ?? [];
                             patchLine(l.key, { item_id: v, size_value: o.length === 1 ? o[0] : "", price: "", tax: "" });
                           }}
-                          options={items.map((i) => ({ value: i.id, label: productName(i.name, i.colour), hint: [i.item_group, i.item_code].filter(Boolean).join(" · ") }))}
+                          options={productOptions}
                           placeholder="Pick product"
                           searchPlaceholder="Search product or colour"
                         />
@@ -756,8 +829,27 @@ function PoFormDialog({
                   options={vendors.map((v) => ({ value: v.id, label: v.name, hint: v.state || undefined }))}
                   placeholder="Pick vendor"
                   searchPlaceholder="Search vendor or state"
-                  emptyText="No vendors. Add one in Vendors first."
+                  emptyText="No vendor found — add a new vendor below."
                 />
+                {!newVendor ? (
+                  <Button type="button" variant="outline" size="sm" className="w-fit rounded-full" onClick={() => setNewVendor({ name: "", phone: "", state: "", gstin: "" })}>
+                    <Plus className="h-4 w-4" />New vendor (not in the list yet)
+                  </Button>
+                ) : (
+                  <div className="space-y-2 rounded-xl border border-border p-3">
+                    <p className="text-sm font-medium">New vendor <span className="font-normal text-muted-foreground">— name is enough now; finish the details later in Vendors</span></p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid gap-1"><Label className="text-xs">Vendor name *</Label><Input autoFocus value={newVendor.name} onChange={(e) => setNewVendor({ ...newVendor, name: e.target.value })} placeholder="Company name" /></div>
+                      <div className="grid gap-1"><Label className="text-xs">Phone</Label><Input inputMode="tel" value={newVendor.phone} onChange={(e) => setNewVendor({ ...newVendor, phone: e.target.value })} placeholder="Optional" /></div>
+                      <div className="grid gap-1"><Label className="text-xs">State</Label><Input value={newVendor.state} onChange={(e) => setNewVendor({ ...newVendor, state: e.target.value })} placeholder="e.g. Maharashtra" /></div>
+                      <div className="grid gap-1"><Label className="text-xs">GSTIN</Label><Input value={newVendor.gstin} onChange={(e) => setNewVendor({ ...newVendor, gstin: e.target.value })} placeholder="Optional" /></div>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setNewVendor(null)} disabled={creatingVendor}>Cancel</Button>
+                      <Button type="button" size="sm" onClick={() => void createVendor()} disabled={creatingVendor}>{creatingVendor ? "Adding…" : "Add and pick"}</Button>
+                    </div>
+                  </div>
+                )}
                 {!canCosts && <p className="text-xs text-muted-foreground">Prices come from the vendor's price list automatically.</p>}
               </div>
               {canCosts && vendor && (
@@ -784,7 +876,15 @@ function PoFormDialog({
                       );
                     })}
                   </div>
-                  <p className="text-right text-sm">Order value about <span className="font-semibold tabular-nums">{inr(estimate)}</span></p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {lines.some((l, i) => l.price.trim() !== "" && !priceByLine[i]?.has(vendor.id)) ? (
+                      <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={savePrices} onChange={(e) => setSavePrices(e.target.checked)} />
+                        Save new prices to {vendor.name}'s price list
+                      </label>
+                    ) : <span />}
+                    <p className="text-right text-sm">Order value about <span className="font-semibold tabular-nums">{inr(estimate)}</span> <span className="text-muted-foreground">(quantity × price + tax)</span></p>
+                  </div>
                 </div>
               )}
             </div>
