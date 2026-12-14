@@ -54,8 +54,8 @@ function ClientsPage() {
   const [search, setSearch] = useSessionState("admin.sales.clients:q", "");
   const dq = useDeferredValue(search);
 
-  const today = new Date().toISOString().slice(0, 10);
-  const in60 = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
+  const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+  const in60 = new Date(Date.now() + 330 * 60_000 + 60 * 86400000).toISOString().slice(0, 10);
   const inTab = (r: ClientUnitRow, t: Tab) => t === "all" || (t === "active" ? r.contract_status === "active" : r.contract_status !== "active");
   const filtered = useMemo(
     () => rankBySearch(rows.filter((r) => inTab(r, tab)), dq, (r) => [r.unit_code, r.unit_name, r.contract_code, r.customer_name, r.state], (r) => (r.contract_status === "active" ? 0 : 1)),

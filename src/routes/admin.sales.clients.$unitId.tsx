@@ -39,7 +39,8 @@ type EditStatus = { direct: boolean; granted_until: string | null; pending: bool
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as unknown as { from: (t: string) => any; rpc: (fn: string, args?: Record<string, unknown>) => any };
 const REV_FIELDS = ["components", "benefits", "deductions", "employer_contributions", "payroll_day_base_id", "billing_day_base_id", "shift_hours", "gross", "salary_structure"];
-const today = () => new Date().toISOString().slice(0, 10);
+// India calendar date (the app's day), not UTC.
+const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 
 /** The role as it applies on `day`: the latest approved/expired revision covering the day, else the contract rate (payroll's rule). */
 function rowOn(res: Row, revs: Row[], day: string): { row: Row; rev: Row | null } {
@@ -281,7 +282,7 @@ function ClientDetailPage() {
                       <td colSpan={6} className="px-5 py-4">
                         <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
                           <div>
-                            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Rate timeline</div>
+                            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Rate periods · click one to see its rates</div>
                             <ol className="space-y-1.5">
                               {l.bands.map((b) => {
                                 const on = b.from <= day && day <= b.to;
@@ -314,7 +315,8 @@ function ClientDetailPage() {
                             <StructureProofs resourceId={id} kind="salary" canEdit={false} />
                           </div>
                         </div>
-                        <div className="mt-4">
+                        <div className="mt-4 rounded-xl border border-border p-3">
+                          <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Rate revision</div>
                           <ResourceRateRevisions
                             resource={{ ...mapContractResourceRow(l.res), id }}
                             label={roleName}
