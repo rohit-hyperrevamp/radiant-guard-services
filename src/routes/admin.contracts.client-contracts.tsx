@@ -6241,17 +6241,10 @@ function GridMoveButtons({ onUp, onDown, label, disabled }: { onUp: () => void; 
   );
 }
 
-const SALARY_MODE_LABEL: Record<SalaryMode, string> = {
-  same: "= Billing",
-  off: "Not in salary",
-  formula: "Own formula",
-  fixed: "Own amount",
-};
-
 /**
- * Salary cell of one line: the monthly salary amount, how it is decided (same as
- * billing / not in salary / own formula / own amount) and, for a rule of its own, the
- * formula or amount. Formulas use the same names as billing formulas (basic, da, …).
+ * Salary cell of one line — edited exactly like the billing cell beside it: an amount,
+ * a tick for "paid in salary", and ƒ to give the salary its own formula. Untouched, it
+ * follows billing; ↺ brings a changed cell back to billing.
  */
 function SalaryCell({
   value,
@@ -6261,6 +6254,7 @@ function SalaryCell({
   onRule,
   varNames,
   label,
+  billingFormula,
 }: {
   value: number | null;
   billing: number;
@@ -6269,75 +6263,80 @@ function SalaryCell({
   onRule: (rule: SalaryRule | null) => void;
   varNames: string[];
   label: string;
+  billingFormula?: string | null;
 }) {
-  const [draft, setDraft] = useState(rule.formula ?? "");
-  useEffect(() => setDraft(rule.formula ?? ""), [rule.formula]);
-  // Compared at the paisa shown, so sub-paisa stored decimals never flag a difference.
-  const differs = value != null && Math.round(value * 100) !== Math.round(billing * 100);
-  const check = rule.mode === "formula" && draft.trim() ? validateExpression(draft) : null;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const paid = rule.mode !== "off";
+  const changed = rule.mode !== "same";
+  const check = draft.trim() ? validateExpression(draft) : null;
+  const openFormula = () => {
+    setDraft(rule.mode === "formula" ? rule.formula ?? "" : billingFormula ?? "");
+    setEditing(true);
+  };
   return (
     <div className="flex min-w-0 flex-col items-end gap-1">
-      <div className="flex items-center gap-1.5">
-        {canEdit ? (
-          <Select
-            value={rule.mode}
-            onValueChange={(v) => {
-              const mode = v as SalaryMode;
-              if (mode === "same") return onRule(null);
-              if (mode === "off") return onRule({ mode: "off" });
-              if (mode === "fixed") return onRule({ mode: "fixed", amount: Math.round((value ?? billing) * 100) / 100 });
-              return onRule({ mode: "formula", formula: rule.formula ?? "" });
-            }}
-          >
-            <SelectTrigger className="h-6 w-auto gap-1 rounded-md border-dashed px-1.5 text-[10px] font-medium" aria-label={`Salary rule for ${label}`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(SALARY_MODE_LABEL) as SalaryMode[]).map((m) => (
-                <SelectItem key={m} value={m} className="text-xs">{SALARY_MODE_LABEL[m]}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : rule.mode !== "same" ? (
-          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">{SALARY_MODE_LABEL[rule.mode]}</span>
-        ) : null}
-        {rule.mode === "fixed" && canEdit ? (
-          <DecimalAmountInput
-            value={rule.amount ?? 0}
-            className="h-8 w-28"
-            onValueChange={(amount) => onRule({ mode: "fixed", amount })}
-          />
+      <div className="flex items-center justify-end gap-1.5">
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-accent"
+          checked={paid}
+          disabled={!canEdit}
+          onChange={(e) => onRule(e.target.checked ? null : { mode: "off" })}
+          aria-label={`Pay ${label} in salary`}
+          title={paid ? "Paid in salary — untick if it is billed but not paid monthly" : "Not paid in salary — tick to pay it"}
+        />
+        {paid ? (
+          <fieldset disabled={!canEdit} className="contents">
+            <DecimalAmountInput
+              value={Math.round((value ?? 0) * 100) / 100}
+              className={cn("h-8 w-32", changed && "border-amber-500/60 bg-amber-500/10")}
+              onValueChange={(amount) =>
+                onRule(rule.mode !== "formula" && Math.round(amount * 100) === Math.round(billing * 100) ? null : { mode: "fixed", amount })
+              }
+            />
+          </fieldset>
         ) : (
-          <span
-            className={cn(
-              "min-w-[5.5rem] rounded-md px-2 py-1 text-right text-sm tabular-nums",
-              rule.mode === "off" ? "text-muted-foreground line-through" : differs ? "bg-amber-500/10 font-semibold text-amber-800 dark:text-amber-200" : "text-foreground",
-            )}
-            title={differs ? `Billing ${fmtGrid(billing)} · salary ${fmtGrid(value)}` : undefined}
-          >
-            {fmtGrid(value)}
-          </span>
+          <span className="w-32 px-2 text-right text-xs text-muted-foreground">not paid</span>
+        )}
+        {canEdit && paid ? (
+          <button type="button" onClick={() => (editing ? setEditing(false) : openFormula())} className={cn("w-4 text-xs font-semibold italic", rule.mode === "formula" ? "text-amber-600" : "text-muted-foreground hover:text-foreground")} title="Salary formula" aria-label={`Salary formula for ${label}`}>
+            ƒ
+          </button>
+        ) : (
+          <span className="w-4" />
+        )}
+        {canEdit && changed ? (
+          <button type="button" onClick={() => { setEditing(false); onRule(null); }} className="text-muted-foreground hover:text-foreground" title="Same as billing" aria-label={`Set ${label} salary same as billing`}>
+            <RotateCcw className="h-3 w-3" />
+          </button>
+        ) : (
+          <span className="w-3" />
         )}
       </div>
-      {rule.mode === "formula" ? (
-        <div className="w-full max-w-[18rem] space-y-0.5">
+      {rule.mode === "formula" && !editing ? (
+        <div className="max-w-[18rem] truncate font-mono text-[10px] text-muted-foreground" title={rule.formula ?? ""}>{rule.formula}</div>
+      ) : null}
+      {editing ? (
+        <div className="flex w-full max-w-[20rem] flex-col items-end gap-1">
           <Input
+            autoFocus
             className="h-7 font-mono text-[11px]"
             value={draft}
-            disabled={!canEdit}
             placeholder="e.g. (basic + da) * 30 / 100"
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => onRule({ mode: "formula", formula: draft.trim() })}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onRule({ mode: "formula", formula: draft.trim() }); } }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && check?.ok) { e.preventDefault(); onRule({ mode: "formula", formula: draft.trim() }); setEditing(false); }
+              if (e.key === "Escape") setEditing(false);
+            }}
             aria-label={`Salary formula for ${label}`}
           />
-          {check && !check.ok ? (
-            <p className="text-right text-[10px] text-destructive">Formula is not valid.</p>
-          ) : (
-            <p className="truncate text-right text-[10px] text-muted-foreground" title={varNames.join(", ")}>
-              Names: {varNames.slice(0, 6).join(", ")}{varNames.length > 6 ? "…" : ""}
-            </p>
-          )}
+          <div className="flex items-center gap-2 text-[10px]">
+            {check && !check.ok ? <span className="text-destructive">Formula is not valid.</span> : <span className="truncate text-muted-foreground" title={varNames.join(", ")}>{varNames.slice(0, 5).join(", ")}{varNames.length > 5 ? "…" : ""}</span>}
+            <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={!check?.ok} onClick={() => { onRule({ mode: "formula", formula: draft.trim() }); setEditing(false); }}>
+              Apply
+            </Button>
+          </div>
         </div>
       ) : null}
     </div>
@@ -7661,6 +7660,7 @@ export function ResourceFormDialog({
                           <SalaryCell
                             value={salaryView.components[ci] ?? null}
                             billing={Number(c.amount) || 0}
+                            billingFormula={c.formulaExpression}
                             rule={rawSalaryRule(c)}
                             canEdit={canEditSalary}
                             onRule={(rule) => setSalaryRule("components", c, rule)}
@@ -7701,6 +7701,7 @@ export function ResourceFormDialog({
                           <SalaryCell
                             value={salaryView.benefits[bi] ?? null}
                             billing={Number(b.amount) || 0}
+                            billingFormula={b.formulaExpression}
                             rule={rawSalaryRule(b)}
                             canEdit={canEditSalary}
                             onRule={(rule) => setSalaryRule("benefits", b, rule)}
@@ -7849,6 +7850,7 @@ export function ResourceFormDialog({
                             <SalaryCell
                               value={salaryView.employer[bi] ?? null}
                               billing={shown}
+                              billingFormula={b.formulaExpression}
                               rule={rawSalaryRule(b)}
                               canEdit={canEditSalary}
                               onRule={(rule) => setSalaryRule("employer", b, rule)}
