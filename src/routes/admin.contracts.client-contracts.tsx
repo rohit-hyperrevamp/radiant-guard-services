@@ -6272,7 +6272,8 @@ function SalaryCell({
 }) {
   const [draft, setDraft] = useState(rule.formula ?? "");
   useEffect(() => setDraft(rule.formula ?? ""), [rule.formula]);
-  const differs = value != null && Math.abs(value - billing) > 0.004;
+  // Compared at the paisa shown, so sub-paisa stored decimals never flag a difference.
+  const differs = value != null && Math.round(value * 100) !== Math.round(billing * 100);
   const check = rule.mode === "formula" && draft.trim() ? validateExpression(draft) : null;
   return (
     <div className="flex min-w-0 flex-col items-end gap-1">
@@ -7375,7 +7376,7 @@ export function ResourceFormDialog({
         {isWages ? fmtGrid(t.salaryOnly ? t.salary : t.billing) : t.billing == null ? <span className="text-xs font-normal text-muted-foreground">—</span> : fmtGrid(t.billing)}
       </td>
       {!isWages ? (
-        <td className={cn("px-3 py-1.5 text-right font-semibold tabular-nums", t.salary != null && t.billing != null && Math.abs(t.salary - t.billing) > 0.004 ? "text-amber-700 dark:text-amber-300" : "text-foreground")}>
+        <td className={cn("px-3 py-1.5 text-right font-semibold tabular-nums", t.salary != null && t.billing != null && Math.round(t.salary * 100) !== Math.round(t.billing * 100) ? "text-amber-700 dark:text-amber-300" : "text-foreground")}>
           {t.salary == null ? <span className="text-xs font-normal text-muted-foreground">—</span> : fmtGrid(t.salary)}
         </td>
       ) : null}
@@ -8347,6 +8348,9 @@ export function ResourceFormDialog({
         ref={dialogContentRef}
         overlayClassName={isWages ? "z-[110]" : undefined}
         className={`max-h-[94dvh] overflow-y-auto sm:w-[calc(100vw-3rem)] sm:max-w-6xl xl:max-w-7xl${isWages ? " z-[110]" : ""}`}
+        // The rate grid needs the room: the shared wide "document" size (76rem, full height;
+        // full screen on phones) instead of the 56rem form cap.
+        size="document"
       >
         <DialogHeader>
           <DialogTitle>
