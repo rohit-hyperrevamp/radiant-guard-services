@@ -1782,6 +1782,8 @@ export type SalarySettled = {
   employer: number;
   /** Monthly cost of the salary: gross + periodic + employer contributions. */
   cost: number;
+  /** Reliever charges + management fee kept in the salary structure (same as billing). */
+  addOns: number;
 };
 
 /**
@@ -1815,8 +1817,23 @@ export function settleSalaryLines(s: SalaryLines, allowanceTypes: AllowanceType[
     { liveEsi: true },
   );
   const periodic = Math.round([...comps, ...bens].filter((l) => !monthly(l)).reduce((x, l) => x + amt(l), 0) * 100) / 100;
+  // Reliever / management fee stay in the salary structure exactly as in billing (worked
+  // out on the salary's own Total CTC) and keep their place in the list.
+  const addOnsIn = s.employerContributions.filter((b) => isBillingAddOn(b));
+  const refreshed = (refreshBillingAddOns({
+    components: mComps as never,
+    benefits: mBens as never,
+    employerContributions: [...esi.employerContributions, ...addOnsIn] as never,
+  }).employerContributions ?? []) as unknown as BenefitItem[];
+  const settledAddOns = refreshed.slice(esi.employerContributions.length);
+  let ai = 0;
+  let ei = 0;
+  const empOrdered = s.employerContributions.map((b) => (isBillingAddOn(b) ? settledAddOns[ai++] ?? b : esi.employerContributions[ei++] ?? b));
+  for (; ei < esi.employerContributions.length; ei++) empOrdered.push(esi.employerContributions[ei]);
+  const addOnTotal = Math.round(settledAddOns.reduce((x, l) => x + amt(l), 0) * 100) / 100;
   return {
-    lines: { components: comps, benefits: bens, deductions: esi.deductions, employerContributions: esi.employerContributions },
+    addOns: addOnTotal,
+    lines: { components: comps, benefits: bens, deductions: esi.deductions, employerContributions: empOrdered },
     gross: t.gross,
     periodic,
     deductions: t.deductions,
@@ -1833,9 +1850,10 @@ export function salaryLinesFromBilling(
 ): SalaryLines {
   return cloneSalaryLines({
     components: billing.components.filter((c) => pick("components", c)),
-    benefits: billing.benefits.filter((b) => !isBillingAddOn(b) && pick("benefits", b)),
+    benefits: billing.benefits.filter((b) => pick("benefits", b)),
     deductions: billing.deductions.filter((b) => pick("deductions", b)),
-    employerContributions: billing.employerContributions.filter((b) => !isBillingAddOn(b) && pick("employerContributions", b)),
+    // Reliever / management fee are copied too — the salary structure duplicates billing.
+    employerContributions: billing.employerContributions.filter((b) => pick("employerContributions", b)),
   });
 }
 
@@ -6412,9 +6430,16 @@ function SalaryStructureCard({
           {totalRow("Net pay", settled?.net ?? 0, true)}
 
           {sectionHead("Employer contributions", null, <AddLinePicker label="Add" placeholder="Add a contribution…" items={employerOptions} onPick={(id) => { const o = employerOptions.find((x) => x.id === id); if (o) add("employerContributions", o.make()); }} />)}
-          {lines.employerContributions.map((b, i) => lineRow("employerContributions", b, i, false))}
+          {lines.employerContributions.map((b, i) => (isBillingAddOn(b) ? null : lineRow("employerContributions", b, i, false)))}
           {totalRow("Employer contribution", settled?.employer ?? 0)}
           {totalRow("Salary cost", settled?.cost ?? 0, true, settled && settled.periodic > 0 ? "incl. paid later" : undefined)}
+          {lines.employerContributions.some((b) => isBillingAddOn(b)) ? (
+            <>
+              {sectionHead("Reliever & management fee", "after salary cost, as in billing", null)}
+              {lines.employerContributions.map((b, i) => (isBillingAddOn(b) ? lineRow("employerContributions", b, i, false) : null))}
+              {totalRow("Salary cost + reliever & fee", Math.round(((settled?.cost ?? 0) + (settled?.addOns ?? 0)) * 100) / 100, true)}
+            </>
+          ) : null}
         </div>
       )}
     </section>
@@ -8113,7 +8138,7 @@ export function ResourceFormDialog({
                     return (
                       <Fragment key={cfg.kind}>
                         <tr className="border-b border-border/60 hover:bg-muted/20">
-                          {showSalaryTick ? <td className="w-10" /> : null}
+                          {showSalaryTick ? (item ? salaryTick("employerContributions", item) : <td className="w-10" />) : null}
                           <td data-label="Component" className="px-3 py-1.5">
                             <div className="font-medium text-foreground">{cfg.label}</div>
                             <SearchSelect
