@@ -6362,12 +6362,59 @@ function SalaryStructureCard({
       <td />
     </tr>
   );
+  // Reliever / management fee: same "Place in" as billing. An add-on can be placed as an ordinary salary line in
+  // earnings (gross), employer contributions or deductions (billingAddOn: false); "Add-on" moves it back.
+  type SalaryPlace = "addon" | "components" | "employerContributions" | "deductions";
+  const addOnKind = (l: { name?: unknown }) => (isMgmtFeeLine({ name: l.name } as never) ? "mgmt" : isRelieverLine({ name: l.name } as never) ? "reliever" : null);
+  const placeOf = (section: SalarySection, l: { billingAddOn?: boolean }): SalaryPlace =>
+    l.billingAddOn === false ? (section === "benefits" ? "components" : (section as SalaryPlace)) : "addon";
+  const placeLine = (section: SalarySection, idx: number, to: SalaryPlace) => {
+    if (!lines) return;
+    const line = (lines[section] as (ResourceComponent | BenefitItem)[])[idx];
+    if (!line || placeOf(section, line as { billingAddOn?: boolean }) === to) return;
+    const amount = Math.round((Number((shown?.[section]?.[idx] as { amount?: unknown } | undefined)?.amount ?? line.amount) || 0) * 100) / 100;
+    const keepFormula = hasConfiguredFormula(line as BenefitItem) && !formulaReferencesBillingBase(String(line.formulaExpression ?? ""));
+    const { billingAddOn: _f, ...rest } = line as BenefitItem & { billingAddOn?: boolean };
+    const base = { ...rest, amount, ...(keepFormula ? {} : { calcType: "fixed" as const, percentage: 0, formulaMode: null, formulaExpression: null, formulaVersion: null }) };
+    const next: SalaryLines = { ...lines, [section]: (lines[section] as unknown[]).filter((_, i) => i !== idx) } as SalaryLines;
+    if (to === "addon") {
+      next.employerContributions = [...next.employerContributions, { calcType: "fixed", percentage: 0, baseComponents: [], capAmount: null, capFlatAmount: null, ...(rest as Partial<BenefitItem>) } as BenefitItem];
+    } else if (to === "components") {
+      next.components = [...next.components, { ...(base as unknown as ResourceComponent), allowanceId: (line as BenefitItem).costComponentId || (line as ResourceComponent).allowanceId || `placed-${addOnKind(line) ?? "line"}`, includeInOt: false, billingAddOn: false }];
+    } else {
+      (next as Record<string, unknown>)[to] = [...(next[to] as BenefitItem[]), { ...(base as unknown as BenefitItem), billingAddOn: false }];
+    }
+    setFormulaKey(null);
+    onChange(next);
+  };
+  const placeControl = (section: SalarySection, line: ResourceComponent | BenefitItem, idx: number) => {
+    if (!addOnKind(line) || !(isBillingAddOn(line as BenefitItem) || (line as { billingAddOn?: boolean }).billingAddOn === false)) return null;
+    return (
+      <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
+        Place in
+        <select
+          className="h-6 rounded-full border border-border bg-background px-2 text-[11px] text-foreground"
+          value={placeOf(section, line as { billingAddOn?: boolean })}
+          disabled={!canEdit}
+          onChange={(e) => placeLine(section, idx, e.target.value as SalaryPlace)}
+          aria-label={`Place ${standardPayItemName(line.name)} in another salary section`}
+        >
+          <option value="addon">Add-on (after salary cost)</option>
+          <option value="components">Earnings (in gross)</option>
+          <option value="employerContributions">Employer contributions</option>
+          <option value="deductions">Deductions</option>
+        </select>
+      </div>
+    );
+  };
   const lineRow = (section: SalarySection, line: ResourceComponent | BenefitItem, idx: number, earning: boolean) => {
     const name = standardPayItemName(line.name);
     const key = pickKey(section, idx);
     const amount = Number((shown?.[section]?.[idx] as { amount?: unknown } | undefined)?.amount ?? line.amount) || 0;
-    const hasF = hasConfiguredFormula(line as BenefitItem);
-    const formula = hasF ? readableFormula(line) : "";
+    const rawFormula = hasConfiguredFormula(line as BenefitItem) ? readableFormula(line) : "";
+    const hasF = !!rawFormula && !/^fixed[_ ]amount$/i.test(rawFormula.trim());
+    const formula = hasF ? rawFormula : "";
+    const place = placeControl(section, line, idx);
     const payout = payoutOf(line);
     return (
       <Fragment key={key}>
@@ -6387,6 +6434,7 @@ function SalaryStructureCard({
           <td className="px-3 py-1.5">
             <div className="truncate font-medium text-foreground" title={name}>{name}</div>
             <div className={cn("truncate text-[10px] text-muted-foreground", hasF && "font-mono")} title={hasF ? formula : undefined}>{hasF ? formula : describe(line)}</div>
+            {place}
           </td>
           <td className="px-3 py-1.5">
             <div className="flex items-center justify-end gap-1.5">
@@ -6489,7 +6537,12 @@ function SalaryStructureCard({
           {lines.employerContributions.some((b) => isBillingAddOn(b)) ? (
             <>
               {sectionHead("Reliever & management fee", "after salary cost, as in billing", null)}
-              {lines.employerContributions.map((b, i) => (isBillingAddOn(b) ? lineRow("employerContributions", b, i, false) : null))}
+              {lines.employerContributions.map((b, i) => (isBillingAddOn(b) && !isMgmtFeeLine(b) ? lineRow("employerContributions", b, i, false) : null))}
+              {lines.employerContributions.some((b) => isBillingAddOn(b) && isMgmtFeeLine(b)) ? (() => {
+                const relieverSum = lines.employerContributions.reduce((t, b, i) => t + (isBillingAddOn(b) && !isMgmtFeeLine(b) ? Number((shown?.employerContributions?.[i] as { amount?: unknown } | undefined)?.amount ?? b.amount) || 0 : 0), 0);
+                return totalRow("Salary cost + reliever", Math.round(((settled?.cost ?? 0) + relieverSum) * 100) / 100);
+              })() : null}
+              {lines.employerContributions.map((b, i) => (isBillingAddOn(b) && isMgmtFeeLine(b) ? lineRow("employerContributions", b, i, false) : null))}
               {totalRow("Salary cost + reliever & fee", Math.round(((settled?.cost ?? 0) + (settled?.addOns ?? 0)) * 100) / 100, true)}
             </>
           ) : null}
