@@ -7687,10 +7687,10 @@ export function ResourceFormDialog({
     </Popover>
   );
   const gridTotalRow = (t: { label: string; value: number; roundKey: string; strong?: boolean }) => (
-    <tr className={cn("border-b border-primary/15", t.strong ? "bg-primary/20" : "bg-primary/10")} data-total-row>
+    <tr className={cn("border-b border-blue-500/20", t.strong ? "bg-blue-500/20" : "bg-blue-500/10")} data-total-row>
       {showSalaryTick ? <td /> : null}
       <td className="px-3 py-2">
-        <div className={cn("flex items-center gap-2 text-xs uppercase tracking-wider text-primary", t.strong ? "font-bold" : "font-semibold")}>
+        <div className={cn("flex items-center gap-2 text-xs uppercase tracking-wider text-blue-700 dark:text-blue-300", t.strong ? "font-bold" : "font-semibold")}>
           {t.label}
           <RoundOffToggle
             on={!!roundTotals[t.roundKey]}
@@ -7870,12 +7870,12 @@ export function ResourceFormDialog({
 
           {/* Two structures side by side: Billing (invoice) and Salary (payroll) — no link between them */}
           <div className={cn("grid items-start gap-4", !isWages && "xl:grid-cols-2")}>
-          <section className={cn("min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm", isWages ? "border-border" : "border-primary/40")} data-billing-structure data-structure="billing">
+          <section className={cn("min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm", isWages ? "border-border" : "border-blue-500/40")} data-billing-structure data-structure="billing">
             {!isWages ? (
-              <header className="space-y-2 border-b border-primary/30 border-t-4 border-t-primary bg-primary/[0.06] px-4 py-3" data-structure-header>
+              <header className="space-y-2 border-b border-blue-500/30 border-t-4 border-t-blue-500 bg-blue-500/[0.06] px-4 py-3" data-structure-header>
                 <div>
                   <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                    <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary-foreground">Billing</span>
+                    <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">Billing</span>
                     Billing structure
                   </div>
                   <div className="mt-0.5 text-[11px] text-muted-foreground">The invoice bills this. Payroll never reads it.</div>
@@ -7915,7 +7915,7 @@ export function ResourceFormDialog({
               <thead>
                 {showSalaryTick ? (
                   <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    <th className="px-0 py-1.5 text-center font-semibold tracking-normal text-sky-700 dark:text-sky-300" title="Ticked lines are copied into the salary structure">Salary</th>
+                    <th className="px-0 py-1.5 text-center font-semibold tracking-normal text-emerald-700 dark:text-emerald-300" title="Ticked lines are copied into the salary structure">Salary</th>
                     <th className="px-3 py-1.5 text-left font-semibold">Component</th>
                     <th className="px-3 py-1.5 text-right font-semibold">Monthly amount</th>
                     <th />
@@ -8295,7 +8295,7 @@ export function ResourceFormDialog({
                       </Fragment>
                     );
                   })}
-                  <tr className="border-t-2 border-primary/50 bg-primary/25" data-total-row>
+                  <tr className="border-t-2 border-blue-500/50 bg-blue-500/25" data-total-row>
                     {showSalaryTick ? <td /> : null}
                     <td className="px-3 py-2 font-semibold text-foreground">
                       <div className="flex items-center gap-2">
