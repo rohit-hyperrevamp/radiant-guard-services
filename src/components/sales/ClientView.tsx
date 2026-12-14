@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  CheckCircle2, Clock, Download, Eye, FileSignature, Handshake, History, Lock, Mail, MessageCircle, Paperclip, Pencil,
+  CheckCircle2, Clock, Download, FileSignature, Handshake, History, Lock, Mail, MessageCircle, Paperclip, Pencil,
   Send, ShieldCheck, Table2, TrendingUp, X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -211,7 +211,6 @@ export function ClientView({ unitId }: { unitId: string }) {
 
   const [view, setView] = useState<"rates" | "agreement">("rates");
   const [dialog, setDialog] = useState<null | "proofs" | "ask-edit" | "ask-revision" | "history">(null);
-  const [viewing, setViewing] = useState<ContractResource | null>(null);
   const [editingContract, setEditingContract] = useState(false);
 
 
@@ -229,41 +228,54 @@ export function ClientView({ unitId }: { unitId: string }) {
     })),
   } : null;
 
+  const meta = [unitQ.data?.code, unitQ.data?.customer, unitQ.data?.billing_state || unitQ.data?.client_state].filter(Boolean) as string[];
+  const multi = !!role && role.periods.length > 1;
   return (
-    <div>
-      <header className="mb-4">
-        <h2 className="text-xl font-semibold leading-tight">{name}</h2>
-        <p className="text-sm text-muted-foreground">{[unitQ.data?.code, unitQ.data?.customer, unitQ.data?.billing_state || unitQ.data?.client_state].filter(Boolean).join(" · ")}</p>
-        <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
-          <Stat label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "role" : "roles"}`} />
-          <Stat label="Billing / month" value={inr(totalsNow.billing)} sub="present rates" tone="blue" />
-          <Stat label="Salary cost / month" value={inr(totalsNow.salary)} sub="present rates" tone="green" />
-          <Stat label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub="billing − salary cost" />
-        </div>
-      </header>
-
-      {/* Contract bar */}
-      <section className="mb-4 rounded-2xl border border-border bg-card p-4 shadow-sm">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-[16rem] flex-1 space-y-1">
-            <span className="text-xs text-muted-foreground">Contract</span>
-            <Select value={contract?.id ?? ""} onValueChange={(v) => { setPicked(v); setRoleId(null); setPeriodKey(null); }}>
-              <SelectTrigger className="h-10"><SelectValue placeholder={contractsQ.isLoading ? "Loading…" : "No contract"} /></SelectTrigger>
-              <SelectContent>
-                {[...contracts].reverse().map((c) => (
-                  <SelectItem key={c.id} value={c.id}>{c.contract_code ?? "Contract"} · {c.status === "active" ? "Active" : c.status} · {fmtDate(c.start_date)} → {fmtDate(c.end_date)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-          <Fact label="Contract period" value={contract ? `${fmtDate(contract.start_date)} → ${fmtDate(contract.end_date)}` : "—"} />
-          <Fact label="Payroll window" value={windowLabel ?? "—"} />
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+    <div className="space-y-4">
+      {/* Header: who, the contract, the money, the two actions. */}
+      <section className="rounded-[var(--r-card)] border border-border bg-card p-5 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Client</div>
+            <h2 className="mt-1 text-2xl font-semibold leading-tight tracking-tight">{name}</h2>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {meta.map((m) => <Chip key={m}>{m}</Chip>)}
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2 sm:pr-10">
             <EditButton edit={edit} onAsk={() => setDialog("ask-edit")} onEdit={() => setEditingContract(true)} />
             {journeyOpen ? null : (
               <Button className="rounded-full" onClick={() => setDialog("ask-revision")} disabled={!contract}><TrendingUp className="mr-1.5 h-4 w-4" /> Rate revision</Button>
             )}
           </div>
+        </div>
+
+        <div className="mt-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <Stat label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "role" : "roles"}`} tint="slate" />
+          <Stat label="Billing / month" value={inr(totalsNow.billing)} sub="what the client pays" tint="blue" />
+          <Stat label="Salary cost / month" value={inr(totalsNow.salary)} sub="what payroll pays" tint="emerald" />
+          <Stat label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub="billing − salary cost" tint="violet" />
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+          <Select value={contract?.id ?? ""} onValueChange={(v) => { setPicked(v); setRoleId(null); setPeriodKey(null); }}>
+            <SelectTrigger className="h-9 w-auto min-w-[11rem] rounded-full font-mono text-xs" aria-label="Contract">
+              <SelectValue placeholder={contractsQ.isLoading ? "Loading…" : "No contract"} />
+            </SelectTrigger>
+            <SelectContent>
+              {[...contracts].reverse().map((c) => (
+                <SelectItem key={c.id} value={c.id}>{c.contract_code ?? "Contract"} · {c.status === "active" ? "Active" : c.status} · {fmtDate(c.start_date)} → {fmtDate(c.end_date)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {contract ? (
+            <>
+              <Chip tone={contract.status === "active" ? "good" : undefined}>{contract.status === "active" ? "Active" : contract.status}</Chip>
+              <Chip label="Period">{fmtDate(contract.start_date)} → {fmtDate(contract.end_date)}</Chip>
+              <Chip label="Payroll window">{windowLabel ?? "—"}</Chip>
+              {contracts.length > 1 ? <span className="text-xs text-muted-foreground">{contracts.length} contracts</span> : null}
+            </>
+          ) : null}
         </div>
         {edit && !edit.direct && !edit.granted_until && !edit.pending && edit.last_rejected ? (
           <p className="mt-2 text-xs text-muted-foreground">Last edit request declined: “{edit.last_rejected}”</p>
@@ -275,108 +287,99 @@ export function ClientView({ unitId }: { unitId: string }) {
           onHistory={() => setDialog("history")} onAgain={() => setDialog("ask-revision")} />
       ) : null}
 
-      {/* Rate structure | Agreement */}
-      <div className="mb-3 inline-flex rounded-full border border-border bg-card p-1 shadow-sm" role="tablist" aria-label="Show">
-        {([["rates", "Rate structure", Table2], ["agreement", "Agreement", FileSignature]] as const).map(([k, label, Icon]) => (
-          <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
-            className={cn("flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
-              view === k ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-            <Icon className="h-4 w-4" /> {label}
-          </button>
-        ))}
-      </div>
-
-      {view === "agreement" && contract ? (
-        <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-          <div className="mb-1 flex items-center gap-2 text-sm font-semibold"><FileSignature className="h-4 w-4 text-primary" /> Agreement</div>
-          <p className="mb-3 text-xs text-muted-foreground">The agreement our team sent and the client signed.</p>
-          <ContractCopySection contractId={contract.id} kind="agreement" />
-        </section>
-      ) : null}
-
-      {view === "rates" ? (
-        <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-          <div className="flex gap-2 overflow-x-auto border-b border-border p-3" role="tablist" aria-label="Roles">
-            {roles.map((r) => (
-              <button key={r.id} type="button" role="tab" aria-selected={role?.id === r.id} onClick={() => { setRoleId(r.id); setPeriodKey(null); }}
-                className={cn("shrink-0 rounded-full border px-4 py-2 text-left text-sm transition-colors",
-                  role?.id === r.id ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted/50")}>
-                <span className="font-medium">{r.name}</span>
-                <span className={cn("ml-2 text-xs", role?.id === r.id ? "text-primary-foreground/80" : "text-muted-foreground")}>
-                  {shiftText(r.current.row.shift_hours)} · {Number(r.res.quantity) || 0} {Number(r.res.quantity) === 1 ? "person" : "people"}
-                </span>
-                {r.draft ? <span className="ml-2 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-200">revised rate drafted</span> : null}
+      <section className="overflow-hidden rounded-[var(--r-card)] border border-border bg-card shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+          <div className="inline-flex rounded-full bg-muted/60 p-1" role="tablist" aria-label="Show">
+            {([["rates", "Rate structure", Table2], ["agreement", "Agreement", FileSignature]] as const).map(([k, label, Icon]) => (
+              <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
+                className={cn("flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+                  view === k ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                <Icon className="h-4 w-4" /> {label}
               </button>
             ))}
-            {resQ.isLoading ? <span className="px-2 py-2 text-sm text-muted-foreground">Loading roles…</span> : null}
-            {!resQ.isLoading && roles.length === 0 ? <span className="px-2 py-2 text-sm text-muted-foreground">No roles on this contract.</span> : null}
           </div>
-
-          {role && period && shown ? (
-            <div className="space-y-4 p-4">
-              {/* Rate period: dropdown + timeline (start → end of every billing/salary rate of this role). */}
-              <div className="rounded-xl border border-border p-3">
-                <div className="flex flex-wrap items-end gap-3">
-                  <label className="min-w-[18rem] flex-1 space-y-1">
-                    <span className="text-xs text-muted-foreground">Rate period</span>
-                    <Select value={period.key} onValueChange={setPeriodKey}>
-                      <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {[...role.periods].reverse().map((p) => (
-                          <SelectItem key={p.key} value={p.key}>{periodLabel(p, now)}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" className="h-10 rounded-full" onClick={() => setDialog("proofs")}><Paperclip className="mr-1.5 h-4 w-4" /> View contract rate</Button>
-                    <Button size="sm" variant="outline" className="h-10 rounded-full" onClick={() => setViewing({ ...shown.resource, id: role.id })}><Eye className="mr-1.5 h-4 w-4" /> Full structure</Button>
-                  </div>
-                </div>
-                <RateTimeline periods={role.periods} selected={period.key} now={now} onPick={setPeriodKey} />
-              </div>
-
-              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
-                <span><b className="text-foreground">{role.name}</b></span>
-                <span>Duty: <b className="text-foreground">{shiftText(period.row.shift_hours)}</b></span>
-                <span>People: <b className="text-foreground">{Number(role.res.quantity) || 0}</b></span>
-                <span>Billing days: <b className="text-foreground">{refQ.data?.days.get(String(period.row.billing_day_base_id)) ?? "—"}</b></span>
-                <span>Payroll days: <b className="text-foreground">{refQ.data?.days.get(String(period.row.payroll_day_base_id)) ?? "—"}</b></span>
-                <span>Payroll window: <b className="text-foreground">{windowLabel ?? "—"}</b></span>
-              </div>
-
-              {period.kind === "draft" ? (
-                <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Revised rate — not in use until the client accepts and leadership approves.</p>
-              ) : null}
-              <RateTable resource={shown.resource} totals={shown.totals} salary={shown.salary} />
-
-              {canDraft || role.draft ? (
-                <div className="rounded-xl border border-dashed border-primary/40 bg-primary/5 p-3">
-                  <div className="text-sm font-semibold">Revised rate for {role.name}</div>
-                  <p className="text-xs text-muted-foreground">
-                    {canDraft ? "“Copy as revised rate”, change billing and salary, then send it to the client from the Rate revision card above." : "Waiting for the client's answer / leadership's approval."}
-                  </p>
-                  <ResourceRateRevisions
-                    key={role.id}
-                    resource={{ ...mapContractResourceRow(role.res), id: role.id }}
-                    label={role.name}
-                    canEdit={canDraft}
-                    approveViaWorkflow
-                    Editor={ResourceFormDialog}
-                    contractStartDate={cStart}
-                    contractEndDate={cEnd}
-                    onPresentChanged={() => qc.invalidateQueries({ queryKey: ["crm", "client", contract?.id] })}
-                  />
-                </div>
-              ) : null}
+          {view === "rates" && role && period ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={period.key} onValueChange={setPeriodKey}>
+                <SelectTrigger className="h-9 w-auto min-w-[15rem] rounded-full text-xs" aria-label="Rate period"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {[...role.periods].reverse().map((p) => <SelectItem key={p.key} value={p.key}>{periodLabel(p, now)}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Button size="sm" variant="outline" className="h-9 rounded-full" onClick={() => setDialog("proofs")}><Paperclip className="mr-1.5 h-4 w-4" /> View contract rate</Button>
             </div>
           ) : null}
-        </section>
-      ) : null}
+        </div>
 
-      {viewing ? (
-        <ResourceFormDialog open readOnly onOpenChange={(o) => { if (!o) setViewing(null); }} initial={viewing} onSubmit={() => setViewing(null)} />
-      ) : null}
+        {view === "agreement" && contract ? (
+          <div className="p-5">
+            <div className="mb-1 flex items-center gap-2 text-sm font-semibold"><FileSignature className="h-4 w-4 text-primary" /> Agreement</div>
+            <p className="mb-3 text-xs text-muted-foreground">The agreement our team sent and the client signed.</p>
+            <ContractCopySection contractId={contract.id} kind="agreement" />
+          </div>
+        ) : null}
+
+        {view === "rates" ? (
+          <div className="space-y-4 p-4">
+            <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label="Roles">
+              {roles.map((r) => {
+                const on = role?.id === r.id;
+                return (
+                  <button key={r.id} type="button" role="tab" aria-selected={on} onClick={() => { setRoleId(r.id); setPeriodKey(null); }}
+                    className={cn("shrink-0 rounded-[var(--r-inner)] border px-4 py-2.5 text-left transition-colors",
+                      on ? "border-primary/50 bg-primary/10" : "border-border hover:bg-muted/40")}>
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                      {r.name}
+                      {r.draft ? <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-200">revised draft</span> : null}
+                    </div>
+                    <div className="text-xs text-muted-foreground">{shiftText(r.current.row.shift_hours)} · {Number(r.res.quantity) || 0} {Number(r.res.quantity) === 1 ? "person" : "people"}</div>
+                  </button>
+                );
+              })}
+              {resQ.isLoading ? <span className="px-2 py-2 text-sm text-muted-foreground">Loading roles…</span> : null}
+              {!resQ.isLoading && roles.length === 0 ? <span className="px-2 py-2 text-sm text-muted-foreground">No roles on this contract.</span> : null}
+            </div>
+
+            {role && period && shown ? (
+              <>
+                {multi ? <RateTimeline periods={role.periods} selected={period.key} now={now} onPick={setPeriodKey} /> : null}
+                <div className="flex flex-wrap gap-1.5">
+                  <Chip label="Rate">{periodLabel(period, now)}</Chip>
+                  <Chip label="Duty">{shiftText(period.row.shift_hours)}</Chip>
+                  <Chip label="People">{String(Number(role.res.quantity) || 0)}</Chip>
+                  <Chip label="Billing days">{refQ.data?.days.get(String(period.row.billing_day_base_id)) ?? "—"}</Chip>
+                  <Chip label="Payroll days">{refQ.data?.days.get(String(period.row.payroll_day_base_id)) ?? "Not set"}</Chip>
+                </div>
+                {period.kind === "draft" ? (
+                  <p className="rounded-[var(--r-inner)] bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Revised rate — not in use until the client accepts and leadership approves.</p>
+                ) : null}
+                <RateTable resource={shown.resource} totals={shown.totals} salary={shown.salary} />
+
+                {canDraft || role.draft ? (
+                  <div className="rounded-[var(--r-inner)] border border-dashed border-primary/40 bg-primary/5 p-3">
+                    <div className="text-sm font-semibold">Revised rate for {role.name}</div>
+                    <p className="text-xs text-muted-foreground">
+                      {canDraft ? "“Copy as revised rate”, change billing and salary, then send it to the client from the Rate revision card above." : "Waiting for the client's answer / leadership's approval."}
+                    </p>
+                    <ResourceRateRevisions
+                      key={role.id}
+                      resource={{ ...mapContractResourceRow(role.res), id: role.id }}
+                      label={role.name}
+                      canEdit={canDraft}
+                      approveViaWorkflow
+                      Editor={ResourceFormDialog}
+                      contractStartDate={cStart}
+                      contractEndDate={cEnd}
+                      onPresentChanged={() => qc.invalidateQueries({ queryKey: ["crm", "client", contract?.id] })}
+                    />
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
       {editingContract && contract ? (
         <ContractEditDialogById contractId={contract.id} onClose={() => setEditingContract(false)}
           onSaved={() => { setEditingContract(false); void qc.invalidateQueries({ queryKey: ["crm", "client"] }); }} />
@@ -450,12 +453,13 @@ function RateTimeline({ periods, selected, now, onPick }: { periods: Period[]; s
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Chip({ children, label, tone }: { children: React.ReactNode; label?: string; tone?: "good" }) {
   return (
-    <div className="space-y-1">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="flex h-10 items-center rounded-xl border border-border bg-muted/30 px-3 text-sm font-medium tabular-nums">{value}</div>
-    </div>
+    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs tabular-nums",
+      tone === "good" ? "border-emerald-500/30 bg-emerald-500/10 font-medium text-emerald-700 dark:text-emerald-300" : "border-border bg-muted/40")}>
+      {label ? <span className="text-muted-foreground">{label}</span> : null}
+      <span className="font-medium">{children}</span>
+    </span>
   );
 }
 
@@ -474,33 +478,41 @@ function EditButton({ edit, onAsk, onEdit }: { edit: EditStatus | undefined; onA
   return <Button variant="outline" className="rounded-full" onClick={onAsk}><Lock className="mr-1.5 h-4 w-4" /> Edit</Button>;
 }
 
-function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "blue" | "green" }) {
+function Stat({ label, value, sub, tint }: { label: string; value: string; sub?: string; tint: "slate" | "blue" | "emerald" | "violet" }) {
+  const bg = { slate: "bg-[rgb(var(--tint-slate))]", blue: "bg-[rgb(var(--tint-blue))]", emerald: "bg-[rgb(var(--tint-emerald))]", violet: "bg-[rgb(var(--tint-violet))]" }[tint];
   return (
-    <div className="rounded-xl border border-border bg-card px-3 py-2">
-      <div className="text-[11px] text-muted-foreground">{label}</div>
-      <div className={cn("text-lg font-semibold tabular-nums", tone === "blue" && "text-blue-700 dark:text-blue-300", tone === "green" && "text-emerald-700 dark:text-emerald-300")}>{value}</div>
-      {sub ? <div className="text-[10px] text-muted-foreground">{sub}</div> : null}
+    <div className={cn("rounded-[var(--r-inner)] px-4 py-3", bg)}>
+      <div className="text-xs font-medium text-muted-foreground">{label}</div>
+      <div className="mt-1 font-display text-xl font-semibold tabular-nums tracking-tight">{value}</div>
+      {sub ? <div className="text-[11px] text-muted-foreground">{sub}</div> : null}
     </div>
   );
 }
 
 type TableRow = { name: string; b: number | null; s: number | null; note?: string };
+const GRID = "grid grid-cols-[minmax(0,1fr)_7.5rem_7.5rem] items-center gap-3 px-4 sm:grid-cols-[minmax(0,1fr)_10rem_10rem]";
+const money = (v: number | null) => (v === null ? <span className="text-muted-foreground/60">—</span> : inr(v));
 const SectionRow = ({ title }: { title: string }) => (
-  <tr className="bg-muted/30"><td colSpan={3} className="px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</td></tr>
+  <div className={cn(GRID, "pb-1 pt-4")}>
+    <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{title}</div>
+  </div>
 );
-const LineRow = ({ r }: { r: TableRow }) => (
-  <tr>
-    <td className="px-4 py-2">{r.name}{r.note ? <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{r.note}</span> : null}</td>
-    <td className="px-4 py-2 text-right tabular-nums">{r.b === null ? <span className="text-muted-foreground">—</span> : inr(r.b)}</td>
-    <td className="px-4 py-2 text-right tabular-nums">{r.s === null ? <span className="text-muted-foreground">—</span> : inr(r.s)}</td>
-  </tr>
-);
-const TotalRow = ({ label, b, s, strong }: { label: string; b: number | null; s: number | null; strong?: boolean }) => (
-  <tr className={cn("border-t border-border", strong ? "bg-muted/40 text-base" : "bg-muted/10")}>
-    <td className="px-4 py-2 font-semibold">{label}</td>
-    <td className="px-4 py-2 text-right font-semibold tabular-nums text-blue-700 dark:text-blue-300">{b === null ? "—" : inr(b)}</td>
-    <td className="px-4 py-2 text-right font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{s === null ? "—" : inr(s)}</td>
-  </tr>
+const LineRow = ({ r }: { r: TableRow }) => {
+  const differs = r.b !== null && r.s !== null && Math.abs(r.b - r.s) >= 0.5;
+  return (
+    <div className={cn(GRID, "py-2 text-sm transition-colors hover:bg-muted/30")}>
+      <div className="min-w-0 truncate">{r.name}{r.note ? <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{r.note}</span> : null}</div>
+      <div className="text-right tabular-nums">{money(r.b)}</div>
+      <div className={cn("text-right tabular-nums", differs && "font-medium text-amber-700 dark:text-amber-300")} title={differs ? "Salary differs from billing" : undefined}>{money(r.s)}</div>
+    </div>
+  );
+};
+const TotalRow = ({ label, b, s }: { label: string; b: number | null; s: number | null }) => (
+  <div className={cn(GRID, "mx-2 my-1 rounded-[10px] bg-muted/40 py-2 text-sm font-semibold")}>
+    <div className="pl-2">{label}</div>
+    <div className="text-right tabular-nums text-blue-700 dark:text-blue-300">{money(b)}</div>
+    <div className="text-right tabular-nums text-emerald-700 dark:text-emerald-300">{money(s)}</div>
+  </div>
 );
 
 /** Billing vs salary, line by line. The same pay item on both sides shares a row. */
@@ -535,32 +547,41 @@ function RateTable({ resource, totals, salary }: {
   const sDed = sl ? (sl.deductions as L[]) : [];
   const bDedTotal = bDed.reduce((t, l) => t + (Number(l.amount) || 0), 0);
   return (
-    <div className="overflow-x-auto rounded-xl border border-border">
-      <table className="w-full text-sm">
-        <thead className="border-b border-border text-left text-xs">
-          <tr>
-            <th className="px-4 py-2.5 font-medium text-muted-foreground">Per person per month</th>
-            <th className="w-44 px-4 py-2.5 text-right font-semibold text-blue-700 dark:text-blue-300">Billing<div className="text-[10px] font-normal text-muted-foreground">client pays</div></th>
-            <th className="w-44 px-4 py-2.5 text-right font-semibold text-emerald-700 dark:text-emerald-300">Salary<div className="text-[10px] font-normal text-muted-foreground">{salary ? "payroll pays" : "no salary structure"}</div></th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border/60">
-          <SectionRow title="Earnings" />
-          {merge(bEarn, sEarn).map((r, i) => <LineRow key={`e${i}`} r={r} />)}
-          <TotalRow label="Gross" b={totals.gross} s={salary ? salary.gross : null} />
-          {bEmp.length || sEmp.length ? <SectionRow title="Employer contributions" /> : null}
-          {merge(bEmp, sEmp).map((r, i) => <LineRow key={`c${i}`} r={r} />)}
-          <TotalRow label="Total CTC" b={totals.ctc} s={salary ? Math.round((salary.gross + salary.employer) * 100) / 100 : null} />
-          {bAdd.length || sAdd.length ? <SectionRow title="Add-ons (reliever, management fee)" /> : null}
-          {merge(bAdd, sAdd).map((r, i) => <LineRow key={`a${i}`} r={r} />)}
-          <TotalRow label="Billing rate · Salary cost" b={totals.final} s={salary ? salary.cost : null} strong />
-          {bDed.length || sDed.length ? <SectionRow title="Employee deductions" /> : null}
-          {merge(bDed, sDed).map((r, i) => <LineRow key={`d${i}`} r={r} />)}
-          {bDed.length || sDed.length ? (
-            <TotalRow label="Net pay (in hand)" b={bDed.length ? Math.round((totals.gross - bDedTotal) * 100) / 100 : null} s={salary ? salary.net : null} />
-          ) : null}
-        </tbody>
-      </table>
+    <div className="overflow-hidden rounded-[var(--r-inner)] border border-border">
+      <div className={cn(GRID, "border-b border-border bg-muted/30 py-3")}>
+        <div className="text-xs font-medium text-muted-foreground">Per person per month</div>
+        <div className="flex flex-col items-end">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgb(var(--tint-blue))] px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:text-blue-300"><span className="h-1.5 w-1.5 rounded-full bg-blue-500" /> Billing</span>
+          <span className="mt-0.5 text-[10px] text-muted-foreground">client pays</span>
+        </div>
+        <div className="flex flex-col items-end">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgb(var(--tint-emerald))] px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Salary</span>
+          <span className="mt-0.5 text-[10px] text-muted-foreground">{salary ? "payroll pays" : "no salary structure"}</span>
+        </div>
+      </div>
+      <div className="pb-2">
+        <SectionRow title="Earnings" />
+        {merge(bEarn, sEarn).map((r, i) => <LineRow key={`e${i}`} r={r} />)}
+        <TotalRow label="Gross" b={totals.gross} s={salary ? salary.gross : null} />
+        {bEmp.length || sEmp.length ? <SectionRow title="Employer contributions" /> : null}
+        {merge(bEmp, sEmp).map((r, i) => <LineRow key={`c${i}`} r={r} />)}
+        <TotalRow label="Total CTC" b={totals.ctc} s={salary ? Math.round((salary.gross + salary.employer) * 100) / 100 : null} />
+        {bAdd.length || sAdd.length ? <SectionRow title="Add-ons" /> : null}
+        {merge(bAdd, sAdd).map((r, i) => <LineRow key={`a${i}`} r={r} />)}
+        {bDed.length || sDed.length ? <SectionRow title="Employee deductions" /> : null}
+        {merge(bDed, sDed).map((r, i) => <LineRow key={`d${i}`} r={r} />)}
+        {bDed.length || sDed.length ? (
+          <TotalRow label="Net pay (in hand)" b={bDed.length ? Math.round((totals.gross - bDedTotal) * 100) / 100 : null} s={salary ? salary.net : null} />
+        ) : null}
+      </div>
+      <div className={cn(GRID, "border-t border-border bg-gradient-to-r from-transparent via-muted/30 to-muted/50 py-4")}>
+        <div>
+          <div className="text-sm font-semibold">Per person per month</div>
+          <div className="text-[11px] text-muted-foreground">Billing rate · salary cost</div>
+        </div>
+        <div className="text-right font-display text-lg font-semibold tabular-nums text-blue-700 dark:text-blue-300">{inr(totals.final)}</div>
+        <div className="text-right font-display text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{salary ? inr(salary.cost) : "—"}</div>
+      </div>
     </div>
   );
 }
