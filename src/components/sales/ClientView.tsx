@@ -568,6 +568,9 @@ function RateTable({ resource, totals, salary }: {
         <TotalRow label="Total CTC" b={totals.ctc} s={salary ? Math.round((salary.gross + salary.employer) * 100) / 100 : null} />
         {bAdd.length || sAdd.length ? <SectionRow title="Add-ons" /> : null}
         {merge(bAdd, sAdd).map((r, i) => <LineRow key={`a${i}`} r={r} />)}
+        {bAdd.length || sAdd.length ? (
+          <TotalRow label="Total with add-ons" b={totals.final} s={salary ? Math.round((salary.cost + salary.addOns) * 100) / 100 : null} />
+        ) : null}
         {bDed.length || sDed.length ? <SectionRow title="Employee deductions" /> : null}
         {merge(bDed, sDed).map((r, i) => <LineRow key={`d${i}`} r={r} />)}
         {bDed.length || sDed.length ? (
@@ -576,12 +579,22 @@ function RateTable({ resource, totals, salary }: {
       </div>
       <div className={cn(GRID, "border-t border-border bg-gradient-to-r from-transparent via-muted/30 to-muted/50 py-4")}>
         <div>
-          <div className="text-sm font-semibold">Per person per month</div>
-          <div className="text-[11px] text-muted-foreground">Billing rate · salary cost</div>
+          <div className="text-sm font-semibold">Client pays · Radiant pays</div>
+          <div className="text-[11px] text-muted-foreground">
+            Billing rate vs salary cost per person per month
+            {totals.final - totals.ctc > 0.5 ? " — add-ons (management fee, reliever) are billed to the client but not paid to staff" : ""}
+          </div>
         </div>
         <div className="text-right font-display text-lg font-semibold tabular-nums text-blue-700 dark:text-blue-300">{inr(totals.final)}</div>
         <div className="text-right font-display text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{salary ? inr(salary.cost) : "—"}</div>
       </div>
+      {salary ? (
+        <div className={cn(GRID, "border-t border-border py-2.5 text-sm")}>
+          <div className="text-muted-foreground">Margin per person (billing − salary cost)</div>
+          <div />
+          <div className="text-right font-semibold tabular-nums">{inr(Math.round((totals.final - salary.cost) * 100) / 100)}</div>
+        </div>
+      ) : null}
     </div>
   );
 }
