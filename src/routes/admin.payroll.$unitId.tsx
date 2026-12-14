@@ -76,6 +76,7 @@ import {
   type AmendmentDelta,
 } from "@/lib/payroll-process";
 import { fetchPreviousAttendanceVersion, fetchLiveSnapshot, liveSnapshotFrom, diffAttendance } from "@/lib/attendance-versions";
+import { isStatutoryOnlyChange } from "@/lib/payroll-statutory-correction";
 
 import { fetchAttendanceEntriesForPeriod, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
 import { fetchOtherSitePtTotals, fetchOtherSitesWorked, fetchPtAllocations, otherSitePtChanged, ptForSite } from "@/lib/pt-cross-site";
@@ -829,9 +830,23 @@ function PayrollUnitPage() {
     }
     const out: AmendmentDelta[] = [];
     for (const [candidateId, l] of live) {
-      if (amendedCandidateIds && !amendedCandidateIds.has(candidateId)) continue;
-
       const p = prev.get(candidateId);
+      // Untouched people join only for a statutory-only correction (PF/ESIC/PT/LWF fixed
+      // after the run was paid, wages exactly as processed) — never for a wage change.
+      if (
+        amendedCandidateIds &&
+        !amendedCandidateIds.has(candidateId) &&
+        !(p && isStatutoryOnlyChange({
+          paidDaysBefore: Number(p.paid_days) || 0,
+          paidDaysAfter: l.after.paidDays,
+          earningsBefore: (p.earnings ?? []) as { name: string; amount: number }[],
+          earningsAfter: l.earnings,
+          deductionsBefore: ((p.deductions ?? []) as { name: string; amount: number }[]).map((x) => ({ name: cleanLedgerName(x.name) || x.name, amount: Number(x.amount) || 0 })),
+          deductionsAfter: l.deductions,
+          employerBefore: ((p.employer_contributions ?? []) as { name: string; amount: number }[]).filter((x) => !isBillingAddOn(x)),
+          employerAfter: l.employer.filter((x) => !isBillingAddOn(x)),
+        }))
+      ) continue;
       const before = {
         paidDays: Number(p?.paid_days) || 0,
         edDays: Number(p?.ed_days) || 0,

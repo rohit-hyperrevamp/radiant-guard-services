@@ -480,8 +480,11 @@ export async function processPayrollAmendment(args: {
     const empDelta =
       Math.round(((d.after.totalEmployer || 0) - (d.before.totalEmployer || 0)) * 100) / 100;
     const dayDelta = Math.round(((d.after.paidDays || 0) - (d.before.paidDays || 0)) * 100) / 100;
+    const wagesMoved = diffLines(d.earningsBefore, d.earningsAfter).some((l) => Math.abs(l.delta) > 0.004);
     const reason =
-      dayDelta === 0
+      dayDelta === 0 && !wagesMoved
+        ? `Statutory correction (v${version}) — PF/ESIC/PT/LWF revised, wages unchanged`
+        : dayDelta === 0
         ? `Attendance amendment (v${version}) — pay revised`
         : dayDelta > 0
           ? `${dayDelta} extra payable day${Math.abs(dayDelta) === 1 ? "" : "s"} credited (v${version})`
