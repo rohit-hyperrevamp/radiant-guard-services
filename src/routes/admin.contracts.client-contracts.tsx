@@ -6486,11 +6486,11 @@ function SalaryStructureCard({
     return (
       <Fragment key={key}>
         <tr className="group border-b border-border/60 hover:bg-muted/20" data-line-row>
-          <td className="px-1 py-1.5 text-center">
+          <td className="px-2 py-1.5 text-center">
             {earning ? (
               <Select value={payout} onValueChange={(v) => edit(section, idx, (l: ResourceComponent) => ({ ...l, payout: v === "monthly" ? undefined : (v as PayoutCycle) }))} disabled={!canEdit}>
-                <SelectTrigger className={cn("h-7 w-full rounded-full px-1.5 text-[10px] [&>svg]:h-3 [&>svg]:w-3", payout !== "monthly" ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200" : "text-muted-foreground")} aria-label={`When ${name} is paid`} title={`Paid ${PAYOUT_LABEL[payout].toLowerCase()}`}>
-                  <SelectValue>{({ monthly: "Mon", quarterly: "Qtr", half_yearly: "Half", yearly: "Year" } as Record<string, string>)[payout] ?? payout}</SelectValue>
+                <SelectTrigger className={cn("mx-auto h-7 w-full min-w-0 justify-center gap-1 rounded-full px-2 text-[11px] font-medium shadow-none [&>svg]:h-3 [&>svg]:w-3 [&>svg]:shrink-0 [&>span]:truncate", payout !== "monthly" ? "border-emerald-500 bg-emerald-600 text-white dark:bg-emerald-500/80" : "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200")} aria-label={`When ${name} is paid`} title={`Paid ${PAYOUT_LABEL[payout].toLowerCase()}`}>
+                  <SelectValue>{({ monthly: "Monthly", quarterly: "Quarterly", half_yearly: "Half-yr", yearly: "Yearly" } as Record<string, string>)[payout] ?? payout}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {PAYOUT_CYCLES.map((c) => <SelectItem key={c} value={c}>{PAYOUT_LABEL[c]}</SelectItem>)}
@@ -6572,14 +6572,14 @@ function SalaryStructureCard({
         <div className="min-w-0 flex-1">
           <table className="w-full table-fixed border-collapse text-sm" data-rate-grid>
             <colgroup>
-              <col className="w-16" />
+              <col className="w-24" />
               <col />
               <col className="w-[13.5rem]" />
               <col className="w-[6.5rem]" />
             </colgroup>
             <thead>
               <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                <th className="px-0 py-1.5 text-center font-semibold tracking-normal text-emerald-700 dark:text-emerald-300" title="When each earning is paid">Paid</th>
+                <th className="px-0 py-1.5 text-center font-semibold text-emerald-700 dark:text-emerald-300" title="When each earning is paid">Paid</th>
                 <th className="px-3 py-1.5 text-left font-semibold">Component</th>
                 <th className="px-3 py-1.5 text-right font-semibold">Monthly amount</th>
                 <th />
@@ -7770,7 +7770,7 @@ export function ResourceFormDialog({
   }, [components, benefits, deductions, employerContributions]);
   const salaryTick = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem) =>
     showSalaryTick ? (
-      <td className="w-10 px-2 py-1.5 text-center" data-label="In salary">
+      <td className="px-2 py-1.5 text-center" data-label="In salary">
         <input
           type="checkbox"
           className="h-4 w-4 cursor-pointer accent-sky-600 disabled:cursor-default"
@@ -8067,7 +8067,7 @@ export function ResourceFormDialog({
             {/* Fixed columns: the table always fits its panel (long names/formulas end in "…"), never scrolls sideways. */}
             <table className="w-full table-fixed border-collapse text-sm" data-rate-grid>
               <colgroup>
-                {showSalaryTick ? <col className="w-16" /> : null}
+                {showSalaryTick ? <col className="w-24" /> : null}
                 <col />
                 <col className="w-[13.5rem]" />
                 <col className="w-[6.5rem]" />
@@ -8075,7 +8075,7 @@ export function ResourceFormDialog({
               <thead>
                 {showSalaryTick ? (
                   <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    <th className="px-0 py-1.5 text-center text-[11px] font-semibold normal-case tracking-normal text-emerald-700 dark:text-emerald-300" title="Ticked lines are copied into the salary structure">Salary</th>
+                    <th className="px-0 py-1.5 text-center font-semibold text-emerald-700 dark:text-emerald-300" title="Ticked lines are copied into the salary structure">Salary</th>
                     <th className="px-3 py-1.5 text-left font-semibold">Component</th>
                     <th className="px-3 py-1.5 text-right font-semibold">Monthly amount</th>
                     <th />
@@ -8131,11 +8131,6 @@ export function ResourceFormDialog({
                       </td>
                       <td data-label="Amount" className="px-3 py-1.5">
                         <div className="flex items-center justify-end gap-1.5">
-                          {c.contractOverride && !readOnly ? (
-                            <button type="button" onClick={() => resetComponentLine(c)} className="text-muted-foreground hover:text-foreground" title="Edited on this contract — reset to the master formula" aria-label={`Reset ${name} to master`}>
-                              <RotateCcw className="h-3 w-3" />
-                            </button>
-                          ) : null}
                           <RoundOffToggle on={!!c.roundOff} label={name} onToggle={() => toggleComponentRoundOff(c)} />
                           <DecimalAmountInput value={c.amount} className="h-8 w-28" onValueChange={(amount) => updateAmount(c, amount)} />
                         </div>
@@ -8143,6 +8138,11 @@ export function ResourceFormDialog({
                       <td className="px-2 py-1.5">
                         {!readOnly ? (
                           <div className="flex items-center justify-end gap-1">
+                            {c.contractOverride ? (
+                              <button type="button" onClick={() => resetComponentLine(c)} className="grid h-7 w-7 place-items-center rounded-full bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300" title="Edited on this contract — reset to the master formula" aria-label={`Reset ${name} to master`}>
+                                <RotateCcw className="h-3.5 w-3.5" />
+                              </button>
+                            ) : null}
                             <GridMoveButtons label={name} onUp={() => setComponents((p) => moveLine(p, c, -1))} onDown={() => setComponents((p) => moveLine(p, c, 1))} />
                             <button type="button" onClick={() => removeComponent(c)} className="text-muted-foreground hover:text-destructive" aria-label={`Remove ${name}`}>
                               <X className="h-3.5 w-3.5" />
