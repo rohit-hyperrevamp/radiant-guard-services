@@ -1,0 +1,772 @@
+// Sales › Clients › one client (owner 15-Dec redesign). Top: contract, its period and payroll window.
+// Two views: "Rate structure" — one pill per role (name · duty hours · people), a rate-period dropdown with a
+// start → end timeline (past, present, upcoming and a revised rate waiting for approval), and the chosen
+// period as ONE table: Billing (client pays, blue) beside Salary (payroll pays, green), line by line, plus
+// "Real rate sheet" (the attached proofs); "Agreement" — the signed agreement and the contract copy, opened
+// in the in-app viewer. Edit and Rate revision ask leadership first; a rate revision then goes
+// rep → client → leadership (crm_rate_revision_* RPCs) before the new rate applies (payroll's dated rule).
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  CheckCircle2, Clock, Download, Eye, FileSignature, Handshake, History, Lock, Mail, MessageCircle, Paperclip, Pencil,
+  Send, ShieldCheck, Table2, TrendingUp, X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { StructureProofs } from "@/components/StructureProofs";
+import { ContractCopySection } from "@/components/ContractCopySection";
+import { ResourceRateRevisions } from "@/components/ResourceRateRevisions";
+import { useCrmMe } from "@/components/sales/sales-ui";
+import {
+  ContractEditDialogById, ResourceFormDialog, mapContractResourceRow, salaryLinesFromJson, settleSalaryLines, useAllowanceTypes,
+  type ContractResource, type SalarySettled,
+} from "@/routes/admin.contracts.client-contracts";
+import { contractBillingTotals } from "@/lib/contract-rate-display";
+import { isBillingAddOn } from "@/lib/contract-billing-addons";
+import { standardPayItemName } from "@/lib/pay-item-names";
+import { PAYOUT_LABEL, payoutOf } from "@/lib/salary-structure";
+import { payrollRateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { fmtDate, inr } from "@/lib/crm";
+import {
+  REVISION_DRAFTABLE, REVISION_OPEN, printRevision, revisionMailto, revisionTotals, revisionWhatsApp,
+  type RateRevisionStatus, type RevisionDoc,
+} from "@/lib/crm-rate-revision";
+import { errorText } from "@/lib/form-copy";
+import { cn } from "@/lib/utils";
+
+
+type Row = Record<string, unknown>;
+type Contract = {
+  id: string; contract_code: string | null; status: string; start_date: string | null; end_date: string | null;
+  record_type: string | null; payroll_window_id: string | null;
+};
+type EditStatus = { direct: boolean; granted_until: string | null; pending: boolean; last_rejected: string | null };
+type Revision = {
+  id: string; contract_id: string; status: RateRevisionStatus; reason: string; effective_from: string | null; round: number;
+  sent_via: string; sent_to: string; sent_at: string | null; client_note: string; created_by: string | null; created_at: string;
+  history: { at: string; by: string; what: string; note: string }[];
+};
+/** One rate period of a role: a dated band (contract rate or an approved revision) or the drafted revised rate. */
+type Period = { key: string; from: string | null; to: string | null; kind: "contract" | "revised" | "draft"; row: Row };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as unknown as { from: (t: string) => any; rpc: (fn: string, args?: Record<string, unknown>) => any };
+const REV_FIELDS = ["components", "benefits", "deductions", "employer_contributions", "payroll_day_base_id", "billing_day_base_id", "shift_hours", "gross", "salary_structure"];
+// India calendar date (the app's day), not UTC.
+const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+const rpc = async (fn: string, args: Record<string, unknown>) => {
+  const { data, error } = await db.rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data;
+};
+const withRev = (res: Row, rev: Row): Row => {
+  const row: Row = { ...res };
+  for (const f of REV_FIELDS) if (f in rev && (f !== "salary_structure" || rev[f])) row[f] = rev[f];
+  return row;
+};
+
+/** The role as it applies on `day`: the latest approved/expired revision covering the day, else the contract rate (payroll's rule). */
+function rowOn(res: Row, revs: Row[], day: string): { row: Row; rev: Row | null } {
+  let best: Row | null = null;
+  for (const r of revs) {
+    if (r.resource_id !== res.id || (r.status !== "approved" && r.status !== "expired")) continue;
+    if (r.effective_from && String(r.effective_from) > day) continue;
+    if (r.effective_to && String(r.effective_to) < day) continue;
+    if (!best || String(r.effective_from ?? "") > String(best.effective_from ?? "")) best = r;
+  }
+  return best ? { row: withRev(res, best), rev: best } : { row: res, rev: null };
+}
+
+function ratesOf(row: Row, allowanceTypes: ReturnType<typeof useAllowanceTypes>) {
+  const resource = mapContractResourceRow(row);
+  const totals = contractBillingTotals(resource as never);
+  const sal = salaryLinesFromJson(row);
+  const salary = sal ? settleSalaryLines(sal, allowanceTypes) : null;
+  return { resource, totals, billing: totals.final, salary };
+}
+
+const shiftText = (h: unknown) => `${Number(h) || 8}-hour duty`;
+
+/** One client: summary, rate structure and agreement. Used as the Clients pop-up and on /admin/sales/clients/$unitId. */
+export function ClientView({ unitId }: { unitId: string }) {
+  const session = useHasSupabaseSession();
+  const qc = useQueryClient();
+  const allowanceTypes = useAllowanceTypes();
+  const me = useCrmMe();
+
+  const unitQ = useQuery({
+    queryKey: ["crm", "client", unitId, "unit"], enabled: session,
+    queryFn: async () => {
+      const { data, error } = await db.from("units").select("id, code, name, customer_id, billing_state, client_state").eq("id", unitId).maybeSingle();
+      if (error) throw new Error(error.message);
+      let customer: string | null = null;
+      if (data?.customer_id) customer = (await db.from("customers").select("name").eq("id", data.customer_id).maybeSingle()).data?.name ?? null;
+      return { ...(data ?? {}), customer } as { code?: string; name?: string; billing_state?: string; client_state?: string; customer: string | null };
+    },
+  });
+  const contractsQ = useQuery({
+    queryKey: ["crm", "client", unitId, "contracts"], enabled: session,
+    queryFn: async (): Promise<Contract[]> => {
+      const { data, error } = await db.from("client_contracts").select("id, contract_code, status, start_date, end_date, record_type, payroll_window_id").eq("unit_id", unitId).order("start_date", { ascending: true });
+      if (error) throw new Error(error.message);
+      return ((data ?? []) as Contract[]).filter((c) => (c.record_type ?? "client") === "client");
+    },
+  });
+  const refQ = useQuery({
+    queryKey: ["crm", "client-refs"], enabled: session, staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const [d, w, b] = await Promise.all([
+        db.from("designations").select("id, name"),
+        db.from("payroll_windows").select("id, label, window_start_day, window_end_day"),
+        db.from("billing_day_bases").select("id, name"),
+      ]);
+      return {
+        desig: new Map<string, string>((d.data ?? []).map((x: { id: string; name: string }) => [x.id, x.name])),
+        window: new Map<string, string>((w.data ?? []).map((x: { id: string; label: string | null; window_start_day: number; window_end_day: number }) =>
+          [x.id, x.label || `${x.window_start_day} to ${x.window_end_day}`])),
+        days: new Map<string, string>((b.data ?? []).map((x: { id: string; name: string }) => [x.id, x.name])),
+      };
+    },
+  });
+  const contracts = contractsQ.data ?? [];
+  const defaultContract = contracts.find((c) => c.status === "active") ?? contracts[contracts.length - 1];
+  const [picked, setPicked] = useState<string | null>(null);
+  const contract = contracts.find((c) => c.id === picked) ?? defaultContract;
+  const cStart = contract?.start_date ?? "1900-01-01";
+  const cEnd = contract?.end_date ?? "2999-12-31";
+  const clamp = (d: string) => (d < cStart ? cStart : d > cEnd ? cEnd : d);
+
+  const resQ = useQuery({
+    queryKey: ["crm", "client", contract?.id, "resources"], enabled: session && !!contract,
+    queryFn: async (): Promise<Row[]> => {
+      const { data, error } = await db.from("contract_resources").select("*").eq("contract_id", contract!.id).order("sort_order");
+      if (error) throw new Error(error.message);
+      return data ?? [];
+    },
+  });
+  const revQ = useQuery({
+    queryKey: ["crm", "client", contract?.id, "revisions"], enabled: session && !!contract,
+    queryFn: async (): Promise<Row[]> => {
+      const { data, error } = await db.from("contract_rate_revisions").select("*").eq("contract_id", contract!.id).neq("status", "discarded").order("effective_from");
+      if (error) throw new Error(error.message);
+      return data ?? [];
+    },
+  });
+  const editQ = useQuery({
+    queryKey: ["crm", "client", contract?.id, "edit-status"], enabled: session && !!contract,
+    queryFn: async (): Promise<EditStatus> => (await rpc("crm_contract_edit_status", { _contract: contract!.id })) as EditStatus,
+  });
+  const journeyQ = useQuery({
+    queryKey: ["crm", "client", contract?.id, "journey"], enabled: session && !!contract,
+    queryFn: async (): Promise<Revision | null> => {
+      const { data, error } = await db.from("crm_rate_revisions").select("*").eq("contract_id", contract!.id).order("created_at", { ascending: false }).limit(1);
+      if (error) throw new Error(error.message);
+      return (data?.[0] as Revision) ?? null;
+    },
+  });
+  const edit = editQ.data;
+  const canEdit = !!edit && (edit.direct || !!edit.granted_until);
+  const journey = journeyQ.data ?? null;
+  const journeyOpen = !!journey && REVISION_OPEN.includes(journey.status);
+  const canDraft = !!journey && REVISION_DRAFTABLE.includes(journey.status);
+
+  const resources = useMemo(() => resQ.data ?? [], [resQ.data]);
+  const revisions = useMemo(() => revQ.data ?? [], [revQ.data]);
+  const desig = refQ.data?.desig;
+  const now = clamp(today());
+  // Each role's rate periods, oldest first, plus its drafted revised rate (waiting for client / leadership).
+  const roles = useMemo(() => resources.map((res) => {
+    const segs = payrollRateSegmentsWith([res], revisions as unknown as RateRevisionRow[], cStart, cEnd).get(String(res.id)) ?? [];
+    const periods: Period[] = segs.map((s) => {
+      const at = rowOn(res, revisions, s.from);
+      return { key: s.from, from: s.from, to: s.to, kind: at.rev ? "revised" : "contract", row: at.row };
+    });
+    if (!periods.length) periods.push({ key: "contract", from: contract?.start_date ?? null, to: contract?.end_date ?? null, kind: "contract", row: res });
+    const draft = revisions.find((r) => r.resource_id === res.id && r.status === "new_rate") ?? null;
+    if (draft) {
+      periods.push({ key: "draft", from: journey?.effective_from ?? (draft.effective_from ? String(draft.effective_from) : null),
+        to: contract?.end_date ?? null, kind: "draft", row: withRev(res, draft) });
+    }
+    const current = periods.find((p) => p.kind !== "draft" && (p.from ?? "") <= now && now <= (p.to ?? "9999")) ?? periods.filter((p) => p.kind !== "draft").at(-1)!;
+    return { id: String(res.id), res, periods, current, draft, name: desig?.get(String(res.designation_id)) ?? "Role" };
+  }), [resources, revisions, cStart, cEnd, desig, now, journey?.effective_from, contract?.start_date, contract?.end_date]);
+
+  const [roleId, setRoleId] = useState<string | null>(null);
+  const role = roles.find((l) => l.id === roleId) ?? roles[0];
+  const [periodKey, setPeriodKey] = useState<string | null>(null);
+  const period = role ? role.periods.find((p) => p.key === periodKey) ?? role.current : null;
+  const shown = useMemo(() => (period ? ratesOf(period.row, allowanceTypes) : null), [period, allowanceTypes]);
+
+  const totalsNow = useMemo(() => roles.reduce((t, r) => {
+    const q = Number(r.res.quantity) || 0;
+    const x = ratesOf(r.current.row, allowanceTypes);
+    return { people: t.people + q, billing: t.billing + x.billing * q, salary: t.salary + (x.salary?.cost ?? 0) * q };
+  }, { people: 0, billing: 0, salary: 0 }), [roles, allowanceTypes]);
+
+  const [view, setView] = useState<"rates" | "agreement">("rates");
+  const [dialog, setDialog] = useState<null | "proofs" | "ask-edit" | "ask-revision" | "history">(null);
+  const [viewing, setViewing] = useState<ContractResource | null>(null);
+  const [editingContract, setEditingContract] = useState(false);
+
+
+  const name = unitQ.data?.name ?? "Client";
+  const windowLabel = contract?.payroll_window_id ? refQ.data?.window.get(contract.payroll_window_id) : null;
+  const revisionDoc: RevisionDoc | null = contract ? {
+    client: unitQ.data?.customer || name,
+    contractCode: contract.contract_code ?? "",
+    effectiveFrom: journey?.effective_from ?? today(),
+    repName: me.data?.full_name ?? "",
+    lines: roles.filter((r) => r.draft).map((r) => ({
+      role: r.name, shiftHours: Number(r.draft!.shift_hours ?? r.res.shift_hours) || 8, quantity: Number(r.res.quantity) || 0,
+      present: ratesOf(r.current.row, allowanceTypes).billing,
+      revised: ratesOf(withRev(r.res, r.draft!), allowanceTypes).billing,
+    })),
+  } : null;
+
+  return (
+    <div>
+      <header className="mb-4">
+        <h2 className="text-xl font-semibold leading-tight">{name}</h2>
+        <p className="text-sm text-muted-foreground">{[unitQ.data?.code, unitQ.data?.customer, unitQ.data?.billing_state || unitQ.data?.client_state].filter(Boolean).join(" · ")}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+          <Stat label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "role" : "roles"}`} />
+          <Stat label="Billing / month" value={inr(totalsNow.billing)} sub="present rates" tone="blue" />
+          <Stat label="Salary cost / month" value={inr(totalsNow.salary)} sub="present rates" tone="green" />
+          <Stat label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub="billing − salary cost" />
+        </div>
+      </header>
+
+      {/* Contract bar */}
+      <section className="mb-4 rounded-2xl border border-border bg-card p-4 shadow-sm">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-[16rem] flex-1 space-y-1">
+            <span className="text-xs text-muted-foreground">Contract</span>
+            <Select value={contract?.id ?? ""} onValueChange={(v) => { setPicked(v); setRoleId(null); setPeriodKey(null); }}>
+              <SelectTrigger className="h-10"><SelectValue placeholder={contractsQ.isLoading ? "Loading…" : "No contract"} /></SelectTrigger>
+              <SelectContent>
+                {[...contracts].reverse().map((c) => (
+                  <SelectItem key={c.id} value={c.id}>{c.contract_code ?? "Contract"} · {c.status === "active" ? "Active" : c.status} · {fmtDate(c.start_date)} → {fmtDate(c.end_date)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </label>
+          <Fact label="Contract period" value={contract ? `${fmtDate(contract.start_date)} → ${fmtDate(contract.end_date)}` : "—"} />
+          <Fact label="Payroll window" value={windowLabel ?? "—"} />
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <EditButton edit={edit} onAsk={() => setDialog("ask-edit")} onEdit={() => setEditingContract(true)} />
+            {journeyOpen ? null : (
+              <Button className="rounded-full" onClick={() => setDialog("ask-revision")} disabled={!contract}><TrendingUp className="mr-1.5 h-4 w-4" /> Rate revision</Button>
+            )}
+          </div>
+        </div>
+        {edit && !edit.direct && !edit.granted_until && !edit.pending && edit.last_rejected ? (
+          <p className="mt-2 text-xs text-muted-foreground">Last edit request declined: “{edit.last_rejected}”</p>
+        ) : null}
+      </section>
+
+      {contract && journey && (journeyOpen || ["approved", "refused"].includes(journey.status)) ? (
+        <RevisionJourney journey={journey} doc={revisionDoc} drafts={roles.filter((r) => r.draft).length}
+          onHistory={() => setDialog("history")} onAgain={() => setDialog("ask-revision")} />
+      ) : null}
+
+      {/* Rate structure | Agreement */}
+      <div className="mb-3 inline-flex rounded-full border border-border bg-card p-1 shadow-sm" role="tablist" aria-label="Show">
+        {([["rates", "Rate structure", Table2], ["agreement", "Agreement", FileSignature]] as const).map(([k, label, Icon]) => (
+          <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
+            className={cn("flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+              view === k ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+            <Icon className="h-4 w-4" /> {label}
+          </button>
+        ))}
+      </div>
+
+      {view === "agreement" && contract ? (
+        <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <div className="mb-1 flex items-center gap-2 text-sm font-semibold"><FileSignature className="h-4 w-4 text-primary" /> Agreement</div>
+          <p className="mb-3 text-xs text-muted-foreground">The agreement our team sent and the client signed.</p>
+          <ContractCopySection contractId={contract.id} kind="agreement" />
+        </section>
+      ) : null}
+
+      {view === "rates" ? (
+        <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+          <div className="flex gap-2 overflow-x-auto border-b border-border p-3" role="tablist" aria-label="Roles">
+            {roles.map((r) => (
+              <button key={r.id} type="button" role="tab" aria-selected={role?.id === r.id} onClick={() => { setRoleId(r.id); setPeriodKey(null); }}
+                className={cn("shrink-0 rounded-full border px-4 py-2 text-left text-sm transition-colors",
+                  role?.id === r.id ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted/50")}>
+                <span className="font-medium">{r.name}</span>
+                <span className={cn("ml-2 text-xs", role?.id === r.id ? "text-primary-foreground/80" : "text-muted-foreground")}>
+                  {shiftText(r.current.row.shift_hours)} · {Number(r.res.quantity) || 0} {Number(r.res.quantity) === 1 ? "person" : "people"}
+                </span>
+                {r.draft ? <span className="ml-2 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-200">revised rate drafted</span> : null}
+              </button>
+            ))}
+            {resQ.isLoading ? <span className="px-2 py-2 text-sm text-muted-foreground">Loading roles…</span> : null}
+            {!resQ.isLoading && roles.length === 0 ? <span className="px-2 py-2 text-sm text-muted-foreground">No roles on this contract.</span> : null}
+          </div>
+
+          {role && period && shown ? (
+            <div className="space-y-4 p-4">
+              {/* Rate period: dropdown + timeline (start → end of every billing/salary rate of this role). */}
+              <div className="rounded-xl border border-border p-3">
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="min-w-[18rem] flex-1 space-y-1">
+                    <span className="text-xs text-muted-foreground">Rate period</span>
+                    <Select value={period.key} onValueChange={setPeriodKey}>
+                      <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {[...role.periods].reverse().map((p) => (
+                          <SelectItem key={p.key} value={p.key}>{periodLabel(p, now)}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" className="h-10 rounded-full" onClick={() => setDialog("proofs")}><Paperclip className="mr-1.5 h-4 w-4" /> View contract rate</Button>
+                    <Button size="sm" variant="outline" className="h-10 rounded-full" onClick={() => setViewing({ ...shown.resource, id: role.id })}><Eye className="mr-1.5 h-4 w-4" /> Full structure</Button>
+                  </div>
+                </div>
+                <RateTimeline periods={role.periods} selected={period.key} now={now} onPick={setPeriodKey} />
+              </div>
+
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+                <span><b className="text-foreground">{role.name}</b></span>
+                <span>Duty: <b className="text-foreground">{shiftText(period.row.shift_hours)}</b></span>
+                <span>People: <b className="text-foreground">{Number(role.res.quantity) || 0}</b></span>
+                <span>Billing days: <b className="text-foreground">{refQ.data?.days.get(String(period.row.billing_day_base_id)) ?? "—"}</b></span>
+                <span>Payroll days: <b className="text-foreground">{refQ.data?.days.get(String(period.row.payroll_day_base_id)) ?? "—"}</b></span>
+                <span>Payroll window: <b className="text-foreground">{windowLabel ?? "—"}</b></span>
+              </div>
+
+              {period.kind === "draft" ? (
+                <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Revised rate — not in use until the client accepts and leadership approves.</p>
+              ) : null}
+              <RateTable resource={shown.resource} totals={shown.totals} salary={shown.salary} />
+
+              {canDraft || role.draft ? (
+                <div className="rounded-xl border border-dashed border-primary/40 bg-primary/5 p-3">
+                  <div className="text-sm font-semibold">Revised rate for {role.name}</div>
+                  <p className="text-xs text-muted-foreground">
+                    {canDraft ? "“Copy as revised rate”, change billing and salary, then send it to the client from the Rate revision card above." : "Waiting for the client's answer / leadership's approval."}
+                  </p>
+                  <ResourceRateRevisions
+                    key={role.id}
+                    resource={{ ...mapContractResourceRow(role.res), id: role.id }}
+                    label={role.name}
+                    canEdit={canDraft}
+                    approveViaWorkflow
+                    Editor={ResourceFormDialog}
+                    contractStartDate={cStart}
+                    contractEndDate={cEnd}
+                    onPresentChanged={() => qc.invalidateQueries({ queryKey: ["crm", "client", contract?.id] })}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {viewing ? (
+        <ResourceFormDialog open readOnly onOpenChange={(o) => { if (!o) setViewing(null); }} initial={viewing} onSubmit={() => setViewing(null)} />
+      ) : null}
+      {editingContract && contract ? (
+        <ContractEditDialogById contractId={contract.id} onClose={() => setEditingContract(false)}
+          onSaved={() => { setEditingContract(false); void qc.invalidateQueries({ queryKey: ["crm", "client"] }); }} />
+      ) : null}
+      {dialog === "proofs" && role ? (
+        <SimpleDialog title={`Contract rate — ${role.name}`} description="The client's signed rate sheet (billing) and the wage approval (salary) attached to this role. Click a file to open it." onClose={() => setDialog(null)}>
+          <div className="space-y-4">
+            <div><div className="mb-1 text-xs font-semibold text-blue-700 dark:text-blue-300">Billing — client rate sheet</div><StructureProofs resourceId={role.id} kind="billing" canEdit={false} /></div>
+            <div><div className="mb-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">Salary — wage approval</div><StructureProofs resourceId={role.id} kind="salary" canEdit={false} /></div>
+          </div>
+        </SimpleDialog>
+      ) : null}
+      {dialog === "history" && journey ? (
+        <SimpleDialog title="Rate revision history" description={journey.reason} onClose={() => setDialog(null)}>
+          <ol className="space-y-2 text-sm">
+            {[...journey.history].reverse().map((h, i) => (
+              <li key={i} className="rounded-xl border border-border px-3 py-2">
+                <div className="font-medium">{h.what}</div>
+                {h.note ? <div className="text-xs text-muted-foreground">{h.note}</div> : null}
+                <div className="text-[11px] text-muted-foreground">{fmtDate(h.at, true)}{h.by ? ` · ${h.by}` : ""}</div>
+              </li>
+            ))}
+          </ol>
+        </SimpleDialog>
+      ) : null}
+      {dialog === "ask-edit" && contract ? (
+        <AskDialog title="Ask to edit this contract" rpcName="crm_request_contract_edit" contractId={contract.id}
+          description={`${name} · ${contract.contract_code ?? ""}. Leadership decides in Approvals; once allowed, Edit opens the whole contract form for 7 days.`}
+          placeholder="What needs to change and why (e.g. client asked for 2 more guards from 1 Jan)"
+          done="Sent to leadership — you can edit once they allow it" onClose={() => setDialog(null)} />
+      ) : null}
+      {dialog === "ask-revision" && contract ? (
+        <AskDialog title="Start a rate revision" rpcName="crm_rate_revision_ask" contractId={contract.id}
+          description={`${name} · ${contract.contract_code ?? ""}. Leadership first allows the revision; then you draft the revised rates, send them to the client, record the answer, and leadership approves what the client accepted.`}
+          placeholder="Why the rates need revising (e.g. minimum wage revision from 1 Apr, client asked for new rates)"
+          done="Sent to leadership — draft the revised rates once they allow it" onClose={() => setDialog(null)} />
+      ) : null}
+    </div>
+  );
+}
+
+function periodLabel(p: Period, now: string): string {
+  const dates = `${fmtDate(p.from)} → ${fmtDate(p.to)}`;
+  if (p.kind === "draft") return `Revised rate (waiting approval) · from ${fmtDate(p.from)}`;
+  const when = (p.from ?? "") > now ? "Upcoming" : (p.to ?? "9999") < now ? "Past" : "Present";
+  return `${when} · ${p.kind === "revised" ? "Revised rate" : "Contract rate"} · ${dates}`;
+}
+
+/** Start → end of every rate of the role, oldest first; click one to show it. */
+function RateTimeline({ periods, selected, now, onPick }: { periods: Period[]; selected: string; now: string; onPick: (k: string) => void }) {
+  return (
+    <ol className="mt-3 flex gap-1 overflow-x-auto pb-1">
+      {periods.map((p) => {
+        const past = p.kind !== "draft" && (p.to ?? "9999") < now;
+        const future = p.kind !== "draft" && (p.from ?? "") > now;
+        const present = p.kind !== "draft" && !past && !future;
+        return (
+          <li key={p.key} className="min-w-[11rem] flex-1">
+            <button type="button" onClick={() => onPick(p.key)}
+              className={cn("w-full rounded-lg border px-3 py-2 text-left text-xs transition-colors",
+                p.key === selected ? "border-primary ring-1 ring-primary" : "border-border hover:bg-muted/40",
+                p.kind === "draft" ? "border-dashed bg-amber-500/5" : present ? "bg-emerald-500/5" : past ? "bg-muted/30" : "bg-primary/5")}>
+              <div className={cn("mb-1 h-1 rounded-full", p.kind === "draft" ? "bg-amber-500" : present ? "bg-emerald-500" : past ? "bg-muted-foreground/30" : "bg-primary")} />
+              <div className="font-semibold">{p.kind === "draft" ? "Revised (waiting)" : present ? "Present" : past ? "Past" : "Upcoming"} · {p.kind === "contract" ? "Contract rate" : "Revised rate"}</div>
+              <div className="tabular-nums text-muted-foreground">{fmtDate(p.from)} → {fmtDate(p.to)}</div>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="space-y-1">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="flex h-10 items-center rounded-xl border border-border bg-muted/30 px-3 text-sm font-medium tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+function EditButton({ edit, onAsk, onEdit }: { edit: EditStatus | undefined; onAsk: () => void; onEdit: () => void }) {
+  if (!edit) return null;
+  if (edit.direct || edit.granted_until) {
+    return (
+      <Button variant="outline" className="rounded-full" onClick={onEdit} title={edit.granted_until && !edit.direct ? `Leadership allowed editing until ${fmtDate(edit.granted_until, true)}` : undefined}>
+        <Pencil className="mr-1.5 h-4 w-4" /> Edit
+      </Button>
+    );
+  }
+  if (edit.pending) {
+    return <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700 dark:text-amber-300"><Clock className="h-4 w-4" /> Edit request with leadership</span>;
+  }
+  return <Button variant="outline" className="rounded-full" onClick={onAsk}><Lock className="mr-1.5 h-4 w-4" /> Edit</Button>;
+}
+
+function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "blue" | "green" }) {
+  return (
+    <div className="rounded-xl border border-border bg-card px-3 py-2">
+      <div className="text-[11px] text-muted-foreground">{label}</div>
+      <div className={cn("text-lg font-semibold tabular-nums", tone === "blue" && "text-blue-700 dark:text-blue-300", tone === "green" && "text-emerald-700 dark:text-emerald-300")}>{value}</div>
+      {sub ? <div className="text-[10px] text-muted-foreground">{sub}</div> : null}
+    </div>
+  );
+}
+
+type TableRow = { name: string; b: number | null; s: number | null; note?: string };
+const SectionRow = ({ title }: { title: string }) => (
+  <tr className="bg-muted/30"><td colSpan={3} className="px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</td></tr>
+);
+const LineRow = ({ r }: { r: TableRow }) => (
+  <tr>
+    <td className="px-4 py-2">{r.name}{r.note ? <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{r.note}</span> : null}</td>
+    <td className="px-4 py-2 text-right tabular-nums">{r.b === null ? <span className="text-muted-foreground">—</span> : inr(r.b)}</td>
+    <td className="px-4 py-2 text-right tabular-nums">{r.s === null ? <span className="text-muted-foreground">—</span> : inr(r.s)}</td>
+  </tr>
+);
+const TotalRow = ({ label, b, s, strong }: { label: string; b: number | null; s: number | null; strong?: boolean }) => (
+  <tr className={cn("border-t border-border", strong ? "bg-muted/40 text-base" : "bg-muted/10")}>
+    <td className="px-4 py-2 font-semibold">{label}</td>
+    <td className="px-4 py-2 text-right font-semibold tabular-nums text-blue-700 dark:text-blue-300">{b === null ? "—" : inr(b)}</td>
+    <td className="px-4 py-2 text-right font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{s === null ? "—" : inr(s)}</td>
+  </tr>
+);
+
+/** Billing vs salary, line by line. The same pay item on both sides shares a row. */
+function RateTable({ resource, totals, salary }: {
+  resource: ContractResource;
+  totals: ReturnType<typeof contractBillingTotals>;
+  salary: SalarySettled | null;
+}) {
+  type L = { name?: unknown; amount?: unknown; payout?: unknown };
+  const key = (l: L) => standardPayItemName(String(l.name ?? "")).trim().toLowerCase().replace(/\s+/g, " ");
+  const merge = (b: L[], s: L[]) => {
+    const rows: TableRow[] = [];
+    const idx = new Map<string, number>();
+    for (const l of b) { idx.set(key(l), rows.length); rows.push({ name: String(l.name ?? ""), b: Number(l.amount) || 0, s: null }); }
+    for (const l of s) {
+      const note = payoutOf(l) !== "monthly" ? PAYOUT_LABEL[payoutOf(l)] : undefined;
+      const i = idx.get(key(l));
+      if (i !== undefined && rows[i].s === null) { rows[i].s = Number(l.amount) || 0; rows[i].note = note; }
+      else rows.push({ name: String(l.name ?? ""), b: null, s: Number(l.amount) || 0, note });
+    }
+    return rows;
+  };
+  const addOn = (x: unknown) => isBillingAddOn(x as never);
+  const bEarn = [...(resource.components ?? []), ...(resource.benefits ?? []).filter((x) => !addOn(x))] as L[];
+  const bEmp = (resource.employerContributions ?? []).filter((x) => !addOn(x)) as L[];
+  const bAdd = [...(resource.benefits ?? []), ...(resource.employerContributions ?? [])].filter(addOn) as L[];
+  const bDed = (resource.deductions ?? []) as L[];
+  const sl = salary?.lines;
+  const sEarn = sl ? ([...sl.components, ...sl.benefits.filter((x) => !addOn(x))] as L[]) : [];
+  const sEmp = sl ? (sl.employerContributions.filter((x) => !addOn(x)) as L[]) : [];
+  const sAdd = sl ? ([...sl.benefits, ...sl.employerContributions].filter(addOn) as L[]) : [];
+  const sDed = sl ? (sl.deductions as L[]) : [];
+  const bDedTotal = bDed.reduce((t, l) => t + (Number(l.amount) || 0), 0);
+  return (
+    <div className="overflow-x-auto rounded-xl border border-border">
+      <table className="w-full text-sm">
+        <thead className="border-b border-border text-left text-xs">
+          <tr>
+            <th className="px-4 py-2.5 font-medium text-muted-foreground">Per person per month</th>
+            <th className="w-44 px-4 py-2.5 text-right font-semibold text-blue-700 dark:text-blue-300">Billing<div className="text-[10px] font-normal text-muted-foreground">client pays</div></th>
+            <th className="w-44 px-4 py-2.5 text-right font-semibold text-emerald-700 dark:text-emerald-300">Salary<div className="text-[10px] font-normal text-muted-foreground">{salary ? "payroll pays" : "no salary structure"}</div></th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/60">
+          <SectionRow title="Earnings" />
+          {merge(bEarn, sEarn).map((r, i) => <LineRow key={`e${i}`} r={r} />)}
+          <TotalRow label="Gross" b={totals.gross} s={salary ? salary.gross : null} />
+          {bEmp.length || sEmp.length ? <SectionRow title="Employer contributions" /> : null}
+          {merge(bEmp, sEmp).map((r, i) => <LineRow key={`c${i}`} r={r} />)}
+          <TotalRow label="Total CTC" b={totals.ctc} s={salary ? Math.round((salary.gross + salary.employer) * 100) / 100 : null} />
+          {bAdd.length || sAdd.length ? <SectionRow title="Add-ons (reliever, management fee)" /> : null}
+          {merge(bAdd, sAdd).map((r, i) => <LineRow key={`a${i}`} r={r} />)}
+          <TotalRow label="Billing rate · Salary cost" b={totals.final} s={salary ? salary.cost : null} strong />
+          {bDed.length || sDed.length ? <SectionRow title="Employee deductions" /> : null}
+          {merge(bDed, sDed).map((r, i) => <LineRow key={`d${i}`} r={r} />)}
+          {bDed.length || sDed.length ? (
+            <TotalRow label="Net pay (in hand)" b={bDed.length ? Math.round((totals.gross - bDedTotal) * 100) / 100 : null} s={salary ? salary.net : null} />
+          ) : null}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const STEPS = ["Leadership allows", "Draft revised rates", "Client answers", "Leadership approves", "Revised rate live"];
+const stepOf = (s: RateRevisionStatus) =>
+  s === "asked" || s === "refused" ? 0 : s === "drafting" ? 1 : s === "sent" || s === "changes" || s === "accepted" ? 2 : s === "submitted" ? 3 : 4;
+
+function RevisionJourney({ journey, doc, drafts, onHistory, onAgain }: {
+  journey: Revision; doc: RevisionDoc | null; drafts: number; onHistory: () => void; onAgain: () => void;
+}) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState<null | "send" | "answer-yes" | "answer-no" | "cancel">(null);
+  const done = () => { qc.invalidateQueries({ queryKey: ["crm", "client"] }); setOpen(null); };
+  const submit = useMutation({
+    mutationFn: () => rpc("crm_rate_revision_submit", { _id: journey.id }),
+    onSuccess: () => { toast.success("Sent to leadership for approval"); done(); },
+    onError: (e) => toast.error(errorText(e, "Could not send")),
+  });
+  const step = stepOf(journey.status);
+  const s = journey.status;
+  const message =
+    s === "asked" ? "Waiting for leadership to allow the revision."
+    : s === "refused" ? "Leadership did not allow this revision."
+    : s === "drafting" ? (drafts ? `${drafts} role${drafts === 1 ? "" : "s"} drafted. When ready, send the revised rates to the client.` : "Pick a role below → “Copy as revised rate” → change billing and salary.")
+    : s === "sent" ? `Sent to the client${journey.sent_at ? ` on ${fmtDate(journey.sent_at)}` : ""} (round ${journey.round}). Record the client's answer.`
+    : s === "changes" ? "Changes asked — change the drafts and send again."
+    : s === "accepted" ? "The client accepted. Send it to leadership for the final approval."
+    : s === "submitted" ? "Waiting for leadership to approve the revised rates."
+    : s === "approved" ? `Approved — the revised rates apply from ${fmtDate(journey.effective_from)}.`
+    : "";
+  return (
+    <section className="mb-4 rounded-2xl border border-primary/30 bg-card p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm font-semibold"><TrendingUp className="h-4 w-4 text-primary" /> Rate revision{journey.effective_from ? <span className="font-normal text-muted-foreground">· from {fmtDate(journey.effective_from)}</span> : null}</div>
+        <Button size="sm" variant="ghost" className="h-8 rounded-full" onClick={onHistory}><History className="mr-1 h-3.5 w-3.5" /> History</Button>
+      </div>
+      <ol className="mt-3 grid grid-cols-5 gap-1">
+        {STEPS.map((label, i) => (
+          <li key={label} className="space-y-1">
+            <div className={cn("h-1.5 rounded-full", i < step || s === "approved" ? "bg-emerald-500" : i === step ? (s === "refused" ? "bg-destructive" : "bg-primary") : "bg-muted")} />
+            <div className={cn("text-[11px] leading-tight", i === step ? "font-semibold text-foreground" : "text-muted-foreground")}>{label}</div>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <p className="mr-auto text-sm">{message}{journey.client_note && (s === "changes" || s === "refused") ? <span className="block text-xs text-amber-700 dark:text-amber-300">“{journey.client_note}”</span> : null}</p>
+        {(s === "drafting" || s === "changes" || s === "sent") && drafts > 0 ? (
+          <Button size="sm" className="rounded-full" variant={s === "sent" ? "outline" : "default"} onClick={() => setOpen("send")}><Send className="mr-1.5 h-4 w-4" /> {s === "sent" ? "Send again" : "Send to client"}</Button>
+        ) : null}
+        {s === "sent" ? (
+          <>
+            <Button size="sm" className="rounded-full" onClick={() => setOpen("answer-yes")}><CheckCircle2 className="mr-1.5 h-4 w-4" /> Client accepted</Button>
+            <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpen("answer-no")}>Client asked for changes</Button>
+          </>
+        ) : null}
+        {s === "accepted" ? (
+          <Button size="sm" className="rounded-full" disabled={submit.isPending} onClick={() => submit.mutate()}><ShieldCheck className="mr-1.5 h-4 w-4" /> {submit.isPending ? "Sending…" : "Send to leadership"}</Button>
+        ) : null}
+        {s === "approved" || s === "refused" ? (
+          <Button size="sm" variant="outline" className="rounded-full" onClick={onAgain}><TrendingUp className="mr-1.5 h-4 w-4" /> New rate revision</Button>
+        ) : null}
+        {REVISION_OPEN.includes(s) && s !== "submitted" ? (
+          <Button size="sm" variant="ghost" className="rounded-full text-muted-foreground hover:text-destructive" onClick={() => setOpen("cancel")}><X className="mr-1 h-4 w-4" /> Cancel revision</Button>
+        ) : null}
+      </div>
+      {open === "send" && doc ? <SendRevisionDialog journey={journey} doc={doc} onDone={done} onClose={() => setOpen(null)} /> : null}
+      {open === "answer-yes" || open === "answer-no" ? (
+        <NoteDialog title={open === "answer-yes" ? "Client accepted the revised rates" : "Client asked for changes"}
+          placeholder={open === "answer-yes" ? "Optional: who accepted and how (e.g. confirmed by email)" : "What the client wants changed"}
+          required={open === "answer-no"} confirm="Save answer"
+          run={(note) => rpc("crm_rate_revision_client_answer", { _id: journey.id, _accepted: open === "answer-yes", _note: note })}
+          onDone={done} onClose={() => setOpen(null)} />
+      ) : null}
+      {open === "cancel" ? (
+        <NoteDialog title="Cancel this rate revision?" placeholder="Why (optional)" confirm="Cancel revision" destructive
+          description="Drafted revised rates are set aside; the present rates stay as they are."
+          run={(note) => rpc("crm_rate_revision_cancel", { _id: journey.id, _note: note })} onDone={done} onClose={() => setOpen(null)} />
+      ) : null}
+    </section>
+  );
+}
+
+function SendRevisionDialog({ journey, doc, onDone, onClose }: { journey: Revision; doc: RevisionDoc; onDone: () => void; onClose: () => void }) {
+  const [from, setFrom] = useState(journey.effective_from ?? "");
+  const [via, setVia] = useState<"email" | "whatsapp" | "by hand">("email");
+  const [email, setEmail] = useState(journey.sent_via === "email" ? journey.sent_to : "");
+  const [phone, setPhone] = useState(journey.sent_via === "whatsapp" ? journey.sent_to : "");
+  const d: RevisionDoc = { ...doc, effectiveFrom: from || doc.effectiveFrom };
+  const wa = phone.trim() ? revisionWhatsApp(d, phone) : null;
+  const to = via === "email" ? email.trim() : via === "whatsapp" ? phone.trim() : "";
+  const t = revisionTotals(d.lines);
+  const sent = useMutation({
+    mutationFn: () => rpc("crm_rate_revision_sent", { _id: journey.id, _effective_from: from, _via: via, _to: to }),
+    onSuccess: () => { toast.success("Marked as sent to the client"); onDone(); },
+    onError: (e) => toast.error(errorText(e, "Could not save")),
+  });
+  const how = [
+    { v: "email" as const, label: "Email", icon: Mail },
+    { v: "whatsapp" as const, label: "WhatsApp", icon: MessageCircle },
+    { v: "by hand" as const, label: "In person", icon: Handshake },
+  ];
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Send revised rates to the client</DialogTitle>
+          <DialogDescription>{d.client} · {d.contractCode} · {inr(t.present)} → {inr(t.revised)} / month</DialogDescription>
+        </DialogHeader>
+        <ol className="space-y-3 text-sm">
+          <li className="rounded-2xl border border-border p-3">
+            <div className="mb-2 font-medium">1. Revised rates start on</div>
+            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </li>
+          <li className="rounded-2xl border border-border p-3">
+            <div className="mb-2 font-medium">2. Download the PDF</div>
+            <Button variant="outline" className="w-full" disabled={!from} onClick={() => void printRevision(d)}><Download className="mr-1.5 h-4 w-4" /> Download PDF</Button>
+          </li>
+          <li className="rounded-2xl border border-border p-3">
+            <div className="mb-2 font-medium">3. Send it</div>
+            <div className="mb-2 grid grid-cols-3 gap-1 rounded-full border border-border bg-muted/40 p-1" role="radiogroup" aria-label="How it was sent">
+              {how.map((h) => (
+                <button key={h.v} type="button" role="radio" aria-checked={via === h.v} onClick={() => setVia(h.v)}
+                  className={cn("flex items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-medium",
+                    via === h.v ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                  <h.icon className="h-3.5 w-3.5" /> {h.label}
+                </button>
+              ))}
+            </div>
+            {via === "email" ? (
+              <>
+                <Input type="email" value={email} placeholder="Client email" onChange={(e) => setEmail(e.target.value)} />
+                <Button asChild variant="outline" className="mt-2 w-full" disabled={!email.trim() || !from}>
+                  <a href={email.trim() && from ? revisionMailto(d, email) : undefined}><Mail className="mr-1.5 h-4 w-4" /> Open email (attach the PDF)</a>
+                </Button>
+              </>
+            ) : via === "whatsapp" ? (
+              <>
+                <Input inputMode="tel" value={phone} placeholder="Client WhatsApp number" onChange={(e) => setPhone(e.target.value)} />
+                <Button asChild variant="outline" className="mt-2 w-full" disabled={!wa || !from}>
+                  <a href={wa && from ? wa : undefined} target="_blank" rel="noreferrer"><MessageCircle className="mr-1.5 h-4 w-4" /> Open WhatsApp (attach the PDF)</a>
+                </Button>
+              </>
+            ) : <p className="text-xs text-muted-foreground">Hand the printed letter to the client, then press “I sent it”.</p>}
+          </li>
+        </ol>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Not yet</Button>
+          <Button disabled={!from || (via !== "by hand" && !to) || sent.isPending} onClick={() => sent.mutate()}><Send className="mr-1.5 h-4 w-4" /> I sent it</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NoteDialog({ title, description, placeholder, confirm, required, destructive, run, onDone, onClose }: {
+  title: string; description?: string; placeholder: string; confirm: string; required?: boolean; destructive?: boolean;
+  run: (note: string) => Promise<unknown>; onDone: () => void; onClose: () => void;
+}) {
+  const [note, setNote] = useState("");
+  const m = useMutation({ mutationFn: () => run(note.trim()), onSuccess: () => { toast.success("Saved"); onDone(); }, onError: (e) => toast.error(errorText(e, "Could not save")) });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>{title}</DialogTitle>{description ? <DialogDescription>{description}</DialogDescription> : null}</DialogHeader>
+        <Textarea rows={3} placeholder={placeholder} value={note} onChange={(e) => setNote(e.target.value)} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Back</Button>
+          <Button variant={destructive ? "destructive" : "default"} disabled={(required && note.trim().length < 3) || m.isPending} onClick={() => m.mutate()}>{m.isPending ? "Saving…" : confirm}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SimpleDialog({ title, description, children, onClose }: { title: string; description?: string; children: React.ReactNode; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+        <DialogHeader><DialogTitle>{title}</DialogTitle>{description ? <DialogDescription>{description}</DialogDescription> : null}</DialogHeader>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AskDialog({ title, description, placeholder, rpcName, contractId, done, onClose }: {
+  title: string; description: string; placeholder: string; rpcName: string; contractId: string; done: string; onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const [reason, setReason] = useState("");
+  const send = useMutation({
+    mutationFn: () => rpc(rpcName, { _contract: contractId, _reason: reason }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm", "client"] }); toast.success(done); onClose(); },
+    onError: (e) => toast.error(errorText(e, "Could not send the request")),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
+        <Textarea rows={4} placeholder={placeholder} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={() => send.mutate()} disabled={reason.trim().length < 5 || send.isPending}>{send.isPending ? "Sending…" : "Send to leadership"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

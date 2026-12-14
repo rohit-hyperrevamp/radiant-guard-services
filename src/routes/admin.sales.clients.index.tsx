@@ -1,5 +1,5 @@
-import { useDeferredValue, useMemo } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useDeferredValue, useMemo, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Eye } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,6 +7,8 @@ import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { ClientView } from "@/components/sales/ClientView";
 import { SalesViewToggle } from "@/components/sales/SalesViewToggle";
 import { rankBySearch } from "@/lib/search-match";
 import { useSessionState } from "@/lib/use-session-state";
@@ -46,7 +48,6 @@ const STATUS_TONE: Record<string, string> = {
 };
 
 function ClientsPage() {
-  const navigate = useNavigate();
   const session = useHasSupabaseSession();
   const q = useQuery({ queryKey: ["crm", "client-units"], queryFn: fetchClientUnits, enabled: session, staleTime: 5 * 60_000 });
   const rows = q.data ?? [];
@@ -65,7 +66,9 @@ function ClientsPage() {
   const pg = usePagination(filtered, 25);
   const active = rows.filter((r) => r.contract_status === "active");
   const renewals = active.filter((r) => r.end_date && r.end_date >= today && r.end_date <= in60);
-  const open = (r: ClientUnitRow) => navigate({ to: "/admin/sales/clients/$unitId", params: { unitId: r.unit_id } });
+  // Row / View opens the client in a pop-up (blurred background), like the employee record view.
+  const [viewing, setViewing] = useState<ClientUnitRow | null>(null);
+  const open = (r: ClientUnitRow) => setViewing(r);
 
   return (
     <div>
@@ -137,6 +140,12 @@ function ClientsPage() {
         </div>
         <DataPagination {...pg} label="clients" />
       </RegisterCard>
+      <Dialog open={!!viewing} onOpenChange={(o) => { if (!o) setViewing(null); }}>
+        <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
+          <DialogTitle className="sr-only">{viewing?.unit_name ?? "Client"}</DialogTitle>
+          {viewing ? <ClientView unitId={viewing.unit_id} /> : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

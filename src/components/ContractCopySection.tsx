@@ -171,7 +171,7 @@ export function ContractCopySection({ contractId, kind = "contract" }: { contrac
             ) : null}
           </span>
           <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
-            <Eye className="h-4 w-4" /> View
+            <Eye className="h-4 w-4" /> {kind === "agreement" ? "View agreement" : "View"}
           </span>
         </button>
       ))}

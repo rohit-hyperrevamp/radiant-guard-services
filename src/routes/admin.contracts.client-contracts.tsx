@@ -806,10 +806,11 @@ async function fetchRegisterPagesParallel(
   return rows;
 }
 
-function useContracts() {
+function useContracts({ load = true }: { load?: boolean } = {}) {
   const qc = useQueryClient();
   const contractsQuery = useQuery({
     queryKey: QK,
+    enabled: load,
     retry: false,
     queryFn: async (): Promise<ClientContract[]> => {
       const controller = new AbortController();
@@ -9349,5 +9350,61 @@ export function SalaryBreakdownTable({
         </table>
       </div>
     </div>
+  );
+}
+
+
+/**
+ * The full contract form for ONE contract, opened outside the register (Sales › Clients › Edit, after
+ * leadership allowed editing). Saves exactly like the register: same update path + persistResources;
+ * approval fields are left as they are (the editor cannot change approval here).
+ */
+export function ContractEditDialogById({ contractId, onClose, onSaved }: { contractId: string; onClose: () => void; onSaved?: () => void }) {
+  const qc = useQueryClient();
+  const { updateMut } = useContracts({ load: false });
+  const q = useQuery({
+    queryKey: ["contract-edit-one", contractId],
+    queryFn: async (): Promise<ClientContract> => {
+      const { data, error } = await supabase.from("client_contracts" as never)
+        .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at")
+        .eq("id", contractId).single();
+      if (error) throw error;
+      const row = data as unknown as Record<string, unknown>;
+      const { data: u } = await supabase.from("units" as never).select("id, code, name, customer_id, billing_state, billing_city").eq("id", String(row.unit_id ?? "")).maybeSingle();
+      const unit = u as unknown as Record<string, unknown> | null;
+      let customers: Record<string, unknown> | null = null;
+      if (unit?.customer_id) {
+        const { data: c } = await supabase.from("customers" as never).select("id, name").eq("id", String(unit.customer_id)).maybeSingle();
+        customers = (c as unknown as Record<string, unknown>) ?? null;
+      }
+      return rowToContract({ ...row, units: unit ? { ...unit, customers } : null });
+    },
+  });
+  if (!q.data) return null;
+  return (
+    <ContractFormDialog
+      open
+      onOpenChange={(o) => { if (!o) onClose(); }}
+      editing={q.data}
+      existingProspectCodes={[]}
+      canManageApproval={false}
+      onSubmit={async (p, resources) => {
+        try {
+          await updateMut.mutateAsync({ id: contractId, p, canApproveApproval: false });
+          await persistResources(contractId, resources);
+          await qc.invalidateQueries({ queryKey: ["admin", "contract-resources", contractId] });
+          void qc.invalidateQueries({ queryKey: ["contract-edit-one", contractId] });
+          void qc.invalidateQueries({ queryKey: ["payroll-register-compute"] });
+          void qc.invalidateQueries({ queryKey: ["invoice-compute"] });
+          void qc.invalidateQueries({ queryKey: ["dashboard-pnl"] });
+          void qc.invalidateQueries({ queryKey: ["attendance-contract"] });
+          onSaved?.();
+          return null;
+        } catch (e) {
+          const err = e as { message?: string; details?: string } | null;
+          return [err?.message, err?.details].filter(Boolean).join(" · ") || "Could not save contract";
+        }
+      }}
+    />
   );
 }
