@@ -7716,8 +7716,15 @@ export function ResourceFormDialog({
                 <StructureProofs resourceId={initial?.id} kind="billing" canEdit={!readOnly} compact />
               </header>
             ) : null}
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm" data-rate-grid>
+          <div className="min-w-0">
+            {/* Fixed columns: the table always fits its panel (long names/formulas end in "…"), never scrolls sideways. */}
+            <table className="w-full table-fixed border-collapse text-sm" data-rate-grid>
+              <colgroup>
+                {showSalaryTick ? <col className="w-10" /> : null}
+                <col />
+                <col className="w-[13.5rem]" />
+                <col className="w-[6.5rem]" />
+              </colgroup>
               <thead>
                 {showSalaryTick ? (
                   <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -7768,7 +7775,7 @@ export function ResourceFormDialog({
                     <tr key={`c-${c.allowanceId}-${ci}`} className="border-b border-border/60 hover:bg-muted/20">
                       {salaryTick("components", c)}
                       <td data-label="Component" className="px-3 py-1.5">
-                        <div className="font-medium text-foreground">{name}</div>
+                        <div className="truncate font-medium text-foreground" title={name}>{name}</div>
                         {hasConfiguredFormula(c) ? (
                           <div className="truncate font-mono text-[10px] text-muted-foreground" title={String(c.formulaExpression ?? "")}>{String(c.formulaExpression ?? "")}</div>
                         ) : null}
@@ -7781,7 +7788,7 @@ export function ResourceFormDialog({
                             </button>
                           ) : null}
                           <RoundOffToggle on={!!c.roundOff} label={name} onToggle={() => toggleComponentRoundOff(c)} />
-                          <DecimalAmountInput value={c.amount} className="h-8 w-32" onValueChange={(amount) => updateAmount(c, amount)} />
+                          <DecimalAmountInput value={c.amount} className="h-8 w-28" onValueChange={(amount) => updateAmount(c, amount)} />
                         </div>
                       </td>
                       <td className="px-2 py-1.5">
@@ -7804,12 +7811,12 @@ export function ResourceFormDialog({
                     <tr key={`b-${b.costComponentId}-${bi}`} className="border-b border-border/60 hover:bg-muted/20">
                       {salaryTick("benefits", b)}
                       <td data-label="Component" className="px-3 py-1.5">
-                        <div className="font-medium text-foreground">{name}</div>
+                        <div className="truncate font-medium text-foreground" title={name}>{name}</div>
                         <div className="truncate text-[10px] text-muted-foreground">{describeFormulaItem(b)}</div>
                       </td>
                       <td data-label="Amount" className="px-3 py-1.5">
                         <div className="flex items-center justify-end">
-                          <DecimalAmountInput value={Number(b.amount) || 0} className="h-8 w-32" onValueChange={(amount) => updateBenefitAmount(b, amount)} />
+                          <DecimalAmountInput value={Number(b.amount) || 0} className="h-8 w-28" onValueChange={(amount) => updateBenefitAmount(b, amount)} />
                         </div>
                       </td>
                       <td className="px-2 py-1.5">
@@ -7855,7 +7862,7 @@ export function ResourceFormDialog({
                   const amountInput = (
                     <div className="flex items-center justify-end gap-1.5">
                       <RoundOffToggle on={!!b.roundOff} label={name} onToggle={() => toggleDeductionRoundOff(b)} />
-                      <DecimalAmountInput value={shown} className="h-8 w-32" onValueChange={(amount) => updateDeductionAmount(b, amount)} />
+                      <DecimalAmountInput value={shown} className="h-8 w-28" onValueChange={(amount) => updateDeductionAmount(b, amount)} />
                     </div>
                   );
                   return (
@@ -7863,8 +7870,8 @@ export function ResourceFormDialog({
                       <tr className="border-b border-border/60 hover:bg-muted/20">
                         {salaryTick("deductions", b)}
                         <td data-label="Component" className="px-3 py-1.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-medium text-foreground">{name}</span>
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="min-w-0 truncate font-medium text-foreground" title={name}>{name}</span>
                             {b.state && b.state !== "N/A" ? <span className="rounded bg-secondary px-1 text-[9px] uppercase tracking-wider text-muted-foreground">{b.state}</span> : null}
                             {b.contractOverride ? <ContractOverrideBadge /> : null}
                           </div>
@@ -7933,8 +7940,8 @@ export function ResourceFormDialog({
                       <tr className="border-b border-border/60 hover:bg-muted/20">
                         {salaryTick("employerContributions", b)}
                         <td data-label="Component" className="px-3 py-1.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-medium text-foreground">{name}</span>
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="min-w-0 truncate font-medium text-foreground" title={name}>{name}</span>
                             {b.state && b.state !== "N/A" ? <span className="rounded bg-secondary px-1 text-[9px] uppercase tracking-wider text-muted-foreground">{b.state}</span> : null}
                             {b.contractOverride ? <ContractOverrideBadge /> : null}
                           </div>
@@ -7943,7 +7950,7 @@ export function ResourceFormDialog({
                         <td data-label="Amount" className="px-3 py-1.5">
                           <div className="flex items-center justify-end gap-1.5">
                             <RoundOffToggle on={!!b.roundOff} label={name} onToggle={() => toggleEmployerRoundOff(b)} />
-                            <DecimalAmountInput value={shown} className="h-8 w-32" onValueChange={(amount) => updateEmployerAmount(b, amount)} />
+                            <DecimalAmountInput value={shown} className="h-8 w-28" onValueChange={(amount) => updateEmployerAmount(b, amount)} />
                           </div>
                         </td>
                         <td className="px-2 py-1.5">
@@ -8022,7 +8029,7 @@ export function ResourceFormDialog({
                                 {!isComputedLine(item) ? (
                                   <DecimalAmountInput
                                     value={Number(item.roundOff ? item.unroundedAmount ?? item.amount : item.amount) || 0}
-                                    className="h-8 w-32"
+                                    className="h-8 w-28"
                                     onValueChange={(amount) => updateEmployerAmount(item, Math.max(0, amount))}
                                   />
                                 ) : (
