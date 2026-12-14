@@ -13,6 +13,9 @@ import appCss from "../styles.css?url";
 import mobileAppCss from "../styles/mobile-app.css?url";
 import overlaysCss from "../styles/overlays.css?url";
 import glassCss from "../styles/glass.css?url";
+
+declare const __STYLE_VERSION__: string;
+const v = (href: string) => `${href}${href.includes("?") ? "&" : "?"}v=${typeof __STYLE_VERSION__ === "string" ? __STYLE_VERSION__ : "dev"}`;
 import favicon from "../assets/radiant-logo-v2.png";
 import { Button } from "@/components/ui/button";
 import { ConfirmProvider } from "@/components/ConfirmProvider";
@@ -133,12 +136,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       {
         rel: "stylesheet",
-        href: appCss,
+        href: v(appCss),
       },
       // Loaded after the main sheet so the native-app phone layer and pop-up rules win the cascade.
-      { rel: "stylesheet", href: overlaysCss },
-      { rel: "stylesheet", href: mobileAppCss },
-      { rel: "stylesheet", href: glassCss },
+      { rel: "stylesheet", href: v(overlaysCss) },
+      { rel: "stylesheet", href: v(mobileAppCss) },
+      { rel: "stylesheet", href: v(glassCss) },
     ],
   }),
   shellComponent: RootShell,

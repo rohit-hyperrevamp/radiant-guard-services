@@ -16,12 +16,17 @@ const PRODUCTION_SUPABASE_CLIENT = {
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlpbXB4YXdxb2FycHJodHhhcGllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc3NTgyMzYsImV4cCI6MjEwMzMzNDIzNn0.6MaMS-my38sgzBhVkYJ0-GNT7SMIhy3C61gKNmFKq1o",
 };
 
-const define = Object.fromEntries(
-  Object.entries(PRODUCTION_SUPABASE_CLIENT).map(([key, value]) => [
-    `import.meta.env.${key}`,
-    JSON.stringify(value),
-  ]),
-);
+const define = {
+  ...Object.fromEntries(
+    Object.entries(PRODUCTION_SUPABASE_CLIENT).map(([key, value]) => [
+      `import.meta.env.${key}`,
+      JSON.stringify(value),
+    ]),
+  ),
+  // Stylesheet links carry the build id: the ?url CSS file names can stay the same after a
+  // change, and they are served "immutable", so browsers kept the old styles.
+  __STYLE_VERSION__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA ?? String(Date.now())).slice(0, 12)),
+};
 
 export default defineConfig(({ command, mode }) => {
   const isDevBuild = command === "build" && mode === "development";
