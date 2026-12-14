@@ -104,7 +104,7 @@ export function ProposalEditorDialog({
         <DialogHeader>
           <DialogTitle>{base && !editingDraft ? `New version of the proposal (v${base.version + 1})` : "Proposal"}</DialogTitle>
           <DialogDescription>
-            One line per role and site: how many people, shift, and the monthly rate per person.
+            For each role: how many people, the shift, and one price per person per month. That is all the client sees.
             {base?.status === "changes" && base.client_response_note ? ` Client asked: “${base.client_response_note}”.` : ""}
           </DialogDescription>
         </DialogHeader>
@@ -134,10 +134,10 @@ export function ProposalEditorDialog({
                       <SelectContent><SelectItem value="8">8 hours</SelectItem><SelectItem value="10">10 hours</SelectItem><SelectItem value="12">12 hours</SelectItem></SelectContent>
                     </Select>
                   </Field>
-                  <Field label="Paid days"><Input inputMode="numeric" value={l.paid_days} disabled={fromCard} onChange={(e) => upd(l.key, { paid_days: e.target.value.replace(/\D/g, "") })} /></Field>
-                  <Field label="Salary / month"><Input inputMode="decimal" value={l.gross_salary} disabled={fromCard} onChange={(e) => upd(l.key, { gross_salary: e.target.value })} /></Field>
-                  <Field label="Rate / person / month" className="sm:col-span-2">
-                    <Input inputMode="decimal" value={l.billing_rate} disabled={fromCard} onChange={(e) => upd(l.key, { billing_rate: e.target.value })} />
+                  {/* One number for the client: the monthly price per person. Salary and the pay
+                      breakdown are worked out later by the contracts team in the rate card. */}
+                  <Field label="Price per person / month (₹)" className="sm:col-span-4">
+                    <Input inputMode="decimal" placeholder="What we charge the client for one person" value={l.billing_rate} disabled={fromCard} onChange={(e) => upd(l.key, { billing_rate: e.target.value.replace(/[^\d.]/g, "") })} />
                   </Field>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
@@ -148,7 +148,7 @@ export function ProposalEditorDialog({
                     </>
                   ) : (
                     <button type="button" disabled={!l.designation_id} className="font-medium text-primary underline disabled:opacity-40" onClick={() => setPick(l)}>
-                      Use the rate card of an existing contract
+                      Or copy the price from an existing contract
                     </button>
                   )}
                   <span className="ml-auto tabular-nums text-muted-foreground">= {inr((Number(l.quantity) || 0) * (Number(l.billing_rate) || 0))} / month</span>
