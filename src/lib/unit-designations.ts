@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchContractSiteRoles } from "@/lib/contract-structure";
 
 export type UnitDesignation = { id: string; name: string; quantity: number; inContract: boolean };
 
@@ -12,20 +13,12 @@ export type UnitDesignation = { id: string; name: string; quantity: number; inCo
  */
 export async function fetchUnitDesignations(unitId: string): Promise<UnitDesignation[]> {
   if (!unitId) return [];
-  const { data: contracts, error: cErr } = await supabase
-    .from("client_contracts")
-    .select("id, start_date")
-    .eq("unit_id", unitId)
-    .eq("record_type", "client")
-    .eq("status", "active")
-    .order("start_date", { ascending: true })
-    .limit(1);
-  if (cErr) throw cErr;
-  const contractId = contracts?.[0]?.id;
-  const resources = contractId
-    ? await supabase.from("contract_resources").select("designation_id, quantity, sort_order").eq("contract_id", contractId).order("sort_order", { ascending: true })
-    : { data: [], error: null };
-  if (resources.error) throw resources.error;
+  // Roles only (no rates) — readable by every back-office user.
+  const roles = (await fetchContractSiteRoles([unitId]))
+    .filter((r) => r.record_type === "client" && r.contract_status === "active")
+    .sort((a, b) => (a.start_date ?? "").localeCompare(b.start_date ?? ""));
+  const contractId = roles[0]?.contract_id;
+  const resources = { data: roles.filter((r) => r.contract_id === contractId).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)) };
 
   const qty = new Map<string, number>();
   const ordered: string[] = [];

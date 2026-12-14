@@ -419,6 +419,8 @@ type RateChangePayload = {
   label?: string; from?: string; to?: string; first_open?: string; closed_reason?: string; proof_path?: string;
   arrears?: { period_start: string; period_end: string; old_amount: number; new_amount: number; amount: number }[];
   arrears_total?: number; rate?: { gross?: number };
+  pay_arrears?: { candidate_id: string; employee_code?: string; full_name?: string; period_start: string; amount: number; net: number }[];
+  pay_arrears_total?: number; pay_arrears_net?: number;
 };
 const rs = (n: number) => `₹${Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const day = (d?: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—");
@@ -442,6 +444,7 @@ function RateChangeSummary({ payload }: { payload: unknown }) {
         <li>Closed months keep the amount already invoiced and paid.</li>
         <li>{forward ? <>On approval the new rate starts from <b>{day(p.first_open)}</b>.</> : <>Only closed months are in this range — approval creates arrears only.</>}</li>
         <li>The arrears below are shown on the next invoice for finance to add.</li>
+        <li>Staff arrears (the extra pay owed to the guards for those months) go to the payroll page as “Arrears to pay”.</li>
       </ul>
       <table className="w-full text-sm">
         <thead className="text-xs text-muted-foreground"><tr><th className="py-1 text-left">Month</th><th className="text-right">Invoice now</th><th className="text-right">With new rate</th><th className="text-right">Arrears</th></tr></thead>
@@ -457,6 +460,21 @@ function RateChangeSummary({ payload }: { payload: unknown }) {
           <tr className="border-t-2 border-border font-semibold"><td colSpan={3} className="py-1">Total arrears (before GST)</td><td className="text-right tabular-nums">{rs(p.arrears_total ?? 0)}</td></tr>
         </tbody>
       </table>
+      {(p.pay_arrears ?? []).length > 0 && (
+        <details className="rounded-lg border border-border bg-card/60 p-2 text-sm">
+          <summary className="cursor-pointer font-medium">
+            Staff arrears: {(p.pay_arrears ?? []).length} people · gross {rs(p.pay_arrears_total ?? 0)} · take-home {rs(p.pay_arrears_net ?? 0)}
+          </summary>
+          <ul className="mt-1 space-y-0.5 text-xs">
+            {(p.pay_arrears ?? []).map((a) => (
+              <li key={`${a.candidate_id}-${a.period_start}`} className="flex justify-between gap-2">
+                <span>{a.employee_code ? `${a.employee_code} · ` : ""}{a.full_name ?? ""} · {day(a.period_start)}</span>
+                <span className="tabular-nums">{rs(a.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {p.proof_path && <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => void openProof()}>View proof</Button>}
     </div>
   );

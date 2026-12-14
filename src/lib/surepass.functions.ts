@@ -164,6 +164,22 @@ function toDigilockerProfile(
 type Db = { from: (table: string) => any };
 
 /**
+ * DigiLocker sessions hold Aadhaar profiles: the table is closed to every API role and read
+ * here with the server key, and only by the staff member who started the session.
+ */
+const sessionsDb = createServerOnlyFn(async (): Promise<Db> => {
+  const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
+  return supabaseAdmin as unknown as Db;
+});
+
+async function assertOwnSession(db: Db, clientId: string, userId: string): Promise<void> {
+  const { data, error } = await db.from("digilocker_sessions").select("started_by").eq("client_id", clientId).maybeSingle();
+  if (error) throw error;
+  const owner = (data as { started_by?: string | null } | null)?.started_by ?? null;
+  if (!data || owner !== userId) throw new Error("This DigiLocker request was started by someone else — start a new one.");
+}
+
+/**
  * Platform switch: when employee verification is OFF, Aadhaar/PAN/bank checks
  * are never called and all details are captured manually.
  */
@@ -247,7 +263,7 @@ export const hasCompletedDigilockerVerification = createServerFn({ method: "POST
     z.object({ aadhaar: z.string().regex(/^\d{12}$/, "Aadhaar must be 12 digits") }).parse(input),
   )
   .handler(async ({ data, context }): Promise<boolean> => {
-    const { data: match, error } = await (context.supabase as unknown as Db)
+    const { data: match, error } = await (await sessionsDb())
       .from("digilocker_sessions")
       .select("client_id")
       .eq("status", "completed")
@@ -311,8 +327,8 @@ export const startDigilockerSession = createServerFn({ method: "POST" })
         documents: [],
         message: "Waiting for the candidate to finish",
       };
-      const { error } = await (context.supabase as unknown as Db).from("digilocker_sessions").upsert(
-        { client_id: clientId, profile: pendingProfile, status: "pending", updated_at: new Date().toISOString() },
+      const { error } = await (await sessionsDb()).from("digilocker_sessions").upsert(
+        { client_id: clientId, profile: pendingProfile, status: "pending", started_by: context.userId, updated_at: new Date().toISOString() },
         { onConflict: "client_id" },
       );
       if (error) throw error;
@@ -331,7 +347,8 @@ export const getDigilockerProfile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({ clientId: z.string().min(6).max(120) }).parse(input))
   .handler(async ({ data, context }): Promise<DigilockerProfile> => {
-    const db = context.supabase as unknown as Db;
+    const db = await sessionsDb();
+    await assertOwnSession(db, data.clientId, context.userId);
     const registered = await readCachedProfile(db, data.clientId);
     const status = await surepass<Record<string, unknown>>(
       `/api/v1/digilocker/status/${encodeURIComponent(data.clientId)}`,

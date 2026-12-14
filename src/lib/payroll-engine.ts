@@ -1205,6 +1205,11 @@ export async function computePayrollUnitsTotals(
   context?: import("@/lib/finance-shared-context").FinanceSharedContext | null,
   /** Filled with a short reason for every site whose payroll is blocked (no totals produced). */
   blocked?: Map<string, string>,
+  /** What-if runs (closed-month pay arrears): change the rate revisions read, and receive every site's rows. */
+  opts?: {
+    mapRevisions?: (revisions: RateRevisionRow[]) => RateRevisionRow[];
+    onRows?: (unitId: string, rows: PayrollUnitRow[], blockedReason: string | null) => void;
+  },
 ): Promise<Map<string, PayrollUnitTotals>> {
   const out = new Map<string, PayrollUnitTotals>();
   const ids = Array.from(periods.keys());
@@ -1329,7 +1334,7 @@ export async function computePayrollUnitsTotals(
         primary, linkIds, secondary, attendedIds, people: inputs.people, designations,
         entries, codes, periodContract: contract,
         resources: lines,
-        rateRevisions: revisions,
+        rateRevisions: opts?.mapRevisions ? opts.mapRevisions(revisions as RateRevisionRow[]) : revisions,
         additions: pick(addsByCand).filter((a) => {
           const d = s(a.addition_date);
           if (!d || d > p.end) return false;
@@ -1412,7 +1417,9 @@ export async function computePayrollUnitsTotals(
         esiRoundUp, woAsPresent: Boolean(flags?.wo_as_present), unitPh, phConfig, ptSlabs, pincodeRanges, lwfRows,
         isBillable: !flags?.is_internal,
       }, { ...x.src, employeeWages: x.rosterIds.flatMap((id) => wagesByCand.get(id) ?? []), otherSitePt, ptAllocated });
-      if (!rows.some((r) => r.calculationIssues.some((i) => i.blocking))) out.set(x.unitId, payrollUnitTotals(rows));
+      const isBlocked = rows.some((r) => r.calculationIssues.some((i) => i.blocking));
+      opts?.onRows?.(x.unitId, rows, isBlocked ? payrollBlockedReason(rows.flatMap((r) => r.calculationIssues.filter((i) => i.blocking))) : null);
+      if (!isBlocked) out.set(x.unitId, payrollUnitTotals(rows));
       else blocked?.set(x.unitId, payrollBlockedReason(rows.flatMap((r) => r.calculationIssues.filter((i) => i.blocking))));
     }
   };

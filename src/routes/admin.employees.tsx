@@ -1725,13 +1725,8 @@ function useUnitContractState() {
     refetchOnWindowFocus: false,
     staleTime: 5 * 60_000,
     queryFn: async (): Promise<Record<string, UnitContractState>> => {
-      const { data, error } = await supabase
-        .from("client_contracts" as never)
-        .select("unit_id,status,end_date")
-        .not("unit_id", "is", null)
-        .limit(20000);
-      if (error) throw error;
-      const rows = (data ?? []) as Array<{
+      const { fetchContractSites } = await import("@/lib/contract-structure");
+      const rows = (await fetchContractSites(null)) as Array<{
         unit_id: string;
         status: string | null;
         end_date: string | null;
@@ -6500,20 +6495,10 @@ function CandidateWizard({
     enabled: desigLookupUnitIds.length > 0,
     staleTime: 30_000,
     queryFn: async (): Promise<string[]> => {
-      const { data: contracts, error: cErr } = await supabase
-        .from("client_contracts" as never)
-        // Expired / inactive contracts still define the valid designations for a
-        // unit: deployment may continue while a fresh contract is being drawn up.
-        .select("id,unit_id,status")
-        .in("unit_id", desigLookupUnitIds);
-      if (cErr) throw cErr;
-      const contractIds = ((contracts ?? []) as { id: string }[]).map((c) => c.id);
-      if (contractIds.length === 0) return [];
-      const { data: res, error: rErr } = await supabase
-        .from("contract_resources" as never)
-        .select("designation_id")
-        .in("contract_id", contractIds);
-      if (rErr) throw rErr;
+      // Expired / inactive contracts still define the valid designations for a
+      // unit: deployment may continue while a fresh contract is being drawn up.
+      const { fetchContractSiteRoles } = await import("@/lib/contract-structure");
+      const res = await fetchContractSiteRoles(desigLookupUnitIds);
       const ids = Array.from(
         new Set(
           ((res ?? []) as { designation_id: string | null }[])
@@ -7094,14 +7079,8 @@ function CandidateWizard({
       // (used primarily by the non-billable "Add Employee" flow).
       let derivedRoleKey = (payload as { role_key?: string | null }).role_key ?? "";
       if (!derivedRoleKey && (payload as { designation_id?: string | null }).designation_id) {
-        const { data: cr } = await supabase
-          .from("contract_resources" as never)
-          .select("role_key")
-          .eq("designation_id", (payload as { designation_id: string }).designation_id)
-          .not("role_key", "is", null)
-          .limit(1)
-          .maybeSingle();
-        const roleFromContract = (cr as { role_key?: string | null } | null)?.role_key ?? "";
+        const { fetchDesignationRoleKey } = await import("@/lib/contract-structure");
+        const roleFromContract = await fetchDesignationRoleKey((payload as { designation_id: string }).designation_id).catch(() => "");
         if (roleFromContract) derivedRoleKey = roleFromContract;
       }
       // role_key is NOT NULL in the database. Drafts are saved before the role is

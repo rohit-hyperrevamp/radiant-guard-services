@@ -16,6 +16,7 @@ import { SiteRegistersDialog } from "@/components/statutory/SiteRegisters";
 import type { RegisterPayRow } from "@/lib/site-registers";
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePeriodInvoiceLock } from "@/lib/final-invoice";
+import { PayArrearsPanel } from "@/components/PayArrearsPanel";
 import { UnappliedDeductionsBanner } from "@/components/UnappliedDeductionsBanner";
 import { ChevronLeft, Download, CheckCircle2, XCircle, Send, ChevronDown, ChevronUp, Banknote, PauseCircle, PlayCircle, FileText, Loader2, RotateCcw, Lock } from "lucide-react";
 import { toast } from "sonner";
@@ -1413,6 +1414,7 @@ function PayrollUnitPage() {
       })()}
       <TempIdNotice unitId={unitId} periodStart={start} periodEnd={end} />
       <InvoiceAttendanceCard unitId={unitId} periodStart={start} periodEnd={end} />
+      <PayArrearsPanel unitId={unitId} periodStart={start} canPay={canSubmitPayroll || canProcess} />
 
       <div className="rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
         <div className="flex flex-wrap items-end justify-between gap-3">

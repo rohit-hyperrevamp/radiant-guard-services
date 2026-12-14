@@ -105,3 +105,133 @@ export function arrearsForInvoice(rows: ArrearsRow[], start: string, end: string
   const added = rows.filter((r) => r.status === "added" && r.billed_period_start === start && r.billed_period_end === end);
   return { pending, added, pendingTotal: r2(pending.reduce((s, r) => s + Number(r.amount), 0)) };
 }
+
+/* ── Guard pay arrears ─────────────────────────────────────────────────────────────────────────
+ * A closed month that was already PAID keeps its payslips. The staff arrears are the payroll
+ * engine's own result with the new rate minus the result as it stands, per person (gross,
+ * deductions, net and employer contributions), so EPF / ESIC on the arrears follow the contract
+ * exactly as payroll would have. A lower rate never recovers anything from staff.
+ */
+export type PayArrearsLine = {
+  candidate_id: string;
+  employee_code: string;
+  full_name: string;
+  period_start: string;
+  period_end: string;
+  old_gross: number;
+  new_gross: number;
+  amount: number;
+  deductions: number;
+  net: number;
+  employer: number;
+  /** Per deduction / employer head: the difference (EE EPF, EE ESIC, ER EPF …). */
+  heads: { name: string; side: "deduction" | "employer"; amount: number }[];
+};
+
+type PersonPay = { code: string; name: string; gross: number; ded: number; net: number; er: number; heads: Map<string, { side: "deduction" | "employer"; amount: number }> };
+type WageRowLike = {
+  id: string;
+  name?: string;
+  employeeCode?: string | null;
+  wages: null | {
+    earnedGross: number; totalDeductions: number; netPay: number; totalEmployerContributions: number;
+    deductions?: { name: string; amount: number }[]; employerContributions?: { name: string; amount: number }[];
+  };
+};
+
+function payByPerson(rows: WageRowLike[]): Map<string, PersonPay> {
+  const out = new Map<string, PersonPay>();
+  for (const r of rows) {
+    if (!r.wages) continue;
+    const p = out.get(r.id) ?? { code: r.employeeCode ?? "", name: r.name ?? "", gross: 0, ded: 0, net: 0, er: 0, heads: new Map() };
+    p.gross += Number(r.wages.earnedGross) || 0;
+    p.ded += Number(r.wages.totalDeductions) || 0;
+    p.net += Number(r.wages.netPay) || 0;
+    p.er += Number(r.wages.totalEmployerContributions) || 0;
+    const add = (side: "deduction" | "employer", list?: { name: string; amount: number }[]) => {
+      for (const l of list ?? []) {
+        const k = `${side}|${l.name}`;
+        const h = p.heads.get(k) ?? { side, amount: 0 };
+        h.amount += Number(l.amount) || 0;
+        p.heads.set(k, h);
+      }
+    };
+    add("deduction", r.wages.deductions);
+    add("employer", r.wages.employerContributions);
+    out.set(r.id, p);
+  }
+  return out;
+}
+
+/** Per person: payroll with the new rate minus payroll as it stands (only people who gain). */
+export function payArrearsFromRows(oldRows: WageRowLike[], newRows: WageRowLike[], period: { start: string; end: string }): PayArrearsLine[] {
+  const before = payByPerson(oldRows);
+  const after = payByPerson(newRows);
+  const out: PayArrearsLine[] = [];
+  for (const [id, n] of after) {
+    const o = before.get(id) ?? { code: n.code, name: n.name, gross: 0, ded: 0, net: 0, er: 0, heads: new Map() };
+    const amount = r2(n.gross - o.gross);
+    if (amount < 0.01) continue;
+    const keys = new Set([...n.heads.keys(), ...o.heads.keys()]);
+    const heads = [...keys].map((k) => {
+      const side = (n.heads.get(k) ?? o.heads.get(k))!.side;
+      return { name: k.slice(k.indexOf("|") + 1), side, amount: r2((n.heads.get(k)?.amount ?? 0) - (o.heads.get(k)?.amount ?? 0)) };
+    }).filter((h) => Math.abs(h.amount) >= 0.01);
+    out.push({
+      candidate_id: id, employee_code: n.code || o.code, full_name: n.name || o.name,
+      period_start: period.start, period_end: period.end,
+      old_gross: r2(o.gross), new_gross: r2(n.gross), amount,
+      deductions: r2(n.ded - o.ded), net: r2(n.net - o.net), employer: r2(n.er - o.er), heads,
+    });
+  }
+  return out.sort((a, b) => (a.employee_code || a.full_name).localeCompare(b.employee_code || b.full_name));
+}
+
+/**
+ * Staff arrears for every closed period, worked out by the payroll engine itself. A period that is
+ * invoiced but not yet paid is included too: its payroll keeps the old rate (the new rate starts on
+ * the first open day), so the difference is owed to staff all the same.
+ */
+export async function computePayArrears(args: {
+  unitId: string;
+  resourceId: string;
+  rate: ArrearsRate;
+  from: string;
+  to: string;
+  periods: { start: string; end: string; paid?: boolean }[];
+}): Promise<PayArrearsLine[]> {
+  const { computePayrollUnitsTotals } = await import("@/lib/payroll-engine");
+  const out: PayArrearsLine[] = [];
+  for (const p of args.periods) {
+    const winFrom = args.from > p.start ? args.from : p.start;
+    const winTo = args.to < p.end ? args.to : p.end;
+    const run = async (mapRevisions?: (r: RateRevisionRow[]) => RateRevisionRow[]) => {
+      let rows: WageRowLike[] = [];
+      let blocked: string | null = null;
+      await computePayrollUnitsTotals(new Map([[args.unitId, { start: p.start, end: p.end }]]), undefined, null, undefined, {
+        mapRevisions,
+        onRows: (_u, r, b) => { rows = r as unknown as WageRowLike[]; blocked = b; },
+      });
+      if (blocked) throw new Error(`Payroll for ${p.start} – ${p.end} cannot be worked out: ${blocked}`);
+      return rows;
+    };
+    const before = await run();
+    const after = await run((revs) => withNewRate(revs, args.resourceId, args.rate, winFrom, winTo));
+    out.push(...payArrearsFromRows(before, after, p));
+  }
+  return out;
+}
+
+export type PayArrearsRow = PayArrearsLine & {
+  id: string;
+  request_id: string | null;
+  unit_id: string;
+  contract_id: string;
+  resource_id: string;
+  role_label: string;
+  reason: string;
+  status: "pending" | "paid";
+  paid_on: string | null;
+  paid_note: string;
+  paid_in_period_end: string | null;
+};

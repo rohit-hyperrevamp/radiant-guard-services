@@ -122,22 +122,11 @@ export function RehireRequestDialog({
     enabled: open && !!unitId,
     staleTime: 30_000,
     queryFn: async (): Promise<string[]> => {
-      const { data: contracts, error: cErr } = await supabase
-        .from("client_contracts" as never)
-        .select("id")
-        .eq("unit_id", unitId)
-        .eq("status", "active");
-      if (cErr) throw cErr;
-      const ids = ((contracts ?? []) as Array<{ id: string }>).map((c) => c.id);
-      if (!ids.length) return [];
-      const { data: res, error: rErr } = await supabase
-        .from("contract_resources" as never)
-        .select("designation_id")
-        .in("contract_id", ids);
-      if (rErr) throw rErr;
+      const { fetchContractSiteRoles } = await import("@/lib/contract-structure");
+      const res = (await fetchContractSiteRoles([unitId])).filter((r) => r.contract_status === "active");
       return Array.from(
         new Set(
-          ((res ?? []) as Array<{ designation_id: string | null }>)
+          res
             .map((r) => r.designation_id)
             .filter((x): x is string => !!x),
         ),

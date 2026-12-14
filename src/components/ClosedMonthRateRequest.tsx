@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { computeRateArrears, type ArrearsLine, type ArrearsRate, type ClosedInfo } from "@/lib/rate-arrears";
+import { computePayArrears, computeRateArrears, type ArrearsLine, type ArrearsRate, type ClosedInfo, type PayArrearsLine } from "@/lib/rate-arrears";
 import { logActivity } from "@/lib/activity-log";
 
 const money = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -42,6 +42,7 @@ export function ClosedMonthRateRequest({
   onSent: () => void;
 }) {
   const [lines, setLines] = useState<ArrearsLine[] | null>(null);
+  const [payLines, setPayLines] = useState<PayArrearsLine[] | null>(null);
   const [calcError, setCalcError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -51,9 +52,12 @@ export function ClosedMonthRateRequest({
     if (!open || !info?.closed || !info.unit_id) return;
     let live = true;
     setLines(null);
+    setPayLines(null);
     setCalcError(null);
-    computeRateArrears({ unitId: info.unit_id, resourceId, rate, from, to, periods: info.periods })
-      .then((l) => { if (live) setLines(l); })
+    const args = { unitId: info.unit_id, resourceId, rate, from, to, periods: info.periods };
+    // Client arrears (invoice engine) and staff arrears (payroll engine) — both frozen for the approver.
+    Promise.all([computeRateArrears(args), computePayArrears(args)])
+      .then(([l, p]) => { if (live) { setLines(l); setPayLines(p); } })
       .catch((e: unknown) => { if (live) setCalcError(e instanceof Error ? e.message : String(e)); });
     return () => { live = false; };
     // The draft's rate is fixed while the dialog is open; recalculating on every render would loop.
@@ -66,10 +70,12 @@ export function ClosedMonthRateRequest({
 
   if (!info) return null;
   const total = (lines ?? []).reduce((s, l) => s + l.amount, 0);
+  const payTotal = (payLines ?? []).reduce((s, l) => s + l.amount, 0);
+  const payNet = (payLines ?? []).reduce((s, l) => s + l.net, 0);
   const forwardFrom = info.first_open <= to ? info.first_open : null;
 
   async function send() {
-    if (!lines) return;
+    if (!lines || !payLines) return;
     if (!reason.trim()) return toast.error("Write the reason for the change");
     if (!file) return toast.error("Attach the proof (client letter or wage notification)");
     setBusy(true);
@@ -78,11 +84,11 @@ export function ClosedMonthRateRequest({
     const up = await supabase.storage.from("contract-copies").upload(path, file, { upsert: false });
     if (up.error) { setBusy(false); return toast.error(up.error.message); }
     const { data, error } = await supabase.rpc("request_closed_month_rate_change" as never, {
-      _revision_id: revisionId, _from: from, _to: to, _reason: reason.trim(), _proof_path: path, _arrears: lines, _label: label,
+      _revision_id: revisionId, _from: from, _to: to, _reason: reason.trim(), _proof_path: path, _arrears: lines, _label: label, _pay_arrears: payLines,
     } as never);
     setBusy(false);
     if (error) return toast.error(error.message);
-    void logActivity({ module: "Contract Rate Card", action: "request", entityType: "approval_requests", entityId: String(data ?? ""), entityLabel: `${label} closed-month rate change`, details: { from, to, arrears: total } });
+    void logActivity({ module: "Contract Rate Card", action: "request", entityType: "approval_requests", entityId: String(data ?? ""), entityLabel: `${label} closed-month rate change`, details: { from, to, arrears: total, staff_arrears: payTotal } });
     toast.success("Sent for approval — Leadership will see the reason, the proof and the arrears.");
     onOpenChange(false);
     onSent();
@@ -105,6 +111,7 @@ export function ClosedMonthRateRequest({
               <li>Closed months keep the amount already invoiced and paid.</li>
               <li>{forwardFrom ? <>The new rate starts from <b>{fmtDay(forwardFrom)}</b> (the first open day).</> : <>No open month is in this range, so only arrears are created.</>}</li>
               <li>The difference for the closed months becomes <b>arrears</b>, shown on the next invoice to add.</li>
+              <li>The guards' extra pay for those months becomes <b>staff arrears</b> on the payroll page, to pay and mark paid.</li>
               <li>It needs approval (Workflow Manager → “Rate change in a closed month”).</li>
             </ul>
           </div>
@@ -144,6 +151,27 @@ export function ClosedMonthRateRequest({
           )}
         </div>
 
+        {payLines && !calcError && (
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-muted-foreground">Staff arrears (worked out by payroll from the saved attendance)</Label>
+            {payLines.length === 0 ? (
+              <div className="rounded-lg border border-border p-2 text-sm text-muted-foreground">No extra pay is owed to staff for these months (a lower rate never recovers pay already given).</div>
+            ) : (
+              <details className="rounded-lg border border-border p-2 text-sm">
+                <summary className="cursor-pointer font-medium">{payLines.length} people · gross {money(payTotal)} · take-home after EPF / ESIC {money(payNet)}</summary>
+                <ul className="mt-1 max-h-48 space-y-0.5 overflow-y-auto text-xs">
+                  {payLines.map((l) => (
+                    <li key={`${l.candidate_id}-${l.period_start}`} className="flex justify-between gap-2">
+                      <span className="truncate">{l.employee_code ? `${l.employee_code} · ` : ""}{l.full_name} · {fmtDay(l.period_start)}</span>
+                      <span className="tabular-nums">{money(l.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
+
         <div className="space-y-1.5">
           <Label htmlFor="closed-rate-reason" className="text-xs font-semibold text-muted-foreground">Reason (required)</Label>
           <Textarea id="closed-rate-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Minimum wage revision notified from 1 Sep 2026; client letter dated 10 Dec" />
@@ -158,7 +186,7 @@ export function ClosedMonthRateRequest({
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button type="button" data-no-confirm="true" disabled={busy || !lines || !!calcError} onClick={() => void send()}>
+          <Button type="button" data-no-confirm="true" disabled={busy || !lines || !payLines || !!calcError} onClick={() => void send()}>
             {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
             Send for approval
           </Button>

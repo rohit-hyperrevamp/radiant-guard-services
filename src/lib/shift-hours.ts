@@ -55,24 +55,12 @@ export async function fetchShiftHoursMap(unitIds: string[]): Promise<ShiftHoursM
   const empty: ShiftHoursMap = { byUnitDesignation: new Map(), byUnit: new Map() };
   if (!ids.length) return empty;
 
-  const { data: contracts, error: cErr } = await supabase
-    .from("client_contracts")
-    .select("id, unit_id, status")
-    .in("unit_id", ids)
-    .eq("status", "active");
-  if (cErr) throw cErr;
-
+  // Roles and shifts only (no rates) — readable by every back-office user.
+  const { fetchContractSiteRoles } = await import("@/lib/contract-structure");
+  const resources = (await fetchContractSiteRoles(ids)).filter((r) => r.contract_status === "active");
   const unitByContract = new Map<string, string>();
-  for (const c of contracts ?? []) {
-    if (c.unit_id) unitByContract.set(c.id as string, c.unit_id as string);
-  }
+  for (const r of resources) unitByContract.set(r.contract_id, r.unit_id);
   if (!unitByContract.size) return empty;
-
-  const { data: resources, error: rErr } = await supabase
-    .from("contract_resources")
-    .select("contract_id, designation_id, shift_hours, quantity")
-    .in("contract_id", Array.from(unitByContract.keys()));
-  if (rErr) throw rErr;
 
   const byUnitDesignation = new Map<string, number>();
   const tally = new Map<string, Map<number, number>>();
