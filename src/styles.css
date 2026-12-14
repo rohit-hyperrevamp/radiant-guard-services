@@ -2849,6 +2849,10 @@ html body [data-slot="button"][data-size="icon"]:hover { background: var(--row-a
     height: calc(100dvh - 2rem) !important;
     max-height: calc(100dvh - 2rem) !important;
   }
+  /* The guided form body uses the room too (it is a narrow column in ordinary dialogs). */
+  [data-slot="dialog-content"][data-workspace] .guided-form .max-w-4xl {
+    max-width: min(100%, 88rem);
+  }
 }
 [data-slot="dialog-content"][data-dialog-size="document"] [data-slot="dialog-header"] {
   position: static;
