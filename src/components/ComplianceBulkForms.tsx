@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Printer, Users } from 'lucide-react';
 import { toast } from 'sonner';
@@ -43,13 +43,20 @@ type Built = { people: Person[]; employer: Record<string, unknown>; periods: { u
  * clients/sites; everyone with attendance there in that month's payroll period gets a filled copy,
  * printed together as one PDF (one employee after another, sorted by site and employee code).
  */
-export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, close }: { initialForm?: string; initialMonth: string; canViewHidden: boolean; close: () => void }) {
+export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, close, initialUnitIds, initialPeople, title: heading }: {
+  initialForm?: string; initialMonth: string; canViewHidden: boolean; close: () => void;
+  /** Opened from a client on the Compliance page: its sites are chosen and employees found at once. */
+  initialUnitIds?: string[];
+  /** Only these employees start ticked (e.g. the month's new joiners); everyone else can still be ticked. */
+  initialPeople?: string[];
+  title?: string;
+}) {
   const forms = useMemo(() => complianceFormCatalog.filter(f => f.id in BULK_FORMS), []);
   const [formId, setFormId] = useState(initialForm && initialForm in BULK_FORMS ? initialForm : forms[0]?.id ?? '');
   const [month, setMonth] = useState(initialMonth);
   const [search, setSearch] = useState('');
   const words = useDeferredValue(search);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(initialUnitIds ?? []));
   const [built, setBuilt] = useState<Built | null>(null);
   const [skip, setSkip] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
@@ -71,8 +78,17 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
   const reset = () => { setBuilt(null); setSkip(new Set()); };
   const toggle = (id: string) => { reset(); setPicked(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; }); };
 
-  async function findPeople() {
-    const chosen = (units.data ?? []).filter(u => picked.has(u.id));
+  // From a client: find the employees straight away, ticking only the people the document is for.
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (autoRan.current || !initialUnitIds?.length || !units.data) return;
+    autoRan.current = true;
+    void findPeople(new Set(initialUnitIds), initialPeople ? new Set(initialPeople) : undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [units.data]);
+
+  async function findPeople(only?: Set<string>, keep?: Set<string>) {
+    const chosen = (units.data ?? []).filter(u => (only ?? picked).has(u.id));
     if (!chosen.length) { toast.error('Choose at least one client / site'); return; }
     setLoading(true); reset();
     try {
@@ -125,6 +141,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
         });
       }
       setBuilt({ people: out, employer, periods: periods.map(p => ({ unit: p.unit, start: p.start, end: p.end, processed: p.run?.payroll_status === 'processed' })) });
+      if (keep) setSkip(new Set(out.filter(p => !keep.has(String(p.record.id))).map(p => `${p.unit.id}:${p.record.id}`)));
     } catch (e) { toast.error(errorText(e, 'Employees could not be loaded')); }
     finally { setLoading(false); }
   }
@@ -174,7 +191,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
 
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent size="document" className="flex h-[calc(100dvh-1.5rem)] flex-col overflow-hidden">
-      <DialogHeader className="shrink-0 pr-10"><DialogTitle>Generate forms for every employee at chosen sites</DialogTitle></DialogHeader>
+      <DialogHeader className="shrink-0 pr-10"><DialogTitle>{heading ?? "Generate forms for every employee at chosen sites"}</DialogTitle></DialogHeader>
       <div className="grid shrink-0 gap-4 md:grid-cols-[minmax(0,1fr)_19.5rem]">
         <div className="min-w-0 space-y-2"><Label>Form</Label>
           <Select value={formId} onValueChange={v => { setFormId(v); setSkip(new Set()); }}><SelectTrigger><SelectValue /></SelectTrigger>

@@ -22,6 +22,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { SlitDial, StepBars, NEGATIVE } from "@/components/viz/Viz";
 import { ComplianceAccessGate } from "@/components/ComplianceAccessGate";
 import { ComplianceMonthGuide } from "@/components/ComplianceMonthGuide";
+import { ComplianceClients } from "@/components/ComplianceClients";
+import { useSessionState } from "@/lib/use-session-state";
 import { SiteRegistersLauncher } from "@/components/SiteRegistersLauncher";
 import { ComplianceFormLibrary } from "@/components/ComplianceFormLibrary";
 import { InsuranceHeadTiles } from "@/components/InsuranceHeadTiles";
@@ -127,6 +129,7 @@ function CompliancePage() {
   const now = new Date();
   const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const [ym, setYm] = useState(currentYm);
+  const [view, setView] = useSessionState<"month" | "client">("admin.compliance:view", "month");
   const [showExceptions, setShowExceptions] = useState(false);
   const [domain, setDomain] = useState<DomainKey | "all">("all");
   const [severity, setSeverity] = useState<Severity | "all">("all");
@@ -244,17 +247,33 @@ function CompliancePage() {
         }
       />
 
-      {/* 1. The month's statutory checklist: what to pay, by when, and the upload files. */}
-      <ComplianceMonthGuide ym={ym} />
-
-      {/* 2–3. Insurance registers beside the per-site monthly registers. */}
-      <div className="mb-4 grid grid-cols-1 gap-4 xl:grid-cols-2 [&>*]:!mb-0 [&>*]:min-w-0">
-        <InsuranceHeadTiles ym={ym} scope="posted" stacked />
-        <SiteRegistersLauncher ym={ym} />
+      {/* Two ways in: the whole month, or one client at a time (only clients with processed payroll). */}
+      <div role="tablist" aria-label="Compliance view" className="mb-4 inline-flex rounded-full bg-card p-1 ring-1 ring-border">
+        {([["month", "Month checklist"], ["client", "By client"]] as const).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
+            className={cn("rounded-full px-4 py-1.5 text-sm transition-colors", view === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+            {label}
+          </button>
+        ))}
       </div>
 
-      {/* 4. Employee forms (EPF Form 11, PF Form 2, ESIC 37, registers) — one employee at a time. */}
-      <ComplianceFormLibrary month={ym} />
+      {view === "client" ? (
+        <ComplianceClients ym={ym} />
+      ) : (
+        <>
+          {/* 1. The month's statutory checklist: what to pay, by when, and the upload files. */}
+          <ComplianceMonthGuide ym={ym} />
+
+          {/* 2–3. Insurance registers beside the per-site monthly registers. */}
+          <div className="mb-4 grid grid-cols-1 gap-4 xl:grid-cols-2 [&>*]:!mb-0 [&>*]:min-w-0">
+            <InsuranceHeadTiles ym={ym} scope="posted" stacked />
+            <SiteRegistersLauncher ym={ym} />
+          </div>
+
+          {/* 4. Employee forms (EPF Form 11, PF Form 2, ESIC 37, registers) — one employee at a time. */}
+          <ComplianceFormLibrary month={ym} />
+        </>
+      )}
 
       {/* 5. Not statutory: operational exceptions across modules, on demand. */}
       <div className="mb-3 mt-8 flex items-center gap-3">
