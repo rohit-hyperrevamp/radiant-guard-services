@@ -304,7 +304,7 @@ function EmployeeAttendanceLookupPage() {
           </div>
           <div className="grid grid-cols-[minmax(0,1.45fr)_1px_minmax(0,1fr)] items-center gap-1 rounded-xl border border-border/70 bg-background/60 p-1 sm:flex sm:rounded-2xl sm:p-1.5">
             <Select value={String(monthIdx)} onValueChange={(v) => setMonthIdx(Number(v))}>
-              <SelectTrigger className="h-10 w-full rounded-xl border-0 bg-transparent shadow-none focus:ring-0 sm:w-[128px]">
+              <SelectTrigger className="h-10 w-full rounded-xl border-0 bg-transparent shadow-none focus:ring-0 sm:w-auto sm:min-w-[128px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
