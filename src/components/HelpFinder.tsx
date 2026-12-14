@@ -85,10 +85,14 @@ export function HelpFinder({ mobile = false, inMenu = false }: { mobile?: boolea
   // Portalled to <body>: the admin shell has transformed ancestors that would break position: fixed.
   return createPortal(
     <>
+      {/* Blurred backdrop while the panel is open, so the help gets full attention; a tap outside closes it. */}
+      {open && (
+        <div aria-hidden="true" data-testid="help-finder-scrim" className="modal-scrim fixed inset-0 z-40 animate-in fade-in-0" onClick={() => setOpen(false)} />
+      )}
       {/* Fixed wrapper: global button styles set position: relative on buttons. */}
       {!(mobile && inMenu && !open) && (
       <div
-        className={cn("fixed z-40", mobile ? "right-4" : "bottom-6 right-6")}
+        className={cn("fixed z-[41]", mobile ? "right-4" : "bottom-6 right-6")}
         style={mobile ? { bottom: "calc(env(safe-area-inset-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 14px)" } : undefined}
       >
         <button
@@ -113,7 +117,7 @@ export function HelpFinder({ mobile = false, inMenu = false }: { mobile?: boolea
           aria-label="Help"
           data-testid="help-finder"
           className={cn(
-            "fixed z-40 flex max-h-[70dvh] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[24px] border border-border/60 bg-card text-foreground shadow-2xl",
+            "fixed z-[41] flex max-h-[70dvh] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[24px] border border-border/60 bg-card text-foreground shadow-2xl",
             mobile ? "inset-x-3 w-auto" : "bottom-[84px] right-6",
           )}
           style={mobile ? { bottom: "calc(env(safe-area-inset-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 74px)" } : undefined}
