@@ -3346,7 +3346,7 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
    row heights keep the two side-by-side columns aligned line for line. */
 [data-structure] [data-structure-header] { min-height: 9.75rem; }
 [data-structure] [data-rate-grid] thead tr { height: 2rem; }
-[data-structure] [data-rate-grid] tr[data-section-row] { height: 2.75rem; }
-[data-structure] [data-rate-grid] tr[data-line-row] { height: 3.5rem; }
-[data-structure] [data-rate-grid] tr[data-total-row] { height: 2.75rem; }
-
+[data-structure] [data-rate-grid] tr[data-section-row] { height: 3.5rem; }
+[data-structure] [data-rate-grid] tr[data-line-row] { height: 3.75rem; }
+[data-structure] [data-rate-grid] tr[data-total-row] { height: 3.25rem; }
+[data-structure] [data-rate-grid] tr[data-total-row] > td { padding-top: 0; padding-bottom: 0; }

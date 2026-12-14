@@ -6369,8 +6369,8 @@ function SalaryStructureCard({
           <td className="px-1 py-1.5 text-center">
             {earning ? (
               <Select value={payout} onValueChange={(v) => edit(section, idx, (l: ResourceComponent) => ({ ...l, payout: v === "monthly" ? undefined : (v as PayoutCycle) }))} disabled={!canEdit}>
-                <SelectTrigger className={cn("h-7 w-full rounded-full px-1.5 text-[10px] [&>svg]:h-3 [&>svg]:w-3", payout !== "monthly" ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200" : "text-muted-foreground")} aria-label={`When ${name} is paid`} title="When this earning is paid">
-                  <SelectValue />
+                <SelectTrigger className={cn("h-7 w-full rounded-full px-1.5 text-[10px] [&>svg]:h-3 [&>svg]:w-3", payout !== "monthly" ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200" : "text-muted-foreground")} aria-label={`When ${name} is paid`} title={`Paid ${PAYOUT_LABEL[payout].toLowerCase()}`}>
+                  <SelectValue>{({ monthly: "Mon", quarterly: "Qtr", half_yearly: "Half", yearly: "Year" } as Record<string, string>)[payout] ?? payout}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {PAYOUT_CYCLES.map((c) => <SelectItem key={c} value={c}>{PAYOUT_LABEL[c]}</SelectItem>)}
