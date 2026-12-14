@@ -543,7 +543,7 @@ type ContractDirectoryUnit = {
 
 type ContractDirectoryCustomer = { id: string; name: string };
 
-function useContractDirectory(enabled = true) {
+function useContractDirectory(enabled = true, keepUnitId: string | null = null) {
   const { data } = useQuery({
     queryKey: QK_CONTRACT_DIRECTORY,
     enabled,
@@ -589,7 +589,33 @@ function useContractDirectory(enabled = true) {
       };
     },
   });
-  return { units: data?.units ?? [], customers: data?.customers ?? [] };
+  // The contract being edited keeps its own site in the list even when that site is not active
+  // yet (a Sales draft's new site turns active only on approval) — otherwise the picker shows no
+  // site and a similar-named active site gets chosen by mistake.
+  const listed = !keepUnitId || (data?.units ?? []).some((u) => u.id === keepUnitId);
+  const { data: kept } = useQuery({
+    queryKey: [...QK_CONTRACT_DIRECTORY, "keep", keepUnitId],
+    enabled: enabled && !!data && !listed,
+    queryFn: async (): Promise<ContractDirectoryUnit | null> => {
+      const { data: row, error } = await supabase
+        .from("units" as never)
+        .select("id,code,name,customer_id,contract_start_date,contract_end_date,pan_number,gst_payable,gst_type,gst_number")
+        .eq("id", keepUnitId as string)
+        .maybeSingle();
+      if (error) throw error;
+      const r = row as Record<string, unknown> | null;
+      return r ? {
+        id: String(r.id), code: String(r.code ?? ""), name: String(r.name ?? ""),
+        customerId: r.customer_id ? String(r.customer_id) : null,
+        contractStartDate: r.contract_start_date ? String(r.contract_start_date) : "",
+        contractEndDate: r.contract_end_date ? String(r.contract_end_date) : "",
+        panNumber: String(r.pan_number ?? ""), gstPayable: Boolean(r.gst_payable),
+        gstType: String(r.gst_type ?? ""), gstNumber: String(r.gst_number ?? ""),
+      } : null;
+    },
+  });
+  const units = data?.units ?? [];
+  return { units: !listed && kept ? [kept, ...units] : units, customers: data?.customers ?? [] };
 }
 
 
@@ -4233,7 +4259,7 @@ function ContractFormDialog({
   canManageApproval: boolean;
   canSkipSteps?: boolean;
 }) {
-  const { units, customers } = useContractDirectory(open);
+  const { units, customers } = useContractDirectory(open, editing?.unitId || null);
   const serviceTypes = useServiceTypes();
   const payrollWindows = usePayrollWindows();
   const billingTypes = useBillingTypes();

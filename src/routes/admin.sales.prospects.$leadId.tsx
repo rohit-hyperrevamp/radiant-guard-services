@@ -52,7 +52,8 @@ function DealPage() {
   const quotesQ = useQuery({ queryKey: QK.leadQuotes(leadId), queryFn: () => fetchQuotes(leadId), enabled: session });
   const actsQ = useQuery({ queryKey: QK.activities(leadId), queryFn: () => fetchActivities(leadId), enabled: session });
   const reqQ = useQuery({ queryKey: QK.requirements(leadId), queryFn: () => fetchRequirements(leadId), enabled: session });
-  const dealQ = useQuery({ queryKey: QK.deal(leadId), queryFn: () => fetchDealState(leadId), enabled: session });
+  // The rate card is filled in Client Contracts (another page): re-read whenever the lead is opened or focused.
+  const dealQ = useQuery({ queryKey: QK.deal(leadId), queryFn: () => fetchDealState(leadId), enabled: session, staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: true });
   const [open, setOpen] = useState<Open>(null);
 
   const lead = leadQ.data;
