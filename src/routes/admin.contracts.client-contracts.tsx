@@ -1880,6 +1880,25 @@ export function settleSalaryLines(s: SalaryLines, allowanceTypes: AllowanceType[
 
 /** A fresh salary structure from the billing lines the user picked (copies — no link back). */
 /** "section|pay-item name" keys of every billing line (matches the Salary tick's name rule). */
+/** Stable fingerprint of one structure line (key order and numeric amounts normalised). */
+function lineFingerprint(l: unknown): string {
+  const o = (l ?? {}) as Record<string, unknown>;
+  return JSON.stringify(Object.keys(o).sort().reduce<Record<string, unknown>>((acc, k) => {
+    acc[k] = k === "amount" ? Number(o[k]) || 0 : o[k];
+    return acc;
+  }, {}));
+}
+
+/** Salary lines copied from billing, keyed "section|name" → fingerprint of the copy as placed in salary. */
+function linkSalaryLines(lines: SalaryLines | null, keyOf: (l: { name?: string }) => string): Map<string, string> {
+  const m = new Map<string, string>();
+  if (!lines) return m;
+  for (const sec of ["components", "benefits", "deductions", "employerContributions"] as const)
+    for (const l of lines[sec] as { name?: string }[]) m.set(`${sec}|${keyOf(l)}`, lineFingerprint(l));
+  return m;
+}
+const payKey = (l: { name?: string }) => standardPayItemName(String(l.name ?? "")).trim().toLowerCase().replace(/\s+/g, " ");
+
 function billingKeysOf(b: SalaryLines): string[] {
   const k = (l: { name?: string }) => standardPayItemName(String(l.name ?? "")).trim().toLowerCase().replace(/\s+/g, " ");
   return (["components", "benefits", "deductions", "employerContributions"] as const).flatMap((sec) => (b[sec] as { name?: string }[]).map((l) => `${sec}|${k(l)}`));
@@ -6645,13 +6664,15 @@ export function ResourceFormDialog({
   onOpenChange: (o: boolean) => void;
   initial: ContractResource | null;
   onSubmit: (r: ContractResource) => void;
-  variant?: "contract" | "wages";
+  /** proposal = built inside a sales proposal: nothing is saved until the proposal is saved. */
+  variant?: "contract" | "wages" | "proposal";
   subject?: WagesSubject | null;
   inline?: boolean;
   onChange?: (r: ContractResource) => void;
   readOnly?: boolean;
 }) {
   const isWages = variant === "wages";
+  const isProposal = variant === "proposal";
   const designations = useDesignations();
   const serviceTypes = useServiceTypes();
   const allowanceTypes = useAllowanceTypes();
@@ -6707,6 +6728,9 @@ export function ResourceFormDialog({
   // copied into the salary structure by default (untick to remove it there).
   const seenBillingRef = useRef<Set<string> | null>(null);
   const seenBillingBaseRef = useRef<ResourceComponent[] | null>(null); // the components array the editor opened with
+  // Salary lines that are still a copy of their billing line: they follow billing (amount, formula…) until the
+  // salary line itself is changed — then that line is independent. A saved salary structure is never linked.
+  const salaryLinkRef = useRef<Map<string, string>>(new Map());
   // Bumped on every load, so effects still holding the previous render's lines are skipped.
   const [loadNo, setLoadNo] = useState(0);
   /** Which deduction / employer line has its rule editor open. */
@@ -6764,7 +6788,9 @@ export function ResourceFormDialog({
       setInvoiceEdLabel(initial.invoiceEdLabel ?? "");
       // Default: no salary structure yet = an exact copy of billing (untick / edit afterwards).
       const billingNow: SalaryLines = { components: nextComponents, benefits: nextBenefits, deductions: nextDeductions, employerContributions: nextEmployerContributions };
-      setSalaryLines(initial.salaryStructure ? cloneSalaryLines(initial.salaryStructure) : isWages ? null : salaryLinesFromBilling(billingNow, () => true));
+      const openedSalary = initial.salaryStructure ? cloneSalaryLines(initial.salaryStructure) : isWages ? null : salaryLinesFromBilling(billingNow, () => true);
+      setSalaryLines(openedSalary);
+      salaryLinkRef.current = initial.salaryStructure ? new Map() : linkSalaryLines(openedSalary, payKey);
       seenBillingRef.current = new Set(billingKeysOf(billingNow));
       seenBillingBaseRef.current = nextComponents;
       setResourceBaselineSnapshot(serializeContractResources([{ ...initial, otMultiplier: Number(initial.otMultiplier ?? 1) || 1, otBasis: initial.otBasis ?? "components", otFormula: initial.otFormula ?? "", otEsi: initial.otEsi?.enabled ? { ...initial.otEsi } : null, components: nextComponents, benefits: nextBenefits, deductions: nextDeductions, employerContributions: nextEmployerContributions, roundOffFinal: initial.roundOffFinal === true, roundOffTotals: { ...(initial.roundOffTotals ?? {}) } }]));
@@ -6800,7 +6826,9 @@ export function ResourceFormDialog({
       setRoundOffFinal(false);
       setRoundTotals({});
       // New role: salary starts as a copy of billing and follows every billing line added while building it.
-      setSalaryLines(isWages ? null : salaryLinesFromBilling({ components: nextComponents, benefits: [], deductions: [], employerContributions: [] }, () => true));
+      const newSalary = isWages ? null : salaryLinesFromBilling({ components: nextComponents, benefits: [], deductions: [], employerContributions: [] }, () => true);
+      setSalaryLines(newSalary);
+      salaryLinkRef.current = linkSalaryLines(newSalary, payKey);
       seenBillingRef.current = new Set(billingKeysOf({ components: nextComponents, benefits: [], deductions: [], employerContributions: [] }));
       seenBillingBaseRef.current = nextComponents;
       setResourceBaselineSnapshot(serializeContractResources([{ designationId: "", serviceTypeId: "", quantity: 1, shiftHours: 8, components: nextComponents, payrollDayBaseId: null, billingDayBaseId: null, benefits: [], deductions: [], employerContributions: [], roundOffFinal: false, roundOffTotals: {} }]));
@@ -7725,6 +7753,11 @@ export function ResourceFormDialog({
     section === "components" ? components : section === "benefits" ? benefits : section === "deductions" ? deductions : employerContributions;
   const copyLine = <L extends ResourceComponent | BenefitItem>(l: L): L =>
     ("costComponentId" in l ? cloneBenefitItem(l as BenefitItem) : { ...l, amount: Number(l.amount) || 0 }) as L;
+  /** The salary copy of one billing line, normalised exactly like "Copy billing to salary". */
+  const freshOf = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem): ResourceComponent | BenefitItem =>
+    (salaryLinesFromBilling({ components: [], benefits: [], deductions: [], employerContributions: [], [section]: [l] } as SalaryLines, () => true)[section] as (ResourceComponent | BenefitItem)[])[0] ?? copyLine(l);
+  const linkLine = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem) =>
+    salaryLinkRef.current.set(`${section}|${salaryKeyOf(l)}`, lineFingerprint(l));
   const setInSalary = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem, on: boolean) => {
     preserveDialogScroll(() =>
       setSalaryLines((prev) => {
@@ -7735,7 +7768,13 @@ export function ResourceFormDialog({
         // Keep billing order: billing lines that are (or now become) in salary, then salary-only lines.
         const ordered = billingOf(section)
           .filter((b) => (salaryKeyOf(b) === key ? on : current.some((x) => salaryKeyOf(x) === salaryKeyOf(b))))
-          .map((b) => current.find((x) => salaryKeyOf(x) === salaryKeyOf(b)) ?? copyLine(b));
+          .map((b) => {
+            const have = current.find((x) => salaryKeyOf(x) === salaryKeyOf(b));
+            if (have) return have;
+            const copy = freshOf(section, b);
+            linkLine(section, copy);
+            return copy;
+          });
         const extra = current.filter((x) => !billingKeys.includes(salaryKeyOf(x)));
         const next = { ...base, [section]: [...ordered, ...extra] } as SalaryLines;
         const empty = next.components.length + next.benefits.length + next.deductions.length + next.employerContributions.length === 0;
@@ -7761,14 +7800,42 @@ export function ResourceFormDialog({
         if (!seen.has(k)) { seen.add(k); added.push([section, l]); }
       }
     }
-    if (!added.length || !canEditSalary) return;
+    if (!canEditSalary) return;
+    const links = salaryLinkRef.current;
     setSalaryLines((prev) => {
+      let changed = false;
       const next: SalaryLines = prev ? { ...prev } : { components: [], benefits: [], deductions: [], employerContributions: [] };
       for (const [section, l] of added) {
         const list = next[section] as (ResourceComponent | BenefitItem)[];
-        if (!list.some((x) => salaryKeyOf(x) === salaryKeyOf(l))) (next as Record<string, unknown>)[section] = [...list, copyLine(l)];
+        if (!list.some((x) => salaryKeyOf(x) === salaryKeyOf(l))) {
+          const copy = freshOf(section, l);
+          links.set(`${section}|${salaryKeyOf(copy)}`, lineFingerprint(copy));
+          (next as Record<string, unknown>)[section] = [...list, copy];
+          changed = true;
+        }
       }
-      return next;
+      // Linked salary lines follow their billing line (amount, formula, rounding…) until changed in salary.
+      for (const section of ["components", "benefits", "deductions", "employerContributions"] as const) {
+        const list = next[section] as (ResourceComponent | BenefitItem)[];
+        let touched = false;
+        const synced = list.flatMap((x): (ResourceComponent | BenefitItem)[] => {
+          const k = `${section}|${salaryKeyOf(x)}`;
+          const link = links.get(k);
+          if (link == null || lineFingerprint(x) !== link) return [x]; // not a copy, or edited in salary
+          const b = (billingNow[section] as (ResourceComponent | BenefitItem)[]).find((y) => salaryKeyOf(y) === salaryKeyOf(x));
+          if (!b) { links.delete(k); seen.delete(k); touched = true; return []; } // billing line removed → its untouched copy goes too
+          const fresh = { ...freshOf(section, b) } as ResourceComponent | BenefitItem;
+          // Keep the salary-only payout cycle the copy already has.
+          if ((x as { payout?: unknown }).payout !== undefined) (fresh as { payout?: unknown }).payout = (x as { payout?: unknown }).payout;
+          const f = lineFingerprint(fresh);
+          if (f === link) return [x];
+          links.set(k, f);
+          touched = true;
+          return [fresh];
+        });
+        if (touched) { (next as Record<string, unknown>)[section] = synced; changed = true; }
+      }
+      return changed ? next : prev;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [components, benefits, deductions, employerContributions]);
@@ -7788,7 +7855,11 @@ export function ResourceFormDialog({
     ) : null;
   const copyAllToSalary = () =>
     preserveDialogScroll(() =>
-      setSalaryLines(salaryLinesFromBilling({ components, benefits, deductions, employerContributions }, () => true)),
+      setSalaryLines(() => {
+        const all = salaryLinesFromBilling({ components, benefits, deductions, employerContributions }, () => true);
+        salaryLinkRef.current = linkSalaryLines(all, payKey);
+        return all;
+      }),
     );
 
   const dayBaseHint = (p: { method: string; fixedDays?: number | null }) =>
@@ -8882,14 +8953,18 @@ export function ResourceFormDialog({
               ? "View Resource (present rate — locked)"
               : isWages
                 ? initial?.id ? "Edit Wages" : "Add Wages"
-                : initial?.id ? "Edit Resource" : "Add Resource"}
+                : isProposal
+                  ? "Billing & salary for this proposal"
+                  : initial?.id ? "Edit Resource" : "Add Resource"}
           </DialogTitle>
           <DialogDescription>
             {readOnly
               ? "This is the locked present rate. To change it, use Copy as revised rate on the resource card."
               : isWages
                 ? "Configure this employee's own wage sheet — shift hours, payroll days and wage components."
-                : "Map a designation, service type and quantity, then configure wage components."}
+                : isProposal
+                  ? "Build what the client pays (Billing) and what payroll pays (Salary). It goes onto the contract exactly as built once leadership approves — nothing is saved until you save the proposal."
+                  : "Map a designation, service type and quantity, then configure wage components."}
           </DialogDescription>
         </DialogHeader>
 
@@ -8928,9 +9003,10 @@ export function ResourceFormDialog({
             <Button
               type="button"
               data-force-enabled={resourceHasChanges ? "true" : undefined}
+              data-no-confirm={isProposal ? "true" : undefined}
               onClick={handleSubmit}
             >
-              {initial?.id ? "Save Resource" : "Add Resource"}
+              {isProposal ? "Use in proposal" : initial?.id ? "Save Resource" : "Add Resource"}
             </Button>
           )}
         </DialogFooter>

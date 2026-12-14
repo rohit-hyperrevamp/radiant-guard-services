@@ -64,7 +64,7 @@ export function SalesTeamCard() {
   return (
     <Shell eyebrow="Sales" title="Sales team" badge={`${s.open} open`}>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        {tile("Open leads", s.open, `${inr(s.openValue)} / month`, { tab: "pipeline" })}
+        {tile("Open prospects", s.open, `${inr(s.openValue)} / month`, { tab: "pipeline" })}
         {tile("Won this month", s.won, `${inr(s.wonValue)} / month`, { tab: "won" })}
         {tile("Need attention", s.stale, "Open the list to alert reps", { tab: "attention" })}
       </div>
@@ -96,7 +96,7 @@ export function MySalesCard() {
             <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-2.5 text-sm">
               <BellRing className="h-4 w-4 shrink-0 text-amber-600" />
               <Link to="/admin/sales/prospects/$leadId" params={{ leadId: a.lead_id }} className="min-w-0 flex-1">
-                <span className="font-medium">{a.company_name ?? "Lead"}</span> — {a.message}
+                <span className="font-medium">{a.company_name ?? "Prospect"}</span> — {a.message}
               </Link>
               <AcknowledgeButton alert={a} />
             </li>

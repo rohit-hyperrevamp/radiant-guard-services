@@ -114,7 +114,7 @@ function SalesDashboard() {
               <li key={a.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
                 <BellRing className="h-4 w-4 text-amber-600" />
                 <Link to="/admin/sales/prospects/$leadId" params={{ leadId: a.lead_id }} className="min-w-0 flex-1 hover:text-primary">
-                  <span className="font-medium">{a.company_name ?? "Lead"}</span> — {a.message}
+                  <span className="font-medium">{a.company_name ?? "Prospect"}</span> — {a.message}
                 </Link>
                 <AcknowledgeButton alert={a} />
               </li>
@@ -177,7 +177,7 @@ function SalesDashboard() {
               </div>
             )}
           </DashCard>
-          <DashCard title={`Needs attention (${stats.attention.length})`} subtitle="Send the rep an alert; they acknowledge it on the lead">
+          <DashCard title={`Needs attention (${stats.attention.length})`} subtitle="Send the rep an alert; they acknowledge it on the prospect">
             {stats.attention.length === 0 ? <p className="text-sm text-muted-foreground">Everything is moving.</p> : (
               <ul className="max-h-96 divide-y divide-border overflow-y-auto">
                 {stats.attention.slice(0, 25).map((a) => (

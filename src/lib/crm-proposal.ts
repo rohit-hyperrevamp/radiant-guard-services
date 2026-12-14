@@ -132,3 +132,23 @@ export function proposalMailto(doc: ProposalDoc, to: string): string {
   ].filter((l, i, all) => !(l === "" && all[i - 1] === ""));
   return `mailto:${encodeURIComponent(to.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.join("\n"))}`;
 }
+
+/** wa.me link to the client's phone with the proposal summary ready to send (the rep attaches the PDF and presses send). */
+export function proposalWhatsApp(doc: ProposalDoc, phone: string): string | null {
+  let digits = phone.replace(/\D/g, "");
+  if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+  if (digits.length === 10) digits = `91${digits}`;
+  if (digits.length < 11) return null;
+  const total = proposalTotal(doc.lines);
+  const lines = doc.lines.map((l) => `• ${l.quantity} × ${l.designation_label}${l.site_name ? ` at ${l.site_name}` : ""}, ${l.shift_hours}-hour shift: ${money(l.billing_rate)} per person per month`);
+  const text = [
+    `Dear ${doc.contactName || "Sir/Madam"},`,
+    `Our proposal for security services (${doc.quoteNo} v${doc.version}):`,
+    ...lines,
+    `Total per month (before GST): ${money(total)}`,
+    doc.validUntil ? `Valid until: ${dateText(doc.validUntil)}` : "",
+    "The PDF is attached. Please let us know if you would like any changes.",
+    `${doc.repName} — ${COMPANY_NAME}`,
+  ].filter(Boolean).join("\n");
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}

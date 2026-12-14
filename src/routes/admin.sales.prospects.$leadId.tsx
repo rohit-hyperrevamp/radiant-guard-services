@@ -87,7 +87,7 @@ function DealPage() {
       const { error } = await crmDb.from("crm_leads").delete().eq("id", leadId);
       if (error) throw new Error(error.message);
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Lead deleted"); navigate({ to: "/admin/sales/prospects", search: {} }); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Prospect deleted"); navigate({ to: "/admin/sales/prospects", search: {} }); },
     onError: (e) => toast.error(errorText(e, "Could not delete")),
   });
 
@@ -95,7 +95,7 @@ function DealPage() {
   if (leadQ.error) return <p className="p-6 text-sm text-destructive">{(leadQ.error as Error).message}</p>;
   if (!lead) return (
     <div className="p-6">
-      <p className="text-sm text-muted-foreground">This lead is not there, or it belongs to another rep.</p>
+      <p className="text-sm text-muted-foreground">This prospect is not there, or it belongs to another rep.</p>
       <Link to="/admin/sales/prospects" search={{}} className="text-sm text-primary">Back to leads</Link>
     </div>
   );
@@ -120,7 +120,7 @@ function DealPage() {
         eyebrow={lead.lead_code}
         title={lead.company_name}
         description={[stage?.label, lead.owner_name && `Owner: ${lead.owner_name}`, [lead.city, lead.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
-        crumbs={[{ label: "Sales & Marketing" }, { label: "Leads", to: "/admin/sales/prospects" }, { label: lead.lead_code }]}
+        crumbs={[{ label: "Sales & Marketing" }, { label: "Prospects", to: "/admin/sales/prospects" }, { label: lead.lead_code }]}
         actions={<Button variant="outline" asChild><Link to="/admin/sales/prospects" search={{}}><ArrowLeft className="mr-1.5 h-4 w-4" /> Back</Link></Button>}
       />
 
@@ -144,7 +144,7 @@ function DealPage() {
             )}
             <RowActionsMenu actions={[
               { label: "Mark as lost", icon: RotateCcw, onClick: () => setOpen("lost"), hidden: closed || pending },
-              { label: "Delete lead", icon: Trash2, destructive: true, hidden: !me.data?.can_delete || !!stage?.is_won,
+              { label: "Delete prospect", icon: Trash2, destructive: true, hidden: !me.data?.can_delete || !!stage?.is_won,
                 onClick: () => { if (window.confirm(`Delete ${lead.company_name}? This cannot be undone.`)) del.mutate(); } },
             ]} />
           </div>

@@ -2,7 +2,7 @@
 // one crm_* database call so nothing is left half done.
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Download, Mail, Plus, Send, Trash2, X, XCircle } from "lucide-react";
+import { CheckCircle2, Download, Handshake, Mail, MessageCircle, Plus, Send, Trash2, X, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import {
   crmRpc, fetchDesignations, fetchQuoteLines, inr, QK, structureRates, templateStructure,
   type CrmLead, type CrmQuote, type CrmQuoteLine, type CrmRequirement, type RateStructure, type RateTemplate,
 } from "@/lib/crm";
-import { printProposal, proposalMailto, proposalTotal, type ProposalDoc } from "@/lib/crm-proposal";
+import { printProposal, proposalMailto, proposalTotal, proposalWhatsApp, type ProposalDoc } from "@/lib/crm-proposal";
 import { Field } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
 import { ResourceFormDialog, contractResourceToRow, mapContractResourceRow, useAllowanceTypes, type ContractResource } from "@/routes/admin.contracts.client-contracts";
@@ -196,6 +196,7 @@ export function ProposalEditorDialog({
         {building ? (
           <ResourceFormDialog
             open
+            variant="proposal"
             onOpenChange={(o) => { if (!o) setBuilding(null); }}
             initial={building.structure?.resource
               ? { ...mapContractResourceRow({ ...building.structure.resource, id: undefined } as Record<string, unknown>), id: undefined }
@@ -283,14 +284,23 @@ export function proposalDoc(lead: CrmLead, quote: CrmQuote, lines: CrmQuoteLine[
 export function SendProposalDialog({ lead, quote, repName, onClose }: { lead: CrmLead; quote: CrmQuote; repName: string; onClose: () => void }) {
   const qc = useQueryClient();
   const linesQ = useQuery({ queryKey: QK.quoteLines(quote.id), queryFn: () => fetchQuoteLines(quote.id) });
-  const [to, setTo] = useState(lead.contact_email);
-  const [via, setVia] = useState("email");
+  const [via, setVia] = useState<"email" | "whatsapp" | "by hand">("email");
+  const [email, setEmail] = useState(lead.contact_email ?? "");
+  const [phone, setPhone] = useState(lead.contact_phone ?? "");
   const doc = linesQ.data ? proposalDoc(lead, quote, linesQ.data, repName) : null;
+  const waLink = doc && phone.trim() ? proposalWhatsApp(doc, phone) : null;
+  // What the timeline records: the email for email, the phone number for WhatsApp, nothing for in person.
+  const sentTo = via === "email" ? email.trim() : via === "whatsapp" ? phone.trim() : "";
   const sent = useMutation({
-    mutationFn: () => crmRpc("crm_mark_proposal_sent", { _quote: quote.id, _sent_to: to.trim(), _via: via }),
+    mutationFn: () => crmRpc("crm_mark_proposal_sent", { _quote: quote.id, _sent_to: sentTo, _via: via }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Marked as sent"); onClose(); },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const how: { v: typeof via; label: string; icon: typeof Mail }[] = [
+    { v: "email", label: "Email", icon: Mail },
+    { v: "whatsapp", label: "WhatsApp", icon: MessageCircle },
+    { v: "by hand", label: "In person", icon: Handshake },
+  ];
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md">
@@ -303,19 +313,38 @@ export function SendProposalDialog({ lead, quote, repName, onClose }: { lead: Cr
           </li>
           <li className="rounded-2xl border border-border p-3">
             <div className="mb-2 font-medium">2. Send it to the client</div>
-            <Input type="email" value={to} placeholder="Client email" onChange={(e) => setTo(e.target.value)} />
-            <Button asChild variant="outline" className="mt-2 w-full" disabled={!doc}>
-              <a href={doc ? proposalMailto(doc, to) : undefined} onClick={() => setVia("email")}><Mail className="mr-1.5 h-4 w-4" /> Open email (attach the PDF)</a>
-            </Button>
-            <Select value={via} onValueChange={setVia}>
-              <SelectTrigger className="mt-2" aria-label="Sent by"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="email">Sent by email</SelectItem><SelectItem value="whatsapp">Sent on WhatsApp</SelectItem><SelectItem value="by hand">Handed over in person</SelectItem></SelectContent>
-            </Select>
+            <div className="mb-2 grid grid-cols-3 gap-1 rounded-full border border-border bg-muted/40 p-1" role="radiogroup" aria-label="How it was sent">
+              {how.map((h) => (
+                <button key={h.v} type="button" role="radio" aria-checked={via === h.v} onClick={() => setVia(h.v)}
+                  className={cn("flex items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-medium transition-colors",
+                    via === h.v ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                  <h.icon className="h-3.5 w-3.5" /> {h.label}
+                </button>
+              ))}
+            </div>
+            {via === "email" ? (
+              <>
+                <Input type="email" value={email} placeholder="Client email" onChange={(e) => setEmail(e.target.value)} />
+                <Button asChild variant="outline" className="mt-2 w-full" disabled={!doc || !email.trim()}>
+                  <a href={doc && email.trim() ? proposalMailto(doc, email) : undefined}><Mail className="mr-1.5 h-4 w-4" /> Open email (attach the PDF)</a>
+                </Button>
+              </>
+            ) : via === "whatsapp" ? (
+              <>
+                <Input inputMode="tel" value={phone} placeholder="Client WhatsApp number" onChange={(e) => setPhone(e.target.value)} />
+                <Button asChild variant="outline" className="mt-2 w-full" disabled={!waLink}>
+                  <a href={waLink ?? undefined} target="_blank" rel="noreferrer"><MessageCircle className="mr-1.5 h-4 w-4" /> Open WhatsApp (attach the PDF)</a>
+                </Button>
+                {!waLink && phone.trim() ? <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">Enter a 10-digit mobile number.</p> : null}
+              </>
+            ) : (
+              <p className="text-xs text-muted-foreground">Hand the printed proposal to the client, then press “I sent it”.</p>
+            )}
           </li>
         </ol>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Not yet</Button>
-          <Button onClick={() => sent.mutate()} disabled={sent.isPending}><Send className="mr-1.5 h-4 w-4" /> 3. I sent it</Button>
+          <Button onClick={() => sent.mutate()} disabled={sent.isPending || (via !== "by hand" && !sentTo)}><Send className="mr-1.5 h-4 w-4" /> 3. I sent it</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -401,7 +430,7 @@ export function ContractDraftDialog({
       name: s ? `${lead.company_name} — ${s}` : lead.company_name, address: lead.address, city: lead.city, state: lead.state, pincode: lead.pincode, branch_id: "",
     };
   }));
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10); // India date
   const [c, setC] = useState({ start: previous[0]?.start_date ?? today, end: previous[0]?.end_date ?? "", window: "", billing: "", service: "", gst: "csgst" });
   useEffect(() => { if (!c.window && windows.data?.length === 1) setC((x) => ({ ...x, window: windows.data![0].id })); }, [windows.data, c.window]);
   const updSite = (i: number, p: Partial<SiteChoice>) => setSites(sites.map((s, j) => (j === i ? { ...s, ...p } : s)));
@@ -420,8 +449,13 @@ export function ContractDraftDialog({
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Contract draft ready"); onClose(); },
     onError: (e) => toast.error(errorText(e, "Could not build the draft")),
   });
-  const ready = !!c.start && !!c.window && (orgMode === "existing" ? !!customerId : org.name.trim().length > 1)
-    && sites.every((s) => (s.mode === "existing" && orgMode === "existing" ? !!s.unit_id : s.name.trim().length > 1));
+  const missing = [
+    orgMode === "existing" ? (!customerId ? "client" : "") : org.name.trim().length > 1 ? "" : "client name",
+    sites.every((s) => (s.mode === "existing" && orgMode === "existing" ? !!s.unit_id : s.name.trim().length > 1)) ? "" : orgMode === "existing" ? "site" : "site name",
+    c.start ? "" : "start date",
+    c.window ? "" : "payroll window",
+  ].filter(Boolean);
+  const ready = missing.length === 0;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -439,7 +473,7 @@ export function ContractDraftDialog({
             <Picker items={orgs.data ?? []} value={customerId} onChange={(id) => { setCustomerId(id); setSites(sites.map((s) => ({ ...s, unit_id: null }))); }} placeholder={orgs.isLoading ? "Loading…" : "Choose the client"} />
           ) : (
             <div className="grid gap-2 sm:grid-cols-2">
-              <Field label="Name" className="sm:col-span-2"><Input value={org.name} onChange={(e) => setOrg({ ...org, name: e.target.value })} /></Field>
+              <Field label="Name *" className="sm:col-span-2"><Input value={org.name} onChange={(e) => setOrg({ ...org, name: e.target.value })} /></Field>
               <Field label="GSTIN"><Input value={org.gstin} onChange={(e) => setOrg({ ...org, gstin: e.target.value.toUpperCase() })} /></Field>
               <Field label="PAN"><Input value={org.pan} onChange={(e) => setOrg({ ...org, pan: e.target.value.toUpperCase() })} /></Field>
               <Field label="Billing address" className="sm:col-span-2"><Input value={org.address} onChange={(e) => setOrg({ ...org, address: e.target.value })} /></Field>
@@ -460,7 +494,7 @@ export function ContractDraftDialog({
                 placeholder={customerId ? `Choose the site (${unitOpts.length})` : "Choose the client first"} />
             ) : (
               <div className="grid gap-2 sm:grid-cols-2">
-                <Field label="Site name" className="sm:col-span-2"><Input value={s.name} onChange={(e) => updSite(i, { name: e.target.value })} /></Field>
+                <Field label="Site name *" className="sm:col-span-2"><Input value={s.name} onChange={(e) => updSite(i, { name: e.target.value })} /></Field>
                 <Field label="Site address" className="sm:col-span-2"><Input value={s.address} onChange={(e) => updSite(i, { address: e.target.value })} /></Field>
                 <Field label="City"><Input value={s.city} onChange={(e) => updSite(i, { city: e.target.value })} /></Field>
                 <Field label="State"><Input value={s.state} onChange={(e) => updSite(i, { state: e.target.value })} /></Field>
@@ -481,9 +515,9 @@ export function ContractDraftDialog({
         <section className="space-y-3 rounded-2xl border border-border p-3">
           <div className="text-sm font-semibold">3. Contract</div>
           <div className="grid gap-2 sm:grid-cols-2">
-            <Field label="Start date"><Input type="date" value={c.start} onChange={(e) => setC({ ...c, start: e.target.value })} /></Field>
+            <Field label="Start date *"><Input type="date" value={c.start} onChange={(e) => setC({ ...c, start: e.target.value })} /></Field>
             <Field label="End date (optional)"><Input type="date" value={c.end} onChange={(e) => setC({ ...c, end: e.target.value })} /></Field>
-            <Field label="Payroll window"><OptSelect value={c.window} onChange={(v) => setC({ ...c, window: v })} opts={windows.data ?? []} placeholder="Choose" /></Field>
+            <Field label="Payroll window *"><OptSelect value={c.window} onChange={(v) => setC({ ...c, window: v })} opts={windows.data ?? []} placeholder="Choose" /></Field>
             <Field label="GST">
               <Select value={c.gst} onValueChange={(v) => setC({ ...c, gst: v })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -495,6 +529,7 @@ export function ContractDraftDialog({
           </div>
         </section>
         <DialogFooter>
+          {missing.length ? <p className="mr-auto self-center text-xs text-amber-700 dark:text-amber-300">Still needed: {missing.join(", ")}</p> : null}
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={() => build.mutate()} disabled={!ready || build.isPending}>{build.isPending ? "Building…" : previous.length ? "Build again" : "Build draft"}</Button>
         </DialogFooter>

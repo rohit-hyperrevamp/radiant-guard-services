@@ -7,14 +7,22 @@ import { Check, ChevronDown, ChevronUp, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useDialogDirty, useDialogPortalContainer } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { buildSearchHay, compileSearch } from "@/lib/search-match";
+import { buildSearchHay, compileSearch, searchScore, searchTokens } from "@/lib/search-match";
 import { ScrollingText } from "@/components/ScrollingText";
 
 const SelectSearchContext = React.createContext<{
   query: string;
+  /** Deferred query used for filtering and ranking. */
+  ranked: string;
   setQuery: (query: string) => void;
   test: ReturnType<typeof compileSearch>;
 } | null>(null);
+
+/** Visible options in the order shown (search ranking moves them with CSS `order`). */
+function visibleItemsInOrder(root: Element | null | undefined): HTMLElement[] {
+  const items = Array.from(root?.querySelectorAll<HTMLElement>('[data-slot="select-item"]:not([data-disabled]):not([hidden])') ?? []);
+  return items.map((el, i) => ({ el, i, o: Number(el.style.order || 0) })).sort((a, b) => a.o - b.o || a.i - b.i).map((x) => x.el);
+}
 
 function optionText(node: React.ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -39,7 +47,7 @@ const Select = ({ onValueChange, onOpenChange, ...props }: React.ComponentProps<
   const [query, setQuery] = React.useState("");
   const deferredQuery = React.useDeferredValue(query);
   const test = React.useMemo(() => compileSearch(deferredQuery), [deferredQuery]);
-  const search = React.useMemo(() => ({ query, setQuery, test }), [query, test]);
+  const search = React.useMemo(() => ({ query, ranked: deferredQuery, setQuery, test }), [query, deferredQuery, test]);
 
   return (
     <SelectSearchContext.Provider value={search}>
@@ -146,7 +154,7 @@ const SelectContent = React.forwardRef<
             search?.setQuery((search?.query ?? "") + event.key);
             inputRef.current?.focus();
           } else if (event.key === "ArrowUp") {
-            const first = event.currentTarget.querySelector('[data-slot="select-item"]:not([data-disabled]):not([hidden])');
+            const first = visibleItemsInOrder(event.currentTarget)[0];
             if (event.target === first) {
               event.preventDefault();
               event.stopPropagation();
@@ -169,10 +177,15 @@ const SelectContent = React.forwardRef<
                   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                     event.preventDefault();
                     const content = event.currentTarget.closest('[data-slot="select-content"]');
-                    const items = content?.querySelectorAll<HTMLElement>('[data-slot="select-item"]:not([data-disabled]):not([hidden])');
-                    const item = event.key === "ArrowDown" ? items?.[0] : items?.[items.length - 1];
+                    const items = visibleItemsInOrder(content);
+                    const item = event.key === "ArrowDown" ? items[0] : items[items.length - 1];
                     item?.focus();
-                  } else if (event.key === "Enter") event.preventDefault();
+                  } else if (event.key === "Enter") {
+                    // Enter picks the best match (top of the ranked list).
+                    event.preventDefault();
+                    const content = event.currentTarget.closest('[data-slot="select-content"]');
+                    if (search.query.trim()) visibleItemsInOrder(content)[0]?.click();
+                  }
                   else if (event.key === "Tab") event.preventDefault();
                 }} />
             </div>
@@ -181,13 +194,13 @@ const SelectContent = React.forwardRef<
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport
           className={cn(
-            "max-h-[min(18rem,var(--radix-select-content-available-height))] overflow-y-auto overscroll-contain p-1",
+            "flex flex-col max-h-[min(18rem,var(--radix-select-content-available-height))] overflow-y-auto overscroll-contain p-1",
             position === "popper" &&
               "w-full min-w-[var(--radix-select-trigger-width)]",
           )}
         >
           {children}
-          {showSearch && !hasMatches && <p className="px-3 py-4 text-center text-sm text-muted-foreground" role="status">No matches.</p>}
+          {showSearch && !hasMatches && <p style={{ order: 100000 }} className="px-3 py-4 text-center text-sm text-muted-foreground" role="status">No matches.</p>}
         </SelectPrimitive.Viewport>
         <SelectScrollDownButton />
       </SelectPrimitive.Content>
@@ -216,11 +229,15 @@ const SelectItem = React.forwardRef<
   const text = textValue ?? optionText(children);
   const hay = React.useMemo(() => buildSearchHay([text, props.value]), [text, props.value]);
   const hidden = Boolean(search?.test && !search.test(hay));
+  // Rank like every search box: exact → starts with → word start → partial (searchScore); no query = list order.
+  const order = !hidden && search?.ranked && searchTokens(search.ranked).length
+    ? Math.min(99999, Math.round(searchScore(search.ranked, [text]))) : undefined;
   return (
   <SelectPrimitive.Item
     data-slot="select-item"
     ref={ref}
     hidden={hidden}
+    style={order != null && Number.isFinite(order) ? { ...props.style, order } : props.style}
     disabled={disabled || hidden}
     textValue={text}
     className={cn(

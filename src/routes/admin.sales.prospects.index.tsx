@@ -34,9 +34,9 @@ export const Route = createFileRoute("/admin/sales/prospects/")({
   head: () => ({
     meta: [
       { title: "Prospects — Radiant Sales" },
-      { name: "description", content: "Every lead from first call to won or lost." },
+      { name: "description", content: "Every prospect from first call to won or lost." },
       { property: "og:title", content: "Leads — Radiant Sales" },
-      { property: "og:description", content: "Every lead from first call to won or lost." },
+      { property: "og:description", content: "Every prospect from first call to won or lost." },
     ],
   }),
   component: LeadsPage,
@@ -143,10 +143,10 @@ function LeadsPage() {
 
       <RegisterCard
         title={viewAll ? "All prospects" : "My prospects"}
-        subtitle="Open a lead to see its next step"
+        subtitle="Open a prospect to see its next step"
         actions={canExport("sales_marketing") ? <Button variant="outline" onClick={exportCsv}><Download className="mr-1.5 h-4 w-4" /> Export</Button> : undefined}
         tabs={
-          <RegisterTabs label="Lead status" value={activeTab} onChange={(v) => pickTab(v as Tab)} items={[
+          <RegisterTabs label="Prospect status" value={activeTab} onChange={(v) => pickTab(v as Tab)} items={[
             { value: "new", label: "New", count: count("new") },
             { value: "pipeline", label: "In progress", count: count("pipeline") },
             { value: "attention", label: "Need attention", count: count("attention") },
@@ -170,7 +170,7 @@ function LeadsPage() {
           </div>
         }
         search={<RegisterSearch value={q} onChange={setQ} placeholder="Search client, contact, city…" />}
-        count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "lead" : "leads"}`}
+        count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "prospect" : "prospects"}`}
       >
         <div className="overflow-x-clip">
           <table className="ios-table w-full text-sm">
@@ -226,7 +226,7 @@ function LeadsPage() {
             </tbody>
           </table>
         </div>
-        <DataPagination {...pg} label="leads" />
+        <DataPagination {...pg} label="prospects" />
       </RegisterCard>
 
       {createOpen && <NewLeadDialog viewAll={viewAll} meId={me.data?.candidate_id ?? null} onClose={() => setCreateOpen(false)} onCreated={(id) => navigate({ to: "/admin/sales/prospects/$leadId", params: { leadId: id } })} />}
@@ -252,13 +252,13 @@ function NewLeadDialog({ viewAll, meId, onClose, onCreated }: { viewAll: boolean
       _lead: { ...f, owner_id: ownerId ?? "" },
       _requirements: reqs.filter((r) => r.designation_id).map((r) => ({ ...r, quantity: Number(r.quantity) || 1, shift_hours: Number(r.shift_hours) || 8 })),
     }),
-    onSuccess: (id) => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Lead added — leadership has been told"); onClose(); onCreated(String(id)); },
+    onSuccess: (id) => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Prospect added — leadership has been told"); onClose(); onCreated(String(id)); },
     onError: (e) => toast.error(errorText(e, "Could not add")),
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto sm:max-w-xl">
-        <DialogHeader><DialogTitle>New lead</DialogTitle><DialogDescription>Who is the client, and what do they need?</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>New prospect</DialogTitle><DialogDescription>Who is the client, and what do they need?</DialogDescription></DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Client / company name" className="sm:col-span-2"><Input value={f.company_name} onChange={set("company_name")} autoFocus /></Field>
           <Field label="Contact person"><Input value={f.contact_name} onChange={set("contact_name")} /></Field>
@@ -296,7 +296,7 @@ function NewLeadDialog({ viewAll, meId, onClose, onCreated }: { viewAll: boolean
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={f.company_name.trim().length < 2 || create.isPending} onClick={() => create.mutate()}>{create.isPending ? "Saving…" : "Add lead"}</Button>
+          <Button disabled={f.company_name.trim().length < 2 || create.isPending} onClick={() => create.mutate()}>{create.isPending ? "Saving…" : "Add prospect"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

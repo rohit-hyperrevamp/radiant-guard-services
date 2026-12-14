@@ -204,7 +204,7 @@ export function AlertBanner({ leadId }: { leadId: string }) {
           <BellRing className="h-5 w-5 shrink-0 text-amber-600" />
           <div className="min-w-0 flex-1">
             <div className="font-medium text-foreground">Alert from leadership · {fmtDate(a.created_at, true)}</div>
-            <div className="text-muted-foreground">{a.message || "Please update this lead."}</div>
+            <div className="text-muted-foreground">{a.message || "Please update this prospect."}</div>
           </div>
           <AcknowledgeButton alert={a} />
         </div>
