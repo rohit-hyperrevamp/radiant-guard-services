@@ -1433,7 +1433,7 @@ function useContractResources(contractId: string | null) {
       const { data, error } = await supabase
         .from("contract_resources" as never)
         .select(
-          "id,designation_id,role_key,service_type_id,quantity,shift_hours,components,sort_order,payroll_day_base_id,billing_day_base_id,invoice_present_cap,benefits,deductions,employer_contributions,round_off_final,round_off_totals,ot_multiplier,ot_basis,ot_formula,ot_esi,ot_hourly_rate,ot_hourly_esic,invoice_ed_rate_formula,invoice_ed_per_hour,invoice_ed_label,invoice_day_rate_formula",
+          "id,designation_id,role_key,service_type_id,quantity,shift_hours,components,sort_order,payroll_day_base_id,billing_day_base_id,invoice_present_cap,benefits,deductions,employer_contributions,round_off_final,round_off_totals,ot_multiplier,ot_basis,ot_formula,ot_esi,ot_hourly_rate,ot_hourly_esic,invoice_ed_rate_formula,invoice_ed_per_hour,invoice_ed_label,invoice_day_rate_formula,salary_structure",
         )
         .eq("contract_id", contractId)
         .order("sort_order");
@@ -1474,7 +1474,8 @@ export function mapContractResourceRow(r: Record<string, unknown>): ContractReso
         invoiceDayRateFormula: (r as { invoice_day_rate_formula?: string | null }).invoice_day_rate_formula ?? null,
         invoiceEdPerHour: (r as { invoice_ed_per_hour?: boolean | null }).invoice_ed_per_hour === true,
         invoiceEdLabel: (r as { invoice_ed_label?: string | null }).invoice_ed_label ?? null,
-        salaryStructure: salaryLinesFromJson(r as Record<string, unknown>),
+        // undefined = this read did not load the column: saving then leaves it untouched.
+        salaryStructure: "salary_structure" in r ? salaryLinesFromJson(r as Record<string, unknown>) : undefined,
       });
 }
 
@@ -2621,7 +2622,9 @@ async function persistResources(contractId: string, resources: ContractResource[
     invoice_day_rate_formula: r.invoiceDayRateFormula?.trim() || null,
     invoice_ed_per_hour: r.invoiceEdPerHour === true,
     invoice_ed_label: r.invoiceEdLabel?.trim() || null,
-    salary_structure: salaryLinesToJson(r.salaryStructure),
+    // Never wipe a salary structure a screen did not load (undefined). A deliberate "none" is
+    // saved as {} — the database ignores a NULL over an existing structure (stale screens).
+    ...(r.salaryStructure === undefined ? {} : { salary_structure: salaryLinesToJson(r.salaryStructure) ?? {} }),
   }));
   // Save first and delete stale rows only after every write succeeds. The old
   // delete-then-insert sequence could permanently empty a contract whenever
@@ -8134,6 +8137,9 @@ export function ResourceFormDialog({
                                   <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
                                     <span className="rounded-full bg-primary/10 px-2 py-0.5 font-semibold text-primary">Placed in {PLACE_LABEL[placed.place]}</span>
                                     {!readOnly ? <button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => returnAddOn(cfg.kind)}>Move back to add-ons</button> : null}
+                                    {cfg.kind === "reliever" && placed.place !== "deductions" && employerContributions.some((b) => isMgmtFeeLine(b) && /reliev/i.test(String(b.formulaExpression ?? "")))
+                                      ? <div className="w-full text-[11px] font-medium text-amber-700 dark:text-amber-300">The management fee formula still adds Reliever Charges on top of Total CTC, which now already includes it — edit the fee formula (✎) if it should count once.</div>
+                                      : null}
                                   </div>
                                 );
                               }
