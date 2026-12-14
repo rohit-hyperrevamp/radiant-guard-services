@@ -11,6 +11,16 @@
      every dialog. Toasts (sonner) sit on top of everything. */
 
 @layer utilities {
+  /* Dropdowns show their whole value (e.g. "December") with the arrow right after it: on tablet
+     and desktop the trigger is at least as wide as its text, whatever fixed width a page gave it.
+     Specificity (element + attribute) beats single width utilities such as w-[124px] / min-w-0.
+     Phones keep the page's width and end long values in "…" so nothing runs off screen. */
+  @media (min-width: 640px) {
+    button[data-slot="select-trigger"] {
+      min-width: max-content;
+    }
+  }
+
   /* Any scrim, including custom ones (notification drawer, Drawer). Mirrors .modal-scrim in
      styles.css so overlays work even if that block moves. */
   .modal-scrim {
