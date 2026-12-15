@@ -1911,12 +1911,14 @@ export function salaryLinesFromBilling(
   billing: SalaryLines,
   pick: (section: keyof SalaryLines, line: ResourceComponent | BenefitItem) => boolean,
 ): SalaryLines {
+  // The management fee (an add-on) is margin, never a salary cost (owner 15-Dec) — it is never copied into salary.
+  // Reliever charges are copied: they are a real cost (paid to the relievers).
+  const keep = (l: { name?: unknown }) => !isMgmtFeeLine(l);
   return cloneSalaryLines({
     components: billing.components.filter((c) => pick("components", c)),
-    benefits: billing.benefits.filter((b) => pick("benefits", b)),
+    benefits: billing.benefits.filter((b) => keep(b) && pick("benefits", b)),
     deductions: billing.deductions.filter((b) => pick("deductions", b)),
-    // Reliever / management fee are copied too — the salary structure duplicates billing.
-    employerContributions: billing.employerContributions.filter((b) => pick("employerContributions", b)),
+    employerContributions: billing.employerContributions.filter((b) => keep(b) && pick("employerContributions", b)),
   });
 }
 
@@ -6658,11 +6660,10 @@ function SalaryStructureCard({
           {lines.employerContributions.map((b, i) => (isBillingAddOn(b) ? null : lineRow("employerContributions", b, i, false)))}
           {totalRow("Employer contribution", settled?.employer ?? 0)}
           {totalRow("Salary cost", settled?.cost ?? 0, true, settled && settled.periodic > 0 ? "incl. paid later" : undefined)}
-          {sectionHead("Reliever & management fee", "after salary cost, as in billing", null)}
+          {sectionHead("Reliever charges", "paid to relievers — a cost, after salary cost", null)}
           {addOnRow("reliever")}
-          {totalRow("Salary cost + reliever", Math.round(((settled?.cost ?? 0) + addOnAmount("reliever")) * 100) / 100)}
-          {addOnRow("mgmt")}
-          {totalRow("Salary cost + reliever & fee", Math.round(((settled?.cost ?? 0) + (settled?.addOns ?? 0)) * 100) / 100, true)}
+          {totalRow("Salary cost + reliever", Math.round(((settled?.cost ?? 0) + addOnAmount("reliever")) * 100) / 100, true)}
+          <tr><td colSpan={4} className="px-4 py-2 text-[11px] text-muted-foreground">The management fee is billed to the client only — it is margin, never a salary cost.</td></tr>
             </tbody>
           </table>
         </div>
@@ -7830,7 +7831,8 @@ export function ResourceFormDialog({
     for (const section of ["components", "benefits", "deductions", "employerContributions"] as const) {
       for (const l of billingNow[section] as (ResourceComponent | BenefitItem)[]) {
         const k = `${section}|${salaryKeyOf(l)}`;
-        if (!seen.has(k)) { seen.add(k); added.push([section, l]); }
+        // Management fee stays billing-only (margin, not a salary cost).
+        if (!seen.has(k)) { seen.add(k); if (!isMgmtFeeLine(l)) added.push([section, l]); }
       }
     }
     if (!canEditSalary) return;
@@ -8110,7 +8112,8 @@ export function ResourceFormDialog({
                 { label: "Salary gross", value: salaryGross },
                 { label: "Net pay", value: salaryNet },
                 { label: "Salary cost", value: salaryCost, tone: "salary" },
-                { label: "Margin", value: summaryFinal - salaryCost, margin: true },
+                // Reliever charges are paid to relievers (a cost), so margin = management fee + any salary saving.
+                { label: "Margin", value: Math.round((summaryFinal - salaryCost - summaryReliever) * 100) / 100, margin: true },
               ] as { label: string; value: number; tone?: "billing" | "salary"; margin?: boolean }[]).map((t) => (
                 <div
                   key={t.label}
@@ -8122,7 +8125,7 @@ export function ResourceFormDialog({
                 >
                   <div className="truncate text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t.label}</div>
                   <div className="mt-0.5 text-base font-bold tabular-nums text-foreground">₹{fmtGrid(t.value)}</div>
-                  {t.margin && summaryFinal > 0 ? <div className="text-[10px] text-muted-foreground">{((t.value / summaryFinal) * 100).toFixed(1)}% of billing</div> : null}
+                  {t.margin && summaryFinal > 0 ? <div className="text-[10px] text-muted-foreground">{((t.value / summaryFinal) * 100).toFixed(1)}% of billing{summaryReliever > 0 ? " · reliever is cost" : ""}</div> : null}
                 </div>
               ))}
             </div>

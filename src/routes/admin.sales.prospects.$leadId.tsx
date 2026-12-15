@@ -380,7 +380,7 @@ function RequirementsCard({ leadId, locked }: { leadId: string; locked: boolean 
       </div>
       {!locked && (
         <div className="mt-3 flex flex-wrap justify-between gap-2">
-          <Button variant="outline" size="sm" onClick={() => setRows([...list, { key: reqKey++, designation_id: "", quantity: "1", shift_hours: "8", site_name: list.at(-1)?.site_name ?? "", notes: "" }])}><Plus className="mr-1 h-4 w-4" /> Add role</Button>
+          <Button variant="outline" size="sm" data-no-confirm="true" onClick={() => setRows([...list, { key: reqKey++, designation_id: "", quantity: "1", shift_hours: "8", site_name: list.at(-1)?.site_name ?? "", notes: "" }])}><Plus className="mr-1 h-4 w-4" /> Add role</Button>
           {rows && <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending}>Save requirement</Button>}
         </div>
       )}

@@ -27,7 +27,7 @@ import {
   type ContractResource, type SalarySettled,
 } from "@/routes/admin.contracts.client-contracts";
 import { contractBillingTotals } from "@/lib/contract-rate-display";
-import { isBillingAddOn } from "@/lib/contract-billing-addons";
+import { isBillingAddOn, isMgmtFeeLine } from "@/lib/contract-billing-addons";
 import { standardPayItemName } from "@/lib/pay-item-names";
 import { PAYOUT_LABEL, payoutOf } from "@/lib/salary-structure";
 import { payrollRateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
@@ -563,7 +563,8 @@ function RateTable({ resource, totals, salary, reliever, cost }: {
   const sl = salary?.lines;
   const sEarn = sl ? ([...sl.components, ...sl.benefits.filter((x) => !addOn(x))] as L[]) : [];
   const sEmp = sl ? (sl.employerContributions.filter((x) => !addOn(x)) as L[]) : [];
-  const sAdd = sl ? ([...sl.benefits, ...sl.employerContributions].filter(addOn) as L[]) : [];
+  // Management fee is margin: never shown as a salary cost (older structures may still carry a copy).
+  const sAdd = sl ? ([...sl.benefits, ...sl.employerContributions].filter((x) => addOn(x) && !isMgmtFeeLine(x as never)) as L[]) : [];
   const sDed = sl ? (sl.deductions as L[]) : [];
   const bDedTotal = bDed.reduce((t, l) => t + (Number(l.amount) || 0), 0);
   return (
@@ -589,7 +590,7 @@ function RateTable({ resource, totals, salary, reliever, cost }: {
         {bAdd.length || sAdd.length ? <SectionRow title="Add-ons" /> : null}
         {merge(bAdd, sAdd).map((r, i) => <LineRow key={`a${i}`} r={r} />)}
         {bAdd.length || sAdd.length ? (
-          <TotalRow label="Total with add-ons" b={totals.final} s={salary ? Math.round((salary.cost + salary.addOns) * 100) / 100 : null} />
+          <TotalRow label="Total with add-ons" b={totals.final} s={salary ? Math.round((salary.cost + sAdd.reduce((t, l) => t + (Number(l.amount) || 0), 0)) * 100) / 100 : null} />
         ) : null}
         {bDed.length || sDed.length ? <SectionRow title="Employee deductions" /> : null}
         {merge(bDed, sDed).map((r, i) => <LineRow key={`d${i}`} r={r} />)}

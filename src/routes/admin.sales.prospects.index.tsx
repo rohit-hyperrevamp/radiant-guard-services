@@ -318,7 +318,7 @@ function NewLeadDialog({ viewAll, meId, onClose, onCreated }: { viewAll: boolean
               <Input className="col-span-2 sm:col-span-4" placeholder="Special asks (optional)" value={r.notes} onChange={(e) => updReq(i, { notes: e.target.value })} />
             </div>
           ))}
-          <Button variant="outline" size="sm" onClick={() => setReqs([...reqs, { ...blankReq(), site_name: reqs.at(-1)?.site_name ?? "" }])}><Plus className="mr-1 h-4 w-4" /> Add role</Button>
+          <Button variant="outline" size="sm" data-no-confirm="true" onClick={() => setReqs([...reqs, { ...blankReq(), site_name: reqs.at(-1)?.site_name ?? "" }])}><Plus className="mr-1 h-4 w-4" /> Add role</Button>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
