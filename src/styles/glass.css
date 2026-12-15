@@ -480,3 +480,6 @@ html[data-mobile-app][data-nav-dir="tab"] .page-enter { animation-name: m-tab !i
   html[data-mobile-app] .page-enter { animation: none !important; }
   nav[data-glass="dock"] [data-dock-lens], nav[data-bottom-nav][data-glass="dock"], [data-m3-fab] { transition: none !important; }
 }
+
+/* One Log in per screen: the page's punch card/FAB wins over the top-bar shortcut. */
+html[data-mobile-app][data-punch-on-page] [data-topbar-login] { display: none !important; }

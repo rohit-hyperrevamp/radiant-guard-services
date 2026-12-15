@@ -167,7 +167,7 @@ function SalesDashboard() {
                   <tbody className="divide-y divide-border">
                     {leaderboard.map((r, i) => (
                       <tr key={r.repId}>
-                        <td data-label="Rep" className="py-2 pr-2"><span className="mr-1.5 text-xs text-muted-foreground">{i + 1}.</span>{ownerName.get(r.repId)}</td>
+                        <td data-label="Rep" className="max-w-[9rem] py-2 pr-2 sm:max-w-none"><span className="flex min-w-0 items-baseline"><span className="mr-1.5 shrink-0 text-xs text-muted-foreground">{i + 1}.</span><span className="truncate" title={ownerName.get(r.repId) ?? undefined}>{ownerName.get(r.repId)}</span></span></td>
                         <td data-label="Calls" className="px-2 tabular-nums">{r.calls.month}<span className="text-xs text-muted-foreground"> / {r.calls.lastMonth}</span></td>
                         <td data-label="New" className="px-2 tabular-nums">{r.created.month}</td>
                         <td data-label="Won" className="px-2 tabular-nums">{r.won.month}</td>

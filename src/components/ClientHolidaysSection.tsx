@@ -147,14 +147,14 @@ export function ClientHolidaysSection() {
             shown as &ldquo;PH&rdquo; in the ED row.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-nowrap">
           <Input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Search client, site or date…"
-            className="h-9 w-56"
+            className="h-10 min-w-0 flex-1 sm:h-9 sm:w-56 sm:flex-none"
           />
-          <Button size="sm" onClick={() => setOpen(true)}>
+          <Button size="sm" className="h-10 sm:h-9" onClick={() => setOpen(true)}>
             <Plus className="mr-1.5 h-4 w-4" /> Add client holiday
           </Button>
         </div>

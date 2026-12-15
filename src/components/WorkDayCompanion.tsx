@@ -182,6 +182,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
             type="button"
             data-no-pill
             aria-label="Log in for work"
+            data-topbar-login
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent font-medium text-accent-foreground outline-none transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring",
               mobile ? "h-8 px-3 text-[12px]" : "h-11 px-4 text-[13px]",

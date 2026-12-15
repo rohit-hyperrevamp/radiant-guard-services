@@ -9530,7 +9530,7 @@ function CandidateWizard({
                   <Button
                     type="button"
                     onClick={goNext}
-                    className="col-span-2 h-10 min-w-0 rounded-lg bg-accent px-3 text-accent-foreground hover:bg-accent/90 sm:order-last sm:col-span-1 sm:flex-none sm:px-4"
+                    className={cn("h-11 min-w-0 rounded-full bg-accent px-3 text-accent-foreground hover:bg-accent/90 sm:order-last sm:col-span-1 sm:h-10 sm:flex-none sm:rounded-lg sm:px-4", stepIndex === 0 ? "order-last col-span-1" : "col-span-2")}
                   >
                     Next <ChevronRight className="ml-1 h-4 w-4" />
                   </Button>
@@ -9543,7 +9543,7 @@ function CandidateWizard({
                         ? `Tip: complete all ${completionTotal} required fields (${completionPct}% done)`
                         : undefined
                     }
-                    className="col-span-2 h-10 min-w-0 rounded-lg px-3 sm:order-last sm:col-span-1 sm:flex-none sm:px-4"
+                    className="col-span-2 h-11 min-w-0 rounded-full px-3 sm:order-last sm:col-span-1 sm:h-10 sm:flex-none sm:rounded-lg sm:px-4"
                   >
                     {submitting && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
                     {editing?.status === "rejected" ? "Submit again for approval" : editing ? "Save changes" : "Submit"}
@@ -9555,7 +9555,7 @@ function CandidateWizard({
                     variant="outline"
                     onClick={goBack}
                     disabled={submitting || savingDraft || !!uploading}
-                    className="h-9 min-w-0 rounded-lg px-3 text-xs sm:h-10 sm:flex-none sm:px-4 sm:text-sm"
+                    className="h-11 min-w-0 rounded-full px-3 text-sm sm:h-10 sm:flex-none sm:rounded-lg sm:px-4"
                   >
                     <ChevronLeft className="mr-1 h-4 w-4" /> Back
                   </Button>
@@ -9565,8 +9565,7 @@ function CandidateWizard({
                   onClick={saveDraft}
                   disabled={savingDraft || submitting || !!uploading}
                   className={cn(
-                    "h-9 min-w-0 rounded-lg px-3 text-xs sm:h-10 sm:flex-none sm:px-4 sm:text-sm",
-                    stepIndex === 0 && "col-span-2 sm:col-span-1",
+                    "h-11 min-w-0 rounded-full px-3 text-sm sm:h-10 sm:flex-none sm:rounded-lg sm:px-4",
                   )}
                 >
                   {savingDraft && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
