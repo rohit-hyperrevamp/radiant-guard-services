@@ -1005,11 +1005,11 @@ function AdminLayout() {
               }));
           }
           // Build primary destinations in priority order, filtered by permissions.
-          // FO gets exactly 3 tiles (Dashboard, Site Visits, Candidates) + More.
+          // FO (owner 16-Dec): Home, Attendance (their daily job), Site Visits, Employees + More.
           const priorityKeys = isFieldOfficer
-            ? ["dashboard", "field-sense", "employees"]
+            ? ["dashboard", "attendance", "field-sense", "employees"]
             : ["dashboard", "employees", "attendance", "payroll", "invoice", "inventory", "unit-manager", "tasks"];
-          const cap = isFieldOfficer ? 3 : 4;
+          const cap = 4;
           const byKey = new Map(visibleGroups.map((g) => [g.key, g]));
           const picked: GroupItem[] = [];
           for (const k of priorityKeys) {

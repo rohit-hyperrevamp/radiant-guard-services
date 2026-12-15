@@ -551,3 +551,7 @@ html[data-fab-open] [data-m3-fab] { translate: 0 0 !important; }
 @media (prefers-reduced-motion: reduce) {
   [data-fab-items] li, [data-fab-scrim], [data-m3-fab][data-fab-compact] [data-fab-plus] { transition: none !important; }
 }
+
+/* Guards' help button sits bottom-left above the dock and tucks away with it. */
+html[data-dock-hidden] [data-help-button] { translate: 0 calc(var(--dock-h) + var(--dock-gap)); opacity: 0; pointer-events: none; }
+[data-help-button] { transition: translate 0.42s var(--spring), opacity 0.25s ease; }

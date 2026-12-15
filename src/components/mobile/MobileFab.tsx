@@ -37,8 +37,10 @@ export function MobileFab() {
     return () => root.removeAttribute("data-has-fab");
   }, [fab]);
 
-  const named = Boolean(fab?.icon);
-  const actions = named ? [] : fabActions(fabs.filter((f) => !f.icon));
+  // A "+" icon is a create action too; only a page's own symbol (Log in, Scan) keeps a labelled pill.
+  const isCreate = (f: FabEntry) => !f.icon || f.icon === Plus;
+  const named = Boolean(fab) && !isCreate(fab!);
+  const actions = named ? [] : fabActions(fabs.filter(isCreate));
   const dial = actions.length > 1;
 
   useEffect(() => {

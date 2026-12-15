@@ -1089,7 +1089,7 @@ function MusterRollPage() {
     amendment_status: AmendmentStatus | null;
   };
   const sheetQK = ["attendance-sheet", unitId, periodStart, periodEnd];
-  const { data: sheet } = useQuery({
+  const { data: sheet, isSuccess: sheetLoaded } = useQuery({
     queryKey: sheetQK,
     queryFn: async (): Promise<SheetRow | null> => {
       const { data, error } = await supabase
@@ -5118,10 +5118,11 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
   // ?scan=1 (phone quick action "Scan attendance") opens the scan choices once the sheet can take it.
   const scanOpenedRef = useRef(false);
   useEffect(() => {
-    if (!search.scan || scanOpenedRef.current || !editable || !canUpload) return;
+    // Wait for the real sheet status (it reads "draft" while loading) and the invoice lock.
+    if (!search.scan || scanOpenedRef.current || !sheetLoaded || invoiceLock === undefined || invoiceLock || !editable || !canUpload) return;
     scanOpenedRef.current = true;
     setUploadOpen(true);
-  }, [search.scan, editable, canUpload]);
+  }, [search.scan, sheetLoaded, invoiceLock, editable, canUpload]);
 
   // Attendance requires an active contract for the viewed period. Without one
   // there is nothing to bill or pay against, so the register stays hidden.
@@ -5335,12 +5336,13 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             onClick={handleExportAttendance}
             disabled={isLoading || musterRows.length === 0}
             title="Export or print — PDF with the proof sheet, PDF, Excel or Print"
-            className="col-span-2 h-10 min-w-0 shrink-0 rounded-full sm:col-span-1 sm:rounded-xl"
+            className={cn("h-10 min-w-0 shrink-0 rounded-full sm:col-span-1 sm:rounded-xl", editable ? "col-span-2" : "col-span-3")}
           >
             <Download className="mr-2 h-4 w-4 shrink-0" />
             <span className="truncate">Export</span>
           </Button>
-          <Button
+          {/* A locked sheet shows no delete control at all (owner 16-Dec: no dead buttons). */}
+          {editable && <Button
             variant="outline"
             size="icon"
             onClick={handleClearAll}
@@ -5353,7 +5355,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             ) : (
               <Trash2 className="h-4 w-4" />
             )}
-          </Button>
+          </Button>}
         </div>
       </div>
 

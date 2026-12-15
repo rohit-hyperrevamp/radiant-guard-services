@@ -92,7 +92,7 @@ export function HelpFinder({ mobile = false, inMenu = false }: { mobile?: boolea
       {/* Fixed wrapper: global button styles set position: relative on buttons. */}
       {!(mobile && inMenu && !open) && (
       <div
-        className={cn("fixed z-[41]", mobile ? "right-4" : "bottom-6 right-6")}
+        data-help-button className={cn("fixed z-[41]", mobile ? "left-4" : "bottom-6 right-6")}
         style={mobile ? { bottom: "calc(env(safe-area-inset-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 14px)" } : undefined}
       >
         <button
