@@ -1473,6 +1473,13 @@
     .ios-table:not([data-m3-list]) tbody td[data-label=""]::before {
       content: none;
     }
+    /* Empty-state / message rows span the card, centred (owner 16-Dec: no squeezed text). */
+    .ios-table:not([data-m3-list]) tbody td[colspan] {
+      display: block;
+      padding: 28px 20px !important;
+      text-align: center !important;
+    }
+    .ios-table:not([data-m3-list]) tbody td[colspan]::before { content: none; }
     .ios-table:not([data-m3-list]) [data-col="actions"],
     .ios-table:not([data-m3-list]) [data-col="status"] {
       min-width: 0;

@@ -3629,7 +3629,8 @@ function MusterRollPage() {
         if (!pk) continue;
         const mr = pairByKey.get(pk)!;
         const cellKey = `${mr.key}|${r.entry_date}`;
-        if (r.confident && r.code) {
+        // A blank cell with OT under it is an extra-duty-only day (kept blank, OT applied).
+        if (r.confident && (r.code || Number(r.ot_hours) > 0)) {
           const list = byPair.get(pk) ?? [];
           list.push(r);
           byPair.set(pk, list);

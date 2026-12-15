@@ -19,6 +19,7 @@ ABSOLUTE RULES:
 5. "code" MUST be one of the provided code strings. If a mark is visible but you cannot decide which code it is, output code "" with confident=false so a human corrects it — never guess.
 6. "ot" is the OVERTIME-DAYS number written in the sub-row under that same day cell. 0.5 = half an OT day, 1 = one OT day. It is NOT hours: a written "8" in an OT sub-row means one 8-hour duty, i.e. 1 OT day. 0 when blank. Typical max is 2.
    SPECIAL CASE — shorthand "D" or "ED" (optionally with a trailing number, e.g. "D ,1") means PRESENT that day plus that many OT days. Emit code "P" with ot = the number (default 1). Never emit code "D" or "ED".
+   EXTRA-DUTY-ONLY DAY — when the attendance cell itself is BLANK but the OT sub-row under it has a number, emit code "" (empty) with ot = that number and confident=true. Never turn a blank attendance cell into "P" because an OT number sits under it: a relieving guard often has OT on a site where he was not marked present.
 7. SELF-CHECK BEFORE ANSWERING — For every row, count your own emitted present-type cells and compare with the handwritten totals on the RIGHT of that row (P Days, OT, T Days). If your count does not match P Days, re-read that row's columns and correct it before answering. Report those printed totals in "s" exactly as written.
 8. Confidence — set confident=true when the mark is legible and unambiguous, false when messy, faint or contradictory. Do not mark a cell confident just to finish.
 9. Return ONLY a single JSON object, no markdown fences, no prose, with exactly these keys:
@@ -273,7 +274,8 @@ async function runAttendanceOcrInternal(
       entry_date,
       code,
       ot_hours,
-      confident: confidentRaw && codeValid && code !== "",
+      // A blank attendance cell with OT under it is a real extra-duty-only day, not an unread mark.
+      confident: confidentRaw && codeValid && (code !== "" || (codeRaw === "" && ot_hours > 0)),
     });
   }
 
