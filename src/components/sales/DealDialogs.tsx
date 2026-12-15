@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Picker } from "@/components/OrgUnitChain";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import {
-  crmRpc, fetchDesignations, fetchQuoteLines, inr, QK, structureRates, templateStructure,
+  crmRpc, fetchDesignations, fetchQuoteLines, fmtDate, inr, QK, structureRates, templateStructure,
   type CrmLead, type CrmQuote, type CrmQuoteLine, type CrmRequirement, type RateStructure, type RateTemplate,
 } from "@/lib/crm";
 import { printProposal, proposalMailto, proposalTotal, proposalWhatsApp, type ProposalDoc } from "@/lib/crm-proposal";
@@ -307,7 +307,7 @@ export function SendProposalDialog({ lead, quote, repName, onClose }: { lead: Cr
   ];
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="w-full max-w-lg sm:max-w-lg">
+      <DialogContent className="w-full max-w-lg sm:w-[32rem] sm:max-w-lg">
         <DialogHeader><DialogTitle>Send the proposal</DialogTitle><DialogDescription>{quote.quote_no} v{quote.version} · {inr(quote.total_monthly)} / month</DialogDescription></DialogHeader>
         <ol className="space-y-3 text-sm">
           <li className="rounded-2xl border border-border p-3">
@@ -361,7 +361,7 @@ export function ClientAnswerDialog({ quote, onClose }: { quote: CrmQuote; onClos
   const [note, setNote] = useState("");
   const save = useMutation({
     mutationFn: () => crmRpc("crm_client_response", { _quote: quote.id, _response: answer, _note: note.trim() }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success(answer === "accepted" ? "Great — next, build the contract draft" : "Saved — change the proposal and send it again"); onClose(); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success(answer === "accepted" ? "Great — next, set up the client & contract" : "Saved — change the proposal and send it again"); onClose(); },
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
@@ -488,9 +488,15 @@ export function ContractDraftDialog({
     { key: "contract", label: "Contract", caption: "Start, end, payroll and GST" },
     { key: "review", label: "Review", caption: "Check and build the draft" },
   ];
-  const choice = (on: boolean, disabled?: boolean) => cn(
-    "flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45",
-    on ? "border-accent bg-accent/10 ring-1 ring-accent/30" : "border-border hover:bg-muted/40");
+  // Choice cards are plain (unbordered) buttons so the card-normalising CSS can't flatten them; the picked one
+  // gets an inline blue outline + tint and a tick, so it is obvious which option is chosen (live check 15-Dec).
+  const choice = (on: boolean) => cn(
+    "relative flex w-full items-start gap-3 rounded-xl p-3.5 pr-9 text-left transition-all disabled:cursor-not-allowed disabled:opacity-45",
+    on ? "" : "hover:brightness-[0.98]");
+  const choiceStyle = (on: boolean): React.CSSProperties => on
+    ? { background: "color-mix(in oklab, var(--accent) 10%, var(--card))", boxShadow: "inset 0 0 0 2px var(--accent)" }
+    : { background: "var(--muted)", boxShadow: "inset 0 0 0 1px color-mix(in oklab, var(--border) 80%, transparent)" };
+  const tick = (on: boolean) => on ? <CheckCircle2 aria-hidden className="absolute right-3 top-3 h-5 w-5 text-accent" /> : null;
 
   return (
     <Dialog open onOpenChange={closeGuard.onOpenChange}>
@@ -506,12 +512,12 @@ export function ContractDraftDialog({
           {stepKey === "org" ? (
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
-                <button type="button" className={choice(orgMode === "existing")} onClick={() => setOrgMode("existing")}>
+                <button type="button" className={choice(orgMode === "existing")} style={choiceStyle(orgMode === "existing")} aria-pressed={orgMode === "existing"} onClick={() => setOrgMode("existing")}>{tick(orgMode === "existing")}
                   <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
                   <span><span className="block text-sm font-semibold">Existing organisation</span>
                     <span className="block text-xs text-muted-foreground">The company already works with us (e.g. SBI) — this is a new site of it.</span></span>
                 </button>
-                <button type="button" className={choice(orgMode === "new")} onClick={() => setOrgMode("new")}>
+                <button type="button" className={choice(orgMode === "new")} style={choiceStyle(orgMode === "new")} aria-pressed={orgMode === "new"} onClick={() => setOrgMode("new")}>{tick(orgMode === "new")}
                   <Plus className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
                   <span><span className="block text-sm font-semibold">New organisation</span>
                     <span className="block text-xs text-muted-foreground">A brand-new company. Its code is given automatically.</span></span>
@@ -563,12 +569,12 @@ export function ContractDraftDialog({
                       <span className="text-xs text-muted-foreground">{lines.filter((l) => l.site_name.trim().toLowerCase() === s.site_name.toLowerCase()).map((l) => `${l.quantity} × ${l.designation_label}`).join(", ")}</span>
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <button type="button" disabled={orgMode === "new"} className={choice(existing, orgMode === "new")} onClick={() => updSite(i, { mode: "existing" })}>
+                      <button type="button" disabled={orgMode === "new"} className={choice(existing)} style={choiceStyle(existing)} aria-pressed={existing} onClick={() => updSite(i, { mode: "existing" })}>{tick(existing)}
                         <Warehouse className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
                         <span><span className="block text-sm font-semibold">Existing site</span>
                           <span className="block text-xs text-muted-foreground">{orgMode === "new" ? "A new organisation has no sites yet." : "A site of this organisation that has no live contract."}</span></span>
                       </button>
-                      <button type="button" className={choice(!existing)} onClick={() => updSite(i, { mode: "new" })}>
+                      <button type="button" className={choice(!existing)} style={choiceStyle(!existing)} aria-pressed={!existing} onClick={() => updSite(i, { mode: "new" })}>{tick(!existing)}
                         <Plus className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
                         <span><span className="block text-sm font-semibold">New site</span>
                           <span className="block text-xs text-muted-foreground">A new branch / location (e.g. “SBI Pune”). Client code given automatically.</span></span>
@@ -629,9 +635,10 @@ export function ContractDraftDialog({
                   const name = existing ? unitOpts.find((u) => u.id === s.unit_id)?.name ?? "" : s.name;
                   return <ReviewRow key={i} label={sites.length > 1 ? `Site ${i + 1}` : "Client site"} value={name} badge={`${existing ? "Existing" : "New"} · ${siteCodes[i] || "—"}`} />;
                 })}
-                <ReviewRow label="Start → end" value={`${c.start || "—"} → ${c.end || "no end date"}`} />
+                <ReviewRow label="Start → end" value={`${c.start ? fmtDate(c.start) : "—"} → ${c.end ? fmtDate(c.end) : "no end date"}`} />
                 <ReviewRow label="Payroll window" value={(windows.data ?? []).find((w) => w.id === c.window)?.label ?? ""} />
                 <ReviewRow label="Roles" value={lines.map((l) => `${l.quantity} × ${l.designation_label}`).join(", ")} />
+                <ReviewRow label="Agreed value" value={`${inr(lines.reduce((t, l) => t + (Number(l.quantity) || 0) * (Number(l.billing_rate) || 0), 0))} / month · proposal v${quote.version}`} />
               </dl>
               <p className="rounded-xl bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
                 Everything stays switched off until leadership approves the deal; on approval the organisation, client and contract go live together.
@@ -733,7 +740,8 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
       return String(data);
     },
     onSuccess: (res) => {
-      qc.invalidateQueries();
+      // The deal page first (stage, contract card, next step), then everything else the approval switched on.
+      void qc.invalidateQueries({ queryKey: ["crm"] }).then(() => qc.invalidateQueries());
       toast.success(res === "approved" ? "Approved — the contract is live and recruitment has the openings" : res === "next_step" ? "Approved — sent to the next approver" : "Sent back to the rep");
       onClose();
     },
@@ -766,7 +774,7 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
         </div>
         {r?.reason ? <p className="rounded-[var(--r-inner)] border border-border px-4 py-2 text-sm"><span className="text-muted-foreground">Message: </span>{r.reason}</p> : null}
         {overview ? <ContractOverview ids={overview.ids} /> : <div className="h-40 animate-pulse rounded-[var(--r-card)] bg-muted/40" />}
-        <div className="sticky bottom-0 -mx-6 -mb-6 mt-2 flex flex-wrap items-end gap-3 border-t border-border bg-card px-6 py-3">
+        <div className="sticky -bottom-6 z-20 -mx-6 -mb-6 mt-2 flex flex-wrap items-center gap-3 border-t border-border px-6 py-3 shadow-[0_-12px_30px_-18px_rgb(0_0_0_/_0.35)]" style={{ background: "var(--card)" }}>
           <div className="min-w-[16rem] flex-1">
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Message — needed to send back (what should the rep change?)" aria-label="Message" className="h-10 rounded-full" />
           </div>

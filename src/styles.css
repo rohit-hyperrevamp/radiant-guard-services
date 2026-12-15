@@ -2872,6 +2872,17 @@ html body [data-slot="button"][data-size="icon"]:hover { background: var(--row-a
   [data-slot="dialog-content"]:is([data-workspace], :has(> .guided-form)) {
     height: calc(100dvh - 4rem) !important;
   }
+  /* The guided form fills the whole window from the top on every step — a short step (e.g. Contract) must not
+     shrink and float to the middle, which made the step list jump between steps (live check 15-Dec). */
+  [data-slot="dialog-content"]:has(> .guided-form) {
+    grid-template-rows: minmax(0, 1fr) !important;
+    align-content: stretch !important;
+    align-items: stretch !important;
+  }
+  [data-slot="dialog-content"] > .guided-form {
+    align-self: stretch;
+    height: 100% !important;
+  }
   [data-slot="dialog-content"][data-record-view] {
     padding: 0 !important;
     overflow-y: auto;

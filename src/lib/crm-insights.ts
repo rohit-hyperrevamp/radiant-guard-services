@@ -121,7 +121,7 @@ export const ALERT_TEXT: Record<StaleKind, string> = {
   no_activity: "No update on this lead for a while. Please call the client and log how it went.",
   client_reply_pending: "The client has not answered the proposal. Please follow up.",
   changes_pending: "The client asked for changes. Please send the new proposal.",
-  not_submitted: "The client accepted. Please build the contract draft and send it for approval.",
+  not_submitted: "The client accepted. Please set up the client & contract and send it for approval.",
   approval_pending: "This deal is waiting for approval.",
 };
 

@@ -9477,11 +9477,11 @@ const shortDate = (d: string | null | undefined) =>
 function AgreementPeriod({ start, end, noExpiry }: { start?: string | null; end?: string | null; noExpiry: boolean }) {
   const today = todayIST();
   const days = end ? Math.round((Date.parse(`${end.slice(0, 10)}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : null;
-  const note = noExpiry ? "No expiry" : days == null ? null : days < 0 ? "Ended" : days <= 60 ? `Ends in ${days} ${days === 1 ? "day" : "days"}` : null;
+  const note = noExpiry ? "No expiry" : !end ? null : days == null ? null : days < 0 ? "Ended" : days <= 60 ? `Ends in ${days} ${days === 1 ? "day" : "days"}` : null;
   return (
     <div className="whitespace-nowrap">
       <div className="text-[13px] tabular-nums text-foreground">
-        {shortDate(start)} <span className="px-1 text-muted-foreground/60">→</span> {noExpiry ? "—" : shortDate(end)}
+        {shortDate(start)} <span className="px-1 text-muted-foreground/60">→</span> {noExpiry || !end ? <span className="text-muted-foreground">No end date</span> : shortDate(end)}
       </div>
       {note ? (
         <div className={cn("mt-0.5 text-[11px] font-medium", noExpiry ? "text-muted-foreground" : days != null && days < 0 ? "text-destructive" : "text-warning")}>{note}</div>
