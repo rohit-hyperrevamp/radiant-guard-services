@@ -34,7 +34,7 @@ export function ClientRecordDialog({ unitId, open, onOpenChange }: { unitId: str
   const [editing, setEditing] = useState(false);
   return (
     <>
-      <Dialog open={open && !editing} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent data-record-view="">
           <DialogTitle className="sr-only">{unit?.name ?? "Client"}</DialogTitle>
           {unit ? (

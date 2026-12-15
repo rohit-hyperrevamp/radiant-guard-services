@@ -4085,7 +4085,11 @@ function ClientContractsPage() {
         open={formOpen}
         onOpenChange={(o) => {
           setFormOpen(o);
-          if (!o) setEditing(null);
+          if (!o) {
+            setEditing(null);
+            // The contract view stays open under the form: refresh it when the form closes.
+            void qc.invalidateQueries({ queryKey: ["crm", "client"] });
+          }
         }}
         editing={editing}
         existingProspectCodes={items.map((i) => i.prospectCode).filter((c): c is string => !!c)}
@@ -4136,7 +4140,7 @@ function ClientContractsPage() {
           <DialogTitle className="sr-only">{viewing?.unitName ?? "Contract"}</DialogTitle>
           {viewing && wantsClientPopup(viewing) ? (
             <ClientView unitId={viewing.unitId} initialName={viewing.unitName ?? undefined} initialContractId={viewing.id} mode="contracts" onBack={() => setViewing(null)}
-              onEditContract={canEdit && !isHrReadOnly ? () => { const c = viewing; setViewing(null); setEditing(c); setFormOpen(true); } : undefined} />
+              onEditContract={canEdit && !isHrReadOnly ? () => { setEditing(viewing); setFormOpen(true); } : undefined} />
           ) : null}
         </DialogContent>
       </Dialog>
@@ -4147,7 +4151,6 @@ function ClientContractsPage() {
           if (!o) setViewing(null);
         }}
         onEdit={(c) => {
-          setViewing(null);
           setEditing(c);
           setFormOpen(true);
         }}

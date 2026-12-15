@@ -576,6 +576,18 @@
     transform-origin: center center;
     will-change: transform, opacity;
   }
+  @keyframes window-in {
+    0%   { opacity: 0; transform: translate(-50%, calc(-50% + 18px)) scale(0.965); filter: blur(4px); }
+    60%  { filter: blur(0); }
+    100% { opacity: 1; transform: translate(-50%, -50%) scale(1); filter: blur(0); }
+  }
+  @keyframes window-out {
+    0%   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, calc(-50% + 10px)) scale(0.98); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="dialog-content"][data-state] { animation-duration: 1ms !important; }
+  }
   @keyframes dialog-in {
     0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.96); }
     100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
@@ -2847,21 +2859,28 @@ html body [data-slot="button"][data-size="icon"]:hover { background: var(--row-a
   }
 }
 @media (min-width: 640px) {
-  /* Workspace dialogs (contract form, contract view, role editor): one size — the whole screen
-     less a 1rem margin — so moving between them never jumps between a big and a small window. */
-  [data-slot="dialog-content"][data-workspace] {
-    width: calc(100vw - 2rem) !important;
-    max-width: calc(100vw - 2rem) !important;
-    height: calc(100dvh - 2rem) !important;
-    max-height: calc(100dvh - 2rem) !important;
-  }
-  /* Record views (client / contract, owner 15-Dec): a centred window over the blurred page, not full screen. */
-  [data-slot="dialog-content"][data-record-view] {
-    width: min(calc(100vw - 3rem), 70rem) !important;
-    max-width: min(calc(100vw - 3rem), 70rem) !important;
+  /* ONE floating window for every record pop-up (owner 15-Dec): client/contract view, client form, contract
+     form and role editor all open centred at the same size over the blurred page — never full screen — so going
+     View → Edit → Back never jumps between sizes. Forms keep a fixed height; views size to content. */
+  [data-slot="dialog-content"]:is([data-workspace], [data-record-view], :has(> .guided-form)) {
+    width: min(calc(100vw - 3rem), 84rem) !important;
+    max-width: min(calc(100vw - 3rem), 84rem) !important;
     max-height: calc(100dvh - 4rem) !important;
+    border-radius: 24px !important;
+    box-shadow: 0 40px 120px -30px rgb(0 0 0 / 0.55), 0 0 0 1px color-mix(in oklab, var(--border) 80%, transparent) !important;
+  }
+  [data-slot="dialog-content"]:is([data-workspace], :has(> .guided-form)) {
+    height: calc(100dvh - 4rem) !important;
+  }
+  [data-slot="dialog-content"][data-record-view] {
     padding: 0 !important;
     overflow-y: auto;
+  }
+  [data-slot="dialog-content"]:is([data-workspace], [data-record-view], :has(> .guided-form))[data-state="open"] {
+    animation: window-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both !important;
+  }
+  [data-slot="dialog-content"]:is([data-workspace], [data-record-view], :has(> .guided-form))[data-state="closed"] {
+    animation: window-out 180ms cubic-bezier(0.4, 0, 1, 1) both !important;
   }
   /* The guided form body uses the room too (it is a narrow column in ordinary dialogs). */
   [data-slot="dialog-content"][data-workspace] .guided-form .max-w-4xl {
