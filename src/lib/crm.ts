@@ -192,6 +192,8 @@ export type DealDraft = {
   customer_name: string | null;
   site_name: string;
   quote_id: string | null;
+  /** What the new client site still needs before the deal can go to leadership (empty = complete / existing site). */
+  setup_missing?: string[];
   lines: DraftLine[];
 };
 

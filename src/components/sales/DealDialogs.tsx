@@ -22,6 +22,8 @@ import { Field } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
 import { ResourceFormDialog, contractResourceToRow, mapContractResourceRow, settleSalaryLines, useAllowanceTypes, type ContractResource } from "@/routes/admin.contracts.client-contracts";
 import { errorMessage, errorText } from "@/lib/form-copy";
+import { rowToUnit, unitToRow, type Unit, type UnitRow } from "@/lib/admin-data";
+import { UnitFormDialog } from "@/routes/admin.customers.unit-manager";
 import { ContractOverview, approvalContractIds } from "@/components/sales/ContractOverview";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -462,7 +464,7 @@ export function ContractDraftDialog({
         ? { site_name: s.site_name, unit_id: s.unit_id }
         : { site_name: s.site_name, new: { name: s.name, address: s.address, city: s.city, state: s.state, pincode: s.pincode, branch_id: s.branch_id || null } }),
     }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Contract draft ready"); onClose(); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Contract draft ready — next, fill the client details"); onClose(); },
     onError: (e) => toast.error(errorText(e, "Could not build the draft")),
   });
   const missing = [
@@ -653,8 +655,8 @@ export function ContractDraftDialog({
                 <ReviewRow label="Agreed value" value={`${inr(lines.reduce((t, l) => t + (Number(l.quantity) || 0) * (Number(l.billing_rate) || 0), 0))} / month · proposal v${quote.version}`} />
               </dl>
               <p className="rounded-xl bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-                Everything stays switched off until leadership approves the deal; on approval the organisation, client and contract go live together.
-                Codes are final when the draft is built.
+                Next you fill each new client's details (billing, GST, statutory, people) — the deal goes to leadership only when they are complete.
+                Everything stays switched off until leadership approves; then the organisation, client and contract go live together. Codes are final when the draft is built.
               </p>
               {missing.length ? <p className="text-xs font-medium text-amber-700 dark:text-amber-300">Still needed: {missing.join(", ")}</p> : null}
             </div>
@@ -795,5 +797,42 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Finish a new client site of a deal (owner 15-Dec): the same 8-step client form as the Clients page, opened from
+ * the deal. Saved through `crm_save_client_setup` (organisation, code and status stay fixed — approval switches the
+ * site on); the deal goes to leadership only once `crm_unit_setup_missing` lists nothing for every new site.
+ */
+export function DealClientSetupDialog({ unitId, onClose }: { unitId: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["crm", "setup-unit", unitId],
+    queryFn: () => crmRpc<UnitRow>("crm_setup_unit", { _unit: unitId }),
+    staleTime: 0,
+  });
+  useEffect(() => { if (q.error) { toast.error(errorText(q.error, "Could not open the client")); onClose(); } }, [q.error, onClose]);
+  const unit = useMemo<Unit | null>(() => (q.data ? rowToUnit(q.data) : null), [q.data]);
+  if (!unit) return null;
+  return (
+    <UnitFormDialog
+      open
+      dealSetup
+      editing={unit}
+      units={[]}
+      onOpenChange={(o) => { if (!o) onClose(); }}
+      onSubmit={async (data) => {
+        try {
+          const missing = await crmRpc<string[]>("crm_save_client_setup", { _unit: unitId, _row: unitToRow(data) });
+          void qc.invalidateQueries({ queryKey: ["crm"] });
+          if (missing?.length) toast.warning(`Saved. Still needed: ${missing.join(", ")}`);
+          else toast.success("Client details complete — you can send the deal to leadership");
+          return { error: null, id: null };
+        } catch (e) {
+          return { error: errorText(e, "Could not save the client details"), id: null };
+        }
+      }}
+    />
   );
 }

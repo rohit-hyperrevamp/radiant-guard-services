@@ -24,7 +24,7 @@ export type QuoteLike = {
   client_response_at: string | null;
   updated_at: string;
 };
-export type DraftLike = { quote_id: string | null; approval_status: string; lines: { has_rate_card: boolean }[] };
+export type DraftLike = { quote_id: string | null; approval_status: string; lines: { has_rate_card: boolean }[]; setup_missing?: string[]; unit_code?: string | null };
 export type ApprovalLike = { status: string; can_decide: boolean; created_at: string; decision_note?: string } | null;
 export type ActivityLike = { lead_id: string; activity_type: string; actor_id: string | null; created_at: string };
 
@@ -36,7 +36,7 @@ export function currentQuote<Q extends QuoteLike>(quotes: Q[]): Q | null {
 }
 
 export type NextAction =
-  | "log" | "proposal" | "send" | "response" | "draft" | "submit" | "decide" | "wait" | "reopen" | "none";
+  | "log" | "proposal" | "send" | "response" | "draft" | "finish" | "submit" | "decide" | "wait" | "reopen" | "none";
 export type NextStep = { action: NextAction; title: string; hint: string; tone: "act" | "wait" | "done" | "bad" };
 
 /** The single next thing to do on a deal, in plain words. */
@@ -69,6 +69,17 @@ export function nextStep(input: {
   if (built.length === 0) return { action: "draft", title: "Set up client & contract", hint: "Step by step: organisation (pick or create), client site (pick or create), contract dates — rates come from the accepted proposal.", tone: "act" };
   if (built.some((d) => d.lines.some((l) => !l.has_rate_card))) {
     return { action: "draft", title: "Rate card needed", hint: "Some roles have no rate card yet. The contracts team fills it in Client Contracts, or price the line from an existing contract.", tone: "wait" };
+  }
+  // New client sites must be filled in (client form) before leadership sees the deal (owner 15-Dec).
+  const unfinished = built.filter((d) => (d.setup_missing?.length ?? 0) > 0);
+  if (unfinished.length) {
+    const items = [...new Set(unfinished.flatMap((d) => d.setup_missing ?? []))];
+    const n = unfinished.reduce((t, d) => t + (d.setup_missing?.length ?? 0), 0);
+    return {
+      action: "finish", title: "Finish client details",
+      hint: `${n} detail${n === 1 ? "" : "s"} still needed before leadership can approve: ${items.slice(0, 6).join(", ")}${items.length > 6 ? "…" : ""}.`,
+      tone: "act",
+    };
   }
   const sentBack = approval?.status === "rejected" ? ` Leadership sent it back: “${approval.decision_note ?? ""}”.` : "";
   return { action: "submit", title: "Send to leadership", hint: `Everything is ready for approval.${sentBack}`, tone: "act" };

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ContractCopySection } from "@/components/ContractCopySection";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, BellRing, CheckCircle2, Download, FileText, Hourglass, PhoneCall, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, BellRing, CheckCircle2, ClipboardList, Download, FileText, Hourglass, PhoneCall, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/PageHeader";
@@ -23,7 +23,7 @@ import {
   AlertBanner, Field, LogActivityDialog, LostDialog, OwnerSelect, StageBadge, useCrmMe, useMyOpenAlerts, useStages,
 } from "@/components/sales/sales-ui";
 import {
-  ClientAnswerDialog, ContractDraftDialog, DecideDialog, ProposalEditorDialog, proposalDoc, SendProposalDialog, SubmitDialog,
+  ClientAnswerDialog, ContractDraftDialog, DealClientSetupDialog, DecideDialog, ProposalEditorDialog, proposalDoc, SendProposalDialog, SubmitDialog,
 } from "@/components/sales/DealDialogs";
 import { cn } from "@/lib/utils";
 import { errorMessage, errorText } from "@/lib/form-copy";
@@ -58,6 +58,7 @@ function DealPage() {
   // The rate card is filled in Client Contracts (another page): re-read whenever the lead is opened or focused.
   const dealQ = useQuery({ queryKey: QK.deal(leadId), queryFn: () => fetchDealState(leadId), enabled: session, staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: true });
   const [open, setOpen] = useState<Open>(null);
+  const [setupUnit, setSetupUnit] = useState<string | null>(null);
   const search = Route.useSearch();
 
   const lead = leadQ.data;
@@ -119,6 +120,7 @@ function DealPage() {
       case "send": return setOpen("send");
       case "response": return setOpen("answer");
       case "draft": return setOpen("draft");
+      case "finish": return setSetupUnit(drafts.find((d) => d.approval_status === "pending" && d.quote_id === cur?.id && (d.setup_missing?.length ?? 0) > 0)?.unit_id ?? null);
       case "submit": return setOpen("submit");
       case "decide": return setOpen("decide");
       case "wait": return remind.mutate();
@@ -166,7 +168,7 @@ function DealPage() {
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 lg:col-span-2">
           <ProposalCard lead={lead} quotes={quotes} repName={repName} />
-          {drafts.length > 0 && <DraftCard drafts={drafts} cur={cur} curLines={curLinesQ.data ?? []} />}
+          {drafts.length > 0 && <DraftCard drafts={drafts} cur={cur} curLines={curLinesQ.data ?? []} onFill={closed ? undefined : setSetupUnit} />}
           <DetailsCard lead={lead} canAssign={!!me.data?.view_all} locked={!!stage?.is_won} />
           <RequirementsCard leadId={leadId} locked={closed} />
         </div>
@@ -187,13 +189,14 @@ function DealPage() {
         />
       )}
       {open === "submit" && <SubmitDialog lead={lead} onClose={() => setOpen(null)} />}
+      {setupUnit && <DealClientSetupDialog key={setupUnit} unitId={setupUnit} onClose={() => setSetupUnit(null)} />}
       {open === "decide" && approval && <DecideDialog requestId={approval.id} company={lead.company_name} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
 const STEP_BUTTON: Record<NextStep["action"], string> = {
-  log: "Log a call", proposal: "Make proposal", send: "Send proposal", response: "Client's answer", draft: "Set up client & contract",
+  log: "Log a call", proposal: "Make proposal", send: "Send proposal", response: "Client's answer", draft: "Set up client & contract", finish: "Fill client details",
   submit: "Send to leadership", decide: "Approve or send back", wait: "Remind leadership", reopen: "Reopen", none: "",
 };
 
@@ -250,7 +253,7 @@ function ProposalCard({ lead, quotes, repName }: { lead: CrmLead; quotes: CrmQuo
 }
 
 /** Contract drafts with each line's saved rate card totalled by the contract helper. */
-function DraftCard({ drafts, cur, curLines }: { drafts: DealDraft[]; cur: CrmQuote | null; curLines: { designation_label: string; site_name: string; billing_rate: number }[] }) {
+function DraftCard({ drafts, cur, curLines, onFill }: { drafts: DealDraft[]; cur: CrmQuote | null; curLines: { designation_label: string; site_name: string; billing_rate: number }[]; onFill?: (unitId: string) => void }) {
   return (
     <section className="rounded-2xl border border-border bg-card p-4">
       <h2 className="mb-3 text-sm font-semibold">Contract</h2>
@@ -282,6 +285,9 @@ function DraftCard({ drafts, cur, curLines }: { drafts: DealDraft[]; cur: CrmQuo
                   );
                 })}
               </ul>
+              {!live && d.approval_status === "pending" && d.quote_id === cur?.id && d.unit_id && d.unit_status !== "active" ? (
+                <ClientSetupChecklist missing={d.setup_missing ?? []} onFill={onFill ? () => onFill(d.unit_id!) : undefined} />
+              ) : null}
               {live || d.quote_id === cur?.id ? (
                 <div className="mt-3 border-t border-border pt-3">
                   <div className="mb-1.5 text-xs font-semibold text-muted-foreground">Signed agreement (sent by us, signed by the client)</div>
@@ -293,6 +299,29 @@ function DraftCard({ drafts, cur, curLines }: { drafts: DealDraft[]; cur: CrmQuo
         })}
       </div>
     </section>
+  );
+}
+
+/** New client site of a draft: what the client form still needs before the deal can go to leadership. */
+function ClientSetupChecklist({ missing, onFill }: { missing: string[]; onFill?: () => void }) {
+  const done = missing.length === 0;
+  return (
+    <div className={cn("mt-3 rounded-xl border p-3", done ? "border-emerald-500/30 bg-emerald-500/5" : "border-amber-500/40 bg-amber-500/5")}>
+      <div className="flex flex-wrap items-center gap-2">
+        {done ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <ClipboardList className="h-4 w-4 text-amber-600" />}
+        <span className="text-xs font-semibold">{done ? "Client details complete" : `Client details — ${missing.length} still needed before leadership`}</span>
+        {onFill ? (
+          <Button size="sm" variant={done ? "outline" : "default"} className="ml-auto h-8" onClick={onFill}>
+            {done ? "Review client details" : "Fill client details"}
+          </Button>
+        ) : null}
+      </div>
+      {!done ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {missing.map((m) => <span key={m} className="rounded-full border border-amber-500/40 bg-card px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">{m}</span>)}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

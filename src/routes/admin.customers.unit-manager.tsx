@@ -793,12 +793,15 @@ export function UnitFormDialog({
   editing,
   units,
   onSubmit,
+  dealSetup = false,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   editing: Unit | null;
   units: Unit[];
   onSubmit: (data: Omit<Unit, "id">) => Promise<{ error: string | null; id: string | null }>;
+  /** Filling a new client from a sales deal: organisation and status are fixed (approval switches the site on). */
+  dealSetup?: boolean;
 }) {
   const { branches } = useBranches();
   const { customers } = useCustomers();
@@ -1232,12 +1235,19 @@ export function UnitFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <GuidedForm closeGuardRef={closeGuard.ref} title={editing ? "Edit client" : "New client"} steps={steps} stepKey={stepKey} onStepChange={requestStep} isStepComplete={isStepComplete} onCancel={() => onOpenChange(false)} onDiscard={editing ? undefined : draft.clear} entityLabel="client" onSaveDraft={editing ? undefined : () => { draft.save(); toast.success("Draft saved"); }} onSubmit={() => void saveUnit()} saving={isSaving} submitLabel={editing ? "Save changes" : "Create client"}>
+        <GuidedForm closeGuardRef={closeGuard.ref} title={dealSetup ? "Client details" : editing ? "Edit client" : "New client"} steps={steps} stepKey={stepKey} onStepChange={requestStep} isStepComplete={isStepComplete} onCancel={() => onOpenChange(false)} onDiscard={editing ? undefined : draft.clear} entityLabel="client" onSaveDraft={editing ? undefined : () => { draft.save(); toast.success("Draft saved"); }} onSubmit={() => void saveUnit()} saving={isSaving} submitLabel={dealSetup ? "Save client details" : editing ? "Save changes" : "Create client"}>
           {draft.hasDraft && !editing && stepKey === "organization" && <div className="mb-4 flex items-center justify-between rounded-xl border border-accent/25 bg-accent/5 px-4 py-3 text-sm"><span className="text-muted-foreground">You have a saved draft</span><Button type="button" size="sm" variant="outline" onClick={() => { draft.restore(); toast.success("Draft restored"); }}>Restore</Button></div>}
         <div className="modern-business-form">
+          {dealSetup ? (
+            <div className="mb-4 rounded-xl border border-accent/30 bg-accent/5 px-4 py-3 text-sm">
+              <div className="font-semibold text-foreground">New client from a deal — {form.code}</div>
+              <div className="text-xs text-muted-foreground">Fill every step, then save. It switches on with its contract when leadership approves the deal.</div>
+            </div>
+          ) : null}
           {/* Client status sits above every step so it is never buried inside Client details. */}
           <div
             className={cn(
+              dealSetup && "!hidden",
               "mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3",
               form.status === "active" ? "border-accent/30 bg-accent/5" : "border-rose-500/30 bg-rose-500/5",
             )}
@@ -1266,7 +1276,7 @@ export function UnitFormDialog({
           <Section title="Organisation & branch">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Organisation" required>
-                <Select value={form.customerId ?? ""} onValueChange={(v) => set("customerId", v || null)}>
+                <Select value={form.customerId ?? ""} onValueChange={(v) => set("customerId", v || null)} disabled={dealSetup}>
                   <SelectTrigger><SelectValue placeholder="Select an organization" /></SelectTrigger>
                   <SelectContent>
                     {customerOptions.length === 0 ? (

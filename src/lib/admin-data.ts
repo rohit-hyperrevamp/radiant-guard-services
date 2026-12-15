@@ -676,7 +676,7 @@ export function nextUnitCode(units: { code: string }[]) {
 
 const QK_UNITS = ["admin", "units"] as const;
 
-type UnitRow = {
+export type UnitRow = {
   id: string;
   code: string;
   name: string | null;
@@ -762,7 +762,7 @@ type UnitRow = {
   is_billable?: boolean | null;
 };
 
-function rowToUnit(r: UnitRow): Unit {
+export function rowToUnit(r: UnitRow): Unit {
   const officersRaw = Array.isArray(r.reporting_officers)
     ? (r.reporting_officers as Array<Record<string, unknown>>)
     : [];
@@ -859,7 +859,7 @@ function rowToUnit(r: UnitRow): Unit {
   };
 }
 
-function unitToRow(data: Omit<Unit, "id">) {
+export function unitToRow(data: Omit<Unit, "id">) {
   const code = data.code.trim();
   if (!code) throw new Error("Client code is required");
   if (!data.name.trim()) throw new Error("Client name is required");
