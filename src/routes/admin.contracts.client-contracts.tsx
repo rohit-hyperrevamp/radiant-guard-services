@@ -1,4 +1,5 @@
 import { normalizeBaseComponents, normalizeFormulaLineBases } from "@/lib/base-components";
+import { ClientView } from "@/components/sales/ClientView";
 import { addDaysISO, contractEndsWithin, todayIST } from "@/lib/contract-renewals";
 import {
   INVOICE_ED_MODES,
@@ -3322,6 +3323,8 @@ function ClientContractsPage() {
   const [viewing, setViewing] = useState<
     (ClientContract & { unitName?: string; unitCode?: string; orgName?: string }) | null
   >(null);
+  // Client contracts open the shared client pop-up; prospects and HR executives (pay hidden) keep the classic view.
+  const wantsClientPopup = (c: ClientContract) => c.recordType === "client" && !!c.unitId && roleKey !== "hr_executive";
   const [renewalOnly, setRenewalOnly] = useState(false);
   // Set only by the dashboard link (?renewals=60): same end-date rule as its count.
   const [renewalDays, setRenewalDays] = useState<number | null>(null);
@@ -4102,8 +4105,19 @@ function ClientContractsPage() {
         canSkipSteps={isSuperAdmin}
       />
 
+      {/* Client contracts open the shared client pop-up (same design as Sales › Clients); prospects and
+          HR executives (pay figures hidden) keep the classic view. */}
+      <Dialog open={!!viewing && wantsClientPopup(viewing)} onOpenChange={(o) => { if (!o) setViewing(null); }}>
+        <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
+          <DialogTitle className="sr-only">{viewing?.unitName ?? "Contract"}</DialogTitle>
+          {viewing && wantsClientPopup(viewing) ? (
+            <ClientView unitId={viewing.unitId} initialName={viewing.unitName ?? undefined} initialContractId={viewing.id} mode="contracts"
+              onEditContract={canEdit && !isHrReadOnly ? () => { const c = viewing; setViewing(null); setEditing(c); setFormOpen(true); } : undefined} />
+          ) : null}
+        </DialogContent>
+      </Dialog>
       <ContractViewDialog
-        contract={viewing}
+        contract={viewing && wantsClientPopup(viewing) ? null : viewing}
         onOpenChange={(o) => {
           if (!o) setViewing(null);
         }}

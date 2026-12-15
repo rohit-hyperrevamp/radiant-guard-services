@@ -94,7 +94,15 @@ function ratesOf(row: Row, allowanceTypes: ReturnType<typeof useAllowanceTypes>)
 const shiftText = (h: unknown) => `${Number(h) || 8}-hour duty`;
 
 /** One client: summary, rate structure and agreement. Used as the Clients pop-up and on /admin/sales/clients/$unitId. */
-export function ClientView({ unitId, initialName }: { unitId: string; initialName?: string }) {
+export function ClientView({ unitId, initialName, initialContractId, mode = "sales", onEditContract }: {
+  unitId: string;
+  initialName?: string;
+  initialContractId?: string;
+  /** contracts = Client Contracts register: Edit opens the register's own form, no Sales rate-revision journey. */
+  mode?: "sales" | "contracts";
+  onEditContract?: (contractId: string) => void;
+}) {
+  const sales = mode === "sales";
   const session = useHasSupabaseSession();
   const qc = useQueryClient();
   const allowanceTypes = useAllowanceTypes();
@@ -136,7 +144,7 @@ export function ClientView({ unitId, initialName }: { unitId: string; initialNam
   });
   const contracts = contractsQ.data ?? [];
   const defaultContract = contracts.find((c) => c.status === "active") ?? contracts[contracts.length - 1];
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(initialContractId ?? null);
   const contract = contracts.find((c) => c.id === picked) ?? defaultContract;
   const cStart = contract?.start_date ?? "1900-01-01";
   const cEnd = contract?.end_date ?? "2999-12-31";
@@ -159,11 +167,11 @@ export function ClientView({ unitId, initialName }: { unitId: string; initialNam
     },
   });
   const editQ = useQuery({
-    queryKey: ["crm", "client", contract?.id, "edit-status"], enabled: session && !!contract,
+    queryKey: ["crm", "client", contract?.id, "edit-status"], enabled: session && !!contract && sales,
     queryFn: async (): Promise<EditStatus> => (await rpc("crm_contract_edit_status", { _contract: contract!.id })) as EditStatus,
   });
   const journeyQ = useQuery({
-    queryKey: ["crm", "client", contract?.id, "journey"], enabled: session && !!contract,
+    queryKey: ["crm", "client", contract?.id, "journey"], enabled: session && !!contract && sales,
     queryFn: async (): Promise<Revision | null> => {
       const { data, error } = await db.from("crm_rate_revisions").select("*").eq("contract_id", contract!.id).order("created_at", { ascending: false }).limit(1);
       if (error) throw new Error(error.message);
@@ -244,8 +252,11 @@ export function ClientView({ unitId, initialName }: { unitId: string; initialNam
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:pr-10">
-            <EditButton edit={edit} onAsk={() => setDialog("ask-edit")} onEdit={() => setEditingContract(true)} />
-            {journeyOpen ? null : (
+            {sales ? <EditButton edit={edit} onAsk={() => setDialog("ask-edit")} onEdit={() => setEditingContract(true)} /> : null}
+            {!sales && onEditContract && contract ? (
+              <Button variant="outline" className="rounded-full" onClick={() => onEditContract(contract.id)}><Pencil className="mr-1.5 h-4 w-4" /> Edit</Button>
+            ) : null}
+            {journeyOpen || !sales ? null : (
               <Button className="rounded-full" onClick={() => setDialog("ask-revision")} disabled={!contract}><TrendingUp className="mr-1.5 h-4 w-4" /> Rate revision</Button>
             )}
           </div>
