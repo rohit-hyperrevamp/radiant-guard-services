@@ -340,7 +340,9 @@ function FinanceReportBar({
   updatedAt,
   onNearScreen,
   onRefresh,
+  commercial,
 }: {
+  commercial: boolean;
   monthLabel: string;
   windowLabel: string;
   monthValue: string;
@@ -375,7 +377,7 @@ function FinanceReportBar({
           <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             Finance · {monthLabel} · {windowLabel}
           </div>
-          <h2 className="text-base font-semibold">Payroll, invoice &amp; profit</h2>
+          <h2 className="text-base font-semibold">{commercial ? <>Payroll, invoice &amp; profit</> : "Payroll"}</h2>
           <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {noSites ? (
               <span>No sites fall in this payroll window for {monthLabel}.</span>
@@ -1267,7 +1269,7 @@ function DashboardPage() {
             description="Your assigned clients, payroll schedules, dividing factors and salary-slip requirements."
             crumbs={[{ label: "Dashboard" }]}
           />
-          <TeamOverview team="hr" />
+          <TeamOverview team="hr" stages={data ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} />
           <HrExecutiveDashboard />
           <MyPendingAndInterviews />
           <div className="my-4 grid min-h-[124px] grid-cols-1 empty:hidden sm:min-h-[172px]"><DocumentFollowupPanel tile /></div>
@@ -1508,7 +1510,7 @@ function DashboardPage() {
             </div>
           </div>
 
-          {teamOverview && <TeamOverview team={teamOverview} />}
+          {teamOverview && <TeamOverview team={teamOverview} stages={data ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} />}
           {!opsFocus && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}
@@ -1519,7 +1521,7 @@ function DashboardPage() {
               // for people who do not get that tile (no duplicate, no lonely stretched card).
               employees={can("employees") && canWidget("emp") ? null : (data?.employees ?? null)}
               contractsActive={data?.contractsActive ?? null}
-              renewals={data && can("contracts") ? data.contractsExpiring.length : null}
+              renewals={data && can("contracts") && canWidget("renewals") ? data.contractsExpiring.length : null}
               finance={bentoFinance}
               marginFinance={marginFinance}
               showInvoice={canSeeCommercial}
@@ -1600,6 +1602,7 @@ function DashboardPage() {
                         (canSeeCommercial &&
                           (canWidget("invoice_coverage") || canWidget("profitability")))) && (
                         <FinanceReportBar
+                          commercial={canSeeCommercial}
                           monthLabel={`${MONTH_NAMES[month]} ${year}`}
                           windowLabel={
                             periodSelection.options.find(

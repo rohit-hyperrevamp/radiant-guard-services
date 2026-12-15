@@ -1,3 +1,4 @@
+import { useCurrentPermissions } from "@/lib/rbac";
 import { MiniSegBar } from "@/components/charts/MiniViz";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -111,6 +112,8 @@ function ContractTile({
 }
 
 export function ClientContractPortfolioCard() {
+  // Renewals are a dashboard widget switch (dashboard::w_renewals) — off for teams that do not renew contracts.
+  const showRenewals = useCurrentPermissions().canWidget("renewals");
   const { data: rows = [] } = useQuery({
     queryKey: ["admin", "contract-portfolio"],
     queryFn: fetchContractPortfolio,
@@ -171,9 +174,9 @@ export function ClientContractPortfolioCard() {
           { value: counts.expired, tone: "red", label: "Expired" },
         ]}
       />
-      <div className="mt-3 grid grid-cols-2 gap-y-2 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-border">
+      <div className={showRenewals ? "mt-3 grid grid-cols-2 gap-y-2 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-border" : "mt-3 grid grid-cols-2 gap-y-2 lg:grid-cols-4 lg:divide-x lg:divide-border"}>
         <ContractTile label="Active" value={counts.active} tone="accent" to={to} search={{ status: "active", tab: "client" }} />
-        <ContractTile label="Renewal ≤ 6m" value={counts.renewals} tone="warning" to={to} search={{ renewals: true }} />
+        {showRenewals && <ContractTile label="Renewal ≤ 6m" value={counts.renewals} tone="warning" to={to} search={{ renewals: true }} />}
         <ContractTile label="Inactive" value={counts.inactive} tone="warning" to={to} search={{ status: "inactive" }} />
         <ContractTile label="Expired" value={counts.expired} tone="destructive" to={to} search={{ status: "expired" }} />
         <ContractTile label="Pending approval" value={counts.pending_approval} tone="warning" to={to} search={{ status: "pending_approval", tab: "prospect" }} />
