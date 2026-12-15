@@ -1,3 +1,5 @@
+import { useExplicitFab } from "@/components/mobile/MobileActions";
+import { useMobileApp } from "@/components/mobile/mobile-app";
 import { useEffect, useRef, useState } from "react";
 import { Fingerprint, LogIn, LogOut, MapPin, Loader2, Clock, CheckCircle2, AlertTriangle, ExternalLink, Battery, BatteryCharging, Wifi, Signal, Radio } from "lucide-react";
 
@@ -166,6 +168,16 @@ export function MarkAttendanceCard({
   const worked = workedMs(punch?.check_in_at, punch?.check_out_at, now);
   const overtime = overtimeMs(worked, sp.shiftHours);
   const duration = punch?.check_in_at ? (state === "in" ? formatClock(worked) : formatHoursMinutes(worked)) : "";
+  // Phones / the app (owner 16-Dec): the floating button is the attendance punch — tap, selfie + location, done.
+  const mobileApp = useMobileApp();
+  useExplicitFab(
+    state === "idle"
+      ? { label: "Log in", icon: LogIn, onClick: () => sp.logIn(), disabled: !candidateId || sp.loggingIn || locState === "unavailable" }
+      : state === "in"
+        ? { label: "Log out", icon: LogOut, onClick: () => sp.logOut(), disabled: sp.loggingOut || locState === "unavailable" }
+        : undefined,
+    mobileApp && !!candidateId,
+  );
 
   const pillClass =
     state === "done"

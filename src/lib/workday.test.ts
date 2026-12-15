@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  earlyLogoutWarning,
   firstNameOf,
   formatClock,
   formatDecimalHours,
@@ -111,5 +112,23 @@ describe("greeting eligibility", () => {
     expect(shouldGreet({ ...base, punchState: "done" })).toBe(false);
     expect(shouldGreet({ ...base, punchState: "loading" })).toBe(false);
     expect(shouldGreet({ ...base, dismissed: true })).toBe(false);
+  });
+});
+
+describe("earlyLogoutWarning", () => {
+  const H = 3_600_000;
+  it("is silent once the shift is complete", () => {
+    expect(earlyLogoutWarning(8 * H, 8)).toBeNull();
+    expect(earlyLogoutWarning(13 * H, 12)).toBeNull();
+  });
+  it("says how long is left and that the day becomes HD from half the shift", () => {
+    const w = earlyLogoutWarning(7 * H + 13 * 60_000, 8)!;
+    expect(w.code).toBe("HD");
+    expect(w.remainingMinutes).toBe(47);
+    expect(w.description).toContain("47m");
+    expect(earlyLogoutWarning(6 * H, 12)!.code).toBe("HD");
+  });
+  it("warns that less than half the shift is A", () => {
+    expect(earlyLogoutWarning(3 * H, 8)!.code).toBe("A");
   });
 });

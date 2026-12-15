@@ -177,3 +177,25 @@ export function logoutSummary(firstName: string, worked: number, overtime: numbe
     description: `You worked ${formatHoursMinutes(worked)}${overtime >= 60_000 ? ` (including ${formatHoursMinutes(overtime)} overtime)` : ""}. Great job.`,
   };
 }
+
+/**
+ * Logging out before the shift is complete (owner 16-Dec): tell the person how many minutes are left and
+ * what the day becomes if they still log out — same rule as the database (`sync_self_punch_to_attendance_entry`):
+ * full shift = P, half or more = HD, less = A. Null once the shift is complete.
+ */
+export function earlyLogoutWarning(worked: number, shiftHours: number): { remainingMinutes: number; code: "HD" | "A"; title: string; description: string } | null {
+  const shift = (shiftHours > 0 ? shiftHours : 8) * HOUR_MS;
+  if (worked >= shift) return null;
+  const remainingMinutes = Math.max(1, Math.ceil((shift - worked) / 60_000));
+  const code = worked >= shift / 2 ? "HD" : "A";
+  const left = formatHoursMinutes(remainingMinutes * 60_000);
+  return {
+    remainingMinutes,
+    code,
+    title: "Your duty is not complete yet",
+    description:
+      code === "HD"
+        ? `Work ${left} more to complete your ${shiftHours || 8}-hour duty. If you log out now, today will be marked HD (half day).`
+        : `Work ${left} more to complete your ${shiftHours || 8}-hour duty. If you log out now, today will be marked A (absent) — less than half the duty is done.`,
+  };
+}

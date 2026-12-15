@@ -159,6 +159,9 @@ import {
 import { resolvePayrollDayCount, type PayrollDayBaseLike } from "@/lib/payroll-days";
 
 import { cn } from "@/lib/utils";
+import { MobileDayView } from "@/components/attendance/MobileDayView";
+import { useExplicitFab } from "@/components/mobile/MobileActions";
+import { useMobileApp } from "@/components/mobile/mobile-app";
 import { useCurrentPermissions } from "@/lib/rbac";
 import {
   AttendanceCardSection,
@@ -179,6 +182,8 @@ const searchSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
+  /** 1 = open "Scan attendance" on arrival (phone quick action). */
+  scan: z.coerce.number().optional(),
 });
 
 export const Route = createFileRoute("/admin/attendance/$unitId")({
@@ -998,6 +1003,15 @@ function MusterRollPage() {
       ),
     [rosterMapped, periodRosterIds, unitIsNonBillable, backOfficeBilledIds],
   );
+  // Phones open on the one-day view (owner 16-Dec); the month grid stays one tap away.
+  const [mobileView, setMobileViewState] = useState<"day" | "month">(() => {
+    if (typeof window === "undefined") return "day";
+    return window.localStorage.getItem("radiant.attendance.mobileView") === "month" ? "month" : "day";
+  });
+  const setMobileView = (v: "day" | "month") => {
+    setMobileViewState(v);
+    try { window.localStorage.setItem("radiant.attendance.mobileView", v); } catch { /* private mode */ }
+  };
   const [mobileDate, setMobileDate] = useState(() => {
     const requested =
       search.start && search.end && todayStr >= search.start && todayStr <= search.end
@@ -5094,6 +5108,20 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     [],
   );
 
+  // Phones / the app (owner 16-Dec): the floating button scans the paper sheet with the camera.
+  const mobileApp = useMobileApp();
+  useExplicitFab(
+    { label: "Scan attendance", icon: Camera, onClick: () => openCameraScan(), disabled: !editable || !canUpload },
+    mobileApp && editable && canUpload,
+  );
+  // ?scan=1 (phone quick action "Scan attendance") opens the scan choices once the sheet can take it.
+  const scanOpenedRef = useRef(false);
+  useEffect(() => {
+    if (!search.scan || scanOpenedRef.current || !editable || !canUpload) return;
+    scanOpenedRef.current = true;
+    setUploadOpen(true);
+  }, [search.scan, editable, canUpload]);
+
   // Attendance requires an active contract for the viewed period. Without one
   // there is nothing to bill or pay against, so the register stays hidden.
   if (!contractInfoLoading && contractInfo && !contractInfo.contractId && (unit as { is_billable?: boolean | null } | null)?.is_billable !== false) {
@@ -6215,6 +6243,60 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
       {/* Phone muster: same employee-by-day model as Form XVI, condensed for touch. */}
       <section className="space-y-2 sm:hidden print:hidden" aria-label="Mobile attendance muster">
+        <div className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1" role="tablist" aria-label="Attendance view">
+          {(["day", "month"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={mobileView === v}
+              onClick={() => setMobileView(v)}
+              className={cn("h-10 rounded-full text-sm font-semibold transition-colors", mobileView === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground")}
+            >
+              {v === "day" ? "Day by day" : "Whole month"}
+            </button>
+          ))}
+        </div>
+        {mobileView === "day" && (() => {
+          const rowByKey = new Map(visibleMusterRows.map((mr) => [mr.key, mr]));
+          return (
+            <MobileDayView
+              dates={periodCells.map((c) => c.date)}
+              date={mobileDate}
+              onDate={setMobileDate}
+              todayStr={todayStr}
+              editable={editable}
+              loading={isLoading}
+              codes={codes}
+              rows={visibleMusterRows.map((mr) =>
+                mr.vacant
+                  ? { key: mr.key, name: "", employeeCode: "", designation: mr.designationName, doj: "", otOnly: false, vacant: true, totalDays: 0 }
+                  : {
+                      key: mr.key,
+                      name: mr.emp.full_name,
+                      employeeCode: mr.emp.employee_code,
+                      designation: mr.designationName,
+                      doj: mr.emp.doj || "",
+                      otOnly: Boolean(mr.otOnly),
+                      totalDays: computeTotalsForRow(mr.key, Boolean(mr.otOnly) || Boolean(mr.reliever) || phExcluded.has(String(mr.emp.id)), mr.emp.doj || null).tDays,
+                    },
+              )}
+              codeAt={(key, date) => entryMap.get(`${key}|${date}`)?.code || ""}
+              edHoursAt={(key, date) => Math.round((Number(entryMap.get(`${key}|${date}`)?.ot_hours) || 0) * rowShiftHours(key) * 100) / 100}
+              onSet={(key, code) => void applyCodeToCells([`${key}|${mobileDate}`], code, true)}
+              onMarkRest={(keys) => void applyCodeToCells(keys.map((k) => `${k}|${mobileDate}`), "P", true)}
+              onMore={(key) => mobileRowHandlers.pickCode(key, mobileDate)}
+              onEd={(key) => mobileRowHandlers.pickOt(key, mobileDate)}
+              onVacant={(key) => {
+                const mr = rowByKey.get(key);
+                if (!mr || !editable) return;
+                setMapQuery("");
+                setMapSlot({ designationId: mr.designationId, designationName: mr.designationName });
+              }}
+            />
+          );
+        })()}
+        {mobileView === "month" && (<>
         <div className="mobile-glass-surface sticky top-1 z-30 space-y-2 rounded-xl border border-border/70 bg-card/90 p-2 shadow-sm">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
             <label className="relative min-w-0">
@@ -6409,6 +6491,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             </table>
           </div>
         </div>
+        </>)}
       </section>
 
       {selectedCells.size > 0 && !isDragging && (

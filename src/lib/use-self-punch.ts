@@ -21,7 +21,7 @@ import { isNativePlatform } from "@/lib/native";
 import { captureAttendanceSelfie } from "@/lib/attendance-selfie";
 import { requireLocation } from "@/lib/location-prompt";
 import { attendancePositionStatus } from "@/lib/attendance-position";
-import { firstNameOf, istTimeLabel, logoutSummary, overtimeMs, workedMs } from "@/lib/workday";
+import { earlyLogoutWarning, firstNameOf, istTimeLabel, logoutSummary, overtimeMs, workedMs } from "@/lib/workday";
 import { MY_WORKDAY_KEY, shiftHoursForPunch, useMyWorkday } from "@/lib/my-workday";
 import { errorText } from "@/lib/form-copy";
 
@@ -230,13 +230,28 @@ export function useSelfPunch({
   const [nearby, setNearby] = useState<Array<{ unit: AllowedUnit; distance: number }>>([]);
   const [pendingGeo, setPendingGeo] = useState<{ geo: Geo; face: boolean; skipConfirm: boolean } | null>(null);
 
-  const confirmPunch = (action: "in" | "out", location: string) =>
-    confirmAction({
+  const confirmPunch = (action: "in" | "out", location: string) => {
+    // Short duty (owner 16-Dec): say how long is left and what today becomes (HD / A) before logging out.
+    const early =
+      action === "out" && punch?.check_in_at
+        ? earlyLogoutWarning(workedMs(punch.check_in_at, null, Date.now()), shiftHoursForPunch(workdayQ.data, punch.unit_id))
+        : null;
+    if (early) {
+      return confirmAction({
+        title: early.title,
+        description: `${early.description} (${istTimeLabel(Date.now())} · ${location})`,
+        confirmText: `Log out — mark ${early.code}`,
+        cancelText: "Keep working",
+        tone: "warning",
+      });
+    }
+    return confirmAction({
       title: action === "in" ? "Confirm log in" : "Log out now?",
-      description: action === "in" ? `${istTimeLabel(Date.now())} · ${location}` : `${istTimeLabel(Date.now())} · ${location}. This ends your work day.`,
+      description: action === "in" ? `${istTimeLabel(Date.now())} · ${location}. Today is marked P now; log out when your duty ends.` : `${istTimeLabel(Date.now())} · ${location}. This ends your work day.`,
       confirmText: action === "in" ? "Log in" : "Log out",
       cancelText: "Not now",
     });
+  };
 
   // Trusted office network (owner 15-Dec): old desktops/laptops cannot locate themselves, so on the site's
   // registered office internet the punch needs no location fix. Asked fresh at punch time — the server
