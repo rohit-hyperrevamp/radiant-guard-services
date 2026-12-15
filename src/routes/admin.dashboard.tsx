@@ -1834,11 +1834,14 @@ function closeTileRows(isInk: boolean[], wide: boolean[] = []): string[] {
  * so the bento never shows a blank cell. Phones stack them.
  */
 function TodayAndDocumentsRow() {
+  // Company-wide live attendance follows the "Live now" switch (off for HR / Finance — they see My Attendance only).
+  const { canWidget } = useCurrentPermissions();
+  const showToday = canWidget("live_people");
   return (
     <div className="@container [&:has(>div:empty)]:hidden">
       <div className="flex min-w-0 flex-col gap-3 empty:hidden sm:gap-4 @4xl:flex-row @4xl:items-stretch">
-        <AttendanceTodayCard className="@4xl:flex-[3]" />
-        <MyDocumentFollowup variant="feature" className="@4xl:max-w-none @4xl:flex-[2]" />
+        {showToday && <AttendanceTodayCard className="@4xl:flex-[3]" />}
+        <MyDocumentFollowup variant="feature" className={showToday ? "@4xl:max-w-none @4xl:flex-[2]" : "@4xl:max-w-none @4xl:flex-1"} />
       </div>
     </div>
   );
