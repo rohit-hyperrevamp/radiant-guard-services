@@ -2883,6 +2883,18 @@ html body [data-slot="button"][data-size="icon"]:hover { background: var(--row-a
     align-self: stretch;
     height: 100% !important;
   }
+  /* A guided form's screen-reader-only title must stay out of the layout: the sticky-header rule for form
+     dialogs pulled it back into the grid as a row of its own, pushing the form down by a varying amount. */
+  [data-slot="dialog-content"]:has(> .guided-form) > [data-slot="dialog-header"].sr-only {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+  }
   [data-slot="dialog-content"][data-record-view] {
     padding: 0 !important;
     overflow-y: auto;

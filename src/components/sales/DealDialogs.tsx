@@ -307,7 +307,8 @@ export function SendProposalDialog({ lead, quote, repName, onClose }: { lead: Cr
   ];
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="w-full max-w-lg sm:w-[32rem] sm:max-w-lg">
+      {/* One width whatever tab is picked (a text box otherwise makes the global form rule widen it). */}
+      <DialogContent className="w-full max-w-lg sm:max-w-lg" style={{ width: "min(calc(100vw - 2rem), 34rem)", maxWidth: "min(calc(100vw - 2rem), 34rem)" }}>
         <DialogHeader><DialogTitle>Send the proposal</DialogTitle><DialogDescription>{quote.quote_no} v{quote.version} · {inr(quote.total_monthly)} / month</DialogDescription></DialogHeader>
         <ol className="space-y-3 text-sm">
           <li className="rounded-2xl border border-border p-3">
@@ -523,6 +524,19 @@ export function ContractDraftDialog({
                     <span className="block text-xs text-muted-foreground">A brand-new company. Its code is given automatically.</span></span>
                 </button>
               </div>
+              {similar.length && !(orgMode === "existing" && customerId) ? (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
+                  <div className="text-xs font-semibold text-amber-800 dark:text-amber-200">Already with us? These organisations have a similar name — pick one instead of making a duplicate:</div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {similar.map((o) => (
+                      <button key={o.id} type="button" onClick={() => { setOrgMode("existing"); setCustomerId(o.id); setSites(sites.map((x) => ({ ...x, unit_id: null }))); }}
+                        className="rounded-full border border-amber-500/40 bg-card px-2.5 py-1 text-xs hover:bg-amber-500/15">
+                        <span className="font-mono text-muted-foreground">{o.code}</span> {o.name} · Use this
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               {orgMode === "existing" ? (
                 <Field label="Organisation *">
                   <Picker items={orgs.data ?? []} value={customerId} onChange={(id) => { setCustomerId(id); setSites(sites.map((x) => ({ ...x, unit_id: null }))); }} placeholder={orgs.isLoading ? "Loading…" : "Search by name or ORG code"} />
@@ -541,19 +555,6 @@ export function ContractDraftDialog({
                   </div>
                 </div>
               )}
-              {similar.length && !(orgMode === "existing" && customerId) ? (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
-                  <div className="text-xs font-semibold text-amber-800 dark:text-amber-200">Already with us? Similar organisations:</div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {similar.map((o) => (
-                      <button key={o.id} type="button" onClick={() => { setOrgMode("existing"); setCustomerId(o.id); setSites(sites.map((x) => ({ ...x, unit_id: null }))); }}
-                        className="rounded-full border border-amber-500/40 bg-card px-2.5 py-1 text-xs hover:bg-amber-500/15">
-                        <span className="font-mono text-muted-foreground">{o.code}</span> {o.name} · Use this
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
             </div>
           ) : null}
 
