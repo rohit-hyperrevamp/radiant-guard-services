@@ -18,7 +18,7 @@ export function TrainingCategories({ documents, onSelect, includeEmpty = false }
             type="button"
             data-panel="true"
             onClick={() => onSelect(category.key)}
-            className="group flex min-h-[4.5rem] w-full items-center gap-4 rounded-[22px] bg-card px-4 py-3.5 sm:min-h-28 sm:p-5 text-left text-foreground shadow-sm ring-1 ring-border/60 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+            className="group flex min-h-28 w-full items-center gap-4 rounded-[22px] bg-card p-5 text-left text-foreground shadow-sm ring-1 ring-border/60 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
           >
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
               <Icon className="h-5 w-5" />

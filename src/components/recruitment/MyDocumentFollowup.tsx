@@ -209,7 +209,7 @@ export function MyDocumentFollowup({ variant = "tile", className }: { variant?: 
         </button>
       ) : (
         <button type="button" onClick={() => setOpen(true)} aria-label="Open my documents and details"
-          className="group flex h-full min-h-0 w-full flex-col justify-between gap-3 sm:min-h-[140px] rounded-[var(--r-card,22px)] bg-card p-4 text-left ring-1 ring-transparent transition-colors hover:ring-primary/30 sm:p-5">
+          className="group flex h-full min-h-[140px] w-full flex-col justify-between gap-3 rounded-[var(--r-card,22px)] bg-card p-4 text-left ring-1 ring-transparent transition-colors hover:ring-primary/30 sm:p-5">
           <div className="flex items-start gap-3">
             {icon}
             <div className="min-w-0 flex-1">

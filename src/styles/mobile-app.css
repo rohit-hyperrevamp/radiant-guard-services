@@ -900,29 +900,3 @@ html[data-mobile-app] .page-enter > :is([class*="p-"], [class*="px-"]) {
 @media (max-width: 479px) {
   html[data-mobile-app] .grid.grid-cols-1 > [class*="col-span-"] { grid-column: auto / span 1 !important; }
 }
-
-/* Every page title starts at the same height under the app bar (some page roots add p-4/py-6). */
-html[data-mobile-app] .page-enter > :is([class*="p-"], [class*="py-"], [class*="pt-"]) { padding-top: 0 !important; }
-
-/* Pager arrows: 36px circles (they were squeezed to 18px-wide ovals). */
-html[data-mobile-app] button:is([aria-label="Previous page"], [aria-label="Next page"]) {
-  width: 36px !important; min-width: 36px !important; height: 36px !important;
-  padding: 0 !important; border-radius: 999px !important; flex: 0 0 36px !important; justify-content: center !important;
-}
-/* Register rows on phones are a flat list with hairlines, never rounded mini cards. */
-html[data-mobile-app] .register-list a.group { border-radius: 0 !important; }
-/* One status chip per list row on phones; the rest is in the record (View). */
-html[data-mobile-app] table[data-m3-list] td[data-m3="status"] > div.flex:only-child > :not(:first-child),
-html[data-mobile-app] table[data-m3-list] td[data-m3="status"] > :is(span, div):not(:first-child) { display: none !important; }
-
-/* Grids close every row on phones: a lone last tile in a two-column grid takes the full row. */
-@media (max-width: 767px) {
-  html[data-mobile-app] main .grid.grid-cols-2 > :last-child:nth-child(odd):not(:only-child) { grid-column: 1 / -1; }
-}
-
-/* Chips in a sideways-scrolling row keep their size and stay on one line (they were shrinking
-   into vertical letters on Access Control). */
-html[data-mobile-app] :is(.overflow-x-auto, .scrollbar-hide, .overflow-x-scroll):is(.flex, .inline-flex) > :is(button, a, [role="tab"], label) {
-  flex-shrink: 0 !important;
-  white-space: nowrap;
-}

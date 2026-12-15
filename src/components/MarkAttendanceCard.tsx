@@ -170,14 +170,6 @@ export function MarkAttendanceCard({
   const duration = punch?.check_in_at ? (state === "in" ? formatClock(worked) : formatHoursMinutes(worked)) : "";
   // Phones / the app (owner 16-Dec): the floating button is the attendance punch — tap, selfie + location, done.
   const mobileApp = useMobileApp();
-  const mobileAppFlag = mobileApp;
-  // While this card offers the punch as the FAB, the top bar's own "Log in" button is redundant.
-  useEffect(() => {
-    if (!mobileAppFlag || !candidateId || state !== "idle") return;
-    const root = document.documentElement;
-    root.dataset.punchOnPage = "true";
-    return () => { delete root.dataset.punchOnPage; };
-  });
   useExplicitFab(
     state === "idle"
       ? { label: "Log in", icon: LogIn, onClick: () => sp.logIn(), disabled: !candidateId || sp.loggingIn || locState === "unavailable" }

@@ -453,19 +453,18 @@ function RBACPage() {
         ]}
       />
 
-      <div className="mb-3 grid w-full grid-cols-2 gap-1 rounded-2xl bg-secondary p-1 sm:inline-flex sm:w-auto sm:rounded-lg">
+      <div className="mb-3 inline-flex rounded-lg border border-border bg-card p-1">
         {(["department", "role", "designation", "employee"] as const).map((m) => (
           <button
             key={m}
             type="button"
             onClick={() => { setMode(m); setActiveEmp(null); setEmpSearch(""); }}
             className={cn(
-              "min-w-0 truncate rounded-xl px-3 py-2 text-[13px] font-medium transition-colors sm:rounded-md sm:px-4 sm:py-1.5 sm:text-sm",
-              mode === m ? "bg-card text-foreground shadow-[0_1px_3px_rgb(0_0_0/0.14)]" : "text-muted-foreground hover:text-foreground",
+              "rounded-md px-4 py-1.5 text-sm font-medium transition-colors",
+              mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <span className="sm:hidden">{m === "role" ? "Roles" : m === "department" ? "By department" : m === "designation" ? "By designation" : "One person"}</span>
-            <span className="hidden sm:inline">{m === "role" ? "Roles" : m === "department" ? "Department → Designation" : m === "designation" ? "Designation (all departments)" : "One person (exception)"}</span>
+            {m === "role" ? "Roles" : m === "department" ? "Department → Designation" : m === "designation" ? "Designation (all departments)" : "One person (exception)"}
           </button>
         ))}
       </div>
