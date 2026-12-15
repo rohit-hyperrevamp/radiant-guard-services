@@ -304,7 +304,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
             ) : (contract?.contract_code ?? contract?.prospect_code ?? (contractsQ.isLoading ? "Loading…" : ""))}
           </Fact>
           <Fact label="Status">{contract ? <StatusPill active={contract.status === "active"}>{statusText(contract)}</StatusPill> : ""}</Fact>
-          <Fact label="Rates from">{contract ? fmtDate(contract.start_date) : ""}</Fact>
+          <Fact label="Start → end">{contract ? `${fmtDate(contract.start_date)} → ${contract.end_date ? fmtDate(contract.end_date) : "No end"}` : ""}</Fact>
           <Fact label="Payroll window">{windowLabel ?? ""}</Fact>
         </FactGroup>
         <ClientAgreementDetails unitId={unitId} variant="front" />

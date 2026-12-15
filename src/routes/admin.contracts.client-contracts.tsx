@@ -3395,7 +3395,7 @@ function ClientContractsPage() {
       return {
         ...c,
         agreementStart: ag?.agreement_start ?? "",
-        dueDate: fromAgreement ? (ag!.no_expiry ? "" : String(ag!.due_date)) : (c.expiryDate || c.endDate),
+        dueDate: fromAgreement && ag!.no_expiry ? "" : c.endDate,
         dueFromAgreement: fromAgreement,
         noExpiry: !!ag?.no_expiry && !ag?.due_date,
         unitName: c.unitName ?? unit?.name ?? "—",
@@ -3922,7 +3922,7 @@ function ClientContractsPage() {
                 <th className="px-5 py-3">Client</th>
                 <th className="px-5 py-3" data-col="code">{tab === "client" ? "Contract ID" : "Draft ID"}</th>
                 {tab === "client" ? (
-                  <th className="px-5 py-3" data-col="date">Agreement</th>
+                  <th className="px-5 py-3" data-col="date">Start → end</th>
                 ) : (
                   <th className="px-5 py-3" data-col="date">Start</th>
                 )}
@@ -3949,8 +3949,8 @@ function ClientContractsPage() {
                     <CopyableId value={tab === "client" ? c.contractCode : c.prospectCode} label={tab === "client" ? "Contract ID" : "Draft ID"} />
                   </td>
                   {tab === "client" ? (
-                  <td className="px-5 py-3" data-col="date" data-label="Agreement" title={c.dueFromAgreement ? `From the client agreement · contract (rates/payroll) ${c.startDate || "—"} → ${c.endDate || "—"}` : "No dated agreement — contract dates"}>
-                    <AgreementPeriod start={c.agreementStart || c.startDate} end={c.noExpiry ? null : c.dueDate} noExpiry={!!c.noExpiry} />
+                  <td className="px-5 py-3" data-col="date" data-label="Start → end">
+                    <AgreementPeriod start={c.startDate} end={c.noExpiry ? null : c.dueDate} noExpiry={!!c.noExpiry} />
                   </td>
                 ) : (
                   <td className="px-5 py-3 text-muted-foreground" data-col="date" data-label="Start">
@@ -4760,7 +4760,8 @@ function ContractFormDialog({
     // only on the preceding change event can otherwise submit the old date.
     const submittedStartDate = startDateInputRef.current?.value ?? startDate;
     const submittedEndDate = endDateInputRef.current?.value ?? endDate;
-    const submittedExpiryDate = expiryDateInputRef.current?.value ?? expiryDate;
+    // One date pair (owner 15-Dec): expiry/renewal = the agreement/contract end date, never a separate date.
+    const submittedExpiryDate = submittedEndDate || "";
     const payload = applyApprovalPickerToPayload({
       contractCode, prospectCode, recordType: editing?.recordType ?? "prospect", unitId,
       startDate: submittedStartDate, endDate: submittedEndDate,
@@ -5041,7 +5042,11 @@ function ContractFormDialog({
                   </Select>
                 </Field>
               ) : null}
-              <Field label="Contract start date">
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                Agreement start and end = contract start and end — one pair of dates. Set them here; the client
+                agreement, renewals and expiry alerts all follow them.
+              </p>
+              <Field label="Agreement / contract start">
                 <Input
                   ref={startDateInputRef}
                   type="date"
@@ -5064,7 +5069,7 @@ function ContractFormDialog({
                   </p>
                 ) : null}
               </Field>
-              <Field label="Contract end date">
+              <Field label="Agreement / contract end">
                 <Input
                   ref={endDateInputRef}
                   type="date"
@@ -5079,7 +5084,7 @@ function ContractFormDialog({
                   }}
                 />
               </Field>
-              <Field label="Next renewal / expiry date" className="sm:col-span-2">
+              <Field label="Next renewal / expiry date" className="hidden sm:col-span-2">
                 <Input
                   ref={expiryDateInputRef}
                   type="date"

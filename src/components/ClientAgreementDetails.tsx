@@ -98,10 +98,8 @@ export function ClientAgreementDetails({ unitId, variant = "full" }: { unitId: s
       const payload = {
         inception_date: draft.inception_date || null,
         inception_text: draft.inception_date ? agreementDateText(draft.inception_date) : draft.inception_text,
-        valid_from: draft.valid_from || null,
-        valid_from_text: draft.valid_from ? agreementDateText(draft.valid_from) : draft.valid_from_text,
-        valid_to: draft.valid_to || null,
-        valid_to_text: draft.valid_to ? agreementDateText(draft.valid_to) : draft.valid_to_text,
+        // Agreement start/end are the contract's start/end (one date pair, owner 15-Dec): set in Edit contract,
+        // copied here by the database — never typed twice.
         document_type: draft.document_type.trim() || null,
         agreement_status: draft.agreement_status.trim() || null,
         remarks: draft.remarks.trim() || null,
@@ -136,11 +134,10 @@ export function ClientAgreementDetails({ unitId, variant = "full" }: { unitId: s
   const rows = q.data ?? [];
   const editor = draft ? (
     <div className="space-y-3 rounded-lg border border-primary/40 bg-muted/30 p-3">
+      <p className="text-[11px] text-muted-foreground">Agreement start and end are the contract's start and end — change them in Edit contract.</p>
       <div className="grid gap-3 sm:grid-cols-3">
         {([
           ["Inception date", "inception_date", "inception_text"],
-          ["Agreement from", "valid_from", "valid_from_text"],
-          ["Agreement to", "valid_to", "valid_to_text"],
         ] as const).map(([label, k, t]) => (
           <label key={k} className="space-y-1 text-xs text-muted-foreground">
             {label}
@@ -180,19 +177,19 @@ export function ClientAgreementDetails({ unitId, variant = "full" }: { unitId: s
           action={canEdit ? (
             r ? (
               <Button type="button" variant="ghost" size="sm" className="h-7 rounded-full px-2.5 text-xs" onClick={() => setDraft(toDraft(r))}>
-                <Pencil className="mr-1 h-3.5 w-3.5" /> Edit dates
+                <Pencil className="mr-1 h-3.5 w-3.5" /> Edit details
               </Button>
             ) : (
               <Button type="button" variant="outline" size="sm" className="h-7 rounded-full px-2.5 text-xs" onClick={() => setDraft({ ...blank })}>
-                <Plus className="mr-1 h-3.5 w-3.5" /> Add dates
+                <Plus className="mr-1 h-3.5 w-3.5" /> Add details
               </Button>
             )
           ) : null}
         >
           <Fact label="Inception">{r ? shown(r.inception_text, r.inception_date) : ""}</Fact>
-          <Fact label="Agreement start">{r ? shown(r.valid_from_text, r.valid_from) : ""}</Fact>
-          <Fact label="Agreement end">{r ? shown(r.valid_to_text, r.valid_to) : ""}</Fact>
-          <Fact label="Type">{r ? [r.document_type, r.agreement_status].filter(Boolean).join(" · ") : ""}</Fact>
+          <Fact label="Document">{r?.document_type ?? ""}</Fact>
+          <Fact label="Agreement status">{r?.agreement_status ?? ""}</Fact>
+          <Fact label="Signed copy">{r?.file_name ? "Attached" : r ? "Not attached" : ""}</Fact>
         </FactGroup>
         {r?.remarks ? <p className="whitespace-pre-line rounded-[var(--r-inner)] bg-muted/40 px-3 py-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">Remarks · </span>{r.remarks}</p> : null}
       </div>
@@ -222,8 +219,11 @@ export function ClientAgreementDetails({ unitId, variant = "full" }: { unitId: s
           </div>
           <dl className="mt-2 grid gap-2 sm:grid-cols-3">
             <div><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Inception</dt><dd>{shown(r.inception_text, r.inception_date)}</dd></div>
-            <div><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Agreement from</dt><dd>{shown(r.valid_from_text, r.valid_from)}</dd></div>
-            <div><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Agreement to</dt><dd>{shown(r.valid_to_text, r.valid_to)}</dd></div>
+            {r.id === rows[0]?.id ? (
+              <div className="sm:col-span-2"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Period</dt><dd className="text-muted-foreground">Same as the contract's start and end</dd></div>
+            ) : (
+              <div className="sm:col-span-2"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Earlier agreement period</dt><dd>{shown(r.valid_from_text, r.valid_from)} → {shown(r.valid_to_text, r.valid_to)}</dd></div>
+            )}
           </dl>
           {r.remarks ? (
             <div className="mt-2">
