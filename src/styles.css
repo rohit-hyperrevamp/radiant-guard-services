@@ -1496,7 +1496,8 @@
   /* Floating pill tooltip is rendered via a portal in __root.tsx so it
      escapes overflow:hidden containers (tables, cards). No CSS pseudo
      element is used — only the position marker is kept here. */
-  [data-tip] { position: relative; }
+  /* Never override an element's own position (a fixed FAB or an absolute icon button). */
+  [data-tip]:not(.fixed):not(.absolute):not(.sticky) { position: relative; }
 
 
   /* =========================================================
