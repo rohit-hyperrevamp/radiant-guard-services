@@ -70,7 +70,7 @@ export function TeamOverview({ team, stages, monthLabel, myClients }: { team: "h
             ? { key: "employees", label: "Employees", icon: Users, to: "/admin/employees", value: fmt(c?.employees), sub: "Active people", dial: c?.employees ?? 0, max: Math.max(1, c?.employees ?? 1) }
             : stageTile("payroll", "Payroll", Wallet, "/admin/payroll", stages?.run, (s) => s.processed, "processed"),
           attendanceOrMine,
-          { key: "compliance", label: "PF & ESIC due", icon: ShieldCheck, to: "/admin/compliance", value: due.label, sub: `${due.wages} wages · ${due.days} days left`, dial: Math.max(0, 31 - due.days), max: 31 },
+          { key: "compliance", label: "PF & ESIC due", icon: ShieldCheck, to: "/admin/compliance", value: due.label, sub: `${due.wages} wages · ${due.days}d left`, dial: Math.max(0, 31 - due.days), max: 31 },
         ]
       : [
           ...common,
@@ -107,7 +107,7 @@ export function TeamOverview({ team, stages, monthLabel, myClients }: { team: "h
               <div className="mt-auto flex items-end justify-between gap-3 pt-3">
                 <div className="min-w-0">
                   <div className="truncate font-display text-[clamp(1.5rem,2vw,2.25rem)] font-semibold tabular-nums leading-none">{t.value}</div>
-                  <div className={cn("mt-1.5 line-clamp-2 text-[11px] leading-snug", dark ? "opacity-70" : "text-muted-foreground")}>{t.sub}</div>
+                  <div className={cn("mt-1.5 truncate text-[11px] leading-snug", dark ? "opacity-70" : "text-muted-foreground")}>{t.sub}</div>
                 </div>
                 <SlitDial value={t.dial} max={t.max} segments={20} label={t.label} className="mx-0 w-[clamp(4rem,6vw,5.5rem)] max-w-none shrink-0" />
               </div>

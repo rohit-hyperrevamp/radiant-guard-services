@@ -7,8 +7,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { PageStat } from "@/components/PageHeader";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Row = {
@@ -50,23 +51,21 @@ export async function fetchMyClients() {
   return { rows, windows, people };
 }
 
-function Breakdown({ title, items, active, onPick, onAll }: { title: string; items: [string, number][]; active: string[]; onPick: (k: string) => void; onAll: () => void }) {
+
+const ALL = "__all";
+function FilterSelect({ label, items, value, onChange }: { label: string; items: [string, number][]; value?: string; onChange: (v: string | undefined) => void }) {
   return (
-    <div className="min-w-0">
-      <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{title}</div>
-      <div className="flex flex-wrap gap-1.5">
-        <Button type="button" variant={!active.length ? "default" : "outline"} size="sm"
-          onClick={onAll} className="h-8 rounded-lg px-2.5 text-xs">
-          All <span className="tabular-nums opacity-70">{items.reduce((sum, [, count]) => sum + count, 0)}</span>
-        </Button>
+    <Select value={value ?? ALL} onValueChange={(v) => onChange(v === ALL ? undefined : v)}>
+      <SelectTrigger className={cn("h-9 min-w-0 rounded-xl border-border/60 bg-background text-xs", value && "border-accent/60 text-accent")} aria-label={label}>
+        <SelectValue placeholder={label} />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ALL}>{label}: all</SelectItem>
         {items.map(([key, count]) => (
-          <Button key={key} type="button" variant={active.includes(key) ? "default" : "outline"} size="sm"
-            onClick={() => onPick(key)} className="h-8 gap-2 rounded-lg px-2.5 text-xs">
-            <span className="max-w-40 truncate">{key}</span><span className="tabular-nums opacity-70">{count}</span>
-          </Button>
+          <SelectItem key={key} value={key}>{key} <span className="ml-1 tabular-nums text-muted-foreground">{count}</span></SelectItem>
         ))}
-      </div>
-    </div>
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -107,15 +106,16 @@ export function HrExecutiveDashboard() {
     });
     setPage(0);
   };
-  const clearF = (kind: "df" | "cycle" | "day" | "type") => () => {
+  const active = (kind: "df" | "cycle" | "day" | "type") => filters[kind] ?? [];
+  const setOne = (kind: "df" | "cycle" | "day" | "type") => (value: string | undefined) => {
     setFilters((current) => {
       const next = { ...current };
-      delete next[kind];
+      if (value) next[kind] = [value];
+      else delete next[kind];
       return next;
     });
     setPage(0);
   };
-  const active = (kind: "df" | "cycle" | "day" | "type") => filters[kind] ?? [];
   const pages = Math.max(1, Math.ceil(view.filtered.length / PAGE));
   const shown = view.filtered.slice(page * PAGE, page * PAGE + PAGE);
   const organizations = new Set(view.rows.map((r) => r.customers?.code || r.customers?.name).filter(Boolean)).size;
@@ -167,35 +167,33 @@ export function HrExecutiveDashboard() {
           accent="amber"
         />
       </div>
-      <div className="grid gap-4 border-y border-border/60 bg-card/45 px-3 py-4 sm:grid-cols-2 sm:px-4 xl:grid-cols-4">
-        <Breakdown title="By client type" items={view.byType} active={active("type")} onPick={toggleF("type")} onAll={clearF("type")} />
-        <Breakdown title="By dividing factor" items={view.byDf} active={active("df")} onPick={toggleF("df")} onAll={clearF("df")} />
-        <Breakdown title="By pay cycle" items={view.byCycle} active={active("cycle")} onPick={toggleF("cycle")} onAll={clearF("cycle")} />
-        <Breakdown title="By pay date" items={view.byDay} active={active("day")} onPick={toggleF("day")} onAll={clearF("day")} />
-      </div>
       <section className="min-w-0 overflow-hidden rounded-xl border border-border/60 bg-card/70 shadow-sm sm:rounded-2xl">
-        <div className="flex flex-col gap-2 border-b border-border/60 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="flex min-w-0 flex-wrap items-center gap-2"><h2 className="font-display text-base font-semibold">My clients</h2>
-            {Object.entries(filters).flatMap(([kind, values]) => values.map((value) => (
-              <Badge key={`${kind}-${value}`} variant="secondary" className="cursor-pointer" onClick={() => toggleF(kind as "df" | "cycle" | "day" | "type")(value)}>
-                {value} ×
-              </Badge>
-            )))}
+        <div className="flex flex-col gap-3 border-b border-border/60 px-3 py-3 sm:px-5 lg:flex-row lg:items-center">
+          <h2 className="shrink-0 font-display text-base font-semibold">My clients <span className="ml-1 text-sm font-normal tabular-nums text-muted-foreground">{view.filtered.length}{view.filtered.length !== view.rows.length ? ` of ${view.rows.length}` : ""}</span></h2>
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:grid-cols-4 lg:ml-auto lg:max-w-[44rem]">
+            <FilterSelect label="Client type" items={view.byType} value={active("type")[0]} onChange={setOne("type")} />
+            <FilterSelect label="Dividing factor" items={view.byDf} value={active("df")[0]} onChange={setOne("df")} />
+            <FilterSelect label="Pay cycle" items={view.byCycle} value={active("cycle")[0]} onChange={setOne("cycle")} />
+            <FilterSelect label="Pay date" items={view.byDay} value={active("day")[0]} onChange={setOne("day")} />
           </div>
-          <div className="relative w-full sm:max-w-sm"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="h-10 rounded-xl border-border/60 bg-background pl-9" placeholder="Search client ID or name" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
+          <div className="relative w-full lg:w-64 lg:shrink-0"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input className="h-9 rounded-xl border-border/60 bg-background pl-9" placeholder="Search client ID or name" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
           </div>
         </div>
-        <div className="overflow-x-auto">
-        <Table className="w-full [&_td]:!whitespace-nowrap [&_td]:![overflow-wrap:normal] [&_td]:![word-break:normal] [&_th]:!whitespace-nowrap">
-          <TableHeader className="bg-secondary/50"><TableRow><TableHead className="px-4">Client ID</TableHead><TableHead className="px-4">Client</TableHead><TableHead className="px-4">Type</TableHead><TableHead className="px-4">Pay cycle</TableHead><TableHead className="px-4">Pay date</TableHead><TableHead className="px-4">Dividing factor</TableHead><TableHead className="px-4">Salary slip</TableHead><TableHead className="px-4">Payroll manager</TableHead></TableRow></TableHeader>
+        <div className="overflow-x-auto lg:overflow-visible">
+        <Table className="w-full min-w-[760px] table-fixed [&_td]:!overflow-hidden [&_td]:!text-ellipsis [&_td]:!whitespace-nowrap [&_td]:![overflow-wrap:normal] [&_td]:![word-break:normal] [&_th]:!whitespace-nowrap">
+          <colgroup>
+            <col className="w-[9%]" /><col className="w-[31%]" /><col className="w-[7%]" /><col className="w-[12%]" />
+            <col className="w-[8%]" /><col className="w-[8%]" /><col className="w-[7%]" /><col className="w-[18%]" />
+          </colgroup>
+          <TableHeader className="bg-secondary/50"><TableRow><TableHead className="px-4">Client ID</TableHead><TableHead className="px-4">Client</TableHead><TableHead className="px-4">Type</TableHead><TableHead className="px-4">Pay cycle</TableHead><TableHead className="px-4">Pay date</TableHead><TableHead className="px-4" title="Dividing factor">Div. factor</TableHead><TableHead className="px-4">Salary slip</TableHead><TableHead className="px-4">Payroll manager</TableHead></TableRow></TableHeader>
           <TableBody>
             {shown.map((r) => <TableRow key={r.id}>
               <TableCell className="px-4 font-mono text-xs font-semibold"><Link to="/admin/customers/unit-manager" search={{ client: r.code ?? undefined }} className="text-accent hover:underline">{r.code || "—"}</Link></TableCell>
-              <TableCell className="px-4 font-semibold"><Link to="/admin/customers/unit-manager" search={{ client: r.code ?? undefined }} className="block max-w-[24rem] truncate text-foreground hover:text-accent hover:underline" title={[r.name, r.customers?.name].filter(Boolean).join(" — ") || undefined}>{r.name || "—"}</Link></TableCell>
-              <TableCell className="truncate px-4" title={view.type(r)}>{view.type(r)}</TableCell><TableCell className="whitespace-nowrap px-4">{view.cycle(r)}</TableCell>
+              <TableCell className="px-4 font-semibold"><Link to="/admin/customers/unit-manager" search={{ client: r.code ?? undefined }} className="block truncate text-foreground hover:text-accent hover:underline" title={[r.name, r.customers?.name].filter(Boolean).join(" — ") || undefined}>{r.name || "—"}</Link></TableCell>
+              <TableCell className="truncate px-4" title={view.type(r)}>{view.type(r)}</TableCell><TableCell className="truncate px-4" title={view.cycle(r)}>{view.cycle(r)}</TableCell>
               <TableCell className="whitespace-nowrap px-4">{view.day(r)}</TableCell><TableCell className="px-4 tabular-nums">{view.df(r)}</TableCell><TableCell className="px-4">{r.salary_slip_required == null ? "—" : r.salary_slip_required ? "Yes" : "No"}</TableCell>
-              <TableCell className="max-w-[12rem] truncate px-4" title={(r.payroll_manager_id && q.data?.people.get(r.payroll_manager_id)) || undefined}>{(r.payroll_manager_id && q.data?.people.get(r.payroll_manager_id)) || "—"}</TableCell>
+              <TableCell className="truncate px-4" title={(r.payroll_manager_id && q.data?.people.get(r.payroll_manager_id)) || undefined}>{(r.payroll_manager_id && q.data?.people.get(r.payroll_manager_id)) || "—"}</TableCell>
             </TableRow>)}
             {!shown.length && <TableRow><TableCell colSpan={8} className="h-28 text-center text-muted-foreground">{q.isError ? "Your clients could not be loaded. Refresh to try again." : !q.data ? "Loading…" : "No clients match this view. Clear the filters or search."}</TableCell></TableRow>}
           </TableBody>
