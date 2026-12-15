@@ -3328,7 +3328,7 @@ function ClientContractsPage() {
     (ClientContract & { unitName?: string; unitCode?: string; orgName?: string }) | null
   >(null);
   // Client contracts open the shared client pop-up; prospects and HR executives (pay hidden) keep the classic view.
-  const wantsClientPopup = (c: ClientContract) => c.recordType === "client" && !!c.unitId && roleKey !== "hr_executive";
+  const wantsClientPopup = (c: ClientContract) => c.recordType === "client" && !!c.unitId;
   const [renewalOnly, setRenewalOnly] = useState(false);
   // Set only by the dashboard link (?renewals=60): same end-date rule as its count.
   const [renewalDays, setRenewalDays] = useState<number | null>(null);
@@ -4132,7 +4132,7 @@ function ClientContractsPage() {
           setFormOpen(true);
         }}
         canEdit={canEdit && !isHrReadOnly}
-        hidePayableAndBelow={roleKey === "hr_executive"}
+        hidePayableAndBelow={false}
       />
 
 

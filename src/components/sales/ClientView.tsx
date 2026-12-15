@@ -114,6 +114,8 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
   onEditContract?: (contractId: string) => void;
 }) {
   const sales = mode === "sales";
+  // Contracts viewers without direct edit ask leadership (contract_edit_access), same as Sales.
+  const askToEdit = sales || !onEditContract;
   const session = useHasSupabaseSession();
   const qc = useQueryClient();
   const allowanceTypes = useAllowanceTypes();
@@ -181,7 +183,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
     },
   });
   const editQ = useQuery({
-    queryKey: ["crm", "client", contract?.id, "edit-status"], enabled: session && !!contract && sales,
+    queryKey: ["crm", "client", contract?.id, "edit-status"], enabled: session && !!contract && askToEdit,
     queryFn: async (): Promise<EditStatus> => (await rpc("crm_contract_edit_status", { _contract: contract!.id })) as EditStatus,
   });
   const journeyQ = useQuery({
@@ -266,7 +268,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:pr-10">
-            {sales ? <EditButton edit={edit} onAsk={() => setDialog("ask-edit")} onEdit={() => setEditingContract(true)} /> : null}
+            {askToEdit ? <EditButton edit={edit} onAsk={() => setDialog("ask-edit")} onEdit={() => setEditingContract(true)} /> : null}
             {!sales && onEditContract && contract ? (
               <Button variant="outline" className="rounded-full" onClick={() => onEditContract(contract.id)}><Pencil className="mr-1.5 h-4 w-4" /> Edit</Button>
             ) : null}
