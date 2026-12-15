@@ -187,7 +187,7 @@ export function HrExecutiveDashboard() {
           </div>
         </div>
         <div className="overflow-x-auto">
-        <Table className="w-full [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
+        <Table className="w-full [&_td]:!whitespace-nowrap [&_td]:![overflow-wrap:normal] [&_td]:![word-break:normal] [&_th]:!whitespace-nowrap">
           <TableHeader className="bg-secondary/50"><TableRow><TableHead className="px-4">Client ID</TableHead><TableHead className="px-4">Client</TableHead><TableHead className="px-4">Organization</TableHead><TableHead className="px-4">Type</TableHead><TableHead className="px-4">Pay cycle</TableHead><TableHead className="px-4">Pay date</TableHead><TableHead className="px-4">Dividing factor</TableHead><TableHead className="px-4">Salary slip</TableHead><TableHead className="px-4">Payroll manager</TableHead></TableRow></TableHeader>
           <TableBody>
             {shown.map((r) => <TableRow key={r.id}>

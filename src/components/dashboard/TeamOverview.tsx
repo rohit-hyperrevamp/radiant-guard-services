@@ -106,10 +106,10 @@ export function TeamOverview({ team, stages, monthLabel, myClients }: { team: "h
               </div>
               <div className="mt-auto flex items-end justify-between gap-3 pt-3">
                 <div className="min-w-0">
-                  <div className="truncate font-display text-[clamp(1.6rem,2.4vw,2.4rem)] font-semibold tabular-nums leading-none">{t.value}</div>
+                  <div className="truncate font-display text-[clamp(1.5rem,2vw,2.25rem)] font-semibold tabular-nums leading-none">{t.value}</div>
                   <div className={cn("mt-1.5 line-clamp-2 text-[11px] leading-snug", dark ? "opacity-70" : "text-muted-foreground")}>{t.sub}</div>
                 </div>
-                <SlitDial value={t.dial} max={t.max} segments={20} label={t.label} className="mx-0 w-[clamp(4.5rem,8vw,6.5rem)] max-w-none shrink-0" />
+                <SlitDial value={t.dial} max={t.max} segments={20} label={t.label} className="mx-0 w-[clamp(4rem,6vw,5.5rem)] max-w-none shrink-0" />
               </div>
             </Link>
           );
