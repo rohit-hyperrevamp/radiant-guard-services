@@ -1,7 +1,7 @@
 // One read-only client (site) record, used everywhere a client is opened (owner 15-Dec): the left-menu Clients page
 // and "View client" in Clients & Contracts. Edit (top right) opens the same client form as the Clients page, only
 // for people with Clients (organizations › unit_manager) edit. The contract (rates, agreement) is a separate view.
-import { useMemo, useState, type ReactNode } from "react";
+import { Children, isValidElement, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, ExternalLink, MapPin, Pencil, Phone, Receipt, ShieldCheck, Users, Wallet, Warehouse } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -35,10 +35,10 @@ export function ClientRecordDialog({ unitId, open, onOpenChange }: { unitId: str
   return (
     <>
       <Dialog open={open && !editing} onOpenChange={onOpenChange}>
-        <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
+        <DialogContent data-record-view="">
           <DialogTitle className="sr-only">{unit?.name ?? "Client"}</DialogTitle>
           {unit ? (
-            <ClientRecordView unit={unit} onEdit={canEdit ? () => setEditing(true) : undefined} />
+            <ClientRecordView unit={unit} onBack={() => onOpenChange(false)} onEdit={canEdit ? () => setEditing(true) : undefined} />
           ) : (
             <p className="p-8 text-sm text-muted-foreground">Loading client…</p>
           )}
@@ -65,7 +65,7 @@ export function ClientRecordDialog({ unitId, open, onOpenChange }: { unitId: str
 }
 
 /** The client record itself: header (name, organization, status, Edit) and the form's sections, read-only. */
-export function ClientRecordView({ unit: u, onEdit }: { unit: Unit; onEdit?: () => void }) {
+export function ClientRecordView({ unit: u, onEdit, onBack }: { unit: Unit; onEdit?: () => void; onBack?: () => void }) {
   const session = useHasSupabaseSession();
   const { customers } = useCustomers();
   const { branches } = useBranches();
@@ -109,9 +109,9 @@ export function ClientRecordView({ unit: u, onEdit }: { unit: Unit; onEdit?: () 
   const active = u.status === "active";
 
   return (
-    <div className="space-y-4" data-client-record>
-      <section className="space-y-5 rounded-[var(--r-card)] border border-border bg-card p-5 shadow-sm sm:p-6">
+    <div data-client-record>
         <RecordHeader
+          onBack={onBack}
           icon={Warehouse}
           eyebrow="Client"
           title={u.name || u.code}
@@ -119,19 +119,22 @@ export function ClientRecordView({ unit: u, onEdit }: { unit: Unit; onEdit?: () 
           codeLabel="Client ID"
           meta={[org?.name, u.clientState || u.billingState]}
           actions={onEdit ? (
-            <Button variant="outline" className="rounded-full" onClick={onEdit}><Pencil className="mr-1.5 h-4 w-4" /> Edit</Button>
+            <Button size="sm" className="h-8 rounded-full" onClick={onEdit}><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Button>
           ) : null}
         />
-        <FactGroup>
+      <div className={cn("space-y-5", onBack ? "px-5 pb-6 pt-4 sm:px-6" : "pt-4")}>
+      <div className="grid gap-5 xl:grid-cols-2">
+        <FactGroup title="Overview">
           <Fact label="Organization">{org?.name ?? ""}</Fact>
           <Fact label="Branch">{branch?.name ?? ""}</Fact>
           <Fact label="Status"><StatusPill active={active}>{active ? "Active" : "Inactive"}{u.isBillable === false ? " · Non-billable" : ""}</StatusPill></Fact>
           <Fact label="Onboarded on">{dateText(u.onboardingDate)}</Fact>
         </FactGroup>
         <ClientAgreementDetails unitId={u.id} variant="front" />
-      </section>
+      </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* Sections flow in two balanced columns; empty fields are left out so nothing wastes space. */}
+      <div className="gap-x-8 lg:columns-2 [&>section]:mb-5 [&>section]:break-inside-avoid">
         <Card title="Client details" icon={Building2}>
           <Field label="Branch code" value={branch?.code} />
           <Field label="Client type" value={u.clientType} />
@@ -188,7 +191,7 @@ export function ClientRecordView({ unit: u, onEdit }: { unit: Unit; onEdit?: () 
           <Field label="Compliance" value={[u.complianceFrequency, u.complianceReportFormat].filter(Boolean).join(" · ")} />
         </Card>
 
-        <Card title="Contacts" icon={Phone} className="lg:col-span-2">
+        <Card title="Contacts" icon={Phone}>
           <Field label="Reporting officers" value={officers.length ? officers.map((o) => `${o.name}${o.isPrimary ? " (primary)" : ""}${o.isActive === false ? " — inactive" : ""}`).join(", ") : ""} wide />
           <Field label="Emergency contact" value={contact(u.emergencyContactName, u.emergencyContactMobile)} />
           <Field label="Nearby hospital" value={contact(u.nearbyHospitalName, u.nearbyHospitalMobile)} />
@@ -197,28 +200,32 @@ export function ClientRecordView({ unit: u, onEdit }: { unit: Unit; onEdit?: () 
         </Card>
       </div>
     </div>
+    </div>
   );
 }
 
-function Card({ title, icon: Icon, children, className }: { title: string; icon: typeof Building2; children: ReactNode; className?: string }) {
+const isEmpty = (v: ReactNode) => v == null || v === "" || (typeof v === "string" && (!v.trim() || v === "…"));
+
+/** A flat section: small icon + title over aligned label | value rows. Empty rows are hidden. */
+function Card({ title, icon: Icon, children }: { title: string; icon: typeof Building2; children: ReactNode; className?: string }) {
+  const rows = Children.toArray(children).filter((c) => isValidElement<{ value: ReactNode }>(c) && !isEmpty(c.props.value));
   return (
-    <section className={cn("rounded-[var(--r-card)] border border-border bg-card shadow-sm", className)}>
-      <h3 className="flex items-center gap-2 border-b border-border px-5 py-3.5 text-sm font-semibold">
-        <span className="grid h-7 w-7 place-items-center rounded-lg bg-[rgb(var(--tint-blue))] text-accent"><Icon className="h-3.5 w-3.5" /></span>
-        {title}
+    <section>
+      <h3 className="mb-1 flex items-center gap-2 border-b border-border/70 pb-2 text-[13px] font-semibold">
+        <Icon className="h-4 w-4 text-accent" /> {title}
+        <span className="ml-auto text-[11px] font-normal text-muted-foreground">{rows.length ? "" : "Nothing recorded"}</span>
       </h3>
-      <dl className="divide-y divide-border/70 px-5">{children}</dl>
+      {rows.length ? <dl className="divide-y divide-border/40">{rows}</dl> : null}
     </section>
   );
 }
 
 /** One aligned row: label column on the left, value on the right (stacks on phones). */
 function Field({ label, value }: { label: string; value: ReactNode; wide?: boolean }) {
-  const empty = value == null || value === "" || (typeof value === "string" && !value.trim());
   return (
-    <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+    <div className="grid gap-0.5 py-1.5 sm:grid-cols-[9.5rem_minmax(0,1fr)] sm:gap-3">
       <dt className="text-[13px] text-muted-foreground">{label}</dt>
-      <dd className={cn("min-w-0 break-words text-[13px] font-medium", empty ? "font-normal text-muted-foreground/50" : "text-foreground")}>{empty ? "—" : value}</dd>
+      <dd className="min-w-0 break-words text-[13px] font-medium text-foreground">{value}</dd>
     </div>
   );
 }

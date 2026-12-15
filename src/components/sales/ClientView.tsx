@@ -9,9 +9,9 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2, Clock, Download, FileSignature, Handshake, History, Lock, Mail, MessageCircle, Paperclip, Pencil,
-  Send, ShieldCheck, Table2, TrendingUp, X, FileText, Users,
+  Send, ShieldCheck, Table2, TrendingUp, X, FileText, Users, IndianRupee, Wallet, Sparkles,
 } from "lucide-react";
-import { Fact, FactGroup, RecordHeader, StatusPill } from "@/components/RecordFacts";
+import { Fact, FactGroup, MetricTile, RecordHeader, StatusPill } from "@/components/RecordFacts";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -103,7 +103,7 @@ const statusText = (c: { status?: string | null; record_type?: string | null }) 
   (c.record_type ?? "client") === "prospect" ? "Draft — waiting for approval" : c.status === "active" ? "Active" : c.status === "expired" ? "Expired" : String(c.status ?? "—");
 
 /** One client: summary, rate structure and agreement. Used as the Clients pop-up and on /admin/sales/clients/$unitId. */
-export function ClientView({ unitId, initialName, initialContractId, mode = "sales", onEditContract, showDraft }: {
+export function ClientView({ unitId, initialName, initialContractId, mode = "sales", onEditContract, showDraft, onBack }: {
   unitId: string;
   initialName?: string;
   initialContractId?: string;
@@ -113,6 +113,8 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
   /** Open each role on its drafted revised rate (rate-revision approval). */
   showDraft?: boolean;
   onEditContract?: (contractId: string) => void;
+  /** Pop-up use: sticky header with a Back button that closes the pop-up. */
+  onBack?: () => void;
 }) {
   const sales = mode === "sales";
   // Contracts viewers without direct edit ask leadership (contract_edit_access), same as Sales.
@@ -257,32 +259,40 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
 
   const multi = !!role && role.periods.length > 1;
   return (
-    <div className="space-y-4">
-      {/* Header (same layout as the client view): who → the contract → the agreement → the money. */}
-      <section className="space-y-5 rounded-[var(--r-card)] border border-border bg-card p-5 shadow-sm sm:p-6">
-        <RecordHeader
-          icon={sales ? Users : FileText}
-          eyebrow={sales ? "Client" : "Contract"}
-          title={name}
-          code={unitQ.data?.code}
-          codeLabel="Client ID"
-          meta={[unitQ.data?.customer, unitQ.data?.billing_state || unitQ.data?.client_state]}
-          actions={<>
-            {askToEdit ? <EditButton edit={edit} onAsk={() => setDialog("ask-edit")} onEdit={() => setEditingContract(true)} /> : null}
-            {!sales && onEditContract && contract ? (
-              <Button variant="outline" className="rounded-full" onClick={() => onEditContract(contract.id)}><Pencil className="mr-1.5 h-4 w-4" /> Edit</Button>
-            ) : null}
-            {journeyOpen || !sales ? null : (
-              <Button className="rounded-full" onClick={() => setDialog("ask-revision")} disabled={!contract}><TrendingUp className="mr-1.5 h-4 w-4" /> Rate revision</Button>
-            )}
-          </>}
-        />
+    <div className={onBack ? "" : "space-y-4"}>
+      <RecordHeader
+        onBack={onBack}
+        icon={sales ? Users : FileText}
+        eyebrow={sales ? "Client" : "Contract"}
+        title={name}
+        code={unitQ.data?.code}
+        codeLabel="Client ID"
+        meta={[unitQ.data?.customer, unitQ.data?.billing_state || unitQ.data?.client_state]}
+        actions={<>
+          {askToEdit ? <EditButton edit={edit} onAsk={() => setDialog("ask-edit")} onEdit={() => setEditingContract(true)} /> : null}
+          {!sales && onEditContract && contract ? (
+            <Button size="sm" className="h-8 rounded-full" onClick={() => onEditContract(contract.id)}><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Button>
+          ) : null}
+          {journeyOpen || !sales ? null : (
+            <Button size="sm" className="h-8 rounded-full" onClick={() => setDialog("ask-revision")} disabled={!contract}><TrendingUp className="mr-1.5 h-3.5 w-3.5" /> Rate revision</Button>
+          )}
+        </>}
+      />
 
-        <FactGroup title="Contract" action={contracts.length > 1 ? <span className="text-xs text-muted-foreground">{contracts.length} contracts on this client</span> : null}>
+      <div className={cn("space-y-5", onBack ? "px-5 pb-6 pt-4 sm:px-6" : "pt-1")}>
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <MetricTile loading={loadingFigures} icon={Users} tone="slate" label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "role" : "roles"}`} />
+        <MetricTile loading={loadingFigures} icon={IndianRupee} tone="blue" label="Billing / month" value={inr(totalsNow.billing)} sub="what the client pays" />
+        <MetricTile loading={loadingFigures} icon={Wallet} tone="emerald" label="Cost / month" value={inr(totalsNow.salary)} sub="salary + reliever charge" />
+        <MetricTile loading={loadingFigures} icon={Sparkles} tone="violet" label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub="management fee" />
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-2">
+        <FactGroup title="Contract" action={contracts.length > 1 ? <span className="text-xs text-muted-foreground">{contracts.length} contracts</span> : null}>
           <Fact label="Contract">
             {contracts.length > 1 ? (
               <Select value={contract?.id ?? ""} onValueChange={(v) => { setPicked(v); setRoleId(null); setPeriodKey(null); }}>
-                <SelectTrigger className="-ml-2 h-7 w-[calc(100%+0.5rem)] border-0 bg-transparent px-2 text-sm font-medium shadow-none hover:bg-muted/60" aria-label="Contract">
+                <SelectTrigger className="-ml-2 h-6 w-[calc(100%+0.5rem)] border-0 bg-transparent px-2 text-sm font-medium shadow-none hover:bg-muted/60" aria-label="Contract">
                   <SelectValue placeholder={contractsQ.isLoading ? "Loading…" : "No contract"} />
                 </SelectTrigger>
                 <SelectContent>
@@ -297,51 +307,43 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
           <Fact label="Rates from">{contract ? fmtDate(contract.start_date) : ""}</Fact>
           <Fact label="Payroll window">{windowLabel ?? ""}</Fact>
         </FactGroup>
-
         <ClientAgreementDetails unitId={unitId} variant="front" />
-
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-          <Stat loading={loadingFigures} label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "role" : "roles"}`} tint="slate" />
-          <Stat loading={loadingFigures} label="Billing / month" value={inr(totalsNow.billing)} sub="what the client pays" tint="blue" />
-          <Stat loading={loadingFigures} label="Cost / month" value={inr(totalsNow.salary)} sub="salary + reliever charge" tint="emerald" />
-          <Stat loading={loadingFigures} label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub="management fee — reliever not counted" tint="violet" />
-        </div>
-        {edit && !edit.direct && !edit.granted_until && !edit.pending && edit.last_rejected ? (
-          <p className="text-xs text-muted-foreground">Last edit request declined: “{edit.last_rejected}”</p>
-        ) : null}
-      </section>
+      </div>
+      {edit && !edit.direct && !edit.granted_until && !edit.pending && edit.last_rejected ? (
+        <p className="text-xs text-muted-foreground">Last edit request declined: “{edit.last_rejected}”</p>
+      ) : null}
 
       {contract && journey && (journeyOpen || ["approved", "refused"].includes(journey.status)) ? (
         <RevisionJourney journey={journey} doc={revisionDoc} drafts={roles.filter((r) => r.draft).length}
           onHistory={() => setDialog("history")} onAgain={() => setDialog("ask-revision")} />
       ) : null}
 
-      <section className="overflow-hidden rounded-[var(--r-card)] border border-border bg-card shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-          <div className="inline-flex rounded-full bg-muted/60 p-1" role="tablist" aria-label="Show">
+      <section>
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border/70">
+          <div className="flex gap-5" role="tablist" aria-label="Show">
             {([["rates", "Rate structure", Table2], ["agreement", "Agreement", FileSignature]] as const).map(([k, label, Icon]) => (
               <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
-                className={cn("flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
-                  view === k ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                className={cn("-mb-px flex items-center gap-1.5 border-b-2 px-0.5 pb-2.5 pt-1 text-sm font-medium transition-colors",
+                  view === k ? "border-accent text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
                 <Icon className="h-4 w-4" /> {label}
               </button>
             ))}
           </div>
           {view === "rates" && role && period ? (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 pb-2">
               <Select value={period.key} onValueChange={setPeriodKey}>
-                <SelectTrigger className="h-9 w-auto min-w-[15rem] rounded-full text-xs" aria-label="Rate period"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-8 w-auto min-w-[15rem] rounded-full text-xs" aria-label="Rate period"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {[...role.periods].reverse().map((p) => <SelectItem key={p.key} value={p.key}>{periodLabel(p, now)}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <Button size="sm" variant="outline" className="h-9 rounded-full" onClick={() => setDialog("proofs")}><Paperclip className="mr-1.5 h-4 w-4" /> View contract rate</Button>
+              <Button size="sm" variant="outline" className="h-8 rounded-full text-xs" onClick={() => setDialog("proofs")}><Paperclip className="mr-1.5 h-4 w-4" /> View contract rate</Button>
             </div>
           ) : null}
         </div>
 
         {view === "agreement" && contract ? (
-          <div className="p-5">
+          <div className="pt-4">
             <div className="mb-1 flex items-center gap-2 text-sm font-semibold"><FileSignature className="h-4 w-4 text-primary" /> Agreement</div>
             <p className="mb-3 text-xs text-muted-foreground">The agreement our team sent and the client signed.</p>
             <ContractCopySection contractId={contract.id} kind="agreement" />
@@ -349,14 +351,14 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
         ) : null}
 
         {view === "rates" ? (
-          <div className="space-y-4 p-4">
+          <div className="space-y-3 pt-4">
             <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label="Roles">
               {roles.map((r) => {
                 const on = role?.id === r.id;
                 return (
                   <button key={r.id} type="button" role="tab" aria-selected={on} onClick={() => { setRoleId(r.id); setPeriodKey(showDraft ? "draft" : null); }}
-                    className={cn("shrink-0 rounded-[var(--r-inner)] border px-4 py-2.5 text-left transition-colors",
-                      on ? "border-primary/50 bg-primary/10" : "border-border hover:bg-muted/40")}>
+                    className={cn("shrink-0 rounded-lg border px-3 py-1.5 text-left transition-colors",
+                      on ? "border-accent/60 bg-accent/10 ring-1 ring-accent/30" : "border-border/70 hover:bg-muted/40")}>
                     <div className="flex items-center gap-2 text-sm font-semibold">
                       {r.name}
                       {r.draft ? <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-200">revised draft</span> : null}
@@ -407,6 +409,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
           </div>
         ) : null}
       </section>
+      </div>
 
       {editingContract && contract ? (
         <ContractEditDialogById contractId={contract.id} onClose={() => setEditingContract(false)}
@@ -510,29 +513,19 @@ function EditButton({ edit, onAsk, onEdit }: { edit: EditStatus | undefined; onA
   return <Button variant="outline" className="rounded-full" onClick={onAsk}><Lock className="mr-1.5 h-4 w-4" /> Edit</Button>;
 }
 
-function Stat({ label, value, sub, tint, loading }: { label: string; value: string; sub?: string; tint: "slate" | "blue" | "emerald" | "violet"; loading?: boolean }) {
-  const bg = { slate: "bg-[rgb(var(--tint-slate))]", blue: "bg-[rgb(var(--tint-blue))]", emerald: "bg-[rgb(var(--tint-emerald))]", violet: "bg-[rgb(var(--tint-violet))]" }[tint];
-  return (
-    <div className={cn("rounded-[var(--r-inner)] px-4 py-3", bg)}>
-      <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      {loading ? <div className="mt-2 h-6 w-24 animate-pulse rounded-md bg-foreground/10" /> : <div className="mt-1 font-display text-xl font-semibold tabular-nums tracking-tight">{value}</div>}
-      {sub ? <div className="text-[11px] text-muted-foreground">{sub}</div> : null}
-    </div>
-  );
-}
 
 type TableRow = { name: string; b: number | null; s: number | null; note?: string };
 const GRID = "grid grid-cols-[minmax(0,1fr)_7.5rem_7.5rem] items-center gap-3 px-4 sm:grid-cols-[minmax(0,1fr)_10rem_10rem]";
 const money = (v: number | null) => (v === null ? <span className="text-muted-foreground/60">—</span> : inr(v));
 const SectionRow = ({ title }: { title: string }) => (
-  <div className={cn(GRID, "pb-1 pt-4")}>
+  <div className={cn(GRID, "pb-0.5 pt-3")}>
     <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{title}</div>
   </div>
 );
 const LineRow = ({ r }: { r: TableRow }) => {
   const differs = r.b !== null && r.s !== null && Math.abs(r.b - r.s) >= 0.5;
   return (
-    <div className={cn(GRID, "py-2 text-sm transition-colors hover:bg-muted/30")}>
+    <div className={cn(GRID, "py-1.5 text-sm transition-colors hover:bg-muted/30")}>
       <div className="min-w-0 truncate">{r.name}{r.note ? <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{r.note}</span> : null}</div>
       <div className="text-right tabular-nums">{money(r.b)}</div>
       <div className={cn("text-right tabular-nums", differs && "font-medium text-amber-700 dark:text-amber-300")} title={differs ? "Salary differs from billing" : undefined}>{money(r.s)}</div>
@@ -540,8 +533,9 @@ const LineRow = ({ r }: { r: TableRow }) => {
   );
 };
 const TotalRow = ({ label, b, s }: { label: string; b: number | null; s: number | null }) => (
-  <div className={cn(GRID, "mx-2 my-1 rounded-[10px] bg-muted/40 py-2 text-sm font-semibold")}>
-    <div className="pl-2">{label}</div>
+  <div className={cn(GRID, "relative my-1 border-y border-border/60 bg-muted/45 py-2 text-sm font-semibold")}>
+    <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-foreground/25" />
+    <div>{label}</div>
     <div className="text-right tabular-nums text-blue-700 dark:text-blue-300">{money(b)}</div>
     <div className="text-right tabular-nums text-emerald-700 dark:text-emerald-300">{money(s)}</div>
   </div>
@@ -582,8 +576,8 @@ function RateTable({ resource, totals, salary, reliever, cost }: {
   const sDed = sl ? (sl.deductions as L[]) : [];
   const bDedTotal = bDed.reduce((t, l) => t + (Number(l.amount) || 0), 0);
   return (
-    <div className="overflow-hidden rounded-[var(--r-inner)] border border-border">
-      <div className={cn(GRID, "border-b border-border bg-muted/30 py-3")}>
+    <div className="overflow-hidden rounded-xl border border-border/70">
+      <div className={cn(GRID, "border-b border-border/70 bg-muted/25 py-2")}>
         <div className="text-xs font-medium text-muted-foreground">Per person per month</div>
         <div className="flex flex-col items-end">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgb(var(--tint-blue))] px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:text-blue-300"><span className="h-1.5 w-1.5 rounded-full bg-blue-500" /> Billing</span>
@@ -612,7 +606,7 @@ function RateTable({ resource, totals, salary, reliever, cost }: {
           <TotalRow label="Net pay (in hand)" b={bDed.length ? Math.round((totals.gross - bDedTotal) * 100) / 100 : null} s={salary ? salary.net : null} />
         ) : null}
       </div>
-      <div className={cn(GRID, "border-t border-border py-3 text-sm")}>
+      <div className={cn(GRID, "border-t border-border/70 py-2 text-sm")}>
         <div>
           <div className="font-medium">Cost to Radiant</div>
           <div className="text-[11px] text-muted-foreground">Salary cost (Total CTC){reliever > 0 ? " + reliever charge (paid to relievers, not profit)" : ""}</div>
@@ -620,19 +614,28 @@ function RateTable({ resource, totals, salary, reliever, cost }: {
         <div />
         <div className="text-right font-semibold tabular-nums">{cost === null ? "—" : inr(cost)}</div>
       </div>
-      <div className={cn(GRID, "border-t border-border bg-gradient-to-r from-transparent via-muted/30 to-muted/50 py-4")}>
+      {/* Balance row (owner 15-Dec: highlighted): what the client pays vs what Radiant pays, per person. */}
+      <div className={cn(GRID, "relative border-t border-blue-500/30 bg-gradient-to-r from-blue-500/15 via-blue-500/5 to-emerald-500/15 py-3")}>
+        <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-blue-500 to-emerald-500" />
         <div>
           <div className="text-sm font-semibold">Client pays · Radiant pays</div>
           <div className="text-[11px] text-muted-foreground">Billing rate vs cost per person per month</div>
         </div>
-        <div className="text-right font-display text-lg font-semibold tabular-nums text-blue-700 dark:text-blue-300">{inr(totals.final)}</div>
-        <div className="text-right font-display text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{cost === null ? "—" : inr(cost)}</div>
+        <div className="text-right font-display text-lg font-bold tabular-nums text-blue-600 dark:text-blue-300">{inr(totals.final)}</div>
+        <div className="text-right font-display text-lg font-bold tabular-nums text-emerald-600 dark:text-emerald-300">{cost === null ? "—" : inr(cost)}</div>
       </div>
       {cost !== null ? (
-        <div className={cn(GRID, "border-t border-border py-2.5 text-sm")}>
-          <div className="text-muted-foreground">Margin per person (management fee — reliever charge is not profit)</div>
+        <div className={cn(GRID, "relative border-t border-violet-500/30 bg-gradient-to-r from-violet-500/20 via-violet-500/10 to-violet-500/5 py-3")}>
+          <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-violet-500" />
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-violet-500" />
+            <div>
+              <div className="text-sm font-semibold">Profit per person</div>
+              <div className="text-[11px] text-muted-foreground">Management fee — reliever charge is not profit</div>
+            </div>
+          </div>
           <div />
-          <div className="text-right font-semibold tabular-nums">{inr(Math.round((totals.final - cost) * 100) / 100)}</div>
+          <div className={cn("text-right font-display text-lg font-bold tabular-nums", totals.final - cost < 0 ? "text-destructive" : "text-violet-600 dark:text-violet-300")}>{inr(Math.round((totals.final - cost) * 100) / 100)}</div>
         </div>
       ) : null}
     </div>

@@ -149,9 +149,9 @@ function ClientsList() {
         <DataPagination {...pg} label="clients" />
       </RegisterCard>
       <Dialog open={!!viewing} onOpenChange={(o) => { if (!o) setViewing(null); }}>
-        <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
+        <DialogContent data-record-view="">
           <DialogTitle className="sr-only">{viewing?.unit_name ?? "Client"}</DialogTitle>
-          {viewing ? <ClientView unitId={viewing.unit_id} initialName={viewing.unit_name ?? undefined} /> : null}
+          {viewing ? <ClientView unitId={viewing.unit_id} initialName={viewing.unit_name ?? undefined} onBack={() => setViewing(null)} /> : null}
         </DialogContent>
       </Dialog>
     </div>

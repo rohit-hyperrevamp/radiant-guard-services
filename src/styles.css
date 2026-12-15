@@ -2849,6 +2849,14 @@ html body [data-slot="button"][data-size="icon"]:hover { background: var(--row-a
     height: calc(100dvh - 2rem) !important;
     max-height: calc(100dvh - 2rem) !important;
   }
+  /* Record views (client / contract, owner 15-Dec): a centred window over the blurred page, not full screen. */
+  [data-slot="dialog-content"][data-record-view] {
+    width: min(calc(100vw - 3rem), 70rem) !important;
+    max-width: min(calc(100vw - 3rem), 70rem) !important;
+    max-height: calc(100dvh - 4rem) !important;
+    padding: 0 !important;
+    overflow-y: auto;
+  }
   /* The guided form body uses the room too (it is a narrow column in ordinary dialogs). */
   [data-slot="dialog-content"][data-workspace] .guided-form .max-w-4xl {
     max-width: min(100%, 88rem);

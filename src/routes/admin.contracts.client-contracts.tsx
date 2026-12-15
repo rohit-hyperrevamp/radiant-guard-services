@@ -4140,10 +4140,10 @@ function ClientContractsPage() {
       {/* Client contracts open the shared client pop-up (same design as Sales › Clients); prospects and
           HR executives (pay figures hidden) keep the classic view. */}
       <Dialog open={!!viewing && wantsClientPopup(viewing)} onOpenChange={(o) => { if (!o) setViewing(null); }}>
-        <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
+        <DialogContent data-record-view="">
           <DialogTitle className="sr-only">{viewing?.unitName ?? "Contract"}</DialogTitle>
           {viewing && wantsClientPopup(viewing) ? (
-            <ClientView unitId={viewing.unitId} initialName={viewing.unitName ?? undefined} initialContractId={viewing.id} mode="contracts"
+            <ClientView unitId={viewing.unitId} initialName={viewing.unitName ?? undefined} initialContractId={viewing.id} mode="contracts" onBack={() => setViewing(null)}
               onEditContract={canEdit && !isHrReadOnly ? () => { const c = viewing; setViewing(null); setEditing(c); setFormOpen(true); } : undefined} />
           ) : null}
         </DialogContent>
