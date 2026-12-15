@@ -1,5 +1,6 @@
 import { normalizeBaseComponents, normalizeFormulaLineBases } from "@/lib/base-components";
 import { ClientView, ContractEditAccess } from "@/components/sales/ClientView";
+import { ClientRecordDialog } from "@/components/ClientRecordView";
 import { SalesViewToggle } from "@/components/sales/SalesViewToggle";
 import { addDaysISO, contractEndsWithin, todayIST } from "@/lib/contract-renewals";
 import {
@@ -3327,10 +3328,11 @@ function ClientContractsPage() {
   const [viewing, setViewing] = useState<
     (ClientContract & { unitName?: string; unitCode?: string; orgName?: string }) | null
   >(null);
-  // One list (owner 15-Dec): a client row offers View client (the client pop-up) or View contract (the full
-  // contract with its rate table, Edit inside). Prospects always open the contract view.
-  const [viewAs, setViewAs] = useState<"client" | "contract">("client");
-  const wantsClientPopup = (c: ClientContract) => c.recordType === "client" && !!c.unitId && viewAs === "client";
+  // One list (owner 15-Dec): a client row offers View client (the shared client record — same as the Clients
+  // page, Edit top right) or View contract (rates table + contract details, Edit top right opens the contract
+  // form or asks leadership). Prospects keep the classic draft view.
+  const [clientRecordId, setClientRecordId] = useState<string | null>(null);
+  const wantsClientPopup = (c: ClientContract) => c.recordType === "client" && !!c.unitId;
   const [renewalOnly, setRenewalOnly] = useState(false);
   // Set only by the dashboard link (?renewals=60): same end-date rule as its count.
   const [renewalDays, setRenewalDays] = useState<number | null>(null);
@@ -3977,10 +3979,10 @@ function ClientContractsPage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="min-w-44">
-                            <DropdownMenuItem onSelect={() => { setViewAs("client"); setViewing(c); }}>
+                            <DropdownMenuItem onSelect={() => setClientRecordId(c.unitId)}>
                               <Users className="mr-2 h-4 w-4" /> View client
                             </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => { setViewAs("contract"); setViewing(c); }}>
+                            <DropdownMenuItem onSelect={() => setViewing(c)}>
                               <FileText className="mr-2 h-4 w-4" /> View contract
                             </DropdownMenuItem>
                           </DropdownMenuContent>
@@ -3990,7 +3992,7 @@ function ClientContractsPage() {
                           size="sm"
                           variant="outline"
                           className="h-8 rounded-full px-3 text-xs"
-                          onClick={() => { setViewAs("contract"); setViewing(c); }}
+                          onClick={() => setViewing(c)}
                           aria-label="View contract"
                           title="View contract"
                         >
@@ -4159,6 +4161,7 @@ function ClientContractsPage() {
           ) : null}
         </DialogContent>
       </Dialog>
+      <ClientRecordDialog unitId={clientRecordId} open={!!clientRecordId} onOpenChange={(o) => { if (!o) setClientRecordId(null); }} />
       <ContractViewDialog
         contract={viewing && wantsClientPopup(viewing) ? null : viewing}
         onOpenChange={(o) => {

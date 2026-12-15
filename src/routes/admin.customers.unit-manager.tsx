@@ -1,13 +1,13 @@
 import { matchesSearch, statusRank, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
-import { RecordViewButton } from "@/components/RecordViewButton";
+import { ClientRecordDialog } from "@/components/ClientRecordView";
 import { notifySaved } from "@/components/ConfirmProvider";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { MultiSelectFilter } from "@/components/MultiSelectFilter";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Download, Edit2, MapPin, Plus, Warehouse, X } from "lucide-react";
+import { Download, Edit2, Eye, MapPin, Plus, Warehouse, X } from "lucide-react";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Badge } from "@/components/ui/badge";
 import { DeleteGuardButton } from "@/components/DeleteGuardButton";
@@ -211,6 +211,8 @@ function UnitManagerPage() {
   const [cityFilter, setCityFilter] = useSessionState<string[]>("admin.customers.unit-manager:cityFilter", []);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Unit | null>(null);
+  // View = the shared read-only client record (Edit at its top right opens the same form).
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Unit | null>(null);
   const [statusChange, setStatusChange] = useState<{ unit: Unit; next: "active" | "inactive" } | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
@@ -608,11 +610,9 @@ function UnitManagerPage() {
                   </td>
                   <td data-label="Actions" className="px-5 py-3 text-right" data-col="actions">
                     <div className="inline-flex items-center gap-1">
-                      <RecordViewButton
-                        record={u}
-                        title="Unit details"
-                        onEdit={() => openEdit(u)}
-                      />
+                      <Button size="sm" variant="outline" className="h-8 rounded-full px-3 text-xs" onClick={() => setViewingId(u.id)} aria-label="View client">
+                        <Eye className="mr-1.5 h-3.5 w-3.5" /> View
+                      </Button>
                       <RowActionsMenu
                         actions={[{ label: "Edit client", icon: Edit2, onClick: () => openEdit(u) }]}
                       />
@@ -645,6 +645,8 @@ function UnitManagerPage() {
         </div>
         <DataPagination {...pg} />
       </RegisterCard>
+
+      <ClientRecordDialog unitId={viewingId} open={!!viewingId} onOpenChange={(o) => { if (!o) setViewingId(null); }} />
 
       <UnitFormDialog
         open={formOpen}
@@ -792,7 +794,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function UnitFormDialog({
+export function UnitFormDialog({
   open,
   onOpenChange,
   editing,

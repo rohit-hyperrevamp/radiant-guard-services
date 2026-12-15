@@ -262,7 +262,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
       <section className="rounded-[var(--r-card)] border border-border bg-card p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Client</div>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{sales ? "Client" : "Contract"}</div>
             <h2 className="mt-1 text-2xl font-semibold leading-tight tracking-tight">{name}</h2>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {meta.map((m) => <Chip key={m}>{m}</Chip>)}
