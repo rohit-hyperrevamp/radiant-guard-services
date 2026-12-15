@@ -103,14 +103,19 @@ export function AttendanceCompareDialog({
   const bodyRef = useRef<HTMLDivElement>(null);
   const [leftW, setLeftW] = useState(800);
 
-  useEffect(() => {
-    const el = leftRef.current;
+  // Measure the card pane when it mounts (the dialog mounts after this component renders,
+  // so an effect on `open` ran too early and the card kept an 800px default — overflowing phones).
+  const roRef = useRef<ResizeObserver | null>(null);
+  const setLeftPane = useCallback((el: HTMLDivElement | null) => {
+    leftRef.current = el;
+    roRef.current?.disconnect();
+    roRef.current = null;
     if (!el) return;
     const ro = new ResizeObserver(() => setLeftW(el.clientWidth));
     ro.observe(el);
+    roRef.current = ro;
     setLeftW(el.clientWidth);
-    return () => ro.disconnect();
-  }, [open, stacked]);
+  }, []);
 
   useEffect(() => {
     const onFs = () => setIsFull(Boolean(document.fullscreenElement));
@@ -300,7 +305,7 @@ export function AttendanceCompareDialog({
                 </div>
               ) : null}
             </div>
-            <div ref={leftRef} className="min-h-0 flex-1 overflow-auto bg-muted/40 p-2">
+            <div ref={setLeftPane} className="min-h-0 flex-1 overflow-auto bg-muted/40 p-2">
               {!card ? null : card.kind === "pdf" ? (
                 <iframe
                   src={card.url}
@@ -407,7 +412,7 @@ export function AttendanceCompareDialog({
               <table className="border-collapse text-[11px] leading-tight">
                 <thead className="sticky top-0 z-10 bg-card">
                   <tr>
-                    <th className="sticky left-0 z-20 min-w-[12rem] border border-border bg-card px-1.5 py-1 text-left">
+                    <th className="sticky left-0 z-20 min-w-[12rem] max-sm:min-w-[8.5rem] border border-border bg-card px-1.5 py-1 text-left">
                       # · Employee
                     </th>
                     {sheet?.dates.map((d) => (
