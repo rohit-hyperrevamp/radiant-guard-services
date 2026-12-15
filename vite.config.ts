@@ -48,6 +48,10 @@ export default defineConfig(({ command, mode }) => {
           rollupOptions: {
             output: {
               experimentalMinChunkSize: 20_000,
+              // "-r2": every script got a new name once (16-Dec) so no browser keeps a cached 404 from a
+              // half-finished rollout (see scripts/fix-vercel-asset-cache.mjs).
+              entryFileNames: "assets/[name]-[hash]-r2.js",
+              chunkFileNames: "assets/[name]-[hash]-r2.js",
               manualChunks: (id: string) => (id.includes("/node_modules/lucide-react/") ? "icons" : undefined),
             },
           },
