@@ -88,7 +88,11 @@ function ratesOf(row: Row, allowanceTypes: ReturnType<typeof useAllowanceTypes>)
   const totals = contractBillingTotals(resource as never);
   const sal = salaryLinesFromJson(row);
   const salary = sal ? settleSalaryLines(sal, allowanceTypes) : null;
-  return { resource, totals, billing: totals.final, salary };
+  // Reliever charge is paid out to the relievers who cover offs — it is a cost, never profit.
+  // Only the management fee (and any line where salary is set below billing) is margin.
+  const reliever = Math.round((Number(totals.reliever) || 0) * 100) / 100;
+  const cost = salary ? Math.round((salary.cost + reliever) * 100) / 100 : null;
+  return { resource, totals, billing: totals.final, salary, reliever, cost };
 }
 
 const shiftText = (h: unknown) => `${Number(h) || 8}-hour duty`;
@@ -214,7 +218,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
   const totalsNow = useMemo(() => roles.reduce((t, r) => {
     const q = Number(r.res.quantity) || 0;
     const x = ratesOf(r.current.row, allowanceTypes);
-    return { people: t.people + q, billing: t.billing + x.billing * q, salary: t.salary + (x.salary?.cost ?? 0) * q };
+    return { people: t.people + q, billing: t.billing + x.billing * q, salary: t.salary + (x.cost ?? 0) * q };
   }, { people: 0, billing: 0, salary: 0 }), [roles, allowanceTypes]);
 
   const [view, setView] = useState<"rates" | "agreement">("rates");
@@ -265,8 +269,8 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
         <div className="mt-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
           <Stat loading={loadingFigures} label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "role" : "roles"}`} tint="slate" />
           <Stat loading={loadingFigures} label="Billing / month" value={inr(totalsNow.billing)} sub="what the client pays" tint="blue" />
-          <Stat loading={loadingFigures} label="Salary cost / month" value={inr(totalsNow.salary)} sub="what payroll pays" tint="emerald" />
-          <Stat loading={loadingFigures} label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub="billing − salary cost" tint="violet" />
+          <Stat loading={loadingFigures} label="Cost / month" value={inr(totalsNow.salary)} sub="salary + reliever charge" tint="emerald" />
+          <Stat loading={loadingFigures} label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub="management fee — reliever not counted" tint="violet" />
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
@@ -364,7 +368,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
                 {period.kind === "draft" ? (
                   <p className="rounded-[var(--r-inner)] bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Revised rate — not in use until the client accepts and leadership approves.</p>
                 ) : null}
-                <RateTable resource={shown.resource} totals={shown.totals} salary={shown.salary} />
+                <RateTable resource={shown.resource} totals={shown.totals} salary={shown.salary} reliever={shown.reliever} cost={shown.cost} />
 
                 {canDraft || role.draft ? (
                   <div className="rounded-[var(--r-inner)] border border-dashed border-primary/40 bg-primary/5 p-3">
@@ -527,10 +531,12 @@ const TotalRow = ({ label, b, s }: { label: string; b: number | null; s: number 
 );
 
 /** Billing vs salary, line by line. The same pay item on both sides shares a row. */
-function RateTable({ resource, totals, salary }: {
+function RateTable({ resource, totals, salary, reliever, cost }: {
   resource: ContractResource;
   totals: ReturnType<typeof contractBillingTotals>;
   salary: SalarySettled | null;
+  reliever: number;
+  cost: number | null;
 }) {
   type L = { name?: unknown; amount?: unknown; payout?: unknown };
   const key = (l: L) => standardPayItemName(String(l.name ?? "")).trim().toLowerCase().replace(/\s+/g, " ");
@@ -588,22 +594,27 @@ function RateTable({ resource, totals, salary }: {
           <TotalRow label="Net pay (in hand)" b={bDed.length ? Math.round((totals.gross - bDedTotal) * 100) / 100 : null} s={salary ? salary.net : null} />
         ) : null}
       </div>
+      <div className={cn(GRID, "border-t border-border py-3 text-sm")}>
+        <div>
+          <div className="font-medium">Cost to Radiant</div>
+          <div className="text-[11px] text-muted-foreground">Salary cost (Total CTC){reliever > 0 ? " + reliever charge (paid to relievers, not profit)" : ""}</div>
+        </div>
+        <div />
+        <div className="text-right font-semibold tabular-nums">{cost === null ? "—" : inr(cost)}</div>
+      </div>
       <div className={cn(GRID, "border-t border-border bg-gradient-to-r from-transparent via-muted/30 to-muted/50 py-4")}>
         <div>
           <div className="text-sm font-semibold">Client pays · Radiant pays</div>
-          <div className="text-[11px] text-muted-foreground">
-            Billing rate vs salary cost per person per month
-            {totals.final - totals.ctc > 0.5 ? " — add-ons (management fee, reliever) are billed to the client but not paid to staff" : ""}
-          </div>
+          <div className="text-[11px] text-muted-foreground">Billing rate vs cost per person per month</div>
         </div>
         <div className="text-right font-display text-lg font-semibold tabular-nums text-blue-700 dark:text-blue-300">{inr(totals.final)}</div>
-        <div className="text-right font-display text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{salary ? inr(salary.cost) : "—"}</div>
+        <div className="text-right font-display text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{cost === null ? "—" : inr(cost)}</div>
       </div>
-      {salary ? (
+      {cost !== null ? (
         <div className={cn(GRID, "border-t border-border py-2.5 text-sm")}>
-          <div className="text-muted-foreground">Margin per person (billing − salary cost)</div>
+          <div className="text-muted-foreground">Margin per person (management fee — reliever charge is not profit)</div>
           <div />
-          <div className="text-right font-semibold tabular-nums">{inr(Math.round((totals.final - salary.cost) * 100) / 100)}</div>
+          <div className="text-right font-semibold tabular-nums">{inr(Math.round((totals.final - cost) * 100) / 100)}</div>
         </div>
       ) : null}
     </div>
