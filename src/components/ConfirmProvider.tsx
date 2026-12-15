@@ -139,7 +139,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               </span>
             )}
             <AlertDialogTitle>{opts.title ?? "Confirm action"}</AlertDialogTitle>
-            <AlertDialogDescription>
+            <AlertDialogDescription className="whitespace-pre-line">
               {opts.description ?? "Proceed?"}
             </AlertDialogDescription>
           </AlertDialogHeader>
