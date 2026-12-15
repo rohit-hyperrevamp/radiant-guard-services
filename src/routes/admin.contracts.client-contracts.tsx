@@ -7881,10 +7881,11 @@ export function ResourceFormDialog({
           type="checkbox"
           className="h-4 w-4 cursor-pointer accent-sky-600 disabled:cursor-default"
           checked={inSalary(section, l)}
-          disabled={!canEditSalary}
+          disabled={!canEditSalary || (isMgmtFeeLine(l) && !inSalary(section, l))}
           onChange={(e) => setInSalary(section, l, e.target.checked)}
           aria-label={`Use ${standardPayItemName(l.name)} in the salary structure`}
-          title={inSalary(section, l) ? "In the salary structure — untick to remove it there" : "Tick to copy into the salary structure (same formula)"}
+          title={isMgmtFeeLine(l) && !inSalary(section, l) ? "Management fee is margin — billed to the client only, never a salary cost"
+            : inSalary(section, l) ? "In the salary structure — untick to remove it there" : "Tick to copy into the salary structure (same formula)"}
         />
       </td>
     ) : null;

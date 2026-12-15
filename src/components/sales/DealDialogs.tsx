@@ -19,7 +19,7 @@ import {
 import { printProposal, proposalMailto, proposalTotal, proposalWhatsApp, type ProposalDoc } from "@/lib/crm-proposal";
 import { Field } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
-import { ResourceFormDialog, contractResourceToRow, mapContractResourceRow, useAllowanceTypes, type ContractResource } from "@/routes/admin.contracts.client-contracts";
+import { ResourceFormDialog, contractResourceToRow, mapContractResourceRow, settleSalaryLines, useAllowanceTypes, type ContractResource } from "@/routes/admin.contracts.client-contracts";
 import { errorMessage, errorText } from "@/lib/form-copy";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -211,10 +211,12 @@ export function ProposalEditorDialog({
                 roundOffFinal: r.roundOffFinal === true, roundOffTotals: r.roundOffTotals ?? {}, sourceLabel: "Built in this proposal", resource: row,
               };
               const rates = structureRates(structure);
+              // "Salary … gross" is the SALARY structure's gross (what payroll pays), not billing's.
+              const salaryGross = r.salaryStructure ? settleSalaryLines(r.salaryStructure, allowanceTypes).gross : rates.gross;
               upd(building.key, {
                 designation_id: r.designationId || building.designation_id, quantity: String(r.quantity || building.quantity),
                 shift_hours: String(r.shiftHours || building.shift_hours), structure, source_resource_id: null,
-                billing_rate: String(rates.billing), gross_salary: String(rates.gross),
+                billing_rate: String(rates.billing), gross_salary: String(Math.round(salaryGross * 100) / 100),
               });
               setBuilding(null);
             }}
@@ -303,7 +305,7 @@ export function SendProposalDialog({ lead, quote, repName, onClose }: { lead: Cr
   ];
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="w-full max-w-lg sm:max-w-lg">
         <DialogHeader><DialogTitle>Send the proposal</DialogTitle><DialogDescription>{quote.quote_no} v{quote.version} · {inr(quote.total_monthly)} / month</DialogDescription></DialogHeader>
         <ol className="space-y-3 text-sm">
           <li className="rounded-2xl border border-border p-3">
@@ -377,7 +379,7 @@ export function ClientAnswerDialog({ quote, onClose }: { quote: CrmQuote; onClos
         </Field>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => save.mutate()} disabled={!answer || (answer === "changes" && !note.trim()) || save.isPending}>Save</Button>
+          <Button data-no-confirm="true" onClick={() => save.mutate()} disabled={!answer || (answer === "changes" && !note.trim()) || save.isPending}>Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
