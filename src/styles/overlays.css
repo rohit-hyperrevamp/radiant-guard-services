@@ -166,4 +166,11 @@
   button[data-slot="select-trigger"] {
     min-width: max-content;
   }
+  /* …except inside form fields (client / contract forms): each select stays in its own column and ends a long
+     value in "…" instead of running into the next field (owner 15-Dec). */
+  .guided-form button[data-slot="select-trigger"],
+  .modern-form-field button[data-slot="select-trigger"],
+  [data-record-view] button[data-slot="select-trigger"] {
+    min-width: 0;
+  }
 }

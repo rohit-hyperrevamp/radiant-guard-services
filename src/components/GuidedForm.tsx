@@ -135,7 +135,7 @@ export function GuidedForm({
           <h2 className="mt-1 break-words text-xl font-semibold leading-tight text-foreground">{title}</h2>
           {/* Plain buttons (no global button press/size styles): every step always shows its caption,
               so nothing grows, shifts or gets clipped when a step is picked (owner 15-Dec). */}
-          <nav aria-label={`${title} steps`} className="relative mt-6 min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+          <nav aria-label={`${title} steps`} className="relative mt-4 min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
             <span aria-hidden className="absolute bottom-5 left-[19px] top-5 w-px bg-border" />
             <ol className="relative space-y-0.5">
               {steps.map((step, index) => {
@@ -148,7 +148,7 @@ export function GuidedForm({
                       onClick={() => onStepChange(step.key)}
                       aria-current={active ? "step" : undefined}
                       className={cn(
-                        "group flex w-full min-w-0 items-start gap-3 rounded-xl px-1 py-2 text-left outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-accent/40",
+                        "group flex w-full min-w-0 items-start gap-3 rounded-xl px-1 py-1.5 text-left outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-accent/40",
                         active ? "bg-accent/10" : "hover:bg-secondary/60",
                       )}
                     >
@@ -171,7 +171,7 @@ export function GuidedForm({
             </ol>
           </nav>
         </div>
-        <div className="mt-6 shrink-0 rounded-xl border border-accent/20 bg-card p-4 shadow-sm">
+        <div className="mt-4 shrink-0 rounded-xl border border-accent/20 bg-card px-4 py-3 shadow-sm">
           <div className="flex items-center justify-between text-xs">
             <span className="font-medium text-muted-foreground">Completion</span>
             <span className="font-semibold tabular-nums">{completion}%</span>

@@ -274,7 +274,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
             <Button size="sm" className="h-8 rounded-full" onClick={() => onEditContract(contract.id)}><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Button>
           ) : null}
           {journeyOpen || mode === "review" ? null : (
-            <Button size="sm" className="h-8 rounded-full border-0 bg-gradient-to-r from-amber-400 to-yellow-300 font-semibold text-amber-950 shadow-[0_6px_20px_-6px_rgb(245_158_11_/_0.7)] ring-1 ring-amber-300/60 transition hover:from-amber-300 hover:to-yellow-200 hover:shadow-[0_8px_26px_-6px_rgb(245_158_11_/_0.85)]" onClick={() => setDialog("ask-revision")} disabled={!contract}><TrendingUp className="mr-1.5 h-3.5 w-3.5" /> Rate revision</Button>
+            <Button size="sm" className="h-8 rounded-full border-0 font-semibold ring-1 ring-amber-300/70 transition hover:brightness-105" style={{ background: "linear-gradient(90deg, #f59e0b, #facc15)", color: "#451a03", boxShadow: "0 6px 20px -6px rgb(245 158 11 / 0.75)" }} onClick={() => setDialog("ask-revision")} disabled={!contract}><TrendingUp className="mr-1.5 h-3.5 w-3.5" /> Rate revision</Button>
           )}
         </>}
       />
@@ -287,7 +287,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
         <MetricTile loading={loadingFigures} icon={Sparkles} tone="violet" label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub="management fee" />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <FactGroup title="Contract" action={contracts.length > 1 ? <span className="text-xs text-muted-foreground">{contracts.length} contracts</span> : null}>
           <Fact label="Contract">
             {contracts.length > 1 ? (

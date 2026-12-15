@@ -3519,7 +3519,7 @@ function ClientContractsPage() {
   );
 
   const hasFilters =
-    !!query || orgFilter.length > 0 || unitFilter.length > 0 || statusFilter.length > 0 || stateFilter.length > 0 || cityFilter.length > 0 || windowFilter !== "all" || renewalOnly;
+    !!query || orgFilter.length > 0 || unitFilter.length > 0 || !(statusFilter.length === 0 || (tab === "client" && statusFilter.length === 1 && statusFilter[0] === "active")) || stateFilter.length > 0 || cityFilter.length > 0 || windowFilter !== "all" || renewalOnly;
 
 
   const tabCounts = useMemo(() => {
@@ -3892,7 +3892,7 @@ function ClientContractsPage() {
                   setUnitFilter([]);
                   setStateFilter([]);
                   setCityFilter([]);
-                  setStatusFilter([]);
+                  setStatusFilter(tab === "client" ? ["active"] : []);
                   setWindowFilter("all");
                   setRenewalOnly(false);
                 }}

@@ -63,7 +63,7 @@ export function Fact({ label, children, className }: { label: string; children: 
   return (
     <div className={cn("min-w-0 px-4 py-2.5", className)}>
       <dt className="text-[11px] text-muted-foreground">{label}</dt>
-      <dd className={cn("mt-0.5 min-w-0 truncate text-sm font-medium tabular-nums", empty && "font-normal text-muted-foreground/50")}>{empty ? "—" : children}</dd>
+      <dd className={cn("mt-0.5 min-w-0 break-words text-sm font-medium leading-snug tabular-nums", empty && "font-normal text-muted-foreground/50")}>{empty ? "—" : children}</dd>
     </div>
   );
 }
