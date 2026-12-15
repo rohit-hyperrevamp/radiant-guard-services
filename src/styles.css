@@ -1426,19 +1426,19 @@
   }
 
   @media (max-width: 720px) {
-    .ios-table {
+    .ios-table:not([data-m3-list]) {
       min-width: 0;
       display: block;
     }
-    .ios-table thead {
+    .ios-table:not([data-m3-list]) thead {
       display: none;
     }
-    .ios-table tbody {
+    .ios-table:not([data-m3-list]) tbody {
       display: grid;
       gap: 12px;
       padding: 12px;
     }
-    .ios-table tbody tr {
+    .ios-table:not([data-m3-list]) tbody tr {
       display: grid;
       gap: 0;
       border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
@@ -1446,7 +1446,7 @@
       background: var(--card);
       overflow: visible;
     }
-    .ios-table tbody td {
+    .ios-table:not([data-m3-list]) tbody td {
       display: grid;
       grid-template-columns: minmax(72px, 30%) minmax(0, 1fr);
       align-items: start;
@@ -1459,7 +1459,7 @@
       overflow: visible !important;
       text-align: left !important;
     }
-    .ios-table tbody td::before {
+    .ios-table:not([data-m3-list]) tbody td::before {
       content: attr(data-label);
       font-size: 10px;
       font-weight: 500;
@@ -1469,18 +1469,18 @@
       overflow-wrap: break-word;
       word-break: normal;
     }
-    .ios-table tbody td:not([data-label])::before,
-    .ios-table tbody td[data-label=""]::before {
+    .ios-table:not([data-m3-list]) tbody td:not([data-label])::before,
+    .ios-table:not([data-m3-list]) tbody td[data-label=""]::before {
       content: none;
     }
-    .ios-table [data-col="actions"],
-    .ios-table [data-col="status"] {
+    .ios-table:not([data-m3-list]) [data-col="actions"],
+    .ios-table:not([data-m3-list]) [data-col="status"] {
       min-width: 0;
       width: 100%;
       text-align: left !important;
     }
-    .ios-table [data-col="actions"] > div,
-    .ios-table [data-col="status"] > div {
+    .ios-table:not([data-m3-list]) [data-col="actions"] > div,
+    .ios-table:not([data-m3-list]) [data-col="status"] > div {
       justify-content: flex-start !important;
       align-items: center;
     }

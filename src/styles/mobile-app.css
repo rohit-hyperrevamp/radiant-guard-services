@@ -661,3 +661,184 @@ html[data-mobile-app] table[data-m3-list] tbody td[data-m3="actions"] :is(button
   color: var(--foreground) !important;
   box-shadow: none !important;
 }
+
+/* Owner 16-Dec review: row actions never spill past the screen edge. A labelled action with an icon
+   becomes a round icon button (its text stays as the accessible name); the trailing column fits two
+   buttons plus the open-row chevron. Text-only actions shrink with an ellipsis. */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"],
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"] > div {
+  max-width: 116px !important;
+  min-width: 0;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"] :is(button, a)[data-icon-only="false"]:has(svg) {
+  width: 40px !important;
+  min-width: 40px !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  font-size: 0 !important;
+  border-radius: 999px !important;
+  justify-content: center;
+  background: var(--secondary) !important;
+  color: var(--foreground) !important;
+  box-shadow: none !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"] :is(button, a)[data-icon-only="false"]:has(svg) svg {
+  width: 18px !important;
+  height: 18px !important;
+  margin: 0 !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"] :is(button, a)[data-icon-only="false"]:not(:has(svg)) {
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"] {
+  flex-wrap: nowrap !important;
+  max-width: 124px !important;
+}
+
+/* ================================================================== */
+/* Owner 16-Dec redesign: list rows like Google / iOS lists.           */
+/*   line 1  name ………………………………  status                              */
+/*   line 2  ID · role (from the name cell)              [actions]     */
+/*   line 3  one key detail ("Label  value")                           */
+/* Every line is single and ends in "…"; secondary details stay in the */
+/* record view; 16px inner margins left of the avatar and on the right. */
+/* ================================================================== */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr {
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  column-gap: 12px !important;
+  row-gap: 3px !important;
+  min-height: 68px !important;
+  padding: 12px 16px 12px 16px !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr:has([data-m3-avatar], [data-m3-lead]) {
+  padding-left: 72px !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td {
+  grid-column: 1 !important;
+  grid-row: auto !important;
+  order: 0 !important;
+  margin: 0 !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="headline"] { order: -1 !important; }
+/* Secondary columns never show in the list (they live in View). */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-smart-secondary="true"]:not([data-m3="headline"]):not([data-m3="actions"]):not([data-m3="status"]) { display: none !important; }
+/* Exactly one supporting line: the first non-secondary detail. */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="support"]:not([data-smart-secondary="true"]) ~ td[data-m3="support"] { display: none !important; }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="support"] {
+  height: auto !important;
+  min-height: 0 !important;
+  line-height: 18px !important;
+  font-size: 13px !important;
+  gap: 6px !important;
+  overflow: hidden !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="support"]::before {
+  content: attr(data-label) !important;
+  font-weight: 500;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="support"] * {
+  display: inline !important;
+  white-space: nowrap !important;
+  font-size: 13px !important;
+  line-height: 18px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  background: none !important;
+  height: auto !important;
+}
+/* Single lines everywhere in the text column. */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td:is([data-m3="headline"], [data-m3="support"]) :is(div, span, a, p):not([data-m3-lead]):not([data-m3-avatar]):not([data-m3-lead] *) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="headline"] {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  line-height: 20px !important;
+  overflow: hidden !important;
+}
+/* Status: small chip at the top right, beside the name. */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="status"] {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  justify-self: end !important;
+  align-self: start !important;
+  max-width: 120px;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="status"] * {
+  white-space: nowrap !important;
+  font-size: 11px !important;
+  line-height: 16px !important;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Actions: one row of round buttons on the right, under the status (or centred when there is none). */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="actions"] {
+  grid-column: 2 !important;
+  grid-row: 2 !important;
+  align-self: center !important;
+  justify-self: end !important;
+  flex-wrap: nowrap !important;
+  max-width: 132px !important;
+  gap: 6px !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr:not(:has(td[data-m3="status"])) td[data-m3="actions"] {
+  grid-row: 1 / span 2 !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3] { padding: 0 !important; }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="status"] > * { min-height: 0 !important; }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="actions"] > div {
+  flex-wrap: nowrap !important;
+  max-width: none !important;
+  gap: 6px !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3] :is(button, a)[data-icon-only="true"],
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"] :is(button, a)[data-icon-only="false"]:has(svg) {
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  min-height: 36px !important;
+  border-radius: 999px !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"] [role="switch"] { flex: 0 0 auto; }
+/* Avatar centred on the first two lines. */
+html[data-mobile-app] table[data-m3-list] tbody tr [data-m3-avatar],
+html[data-mobile-app] table[data-m3-list] tbody tr [data-m3-lead] {
+  top: 14px !important;
+  left: 16px !important;
+  transform: none !important;
+}
+/* IDs read as normal text in phone lists (no code font, no hover-only copy gap). */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td :is(.font-mono, code) {
+  font-family: inherit !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  text-decoration: none !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="headline"] svg.lucide-copy { display: none !important; }
+
+/* Period controls on phones: payroll window full width, then month stepper + icon button on one row. */
+html[data-mobile-app] [data-period-controls] {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  margin-left: 0 !important;
+  gap: 8px !important;
+}
+html[data-mobile-app] [data-period-controls] > :first-child { grid-column: 1 / -1; width: 100%; }
+html[data-mobile-app] [data-period-controls] > :nth-child(2):last-child { grid-column: 1 / -1; }
+html[data-mobile-app] [data-period-controls] > :nth-child(2) { width: 100%; justify-content: space-between; }
+html[data-mobile-app] [data-period-controls] > :nth-child(3) { width: 44px; height: 44px; padding: 0; }

@@ -329,3 +329,74 @@ html[data-mobile-app][data-has-fab] main[data-admin-scroll] {
   .notice-glass, .notice-glass__icon::after { animation: none; }
   .notice-glass__timer > span { animation-duration: var(--notice-ms, 12000ms); }
 }
+
+/* ---------------------------------------------------------------- */
+/* Owner 16-Dec: real glass on everything that floats on phones.      */
+/* Dock: clearer tint + stronger blur so the page shows through.      */
+/* ---------------------------------------------------------------- */
+nav[data-bottom-nav][data-m3-nav][data-glass="dock"] {
+  background: color-mix(in oklab, var(--frame) 46%, transparent) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(200%) brightness(1.04) !important;
+  backdrop-filter: blur(30px) saturate(200%) brightness(1.04) !important;
+}
+.dark nav[data-bottom-nav][data-m3-nav][data-glass="dock"] {
+  background: color-mix(in oklab, var(--frame) 52%, transparent) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(180%) brightness(0.92) !important;
+  backdrop-filter: blur(30px) saturate(180%) brightness(0.92) !important;
+}
+
+/* Floating action button: tinted glass (brand colour, see-through, edge-lit). */
+[data-m3-fab] {
+  background: color-mix(in oklab, var(--accent) 74%, transparent) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  backdrop-filter: blur(22px) saturate(190%);
+  box-shadow:
+    0 14px 34px -12px color-mix(in oklab, var(--accent) 70%, transparent),
+    0 2px 8px -2px rgb(0 0 0 / 0.18),
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    inset 0 -1px 0 rgb(0 0 0 / 0.08) !important;
+  isolation: isolate;
+}
+[data-m3-fab]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(150deg, rgb(255 255 255 / 0.55) 0%, rgb(255 255 255 / 0.06) 40%, rgb(255 255 255 / 0.06) 60%, rgb(255 255 255 / 0.25) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.dark [data-m3-fab] {
+  background: color-mix(in oklab, var(--accent) 62%, transparent) !important;
+  box-shadow:
+    0 16px 38px -12px rgb(0 0 0 / 0.7),
+    0 6px 20px -10px color-mix(in oklab, var(--accent) 60%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.18) !important;
+}
+
+/* Toast messages (sonner): floating glass cards, status colour kept as a tint. */
+[data-sonner-toaster] [data-sonner-toast] {
+  border-radius: 20px !important;
+  -webkit-backdrop-filter: blur(26px) saturate(190%) !important;
+  backdrop-filter: blur(26px) saturate(190%) !important;
+  background: color-mix(in oklab, var(--card) 66%, transparent) !important;
+  border: 1px solid color-mix(in oklab, #fff 45%, transparent) !important;
+  box-shadow: 0 22px 54px -20px rgb(15 23 42 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.35) !important;
+}
+.dark [data-sonner-toaster] [data-sonner-toast] {
+  background: color-mix(in oklab, var(--card) 52%, transparent) !important;
+  border-color: rgb(255 255 255 / 0.12) !important;
+  box-shadow: 0 26px 64px -18px rgb(0 0 0 / 0.75), inset 0 1px 0 rgb(255 255 255 / 0.08) !important;
+}
+[data-sonner-toaster] [data-sonner-toast][data-type="success"] { background: color-mix(in oklab, #10b981 16%, color-mix(in oklab, var(--card) 62%, transparent)) !important; }
+[data-sonner-toaster] [data-sonner-toast][data-type="error"] { background: color-mix(in oklab, #ef4444 16%, color-mix(in oklab, var(--card) 62%, transparent)) !important; }
+[data-sonner-toaster] [data-sonner-toast][data-type="warning"] { background: color-mix(in oklab, #f59e0b 18%, color-mix(in oklab, var(--card) 62%, transparent)) !important; }
+[data-sonner-toaster] [data-sonner-toast][data-type="info"] { background: color-mix(in oklab, #3b82f6 14%, color-mix(in oklab, var(--card) 62%, transparent)) !important; }
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  nav[data-bottom-nav][data-m3-nav][data-glass="dock"], [data-sonner-toaster] [data-sonner-toast] { background: var(--card) !important; }
+  [data-m3-fab] { background: var(--accent) !important; }
+}
