@@ -172,7 +172,7 @@ async function runAttendanceOcrInternal(
   const promptText = `Codes: ${codeList}\nDates (in day-column order as printed): ${dateList}\nEmployees (use the leading number in "e"):\n${employeeList}\n\nRead every visible cell for the rows printed on this sheet, map columns to dates by their printed day number, self-check each row against its printed P Days / OT / T Days totals, then return the JSON object described in your instructions. JSON only.`;
 
 
-  const { text } = await runVision((model) =>
+  const readOnce = (prompt: string, models: readonly string[] | undefined) => runVision((model) =>
     generateText({
       model,
       system: SYSTEM_PROMPT,
@@ -180,7 +180,7 @@ async function runAttendanceOcrInternal(
         {
           role: "user",
           content: [
-            { type: "text" as const, text: promptText },
+            { type: "text" as const, text: prompt },
             {
               type: "image" as const,
               image: (() => {
@@ -198,8 +198,29 @@ async function runAttendanceOcrInternal(
       // not silently replay the same busy model for minutes first.
       maxRetries: 0,
     }),
-    modelIds,
+    models,
   );
+
+  let { text } = await readOnce(promptText, modelIds);
+  // A dim, tilted or soft photo sometimes gets "nothing visible" back in a second or two. Ask once
+  // more (other model first) before telling the officer the sheet could not be read.
+  const looksEmpty = (t: string) => {
+    try {
+      const o = extractJsonObject(t);
+      const r = Array.isArray(o.r) ? o.r : Array.isArray(o.rows) ? o.rows : [];
+      return r.length === 0;
+    } catch {
+      return true;
+    }
+  };
+  if (looksEmpty(text)) {
+    const order = modelIds && modelIds.length > 1 ? [...modelIds].reverse() : ["gemini-3.5-flash", "gemini-3.6-flash"];
+    const retry = await readOnce(
+      `${promptText}\n\nThis photo IS an attendance sheet and it is readable even if it is dim, soft or slightly tilted. Find the day-number header row, then read every row's cells. Only report visible_days=0 if there is truly no table in the image.`,
+      order,
+    ).catch(() => null);
+    if (retry && !looksEmpty(retry.text)) text = retry.text;
+  }
 
   const output = extractJsonObject(text);
 
