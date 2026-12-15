@@ -44,7 +44,7 @@ import { cn } from "@/lib/utils";
 type Row = Record<string, unknown>;
 type Contract = {
   id: string; contract_code: string | null; status: string; start_date: string | null; end_date: string | null;
-  record_type: string | null; payroll_window_id: string | null;
+  record_type: string | null; payroll_window_id: string | null; prospect_code?: string | null;
 };
 type EditStatus = { direct: boolean; granted_until: string | null; pending: boolean; last_rejected: string | null };
 type Revision = {
@@ -96,6 +96,9 @@ function ratesOf(row: Row, allowanceTypes: ReturnType<typeof useAllowanceTypes>)
 }
 
 const shiftText = (h: unknown) => `${Number(h) || 8}-hour duty`;
+/** A deal's draft (prospect, before approval) reads "Draft — waiting for approval", not "inactive". */
+const statusText = (c: { status?: string | null; record_type?: string | null }) =>
+  (c.record_type ?? "client") === "prospect" ? "Draft — waiting for approval" : c.status === "active" ? "Active" : c.status === "expired" ? "Expired" : String(c.status ?? "—");
 
 /** One client: summary, rate structure and agreement. Used as the Clients pop-up and on /admin/sales/clients/$unitId. */
 export function ClientView({ unitId, initialName, initialContractId, mode = "sales", onEditContract, showDraft }: {
@@ -128,7 +131,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
   const contractsQ = useQuery({
     queryKey: ["crm", "client", unitId, "contracts"], enabled: session,
     queryFn: async (): Promise<Contract[]> => {
-      const { data, error } = await db.from("client_contracts").select("id, contract_code, status, start_date, end_date, record_type, payroll_window_id").eq("unit_id", unitId).order("start_date", { ascending: true });
+      const { data, error } = await db.from("client_contracts").select("id, contract_code, prospect_code, status, start_date, end_date, record_type, payroll_window_id").eq("unit_id", unitId).order("start_date", { ascending: true });
       if (error) throw new Error(error.message);
       return ((data ?? []) as Contract[]).filter((c) => (c.record_type ?? "client") === "client" || c.id === initialContractId);
     },
@@ -136,16 +139,19 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
   const refQ = useQuery({
     queryKey: ["crm", "client-refs"], enabled: session, staleTime: 10 * 60_000,
     queryFn: async () => {
-      const [d, w, b] = await Promise.all([
+      const [d, w, b, pd] = await Promise.all([
         db.from("designations").select("id, name"),
         db.from("payroll_windows").select("id, label, window_start_day, window_end_day"),
         db.from("billing_day_bases").select("id, name"),
+        db.from("payroll_day_bases").select("id, name"),
       ]);
       return {
         desig: new Map<string, string>((d.data ?? []).map((x: { id: string; name: string }) => [x.id, x.name])),
         window: new Map<string, string>((w.data ?? []).map((x: { id: string; label: string | null; window_start_day: number; window_end_day: number }) =>
           [x.id, x.label || `${x.window_start_day} to ${x.window_end_day}`])),
         days: new Map<string, string>((b.data ?? []).map((x: { id: string; name: string }) => [x.id, x.name])),
+        // Payroll days live in their own master (payroll_day_bases) — never look them up in billing's.
+        payDays: new Map<string, string>((pd.data ?? []).map((x: { id: string; name: string }) => [x.id, x.name])),
       };
     },
   });
@@ -283,14 +289,14 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
             </SelectTrigger>
             <SelectContent>
               {[...contracts].reverse().map((c) => (
-                <SelectItem key={c.id} value={c.id}>{c.contract_code ?? "Contract"} · {c.status === "active" ? "Active" : c.status} · {fmtDate(c.start_date)} → {fmtDate(c.end_date)}</SelectItem>
+                <SelectItem key={c.id} value={c.id}>{c.contract_code ?? c.prospect_code ?? "Contract"} · {statusText(c)} · {fmtDate(c.start_date)} → {c.end_date ? fmtDate(c.end_date) : "open"}</SelectItem>
               ))}
             </SelectContent>
           </Select>
           {contract ? (
             <>
-              <Chip tone={contract.status === "active" ? "good" : undefined}>{contract.status === "active" ? "Active" : contract.status}</Chip>
-              <Chip label="Period">{fmtDate(contract.start_date)} → {fmtDate(contract.end_date)}</Chip>
+              <Chip tone={contract.status === "active" ? "good" : undefined}>{statusText(contract)}</Chip>
+              <Chip label="Period">{fmtDate(contract.start_date)} → {contract.end_date ? fmtDate(contract.end_date) : "open"}</Chip>
               <Chip label="Payroll window">{windowLabel ?? "—"}</Chip>
               {contracts.length > 1 ? <span className="text-xs text-muted-foreground">{contracts.length} contracts</span> : null}
             </>
@@ -366,7 +372,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
                   <Chip label="Duty">{shiftText(period.row.shift_hours)}</Chip>
                   <Chip label="People">{String(Number(role.res.quantity) || 0)}</Chip>
                   <Chip label="Billing days">{refQ.data?.days.get(String(period.row.billing_day_base_id)) ?? "—"}</Chip>
-                  <Chip label="Payroll days">{refQ.data?.days.get(String(period.row.payroll_day_base_id)) ?? "Not set"}</Chip>
+                  <Chip label="Payroll days">{refQ.data?.payDays.get(String(period.row.payroll_day_base_id)) ?? "Not set"}</Chip>
                 </div>
                 {period.kind === "draft" ? (
                   <p className="rounded-[var(--r-inner)] bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Revised rate — not in use until the client accepts and leadership approves.</p>

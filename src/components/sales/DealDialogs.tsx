@@ -643,7 +643,7 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
         {overview ? <ContractOverview ids={overview.ids} /> : <div className="h-40 animate-pulse rounded-[var(--r-card)] bg-muted/40" />}
         <div className="sticky bottom-0 -mx-6 -mb-6 mt-2 flex flex-wrap items-end gap-3 border-t border-border bg-card px-6 py-3">
           <div className="min-w-[16rem] flex-1">
-            <Field label="Message (needed to send back)"><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What should the rep change?" /></Field>
+            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Message — needed to send back (what should the rep change?)" aria-label="Message" className="h-10 rounded-full" />
           </div>
           <Button variant="outline" data-no-confirm="true" onClick={() => decide.mutate("reject")} disabled={!note.trim() || decide.isPending}><X className="mr-1 h-4 w-4" /> Send back</Button>
           <Button onClick={() => decide.mutate("approve")} disabled={decide.isPending || !r}><CheckCircle2 className="mr-1 h-4 w-4" /> Approve deal</Button>
