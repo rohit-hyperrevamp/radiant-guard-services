@@ -38,6 +38,8 @@ type Rev = {
   billing_day_base_id: string | null;
   shift_hours: number;
   promoted_at: string | null;
+  approved_at?: string | null;
+  created_at?: string | null;
   /** Salary structure of this rate (null/{} = salary follows billing). */
   salary_structure?: unknown;
 };
@@ -53,6 +55,9 @@ const sum = (arr: { amount?: unknown }[] | undefined) =>
   (arr ?? []).reduce((s, c) => s + (Number(c.amount) || 0), 0);
 const fmt = (n: number) =>
   `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** When a rate was recorded (approved), with the time. */
+const recordedAt = (ts: string) =>
+  new Date(ts).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const fmtDate = (d: string | null) =>
   d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 const todayIso = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
@@ -108,7 +113,9 @@ export function ResourceRateRevisions({
   const [compareOpen, setCompareOpen] = useState(false);
   const [approveOpen, setApproveOpen] = useState(false);
   const [applicableFrom, setApplicableFrom] = useState("");
-  const [applicableTill, setApplicableTill] = useState(contractEndDate);
+  // Rate revisions have a start date only (owner 15-Dec): a revised rate runs until the next one. The "till" value
+  // below is internal (closed-month arrears are worked out up to the contract end); it is never asked or stored.
+  const [applicableTill, setApplicableTill] = useState(contractEndDate || "2099-12-31");
   const [closedInfo, setClosedInfo] = useState<ClosedInfo | null>(null);
   const [pendingRequest, setPendingRequest] = useState<{ id: string; created_at: string } | null>(null);
 
@@ -164,7 +171,6 @@ export function ResourceRateRevisions({
   const comparisonBase = comparedExpired ? revRes(resource, comparedExpired) : resource;
   const comparisonTarget = comparedExpired ? resource : comparedUpcoming ? revRes(resource, comparedUpcoming) : draftResource;
   const revisedFrom = comparedUpcoming ? comparedUpcoming.effective_from : applicableFrom;
-  const revisedTo = comparedUpcoming ? comparedUpcoming.effective_to : applicableTill;
   const [editUpcomingId, setEditUpcomingId] = useState<string | null>(null);
   const [datesUpcomingId, setDatesUpcomingId] = useState<string | null>(null);
   const editUpcoming = upcoming.find((r) => r.id === editUpcomingId) ?? null;
@@ -246,7 +252,7 @@ export function ResourceRateRevisions({
   }
 
   async function updateUpcoming(id: string, from: string, to: string, r?: ContractResource) {
-    if (!from || !to || to < from) return toast.error("Choose a valid applicable from / till range");
+    if (!from) return toast.error("Choose the date the revised rate starts");
     setBusy(true);
     const payload = r
       ? {
@@ -275,8 +281,7 @@ export function ResourceRateRevisions({
   }
 
   async function approve() {
-    if (!draft || !applicableFrom || !applicableTill) return toast.error("Choose both applicable dates");
-    if (applicableTill < applicableFrom) return toast.error("Applicable till cannot be before applicable from");
+    if (!draft || !applicableFrom) return toast.error("Choose the date the revised rate starts");
     // A month already invoiced or paid is never changed directly: it goes for approval and becomes arrears.
     try {
       const info = await fetchClosedInfo(String(resource.id), applicableFrom, applicableTill);
@@ -290,7 +295,7 @@ export function ResourceRateRevisions({
     }
     const confirmed = await confirmAction({
       title: "Approve revised rate?",
-      description: `The revised rate will apply from ${fmtDate(applicableFrom)} till ${fmtDate(applicableTill)}. The present rate will end on the previous day, and earlier payroll and invoices will remain unchanged.`,
+      description: `The revised rate will apply from ${fmtDate(applicableFrom)} until the next revision. The present rate ends on the previous day, and earlier payroll and invoices remain unchanged.`,
       confirmText: "Approve revised rate",
       cancelText: "Cancel",
       tone: "success",
@@ -307,8 +312,8 @@ export function ResourceRateRevisions({
     void logActivity({ module: "Contract Rate Card", action: "approve", entityType: "contract_rate_revisions", entityId: draft.id, entityLabel: label, details: { effectiveFrom: applicableFrom, effectiveTo: applicableTill } });
     toast.success(
       applicableFrom <= todayIso()
-        ? `Revised rate approved from ${fmtDate(applicableFrom)} till ${fmtDate(applicableTill)}`
-        : `Revised rate approved — applies automatically from ${fmtDate(applicableFrom)} till ${fmtDate(applicableTill)}`,
+        ? `Revised rate approved from ${fmtDate(applicableFrom)}`
+        : `Revised rate approved — applies automatically from ${fmtDate(applicableFrom)}`,
     );
     setApproveOpen(false);
     setCompareOpen(false);
@@ -322,13 +327,13 @@ export function ResourceRateRevisions({
     const leftLabel = comparedExpired ? "Expired Rate" : "Present Rate";
     const rightLabel = comparedExpired ? "Present Rate" : "Revised Rate";
     const leftDates = comparedExpired
-      ? `${fmtDate(comparedExpired.effective_from ?? contractStartDate)} – ${fmtDate(comparedExpired.effective_to)}`
-      : `${fmtDate(presentFrom)} – ${fmtDate(presentTo)}`;
+      ? `from ${fmtDate(comparedExpired.effective_from ?? contractStartDate)}`
+      : `from ${fmtDate(presentFrom)}`;
     const rightDates = comparedExpired
-      ? `${fmtDate(presentFrom)} – ${fmtDate(presentTo)}`
-      : revisedFrom && revisedTo
-        ? `${fmtDate(revisedFrom)} – ${fmtDate(revisedTo)}`
-        : `${fmtDate(contractStartDate)} – ${fmtDate(contractEndDate)}`;
+      ? `from ${fmtDate(presentFrom)}`
+      : revisedFrom
+        ? `from ${fmtDate(revisedFrom)}`
+        : `from ${fmtDate(contractStartDate)}`;
     const rows: Record<string, unknown>[] = [];
     for (const g of compareRows) {
       rows.push({ item: g.group.toUpperCase(), left: "", right: "", change: "" });
@@ -402,7 +407,7 @@ export function ResourceRateRevisions({
         <CheckCircle2 className="h-3.5 w-3.5" />
         <span className="rounded-full bg-rate-present px-2 py-0.5 text-[11px] font-bold">Present rate</span>
         <span className="font-semibold tabular-nums">{fmt(billing(resource))}</span>
-        <span>{fmtDate(presentFrom)} – {fmtDate(presentTo)}</span>
+        <span>from {fmtDate(presentFrom)}</span>
       </div>
 
       {/* 2. Upcoming */}
@@ -411,7 +416,8 @@ export function ResourceRateRevisions({
           <CheckCircle2 className="h-3.5 w-3.5" />
           <span className="rounded-full bg-rate-revised px-2 py-0.5 text-[11px] font-bold">Upcoming · approved</span>
           <span className="font-semibold tabular-nums">{fmt(billing(revRes(resource, u)))}</span>
-          <span>{fmtDate(u.effective_from)} – {fmtDate(u.effective_to)}</span>
+          <span>from {fmtDate(u.effective_from)}</span>
+          {u.approved_at ? <span className="text-[11px] opacity-80">recorded {recordedAt(u.approved_at)}</span> : null}
           <div className="ml-auto flex flex-wrap gap-1.5">
             <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => { setCompareRevId(u.id); setCompareOpen(true); }}>
               <GitCompare className="mr-1 h-3 w-3" /> Compare with present
@@ -421,8 +427,8 @@ export function ResourceRateRevisions({
                 <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => setEditUpcomingId(u.id)}>
                   <Edit2 className="mr-1 h-3 w-3" /> Edit wages
                 </Button>
-                <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => { setApplicableFrom(u.effective_from ?? ""); setApplicableTill(u.effective_to ?? contractEndDate); setDatesUpcomingId(u.id); }}>
-                  Change dates
+                <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => { setApplicableFrom(u.effective_from ?? ""); setDatesUpcomingId(u.id); }}>
+                  Change start date
                 </Button>
               </>
             )}
@@ -441,7 +447,8 @@ export function ResourceRateRevisions({
                 <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Expired</span>
                 <span className="font-medium tabular-nums">{fmt(billing(expiredResource))}</span>
                 <span className="text-muted-foreground">
-                  {fmtDate(expiredRate.effective_from ?? contractStartDate ?? null)} – {fmtDate(expiredRate.effective_to)}
+                  from {fmtDate(expiredRate.effective_from ?? contractStartDate ?? null)}
+                  {expiredRate.approved_at ? ` · recorded ${recordedAt(expiredRate.approved_at)}` : ""}
                 </span>
                 <Button
                   type="button"
@@ -483,8 +490,8 @@ export function ResourceRateRevisions({
                {" → "}Revised <span className="text-rate-revised-foreground">{fmt(billing(draftResource))}</span>
             </span>
             <span className="text-muted-foreground">
-              Present rate: {fmtDate(presentFrom)} – {fmtDate(presentTo)}
-               {" · "}Revised rate: {applicableFrom && applicableTill ? `${fmtDate(applicableFrom)} – ${fmtDate(applicableTill)}` : "dates set on approval"}
+              Present rate: from {fmtDate(presentFrom)}
+               {" · "}Revised rate: {applicableFrom ? `from ${fmtDate(applicableFrom)}` : "start date set on approval"}
             </span>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -494,7 +501,7 @@ export function ResourceRateRevisions({
                   <Edit2 className="mr-1 h-3 w-3" /> Edit new rate
                 </Button>
                  {!approveViaWorkflow && (
-                 <Button type="button" data-no-confirm="true" size="sm" className="h-7 text-[11px]" onClick={() => { setApplicableFrom(""); setApplicableTill(contractEndDate); setApproveOpen(true); }}>
+                 <Button type="button" data-no-confirm="true" size="sm" className="h-7 text-[11px]" onClick={() => { setApplicableFrom(""); setApproveOpen(true); }}>
                   <CheckCircle2 className="mr-1 h-3 w-3" /> Approve
                 </Button>
                  )}
@@ -529,18 +536,18 @@ export function ResourceRateRevisions({
                   <div className="font-bold">{comparedExpired ? "Expired Rate" : "Present Rate"}</div>
                   <div className="text-[10px] font-normal opacity-80">
                     {comparedExpired
-                      ? `${fmtDate(comparedExpired.effective_from ?? contractStartDate)} – ${fmtDate(comparedExpired.effective_to)}`
-                      : `${fmtDate(presentFrom)} – ${fmtDate(presentTo)}`}
+                      ? `from ${fmtDate(comparedExpired.effective_from ?? contractStartDate)}`
+                      : `from ${fmtDate(presentFrom)}`}
                   </div>
                 </th>
                 <th className={`border border-border px-2 py-2 text-right ${comparedExpired ? "bg-rate-present text-rate-present-foreground" : "bg-rate-revised text-rate-revised-foreground"}`}>
                   <div className="font-bold">{comparedExpired ? "Present Rate" : "Revised Rate"}</div>
                   <div className="text-[10px] font-normal opacity-80">
                     {comparedExpired
-                      ? `${fmtDate(presentFrom)} – ${fmtDate(presentTo)}`
-                      : revisedFrom && revisedTo
-                        ? `${fmtDate(revisedFrom)} – ${fmtDate(revisedTo)}`
-                        : `${fmtDate(contractStartDate)} – ${fmtDate(contractEndDate)}`}
+                      ? `from ${fmtDate(presentFrom)}`
+                      : revisedFrom
+                        ? `from ${fmtDate(revisedFrom)}`
+                        : `from ${fmtDate(contractStartDate)}`}
                   </div>
                 </th>
                 <th className="border border-border bg-muted px-2 py-2 text-right font-semibold">Change</th>
@@ -579,7 +586,7 @@ export function ResourceRateRevisions({
               </Button>
             ) : <span />}
             {canEdit && !approveViaWorkflow && !comparedExpired && !comparedUpcoming && (
-              <Button type="button" data-no-confirm="true" onClick={() => { setApplicableFrom(""); setApplicableTill(contractEndDate); setApproveOpen(true); }}>
+              <Button type="button" data-no-confirm="true" onClick={() => { setApplicableFrom(""); setApproveOpen(true); }}>
                 <CheckCircle2 className="mr-1.5 h-4 w-4" /> Approve revised rate
               </Button>
             )}
@@ -594,18 +601,12 @@ export function ResourceRateRevisions({
       <Dialog open={!!datesUpcomingId} onOpenChange={(o) => { if (!o) setDatesUpcomingId(null); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Change upcoming rate dates</DialogTitle>
-            <DialogDescription>The present rate will end the day before the new applicable-from date.</DialogDescription>
+            <DialogTitle>Change when the revised rate starts</DialogTitle>
+            <DialogDescription>The present rate ends the day before. The revised rate runs until the next revision.</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground">Applicable from</Label>
-              <Input type="date" value={applicableFrom} min={addDays(today, 1)} max={applicableTill || contractEndDate} onChange={(e) => setApplicableFrom(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground">Applicable till</Label>
-              <Input type="date" value={applicableTill} min={applicableFrom || today} max={contractEndDate} onChange={(e) => setApplicableTill(e.target.value)} />
-            </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-muted-foreground">Starts from</Label>
+            <Input type="date" value={applicableFrom} min={addDays(today, 1)} onChange={(e) => setApplicableFrom(e.target.value)} />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setDatesUpcomingId(null)}>Cancel</Button>
@@ -634,22 +635,16 @@ export function ResourceRateRevisions({
           <DialogHeader>
             <DialogTitle>Approve revised rate</DialogTitle>
             <DialogDescription>
-              The revised rate applies to payroll and invoices only within this date range. Earlier days stay on the present rate, which becomes expired the day before.
+              Pick the date the revised rate starts. It applies to payroll and invoices from that day until the next revision; earlier days stay on the present rate. The approval date and time are recorded.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground">Applicable from</Label>
-              <Input type="date" value={applicableFrom} min={contractStartDate} max={applicableTill || contractEndDate} onChange={(e) => setApplicableFrom(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground">Applicable till</Label>
-              <Input type="date" value={applicableTill} min={applicableFrom || contractStartDate} max={contractEndDate} onChange={(e) => setApplicableTill(e.target.value)} />
-            </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-muted-foreground">Starts from</Label>
+            <Input type="date" value={applicableFrom} min={contractStartDate} onChange={(e) => setApplicableFrom(e.target.value)} />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setApproveOpen(false)}>Cancel</Button>
-             <Button type="button" data-no-confirm="true" disabled={busy || !applicableFrom || !applicableTill || applicableTill < applicableFrom} onClick={approve}>
+             <Button type="button" data-no-confirm="true" disabled={busy || !applicableFrom} onClick={approve}>
               {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />}
               Approve
             </Button>

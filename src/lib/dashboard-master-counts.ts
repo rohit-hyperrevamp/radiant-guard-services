@@ -7,7 +7,9 @@ export function currentActiveContract(row: { status: string; end_date: string | 
 }
 
 export type MasterUnitRow = { id: string; customer_id: string | null };
-export type MasterContractRow = { id: string; contract_code: string; unit_id: string | null; status: string; end_date: string | null };
+export type MasterContractRow = { id: string; contract_code: string; unit_id: string | null; status: string; end_date: string | null;
+  /** Agreement-based expiry (`contract_due_date`): set when the site has a dated agreement / no-expiry agreement. */
+  due_date?: string | null };
 export type MasterPersonRow = { id: string; unit_id: string | null; mobile: string | null; employee_code: string | null; status: string; is_enabled: boolean; approved_at: string | null; created_at: string | null; updated_at: string | null };
 export type MasterRehireRow = { previous_candidate_id: string | null; new_candidate_id: string | null };
 export type MasterSourceRows = {
@@ -61,7 +63,11 @@ export function computeDashboardMasterCounts(rows: MasterSourceRows, scope: Set<
     units: visibleUnits.length,
     employees: employees.length,
     contractsActive: activeContracts.length,
-    contractsExpiring: activeContracts.filter(c => c.end_date && c.end_date <= horizon).sort((a, b) => (a.end_date ?? "").localeCompare(b.end_date ?? "")).map(c => ({ ...c, unit_id: c.unit_id ?? "", end_date: c.end_date ?? "" })),
+    contractsExpiring: activeContracts
+      .map(c => ({ ...c, due: c.due_date !== undefined ? c.due_date : c.end_date }))
+      .filter(c => !!c.due && c.due >= today && c.due <= horizon)
+      .sort((a, b) => (a.due ?? "").localeCompare(b.due ?? ""))
+      .map(({ due, ...c }) => ({ ...c, unit_id: c.unit_id ?? "", end_date: due ?? "" })),
   };
 }
 
@@ -73,6 +79,10 @@ async function fetchDashboardMasterCountsInBrowser(scope?: Set<string>): Promise
     fetchAllPages<MasterPersonRow>((from, to) => supabase.from("candidates").select("id,unit_id,mobile,employee_code,status,is_enabled,approved_at,created_at,updated_at").neq("status", "inactive").order("id").range(from, to)),
     fetchAllPages<MasterRehireRow>((from, to) => supabase.from("rehire_requests" as never).select("previous_candidate_id,new_candidate_id").eq("status", "pending").order("id").range(from, to)),
   ]);
+  // Expiry follows the client agreement (same rule as dashboard_master_counts / contract_due_date).
+  const { data: dues } = await (supabase.rpc as unknown as (fn: string) => Promise<{ data: { unit_id: string; due_date: string | null; no_expiry: boolean }[] | null }>)("contract_due_dates");
+  const dueByUnit = new Map((dues ?? []).filter(d => d.due_date || d.no_expiry).map(d => [d.unit_id, d.no_expiry && !d.due_date ? null : d.due_date]));
+  for (const c of contracts) if (c.unit_id && dueByUnit.has(c.unit_id)) c.due_date = dueByUnit.get(c.unit_id) ?? null;
   // India calendar day: a UTC "today" kept expired contracts active until 05:30 IST.
   return computeDashboardMasterCounts({ units, customers, contracts, people, rehires }, scope, istDate());
 }

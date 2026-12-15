@@ -3374,19 +3374,35 @@ function ClientContractsPage() {
   }, [search.status, search.tab, search.renewals, search.unit]);
 
 
+  // The client agreement decides the start and expiry shown here (owner 15-Dec, `contract_due_dates()`, same rule
+  // as the dashboard renewals and expiry alerts); without a dated agreement the contract's own dates are used.
+  const dueQ = useQuery({
+    queryKey: ["contract-due-dates"], staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await (supabase.rpc as unknown as (fn: string) => Promise<{ data: { unit_id: string; agreement_start: string | null; due_date: string | null; no_expiry: boolean }[] | null; error: { message: string } | null }>)("contract_due_dates");
+      if (error) throw new Error(error.message);
+      return new Map((data ?? []).map((d) => [d.unit_id, d]));
+    },
+  });
   const enriched = useMemo(() => {
     return uniqueRowsById(items).map((c) => {
       const unit = unitById.get(c.unitId);
       const org = unit?.customerId ? customerById.get(unit.customerId) : undefined;
+      const ag = c.unitId ? dueQ.data?.get(c.unitId) : undefined;
+      const fromAgreement = !!ag && (!!ag.due_date || ag.no_expiry);
       return {
         ...c,
+        agreementStart: ag?.agreement_start ?? "",
+        dueDate: fromAgreement ? (ag!.no_expiry ? "" : String(ag!.due_date)) : (c.expiryDate || c.endDate),
+        dueFromAgreement: fromAgreement,
+        noExpiry: !!ag?.no_expiry && !ag?.due_date,
         unitName: c.unitName ?? unit?.name ?? "—",
         unitCode: c.unitCode ?? unit?.code ?? "",
         orgName: c.orgName ?? org?.name ?? "—",
         orgId: c.orgId ?? org?.id ?? "",
       };
     });
-  }, [items, unitById, customerById]);
+  }, [items, unitById, customerById, dueQ.data]);
 
   // Renewal window: contracts whose next renewal / expiry date falls between
   // today and six months from today.
@@ -3395,13 +3411,13 @@ function ClientContractsPage() {
     return { from: today, to: addMonthsISO(today, 6) };
   }, []);
 
-  type RenewalCandidate = { recordType: RecordType; status: ContractStatus; expiryDate: string; endDate: string };
+  type RenewalCandidate = { recordType: RecordType; status: ContractStatus; expiryDate: string; endDate: string; dueDate?: string };
   const isUpForRenewal = (c: RenewalCandidate) =>
-    renewalDays != null ? contractEndsWithin(c, renewalDays) : isUpForRenewal6m(c);
+    renewalDays != null ? contractEndsWithin({ status: c.status, endDate: c.dueDate ?? c.endDate }, renewalDays) : isUpForRenewal6m(c);
   const isUpForRenewal6m = (c: RenewalCandidate) => {
     if (c.recordType !== "client") return false;
     if (c.status !== "active") return false;
-    const due = c.expiryDate || c.endDate;
+    const due = c.dueDate ?? (c.expiryDate || c.endDate);
     if (!due) return false;
     return due >= renewalWindow.from && due <= renewalWindow.to;
   };
@@ -3490,13 +3506,13 @@ function ClientContractsPage() {
   const pg = usePagination(filtered);
 
   const renewalCount6m = useMemo(
-    () => items.filter(isUpForRenewal6m).length,
+    () => enriched.filter(isUpForRenewal6m).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, renewalWindow],
+    [enriched, renewalWindow],
   );
   const renewalCountDays = useMemo(
-    () => (renewalDays == null ? 0 : items.filter((c) => contractEndsWithin(c, renewalDays)).length),
-    [items, renewalDays],
+    () => (renewalDays == null ? 0 : enriched.filter((c) => contractEndsWithin({ status: c.status, endDate: c.dueDate }, renewalDays)).length),
+    [enriched, renewalDays],
   );
 
   const hasFilters =
@@ -3905,8 +3921,8 @@ function ClientContractsPage() {
                 <th className="px-5 py-3" data-col="code">{tab === "client" ? "Contract ID" : "Draft ID"}</th>
                 {tab === "client" ? (
                   <>
-                    <th className="px-5 py-3" data-col="date">Start</th>
-                    <th className="px-5 py-3" data-col="date">End</th>
+                    <th className="px-5 py-3" data-col="date">Agreement start</th>
+                    <th className="px-5 py-3" data-col="date">Agreement end</th>
                   </>
                 ) : (
                   <th className="px-5 py-3" data-col="date">Start</th>
@@ -3935,8 +3951,8 @@ function ClientContractsPage() {
                   </td>
                   {tab === "client" ? (
                   <>
-                    <td className="px-5 py-3 text-muted-foreground" data-col="date" data-label="Start">{c.startDate || "—"}</td>
-                    <td className="px-5 py-3 text-muted-foreground" data-col="date" data-label="End">{c.endDate || "—"}</td>
+                    <td className="px-5 py-3 text-muted-foreground" data-col="date" data-label="Agreement start" title={`Contract (rates/payroll) from ${c.startDate || "—"}`}>{c.agreementStart || c.startDate || "—"}</td>
+                    <td className="px-5 py-3 text-muted-foreground" data-col="date" data-label="Agreement end" title={c.dueFromAgreement ? `From the client agreement · contract period ends ${c.endDate || "—"}` : "No dated agreement — contract end date"}>{c.noExpiry ? "No expiry" : (c.dueDate || "—")}</td>
                   </>
                 ) : (
                   <td className="px-5 py-3 text-muted-foreground" data-col="date" data-label="Start">

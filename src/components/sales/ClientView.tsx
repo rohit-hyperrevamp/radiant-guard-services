@@ -54,7 +54,7 @@ type Revision = {
   history: { at: string; by: string; what: string; note: string }[];
 };
 /** One rate period of a role: a dated band (contract rate or an approved revision) or the drafted revised rate. */
-type Period = { key: string; from: string | null; to: string | null; kind: "contract" | "revised" | "draft"; row: Row };
+type Period = { key: string; from: string | null; to: string | null; kind: "contract" | "revised" | "draft"; row: Row; recorded?: string | null };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as unknown as { from: (t: string) => any; rpc: (fn: string, args?: Record<string, unknown>) => any };
@@ -209,7 +209,8 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
     const segs = payrollRateSegmentsWith([res], revisions as unknown as RateRevisionRow[], cStart, cEnd).get(String(res.id)) ?? [];
     const periods: Period[] = segs.map((s) => {
       const at = rowOn(res, revisions, s.from);
-      return { key: s.from, from: s.from, to: s.to, kind: at.rev ? "revised" : "contract", row: at.row };
+      const rec = at.rev as { approved_at?: string | null; created_at?: string | null } | null;
+      return { key: s.from, from: s.from, to: s.to, kind: at.rev ? "revised" : "contract", row: at.row, recorded: rec ? (rec.approved_at ?? rec.created_at ?? null) : null };
     });
     if (!periods.length) periods.push({ key: "contract", from: contract?.start_date ?? null, to: contract?.end_date ?? null, kind: "contract", row: res });
     const draft = revisions.find((r) => r.resource_id === res.id && r.status === "new_rate") ?? null;
@@ -292,14 +293,14 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
             </SelectTrigger>
             <SelectContent>
               {[...contracts].reverse().map((c) => (
-                <SelectItem key={c.id} value={c.id}>{c.contract_code ?? c.prospect_code ?? "Contract"} · {statusText(c)} · {fmtDate(c.start_date)} → {c.end_date ? fmtDate(c.end_date) : "open"}</SelectItem>
+                <SelectItem key={c.id} value={c.id}>{c.contract_code ?? c.prospect_code ?? "Contract"} · {statusText(c)} · rates from {fmtDate(c.start_date)}</SelectItem>
               ))}
             </SelectContent>
           </Select>
           {contract ? (
             <>
               <Chip tone={contract.status === "active" ? "good" : undefined}>{statusText(contract)}</Chip>
-              <Chip label="Period">{fmtDate(contract.start_date)} → {contract.end_date ? fmtDate(contract.end_date) : "open"}</Chip>
+              <Chip label="Rates from">{fmtDate(contract.start_date)}</Chip>
               <Chip label="Payroll window">{windowLabel ?? "—"}</Chip>
               {contracts.length > 1 ? <span className="text-xs text-muted-foreground">{contracts.length} contracts</span> : null}
             </>
@@ -449,14 +450,17 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
   );
 }
 
+/** Rates have a start date only (owner 15-Dec): each runs until the next revision. */
 function periodLabel(p: Period, now: string): string {
-  const dates = `${fmtDate(p.from)} → ${fmtDate(p.to)}`;
   if (p.kind === "draft") return `Revised rate (waiting approval) · from ${fmtDate(p.from)}`;
   const when = (p.from ?? "") > now ? "Upcoming" : (p.to ?? "9999") < now ? "Past" : "Present";
-  return `${when} · ${p.kind === "revised" ? "Revised rate" : "Contract rate"} · ${dates}`;
+  return `${when} · ${p.kind === "revised" ? "Revised rate" : "Contract rate"} · from ${fmtDate(p.from)}`;
 }
 
-/** Start → end of every rate of the role, oldest first; click one to show it. */
+const recordedText = (ts: string) =>
+  new Date(ts).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
+
+/** Every rate of the role, oldest first — the day it starts and when it was recorded; click one to show it. */
 function RateTimeline({ periods, selected, now, onPick }: { periods: Period[]; selected: string; now: string; onPick: (k: string) => void }) {
   return (
     <ol className="mt-3 flex gap-1 overflow-x-auto pb-1">
@@ -472,7 +476,8 @@ function RateTimeline({ periods, selected, now, onPick }: { periods: Period[]; s
                 p.kind === "draft" ? "border-dashed bg-amber-500/5" : present ? "bg-emerald-500/5" : past ? "bg-muted/30" : "bg-primary/5")}>
               <div className={cn("mb-1 h-1 rounded-full", p.kind === "draft" ? "bg-amber-500" : present ? "bg-emerald-500" : past ? "bg-muted-foreground/30" : "bg-primary")} />
               <div className="font-semibold">{p.kind === "draft" ? "Revised (waiting)" : present ? "Present" : past ? "Past" : "Upcoming"} · {p.kind === "contract" ? "Contract rate" : "Revised rate"}</div>
-              <div className="tabular-nums text-muted-foreground">{fmtDate(p.from)} → {fmtDate(p.to)}</div>
+              <div className="tabular-nums text-muted-foreground">from {fmtDate(p.from)}</div>
+              {p.recorded ? <div className="text-[10px] text-muted-foreground">recorded {recordedText(p.recorded)}</div> : null}
             </button>
           </li>
         );
