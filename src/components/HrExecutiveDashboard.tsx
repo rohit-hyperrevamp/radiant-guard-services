@@ -128,10 +128,6 @@ export function HrExecutiveDashboard() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-base font-semibold">My clients <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">{q.data ? view.rows.length : ""}</span></h2>
-        <span className="text-xs text-muted-foreground">Payroll schedules, dividing factors and salary-slip needs</span>
-      </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
         <PageStat
           label="My organizations"

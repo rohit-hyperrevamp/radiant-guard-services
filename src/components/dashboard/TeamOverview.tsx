@@ -54,13 +54,13 @@ export function TeamOverview({ team, stages, monthLabel, myClients }: { team: "h
   const common: Tile[] = [
     { key: "orgs", label: "Organizations", icon: Building2, to: "/admin/customers/customer-manager", value: fmt(c?.orgs), sub: "Companies we bill", dial: c?.orgs ?? 0, max: Math.max(1, c?.orgs ?? 1) },
     { key: "clients", label: "Clients", icon: MapPin, to: "/admin/contracts/client-contracts", value: fmt(c?.units), sub: "Active client sites", dial: c?.units ?? 0, max: Math.max(1, c?.units ?? 1) },
-    { key: "contracts", label: "Contracts", icon: FileSignature, to: "/admin/contracts/client-contracts", value: fmt(c?.contractsActive), sub: c ? `Active · ${pct(c.contractsActive, c.units)}% of clients covered` : "Active contracts", dial: c?.contractsActive ?? 0, max: Math.max(1, c?.units ?? 1) },
+    { key: "contracts", label: "Contracts", icon: FileSignature, to: "/admin/contracts/client-contracts", value: fmt(c?.contractsActive), sub: c ? `${pct(c.contractsActive, c.units)}% of clients covered` : "Active contracts", dial: c?.contractsActive ?? 0, max: Math.max(1, c?.units ?? 1) },
   ];
   const due = pfEsicDue();
   const attendanceOrMine: Tile =
     stages?.sheet || myClients == null
       ? stageTile("attendance", "Attendance", CalendarCheck, "/admin/attendance", stages?.sheet, (s) => s.approved + s.processed, "approved")
-      : { key: "mine", label: "My clients", icon: CalendarCheck, to: "/admin/attendance", value: fmt(myClients), sub: c ? `Assigned to you · ${pct(myClients, c.units)}% of all clients` : "Assigned to you", dial: myClients, max: Math.max(1, c?.units ?? myClients) };
+      : { key: "mine", label: "My clients", icon: CalendarCheck, to: "/admin/attendance", value: fmt(myClients), sub: c ? `Yours · ${pct(myClients, c.units)}% of all clients` : "Assigned to you", dial: myClients, max: Math.max(1, c?.units ?? myClients) };
   const attendance = stageTile("attendance", "Attendance", CalendarCheck, "/admin/attendance", stages?.sheet, (s) => s.approved + s.processed, "approved");
   const tiles: Tile[] =
     team === "hr"
