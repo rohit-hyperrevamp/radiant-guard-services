@@ -1469,7 +1469,7 @@ function DashboardPage() {
     <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
       <div className="mb-3 space-y-3 sm:mb-4 sm:space-y-4">
           {/* Overview header (reference: "Welcome back" title on the canvas, pill controls on the right) */}
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-0 sm:px-1">
             <div className="min-w-0 shrink-0">
               <h1 className="whitespace-nowrap font-display text-[26px] font-medium leading-[1.1] tracking-[-0.02em] text-foreground sm:text-[30px]">
                 Operations Overview
@@ -1485,7 +1485,7 @@ function DashboardPage() {
                 )}
               </div>
             </div>
-            <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
+            <div data-period-controls className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
                 <PayrollWindowPeriodPicker
                   options={periodSelection.options}
                   selectedKey={periodSelection.selectedKey}
@@ -1665,7 +1665,7 @@ function DashboardPage() {
         {/* Columns follow the tile area's own width (container query), not the
             screen: the sidebar and right rail can leave little room on laptops. */}
         <div className="@container">
-        <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 items-stretch gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4">
+        <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-1 min-[480px]:grid-cols-2 items-stretch gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4">
           {isLoading
             ? closeTileRows(Array(6).fill(false)).map((span, i) => (
                 <div
@@ -2468,7 +2468,7 @@ function TransportFleetAssetsTiles() {
 
   if (q.isLoading) {
     return (
-      <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 md:grid-cols-3">
+      <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-1 min-[480px]:grid-cols-2 gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 md:grid-cols-3">
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
@@ -2495,7 +2495,7 @@ function TransportFleetAssetsTiles() {
   const d = q.data as FleetAssetsSnapshot;
 
   return (
-    <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-2 items-stretch gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 md:grid-cols-3">
+    <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-1 min-[480px]:grid-cols-2 items-stretch gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 md:grid-cols-3">
       <DualTile
         icon={Car}
         label="Vehicles"
