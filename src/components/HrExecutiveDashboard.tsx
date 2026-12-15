@@ -216,15 +216,28 @@ function nextPayDate(day: number, todayIst: Date) {
   return new Date(Date.UTC(y, m + 1, Math.min(day, last(y, m + 1))));
 }
 
-/**
- * "Your month" (HR executive right rail, owner 16-Dec): what an HR executive acts on next —
- * upcoming pay dates of their clients, the PF/ESIC due date and client set-up gaps.
- * Reuses the My clients query (same key), so it costs no extra request.
- */
-export function HrMonthCard({ due }: { due: { label: string; days: number; wages: string } }) {
+type PayRow = { id: string; mapping_pay_day: number | null; dividing_factor: number | null; mapping_payroll_window_id: string | null; payroll_manager_id: string | null };
+
+/** Every active client site's pay schedule (HR and Finance work across all clients — no "my clients"). */
+async function fetchClientPaySchedules(): Promise<PayRow[]> {
+  const rows: PayRow[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await (supabase as any)
+      .from("units")
+      .select("id,mapping_pay_day,dividing_factor,mapping_payroll_window_id,payroll_manager_id")
+      .eq("status", "active").order("id").range(from, from + 999);
+    if (error) throw error;
+    rows.push(...((data ?? []) as PayRow[]));
+    if (!data || data.length < 1000) break;
+  }
+  return rows;
+}
+
+/** Upcoming pay dates across all active clients + set-up gaps, shared by the band tile and the rail card. */
+export function useClientPayDates() {
   const sessionReady = useHasSupabaseSession();
-  const q = useQuery({ queryKey: ["hr-executive-clients"], queryFn: fetchMyClients, staleTime: 60_000, enabled: sessionReady });
-  const rows = q.data?.rows ?? [];
+  const q = useQuery({ queryKey: ["client-pay-schedules"], queryFn: fetchClientPaySchedules, staleTime: 5 * 60_000, enabled: sessionReady });
+  const rows = q.data ?? [];
   const now = new Date(Date.now() + 330 * 60_000);
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const byDate = new Map<number, number>();
@@ -233,43 +246,54 @@ export function HrMonthCard({ due }: { due: { label: string; days: number; wages
     const t = nextPayDate(r.mapping_pay_day, now).getTime();
     byDate.set(t, (byDate.get(t) ?? 0) + 1);
   });
-  const upcoming = [...byDate.entries()].sort((a, b) => a[0] - b[0]).slice(0, 4);
+  const upcoming = [...byDate.entries()].sort((a, b) => a[0] - b[0]).map(([t, n]) => ({
+    t, n, days: Math.round((t - today) / DAY),
+    label: new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }),
+  }));
   const gaps = [
     { label: "Dividing factor not set", n: rows.filter((r) => r.dividing_factor == null).length },
     { label: "Pay cycle not set", n: rows.filter((r) => !r.mapping_payroll_window_id).length },
     { label: "Pay date not set", n: rows.filter((r) => !r.mapping_pay_day).length },
     { label: "No payroll manager", n: rows.filter((r) => !r.payroll_manager_id).length },
   ].filter((g) => g.n > 0);
+  return { loaded: Boolean(q.data), total: rows.length, upcoming, gaps };
+}
+
+/**
+ * "This month" (HR / Finance right rail, owner 16-Dec): upcoming pay dates across all clients,
+ * the PF/ESIC due date and client set-up gaps (each opens the Clients & Contracts register).
+ */
+export function HrMonthCard({ due }: { due: { label: string; days: number; wages: string } }) {
+  const p = useClientPayDates();
   return (
     <div className="rounded-[24px] bg-card p-4 shadow-sm ring-1 ring-border/50">
-      <div className="text-base font-semibold">Your month</div>
-      <div className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Next pay dates</div>
+      <div className="text-base font-semibold">This month</div>
+      <div className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Next pay dates · all clients</div>
       <ul className="mt-1.5 divide-y divide-border/60">
-        {!q.data && <li className="py-2 text-sm text-muted-foreground">Loading…</li>}
-        {q.data && !upcoming.length && <li className="py-2 text-sm text-muted-foreground">No pay dates set</li>}
-        {upcoming.map(([t, n]) => {
-          const days = Math.round((t - today) / DAY);
-          return (
-            <li key={t} className="flex items-center justify-between gap-2 py-2 text-sm">
-              <span className="font-medium">{new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}</span>
-              <span className="text-muted-foreground tabular-nums">{n} client{n === 1 ? "" : "s"}</span>
-              <span className={days <= 3 ? "text-xs font-semibold text-warning" : "text-xs text-muted-foreground"}>{days === 0 ? "Today" : `in ${days}d`}</span>
-            </li>
-          );
-        })}
+        {!p.loaded && <li className="py-2 text-sm text-muted-foreground">Loading…</li>}
+        {p.loaded && !p.upcoming.length && <li className="py-2 text-sm text-muted-foreground">No pay dates set</li>}
+        {p.upcoming.slice(0, 4).map((d) => (
+          <li key={d.t} className="flex items-center justify-between gap-2 py-2 text-sm">
+            <span className="w-14 font-medium">{d.label}</span>
+            <span className="flex-1 text-center text-muted-foreground tabular-nums">{d.n.toLocaleString("en-IN")} client{d.n === 1 ? "" : "s"}</span>
+            <span className={d.days <= 3 ? "text-xs font-semibold text-warning" : "text-xs text-muted-foreground"}>{d.days === 0 ? "Today" : `in ${d.days}d`}</span>
+          </li>
+        ))}
       </ul>
       <Link to="/admin/compliance" className="mt-3 flex items-center justify-between rounded-2xl bg-secondary/60 px-3 py-2.5 text-sm hover:bg-secondary">
         <span><span className="font-medium">PF &amp; ESIC</span> <span className="text-muted-foreground">· {due.wages} wages</span></span>
         <span className="tabular-nums"><span className="font-semibold">{due.label}</span> <span className="text-xs text-muted-foreground">· {due.days}d</span></span>
       </Link>
-      {gaps.length > 0 && (
+      {p.gaps.length > 0 && (
         <>
           <div className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Client set-up to complete</div>
           <ul className="mt-1.5 space-y-1">
-            {gaps.map((g) => (
-              <li key={g.label} className="flex items-center justify-between text-sm">
-                <span>{g.label}</span>
-                <span className="rounded-full bg-warning/15 px-2 text-xs font-semibold tabular-nums text-warning">{g.n}</span>
+            {p.gaps.map((g) => (
+              <li key={g.label}>
+                <Link to="/admin/contracts/client-contracts" className="flex items-center justify-between rounded-lg px-1 py-0.5 text-sm hover:bg-secondary/60">
+                  <span>{g.label}</span>
+                  <span className="rounded-full bg-warning/15 px-2 text-xs font-semibold tabular-nums text-warning">{g.n.toLocaleString("en-IN")}</span>
+                </Link>
               </li>
             ))}
           </ul>

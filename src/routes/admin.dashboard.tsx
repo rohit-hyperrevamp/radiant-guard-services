@@ -4,7 +4,7 @@ import { DepartmentTeamCard } from '@/components/DepartmentTeamCard';
 import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
 import { readDashboardFinance } from "@/lib/finance-summary-read";
 import { TeamOverview, pfEsicDue } from "@/components/dashboard/TeamOverview";
-import { HrMonthCard, fetchMyClients } from "@/components/HrExecutiveDashboard";
+import { HrMonthCard, useClientPayDates } from "@/components/HrExecutiveDashboard";
 import { TileNumber } from "@/components/TileNumber";
 import { AdminFieldOfficerUnitsCard } from "@/components/AdminFieldOfficerUnitsCard";
 import { AdminEscalationRequestsCard } from "@/components/AdminEscalationRequestsCard";
@@ -46,7 +46,6 @@ import { TransportSummaryCard } from "@/components/transport/TransportSummaryCar
 import { useMe } from "@/lib/use-me";
 import { useAuth } from "@/lib/auth";
 import { supabaseSessionReady, useHasSupabaseSession } from "@/lib/supabase-ready";
-import { HrExecutiveDashboard } from "@/components/HrExecutiveDashboard";
 import { DocumentFollowupPanel } from "@/components/recruitment/DocumentFollowupPanel";
 import { UnitAttendanceCoverage } from "@/components/UnitAttendanceCoverage";
 import { DashboardShell } from "@/components/LiveFeed";
@@ -1270,7 +1269,7 @@ function DashboardPage() {
           rightExtras={<HrMonthCard due={pfEsicDue()} />}
           fullWidthBelow={
             <>
-              <HrExecutiveDashboard />
+              <OfficeStaffMoments />
               <DepartmentTeamCard />
               <HireRequestCard />
             </>
@@ -1278,7 +1277,7 @@ function DashboardPage() {
         >
           <PageHeader
             title="HR dashboard"
-            description="Clients, contracts and people across the company — and the clients assigned to you."
+            description="Clients, contracts and people across the company."
             crumbs={[{ label: "Dashboard" }]}
           />
           <HrExecTeamOverview stages={data ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} />
@@ -1548,10 +1547,11 @@ function DashboardPage() {
       <DashboardShell
         rightExtras={
           <>
+            {teamOverview && <HrMonthCard due={pfEsicDue()} />}
             {canWidget("live_people") && (can("employees") || can("field_sense")) && (
               <LivePeopleCard liveOfficers={liveOfficerCount} compact />
             )}
-            {!canWidget("people_insights") ? null : opsFocus ? (
+            {!canWidget("people_insights") || teamOverview ? null : opsFocus ? (
               <div className="max-h-[420px] overflow-y-auto rounded-[var(--r-card,22px)]">
                 <PeopleInsightsSection hideLive roleKeys={OPS_PEOPLE_ROLE_KEYS} />
               </div>
@@ -1566,6 +1566,7 @@ function DashboardPage() {
           <>
             {/* Below the fold: each card mounts (and fetches) only as it
                 scrolls near the viewport. */}
+            {teamOverview && <LazyMount minHeight={240}><OfficeStaffMoments /></LazyMount>}
             {canWidget("open_positions") && <LazyMount minHeight={120}><OpenPositionsCard /></LazyMount>}
             {can("sales_marketing") && canWidget("sales_mine") && <LazyMount minHeight={120}><MySalesCard /></LazyMount>}
             {can("sales_marketing") && canWidget("sales") && <LazyMount minHeight={120}><SalesTeamCard /></LazyMount>}
@@ -2575,9 +2576,21 @@ function TransportFleetAssetsTiles() {
   );
 }
 
-/** HR executive band: company counts + the clients assigned to them (shared My clients query). */
-function HrExecTeamOverview(props: Omit<React.ComponentProps<typeof TeamOverview>, "team" | "myClients">) {
-  const session = useHasSupabaseSession();
-  const q = useQuery({ queryKey: ["hr-executive-clients"], queryFn: fetchMyClients, staleTime: 60_000, enabled: session });
-  return <TeamOverview team="hr" {...props} myClients={q.data ? q.data.rows.length : null} />;
+/** HR executive band: company counts + the next pay date across all clients. */
+function HrExecTeamOverview(props: Omit<React.ComponentProps<typeof TeamOverview>, "team" | "nextPay">) {
+  const pay = useClientPayDates();
+  return <TeamOverview team="hr" {...props} nextPay={pay.upcoming[0] ?? null} />;
 }
+
+/** Birthdays and work anniversaries of office staff only (owner 16-Dec) — side by side. */
+function OfficeStaffMoments() {
+  const p = usePeopleInsights({ roleKeys: OFFICE_STAFF });
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <PeopleInsightsCard kind="birthdays" items={p.birthdays} isLoading={p.isLoading} />
+      <PeopleInsightsCard kind="anniversaries" items={p.anniversaries} isLoading={p.isLoading} />
+    </div>
+  );
+}
+/** people_insights sentinel: non-billable (office) designations, not guards / field officers. */
+const OFFICE_STAFF = ["__office"] as const;

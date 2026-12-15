@@ -225,7 +225,7 @@ const controlCenterRadarChildren: LeafItem[] = [
 /** Sidebar categories — shared by the desktop sidebar and the phone "More" sheet. */
 const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
   { label: "Menu", keys: ["dashboard", "tasks", "my-attendance", "my-inventory", "training"] },
-  { label: "Operations", keys: ["unit-manager", "inventory", "vehicles", "assets", "live-staff"] },
+  { label: "Operations", keys: ["inventory", "vehicles", "assets", "live-staff"] },
   { label: "HR", keys: ["employees", "recruitment", "attendance", "payroll"] },
   // Organizations live with Sales (owner 15-Dec): new organisations are created from a deal.
   { label: "Sales & Contracts", keys: ["sales", "org-manager"] },
@@ -272,7 +272,7 @@ function AdminLayout() {
     );
   }, [user]);
   useTrackOnlinePresence(presenceUid);
-  const { can, canSub, isLoading: permsLoading, isSuperAdmin: isRbacSuperAdmin, roleKey } = useCurrentPermissions();
+  const { can, canSub, canWidget, isLoading: permsLoading, isSuperAdmin: isRbacSuperAdmin, roleKey } = useCurrentPermissions();
   // useAuth and RBAC hydrate in separate hook instances. Preserve the explicit
   // authenticated role during that hand-off so the route guard cannot issue a
   // one-way frontline redirect before RBAC catches up.
@@ -509,7 +509,8 @@ function AdminLayout() {
     () => [
       { key: "dashboard", label: "Dashboard", icon: LayoutDashboard, to: dashboardHref, activePrefixes: ["/admin/dashboard", "/admin/field-dashboard"] },
       { key: "org-manager", label: "Organizations", hint: "Parent companies you bill — each has one or more client sites", module: "organizations", sub: "organization_manager", icon: Building2, to: "/admin/customers/customer-manager", activePrefixes: ["/admin/customers/customer-manager"] },
-      { key: "unit-manager", label: "Clients", hint: "Client sites (units) where staff are deployed", module: "organizations", sub: "unit_manager", icon: Warehouse, to: "/admin/customers/unit-manager", activePrefixes: ["/admin/customers/unit-manager"] },
+      // Clients live once, under Sales & Contracts ("Clients & Contracts", owner 16-Dec); the client
+      // record page (/admin/customers/unit-manager) stays reachable from there.
       { key: "sales", label: "Sales & Contracts", module: "sales_marketing", icon: TrendingUp, children: salesChildren, activePrefixes: ["/admin/sales", "/admin/contracts"] },
       { key: "recruitment", label: "Hiring", module: "recruitment", icon: UserPlus, children: recruitmentChildren, activePrefixes: ["/admin/hr/recruitment", "/admin/hr/joiners"] },
       { key: "employees", label: "Employees", module: "employees", icon: Users, to: "/admin/employees", activePrefixes: ["/admin/employees", "/admin/candidates"] },
@@ -630,6 +631,9 @@ function AdminLayout() {
         }
         // Leadership-only analytics surfaces — hidden from field officers and
         // the operations team (their scope is sites, visits and deployments).
+        // Staff Attendance (live board of everyone) follows the "Live now" dashboard switch, so teams that
+        // only need their own attendance (HR, Finance) do not get it — Access Control decides.
+        if (g.key === "live-staff") return isSuperAdmin || canWidget("live_people");
         if (g.key === "compliance") {
           if (isFieldOfficer || (roleKey && OPERATIONS_ROLES.has(roleKey))) return false;
           // Compliance registers are built from the payroll ledger (salary money): follow Payroll access

@@ -29,7 +29,7 @@ export function pfEsicDue(today = new Date()) {
   return { label, days, wages };
 }
 
-export function TeamOverview({ team, stages, monthLabel, myClients }: { team: "hr" | "finance"; stages?: TeamStages; monthLabel?: string; myClients?: number | null }) {
+export function TeamOverview({ team, stages, monthLabel, nextPay }: { team: "hr" | "finance"; stages?: TeamStages; monthLabel?: string; nextPay?: { label: string; n: number; days: number } | null }) {
   const session = useHasSupabaseSession();
   const { can, isSuperAdmin } = useCurrentPermissions();
   const q = useQuery({
@@ -58,9 +58,9 @@ export function TeamOverview({ team, stages, monthLabel, myClients }: { team: "h
   ];
   const due = pfEsicDue();
   const attendanceOrMine: Tile =
-    stages?.sheet || myClients == null
+    stages?.sheet || !nextPay
       ? stageTile("attendance", "Attendance", CalendarCheck, "/admin/attendance", stages?.sheet, (s) => s.approved + s.processed, "approved")
-      : { key: "mine", label: "My clients", icon: CalendarCheck, to: "/admin/attendance", value: fmt(myClients), sub: c ? `Yours · ${pct(myClients, c.units)}% of all clients` : "Assigned to you", dial: myClients, max: Math.max(1, c?.units ?? myClients) };
+      : { key: "pay", label: "Next pay date", icon: CalendarCheck, to: "/admin/payroll", value: nextPay.label, sub: `${nextPay.n.toLocaleString("en-IN")} clients · ${nextPay.days === 0 ? "today" : `in ${nextPay.days}d`}`, dial: Math.max(0, 31 - nextPay.days), max: 31 };
   const attendance = stageTile("attendance", "Attendance", CalendarCheck, "/admin/attendance", stages?.sheet, (s) => s.approved + s.processed, "approved");
   const tiles: Tile[] =
     team === "hr"
