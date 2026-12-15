@@ -3,7 +3,8 @@ import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
 import { DepartmentTeamCard } from '@/components/DepartmentTeamCard';
 import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
 import { readDashboardFinance } from "@/lib/finance-summary-read";
-import { TeamOverview } from "@/components/dashboard/TeamOverview";
+import { TeamOverview, pfEsicDue } from "@/components/dashboard/TeamOverview";
+import { HrMonthCard, fetchMyClients } from "@/components/HrExecutiveDashboard";
 import { TileNumber } from "@/components/TileNumber";
 import { AdminFieldOfficerUnitsCard } from "@/components/AdminFieldOfficerUnitsCard";
 import { AdminEscalationRequestsCard } from "@/components/AdminEscalationRequestsCard";
@@ -1261,22 +1262,30 @@ function DashboardPage() {
   }
 
   if (showHrExecutiveDashboard) {
+    // Desktop: overview + pending beside the activity rail ("Your month" under it); the wide
+    // client table runs full width below so nothing is squeezed and the rail space is used.
     return (
-      <DashboardShell>
-        <div className="px-0 py-1 sm:p-6">
+      <div className="px-0 py-1 sm:p-6">
+        <DashboardShell
+          rightExtras={<HrMonthCard due={pfEsicDue()} />}
+          fullWidthBelow={
+            <>
+              <HrExecutiveDashboard />
+              <DepartmentTeamCard />
+              <HireRequestCard />
+            </>
+          }
+        >
           <PageHeader
-            title="My clients"
-            description="Your assigned clients, payroll schedules, dividing factors and salary-slip requirements."
+            title="HR dashboard"
+            description="Clients, contracts and people across the company — and the clients assigned to you."
             crumbs={[{ label: "Dashboard" }]}
           />
-          <TeamOverview team="hr" stages={data ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} />
-          <HrExecutiveDashboard />
+          <HrExecTeamOverview stages={data ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} />
           <MyPendingAndInterviews />
-          <div className="my-4 grid min-h-[124px] grid-cols-1 empty:hidden sm:min-h-[172px]"><DocumentFollowupPanel tile /></div>
-          <DepartmentTeamCard />
-          <HireRequestCard />
-        </div>
-      </DashboardShell>
+          <div className="grid min-h-[124px] grid-cols-1 empty:hidden sm:min-h-[172px]"><DocumentFollowupPanel tile /></div>
+        </DashboardShell>
+      </div>
     );
   }
 
@@ -1636,7 +1645,7 @@ function DashboardPage() {
                     {pnlQuery.data &&
                       ((can("payroll") && canWidget("payroll_coverage")) ||
                         (canSeeCommercial && canWidget("invoice_coverage"))) && (
-                        <div className="grid grid-cols-1 gap-3 sm:gap-4 xl:grid-cols-2">
+                        <div className={cn("grid grid-cols-1 gap-3 sm:gap-4", can("payroll") && canWidget("payroll_coverage") && canSeeCommercial && canWidget("invoice_coverage") && "xl:grid-cols-2")}>
                           {can("payroll") && canWidget("payroll_coverage") && <PayrollCoverageCard rows={financeRows} />}
                           {canSeeCommercial && canWidget("invoice_coverage") && <InvoiceCoverageCard rows={financeRows} />}
                         </div>
@@ -2564,4 +2573,11 @@ function TransportFleetAssetsTiles() {
       />
     </div>
   );
+}
+
+/** HR executive band: company counts + the clients assigned to them (shared My clients query). */
+function HrExecTeamOverview(props: Omit<React.ComponentProps<typeof TeamOverview>, "team" | "myClients">) {
+  const session = useHasSupabaseSession();
+  const q = useQuery({ queryKey: ["hr-executive-clients"], queryFn: fetchMyClients, staleTime: 60_000, enabled: session });
+  return <TeamOverview team="hr" {...props} myClients={q.data ? q.data.rows.length : null} />;
 }

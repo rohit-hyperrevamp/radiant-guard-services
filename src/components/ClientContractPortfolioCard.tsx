@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import { fetchAllPages } from "@/lib/supabase-batch";
 
 // ---------------------------------------------------------------------------
 // Leadership / Super Admin dashboard: client contract portfolio at a glance.
@@ -29,10 +30,14 @@ function addMonthsISO(iso: string, months: number): string {
 }
 
 async function fetchContractPortfolio(): Promise<Row[]> {
-  const { data, error } = await supabase
-    .from("client_contracts" as never)
-    .select("record_type,status,approval_status,prospect_stage,expiry_date,end_date,unit_id");
-  if (error) throw error;
+  // Every contract, paged — a single read stops at 1,000 rows and undercounted the portfolio.
+  const data = await fetchAllPages<Record<string, unknown>>((from, to) =>
+    supabase
+      .from("client_contracts" as never)
+      .select("id,record_type,status,approval_status,prospect_stage,expiry_date,end_date,unit_id")
+      .order("id")
+      .range(from, to) as never,
+  );
   // Expiry follows the client agreement (contract_due_dates — same rule as the dashboard and the register).
   const { data: dues } = await (supabase.rpc as unknown as (fn: string) => Promise<{ data: { unit_id: string; due_date: string | null; no_expiry: boolean }[] | null }>)("contract_due_dates");
   const dueByUnit = new Map((dues ?? []).filter((d) => d.due_date || d.no_expiry).map((d) => [d.unit_id, d.no_expiry && !d.due_date ? "" : String(d.due_date)]));

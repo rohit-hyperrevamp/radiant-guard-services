@@ -25,7 +25,7 @@ const ordinal = (n: number) => {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 };
 
-async function fetchMyClients() {
+export async function fetchMyClients() {
   const { data: me } = await supabase.rpc("current_user_candidate_id");
   if (!me) return { rows: [] as Row[], windows: new Map<string, string>(), people: new Map<string, string>() };
   const rows: Row[] = [];
@@ -128,19 +128,23 @@ export function HrExecutiveDashboard() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      <div className="flex items-baseline justify-between px-1">
+        <h2 className="text-base font-semibold">My clients <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">{q.data ? view.rows.length : ""}</span></h2>
+        <span className="text-xs text-muted-foreground">Payroll schedules, dividing factors and salary-slip needs</span>
+      </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
         <PageStat
-          label="Organizations"
+          label="My organizations"
           value={!q.data ? pendingValue : organizations}
           icon={Building2}
-          sub="Across your portfolio"
+          sub="Of the clients assigned to you"
           accent="violet"
         />
         <PageStat
-          label="Clients"
-          value={!q.data ? pendingValue : view.rows.length}
+          label="Salary slips"
+          value={!q.data ? pendingValue : view.rows.filter((r) => r.salary_slip_required).length}
           icon={MapPin}
-          sub="Mapped to you"
+          sub="Clients needing slips"
           accent="sky"
         />
         <PageStat
@@ -182,30 +186,101 @@ export function HrExecutiveDashboard() {
             <Input className="h-10 rounded-xl border-border/60 bg-background pl-9" placeholder="Search client ID or name" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
           </div>
         </div>
-        <Table className="min-w-[1260px] table-fixed">
-          <colgroup>
-            <col className="w-[110px]" /><col className="w-[280px]" /><col className="w-[250px]" />
-            <col className="w-[100px]" /><col className="w-[130px]" /><col className="w-[100px]" />
-            <col className="w-[130px]" /><col className="w-[110px]" /><col className="w-[190px]" />
-          </colgroup>
+        <div className="overflow-x-auto">
+        <Table className="w-full [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
           <TableHeader className="bg-secondary/50"><TableRow><TableHead className="px-4">Client ID</TableHead><TableHead className="px-4">Client</TableHead><TableHead className="px-4">Organization</TableHead><TableHead className="px-4">Type</TableHead><TableHead className="px-4">Pay cycle</TableHead><TableHead className="px-4">Pay date</TableHead><TableHead className="px-4">Dividing factor</TableHead><TableHead className="px-4">Salary slip</TableHead><TableHead className="px-4">Payroll manager</TableHead></TableRow></TableHeader>
           <TableBody>
             {shown.map((r) => <TableRow key={r.id}>
               <TableCell className="px-4 font-mono text-xs font-semibold"><Link to="/admin/customers/unit-manager" search={{ client: r.code ?? undefined }} className="text-accent hover:underline">{r.code || "—"}</Link></TableCell>
-              <TableCell className="px-4 font-semibold"><Link to="/admin/customers/unit-manager" search={{ client: r.code ?? undefined }} className="block truncate text-foreground hover:text-accent hover:underline" title={r.name ?? undefined}>{r.name || "—"}</Link></TableCell>
-              <TableCell className="truncate px-4 text-muted-foreground" title={r.customers?.name ?? undefined}>{r.customers?.name || "—"}</TableCell><TableCell className="truncate px-4" title={view.type(r)}>{view.type(r)}</TableCell><TableCell className="whitespace-nowrap px-4">{view.cycle(r)}</TableCell>
+              <TableCell className="px-4 font-semibold"><Link to="/admin/customers/unit-manager" search={{ client: r.code ?? undefined }} className="block max-w-[18rem] truncate text-foreground hover:text-accent hover:underline" title={r.name ?? undefined}>{r.name || "—"}</Link></TableCell>
+              <TableCell className="px-4 text-muted-foreground" title={r.customers?.name ?? undefined}><span className="block max-w-[14rem] truncate">{r.customers?.name || "—"}</span></TableCell><TableCell className="truncate px-4" title={view.type(r)}>{view.type(r)}</TableCell><TableCell className="whitespace-nowrap px-4">{view.cycle(r)}</TableCell>
               <TableCell className="whitespace-nowrap px-4">{view.day(r)}</TableCell><TableCell className="px-4 tabular-nums">{view.df(r)}</TableCell><TableCell className="px-4">{r.salary_slip_required == null ? "—" : r.salary_slip_required ? "Yes" : "No"}</TableCell>
-              <TableCell className="truncate px-4" title={(r.payroll_manager_id && q.data?.people.get(r.payroll_manager_id)) || undefined}>{(r.payroll_manager_id && q.data?.people.get(r.payroll_manager_id)) || "—"}</TableCell>
+              <TableCell className="max-w-[12rem] truncate px-4" title={(r.payroll_manager_id && q.data?.people.get(r.payroll_manager_id)) || undefined}>{(r.payroll_manager_id && q.data?.people.get(r.payroll_manager_id)) || "—"}</TableCell>
             </TableRow>)}
             {!shown.length && <TableRow><TableCell colSpan={9} className="h-28 text-center text-muted-foreground">{q.isError ? "Your clients could not be loaded. Refresh to try again." : !q.data ? "Loading…" : "No clients match this view. Clear the filters or search."}</TableCell></TableRow>}
           </TableBody>
         </Table>
+        </div>
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/60 px-3 py-3 text-sm sm:px-5">
           <span className="text-muted-foreground">Page {page + 1} of {pages} · {view.filtered.length} clients</span>
           <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
           <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</Button>
         </div>
       </section>
+    </div>
+  );
+}
+
+
+const DAY = 86_400_000;
+/** Next calendar date (India) on which a monthly pay day falls, from today. */
+function nextPayDate(day: number, todayIst: Date) {
+  const y = todayIst.getUTCFullYear(), m = todayIst.getUTCMonth(), d = todayIst.getUTCDate();
+  const last = (yy: number, mm: number) => new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
+  const thisMonth = Math.min(day, last(y, m));
+  if (thisMonth >= d) return new Date(Date.UTC(y, m, thisMonth));
+  return new Date(Date.UTC(y, m + 1, Math.min(day, last(y, m + 1))));
+}
+
+/**
+ * "Your month" (HR executive right rail, owner 16-Dec): what an HR executive acts on next —
+ * upcoming pay dates of their clients, the PF/ESIC due date and client set-up gaps.
+ * Reuses the My clients query (same key), so it costs no extra request.
+ */
+export function HrMonthCard({ due }: { due: { label: string; days: number; wages: string } }) {
+  const sessionReady = useHasSupabaseSession();
+  const q = useQuery({ queryKey: ["hr-executive-clients"], queryFn: fetchMyClients, staleTime: 60_000, enabled: sessionReady });
+  const rows = q.data?.rows ?? [];
+  const now = new Date(Date.now() + 330 * 60_000);
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const byDate = new Map<number, number>();
+  rows.forEach((r) => {
+    if (!r.mapping_pay_day) return;
+    const t = nextPayDate(r.mapping_pay_day, now).getTime();
+    byDate.set(t, (byDate.get(t) ?? 0) + 1);
+  });
+  const upcoming = [...byDate.entries()].sort((a, b) => a[0] - b[0]).slice(0, 4);
+  const gaps = [
+    { label: "Dividing factor not set", n: rows.filter((r) => r.dividing_factor == null).length },
+    { label: "Pay cycle not set", n: rows.filter((r) => !r.mapping_payroll_window_id).length },
+    { label: "Pay date not set", n: rows.filter((r) => !r.mapping_pay_day).length },
+    { label: "No payroll manager", n: rows.filter((r) => !r.payroll_manager_id).length },
+  ].filter((g) => g.n > 0);
+  return (
+    <div className="rounded-[24px] bg-card p-4 shadow-sm ring-1 ring-border/50">
+      <div className="text-base font-semibold">Your month</div>
+      <div className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Next pay dates</div>
+      <ul className="mt-1.5 divide-y divide-border/60">
+        {!q.data && <li className="py-2 text-sm text-muted-foreground">Loading…</li>}
+        {q.data && !upcoming.length && <li className="py-2 text-sm text-muted-foreground">No pay dates set</li>}
+        {upcoming.map(([t, n]) => {
+          const days = Math.round((t - today) / DAY);
+          return (
+            <li key={t} className="flex items-center justify-between gap-2 py-2 text-sm">
+              <span className="font-medium">{new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}</span>
+              <span className="text-muted-foreground tabular-nums">{n} client{n === 1 ? "" : "s"}</span>
+              <span className={days <= 3 ? "text-xs font-semibold text-warning" : "text-xs text-muted-foreground"}>{days === 0 ? "Today" : `in ${days}d`}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <Link to="/admin/compliance" className="mt-3 flex items-center justify-between rounded-2xl bg-secondary/60 px-3 py-2.5 text-sm hover:bg-secondary">
+        <span><span className="font-medium">PF &amp; ESIC</span> <span className="text-muted-foreground">· {due.wages} wages</span></span>
+        <span className="tabular-nums"><span className="font-semibold">{due.label}</span> <span className="text-xs text-muted-foreground">· {due.days}d</span></span>
+      </Link>
+      {gaps.length > 0 && (
+        <>
+          <div className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Client set-up to complete</div>
+          <ul className="mt-1.5 space-y-1">
+            {gaps.map((g) => (
+              <li key={g.label} className="flex items-center justify-between text-sm">
+                <span>{g.label}</span>
+                <span className="rounded-full bg-warning/15 px-2 text-xs font-semibold tabular-nums text-warning">{g.n}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

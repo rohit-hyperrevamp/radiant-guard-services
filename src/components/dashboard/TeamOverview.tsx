@@ -18,7 +18,18 @@ const total = (s: Stage) => s.approved + s.pending + s.draft + s.rejected + s.op
  * (HR: attendance + compliance; Finance: attendance, payroll, invoices). No renewals, no profit.
  * Counts come from the same master-count rule as the leadership dashboard.
  */
-export function TeamOverview({ team, stages, monthLabel }: { team: "hr" | "finance"; stages?: TeamStages; monthLabel?: string }) {
+/** EPF/ESIC challans for this month's wages are due on the 15th of next month (India date). */
+export function pfEsicDue(today = new Date()) {
+  const ist = new Date(today.getTime() + 330 * 60_000);
+  const due = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() + 1, 15));
+  const start = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate());
+  const days = Math.round((due.getTime() - start) / 86_400_000);
+  const label = due.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+  const wages = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1)).toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" });
+  return { label, days, wages };
+}
+
+export function TeamOverview({ team, stages, monthLabel, myClients }: { team: "hr" | "finance"; stages?: TeamStages; monthLabel?: string; myClients?: number | null }) {
   const session = useHasSupabaseSession();
   const { can, isSuperAdmin } = useCurrentPermissions();
   const q = useQuery({
@@ -45,6 +56,11 @@ export function TeamOverview({ team, stages, monthLabel }: { team: "hr" | "finan
     { key: "clients", label: "Clients", icon: MapPin, to: "/admin/contracts/client-contracts", value: fmt(c?.units), sub: "Active client sites", dial: c?.units ?? 0, max: Math.max(1, c?.units ?? 1) },
     { key: "contracts", label: "Contracts", icon: FileSignature, to: "/admin/contracts/client-contracts", value: fmt(c?.contractsActive), sub: c ? `Active · ${pct(c.contractsActive, c.units)}% of clients covered` : "Active contracts", dial: c?.contractsActive ?? 0, max: Math.max(1, c?.units ?? 1) },
   ];
+  const due = pfEsicDue();
+  const attendanceOrMine: Tile =
+    stages?.sheet || myClients == null
+      ? stageTile("attendance", "Attendance", CalendarCheck, "/admin/attendance", stages?.sheet, (s) => s.approved + s.processed, "approved")
+      : { key: "mine", label: "My clients", icon: CalendarCheck, to: "/admin/attendance", value: fmt(myClients), sub: c ? `Assigned to you · ${pct(myClients, c.units)}% of all clients` : "Assigned to you", dial: myClients, max: Math.max(1, c?.units ?? myClients) };
   const attendance = stageTile("attendance", "Attendance", CalendarCheck, "/admin/attendance", stages?.sheet, (s) => s.approved + s.processed, "approved");
   const tiles: Tile[] =
     team === "hr"
@@ -53,8 +69,8 @@ export function TeamOverview({ team, stages, monthLabel }: { team: "hr" | "finan
           isSuperAdmin || can("employees")
             ? { key: "employees", label: "Employees", icon: Users, to: "/admin/employees", value: fmt(c?.employees), sub: "Active people", dial: c?.employees ?? 0, max: Math.max(1, c?.employees ?? 1) }
             : stageTile("payroll", "Payroll", Wallet, "/admin/payroll", stages?.run, (s) => s.processed, "processed"),
-          attendance,
-          { key: "compliance", label: "Compliance", icon: ShieldCheck, to: "/admin/compliance", value: "PF · ESIC", sub: "This month's filing checklist", dial: 0, max: 1 },
+          attendanceOrMine,
+          { key: "compliance", label: "PF & ESIC due", icon: ShieldCheck, to: "/admin/compliance", value: due.label, sub: `${due.wages} wages · ${due.days} days left`, dial: Math.max(0, 31 - due.days), max: 31 },
         ]
       : [
           ...common,
@@ -77,7 +93,7 @@ export function TeamOverview({ team, stages, monthLabel }: { team: "hr" | "finan
               key={t.key}
               to={t.to as never}
               className={cn(
-                "group flex min-h-[188px] min-w-0 flex-col rounded-[24px] p-4 transition-transform active:scale-[0.98] sm:p-5",
+                "group flex min-h-[150px] min-w-0 flex-col rounded-[24px] p-4 transition-transform active:scale-[0.98] sm:p-5",
                 dark ? "bg-ink text-ink-foreground" : "bg-card text-foreground shadow-sm ring-1 ring-border/50",
               )}
             >
@@ -88,11 +104,12 @@ export function TeamOverview({ team, stages, monthLabel }: { team: "hr" | "finan
                 </span>
                 <ArrowUpRight className="h-4 w-4 shrink-0 opacity-50 transition-opacity group-hover:opacity-100" />
               </div>
-              <div className="mt-auto pt-2">
-                <SlitDial value={t.dial} max={t.max} segments={26} label={t.label} className="max-w-[190px]">
-                  <div className="truncate px-6 font-display text-[clamp(1.2rem,4.4vw,1.9rem)] font-semibold tabular-nums leading-none">{t.value}</div>
-                </SlitDial>
-                <div className={cn("mt-2 line-clamp-2 text-center text-[11px] leading-snug", dark ? "opacity-70" : "text-muted-foreground")}>{t.sub}</div>
+              <div className="mt-auto flex items-end justify-between gap-3 pt-3">
+                <div className="min-w-0">
+                  <div className="truncate font-display text-[clamp(1.6rem,2.4vw,2.4rem)] font-semibold tabular-nums leading-none">{t.value}</div>
+                  <div className={cn("mt-1.5 line-clamp-2 text-[11px] leading-snug", dark ? "opacity-70" : "text-muted-foreground")}>{t.sub}</div>
+                </div>
+                <SlitDial value={t.dial} max={t.max} segments={20} label={t.label} className="mx-0 w-[clamp(4.5rem,8vw,6.5rem)] max-w-none shrink-0" />
               </div>
             </Link>
           );
