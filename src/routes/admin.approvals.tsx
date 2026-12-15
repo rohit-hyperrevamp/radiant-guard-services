@@ -1,4 +1,6 @@
 import { useCurrentPermissions } from "@/lib/rbac";
+import { ContractOverview, approvalContractIds } from "@/components/sales/ContractOverview";
+import { cn } from "@/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -273,9 +275,12 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
     void qcDialog.invalidateQueries({ queryKey: PENDING_QK });
     onChanged(); onClose();
   };
+  // Contract approvals (deal, rate revision, edit access) open full screen with the whole overview.
+  const wide = OVERVIEW_WORKFLOWS.includes(r.workflow_key);
+  const overview = wide ? approvalContractIds(r) : null;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent {...(wide ? { "data-workspace": "" } : {})} className={wide ? "max-h-[94vh] overflow-y-auto" : "max-h-[90vh] overflow-y-auto sm:max-w-2xl"}>
         <DialogHeader>
           <DialogTitle>{r.title}</DialogTitle>
           <DialogDescription>{wfName(r.workflow_key)} · {r.status === "pending" ? `Waiting at: ${stepName(r.workflow_key, r.current_step)}` : r.status}</DialogDescription>
@@ -287,7 +292,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
               <div className="font-medium">{by?.full_name ?? "—"} {by?.employee_code ? `(${by.employee_code})` : ""}</div>
               <div className="text-xs text-muted-foreground">{[by?.designation, by?.department].filter(Boolean).join(" · ")}</div>
             </div>
-            {r.workflow_key !== "contract_rate_backdate" && <div className="rounded-xl bg-secondary/50 p-3">
+            {r.workflow_key !== "contract_rate_backdate" && !wide && <div className="rounded-xl bg-secondary/50 p-3">
               <div className="text-xs text-muted-foreground">For employee</div>
               <div className="font-medium">{target?.full_name ?? r.payload?.employee_name ?? "—"} {target?.employee_code ? `(${target.employee_code})` : r.payload?.employee_code ? `(${r.payload.employee_code})` : ""}</div>
               <div className="text-xs text-muted-foreground">{[target?.designation, target?.department].filter(Boolean).join(" · ")}</div>
@@ -297,6 +302,10 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
           {r.workflow_key === "contract_rate_backdate" && <RateChangeSummary payload={r.payload} />}
           {r.workflow_key === "recruitment_onboarding" && <OfferSummary req={r} />}
           {r.workflow_key === "sales_deal_approval" && <DealSummary payload={r.payload} entityId={r.entity_id} />}
+          {overview ? (
+            <ContractOverview ids={overview.ids} revisionId={overview.revisionId}
+              showDraft={r.workflow_key === "contract_rate_revision_approval"} />
+          ) : null}
           {r.workflow_key === "employee_onboarding" && r.entity_id && (
             <Link to="/admin/hr/joiners" search={{ review: r.entity_id } as never} className="text-sm font-medium text-accent hover:underline">
               Open the joiner's full details →
@@ -338,7 +347,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
             <Textarea placeholder="Message (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
           )}
         </div>
-        <DialogFooter className="flex-wrap gap-2">
+        <DialogFooter className={cn("flex-wrap gap-2", wide && "sticky bottom-0 -mx-6 -mb-6 border-t border-border bg-card px-6 py-3")}>
           {isRequester && r.status === "pending" && <Button variant="ghost" disabled={busy} onClick={() => decide("cancel")}>Withdraw</Button>}
           {canAct && <Button variant="outline" disabled={busy} onClick={() => decide("reject")} className="gap-1"><XCircle className="h-4 w-4" /> Reject</Button>}
           {canAct && finalJoinerStep && r.entity_id && (
@@ -407,6 +416,8 @@ function OfferSummary({ req }: { req: Req }) {
     </div>
   );
 }
+
+const OVERVIEW_WORKFLOWS = ["sales_deal_approval", "contract_rate_revision_approval", "contract_rate_revision_access", "contract_edit_access"];
 
 type DealPayload = {
   company?: string; lead_code?: string; quote_no?: string; version?: number; monthly_total?: number;

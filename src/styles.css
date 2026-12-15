@@ -3350,3 +3350,7 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 [data-structure] [data-rate-grid] tr[data-line-row] { height: 3.75rem; }
 [data-structure] [data-rate-grid] tr[data-total-row] { height: 3.25rem; }
 [data-structure] [data-rate-grid] tr[data-total-row] > td { padding-top: 0; padding-bottom: 0; }
+
+/* Slide-in notification countdown bar (NotificationSlideIn). */
+@keyframes slidein-countdown { from { width: 100%; } to { width: 0%; } }
+@media (prefers-reduced-motion: reduce) { [data-notification-slide-ins] > * { animation: none !important; } }

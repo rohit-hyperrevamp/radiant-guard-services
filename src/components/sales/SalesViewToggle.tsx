@@ -1,19 +1,27 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "@/lib/utils";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { cn } from "@/lib/utils";
 
-/** Sales page switch: Prospects (deals being worked) | Clients (every contract in the system, read-only). */
-export function SalesViewToggle({ active }: { active: "prospects" | "clients" }) {
-  const { canSub, isLoading } = useCurrentPermissions();
-  // No Clients access → no switch (the Prospects page stands alone).
-  if (active === "prospects" && (isLoading || !canSub("sales_marketing", "clients"))) return null;
+/** Prospects | Clients | Contracts — one place for sales and contracts (owner 15-Dec). Each tab follows its own
+ *  access: Prospects = Sales view, Clients = `sales_marketing::clients`, Contracts = Contracts view. A person with
+ *  only one of them sees no switch. */
+export function SalesViewToggle({ active }: { active: "prospects" | "clients" | "contracts" }) {
+  const { can, canSub, isLoading, isSuperAdmin } = useCurrentPermissions();
+  if (isLoading) return null;
+  const tabs = [
+    { key: "prospects", label: "Prospects", to: "/admin/sales/prospects", show: isSuperAdmin || can("sales_marketing") },
+    { key: "clients", label: "Clients", to: "/admin/sales/clients", show: isSuperAdmin || (can("sales_marketing") && canSub("sales_marketing", "clients")) },
+    { key: "contracts", label: "Contracts", to: "/admin/contracts/client-contracts", show: isSuperAdmin || can("contracts") },
+  ].filter((t) => t.show || t.key === active);
+  if (tabs.length < 2) return null;
   const item = (on: boolean) =>
     cn("rounded-full px-5 py-2 text-sm font-semibold transition-colors",
       on ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground");
   return (
     <div className="mb-4 inline-flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-sm" role="tablist" aria-label="Sales view" data-sales-view-toggle>
-      <Link to="/admin/sales/prospects" role="tab" aria-selected={active === "prospects"} className={item(active === "prospects")}>Prospects</Link>
-      <Link to="/admin/sales/clients" role="tab" aria-selected={active === "clients"} className={item(active === "clients")}>Clients</Link>
+      {tabs.map((t) => (
+        <Link key={t.key} to={t.to} role="tab" aria-selected={active === t.key} className={item(active === t.key)}>{t.label}</Link>
+      ))}
     </div>
   );
 }

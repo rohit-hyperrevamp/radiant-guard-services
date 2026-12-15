@@ -98,12 +98,15 @@ function ratesOf(row: Row, allowanceTypes: ReturnType<typeof useAllowanceTypes>)
 const shiftText = (h: unknown) => `${Number(h) || 8}-hour duty`;
 
 /** One client: summary, rate structure and agreement. Used as the Clients pop-up and on /admin/sales/clients/$unitId. */
-export function ClientView({ unitId, initialName, initialContractId, mode = "sales", onEditContract }: {
+export function ClientView({ unitId, initialName, initialContractId, mode = "sales", onEditContract, showDraft }: {
   unitId: string;
   initialName?: string;
   initialContractId?: string;
-  /** contracts = Client Contracts register: Edit opens the register's own form, no Sales rate-revision journey. */
-  mode?: "sales" | "contracts";
+  /** contracts = Client Contracts register: Edit opens the register's own form, no Sales rate-revision journey.
+   *  review = an approver's read-only overview (deal / rate revision): no actions, prospect drafts included. */
+  mode?: "sales" | "contracts" | "review";
+  /** Open each role on its drafted revised rate (rate-revision approval). */
+  showDraft?: boolean;
   onEditContract?: (contractId: string) => void;
 }) {
   const sales = mode === "sales";
@@ -127,7 +130,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
     queryFn: async (): Promise<Contract[]> => {
       const { data, error } = await db.from("client_contracts").select("id, contract_code, status, start_date, end_date, record_type, payroll_window_id").eq("unit_id", unitId).order("start_date", { ascending: true });
       if (error) throw new Error(error.message);
-      return ((data ?? []) as Contract[]).filter((c) => (c.record_type ?? "client") === "client");
+      return ((data ?? []) as Contract[]).filter((c) => (c.record_type ?? "client") === "client" || c.id === initialContractId);
     },
   });
   const refQ = useQuery({
@@ -211,7 +214,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
 
   const [roleId, setRoleId] = useState<string | null>(null);
   const role = roles.find((l) => l.id === roleId) ?? roles[0];
-  const [periodKey, setPeriodKey] = useState<string | null>(null);
+  const [periodKey, setPeriodKey] = useState<string | null>(showDraft ? "draft" : null);
   const period = role ? role.periods.find((p) => p.key === periodKey) ?? role.current : null;
   const shown = useMemo(() => (period ? ratesOf(period.row, allowanceTypes) : null), [period, allowanceTypes]);
 
@@ -341,7 +344,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
               {roles.map((r) => {
                 const on = role?.id === r.id;
                 return (
-                  <button key={r.id} type="button" role="tab" aria-selected={on} onClick={() => { setRoleId(r.id); setPeriodKey(null); }}
+                  <button key={r.id} type="button" role="tab" aria-selected={on} onClick={() => { setRoleId(r.id); setPeriodKey(showDraft ? "draft" : null); }}
                     className={cn("shrink-0 rounded-[var(--r-inner)] border px-4 py-2.5 text-left transition-colors",
                       on ? "border-primary/50 bg-primary/10" : "border-border hover:bg-muted/40")}>
                     <div className="flex items-center gap-2 text-sm font-semibold">
@@ -370,7 +373,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
                 ) : null}
                 <RateTable resource={shown.resource} totals={shown.totals} salary={shown.salary} reliever={shown.reliever} cost={shown.cost} />
 
-                {canDraft || role.draft ? (
+                {mode !== "review" && (canDraft || role.draft) ? (
                   <div className="rounded-[var(--r-inner)] border border-dashed border-primary/40 bg-primary/5 p-3">
                     <div className="text-sm font-semibold">Revised rate for {role.name}</div>
                     <p className="text-xs text-muted-foreground">

@@ -12,6 +12,7 @@ import { crmRpc, fetchActivitiesSince, fetchLeads, fetchQuotes, inr, latestQuote
 import { ALERT_TEXT, repPerformance, staleReasons, type RepStats } from "@/lib/crm-insights";
 import { AcknowledgeButton, useCrmMe, useMyOpenAlerts, useStages } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
+import { ClosedDeals } from "@/components/sales/ClosedDeals";
 import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/sales/dashboard")({
@@ -230,6 +231,8 @@ function SalesDashboard() {
           })}
         </div>
       </DashCard>
+
+      <ClosedDeals viewAll={viewAll} />
 
       <CardGrid>
         <DashCard title="Proposals">

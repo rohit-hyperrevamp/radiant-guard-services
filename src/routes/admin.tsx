@@ -1,4 +1,5 @@
 import { pageIdentityFor } from "@/components/viz/page-identity";
+import { NotificationSlideIn } from "@/components/NotificationSlideIn";
 import {
   createFileRoute,
   Link,
@@ -144,6 +145,9 @@ const salesChildren: LeafItem[] = [
   { to: "/admin/sales/dashboard", label: "Sales Dashboard", icon: LayoutDashboard, sub: "dashboard" },
   { to: "/admin/sales/prospects", label: "Prospects", icon: Users, sub: "prospects" },
   { to: "/admin/sales/clients", label: "Clients", icon: FileText, sub: "clients" },
+  // Contracts live here too (owner 15-Dec): one place for sales and contracts. A contracts-only person sees
+  // just this entry — no prospects, no sales dashboard; sales people see it only with Contracts access.
+  { to: "/admin/contracts/client-contracts", label: "Contracts", icon: Files, module: "contracts" },
 ];
 
 // Hiring hub: everything from a job opening to the first day (and coming back), in one place.
@@ -221,9 +225,9 @@ const controlCenterRadarChildren: LeafItem[] = [
 /** Sidebar categories — shared by the desktop sidebar and the phone "More" sheet. */
 const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
   { label: "Menu", keys: ["dashboard", "tasks", "my-attendance", "my-inventory", "training"] },
-  { label: "Operations", keys: ["org-manager", "unit-manager", "contracts", "inventory", "vehicles", "assets", "live-staff"] },
+  { label: "Operations", keys: ["org-manager", "unit-manager", "inventory", "vehicles", "assets", "live-staff"] },
   { label: "HR", keys: ["employees", "recruitment", "attendance", "payroll"] },
-  { label: "Sales & Marketing", keys: ["sales"] },
+  { label: "Sales & Contracts", keys: ["sales"] },
   { label: "Finance", keys: ["invoice"] },
   { label: "Surveillance", keys: ["field-sense"] },
   { label: "Legal", keys: ["case-desk"] },
@@ -505,8 +509,7 @@ function AdminLayout() {
       { key: "dashboard", label: "Dashboard", icon: LayoutDashboard, to: dashboardHref, activePrefixes: ["/admin/dashboard", "/admin/field-dashboard"] },
       { key: "org-manager", label: "Organizations", hint: "Parent companies you bill — each has one or more client sites", module: "organizations", sub: "organization_manager", icon: Building2, to: "/admin/customers/customer-manager", activePrefixes: ["/admin/customers/customer-manager"] },
       { key: "unit-manager", label: "Clients", hint: "Client sites (units) where staff are deployed", module: "organizations", sub: "unit_manager", icon: Warehouse, to: "/admin/customers/unit-manager", activePrefixes: ["/admin/customers/unit-manager"] },
-      { key: "contracts", label: "Contracts", module: "contracts", icon: Files, to: "/admin/contracts/client-contracts", activePrefixes: ["/admin/contracts"] },
-      { key: "sales", label: "Sales & Marketing", module: "sales_marketing", icon: TrendingUp, children: salesChildren, activePrefixes: ["/admin/sales"] },
+      { key: "sales", label: "Sales & Contracts", module: "sales_marketing", icon: TrendingUp, children: salesChildren, activePrefixes: ["/admin/sales", "/admin/contracts"] },
       { key: "recruitment", label: "Hiring", module: "recruitment", icon: UserPlus, children: recruitmentChildren, activePrefixes: ["/admin/hr/recruitment", "/admin/hr/joiners"] },
       { key: "employees", label: "Employees", module: "employees", icon: Users, to: "/admin/employees", activePrefixes: ["/admin/employees", "/admin/candidates"] },
 
@@ -639,7 +642,9 @@ function AdminLayout() {
           if (roleKey === "hr_executive" && g.key === "org-manager") return false;
         }
         // Sales & Marketing CRM: Super Admin only until a role is granted sales_marketing.
-        if (g.key === "sales") return isSuperAdmin || can("sales_marketing");
+        // Sales & Contracts: sales people (sales_marketing) and contracts people (contracts) — the children
+        // below decide which entries each one sees.
+        if (g.key === "sales") return isSuperAdmin || can("sales_marketing") || can("contracts");
         // Recruitment: Super Admin only until a role is granted the recruitment module.
         // Hiring: recruiters (recruitment module) and anyone handling new joiners (employees::joiners).
         if (g.key === "recruitment") return isSuperAdmin || can("recruitment") || canSub("employees", "joiners");
@@ -979,6 +984,7 @@ function AdminLayout() {
         </div>
       </main>
 
+      {isReady && user && !permsLoading ? <NotificationSlideIn /> : null}
       {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} inMenu={mobileApp && !isGuard} /> : null}
 
       {/* Phone / native: Material navigation bar + "More" sheet + FAB */}

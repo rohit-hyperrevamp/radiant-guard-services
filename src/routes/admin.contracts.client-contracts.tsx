@@ -1,5 +1,6 @@
 import { normalizeBaseComponents, normalizeFormulaLineBases } from "@/lib/base-components";
 import { ClientView } from "@/components/sales/ClientView";
+import { SalesViewToggle } from "@/components/sales/SalesViewToggle";
 import { addDaysISO, contractEndsWithin, todayIST } from "@/lib/contract-renewals";
 import {
   INVOICE_ED_MODES,
@@ -3620,6 +3621,7 @@ function ClientContractsPage() {
           </>
         }
       />
+      <SalesViewToggle active="contracts" />
 
       <ContractExportDialog
         open={exportOpen}
