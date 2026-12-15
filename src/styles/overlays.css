@@ -194,3 +194,26 @@
     [data-slot="dialog-content"], [data-slot="dialog-overlay"], .modal-scrim { animation-duration: 1ms !important; }
   }
 }
+
+/* Owner 16-Dec: phone sheet footers = buttons sharing the width evenly, the main action last
+   (right), all the same 48px pill — no lone small "Cancel" text next to a wide button. */
+@layer utilities {
+  @media (max-width: 639px) {
+    [data-slot="dialog-content"] [data-slot="dialog-footer"]:has(> [data-slot="button"] + [data-slot="button"]) {
+      display: grid !important;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: 0.625rem !important;
+    }
+    [data-slot="dialog-content"] [data-slot="dialog-footer"]:has(> [data-slot="button"] + [data-slot="button"]) > [data-slot="button"] {
+      width: 100% !important;
+      min-width: 0 !important;
+      height: 48px !important;
+      border-radius: 999px !important;
+      order: 0;
+    }
+    [data-slot="dialog-content"] [data-slot="dialog-footer"] > [data-slot="button"][data-variant="ghost"] {
+      background: var(--secondary) !important;
+    }
+  }
+}

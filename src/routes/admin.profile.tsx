@@ -1,3 +1,4 @@
+import { fmtDate } from "@/lib/crm";
 import { MyLiveStatusCard } from "@/components/MyLiveStatusCard";
 import { toSalaryRow } from "@/lib/salary-structure";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
@@ -253,7 +254,7 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
       <span className="block text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
         {label}
       </span>
-      <span className="mt-0.5 block break-words text-[13px] font-medium text-foreground">
+      <span className="mt-0.5 block truncate text-[13px] font-medium text-foreground" title={typeof value === "string" ? value : undefined}>
         {value || "—"}
       </span>
     </div>
@@ -976,13 +977,9 @@ function ProfilePage() {
           />
           <InfoRow
             label="Date of Joining"
-            value={
-              profile.approved_at?.slice(0, 10) ??
-              profile.preferred_joining_date ??
-              "—"
-            }
+            value={fmtDate(profile.approved_at?.slice(0, 10) ?? profile.preferred_joining_date ?? null)}
           />
-          <InfoRow label="Status" value={profile.status} />
+          <InfoRow label="Status" value={profile.status ? profile.status.charAt(0).toUpperCase() + profile.status.slice(1).replace(/_/g, " ") : "—"} />
         </div>
       </div>
 

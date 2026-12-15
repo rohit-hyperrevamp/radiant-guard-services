@@ -239,6 +239,45 @@ function WorkflowManagerPage() {
 
   const roleLabel = (key: string) => roles.find((r) => r.key === key)?.name ?? key ?? "—";
 
+  type Step = (typeof steps)[number];
+  const toggleStep = (s: Step, v: boolean) =>
+    saveStep.mutate({
+      id: s.id,
+      name: s.name,
+      key: s.key,
+      description: s.description,
+      approver_role_key: s.approver_role_key,
+      approver_role_keys: s.approver_role_keys ?? [],
+      approver_candidate_ids: s.approver_candidate_ids ?? [],
+      approver_department_id: s.approver_department_id ?? null,
+      approver_designation_ids: s.approver_designation_ids ?? [],
+      action_label: s.action_label,
+      is_active: v,
+    });
+  const editStep = (s: Step) =>
+    setDraft({
+      id: s.id,
+      name: s.name,
+      key: s.key,
+      description: s.description,
+      approver_role_key: s.approver_role_key,
+      approver_candidate_ids: s.approver_candidate_ids ?? [],
+      approver_department_id: s.approver_department_id ?? null,
+      approver_role_keys: s.approver_role_keys ?? [],
+      approver_designation_ids: s.approver_designation_ids ?? [],
+      action_label: s.action_label,
+      is_active: s.is_active,
+    });
+  const deleteStep = async (s: Step) => {
+    const ok = await confirmAction({
+      title: `Remove “${s.name}”?`,
+      description: "This step will no longer be part of the approval chain.",
+      confirmText: "Remove",
+      destructive: true,
+    });
+    if (ok) removeStep.mutate(s);
+  };
+
   return (
     <div>
       <PageHeader
@@ -303,7 +342,30 @@ function WorkflowManagerPage() {
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
+              <ol className="divide-y divide-border sm:hidden" aria-label="Approval steps">
+                {steps.map((s, idx) => (
+                  <li key={s.id} className="flex flex-col gap-2.5 px-4 py-3.5">
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-secondary text-[12px] font-semibold tabular-nums text-muted-foreground">{s.step_order}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[15px] font-semibold text-foreground">{s.name}</p>
+                        <p className="truncate text-[13px] text-muted-foreground">{approverLabel(s)}</p>
+                        {s.description && <p className="mt-0.5 line-clamp-2 text-[12px] text-muted-foreground">{s.description}</p>}
+                      </div>
+                      <Switch checked={s.is_active} aria-label={s.is_active ? "Step on" : "Step off"} onCheckedChange={(v) => toggleStep(s, v)} />
+                    </div>
+                    <div className="flex items-center gap-2 pl-10">
+                      <span className="mr-auto truncate rounded-full bg-secondary px-2.5 py-1 text-[12px] font-medium text-foreground/80">{s.action_label || "Approve"}</span>
+                      <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full bg-secondary" disabled={idx === 0} onClick={() => move.mutate({ index: idx, dir: -1 })} aria-label="Move up"><ArrowUp className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full bg-secondary" disabled={idx === steps.length - 1} onClick={() => move.mutate({ index: idx, dir: 1 })} aria-label="Move down"><ArrowDown className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full bg-secondary" onClick={() => editStep(s)} aria-label="Edit"><Edit2 className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full bg-secondary text-destructive" onClick={() => void deleteStep(s)} aria-label="Delete"><Trash2 className="h-4 w-4" /></Button>
+                    </div>
+                  </li>
+                ))}
+                {steps.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted-foreground">No steps yet — add the first approval step.</li>}
+              </ol>
+              <div className="hidden overflow-x-auto sm:block">
                 <table className="ios-table w-full text-sm">
                   <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                     <tr>

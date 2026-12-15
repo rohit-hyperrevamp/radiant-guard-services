@@ -172,7 +172,7 @@ export function TaskCreateDialog({
                   onChange={(e) => setDueTime(e.target.value)}
                 />
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-4 gap-1.5">
                 {(
                   [
                     ["today", "Today 6 pm"],
@@ -191,7 +191,7 @@ export function TaskCreateDialog({
                       setDueTime(q.time);
                     }}
                     className={cn(
-                      "rounded-full px-2.5 py-1 text-[11px] ring-1 ring-border transition-colors hover:bg-muted",
+                      "h-8 min-w-0 truncate rounded-full px-1.5 text-[11.5px] ring-1 ring-border transition-colors hover:bg-muted",
                       dueDate === quickDue(k).date &&
                         dueTime === "18:00" &&
                         "bg-primary/10 text-primary ring-primary/30",
