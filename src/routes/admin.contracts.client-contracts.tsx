@@ -3922,10 +3922,7 @@ function ClientContractsPage() {
                 <th className="px-5 py-3">Client</th>
                 <th className="px-5 py-3" data-col="code">{tab === "client" ? "Contract ID" : "Draft ID"}</th>
                 {tab === "client" ? (
-                  <>
-                    <th className="px-5 py-3" data-col="date">Agreement start</th>
-                    <th className="px-5 py-3" data-col="date">Agreement end</th>
-                  </>
+                  <th className="px-5 py-3" data-col="date">Agreement</th>
                 ) : (
                   <th className="px-5 py-3" data-col="date">Start</th>
                 )}
@@ -3952,10 +3949,9 @@ function ClientContractsPage() {
                     <CopyableId value={tab === "client" ? c.contractCode : c.prospectCode} label={tab === "client" ? "Contract ID" : "Draft ID"} />
                   </td>
                   {tab === "client" ? (
-                  <>
-                    <td className="px-5 py-3 text-muted-foreground" data-col="date" data-label="Agreement start" title={`Contract (rates/payroll) from ${c.startDate || "—"}`}>{c.agreementStart || c.startDate || "—"}</td>
-                    <td className="px-5 py-3 text-muted-foreground" data-col="date" data-label="Agreement end" title={c.dueFromAgreement ? `From the client agreement · contract period ends ${c.endDate || "—"}` : "No dated agreement — contract end date"}>{c.noExpiry ? "No expiry" : (c.dueDate || "—")}</td>
-                  </>
+                  <td className="px-5 py-3" data-col="date" data-label="Agreement" title={c.dueFromAgreement ? `From the client agreement · contract (rates/payroll) ${c.startDate || "—"} → ${c.endDate || "—"}` : "No dated agreement — contract dates"}>
+                    <AgreementPeriod start={c.agreementStart || c.startDate} end={c.noExpiry ? null : c.dueDate} noExpiry={!!c.noExpiry} />
+                  </td>
                 ) : (
                   <td className="px-5 py-3 text-muted-foreground" data-col="date" data-label="Start">
                     {c.startDate || "—"}
@@ -3970,23 +3966,14 @@ function ClientContractsPage() {
                   <td className="px-5 py-3 text-right" data-col="actions">
                     <div className="inline-flex items-center gap-1">
                       {c.recordType === "client" && c.unitId ? (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button size="sm" variant="outline" className="h-8 rounded-full px-3 text-xs" aria-label="View client or contract">
-                              <Eye className="mr-1.5 h-3.5 w-3.5" />
-                              View
-                              <ChevronDown className="ml-1 h-3.5 w-3.5" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="min-w-44">
-                            <DropdownMenuItem onSelect={() => setClientRecordId(c.unitId)}>
-                              <Users className="mr-2 h-4 w-4" /> View client
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => setViewing(c)}>
-                              <FileText className="mr-2 h-4 w-4" /> View contract
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        <>
+                          <Button size="sm" variant="outline" className="h-8 rounded-full px-3 text-xs" onClick={() => setClientRecordId(c.unitId)} aria-label={`View client ${c.unitCode ?? ""}`}>
+                            <Users className="mr-1.5 h-3.5 w-3.5" /> View client
+                          </Button>
+                          <Button size="sm" variant="outline" className="h-8 rounded-full px-3 text-xs" onClick={() => setViewing(c)} aria-label={`View contract ${c.contractCode ?? ""}`}>
+                            <FileText className="mr-1.5 h-3.5 w-3.5" /> View contract
+                          </Button>
+                        </>
                       ) : (
                         <Button
                           size="sm"
@@ -9477,5 +9464,26 @@ export function ContractEditDialogById({ contractId, onClose, onSaved }: { contr
         }
       }}
     />
+  );
+}
+
+
+const shortDate = (d: string | null | undefined) =>
+  d ? new Date(`${String(d).slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+
+/** List cell: agreement start → end on one line, with a small "ends in N days" / "ended" note (India date). */
+function AgreementPeriod({ start, end, noExpiry }: { start?: string | null; end?: string | null; noExpiry: boolean }) {
+  const today = todayIST();
+  const days = end ? Math.round((Date.parse(`${end.slice(0, 10)}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : null;
+  const note = noExpiry ? "No expiry" : days == null ? null : days < 0 ? "Ended" : days <= 60 ? `Ends in ${days} ${days === 1 ? "day" : "days"}` : null;
+  return (
+    <div className="whitespace-nowrap">
+      <div className="text-[13px] tabular-nums text-foreground">
+        {shortDate(start)} <span className="px-1 text-muted-foreground/60">→</span> {noExpiry ? "—" : shortDate(end)}
+      </div>
+      {note ? (
+        <div className={cn("mt-0.5 text-[11px] font-medium", noExpiry ? "text-muted-foreground" : days != null && days < 0 ? "text-destructive" : "text-warning")}>{note}</div>
+      ) : null}
+    </div>
   );
 }

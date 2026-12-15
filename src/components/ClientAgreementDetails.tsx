@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Fact, FactGroup } from "@/components/RecordFacts";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
@@ -171,35 +172,29 @@ export function ClientAgreementDetails({ unitId, variant = "full" }: { unitId: s
     // the pencil opens the same editor. Older agreement records still show in the contract editor.
     const r = rows[0];
     if (q.isLoading) return null;
-    if (draft) return <div className="mt-3">{editor}</div>;
-    if (!r && !canEdit) return null;
-    const item = (label: string, value: string) => (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs">
-        <span className="text-muted-foreground">{label}</span><span className="font-medium tabular-nums">{value}</span>
-      </span>
-    );
+    if (draft) return <div>{editor}</div>;
     return (
-      <div className="mt-3 space-y-1.5" data-agreement-front>
-        <div className="flex flex-wrap items-center gap-2">
-          {r ? (
-            <>
-              {item("Inception", shown(r.inception_text, r.inception_date))}
-              {item("Agreement start", shown(r.valid_from_text, r.valid_from))}
-              {item("Agreement end", shown(r.valid_to_text, r.valid_to))}
-              {r.document_type || r.agreement_status ? item("Agreement", [r.document_type, r.agreement_status].filter(Boolean).join(" · ")) : null}
-              {canEdit ? (
-                <Button type="button" variant="ghost" size="sm" className="h-7 rounded-full px-2" onClick={() => setDraft(toDraft(r))}>
-                  <Pencil className="mr-1 h-3.5 w-3.5" /> Edit dates
-                </Button>
-              ) : null}
-            </>
-          ) : (
-            <Button type="button" variant="outline" size="sm" className="h-7 rounded-full" onClick={() => setDraft({ ...blank })}>
-              <Plus className="mr-1.5 h-3.5 w-3.5" /> Add inception & agreement dates
-            </Button>
-          )}
-        </div>
-        {r?.remarks ? <p className="whitespace-pre-line text-xs text-muted-foreground"><span className="font-medium text-foreground">Remarks:</span> {r.remarks}</p> : null}
+      <div className="space-y-2" data-agreement-front>
+        <FactGroup
+          title="Agreement"
+          action={canEdit ? (
+            r ? (
+              <Button type="button" variant="ghost" size="sm" className="h-7 rounded-full px-2.5 text-xs" onClick={() => setDraft(toDraft(r))}>
+                <Pencil className="mr-1 h-3.5 w-3.5" /> Edit dates
+              </Button>
+            ) : (
+              <Button type="button" variant="outline" size="sm" className="h-7 rounded-full px-2.5 text-xs" onClick={() => setDraft({ ...blank })}>
+                <Plus className="mr-1 h-3.5 w-3.5" /> Add dates
+              </Button>
+            )
+          ) : null}
+        >
+          <Fact label="Inception">{r ? shown(r.inception_text, r.inception_date) : ""}</Fact>
+          <Fact label="Agreement start">{r ? shown(r.valid_from_text, r.valid_from) : ""}</Fact>
+          <Fact label="Agreement end">{r ? shown(r.valid_to_text, r.valid_to) : ""}</Fact>
+          <Fact label="Type">{r ? [r.document_type, r.agreement_status].filter(Boolean).join(" · ") : ""}</Fact>
+        </FactGroup>
+        {r?.remarks ? <p className="whitespace-pre-line rounded-[var(--r-inner)] bg-muted/40 px-3 py-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">Remarks · </span>{r.remarks}</p> : null}
       </div>
     );
   }

@@ -9,8 +9,9 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2, Clock, Download, FileSignature, Handshake, History, Lock, Mail, MessageCircle, Paperclip, Pencil,
-  Send, ShieldCheck, Table2, TrendingUp, X,
+  Send, ShieldCheck, Table2, TrendingUp, X, FileText, Users,
 } from "lucide-react";
+import { Fact, FactGroup, RecordHeader, StatusPill } from "@/components/RecordFacts";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -254,21 +255,19 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
     })),
   } : null;
 
-  const meta = [unitQ.data?.code, unitQ.data?.customer, unitQ.data?.billing_state || unitQ.data?.client_state].filter(Boolean) as string[];
   const multi = !!role && role.periods.length > 1;
   return (
     <div className="space-y-4">
-      {/* Header: who, the contract, the money, the two actions. */}
-      <section className="rounded-[var(--r-card)] border border-border bg-card p-5 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{sales ? "Client" : "Contract"}</div>
-            <h2 className="mt-1 text-2xl font-semibold leading-tight tracking-tight">{name}</h2>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {meta.map((m) => <Chip key={m}>{m}</Chip>)}
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-2 sm:pr-10">
+      {/* Header (same layout as the client view): who → the contract → the agreement → the money. */}
+      <section className="space-y-5 rounded-[var(--r-card)] border border-border bg-card p-5 shadow-sm sm:p-6">
+        <RecordHeader
+          icon={sales ? Users : FileText}
+          eyebrow={sales ? "Client" : "Contract"}
+          title={name}
+          code={unitQ.data?.code}
+          codeLabel="Client ID"
+          meta={[unitQ.data?.customer, unitQ.data?.billing_state || unitQ.data?.client_state]}
+          actions={<>
             {askToEdit ? <EditButton edit={edit} onAsk={() => setDialog("ask-edit")} onEdit={() => setEditingContract(true)} /> : null}
             {!sales && onEditContract && contract ? (
               <Button variant="outline" className="rounded-full" onClick={() => onEditContract(contract.id)}><Pencil className="mr-1.5 h-4 w-4" /> Edit</Button>
@@ -276,39 +275,39 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
             {journeyOpen || !sales ? null : (
               <Button className="rounded-full" onClick={() => setDialog("ask-revision")} disabled={!contract}><TrendingUp className="mr-1.5 h-4 w-4" /> Rate revision</Button>
             )}
-          </div>
-        </div>
+          </>}
+        />
 
-        <div className="mt-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <FactGroup title="Contract" action={contracts.length > 1 ? <span className="text-xs text-muted-foreground">{contracts.length} contracts on this client</span> : null}>
+          <Fact label="Contract">
+            {contracts.length > 1 ? (
+              <Select value={contract?.id ?? ""} onValueChange={(v) => { setPicked(v); setRoleId(null); setPeriodKey(null); }}>
+                <SelectTrigger className="-ml-2 h-7 w-[calc(100%+0.5rem)] border-0 bg-transparent px-2 text-sm font-medium shadow-none hover:bg-muted/60" aria-label="Contract">
+                  <SelectValue placeholder={contractsQ.isLoading ? "Loading…" : "No contract"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {[...contracts].reverse().map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{c.contract_code ?? c.prospect_code ?? "Contract"} · {statusText(c)} · rates from {fmtDate(c.start_date)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (contract?.contract_code ?? contract?.prospect_code ?? (contractsQ.isLoading ? "Loading…" : ""))}
+          </Fact>
+          <Fact label="Status">{contract ? <StatusPill active={contract.status === "active"}>{statusText(contract)}</StatusPill> : ""}</Fact>
+          <Fact label="Rates from">{contract ? fmtDate(contract.start_date) : ""}</Fact>
+          <Fact label="Payroll window">{windowLabel ?? ""}</Fact>
+        </FactGroup>
+
+        <ClientAgreementDetails unitId={unitId} variant="front" />
+
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <Stat loading={loadingFigures} label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "role" : "roles"}`} tint="slate" />
           <Stat loading={loadingFigures} label="Billing / month" value={inr(totalsNow.billing)} sub="what the client pays" tint="blue" />
           <Stat loading={loadingFigures} label="Cost / month" value={inr(totalsNow.salary)} sub="salary + reliever charge" tint="emerald" />
           <Stat loading={loadingFigures} label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub="management fee — reliever not counted" tint="violet" />
         </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
-          <Select value={contract?.id ?? ""} onValueChange={(v) => { setPicked(v); setRoleId(null); setPeriodKey(null); }}>
-            <SelectTrigger className="h-9 w-auto min-w-[11rem] rounded-full text-xs font-medium" aria-label="Contract">
-              <SelectValue placeholder={contractsQ.isLoading ? "Loading…" : "No contract"} />
-            </SelectTrigger>
-            <SelectContent>
-              {[...contracts].reverse().map((c) => (
-                <SelectItem key={c.id} value={c.id}>{c.contract_code ?? c.prospect_code ?? "Contract"} · {statusText(c)} · rates from {fmtDate(c.start_date)}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {contract ? (
-            <>
-              <Chip tone={contract.status === "active" ? "good" : undefined}>{statusText(contract)}</Chip>
-              <Chip label="Rates from">{fmtDate(contract.start_date)}</Chip>
-              <Chip label="Payroll window">{windowLabel ?? "—"}</Chip>
-              {contracts.length > 1 ? <span className="text-xs text-muted-foreground">{contracts.length} contracts</span> : null}
-            </>
-          ) : null}
-        </div>
-        <ClientAgreementDetails unitId={unitId} variant="front" />
         {edit && !edit.direct && !edit.granted_until && !edit.pending && edit.last_rejected ? (
-          <p className="mt-2 text-xs text-muted-foreground">Last edit request declined: “{edit.last_rejected}”</p>
+          <p className="text-xs text-muted-foreground">Last edit request declined: “{edit.last_rejected}”</p>
         ) : null}
       </section>
 

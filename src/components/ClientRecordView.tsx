@@ -14,6 +14,8 @@ import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { bonusFrequencyLabel, useBranches, useCustomers, useUnits, type Unit } from "@/lib/admin-data";
 import { UnitFormDialog } from "@/routes/admin.customers.unit-manager";
 import { cn } from "@/lib/utils";
+import { Fact, FactGroup, RecordHeader, StatusPill } from "@/components/RecordFacts";
+import { ClientAgreementDetails } from "@/components/ClientAgreementDetails";
 
 const db = supabase as unknown as { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -108,40 +110,34 @@ export function ClientRecordView({ unit: u, onEdit }: { unit: Unit; onEdit?: () 
 
   return (
     <div className="space-y-4" data-client-record>
-      <section className="rounded-[var(--r-card)] border border-border bg-card p-5 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-1 items-start gap-4">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[rgb(var(--tint-blue))] text-accent"><Warehouse className="h-5 w-5" /></span>
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Client</div>
-              <h2 className="mt-1 text-2xl font-semibold leading-tight tracking-tight">{u.name || u.code}</h2>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                <Pill>{u.code}</Pill>
-                {org ? <Pill icon={<Building2 className="h-3 w-3" />}>{org.name}</Pill> : null}
-                {branch ? <Pill>{branch.name}</Pill> : null}
-                {u.clientState || u.billingState ? <Pill>{u.clientState || u.billingState}</Pill> : null}
-                <Pill tone={active ? "good" : "muted"}>{active ? "Active" : "Inactive"}</Pill>
-                {u.isBillable === false ? <Pill tone="muted">Non-billable</Pill> : null}
-              </div>
-            </div>
-          </div>
-          {onEdit ? (
-            <Button variant="outline" className="shrink-0 rounded-full sm:mr-10" onClick={onEdit}>
-              <Pencil className="mr-1.5 h-4 w-4" /> Edit
-            </Button>
+      <section className="space-y-5 rounded-[var(--r-card)] border border-border bg-card p-5 shadow-sm sm:p-6">
+        <RecordHeader
+          icon={Warehouse}
+          eyebrow="Client"
+          title={u.name || u.code}
+          code={u.code}
+          codeLabel="Client ID"
+          meta={[org?.name, u.clientState || u.billingState]}
+          actions={onEdit ? (
+            <Button variant="outline" className="rounded-full" onClick={onEdit}><Pencil className="mr-1.5 h-4 w-4" /> Edit</Button>
           ) : null}
-        </div>
+        />
+        <FactGroup>
+          <Fact label="Organization">{org?.name ?? ""}</Fact>
+          <Fact label="Branch">{branch?.name ?? ""}</Fact>
+          <Fact label="Status"><StatusPill active={active}>{active ? "Active" : "Inactive"}{u.isBillable === false ? " · Non-billable" : ""}</StatusPill></Fact>
+          <Fact label="Onboarded on">{dateText(u.onboardingDate)}</Fact>
+        </FactGroup>
+        <ClientAgreementDetails unitId={u.id} variant="front" />
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Client details" icon={Building2}>
-          <Field label="Organization" value={org?.name} />
-          <Field label="Branch" value={branch ? `${branch.name}${branch.code ? ` (${branch.code})` : ""}` : ""} />
+          <Field label="Branch code" value={branch?.code} />
           <Field label="Client type" value={u.clientType} />
           <Field label="Zone" value={u.zone} />
           <Field label="Client SAP code" value={u.branchSapCode} />
           <Field label="Location" value={u.location} />
-          <Field label="Onboarded on" value={dateText(u.onboardingDate)} />
           <Field label="Closed on" value={dateText(u.closingDate)} />
           <Field label="Description" value={u.description} wide />
         </Card>
@@ -206,29 +202,23 @@ export function ClientRecordView({ unit: u, onEdit }: { unit: Unit; onEdit?: () 
 
 function Card({ title, icon: Icon, children, className }: { title: string; icon: typeof Building2; children: ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-[var(--r-card)] border border-border bg-card p-5 shadow-sm", className)}>
-      <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold"><Icon className="h-4 w-4 text-accent" /> {title}</h3>
-      <dl className="grid gap-x-6 gap-y-3.5 sm:grid-cols-2">{children}</dl>
+    <section className={cn("rounded-[var(--r-card)] border border-border bg-card shadow-sm", className)}>
+      <h3 className="flex items-center gap-2 border-b border-border px-5 py-3.5 text-sm font-semibold">
+        <span className="grid h-7 w-7 place-items-center rounded-lg bg-[rgb(var(--tint-blue))] text-accent"><Icon className="h-3.5 w-3.5" /></span>
+        {title}
+      </h3>
+      <dl className="divide-y divide-border/70 px-5">{children}</dl>
     </section>
   );
 }
 
-function Field({ label, value, wide }: { label: string; value: ReactNode; wide?: boolean }) {
+/** One aligned row: label column on the left, value on the right (stacks on phones). */
+function Field({ label, value }: { label: string; value: ReactNode; wide?: boolean }) {
   const empty = value == null || value === "" || (typeof value === "string" && !value.trim());
   return (
-    <div className={cn("min-w-0", wide && "sm:col-span-2")}>
-      <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{label}</dt>
-      <dd className={cn("mt-0.5 break-words text-sm", empty ? "text-muted-foreground/60" : "text-foreground")}>{empty ? "—" : value}</dd>
+    <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
+      <dd className={cn("min-w-0 break-words text-[13px] font-medium", empty ? "font-normal text-muted-foreground/50" : "text-foreground")}>{empty ? "—" : value}</dd>
     </div>
-  );
-}
-
-function Pill({ children, tone, icon }: { children: ReactNode; tone?: "good" | "muted"; icon?: ReactNode }) {
-  return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium",
-      tone === "good" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-        : tone === "muted" ? "border-border bg-muted text-muted-foreground" : "border-border bg-muted/40")}>
-      {icon}{children}
-    </span>
   );
 }
