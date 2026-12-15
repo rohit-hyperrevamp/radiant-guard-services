@@ -435,6 +435,17 @@ export function ContractDraftDialog({
       name: s ? `${lead.company_name} — ${s}` : lead.company_name, address: lead.address, city: lead.city, state: lead.state, pincode: lead.pincode, branch_id: "",
     };
   }));
+  // Picking an existing organisation: a site name still on its automatic "<prospect> — <site>" text follows
+  // the organisation's real name ("TEST Smooth Flow Pvt Ltd — Site Two"); a name the rep typed is kept.
+  const pickOrg = (id: string | null) => {
+    setCustomerId(id);
+    const orgName = (orgs.data ?? []).find((o) => o.id === id)?.name;
+    setSites(sites.map((x) => {
+      const auto = x.site_name ? `${lead.company_name} — ${x.site_name}` : lead.company_name;
+      const name = orgName && x.name === auto ? (x.site_name ? `${orgName} — ${x.site_name}` : orgName) : x.name;
+      return { ...x, unit_id: null, name };
+    }));
+  };
   const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10); // India date
   const [c, setC] = useState({ start: previous[0]?.start_date ?? today, end: previous[0]?.end_date ?? "", window: "", billing: "", service: "", gst: "csgst" });
   useEffect(() => { if (!c.window && windows.data?.length === 1) setC((x) => ({ ...x, window: windows.data![0].id })); }, [windows.data, c.window]);
@@ -529,7 +540,7 @@ export function ContractDraftDialog({
                   <div className="text-xs font-semibold text-amber-800 dark:text-amber-200">Already with us? These organisations have a similar name — pick one instead of making a duplicate:</div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {similar.map((o) => (
-                      <button key={o.id} type="button" onClick={() => { setOrgMode("existing"); setCustomerId(o.id); setSites(sites.map((x) => ({ ...x, unit_id: null }))); }}
+                      <button key={o.id} type="button" onClick={() => { setOrgMode("existing"); pickOrg(o.id); }}
                         className="rounded-full border border-amber-500/40 bg-card px-2.5 py-1 text-xs hover:bg-amber-500/15">
                         <span className="font-mono text-muted-foreground">{o.code}</span> {o.name} · Use this
                       </button>
@@ -539,7 +550,7 @@ export function ContractDraftDialog({
               ) : null}
               {orgMode === "existing" ? (
                 <Field label="Organisation *">
-                  <Picker items={orgs.data ?? []} value={customerId} onChange={(id) => { setCustomerId(id); setSites(sites.map((x) => ({ ...x, unit_id: null }))); }} placeholder={orgs.isLoading ? "Loading…" : "Search by name or ORG code"} />
+                  <Picker items={orgs.data ?? []} value={customerId} onChange={(id) => { pickOrg(id); }} placeholder={orgs.isLoading ? "Loading…" : "Search by name or ORG code"} />
                 </Field>
               ) : (
                 <div className="space-y-3">
