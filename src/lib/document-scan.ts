@@ -107,7 +107,7 @@ export function toGray(canvas: HTMLCanvasElement): Gray {
 }
 
 /** Variance of the Laplacian — the standard focus measure. */
-function laplacianVariance(g: Gray): number {
+export function laplacianVariance(g: Gray): number {
   const { data, w, h } = g;
   let sum = 0;
   let sumSq = 0;
@@ -530,4 +530,21 @@ export function qualityTone(verdict: ScanQuality["verdict"]) {
     : verdict === "fair"
       ? "border-amber-300 bg-amber-50 text-amber-800"
       : "border-red-300 bg-red-50 text-red-800";
+}
+
+/**
+ * Sharpness of the CENTRE of a live video frame at native resolution (a 320px thumbnail hides
+ * blur on small handwriting). Used relative to the sharpest frame seen so far, so it adapts to
+ * every sheet, pen and camera instead of one fixed threshold.
+ */
+export function centreSharpness(video: HTMLVideoElement, canvas: HTMLCanvasElement = document.createElement("canvas")): number {
+  const w = video.videoWidth, h = video.videoHeight;
+  if (!w || !h) return 0;
+  const side = Math.round(Math.min(w, h) * 0.45);
+  canvas.width = Math.min(side, 560);
+  canvas.height = Math.min(side, 560);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return 0;
+  ctx.drawImage(video, (w - side) / 2, (h - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
+  return laplacianVariance(toGray(canvas));
 }

@@ -7,10 +7,10 @@
  * handing it back. Manual capture is always available.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Check, Loader2, RefreshCw, X } from "lucide-react";
+import { Camera, Check, Flashlight, Loader2, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { assessFrame, scanDocument, type ScanQuality, type ScanResult } from "@/lib/document-scan";
+import { assessFrame, centreSharpness, scanDocument, type ScanQuality, type ScanResult } from "@/lib/document-scan";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -27,6 +27,11 @@ export function DocumentScanCamera({ open, onOpenChange, onCapture, title = "Sca
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const goodStreakRef = useRef(0);
+  // Adaptive focus check: sharpest centre seen this session (owner 16-Dec: warn when blurred).
+  const bestSharpRef = useRef(0);
+  const [blurred, setBlurred] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [torchAvailable, setTorchAvailable] = useState(false);
   const busyRef = useRef(false);
 
   const [ready, setReady] = useState(false);
@@ -49,10 +54,22 @@ export function DocumentScanCamera({ open, onOpenChange, onCapture, title = "Sca
     busyRef.current = true;
     setProcessing(true);
     try {
-      const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      canvas.getContext("2d")!.drawImage(video, 0, 0);
+      // Burst: 4 frames ~110 ms apart, keep the sharpest (hand shake / focus hunting).
+      const probe = document.createElement("canvas");
+      let canvas = document.createElement("canvas");
+      let best = -1;
+      for (let i = 0; i < 4; i++) {
+        if (i) await new Promise((r) => setTimeout(r, 110));
+        const s = centreSharpness(video, probe);
+        if (s > best) {
+          best = s;
+          const c = document.createElement("canvas");
+          c.width = video.videoWidth;
+          c.height = video.videoHeight;
+          c.getContext("2d")!.drawImage(video, 0, 0);
+          canvas = c;
+        }
+      }
       const blob: Blob = await new Promise((resolve) =>
         canvas.toBlob((b) => resolve(b ?? new Blob()), "image/jpeg", 0.95),
       );
@@ -77,6 +94,14 @@ export function DocumentScanCamera({ open, onOpenChange, onCapture, title = "Sca
         audio: false,
       });
       streamRef.current = stream;
+      bestSharpRef.current = 0;
+      const track = stream.getVideoTracks()[0];
+      const caps = (track?.getCapabilities?.() ?? {}) as { focusMode?: string[]; torch?: boolean };
+      if (caps.focusMode?.includes("continuous")) {
+        await track.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] }).catch(() => undefined);
+      }
+      setTorchAvailable(Boolean(caps.torch));
+      setTorchOn(false);
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => undefined);
@@ -104,6 +129,7 @@ export function DocumentScanCamera({ open, onOpenChange, onCapture, title = "Sca
     if (!open || !ready || shot) return;
     let cancelled = false;
     const sample = document.createElement("canvas");
+    const focusProbe = document.createElement("canvas");
     const tick = () => {
       if (cancelled) return;
       const video = videoRef.current;
@@ -116,8 +142,12 @@ export function DocumentScanCamera({ open, onOpenChange, onCapture, title = "Sca
           ctx.drawImage(video, 0, 0, sample.width, sample.height);
           try {
             const q = assessFrame(sample);
-            setQuality(q);
-            if (q.verdict === "good") goodStreakRef.current += 1;
+            const sharp = centreSharpness(video, focusProbe);
+            bestSharpRef.current = Math.max(bestSharpRef.current * 0.995, sharp);
+            const isBlur = bestSharpRef.current > 0 && sharp < bestSharpRef.current * 0.6;
+            setBlurred(isBlur);
+            setQuality(isBlur ? { ...q, verdict: q.verdict === "good" ? "fair" : q.verdict, hint: "Blurred — hold still or tap the sheet to focus" } : q);
+            if (q.verdict === "good" && !isBlur && sharp >= bestSharpRef.current * 0.85) goodStreakRef.current += 1;
             else goodStreakRef.current = 0;
             if (autoCapture && goodStreakRef.current >= GOOD_FRAMES_TO_AUTOCAPTURE) {
               goodStreakRef.current = 0;
@@ -192,11 +222,11 @@ export function DocumentScanCamera({ open, onOpenChange, onCapture, title = "Sca
               {shot.quality.verdict === "good" ? "Quality looks good." : shot.quality.hint}
             </div>
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="ghost" onClick={() => { setShot(null); void start(); }}>
-                <RefreshCw className="mr-1.5 h-4 w-4" /> Retake
+              <Button variant={shot.quality.verdict === "good" ? "ghost" : "default"} onClick={() => { setShot(null); void start(); }}>
+                <RefreshCw className="mr-1.5 h-4 w-4" /> Retake{shot.quality.verdict === "good" ? "" : " (recommended)"}
               </Button>
               <Button variant="outline" onClick={() => acceptShot(true)}>Use &amp; scan next page</Button>
-              <Button onClick={() => acceptShot(false)}>
+              <Button variant={shot.quality.verdict === "good" ? "default" : "outline"} onClick={() => acceptShot(false)}>
                 <Check className="mr-1.5 h-4 w-4" /> Use {pages.length ? `${pages.length + 1} pages` : "this scan"}
               </Button>
             </div>
@@ -204,7 +234,40 @@ export function DocumentScanCamera({ open, onOpenChange, onCapture, title = "Sca
         ) : (
           <div className="space-y-3">
             <div className="relative overflow-hidden rounded-lg bg-black">
-              <video ref={videoRef} playsInline muted className="h-[20rem] w-full object-contain" />
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                onClick={() => {
+                  // Tap to focus: ask the camera to refocus once, then keep refocusing continuously.
+                  const track = streamRef.current?.getVideoTracks()[0];
+                  bestSharpRef.current = 0;
+                  void track?.applyConstraints({ advanced: [{ focusMode: "single-shot" } as MediaTrackConstraintSet] })
+                    .then(() => track.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] }))
+                    .catch(() => undefined);
+                }}
+                className="h-[20rem] w-full object-contain max-sm:h-[58dvh]"
+              />
+              {torchAvailable && (
+                <button
+                  type="button"
+                  aria-label={torchOn ? "Turn light off" : "Turn light on"}
+                  data-no-pill
+                  onClick={() => {
+                    const track = streamRef.current?.getVideoTracks()[0];
+                    const next = !torchOn;
+                    void track?.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] }).then(() => setTorchOn(next)).catch(() => undefined);
+                  }}
+                  className={cn("absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full", torchOn ? "bg-amber-400 text-black" : "bg-black/55 text-white")}
+                >
+                  <Flashlight className="h-5 w-5" />
+                </button>
+              )}
+              {blurred && !processing && (
+                <div className="pointer-events-none absolute inset-x-6 top-3 rounded-full bg-amber-500/90 px-3 py-1.5 text-center text-xs font-semibold text-black">
+                  Blurred — hold still or tap the sheet to focus
+                </div>
+              )}
               <div className={cn("pointer-events-none absolute inset-4 rounded-md border-2 border-dashed transition-colors", frameTone)} />
               <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-black/60 px-3 py-2 text-xs text-white">
                 <span className="flex items-center gap-2">
