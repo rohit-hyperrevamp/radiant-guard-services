@@ -123,6 +123,7 @@ import {
 } from "@/components/ui/popover";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ContractCopySection } from "@/components/ContractCopySection";
+import { ClientAgreementDetails } from "@/components/ClientAgreementDetails";
 import {
   Command,
   CommandEmpty,
@@ -4414,6 +4415,13 @@ function ContractViewDialog({
           </div>
         </div>
 
+        {contract.unitId ? (
+          <div className="rounded-xl border border-border p-3">
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Agreement details — inception, agreement period & remarks</div>
+            <ClientAgreementDetails unitId={contract.unitId} />
+          </div>
+        ) : null}
+
         {isClient && contract.unitId ? (
           <ContractHistoryPanel unitId={contract.unitId} currentId={contract.id} />
         ) : null}
@@ -4901,6 +4909,11 @@ function ContractFormDialog({
           {editing?.id ? (
             <Section title="Signed Agreement">
               <ContractCopySection contractId={editing.id} kind="agreement" />
+            </Section>
+          ) : null}
+          {editing?.id && unitId ? (
+            <Section title="Agreement Details (inception, agreement period, remarks)">
+              <ClientAgreementDetails unitId={unitId} />
             </Section>
           ) : null}
 

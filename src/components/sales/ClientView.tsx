@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StructureProofs } from "@/components/StructureProofs";
 import { ContractCopySection } from "@/components/ContractCopySection";
+import { ClientAgreementDetails } from "@/components/ClientAgreementDetails";
 import { ResourceRateRevisions } from "@/components/ResourceRateRevisions";
 import { useCrmMe } from "@/components/sales/sales-ui";
 import {
@@ -341,6 +342,9 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
             <div className="mb-1 flex items-center gap-2 text-sm font-semibold"><FileSignature className="h-4 w-4 text-primary" /> Agreement</div>
             <p className="mb-3 text-xs text-muted-foreground">The agreement our team sent and the client signed.</p>
             <ContractCopySection contractId={contract.id} kind="agreement" />
+            <div className="mb-2 mt-5 text-sm font-semibold">Agreement details</div>
+            <p className="mb-3 text-xs text-muted-foreground">Inception date, agreement period and the legal team's remarks.</p>
+            <ClientAgreementDetails unitId={unitId} />
           </div>
         ) : null}
 
