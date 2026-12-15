@@ -193,7 +193,7 @@ function DealPage() {
 }
 
 const STEP_BUTTON: Record<NextStep["action"], string> = {
-  log: "Log a call", proposal: "Make proposal", send: "Send proposal", response: "Client's answer", draft: "Build contract draft",
+  log: "Log a call", proposal: "Make proposal", send: "Send proposal", response: "Client's answer", draft: "Set up client & contract",
   submit: "Send to leadership", decide: "Approve or send back", wait: "Remind leadership", reopen: "Reopen", none: "",
 };
 

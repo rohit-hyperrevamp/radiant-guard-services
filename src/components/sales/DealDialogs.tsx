@@ -2,7 +2,8 @@
 // one crm_* database call so nothing is left half done.
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Download, Handshake, Mail, MessageCircle, Plus, Send, Trash2, X, XCircle } from "lucide-react";
+import { Building2, CheckCircle2, Download, Handshake, Mail, MessageCircle, Plus, Send, Trash2, Warehouse, X, XCircle } from "lucide-react";
+import { GuidedForm, useGuidedFormCloseGuard, type GuidedFormStep } from "@/components/GuidedForm";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -460,96 +461,220 @@ export function ContractDraftDialog({
   ].filter(Boolean);
   const ready = missing.length === 0;
 
+  // Step by step (owner 15-Dec): 1 organisation (pick or create, code shown) → 2 client site(s) (a site of that
+  // organisation, or a new one with its CLI code) → 3 contract → 4 review. Same rules and RPC as before.
+  const codes = useQuery({ queryKey: ["crm", "next-codes"], queryFn: () => crmRpc<{ org_next: number; client_next: number }>("crm_next_codes"), enabled: session, staleTime: 30_000 });
+  const [stepKey, setStepKey] = useState("org");
+  const closeGuard = useGuidedFormCloseGuard(onClose);
+  const pickedOrg = (orgs.data ?? []).find((o) => o.id === customerId) ?? null;
+  const orgLabel = orgMode === "existing" ? (pickedOrg ? `${pickedOrg.code} · ${pickedOrg.name}` : "") : org.name.trim();
+  const similar = useMemo(() => similarOrgs(orgMode === "new" ? org.name : lead.company_name, orgs.data ?? []), [orgMode, org.name, lead.company_name, orgs.data]);
+  let newSiteNo = 0;
+  const siteCode = (s: SiteChoice) => {
+    if (s.mode === "existing" && orgMode === "existing") return unitOpts.find((u) => u.id === s.unit_id)?.code ?? "";
+    newSiteNo += 1;
+    return codes.data ? `CLI${codes.data.client_next + newSiteNo - 1}` : "CLI…";
+  };
+  const siteCodes = sites.map(siteCode);
+  const stepDone: Record<string, boolean> = {
+    org: orgMode === "existing" ? !!customerId : org.name.trim().length > 1,
+    sites: sites.every((s) => (s.mode === "existing" && orgMode === "existing" ? !!s.unit_id : s.name.trim().length > 1)),
+    contract: !!c.start && !!c.window,
+  };
+  stepDone.review = stepDone.org && stepDone.sites && stepDone.contract;
+  const steps: GuidedFormStep[] = [
+    { key: "org", label: "Organisation", caption: "Pick the company, or create it" },
+    { key: "sites", label: sites.length > 1 ? "Client sites" : "Client site", caption: "Its branch / location we will guard" },
+    { key: "contract", label: "Contract", caption: "Start, end, payroll and GST" },
+    { key: "review", label: "Review", caption: "Check and build the draft" },
+  ];
+  const choice = (on: boolean, disabled?: boolean) => cn(
+    "flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+    on ? "border-accent bg-accent/10 ring-1 ring-accent/30" : "border-border hover:bg-muted/40");
+
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Build the contract draft</DialogTitle>
-          <DialogDescription>From proposal v{quote.version}. The new client and site stay switched off until leadership approves.</DialogDescription>
+    <Dialog open onOpenChange={closeGuard.onOpenChange}>
+      <DialogContent className="p-0">
+        <DialogHeader className="sr-only">
+          <DialogTitle>New client from this deal</DialogTitle>
+          <DialogDescription>From proposal v{quote.version}. The new organisation, client and contract stay switched off until leadership approves.</DialogDescription>
         </DialogHeader>
-        <section className="space-y-3 rounded-2xl border border-border p-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-sm font-semibold">1. Client (organisation)</div>
-            <ModeSwitch value={orgMode} onChange={(m) => setOrgMode(m)} />
-          </div>
-          {orgMode === "existing" ? (
-            <Picker items={orgs.data ?? []} value={customerId} onChange={(id) => { setCustomerId(id); setSites(sites.map((s) => ({ ...s, unit_id: null }))); }} placeholder={orgs.isLoading ? "Loading…" : "Choose the client"} />
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Field label="Name *" className="sm:col-span-2"><Input value={org.name} onChange={(e) => setOrg({ ...org, name: e.target.value })} /></Field>
-              <Field label="GSTIN"><Input value={org.gstin} onChange={(e) => setOrg({ ...org, gstin: e.target.value.toUpperCase() })} /></Field>
-              <Field label="PAN"><Input value={org.pan} onChange={(e) => setOrg({ ...org, pan: e.target.value.toUpperCase() })} /></Field>
-              <Field label="Billing address" className="sm:col-span-2"><Input value={org.address} onChange={(e) => setOrg({ ...org, address: e.target.value })} /></Field>
-              <Field label="City"><Input value={org.city} onChange={(e) => setOrg({ ...org, city: e.target.value })} /></Field>
-              <Field label="State"><Input value={org.state} onChange={(e) => setOrg({ ...org, state: e.target.value })} /></Field>
-              <Field label="Pincode"><Input inputMode="numeric" value={org.pincode} onChange={(e) => setOrg({ ...org, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></Field>
-            </div>
-          )}
-        </section>
-        {sites.map((s, i) => (
-          <section key={i} className="space-y-3 rounded-2xl border border-border p-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0 text-sm font-semibold">2. Site{sites.length > 1 ? ` — ${s.site_name || "main"}` : ""}</div>
-              <ModeSwitch value={orgMode === "new" ? "new" : s.mode} disabledExisting={orgMode === "new"} onChange={(m) => updSite(i, { mode: m })} />
-            </div>
-            {s.mode === "existing" && orgMode === "existing" ? (
-              <Picker items={unitOpts} value={s.unit_id} onChange={(id) => updSite(i, { unit_id: id })} disabled={!customerId}
-                placeholder={customerId ? `Choose the site (${unitOpts.length})` : "Choose the client first"} />
-            ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Field label="Site name *" className="sm:col-span-2"><Input value={s.name} onChange={(e) => updSite(i, { name: e.target.value })} /></Field>
-                <Field label="Site address" className="sm:col-span-2"><Input value={s.address} onChange={(e) => updSite(i, { address: e.target.value })} /></Field>
-                <Field label="City"><Input value={s.city} onChange={(e) => updSite(i, { city: e.target.value })} /></Field>
-                <Field label="State"><Input value={s.state} onChange={(e) => updSite(i, { state: e.target.value })} /></Field>
-                <Field label="Pincode"><Input inputMode="numeric" value={s.pincode} onChange={(e) => updSite(i, { pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></Field>
-                <Field label="Our branch">
-                  <Select value={s.branch_id || undefined} onValueChange={(v) => updSite(i, { branch_id: v })}>
-                    <SelectTrigger><SelectValue placeholder="Choose branch" /></SelectTrigger>
-                    <SelectContent>{(branches.data ?? []).map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent>
-                  </Select>
-                </Field>
+        <GuidedForm closeGuardRef={closeGuard.ref} title={previous.length ? "Rebuild contract draft" : "New client from deal"} steps={steps} stepKey={stepKey}
+          onStepChange={setStepKey} isStepComplete={(k) => !!stepDone[k]} onCancel={onClose} entityLabel="contract draft"
+          onSubmit={() => { if (!ready) { toast.warning(`Still needed: ${missing.join(", ")}`); return; } build.mutate(); }}
+          saving={build.isPending} submitLabel={previous.length ? "Build again" : "Build draft"} submitConfirms>
+          {stepKey === "org" ? (
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button type="button" className={choice(orgMode === "existing")} onClick={() => setOrgMode("existing")}>
+                  <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
+                  <span><span className="block text-sm font-semibold">Existing organisation</span>
+                    <span className="block text-xs text-muted-foreground">The company already works with us (e.g. SBI) — this is a new site of it.</span></span>
+                </button>
+                <button type="button" className={choice(orgMode === "new")} onClick={() => setOrgMode("new")}>
+                  <Plus className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
+                  <span><span className="block text-sm font-semibold">New organisation</span>
+                    <span className="block text-xs text-muted-foreground">A brand-new company. Its code is given automatically.</span></span>
+                </button>
               </div>
-            )}
-            <p className="text-xs text-muted-foreground">
-              {lines.filter((l) => l.site_name.trim().toLowerCase() === s.site_name.toLowerCase()).map((l) => `${l.quantity} × ${l.designation_label}`).join(", ")}
-            </p>
-          </section>
-        ))}
-        <section className="space-y-3 rounded-2xl border border-border p-3">
-          <div className="text-sm font-semibold">3. Contract</div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Field label="Start date *"><Input type="date" value={c.start} onChange={(e) => setC({ ...c, start: e.target.value })} /></Field>
-            <Field label="End date (optional)"><Input type="date" value={c.end} onChange={(e) => setC({ ...c, end: e.target.value })} /></Field>
-            <Field label="Payroll window *"><OptSelect value={c.window} onChange={(v) => setC({ ...c, window: v })} opts={windows.data ?? []} placeholder="Choose" /></Field>
-            <Field label="GST">
-              <Select value={c.gst} onValueChange={(v) => setC({ ...c, gst: v })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="csgst">CGST + SGST (same state)</SelectItem><SelectItem value="igst">IGST (other state)</SelectItem><SelectItem value="none">No GST</SelectItem></SelectContent>
-              </Select>
-            </Field>
-            <Field label="Billing type (optional)"><OptSelect value={c.billing} onChange={(v) => setC({ ...c, billing: v })} opts={billing.data ?? []} placeholder="Choose" /></Field>
-            <Field label="Service (optional)"><OptSelect value={c.service} onChange={(v) => setC({ ...c, service: v })} opts={services.data ?? []} placeholder="Choose" /></Field>
-          </div>
-        </section>
-        <DialogFooter>
-          {missing.length ? <p className="mr-auto self-center text-xs text-amber-700 dark:text-amber-300">Still needed: {missing.join(", ")}</p> : null}
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => build.mutate()} disabled={!ready || build.isPending}>{build.isPending ? "Building…" : previous.length ? "Build again" : "Build draft"}</Button>
-        </DialogFooter>
+              {orgMode === "existing" ? (
+                <Field label="Organisation *">
+                  <Picker items={orgs.data ?? []} value={customerId} onChange={(id) => { setCustomerId(id); setSites(sites.map((x) => ({ ...x, unit_id: null }))); }} placeholder={orgs.isLoading ? "Loading…" : "Search by name or ORG code"} />
+                </Field>
+              ) : (
+                <div className="space-y-3">
+                  <CodeBadge label="Organisation code" code={codes.data ? `ORG${codes.data.org_next}` : "ORG…"} />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Organisation name *" className="sm:col-span-2"><Input value={org.name} onChange={(e) => setOrg({ ...org, name: e.target.value })} /></Field>
+                    <Field label="GSTIN"><Input value={org.gstin} onChange={(e) => setOrg({ ...org, gstin: e.target.value.toUpperCase() })} /></Field>
+                    <Field label="PAN"><Input value={org.pan} onChange={(e) => setOrg({ ...org, pan: e.target.value.toUpperCase() })} /></Field>
+                    <Field label="Billing address" className="sm:col-span-2"><Input value={org.address} onChange={(e) => setOrg({ ...org, address: e.target.value })} /></Field>
+                    <Field label="City"><Input value={org.city} onChange={(e) => setOrg({ ...org, city: e.target.value })} /></Field>
+                    <Field label="State"><Input value={org.state} onChange={(e) => setOrg({ ...org, state: e.target.value })} /></Field>
+                    <Field label="Pincode"><Input inputMode="numeric" value={org.pincode} onChange={(e) => setOrg({ ...org, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></Field>
+                  </div>
+                </div>
+              )}
+              {similar.length && !(orgMode === "existing" && customerId) ? (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
+                  <div className="text-xs font-semibold text-amber-800 dark:text-amber-200">Already with us? Similar organisations:</div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {similar.map((o) => (
+                      <button key={o.id} type="button" onClick={() => { setOrgMode("existing"); setCustomerId(o.id); setSites(sites.map((x) => ({ ...x, unit_id: null }))); }}
+                        className="rounded-full border border-amber-500/40 bg-card px-2.5 py-1 text-xs hover:bg-amber-500/15">
+                        <span className="font-mono text-muted-foreground">{o.code}</span> {o.name} · Use this
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {stepKey === "sites" ? (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">Organisation: <span className="font-medium text-foreground">{orgLabel || "not chosen yet"}</span></p>
+              {sites.map((s, i) => {
+                const existing = s.mode === "existing" && orgMode === "existing";
+                return (
+                  <section key={i} className="space-y-3 rounded-2xl border border-border/70 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-sm font-semibold">{sites.length > 1 ? `Site ${i + 1}${s.site_name ? ` — ${s.site_name}` : ""}` : "Client site"}</div>
+                      <span className="text-xs text-muted-foreground">{lines.filter((l) => l.site_name.trim().toLowerCase() === s.site_name.toLowerCase()).map((l) => `${l.quantity} × ${l.designation_label}`).join(", ")}</span>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <button type="button" disabled={orgMode === "new"} className={choice(existing, orgMode === "new")} onClick={() => updSite(i, { mode: "existing" })}>
+                        <Warehouse className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
+                        <span><span className="block text-sm font-semibold">Existing site</span>
+                          <span className="block text-xs text-muted-foreground">{orgMode === "new" ? "A new organisation has no sites yet." : "A site of this organisation that has no live contract."}</span></span>
+                      </button>
+                      <button type="button" className={choice(!existing)} onClick={() => updSite(i, { mode: "new" })}>
+                        <Plus className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
+                        <span><span className="block text-sm font-semibold">New site</span>
+                          <span className="block text-xs text-muted-foreground">A new branch / location (e.g. “SBI Pune”). Client code given automatically.</span></span>
+                      </button>
+                    </div>
+                    {existing ? (
+                      <Field label="Site *">
+                        <Picker items={unitOpts} value={s.unit_id} onChange={(id) => updSite(i, { unit_id: id })} disabled={!customerId}
+                          placeholder={customerId ? `Choose the site (${unitOpts.length} without a live contract)` : "Choose the organisation first"} />
+                      </Field>
+                    ) : (
+                      <div className="space-y-3">
+                        <CodeBadge label="Client code" code={siteCodes[i]} />
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <Field label="Site name *" className="sm:col-span-2"><Input value={s.name} onChange={(e) => updSite(i, { name: e.target.value })} /></Field>
+                          <Field label="Site address" className="sm:col-span-2"><Input value={s.address} onChange={(e) => updSite(i, { address: e.target.value })} /></Field>
+                          <Field label="City"><Input value={s.city} onChange={(e) => updSite(i, { city: e.target.value })} /></Field>
+                          <Field label="State"><Input value={s.state} onChange={(e) => updSite(i, { state: e.target.value })} /></Field>
+                          <Field label="Pincode"><Input inputMode="numeric" value={s.pincode} onChange={(e) => updSite(i, { pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></Field>
+                          <Field label="Our branch">
+                            <Select value={s.branch_id || undefined} onValueChange={(v) => updSite(i, { branch_id: v })}>
+                              <SelectTrigger><SelectValue placeholder="Choose branch" /></SelectTrigger>
+                              <SelectContent>{(branches.data ?? []).map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent>
+                            </Select>
+                          </Field>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {stepKey === "contract" ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Agreement / contract start *"><Input type="date" value={c.start} onChange={(e) => setC({ ...c, start: e.target.value })} /></Field>
+              <Field label="Agreement / contract end"><Input type="date" value={c.end} onChange={(e) => setC({ ...c, end: e.target.value })} /></Field>
+              <Field label="Payroll window *"><OptSelect value={c.window} onChange={(v) => setC({ ...c, window: v })} opts={windows.data ?? []} placeholder="Choose" /></Field>
+              <Field label="GST">
+                <Select value={c.gst} onValueChange={(v) => setC({ ...c, gst: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="csgst">CGST + SGST (same state)</SelectItem><SelectItem value="igst">IGST (other state)</SelectItem><SelectItem value="none">No GST</SelectItem></SelectContent>
+                </Select>
+              </Field>
+              <Field label="Billing type (optional)"><OptSelect value={c.billing} onChange={(v) => setC({ ...c, billing: v })} opts={billing.data ?? []} placeholder="Choose" /></Field>
+              <Field label="Service (optional)"><OptSelect value={c.service} onChange={(v) => setC({ ...c, service: v })} opts={services.data ?? []} placeholder="Choose" /></Field>
+              <p className="text-xs text-muted-foreground sm:col-span-2">Rates and roles come from the accepted proposal v{quote.version} — nothing to type again.</p>
+            </div>
+          ) : null}
+
+          {stepKey === "review" ? (
+            <div className="space-y-4">
+              <dl className="divide-y divide-border/60 rounded-2xl border border-border/70">
+                <ReviewRow label="Organisation" value={orgLabel} badge={orgMode === "new" ? `New · ${codes.data ? `ORG${codes.data.org_next}` : "ORG…"}` : "Existing"} />
+                {sites.map((s, i) => {
+                  const existing = s.mode === "existing" && orgMode === "existing";
+                  const name = existing ? unitOpts.find((u) => u.id === s.unit_id)?.name ?? "" : s.name;
+                  return <ReviewRow key={i} label={sites.length > 1 ? `Site ${i + 1}` : "Client site"} value={name} badge={`${existing ? "Existing" : "New"} · ${siteCodes[i] || "—"}`} />;
+                })}
+                <ReviewRow label="Start → end" value={`${c.start || "—"} → ${c.end || "no end date"}`} />
+                <ReviewRow label="Payroll window" value={(windows.data ?? []).find((w) => w.id === c.window)?.label ?? ""} />
+                <ReviewRow label="Roles" value={lines.map((l) => `${l.quantity} × ${l.designation_label}`).join(", ")} />
+              </dl>
+              <p className="rounded-xl bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                Everything stays switched off until leadership approves the deal; on approval the organisation, client and contract go live together.
+                Codes are final when the draft is built.
+              </p>
+              {missing.length ? <p className="text-xs font-medium text-amber-700 dark:text-amber-300">Still needed: {missing.join(", ")}</p> : null}
+            </div>
+          ) : null}
+        </GuidedForm>
       </DialogContent>
     </Dialog>
   );
 }
 
-function ModeSwitch({ value, onChange, disabledExisting }: { value: "new" | "existing"; onChange: (m: "new" | "existing") => void; disabledExisting?: boolean }) {
+const ORG_STOP = new Set(["pvt", "private", "ltd", "limited", "llp", "india", "the", "and", "co", "company", "corporation", "services", "service", "group", "inc"]);
+/** Existing organisations whose name shares a meaningful word with the typed one (e.g. "SBI Pune" → "State Bank of India" won't, "SBI" will). */
+function similarOrgs(name: string, orgs: OrgOpt[]): OrgOpt[] {
+  const words = (name ?? "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !ORG_STOP.has(w));
+  if (!words.length) return [];
+  return orgs
+    .map((o) => ({ o, n: words.filter((w) => o.name.toLowerCase().includes(w)).length }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || a.o.name.localeCompare(b.o.name))
+    .slice(0, 5)
+    .map((x) => x.o);
+}
+
+function CodeBadge({ label, code }: { label: string; code: string }) {
   return (
-    <div className="flex shrink-0 rounded-lg border border-border p-0.5 text-xs">
-      {(["new", "existing"] as const).map((m) => (
-        <button key={m} type="button" disabled={m === "existing" && disabledExisting} onClick={() => onChange(m)}
-          className={cn("rounded-md px-2.5 py-1 disabled:opacity-40", value === m ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>
-          {m === "new" ? "New" : "Existing"}
-        </button>
-      ))}
+    <div className="inline-flex items-center gap-2 rounded-full border border-accent/30 bg-accent/10 px-3 py-1 text-xs">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-mono font-semibold text-accent">{code}</span>
+      <span className="text-muted-foreground">· given automatically</span>
+    </div>
+  );
+}
+
+function ReviewRow({ label, value, badge }: { label: string; value: string; badge?: string }) {
+  return (
+    <div className="grid gap-1 px-4 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-center sm:gap-3">
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
+      <dd className={cn("min-w-0 break-words text-[13px] font-medium", !value && "text-muted-foreground/60")}>{value || "—"}</dd>
+      {badge ? <span className="w-fit rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{badge}</span> : null}
     </div>
   );
 }

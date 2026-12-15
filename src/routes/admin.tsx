@@ -225,9 +225,10 @@ const controlCenterRadarChildren: LeafItem[] = [
 /** Sidebar categories — shared by the desktop sidebar and the phone "More" sheet. */
 const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
   { label: "Menu", keys: ["dashboard", "tasks", "my-attendance", "my-inventory", "training"] },
-  { label: "Operations", keys: ["org-manager", "unit-manager", "inventory", "vehicles", "assets", "live-staff"] },
+  { label: "Operations", keys: ["unit-manager", "inventory", "vehicles", "assets", "live-staff"] },
   { label: "HR", keys: ["employees", "recruitment", "attendance", "payroll"] },
-  { label: "Sales & Contracts", keys: ["sales"] },
+  // Organizations live with Sales (owner 15-Dec): new organisations are created from a deal.
+  { label: "Sales & Contracts", keys: ["sales", "org-manager"] },
   { label: "Finance", keys: ["invoice"] },
   { label: "Surveillance", keys: ["field-sense"] },
   { label: "Legal", keys: ["case-desk"] },

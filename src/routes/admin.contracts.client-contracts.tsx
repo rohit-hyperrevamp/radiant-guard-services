@@ -3630,16 +3630,15 @@ function ClientContractsPage() {
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+            {/* New clients start from a deal (owner 15-Dec): prospect → proposal → "New client from deal" builds the
+                organisation (ORG code), client site (CLI code) and contract step by step; leadership approval switches
+                them on. Renewals of existing clients stay here (row ⋯ → Duplicate contract). */}
             {canEdit && (
-              <Button
-                onClick={() => {
-                  setEditing(null);
-                  setFormOpen(true);
-                }}
-                className="rounded-full bg-primary font-medium text-primary-foreground hover:bg-primary/90"
-              >
-                <Plus className="mr-1.5 h-4 w-4" />
-                Create contract
+              <Button asChild className="rounded-full bg-primary font-medium text-primary-foreground hover:bg-primary/90">
+                <RouterLink to="/admin/sales/prospects" search={{ new: true }}>
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  New client
+                </RouterLink>
               </Button>
             )}
           </>

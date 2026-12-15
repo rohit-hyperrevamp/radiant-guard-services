@@ -66,7 +66,7 @@ export function nextStep(input: {
   if (q.status === "changes") return { action: "proposal", title: "Change the proposal", hint: "Make the changes the client asked for and send it again.", tone: "act" };
   // Client accepted.
   const built = drafts.filter((d) => d.quote_id === q.id && d.approval_status === "pending");
-  if (built.length === 0) return { action: "draft", title: "Build the contract draft", hint: "Choose the client and site; the contract is made from the accepted proposal.", tone: "act" };
+  if (built.length === 0) return { action: "draft", title: "Set up client & contract", hint: "Step by step: organisation (pick or create), client site (pick or create), contract dates — rates come from the accepted proposal.", tone: "act" };
   if (built.some((d) => d.lines.some((l) => !l.has_rate_card))) {
     return { action: "draft", title: "Rate card needed", hint: "Some roles have no rate card yet. The contracts team fills it in Client Contracts, or price the line from an existing contract.", tone: "wait" };
   }

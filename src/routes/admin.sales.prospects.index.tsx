@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/form-copy";
 
 type Tab = "new" | "pipeline" | "attention" | "won" | "lost" | "all";
-type Search = { tab?: Tab; overdue?: true; stage?: string; proposal?: ProposalFilter };
+type Search = { tab?: Tab; overdue?: true; stage?: string; proposal?: ProposalFilter; new?: true };
 
 export const Route = createFileRoute("/admin/sales/prospects/")({
   validateSearch: (s: Record<string, unknown>): Search => ({
@@ -31,6 +31,7 @@ export const Route = createFileRoute("/admin/sales/prospects/")({
     overdue: s.overdue === true || s.overdue === "true" ? true : undefined,
     stage: typeof s.stage === "string" ? s.stage : undefined,
     proposal: PROPOSAL_FILTERS.some((p) => p.value === s.proposal) ? (s.proposal as ProposalFilter) : undefined,
+    new: s.new === true || s.new === "1" || s.new === 1 ? true : undefined,
   }),
   head: () => ({
     meta: [
@@ -64,7 +65,8 @@ function LeadsPage() {
   const proposal: ProposalFilter = search.proposal ?? proposalPick;
   const pickProposal = (v: ProposalFilter) => { setProposalPick(v); if (search.proposal) navigate({ search: {}, replace: true }); };
   const deferredQ = useDeferredValue(q);
-  const [createOpen, setCreateOpen] = useState(false);
+  // ?new=1 (e.g. "New client" in Clients & Contracts): open the New prospect form straight away.
+  const [createOpen, setCreateOpen] = useState(!!search.new);
   const [logFor, setLogFor] = useState<CrmLead | null>(null);
   // Dashboard links choose the tab once.
   const activeTab: Tab = search.tab ?? (search.overdue ? "attention" : tab);
