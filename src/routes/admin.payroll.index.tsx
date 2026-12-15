@@ -176,7 +176,7 @@ function PayrollUnitsPage() {
   return (
     <div className="w-full min-w-0 space-y-4 px-0 py-1 sm:p-6">
       {/* Page header (Attendance language: title on the canvas, pill period controls right) */}
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-0 sm:px-1">
         <div className="min-w-0 shrink-0">
           <h1 className="whitespace-nowrap font-display text-[26px] font-medium leading-[1.1] tracking-[-0.02em] text-foreground sm:text-[30px]">
             Payroll
@@ -189,7 +189,7 @@ function PayrollUnitsPage() {
             </span>
           </div>
         </div>
-        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
+        <div data-period-controls className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
           <PayrollWindowPeriodPicker
             options={periodSelection.options}
             selectedKey={selectedKey}

@@ -767,7 +767,7 @@ export function AttendanceCharter({
                         params={{ unitId: r.unit.id }}
                         search={{ month: monthIdx, year, start: r.period.start, end: r.period.end }}
                         preload="intent"
-                        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3 pl-5 sm:grid-cols-[minmax(0,1fr)_110px_64px_120px_170px]"
+                        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] items-center gap-4 py-3 pl-4 sm:grid-cols-[minmax(0,1fr)_110px_64px_120px_170px] sm:pl-5"
                       >
                         <div className="flex min-w-0 items-center gap-3">
                           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-medium text-accent">
@@ -785,6 +785,9 @@ export function AttendanceCharter({
                                 {r.contractCode} · {shiftReady ? `${r.unitShift}h` : "—"} ·{" "}
                                 {r.actual}/{coverageReady ? r.committed : "…"}
                               </span>
+                            </span>
+                            <span className="mt-1 flex sm:hidden">
+                              <AttendanceStatusBadge status={r.status.attendance} filled={filled} />
                             </span>
                             {scan && (
                               <div className="mt-1.5 flex items-center gap-2">
@@ -836,7 +839,7 @@ export function AttendanceCharter({
                             )}
                           </div>
                         </div>
-                        <span className="flex justify-end sm:justify-center">
+                        <span className="hidden justify-center sm:flex">
                           <AttendanceStatusBadge status={r.status.attendance} filled={filled} />
                         </span>
                       </Link>
@@ -900,7 +903,22 @@ export function AttendanceCharter({
                               No attendance marked for this site yet this period.
                             </p>
                           ) : (
-                            <div className="overflow-x-auto rounded-2xl bg-card">
+                            <>
+                            {/* Phones: one compact line per person (no sideways-scrolling table). */}
+                            <ul className="divide-y divide-border overflow-hidden rounded-2xl bg-card sm:hidden">
+                              {r.people.map((p) => (
+                                <li key={p.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="truncate text-[14px] font-medium text-foreground">{p.name}</div>
+                                    <div className="truncate text-[12px] tabular-nums text-muted-foreground">
+                                      {p.shiftHours}h shift · {p.presentDays} days · ED {Math.round(p.otDays * p.shiftHours)}h · {fmtHours(p.actualHours)} of {fmtHours(p.projectedHours)}
+                                    </div>
+                                  </div>
+                                  <CoverageChip value={pct(p.actualHours, p.projectedHours)} />
+                                </li>
+                              ))}
+                            </ul>
+                            <div className="overflow-x-auto rounded-2xl bg-card max-sm:hidden">
                               <table className="w-full text-[13px]">
                                 <thead>
                                   <tr className="text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -948,6 +966,7 @@ export function AttendanceCharter({
                                 </tbody>
                               </table>
                             </div>
+                            </>
                           )}
                         </div>
                       </div>

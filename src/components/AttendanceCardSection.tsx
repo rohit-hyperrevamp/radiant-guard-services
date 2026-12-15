@@ -339,11 +339,11 @@ export function AttendanceCardSection({
             kept here automatically.
           </span>
           {(legacyQ.data ?? []).map((r) => (
-            <div key={r.id} className="flex items-stretch gap-2">
+            <div key={r.id} className="flex flex-wrap items-stretch gap-2 sm:flex-nowrap">
               <button
                 type="button"
                 onClick={() => void viewLegacy(r)}
-                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-dashed border-border bg-background px-3 py-2.5 text-left hover:bg-muted"
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-dashed border-border bg-background px-3 py-2.5 text-left hover:bg-muted max-sm:basis-full"
               >
                 <FileImage className="h-5 w-5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1">
@@ -353,7 +353,7 @@ export function AttendanceCardSection({
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
-                  <Eye className="h-4 w-4" /> View attendance
+                  <Eye className="h-4 w-4" /> <span className="max-sm:sr-only">View attendance</span>
                 </span>
               </button>
               {compareSheet ? (
@@ -361,7 +361,7 @@ export function AttendanceCardSection({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-auto shrink-0"
+                  className="h-auto shrink-0 max-sm:h-10 max-sm:flex-1 max-sm:rounded-full"
                   onClick={() => void openCompareLegacy(r)}
                   title="Show this file and the entered attendance side by side"
                 >
@@ -373,7 +373,7 @@ export function AttendanceCardSection({
                   type="button"
                   variant={confirmId === r.id ? "destructive" : "outline"}
                   size="sm"
-                  className="h-auto shrink-0"
+                  className="h-auto shrink-0 max-sm:h-10 max-sm:flex-1 max-sm:rounded-full"
                   disabled={removingId === r.id}
                   onClick={() => (confirmId === r.id ? void removeLegacy(r) : setConfirmId(r.id))}
                   onBlur={() => setConfirmId((c) => (c === r.id ? null : c))}
@@ -393,11 +393,11 @@ export function AttendanceCardSection({
       ) : (
         <div className="space-y-2">
           {rows.map((r) => (
-            <div key={r.id} className="flex items-stretch gap-2">
+            <div key={r.id} className="flex flex-wrap items-stretch gap-2 sm:flex-nowrap">
               <button
                 type="button"
                 onClick={() => void view(r)}
-                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5 text-left hover:bg-muted"
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5 text-left hover:bg-muted max-sm:basis-full"
               >
                 {r.check_status === "match" ? (
                   <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
@@ -415,7 +415,7 @@ export function AttendanceCardSection({
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
-                  <Eye className="h-4 w-4" /> View attendance
+                  <Eye className="h-4 w-4" /> <span className="max-sm:sr-only">View attendance</span>
                 </span>
               </button>
               {compareSheet ? (
@@ -423,7 +423,7 @@ export function AttendanceCardSection({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-auto shrink-0"
+                  className="h-auto shrink-0 max-sm:h-10 max-sm:flex-1 max-sm:rounded-full"
                   onClick={() => void openCompare(r)}
                   title="Show this card and the entered attendance side by side"
                 >
@@ -435,7 +435,7 @@ export function AttendanceCardSection({
                   type="button"
                   variant={confirmId === r.id ? "destructive" : "outline"}
                   size="sm"
-                  className="h-auto shrink-0"
+                  className="h-auto shrink-0 max-sm:h-10 max-sm:flex-1 max-sm:rounded-full"
                   disabled={removingId === r.id}
                   onClick={() => (confirmId === r.id ? void remove(r) : setConfirmId(r.id))}
                   onBlur={() => setConfirmId((c) => (c === r.id ? null : c))}
@@ -544,7 +544,7 @@ export function InvoiceAttendanceCard({
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white">
-                <Eye className="h-4 w-4" /> View attendance
+                <Eye className="h-4 w-4" /> <span className="max-sm:sr-only">View attendance</span>
               </span>
             </button>
           ))}

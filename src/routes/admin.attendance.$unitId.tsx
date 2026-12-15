@@ -5256,14 +5256,14 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             <span className="text-muted-foreground"> · {unit.customer_name}</span>
           ) : null}
         </div>
-        <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:mt-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]">
+        <div className="mt-2 grid grid-cols-6 items-center gap-2 sm:mt-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]">
           <Button
             onClick={() => {
               setUploadOpen(true);
             }}
             disabled={!editable || !canUpload}
             title={!canUpload ? "You do not have permission to upload attendance" : editable ? "Scan or upload the attendance sheet — it fills the muster and is kept as the attendance card" : "Sheet locked"}
-            className={cn("h-10 min-w-0 rounded-xl px-3 text-sm shadow-sm", mobileApp && editable && canUpload && "max-sm:hidden")}
+            className={cn("col-span-6 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm sm:col-span-1 sm:rounded-xl", mobileApp && editable && canUpload && "max-sm:hidden")}
           >
             <ScanLine className="mr-2 h-4 w-4 shrink-0" />
             <span className="truncate">Scan attendance</span>
@@ -5273,7 +5273,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             disabled={!canMark || phToggle.isPending}
             title={phEnabled ? "Public holiday credit is ON for this client — tap to turn off" : "Public holiday credit is OFF for this client — tap to turn on"}
             onClick={() => phToggle.mutate(!phEnabled)}
-            className="h-10 min-w-0 rounded-full px-3 text-sm shadow-sm"
+            className="col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm sm:col-span-1"
           >
             <span className="truncate">PH: {phEnabled ? "On" : "Off"}</span>
           </Button>
@@ -5282,7 +5282,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             disabled={!canMark || !phEnabled}
             title="Turn public holiday credit off or on for individual employees"
             onClick={() => setPhEmpOpen(true)}
-            className="h-10 min-w-0 rounded-full px-3 text-sm shadow-sm"
+            className="col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm sm:col-span-1"
           >
             <span className="truncate">PH by employee{phExcluded.size ? ` (${phExcluded.size} off)` : ""}</span>
           </Button>
@@ -5324,7 +5324,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               setMapAs("regular");
               setMapSlot({ designationId: null, designationName: "" });
             }}
-            className="h-10 shrink-0 rounded-xl"
+            className="col-span-3 h-10 min-w-0 shrink-0 rounded-full sm:col-span-1 sm:rounded-xl"
           >
             <Plus className="mr-2 h-4 w-4 shrink-0" />
             <span className="truncate">Add employee</span>
@@ -5334,7 +5334,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             onClick={handleExportAttendance}
             disabled={isLoading || musterRows.length === 0}
             title="Export or print — PDF with the proof sheet, PDF, Excel or Print"
-            className="h-10 shrink-0 rounded-xl"
+            className="col-span-2 h-10 min-w-0 shrink-0 rounded-full sm:col-span-1 sm:rounded-xl"
           >
             <Download className="mr-2 h-4 w-4 shrink-0" />
             <span className="truncate">Export</span>
@@ -5345,7 +5345,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             onClick={handleClearAll}
             disabled={!editable || clearingAll}
             title={editable ? "Delete every attendance entry on this sheet" : "Sheet locked"}
-            className="h-10 w-10 shrink-0 rounded-xl text-destructive hover:text-destructive"
+            className="col-span-1 h-10 w-full shrink-0 rounded-full text-destructive hover:text-destructive sm:w-10 sm:rounded-xl"
           >
             {clearingAll ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -5650,8 +5650,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       />
 
       {/* Approval workflow */}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-border/60 bg-card p-2.5 sm:flex sm:flex-wrap sm:justify-between sm:gap-3 sm:p-3 print:hidden">
-        <div className="flex min-w-0 items-center gap-2 overflow-x-auto sm:gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/60 bg-card p-2.5 sm:gap-3 sm:p-3 print:hidden">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <span className="hidden text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground sm:inline">
             Status
           </span>
@@ -5711,7 +5711,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             </button>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:shrink-0 sm:gap-2">
           {(status === "draft" || status === "rejected") && canSubmit && (
             <Button
               size="sm"
@@ -5746,7 +5746,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           )}
           {status === "approved" && invoiceLock && !amendmentActive && (
             <span
-              className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200"
               title="Reopen the invoice first (Invoice page > Reopen invoice), then reopen this attendance."
             >
               <Lock className="h-3.5 w-3.5" /> Locked by invoice {invoiceLock}

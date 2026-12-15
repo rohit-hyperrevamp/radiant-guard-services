@@ -1147,7 +1147,7 @@ function PayrollUnitPage() {
         >
           <ChevronLeft className="h-4 w-4" /> Back to invoice units
         </Link>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:w-full max-sm:[&>button]:min-w-0">
           <input
             ref={tallyInvoiceInputRef}
             type="file"
@@ -1237,7 +1237,7 @@ function PayrollUnitPage() {
               </span>
             </span>
             <span className="flex shrink-0 items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground">
-              <Eye className="h-4 w-4" /> View real invoice
+              <Eye className="h-4 w-4" /> <span className="max-sm:sr-only">View real invoice</span>
             </span>
           </button>
           {editingReviewNote ? (

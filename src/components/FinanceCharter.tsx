@@ -1521,7 +1521,7 @@ export function FinanceCharter({
                   />
                   <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
                     <MoneyStatusBadge kind="payroll" status={r.status.payroll} />
-                    <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground">View Payroll <Wallet className="h-3.5 w-3.5" /></span>
+                    <span className="hidden items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground sm:inline-flex">View Payroll <Wallet className="h-3.5 w-3.5" /></span>
                   </div>
                 </Link>
               );
@@ -1534,7 +1534,7 @@ export function FinanceCharter({
                   isOpen && "bg-muted/60",
                 )}
               >
-                <div className="flex min-w-0 flex-wrap items-center gap-y-2 transition-colors hover:bg-secondary/70">
+                <div className="flex min-w-0 items-center gap-y-2 transition-colors hover:bg-secondary/70 sm:flex-wrap">
                   {canFinalise && !r.finalInvoice && r.status.attendance === "approved" && (
                     <div className="flex w-10 shrink-0 items-center justify-center pl-2">
                       <Checkbox
@@ -1565,7 +1565,7 @@ export function FinanceCharter({
                     to={linkTo}
                     params={{ unitId: r.unit.id }}
                     search={{ start: r.period.start, end: r.period.end }}
-                    className="flex min-w-0 flex-1 items-center gap-2 px-3 py-3 sm:gap-3 sm:px-5"
+                    className="flex min-w-0 flex-1 items-center gap-2 py-3 pl-4 pr-2 sm:gap-3 sm:px-5"
                   >
                     <div className="min-w-0 flex-1">
                       <RegisterNameCell
@@ -1580,9 +1580,17 @@ export function FinanceCharter({
                           .filter(Boolean)
                           .join(" · ")}
                       />
+                      <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5 pl-12 sm:hidden">
+                        {r.finalInvoice && (
+                          <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-emerald-600">
+                            {r.finalInvoice.invoice_no}
+                          </span>
+                        )}
+                        <InvoiceStageBadges status={r.status} />
+                      </div>
                     </div>
 
-                    <div className="flex shrink-0 flex-col items-end gap-1.5 pr-1 sm:flex-row sm:items-center">
+                    <div className="hidden shrink-0 flex-col items-end gap-1.5 pr-1 sm:flex sm:flex-row sm:items-center">
                       {r.finalInvoice && (
                         <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-emerald-600">
                           {r.finalInvoice.invoice_no}
@@ -1600,9 +1608,9 @@ export function FinanceCharter({
                     aria-label={isOpen ? "Hide breakdown" : "Show breakdown"}
                     aria-expanded={isOpen}
                     onClick={() => setExpanded((p) => ({ ...p, [r.unit.id]: !p[r.unit.id] }))}
-                    className="mr-3 shrink-0 rounded-full text-xs"
+                    className="mr-3 shrink-0 rounded-full text-xs max-sm:mr-3 max-sm:h-9 max-sm:w-9 max-sm:p-0"
                   >
-                    {isOpen ? "Hide Breakdown" : "Breakdown"}
+                    <span className="max-sm:hidden">{isOpen ? "Hide Breakdown" : "Breakdown"}</span>
                     <ChevronDown className={cn("h-4 w-4 transition-transform", isOpen && "rotate-180")} />
                   </Button>
                 </div>

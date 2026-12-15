@@ -49,9 +49,9 @@ export function InsightStrip({
         const color = it.negative ? NEGATIVE : shade(i, Math.max(2, shown.length));
         const body = (
           <>
-            <div className="flex items-center gap-2">
-              <span aria-hidden className={cn("h-2.5 w-2.5 shrink-0", markers[i % markers.length])} style={{ background: color, color }} />
-              <span className="truncate text-[11.5px] font-medium text-muted-foreground sm:text-[12.5px]">{it.label}</span>
+            <div className="flex items-start gap-2">
+              <span aria-hidden className={cn("mt-[3px] h-2.5 w-2.5 shrink-0", markers[i % markers.length])} style={{ background: color, color }} />
+              <span className="line-clamp-2 min-h-[2lh] text-[11.5px] font-medium leading-[1.3] text-muted-foreground sm:line-clamp-1 sm:min-h-0 sm:truncate sm:text-[12.5px]">{it.label}</span>
             </div>
             <div className="mt-1.5 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="whitespace-nowrap font-display text-[18px] font-medium leading-none tabular-nums text-foreground sm:text-[24px]">

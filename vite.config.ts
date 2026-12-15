@@ -84,7 +84,7 @@ export default defineConfig(({ command, mode }) => {
         },
       }),
       // Server bundle for Vercel (build only, as before).
-      ...(command === "build" ? [nitro({ preset: "vercel" })] : []),
+      ...(command === "build" ? [nitro({ preset: process.env.NITRO_PRESET_OVERRIDE || "vercel" })] : []),
       viteReact(),
     ],
   };
