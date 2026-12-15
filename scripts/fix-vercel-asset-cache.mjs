@@ -25,6 +25,15 @@ routes.push({ handle: "hit" }, {
   headers: { "cache-control": "public, max-age=31536000, immutable" },
   continue: true,
 });
+// Skew protection (16-Dec): Nitro refreshes the deployment pin cookie (__vdpl) only on top-level page
+// loads. A page loaded in an iframe (the phone preview) kept a pin to an OLDER deployment while getting
+// the NEW page, so every /assets file 404'd and the frame stayed blank. Refresh the pin on iframe loads too.
+for (let i = routes.length - 1; i >= 0; i--) {
+  const r = routes[i];
+  const pin = r && r.headers && String(r.headers["Set-Cookie"] ?? "").startsWith("__vdpl=");
+  const doc = pin && Array.isArray(r.has) && r.has.some((h) => h.type === "header" && /sec-fetch-dest/i.test(h.key) && h.value === "document");
+  if (doc) routes.splice(i + 1, 0, { ...r, has: [{ type: "header", key: "Sec-Fetch-Dest", value: "iframe" }] });
+}
 config.routes = routes;
 writeFileSync(file, JSON.stringify(config, null, 2));
 console.log("[fix-vercel-asset-cache] routes:", JSON.stringify(routes));
