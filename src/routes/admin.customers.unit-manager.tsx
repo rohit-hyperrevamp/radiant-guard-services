@@ -7,8 +7,8 @@ import { MultiSelectFilter } from "@/components/MultiSelectFilter";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Download, Edit2, Eye, MapPin, Plus, Warehouse, X } from "lucide-react";
-import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
+import { Download, Eye, MapPin, Plus, Warehouse, X } from "lucide-react";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { Badge } from "@/components/ui/badge";
 import { DeleteGuardButton } from "@/components/DeleteGuardButton";
 import { csvDate, csvJoin, csvMapLink, csvStatus, csvYesNo, downloadCsv } from "@/lib/csv-export";
@@ -427,10 +427,6 @@ function UnitManagerPage() {
         { key: "mapLink", header: "Map link" },
       ],
     );
-  const openEdit = (u: Unit) => {
-    setEditing(u);
-    setFormOpen(true);
-  };
   const stateCount = new Set(scopedUnits.map((u) => (u.clientState || u.billingState || "").trim()).filter(Boolean)).size;
 
   return (
@@ -613,9 +609,6 @@ function UnitManagerPage() {
                       <Button size="sm" variant="outline" className="h-8 rounded-full px-3 text-xs" onClick={() => setViewingId(u.id)} aria-label="View client">
                         <Eye className="mr-1.5 h-3.5 w-3.5" /> View
                       </Button>
-                      <RowActionsMenu
-                        actions={[{ label: "Edit client", icon: Edit2, onClick: () => openEdit(u) }]}
-                      />
                       {!isHrExecutive && <DeleteGuardButton
                         id={u.id}
                         entityLabel="unit"

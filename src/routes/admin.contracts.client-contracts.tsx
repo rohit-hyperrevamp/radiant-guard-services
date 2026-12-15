@@ -4010,15 +4010,7 @@ function ClientContractsPage() {
                             hidden: !canResubmit,
                             onClick: () => resubmitMut.mutate({ id: c.id, prospectCode: c.prospectCode }),
                           },
-                          {
-                            label: "Edit",
-                            icon: Edit2,
-                            hidden: !canEdit,
-                            onClick: () => {
-                              setEditing(c);
-                              setFormOpen(true);
-                            },
-                          },
+                          // Edit lives inside View client / View contract (owner 15-Dec), not in this menu.
                           {
                             label: "Export to Excel",
                             icon: FileSpreadsheet,

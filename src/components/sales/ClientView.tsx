@@ -107,7 +107,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
   unitId: string;
   initialName?: string;
   initialContractId?: string;
-  /** contracts = Client Contracts register: Edit opens the register's own form, no Sales rate-revision journey.
+  /** contracts = Client Contracts register: Edit opens the register's own form; Rate revision (beside Edit) runs the same journey.
    *  review = an approver's read-only overview (deal / rate revision): no actions, prospect drafts included. */
   mode?: "sales" | "contracts" | "review";
   /** Open each role on its drafted revised rate (rate-revision approval). */
@@ -118,7 +118,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
 }) {
   const sales = mode === "sales";
   // Contracts viewers without direct edit ask leadership (contract_edit_access), same as Sales.
-  const askToEdit = sales || !onEditContract;
+  const askToEdit = mode !== "review" && (sales || !onEditContract);
   const session = useHasSupabaseSession();
   const qc = useQueryClient();
   const allowanceTypes = useAllowanceTypes();
@@ -190,7 +190,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
     queryFn: async (): Promise<EditStatus> => (await rpc("crm_contract_edit_status", { _contract: contract!.id })) as EditStatus,
   });
   const journeyQ = useQuery({
-    queryKey: ["crm", "client", contract?.id, "journey"], enabled: session && !!contract && sales,
+    queryKey: ["crm", "client", contract?.id, "journey"], enabled: session && !!contract && mode !== "review",
     queryFn: async (): Promise<Revision | null> => {
       const { data, error } = await db.from("crm_rate_revisions").select("*").eq("contract_id", contract!.id).order("created_at", { ascending: false }).limit(1);
       if (error) throw new Error(error.message);
@@ -273,8 +273,8 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
           {!sales && onEditContract && contract ? (
             <Button size="sm" className="h-8 rounded-full" onClick={() => onEditContract(contract.id)}><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Button>
           ) : null}
-          {journeyOpen || !sales ? null : (
-            <Button size="sm" className="h-8 rounded-full" onClick={() => setDialog("ask-revision")} disabled={!contract}><TrendingUp className="mr-1.5 h-3.5 w-3.5" /> Rate revision</Button>
+          {journeyOpen || mode === "review" ? null : (
+            <Button size="sm" variant="outline" className="h-8 rounded-full" onClick={() => setDialog("ask-revision")} disabled={!contract}><TrendingUp className="mr-1.5 h-3.5 w-3.5" /> Rate revision</Button>
           )}
         </>}
       />
