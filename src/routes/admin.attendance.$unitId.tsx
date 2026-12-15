@@ -5111,18 +5111,20 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
   // Phones / the app (owner 16-Dec): the floating button scans the paper sheet with the camera.
   const mobileApp = useMobileApp();
+  // Same rule as the "No active contract" screen below: nothing to scan into there.
+  const noContract = !contractInfoLoading && Boolean(contractInfo) && !contractInfo?.contractId && (unit as { is_billable?: boolean | null } | null)?.is_billable !== false;
   useExplicitFab(
     { label: "Scan attendance", icon: Camera, onClick: () => openCameraScan(), disabled: !editable || !canUpload },
-    mobileApp && editable && canUpload,
+    mobileApp && editable && canUpload && !noContract && !contractInfoLoading,
   );
   // ?scan=1 (phone quick action "Scan attendance") opens the scan choices once the sheet can take it.
   const scanOpenedRef = useRef(false);
   useEffect(() => {
     // Wait for the real sheet status (it reads "draft" while loading) and the invoice lock.
-    if (!search.scan || scanOpenedRef.current || !sheetLoaded || invoiceLock === undefined || invoiceLock || !editable || !canUpload) return;
+    if (!search.scan || scanOpenedRef.current || noContract || contractInfoLoading || !sheetLoaded || invoiceLock === undefined || invoiceLock || !editable || !canUpload) return;
     scanOpenedRef.current = true;
     setUploadOpen(true);
-  }, [search.scan, sheetLoaded, invoiceLock, editable, canUpload]);
+  }, [search.scan, noContract, contractInfoLoading, sheetLoaded, invoiceLock, editable, canUpload]);
 
   // Attendance requires an active contract for the viewed period. Without one
   // there is nothing to bill or pay against, so the register stays hidden.
@@ -5348,7 +5350,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             onClick={handleClearAll}
             disabled={!editable || clearingAll}
             title={editable ? "Delete every attendance entry on this sheet" : "Sheet locked"}
-            className="col-span-1 h-10 w-full shrink-0 rounded-full text-destructive hover:text-destructive max-sm:!border max-sm:!border-border max-sm:!bg-card max-sm:!text-destructive max-sm:!shadow-sm sm:w-10 sm:rounded-xl"
+            style={{ ["--row-action" as string]: "var(--destructive)" }}
+            className="col-span-1 h-10 w-full shrink-0 rounded-full text-destructive hover:text-destructive sm:w-10 sm:rounded-xl"
           >
             {clearingAll ? (
               <Loader2 className="h-4 w-4 animate-spin" />

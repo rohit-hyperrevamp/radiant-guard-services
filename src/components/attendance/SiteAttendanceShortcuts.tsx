@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Building2, CalendarCheck, ChevronRight, Loader2, ScanLine, Search } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { fetchContractSites } from "@/lib/contract-structure";
 import { supabase } from "@/integrations/supabase/client";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { rankBySearch } from "@/lib/search-match";
@@ -22,7 +23,7 @@ export function SiteAttendanceShortcuts() {
   const [q, setQ] = useState("");
 
   const sitesQ = useQuery({
-    queryKey: ["fo-attendance-sites"],
+    queryKey: ["fo-attendance-sites", "with-contract"],
     enabled: session,
     staleTime: 300_000,
     queryFn: async (): Promise<Site[]> => {
@@ -30,9 +31,26 @@ export function SiteAttendanceShortcuts() {
       if (error) throw error;
       const list = (ids as string[] | null) ?? [];
       if (!list.length) return [];
-      const { data, error: e2 } = await supabase.from("units").select("id,code,name,location,status").in("id", list.slice(0, 500));
+      const { data, error: e2 } = await supabase.from("units").select("id,code,name,location,status,is_billable").in("id", list.slice(0, 500));
       if (e2) throw e2;
-      return ((data ?? []) as Array<Site & { status: string | null }>).filter((u) => (u.status ?? "active") === "active");
+      const active = ((data ?? []) as Array<Site & { status: string | null; is_billable: boolean | null }>).filter((u) => (u.status ?? "active") === "active");
+      // Same rule as the sheet (owner 16-Dec: no dead ends): billable sites need an active client
+      // contract overlapping this month; internal (non-billable) sites always open.
+      try {
+        const now = new Date();
+        const pad = (n: number) => String(n).padStart(2, "0");
+        const monthStart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+        const monthEnd = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate())}`;
+        const contracts = await fetchContractSites(active.map((u) => u.id));
+        const covered = new Set(
+          contracts
+            .filter((c) => c.record_type === "client" && c.status === "active" && (c.start_date ?? "") <= monthEnd && (!c.end_date || c.end_date >= monthStart))
+            .map((c) => c.unit_id),
+        );
+        return active.filter((u) => u.is_billable === false || covered.has(u.id));
+      } catch {
+        return active;
+      }
     },
   });
 
@@ -89,7 +107,7 @@ export function SiteAttendanceShortcuts() {
       </div>
 
       <Dialog open={mode !== null} onOpenChange={(o) => { if (!o) { setMode(null); setQ(""); } }}>
-        <DialogContent className="max-h-[85dvh] overflow-hidden p-0" style={{ width: "min(calc(100vw - 2rem), 30rem)" }}>
+        <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="max-h-[85dvh] overflow-hidden p-0" style={{ width: "min(calc(100vw - 2rem), 30rem)" }}>
           <DialogHeader className="px-5 pt-5">
             <DialogTitle>{mode === "scan" ? "Scan attendance — which site?" : "Mark attendance — which site?"}</DialogTitle>
             <DialogDescription>{count} site{count === 1 ? "" : "s"} you look after</DialogDescription>

@@ -101,9 +101,19 @@ export function MobileDayView(props: {
 
   // Keep the picked day in view in the strip.
   const stripRef = useRef<HTMLDivElement>(null);
+  // Scroll only the strip itself (never the page); instant the first time, smooth after.
+  const stripPlaced = useRef(false);
   useEffect(() => {
-    stripRef.current?.querySelector<HTMLElement>(`[data-date="${date}"]`)?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-  }, [date]);
+    const frame = requestAnimationFrame(() => {
+      const strip = stripRef.current;
+      const chip = strip?.querySelector<HTMLElement>(`[data-date="${date}"]`);
+      if (!strip || !chip) return;
+      const left = strip.scrollLeft + chip.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - chip.offsetWidth) / 2;
+      strip.scrollTo({ left: Math.max(0, left), behavior: stripPlaced.current ? "smooth" : "auto" });
+      stripPlaced.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [date, dates.length]);
 
   const idx = dates.indexOf(date);
   const prev = idx > 0 ? dates[idx - 1] : null;

@@ -23,11 +23,14 @@ export function MobileNavBar({
   onMore,
   moreActive,
   hideMore = false,
+  moreAs,
 }: {
   items: NavBarItem[];
   onMore: () => void;
   moreActive?: boolean;
   hideMore?: boolean;
+  /** Replace the "More" cell's label/icon (guards: "Help"). */
+  moreAs?: { label: string; icon: typeof LayoutGrid };
 }) {
   const t = useT();
   const [target, setTarget] = useState<HTMLElement | null>(null);
@@ -129,11 +132,11 @@ export function MobileNavBar({
             data-m3-dest
             data-no-pill
             onClick={onMore}
-            aria-label="More"
-            aria-expanded={Boolean(moreActive)}
+            aria-label={moreAs ? t(moreAs.label) : "More"}
+            aria-expanded={moreAs ? undefined : Boolean(moreActive)}
             className="relative z-[1] min-w-0 outline-none"
           >
-            {cell(t("More"), LayoutGrid, Boolean(moreActive))}
+            {cell(t(moreAs?.label ?? "More"), moreAs?.icon ?? LayoutGrid, Boolean(moreActive))}
           </button>
         )}
       </div>

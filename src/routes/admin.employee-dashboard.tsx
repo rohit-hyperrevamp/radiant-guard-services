@@ -742,7 +742,10 @@ function EmployeeDashboard() {
                 deltaSuffix=""
                 icon={CalendarDays}
               />
-              <HeroStat label="Uniform" value={issQ.data?.total ?? 0} icon={Package} tone="amber" to="/admin/my-inventory" />
+              {/* Third small tile: span the row so no half-row is left blank. */}
+              <div className="col-span-2 flex flex-col [&>*]:flex-1">
+                <HeroStat label="Uniform" value={issQ.data?.total ?? 0} icon={Package} tone="amber" to="/admin/my-inventory" />
+              </div>
               <TasksSummaryTile summary={taskSummary.data ?? null} />
             </section>
           </div>

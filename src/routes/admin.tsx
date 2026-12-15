@@ -11,7 +11,7 @@ import {
 import { useMineFilter } from "@/lib/use-manager-scope";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTrackOnlinePresence } from "@/lib/online-presence";
-import { Activity , Building2, CalendarCheck, Package, ListTodo, Scale, GraduationCap, CalendarClock, Route as RouteIcon, UserRound } from "lucide-react";
+import { Activity, CircleHelp, Building2, CalendarCheck, Package, ListTodo, Scale, GraduationCap, CalendarClock, Route as RouteIcon, UserRound } from "lucide-react";
 import {
   Banknote,
   Bell,
@@ -986,7 +986,7 @@ function AdminLayout() {
       </main>
 
       {isReady && user && !permsLoading ? <NotificationSlideIn /> : null}
-      {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} inMenu={mobileApp && !isGuard} /> : null}
+      {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} inMenu={mobileApp} /> : null}
 
       {/* Phone / native: Material navigation bar + "More" sheet + FAB */}
       {mobileApp && (() => {
@@ -1096,9 +1096,9 @@ function AdminLayout() {
             <MobileFab />
             <MobileNavBar
               items={bottomItems}
-              onMore={() => setMobileOpen((open) => !open)}
-              moreActive={mobileOpen}
-              hideMore={isGuard}
+              onMore={() => (isGuard ? window.dispatchEvent(new Event("radiant:help-open")) : setMobileOpen((open) => !open))}
+              moreActive={isGuard ? false : mobileOpen}
+              moreAs={isGuard ? { label: "Help", icon: CircleHelp } : undefined}
             />
             {!isGuard && (
               <MobileMoreSheet
