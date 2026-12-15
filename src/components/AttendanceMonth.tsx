@@ -122,7 +122,39 @@ export function MonthSwitcher({ month, onChange }: { month: string; onChange: (m
 export function AttendanceDayTable({ days, loading, onOpen }: { days: AttendanceDay[]; loading?: boolean; onOpen: (d: AttendanceDay) => void }) {
   const shown = days.filter((d) => d.status !== "upcoming").slice().reverse();
   return (
-    <table className="ios-table w-full table-fixed text-left text-sm">
+    <>
+    {/* Phones: one compact row per day (date · in → out · hours · status), tap for selfies and map. */}
+    <ul className="divide-y divide-border sm:hidden" aria-label="Days">
+      {shown.map((d) => {
+        const l = dayLabel(d.date);
+        const ot = Number(d.ot_hours) >= 1 / 60 ? formatDecimalHours(d.ot_hours) : null;
+        return (
+          <li key={d.date}>
+            <button type="button" onClick={() => onOpen(d)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-secondary/60">
+              <span className="grid w-11 shrink-0 place-items-center rounded-xl bg-secondary py-1.5 leading-none">
+                <span className="text-base font-bold tabular-nums text-foreground">{l.day}</span>
+                <span className="mt-1 text-[10px] uppercase text-muted-foreground">{l.weekday}</span>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm tabular-nums text-foreground">
+                  {d.check_in_at ? istTimeLabel(d.check_in_at) : "—"} → {d.check_out_at ? istTimeLabel(d.check_out_at) : d.missed_logout ? <span className="text-rose-700 dark:text-rose-300">No log out</span> : "—"}
+                </span>
+                <span className="block text-xs tabular-nums text-muted-foreground">
+                  {d.hours != null ? formatDecimalHours(d.hours) : "No hours"}
+                  {ot && <span className="ml-1 text-amber-700 dark:text-amber-300">+{ot} OT</span>}
+                </span>
+              </span>
+              <span className="flex shrink-0 flex-col items-end gap-1">
+                <AttendanceStatusPill status={d.status} />
+                {d.late && <span className="rounded-full bg-[rgb(var(--tint-amber))] px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">Late</span>}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+      {(loading || shown.length === 0) && <li className="p-6 text-center text-sm text-muted-foreground">{loading ? "Loading…" : "No days yet this month."}</li>}
+    </ul>
+    <table className="ios-table w-full table-fixed text-left text-sm max-sm:hidden">
       <colgroup>
         <col className="w-[22%]" />
         <col className="w-[16%]" />
@@ -168,6 +200,7 @@ export function AttendanceDayTable({ days, loading, onOpen }: { days: Attendance
         )}
       </tbody>
     </table>
+    </>
   );
 }
 

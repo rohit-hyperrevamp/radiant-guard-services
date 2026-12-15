@@ -5229,7 +5229,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               </SelectContent>
             </Select>
             <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
-              <SelectTrigger className="h-10 w-[84px] rounded-xl text-sm sm:w-[86px]">
+              <SelectTrigger className="h-10 w-[92px] shrink-0 whitespace-nowrap rounded-xl text-sm sm:w-[86px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -5263,7 +5263,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             }}
             disabled={!editable || !canUpload}
             title={!canUpload ? "You do not have permission to upload attendance" : editable ? "Scan or upload the attendance sheet — it fills the muster and is kept as the attendance card" : "Sheet locked"}
-            className="h-10 min-w-0 rounded-xl px-3 text-sm shadow-sm"
+            className={cn("h-10 min-w-0 rounded-xl px-3 text-sm shadow-sm", mobileApp && editable && canUpload && "max-sm:hidden")}
           >
             <ScanLine className="mr-2 h-4 w-4 shrink-0" />
             <span className="truncate">Scan attendance</span>
@@ -5898,16 +5898,17 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         </div>
       ) : null}
       {backOfficeLines.length > 0 ? (
-        <div className="rounded-xl border border-sky-300/70 bg-sky-50 p-3 text-xs text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-200" data-testid="back-office-billed-warning">
-          <div className="font-semibold">
+        <details open={!mobileApp} className="group rounded-xl border border-sky-300/70 bg-sky-50 p-3 text-xs text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-200" data-testid="back-office-billed-warning">
+          <summary className="cursor-pointer list-none font-semibold [&::-webkit-details-marker]:hidden">
             {backOfficeLines.length} back-office person(s) covered a duty here. They are paid and billed like the others on that role (rows marked &quot;Covering&quot;) — make sure the attendance card shows them:
-          </div>
+            <span className="ml-1 font-normal underline group-open:hidden">Show</span>
+          </summary>
           <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
             {backOfficeLines.map((b) => (
               <li key={b.id}>{b.name} — usually {b.role.replace(/_/g, " ")}, {b.days} day{b.days === 1 ? "" : "s"}</li>
             ))}
           </ul>
-        </div>
+        </details>
       ) : null}
       {offContractLines.length > 0 ? (
         <div className="rounded-xl border border-red-300/70 bg-red-50 p-3 text-xs text-red-900 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200">

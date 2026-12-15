@@ -362,6 +362,7 @@ export function MarkAttendanceCard({
         {state === "idle" && (
           <Button
             className="h-11 w-full rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-sm sm:h-12"
+            style={{ width: "100%" }}
             disabled={!candidateId || sp.loggingIn || locState === "denied" || locState === "unavailable"}
             onClick={() => sp.logIn()}
           >
@@ -372,6 +373,7 @@ export function MarkAttendanceCard({
         {state === "in" && (
           <Button
             className="h-11 w-full rounded-xl bg-emerald-600 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600/90 sm:h-12"
+            style={{ width: "100%" }}
             disabled={sp.loggingOut || locState === "denied" || locState === "unavailable"}
             onClick={() => sp.logOut()}
           >

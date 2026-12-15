@@ -1993,7 +1993,26 @@ function TodayStrip({ card, loading }: { card: NonNullable<Awaited<ReturnType<ty
   return (
     <section className="min-w-0 space-y-3 rounded-[22px] bg-card p-4 sm:p-5">
       {visibleJobs.length > 0 && (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <>
+        {/* Phones: app-style action tiles, two per row. */}
+        <div className="grid grid-cols-2 gap-2 sm:hidden">
+          {visibleJobs.map((j) => (
+            <Link
+              key={j.label}
+              to={j.to as "/admin/inventory/issuances"}
+              search={(j.search ?? {}) as never}
+              className="flex min-h-[92px] min-w-0 flex-col justify-between rounded-2xl p-3 transition-transform active:scale-[0.97]"
+              style={{ background: "color-mix(in oklab, var(--primary) 9%, var(--card))", boxShadow: "inset 0 0 0 1px color-mix(in oklab, var(--primary) 18%, transparent)" }}
+            >
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground"><j.icon className="h-[18px] w-[18px]" /></span>
+              <span className="min-w-0">
+                <span className="block text-[14px] font-semibold leading-tight text-foreground">{j.label}</span>
+                <span className="block truncate text-[11px] text-muted-foreground">{j.hint}</span>
+              </span>
+            </Link>
+          ))}
+        </div>
+        <div className="hidden grid-cols-1 gap-2 sm:grid sm:grid-cols-2 lg:grid-cols-3">
           {visibleJobs.map((j) => (
             <Button key={j.label} asChild size="lg" className="h-auto min-h-14 min-w-0 justify-start rounded-2xl py-2.5 text-left text-[15px]">
               <Link to={j.to as "/admin/inventory/issuances"} search={(j.search ?? {}) as never}>
@@ -2006,6 +2025,7 @@ function TodayStrip({ card, loading }: { card: NonNullable<Awaited<ReturnType<ty
             </Button>
           ))}
         </div>
+        </>
       )}
       {card && visibleTiles.length > 0 && (
         <>

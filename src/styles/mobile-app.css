@@ -233,6 +233,19 @@ html[data-m3-sheet-open] [data-m3-fab] {
 [data-m3-kpis] > :only-child { width: 100%; }
 [data-m3-kpis] > :first-child:nth-last-child(2),
 [data-m3-kpis] > :first-child:nth-last-child(2) ~ * { width: calc((100% - 12px) / 2); }
+/* Hero tile (page identity chart beside the total): in the phone carousel the chart would squeeze the
+   title to one letter per line — the text takes the full tile and the chart sits in the corner. */
+[data-m3-kpis] > .page-hero { position: relative; overflow: hidden; }
+[data-m3-kpis] > .page-hero > :first-child { flex: 1 1 100%; width: 100%; position: relative; z-index: 1; }
+[data-m3-kpis] > .page-hero > :last-child:not(:first-child) {
+  position: absolute;
+  right: -12px;
+  bottom: -12px;
+  transform: scale(0.62);
+  transform-origin: bottom right;
+  opacity: 0.4;
+  pointer-events: none;
+}
 [data-m3-kpis] .dashboard-summary-tile {
   height: auto !important;
   min-height: 104px;
