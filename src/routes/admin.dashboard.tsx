@@ -791,7 +791,7 @@ function DashboardPage() {
         t.push({
           key: "contracts",
           module: "contracts",
-          node: <ContractsTile active={data.contractsActive} expiring={data.contractsExpiring} />,
+          node: <ContractsTile active={data.contractsActive} expiring={data.contractsExpiring} showRenewals={canWidget("renewals")} />,
         });
       t.push({
         key: "fo",
@@ -935,7 +935,7 @@ function DashboardPage() {
         t.push({
           key: "contracts",
           module: "contracts",
-          node: <ContractsTile active={data.contractsActive} expiring={data.contractsExpiring} />,
+          node: <ContractsTile active={data.contractsActive} expiring={data.contractsExpiring} showRenewals={canWidget("renewals")} />,
         });
       if (can("contracts"))
         t.push({
@@ -2367,17 +2367,23 @@ function StatusTile({
 
 function ContractsTile({
   active,
-  expiring,
+  expiring: expiringAll,
+  showRenewals = true,
 }: {
   active: number;
+  /** dashboard::w_renewals — off for teams that do not renew contracts (no renewal count or wording). */
+  showRenewals?: boolean;
   expiring: Array<{ id: string; contract_code: string | null; end_date: string | null }>;
 }) {
+  const expiring = showRenewals ? expiringAll : [];
   const soonest = expiring[0];
   const display = useCountUp(active);
   const hasExpiring = expiring.length > 0;
-  const alertText = hasExpiring
-    ? `${expiring.length} renewal${expiring.length === 1 ? "" : "s"} in 60d`
-    : "No renewals in 60d";
+  const alertText = !showRenewals
+    ? ""
+    : hasExpiring
+      ? `${expiring.length} renewal${expiring.length === 1 ? "" : "s"} in 60d`
+      : "No renewals in 60d";
   const alertTone = hasExpiring
     ? "border-amber-200/70 bg-amber-50 text-amber-800 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-300"
     : "border-emerald-200/70 bg-emerald-50 text-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-300";
@@ -2398,7 +2404,7 @@ function ContractsTile({
         <TileNumber className="display-num min-w-0 whitespace-nowrap text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
           {display}
         </TileNumber>
-        <span className={`mb-1 min-w-0 max-w-[50%] text-right text-[11px] font-medium leading-tight ${hasExpiring ? "text-warning" : "text-success"}`}>{alertText}</span>
+        {alertText && <span className={`mb-1 min-w-0 max-w-[50%] text-right text-[11px] font-medium leading-tight ${hasExpiring ? "text-warning" : "text-success"}`}>{alertText}</span>}
       </div>
     </Shell>
   );
