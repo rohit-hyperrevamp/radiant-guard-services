@@ -3316,7 +3316,7 @@ function ClientContractsPage() {
   const query = useDeferredValue(queryInput);
   const [orgFilter, setOrgFilter] = useSessionState<string[]>("admin.contracts.client-contracts:orgFilter", []);
   const [unitFilter, setUnitFilter] = useSessionState<string[]>("admin.contracts.client-contracts:unitFilter", []);
-  const [statusFilter, setStatusFilter] = useSessionState<string[]>("admin.contracts.client-contracts:statusFilter", []);
+  const [statusFilter, setStatusFilter] = useSessionState<string[]>("admin.contracts.client-contracts:statusFilter.v2", ["active"]); // owner 15-Dec: Active by default
   const [stateFilter, setStateFilter] = useSessionState<string[]>("admin.contracts.client-contracts:stateFilter", []);
   const [cityFilter, setCityFilter] = useSessionState<string[]>("admin.contracts.client-contracts:cityFilter", []);
   const [windowFilter, setWindowFilter] = useSessionState<string>("admin.contracts.client-contracts:windowFilter", "all");
@@ -3372,6 +3372,7 @@ function ClientContractsPage() {
     if (search.unit) {
       setTab(search.tab && !isHrReadOnly ? search.tab : "client");
       setUnitFilter([search.unit]);
+      if (!search.status) setStatusFilter([]);
     }
   }, [search.status, search.tab, search.renewals, search.unit]);
 
@@ -3792,6 +3793,8 @@ function ClientContractsPage() {
             value={tab}
             onValueChange={(v) => {
               setTab(v as RecordType);
+              // Contracts open on Active; drafts waiting for approval show all of their own.
+              setStatusFilter(v === "client" ? ["active"] : []);
             }}
           >
             <TabsList>
