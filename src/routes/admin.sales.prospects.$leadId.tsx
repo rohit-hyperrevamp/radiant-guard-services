@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ContractCopySection } from "@/components/ContractCopySection";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,6 +37,8 @@ export const Route = createFileRoute("/admin/sales/prospects/$leadId")({
       { property: "og:description", content: "One deal from first call to an approved contract." },
     ],
   }),
+  // ?approve=1 (leadership's approval notice) opens the full deal overview with Approve / Send back.
+  validateSearch: (s: Record<string, unknown>): { approve?: number } => (s.approve ? { approve: 1 } : {}),
   component: DealPage,
 });
 
@@ -56,6 +58,7 @@ function DealPage() {
   // The rate card is filled in Client Contracts (another page): re-read whenever the lead is opened or focused.
   const dealQ = useQuery({ queryKey: QK.deal(leadId), queryFn: () => fetchDealState(leadId), enabled: session, staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: true });
   const [open, setOpen] = useState<Open>(null);
+  const search = Route.useSearch();
 
   const lead = leadQ.data;
   const stage = lead ? stages.byKey.get(lead.stage_key) : undefined;
@@ -68,6 +71,14 @@ function DealPage() {
   const step = nextStep({ stage, hasCalls, quotes, drafts, approval });
   const closed = !!stage?.is_won || !!stage?.is_lost;
   const pending = approval?.status === "pending";
+  // Arriving from the approval notice: open the decision overview once, if this person decides the deal.
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (autoOpened.current || !search.approve || step.action !== "decide" || !approval) return;
+    autoOpened.current = true;
+    setOpen("decide");
+  }, [search.approve, step.action, approval]);
+
   const repName = lead?.owner_name || me.data?.full_name || "";
 
   const reopen = useMutation({

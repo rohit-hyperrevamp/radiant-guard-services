@@ -21,6 +21,7 @@ import { Field } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
 import { ResourceFormDialog, contractResourceToRow, mapContractResourceRow, settleSalaryLines, useAllowanceTypes, type ContractResource } from "@/routes/admin.contracts.client-contracts";
 import { errorMessage, errorText } from "@/lib/form-copy";
+import { ContractOverview, approvalContractIds } from "@/components/sales/ContractOverview";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as unknown as { from: (t: string) => any };
@@ -584,10 +585,22 @@ export function SubmitDialog({ lead, onClose }: { lead: CrmLead; onClose: () => 
   );
 }
 
-/** Leadership decision on the deal (the approval engine applies it). */
+/** Leadership decision on the deal (the approval engine applies it). Full screen (owner 15-Dec): the whole deal in
+ *  one view — who sent it and why, proposal and value, then per site the client overview with the billing-vs-salary
+ *  table per role and the margin — and Approve / Send back fixed at the bottom. */
 export function DecideDialog({ requestId, company, onClose }: { requestId: string; company: string; onClose: () => void }) {
   const qc = useQueryClient();
   const [note, setNote] = useState("");
+  const reqQ = useQuery({
+    queryKey: ["crm", "deal-approval", requestId],
+    queryFn: async () => {
+      const { data, error } = await db.from("approval_requests").select("id, workflow_key, entity_id, reason, payload, requested_by, created_at").eq("id", requestId).maybeSingle();
+      if (error) throw new Error(error.message);
+      let by: string | null = null;
+      if (data?.requested_by) by = (await db.from("candidates").select("full_name").eq("id", data.requested_by).maybeSingle()).data?.full_name ?? null;
+      return data ? { ...data, by } : null;
+    },
+  });
   const decide = useMutation({
     mutationFn: async (d: "approve" | "reject") => {
       const { data, error } = await supabase.rpc("approval_decide" as never, { _id: requestId, _decision: d, _note: note.trim() } as never);
@@ -601,16 +614,40 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const r = reqQ.data;
+  const p = (r?.payload ?? {}) as { quote_no?: string; version?: number; monthly_total?: number; lines?: { quantity: number }[] };
+  const people = (p.lines ?? []).reduce((t, l) => t + (Number(l.quantity) || 0), 0);
+  const overview = r ? approvalContractIds(r) : null;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>Approve this deal?</DialogTitle><DialogDescription>{company}</DialogDescription></DialogHeader>
-        <p className="text-sm text-muted-foreground">Approving makes the client, the site and the contract live, marks the deal Won and sends the job openings to recruitment.</p>
-        <Field label="Message (needed to send back)"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => decide.mutate("reject")} disabled={!note.trim() || decide.isPending}><X className="mr-1 h-4 w-4" /> Send back</Button>
-          <Button onClick={() => decide.mutate("approve")} disabled={decide.isPending}><CheckCircle2 className="mr-1 h-4 w-4" /> Approve</Button>
-        </DialogFooter>
+      <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
+        <DialogHeader>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Approve this deal</div>
+          <DialogTitle className="text-2xl">{company}</DialogTitle>
+          <DialogDescription>Approving makes the client, the site and the contract live, marks the deal Won (recorded against the sales person who closed it) and sends the job openings to recruitment.</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {[
+            ["Sent by", r?.by ?? "…"],
+            ["Proposal", p.quote_no ? `${p.quote_no}${p.version ? ` · v${p.version}` : ""}` : "—"],
+            ["Agreed value", p.monthly_total != null ? `${inr(Number(p.monthly_total) || 0)} / month` : "—"],
+            ["People", people ? String(people) : "—"],
+          ].map(([k, v]) => (
+            <div key={k} className="rounded-[var(--r-inner)] bg-secondary/60 px-4 py-3">
+              <div className="text-xs text-muted-foreground">{k}</div>
+              <div className="mt-0.5 truncate text-sm font-semibold">{v}</div>
+            </div>
+          ))}
+        </div>
+        {r?.reason ? <p className="rounded-[var(--r-inner)] border border-border px-4 py-2 text-sm"><span className="text-muted-foreground">Message: </span>{r.reason}</p> : null}
+        {overview ? <ContractOverview ids={overview.ids} /> : <div className="h-40 animate-pulse rounded-[var(--r-card)] bg-muted/40" />}
+        <div className="sticky bottom-0 -mx-6 -mb-6 mt-2 flex flex-wrap items-end gap-3 border-t border-border bg-card px-6 py-3">
+          <div className="min-w-[16rem] flex-1">
+            <Field label="Message (needed to send back)"><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What should the rep change?" /></Field>
+          </div>
+          <Button variant="outline" data-no-confirm="true" onClick={() => decide.mutate("reject")} disabled={!note.trim() || decide.isPending}><X className="mr-1 h-4 w-4" /> Send back</Button>
+          <Button onClick={() => decide.mutate("approve")} disabled={decide.isPending || !r}><CheckCircle2 className="mr-1 h-4 w-4" /> Approve deal</Button>
+        </div>
       </DialogContent>
     </Dialog>
   );
