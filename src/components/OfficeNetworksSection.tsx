@@ -111,7 +111,8 @@ export function OfficeNetworksSection({ canEdit }: { canEdit: boolean }) {
       <div className="border-b border-border/60 px-4 py-3">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground"><Wifi className="h-4 w-4" /> Office networks</h2>
         <p className="text-xs text-muted-foreground">
-          People on a site's office internet can log in and log out there even when their computer cannot find its location (old desktops, wired PCs).
+          Radiant's own staff on a site's office internet can log in and log out there even when their computer cannot find its location (old desktops, wired PCs).
+          Guards deployed to and billed to clients never use this — they always need their phone's location.
           The face photo rule still applies, and each punch is marked "office network".
         </p>
       </div>
