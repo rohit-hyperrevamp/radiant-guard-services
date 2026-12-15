@@ -188,16 +188,16 @@ export function HrExecutiveDashboard() {
         </div>
         <div className="overflow-x-auto">
         <Table className="w-full [&_td]:!whitespace-nowrap [&_td]:![overflow-wrap:normal] [&_td]:![word-break:normal] [&_th]:!whitespace-nowrap">
-          <TableHeader className="bg-secondary/50"><TableRow><TableHead className="px-4">Client ID</TableHead><TableHead className="px-4">Client</TableHead><TableHead className="px-4">Organization</TableHead><TableHead className="px-4">Type</TableHead><TableHead className="px-4">Pay cycle</TableHead><TableHead className="px-4">Pay date</TableHead><TableHead className="px-4">Dividing factor</TableHead><TableHead className="px-4">Salary slip</TableHead><TableHead className="px-4">Payroll manager</TableHead></TableRow></TableHeader>
+          <TableHeader className="bg-secondary/50"><TableRow><TableHead className="px-4">Client ID</TableHead><TableHead className="px-4">Client</TableHead><TableHead className="px-4">Type</TableHead><TableHead className="px-4">Pay cycle</TableHead><TableHead className="px-4">Pay date</TableHead><TableHead className="px-4">Dividing factor</TableHead><TableHead className="px-4">Salary slip</TableHead><TableHead className="px-4">Payroll manager</TableHead></TableRow></TableHeader>
           <TableBody>
             {shown.map((r) => <TableRow key={r.id}>
               <TableCell className="px-4 font-mono text-xs font-semibold"><Link to="/admin/customers/unit-manager" search={{ client: r.code ?? undefined }} className="text-accent hover:underline">{r.code || "—"}</Link></TableCell>
-              <TableCell className="px-4 font-semibold"><Link to="/admin/customers/unit-manager" search={{ client: r.code ?? undefined }} className="block max-w-[18rem] truncate text-foreground hover:text-accent hover:underline" title={r.name ?? undefined}>{r.name || "—"}</Link></TableCell>
-              <TableCell className="px-4 text-muted-foreground" title={r.customers?.name ?? undefined}><span className="block max-w-[14rem] truncate">{r.customers?.name || "—"}</span></TableCell><TableCell className="truncate px-4" title={view.type(r)}>{view.type(r)}</TableCell><TableCell className="whitespace-nowrap px-4">{view.cycle(r)}</TableCell>
+              <TableCell className="px-4 font-semibold"><Link to="/admin/customers/unit-manager" search={{ client: r.code ?? undefined }} className="block max-w-[24rem] truncate text-foreground hover:text-accent hover:underline" title={[r.name, r.customers?.name].filter(Boolean).join(" — ") || undefined}>{r.name || "—"}</Link></TableCell>
+              <TableCell className="truncate px-4" title={view.type(r)}>{view.type(r)}</TableCell><TableCell className="whitespace-nowrap px-4">{view.cycle(r)}</TableCell>
               <TableCell className="whitespace-nowrap px-4">{view.day(r)}</TableCell><TableCell className="px-4 tabular-nums">{view.df(r)}</TableCell><TableCell className="px-4">{r.salary_slip_required == null ? "—" : r.salary_slip_required ? "Yes" : "No"}</TableCell>
               <TableCell className="max-w-[12rem] truncate px-4" title={(r.payroll_manager_id && q.data?.people.get(r.payroll_manager_id)) || undefined}>{(r.payroll_manager_id && q.data?.people.get(r.payroll_manager_id)) || "—"}</TableCell>
             </TableRow>)}
-            {!shown.length && <TableRow><TableCell colSpan={9} className="h-28 text-center text-muted-foreground">{q.isError ? "Your clients could not be loaded. Refresh to try again." : !q.data ? "Loading…" : "No clients match this view. Clear the filters or search."}</TableCell></TableRow>}
+            {!shown.length && <TableRow><TableCell colSpan={8} className="h-28 text-center text-muted-foreground">{q.isError ? "Your clients could not be loaded. Refresh to try again." : !q.data ? "Loading…" : "No clients match this view. Clear the filters or search."}</TableCell></TableRow>}
           </TableBody>
         </Table>
         </div>
