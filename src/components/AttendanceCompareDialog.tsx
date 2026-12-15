@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { useMobileApp } from "@/components/mobile/mobile-app";
 
 /** One muster line as the attendance page shows it (codes per day + the page's own totals). */
 export type CompareSheetRow = {
@@ -88,8 +89,11 @@ export function AttendanceCompareDialog({
   const [zoom, setZoom] = useState(1);
   const [turns, setTurns] = useState(0);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
-  const [split, setSplit] = useState(50);
-  const [stacked, setStacked] = useState(false);
+  // Phones (owner 16-Dec): always card on top, muster below — side by side is unreadable there.
+  const phone = useMobileApp();
+  const [split, setSplit] = useState(phone ? 42 : 50);
+  const [stackedPref, setStacked] = useState(false);
+  const stacked = phone || stackedPref;
   const [filter, setFilter] = useState("");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string[] | null>(null);
@@ -214,30 +218,30 @@ export function AttendanceCompareDialog({
       <DialogContent className="attendance-compare-screen flex flex-col gap-2">
         <DialogHeader className="pr-12">
           <DialogTitle className="flex flex-wrap items-center gap-2 text-base">
-            <Columns2 className="h-4 w-4 shrink-0" />
-            <span className="min-w-0 truncate">Compare: {title}</span>
+            <Columns2 className="h-4 w-4 shrink-0 max-sm:hidden" />
+            <span className="min-w-0 truncate max-sm:w-full">Compare: {title}</span>
             <span className="ml-auto flex flex-wrap items-center gap-1.5 text-xs font-normal">
               <span
                 className={`rounded-full px-2 py-0.5 ${ordered ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : "bg-muted text-muted-foreground"}`}
               >
                 {ordered ? "Same order as the card" : "Sheet order (card order not saved yet)"}
               </span>
-              <Button size="sm" variant="outline" onClick={() => setStacked((s) => !s)}>
+              {!phone && <Button size="sm" variant="outline" onClick={() => setStacked((s) => !s)}>
                 {stacked ? (
                   <Columns2 className="mr-1 h-4 w-4" />
                 ) : (
                   <Rows2 className="mr-1 h-4 w-4" />
                 )}
                 {stacked ? "Side by side" : "Top / bottom"}
-              </Button>
-              <Button size="sm" variant="outline" onClick={toggleFull}>
+              </Button>}
+              {!phone && <Button size="sm" variant="outline" onClick={toggleFull}>
                 {isFull ? (
                   <Minimize className="mr-1 h-4 w-4" />
                 ) : (
                   <Expand className="mr-1 h-4 w-4" />
                 )}
                 {isFull ? "Exit full screen" : "Full screen"}
-              </Button>
+              </Button>}
             </span>
           </DialogTitle>
         </DialogHeader>
@@ -367,12 +371,12 @@ export function AttendanceCompareDialog({
               <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Entered in system · {sheet?.rows.length ?? 0} lines · {fmt(grand.t)} total days
               </span>
-              <span className="flex flex-wrap items-center gap-1.5">
+              <span className="flex flex-wrap items-center gap-1.5 max-sm:w-full">
                 <input
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                   placeholder="Find ID or name"
-                  className="h-8 w-36 rounded-md border border-input bg-background px-2 text-xs"
+                  className="h-8 w-36 rounded-md border border-input bg-background px-2 text-xs max-sm:min-w-0 max-sm:flex-1"
                 />
                 {onSaveOrder ? (
                   editing ? (
