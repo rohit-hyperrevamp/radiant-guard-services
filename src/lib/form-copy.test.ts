@@ -46,3 +46,12 @@ describe("plainDbError", () => {
     expect(plainDbError("", "client")).toMatch(/client/);
   });
 });
+
+describe("saveConfirmCopy plural nouns", () => {
+  it("asks about 'these client details', not 'this client details'", () => {
+    const c = saveConfirmCopy("Save client details");
+    expect(c.title).toBe("Save these client details?");
+    expect(c.description.startsWith("These client details will be saved")).toBe(true);
+    expect(saveConfirmCopy("Save toll").title).toBe("Save this toll?");
+  });
+});

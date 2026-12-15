@@ -34,9 +34,11 @@ export function saveConfirmCopy(label: string, dialogTitle = ""): SaveConfirmCop
   const saveNoun = /^save\s+(?!changes?\b|&)(.+)$/i.exec(text);
   if (saveNoun) {
     const noun = nounFrom(saveNoun[1]);
+    // "Save client details" → "Save these client details?", never "this client details".
+    const plural = /\b(details|settings|rates|notes|items|records|documents|dates)$/.test(noun);
     return {
-      title: `Save this ${noun}?`,
-      description: `This ${noun} will be saved. You can keep editing if you are not ready yet.`,
+      title: `Save ${plural ? "these" : "this"} ${noun}?`,
+      description: `${plural ? "These" : "This"} ${noun} will be saved. You can keep editing if you are not ready yet.`,
       confirmText: "Yes, save",
       cancelText: KEEP_EDITING,
     };

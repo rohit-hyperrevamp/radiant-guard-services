@@ -86,6 +86,11 @@ export function GuidedForm({
   const completed = steps.filter((step) => isStepComplete(step.key)).length;
   const completion = steps.length ? Math.round((completed / steps.length) * 100) : 0;
   const isLast = stepIndex === steps.length - 1;
+  // Each step opens at its top, never at the previous step's scroll position.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    bodyRef.current?.scrollTo({ top: 0 });
+  }, [stepKey]);
 
   // Any typing or selection inside the form body counts as unsaved work.
   const touchedRef = useRef(false);
@@ -216,7 +221,7 @@ export function GuidedForm({
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 pb-24 sm:px-7 sm:pb-7 lg:px-10 lg:py-8">
+        <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 pb-24 sm:px-7 sm:pb-7 lg:px-10 lg:py-8">
           <div className="mx-auto max-w-4xl">
             <div className="mb-6 hidden lg:block">
               <p className="text-xs font-medium text-accent">Step {stepIndex + 1} of {steps.length}</p>

@@ -1939,7 +1939,7 @@ export function UnitFormDialog({
 
           {/* MAPPINGS — all optional */}
           <div className={stepKey === "mappings" ? "space-y-5" : "hidden"}>
-          <MappingsSection form={form} set={set} />
+          <MappingsSection form={form} set={set} dealSetup={dealSetup} />
           </div>
 
           {/* OTHER */}
@@ -2362,7 +2362,9 @@ const CLIENT_TYPE_PRESETS = ["Unit", "Bank", "Miscellaneous"];
 function MappingsSection({
   form,
   set,
+  dealSetup = false,
 }: {
+  dealSetup?: boolean;
   form: Omit<Unit, "id">;
   set: <K extends keyof Omit<Unit, "id">>(k: K, v: Omit<Unit, "id">[K]) => void;
 }) {
@@ -2388,7 +2390,7 @@ function MappingsSection({
 
   return (
     <Section title="Mappings">
-      <p className="mb-3 text-xs text-muted-foreground">Every field here is optional.</p>
+      <p className="mb-3 text-xs text-muted-foreground">{dealSetup ? "Client type, HR executive, payroll manager and salary slip are needed before the deal goes to leadership; the rest is optional." : "Every field here is optional."}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Client type">
           <Select
