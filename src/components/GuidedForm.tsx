@@ -128,12 +128,12 @@ export function GuidedForm({
   if (closeGuardRef) closeGuardRef.current = () => void requestCancel();
 
   return (
-    <div className="guided-form flex h-full min-h-0 flex-col lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
+    <div className="guided-form flex h-full min-h-0 flex-col lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
       <aside className="hidden min-h-0 flex-col justify-between border-r border-border/60 bg-card px-6 py-7 lg:flex">
         <div className="min-h-0">
           <p className="text-xs font-semibold text-muted-foreground">Setup</p>
-          <h2 className="mt-1 text-xl font-semibold text-foreground">{title}</h2>
-          <nav aria-label={`${title} steps`} className="mt-7 space-y-1 overflow-y-auto">
+          <h2 className="mt-1 break-words text-xl font-semibold leading-tight text-foreground">{title}</h2>
+          <nav aria-label={`${title} steps`} className="-mx-1 mt-7 space-y-1 overflow-y-auto px-1 py-1">
             {steps.map((step, index) => {
               const active = index === stepIndex;
               const done = isStepComplete(step.key);
@@ -145,7 +145,7 @@ export function GuidedForm({
                   onClick={() => onStepChange(step.key)}
                   aria-current={active ? "step" : undefined}
                   className={cn(
-                    "h-auto w-full justify-start gap-3 rounded-lg px-2.5 py-2.5 text-left shadow-none",
+                    "h-auto w-full min-w-0 items-start justify-start gap-3 whitespace-normal rounded-lg px-2.5 py-2.5 text-left shadow-none",
                     active && "bg-accent/10 text-accent ring-1 ring-accent/20 hover:bg-accent/10 hover:text-accent",
                     !active && done && "text-accent hover:bg-accent/10 hover:text-accent",
                     !active && !done && "text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
@@ -159,9 +159,9 @@ export function GuidedForm({
                   )}>
                     {done ? <Check className="h-3.5 w-3.5" /> : String(index + 1).padStart(2, "0")}
                   </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{step.label}</span>
-                    {active && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{step.caption}</span>}
+                  <span className="min-w-0 flex-1 self-center">
+                    <span className="block break-words text-sm font-medium leading-snug">{step.label}</span>
+                    {active && <span className="mt-0.5 block break-words text-xs font-normal leading-snug text-muted-foreground">{step.caption}</span>}
                   </span>
                 </Button>
               );

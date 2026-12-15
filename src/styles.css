@@ -1020,6 +1020,12 @@
     background: var(--card);
   }
 
+  /* Form grids never let a long value (e.g. "ORG28 – Dynapac Road Construction…") spill into the next field:
+     every grid cell may shrink, so selects/inputs truncate with "…" inside their own column. */
+  .guided-form .grid > *,
+  .guided-form .modern-form-field {
+    min-width: 0;
+  }
   .guided-form > * {
     min-width: 0;
   }
