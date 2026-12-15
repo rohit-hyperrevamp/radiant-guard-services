@@ -261,17 +261,19 @@ html[data-m3-sheet-open] [data-m3-fab] {
   margin-top: auto;
   padding-top: 10px;
   width: 100%;
-  height: 44px;
+  height: 66px;
   overflow: hidden;
 }
 [data-m3-kpis] > .page-hero.flex-col > :last-child:not(:first-child) > * {
   width: 100% !important;
   max-width: 100% !important;
-  height: 34px !important;
-  max-height: 34px !important;
+  height: 56px !important;
+  max-height: 56px !important;
   margin: 0 !important;
 }
-[data-m3-kpis] > .page-hero.flex-col > :last-child:not(:first-child) svg { width: 100% !important; height: 34px !important; }
+[data-m3-kpis] > .page-hero.flex-col > :last-child:not(:first-child) svg { width: 100% !important; height: 56px !important; }
+/* The lead tile is the page's headline: wider than the stat tiles so its chart has room. */
+[data-m3-kpis] > .page-hero { width: min(300px, 78%) !important; min-height: 176px; }
 [data-m3-kpis] > .page-hero.flex-col > :first-child { flex: 0 0 auto; }
 [data-m3-kpis] > .page-hero.flex-col > :first-child > :nth-child(2) { display: none; }
 [data-m3-kpis] .dashboard-summary-tile {

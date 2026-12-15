@@ -13,7 +13,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { TaskPeoplePicker, TaskRecipients } from "@/components/TaskRecipients";
-import { PriorityBadge, PRIORITIES } from "@/components/PriorityBadge";
+import { PRIORITIES, priorityLabel } from "@/components/PriorityBadge";
+
+const PRIORITY_DOT: Record<string, string> = { low: "bg-priority-low", medium: "bg-priority-medium", high: "bg-priority-high", critical: "bg-priority-critical" };
 import { LabelPicker } from "@/components/tasks/TaskLabels";
 import { TaskFilePicker, removeTaskFiles, uploadTaskFiles } from "@/components/tasks/TaskFiles";
 import type { PendingDocument } from "@/lib/named-documents";
@@ -215,7 +217,7 @@ export function TaskCreateDialog({
               )}
             </Field>
             <Field label="Priority">
-              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Priority">
+              <div className="grid grid-cols-4 gap-1 rounded-full bg-secondary p-1" role="radiogroup" aria-label="Priority">
                 {PRIORITIES.map((p) => (
                   <button
                     key={p}
@@ -223,15 +225,17 @@ export function TaskCreateDialog({
                     role="radio"
                     aria-checked={priority === p}
                     data-no-confirm="true"
+                    data-no-pill
                     onClick={() => setPriority(p)}
                     className={cn(
-                      "rounded-full",
+                      "flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-200",
                       priority === p
-                        ? "ring-2 ring-primary ring-offset-1 ring-offset-background"
-                        : "opacity-60 hover:opacity-100",
+                        ? "bg-card text-foreground shadow-[0_1px_3px_rgb(0_0_0/0.12)]"
+                        : "text-muted-foreground hover:text-foreground",
                     )}
                   >
-                    <PriorityBadge p={p} />
+                    <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", PRIORITY_DOT[p] ?? "bg-priority-medium")} />
+                    <span className="truncate">{priorityLabel(p)}</span>
                   </button>
                 ))}
               </div>

@@ -174,3 +174,23 @@
     min-width: 0;
   }
 }
+
+/* Owner 16-Dec: on phones, full-screen forms, workspaces and record views slide up like a native
+   screen and slide back down on close (desktop keeps the floating window animation). */
+@layer utilities {
+  @media (max-width: 639px) {
+    [data-slot="dialog-content"]:is([data-workspace], [data-record-view], :has(> .guided-form), .candidate-wizard-page)[data-state="open"] {
+      animation: overlay-sheet-in 360ms cubic-bezier(0.2, 0.9, 0.25, 1) both !important;
+    }
+    [data-slot="dialog-content"]:is([data-workspace], [data-record-view], :has(> .guided-form), .candidate-wizard-page)[data-state="closed"] {
+      animation: overlay-sheet-out 220ms cubic-bezier(0.4, 0, 1, 1) both !important;
+    }
+    @keyframes scrim-fade-in { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes scrim-fade-out { to { opacity: 0; } }
+    [data-slot="dialog-overlay"][data-state="open"], .modal-scrim[data-state="open"] { animation: scrim-fade-in 260ms ease both; }
+    [data-slot="dialog-overlay"][data-state="closed"], .modal-scrim[data-state="closed"] { animation: scrim-fade-out 200ms ease both; }
+  }
+  @media (max-width: 639px) and (prefers-reduced-motion: reduce) {
+    [data-slot="dialog-content"], [data-slot="dialog-overlay"], .modal-scrim { animation-duration: 1ms !important; }
+  }
+}

@@ -400,3 +400,83 @@ nav[data-bottom-nav][data-m3-nav][data-glass="dock"] {
   nav[data-bottom-nav][data-m3-nav][data-glass="dock"], [data-sonner-toaster] [data-sonner-toast] { background: var(--card) !important; }
   [data-m3-fab] { background: var(--accent) !important; }
 }
+
+/* ================================================================ */
+/* Owner 16-Dec: dock 2.0 — a floating glass capsule with one lens   */
+/* that slides to the active tab; it tucks away while scrolling down */
+/* and returns on the first scroll up. The FAB follows it.           */
+/* ================================================================ */
+html[data-mobile-app] { --dock-h: 64px; --dock-gap: 12px; }
+nav[data-bottom-nav][data-m3-nav][data-glass="dock"] {
+  left: max(14px, env(safe-area-inset-left, 0px)) !important;
+  right: max(14px, env(safe-area-inset-right, 0px)) !important;
+  max-width: 460px;
+  padding: 0 6px !important;
+  border-radius: 999px !important;
+  border: 1px solid color-mix(in oklab, #fff 55%, transparent) !important;
+  box-shadow: 0 18px 44px -18px rgb(15 23 42 / 0.45), 0 2px 6px -2px rgb(15 23 42 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.6) !important;
+  transition: translate 0.42s var(--spring), opacity 0.25s ease, transform 0.38s var(--spring) !important;
+}
+.dark nav[data-bottom-nav][data-m3-nav][data-glass="dock"] {
+  border-color: rgb(255 255 255 / 0.1) !important;
+  box-shadow: 0 20px 48px -16px rgb(0 0 0 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.08) !important;
+}
+html[data-dock-hidden] nav[data-bottom-nav][data-glass="dock"] {
+  translate: 0 calc(100% + var(--dock-gap) + env(safe-area-inset-bottom, 0px) + 8px);
+  opacity: 0;
+  pointer-events: none;
+}
+html[data-dock-hidden] [data-m3-fab] {
+  translate: 0 calc(var(--dock-h) + var(--dock-gap));
+}
+[data-m3-fab] { transition: translate 0.42s var(--spring), padding 0.22s cubic-bezier(0.2, 0, 0, 1), gap 0.22s, transform 0.4s var(--spring), filter 0.15s !important; }
+
+/* The lens: one glass pill behind the active tab, sliding with a spring. */
+nav[data-glass="dock"] [data-dock-lens] {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: calc(100% / var(--n));
+  translate: calc(var(--i) * 100%) 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--accent) 16%, color-mix(in oklab, var(--card) 70%, transparent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 color-mix(in oklab, var(--accent) 18%, transparent), 0 4px 14px -6px color-mix(in oklab, var(--accent) 45%, transparent);
+  transition: translate 0.5s var(--spring), opacity 0.2s ease;
+  pointer-events: none;
+}
+nav[data-glass="dock"] [data-dock-lens][data-on="false"] { opacity: 0; }
+.dark nav[data-glass="dock"] [data-dock-lens] {
+  background: color-mix(in oklab, var(--accent) 24%, rgb(255 255 255 / 0.06));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 6px 18px -8px rgb(0 0 0 / 0.7);
+}
+/* The lens replaces the per-icon pill. */
+nav[data-glass="dock"] [data-m3-indicator],
+nav[data-glass="dock"] [data-m3-indicator][data-active="true"] {
+  background: transparent !important;
+  box-shadow: none !important;
+  animation: none !important;
+  height: 28px !important;
+  width: 44px !important;
+}
+nav[data-glass="dock"] [data-m3-dest] { padding: 0 !important; color: var(--muted-foreground); transition: color 0.25s ease; }
+nav[data-glass="dock"] [data-m3-dest][aria-current="page"],
+nav[data-glass="dock"] [data-m3-dest][aria-expanded="true"] { color: var(--accent); }
+nav[data-glass="dock"] [data-m3-dest] [data-m3-label] { font-size: 10.5px !important; font-weight: 500; letter-spacing: 0.01em; color: inherit !important; }
+nav[data-glass="dock"] [data-m3-dest] [data-m3-indicator] { color: inherit !important; }
+nav[data-glass="dock"] [data-m3-dest]:active [data-m3-indicator] { transform: scale(0.84); }
+
+/* ================================================================ */
+/* Screen motion on phones: push forward, slide back, fade on tabs.  */
+/* ================================================================ */
+@keyframes m-push { from { opacity: 0; translate: 28px 0; } to { opacity: 1; translate: 0 0; } }
+@keyframes m-pop { from { opacity: 0; translate: -28px 0; } to { opacity: 1; translate: 0 0; } }
+@keyframes m-tab { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+html[data-mobile-app] .page-enter { animation: m-push 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) backwards !important; }
+html[data-mobile-app][data-nav-dir="back"] .page-enter { animation-name: m-pop !important; }
+html[data-mobile-app][data-nav-dir="tab"] .page-enter { animation-name: m-tab !important; animation-duration: 0.26s !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-mobile-app] .page-enter { animation: none !important; }
+  nav[data-glass="dock"] [data-dock-lens], nav[data-bottom-nav][data-glass="dock"], [data-m3-fab] { transition: none !important; }
+}

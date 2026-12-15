@@ -1608,7 +1608,8 @@ export function FinanceCharter({
                     aria-label={isOpen ? "Hide breakdown" : "Show breakdown"}
                     aria-expanded={isOpen}
                     onClick={() => setExpanded((p) => ({ ...p, [r.unit.id]: !p[r.unit.id] }))}
-                    className="mr-3 shrink-0 rounded-full text-xs max-sm:mr-3 max-sm:h-9 max-sm:w-9 max-sm:p-0"
+                    data-no-pill
+                    className="mr-3 shrink-0 rounded-full text-xs max-sm:!h-9 max-sm:!min-h-0 max-sm:!w-9 max-sm:!min-w-0 max-sm:!gap-0 max-sm:!p-0"
                   >
                     <span className="max-sm:hidden">{isOpen ? "Hide Breakdown" : "Breakdown"}</span>
                     <ChevronDown className={cn("h-4 w-4 transition-transform", isOpen && "rotate-180")} />

@@ -33,6 +33,51 @@ export function MobileNavBar({
   const [target, setTarget] = useState<HTMLElement | null>(null);
   useEffect(() => setTarget(document.body), []);
   const primary = items.slice(0, hideMore ? 5 : 4);
+  const count = primary.filter((it) => it.to).length + (hideMore ? 0 : 1);
+  const activeIdx = moreActive && !hideMore ? count - 1 : primary.filter((it) => it.to).findIndex((it) => it.active);
+
+  // Page motion direction for the next screen: back (browser/app back), tab (dock), else forward.
+  useEffect(() => {
+    const root = document.documentElement;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const set = (dir: string) => {
+      root.dataset.navDir = dir;
+      if (t) clearTimeout(t);
+      t = setTimeout(() => { root.dataset.navDir = "forward"; }, 700);
+    };
+    const onPop = () => set("back");
+    window.addEventListener("popstate", onPop);
+    root.dataset.navDir = "forward";
+    return () => { window.removeEventListener("popstate", onPop); if (t) clearTimeout(t); };
+  }, []);
+
+  // The dock tucks away while reading down a page and returns on the first scroll up.
+  useEffect(() => {
+    const root = document.documentElement;
+    let last = 0;
+    let ticking = false;
+    const read = (e: Event) => {
+      const el = e.target instanceof HTMLElement ? e.target : document.scrollingElement;
+      if (!el || (el !== document.scrollingElement && !el.matches?.("main[data-admin-scroll]"))) return;
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const y = (el as HTMLElement).scrollTop;
+        const dy = y - last;
+        if (y < 80 || dy < -6) delete root.dataset.dockHidden;
+        else if (dy > 10) root.dataset.dockHidden = "true";
+        last = y;
+      });
+    };
+    document.addEventListener("scroll", read, { capture: true, passive: true });
+    return () => { document.removeEventListener("scroll", read, { capture: true }); delete root.dataset.dockHidden; };
+  }, []);
+  const markTab = () => {
+    const root = document.documentElement;
+    root.dataset.navDir = "tab";
+    setTimeout(() => { if (root.dataset.navDir === "tab") root.dataset.navDir = "forward"; }, 700);
+  };
 
   const cell = (label: string, Icon: NavBarItem["icon"], active: boolean) => (
     <span className="flex h-full min-w-0 flex-col items-center justify-center gap-1">
@@ -54,7 +99,13 @@ export function MobileNavBar({
 
   const nav = (
     <nav aria-label="Primary" data-bottom-nav data-m3-nav data-glass="dock">
-      <div className="mx-auto grid h-full w-full grid-flow-col auto-cols-fr">
+      <div className="relative mx-auto grid h-full w-full grid-flow-col auto-cols-fr">
+        <span
+          aria-hidden
+          data-dock-lens
+          data-on={activeIdx >= 0 ? "true" : "false"}
+          style={{ ["--i" as string]: Math.max(0, activeIdx), ["--n" as string]: Math.max(1, count) }}
+        />
         {primary.map((it) => {
           const active = Boolean(it.active) && !moreActive;
           const label = t(shortNavLabel(it.label));
@@ -65,7 +116,8 @@ export function MobileNavBar({
               aria-current={active ? "page" : undefined}
               aria-label={t(it.label)}
               data-m3-dest
-              className="min-w-0 outline-none"
+              onClick={markTab}
+              className="relative z-[1] min-w-0 outline-none"
             >
               {cell(label, it.icon, active)}
             </Link>
@@ -79,7 +131,7 @@ export function MobileNavBar({
             onClick={onMore}
             aria-label="More"
             aria-expanded={Boolean(moreActive)}
-            className="min-w-0 outline-none"
+            className="relative z-[1] min-w-0 outline-none"
           >
             {cell(t("More"), LayoutGrid, Boolean(moreActive))}
           </button>
