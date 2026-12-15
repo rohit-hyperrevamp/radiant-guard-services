@@ -40,7 +40,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[
 }
 
 /** Burns a GPS stamp (place, lat/long, accuracy, time, name) into the photo. */
-async function stamp(dataUrl: string, info: { name: string; action: string; geo: Geo; place: string | null; at: Date }): Promise<Blob> {
+async function stamp(dataUrl: string, info: { name: string; action: string; geo: Geo | null; place: string | null; at: Date }): Promise<Blob> {
   const img = await loadImage(dataUrl);
   // Attendance photos are identity thumbnails, not documents. Keep them tiny
   // so mobile uploads are fast and long-term private storage stays economical.
@@ -57,11 +57,13 @@ async function stamp(dataUrl: string, info: { name: string; action: string; geo:
   const fs = Math.max(11, Math.round(w / 38));
   const pad = Math.round(fs * 0.8);
   ctx.font = `600 ${fs}px system-ui, sans-serif`;
-  const place = wrap(ctx, info.place ?? "Location name unavailable", w - pad * 2);
+  const place = wrap(ctx, info.place ?? (info.geo ? "Location name unavailable" : "Office network"), w - pad * 2);
   const lines = [
     `${info.action} · ${info.name}`,
     ...place,
-    `Lat ${info.geo.lat.toFixed(6)}  Long ${info.geo.lng.toFixed(6)}  ±${Math.round(info.geo.accuracy ?? 0)}m`,
+    info.geo
+      ? `Lat ${info.geo.lat.toFixed(6)}  Long ${info.geo.lng.toFixed(6)}  ±${Math.round(info.geo.accuracy ?? 0)}m`
+      : "Office network · no device location",
     info.at.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "medium" }) + " IST",
   ];
   const lh = Math.round(fs * 1.35);
@@ -84,12 +86,13 @@ export async function captureAttendanceSelfie(opts: {
   name: string;
   /** "presence" = random presence check (same capture, stamp and private folder). */
   action: "in" | "out" | "presence";
-  geo: Geo;
+  /** null only for a punch accepted on the site's office network (device without location). */
+  geo: Geo | null;
 }): Promise<{ path: string; place: string | null }> {
   const label = opts.action === "in" ? "Log in" : opts.action === "out" ? "Log out" : "Presence check";
   const [photo, place] = await Promise.all([
     capturePhoto({ front: true, title: `Face scan · ${label}`, cameraOnly: true }),
-    reversePlace(opts.geo.lat, opts.geo.lng),
+    opts.geo ? reversePlace(opts.geo.lat, opts.geo.lng) : Promise.resolve(null),
   ]);
   if (!photo) {
     throw new Error(opts.action === "presence"

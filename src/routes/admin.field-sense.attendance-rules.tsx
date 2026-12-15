@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { FieldSenseAdminGuard } from "@/components/FieldSenseAdminGuard";
 import { PageHeader } from "@/components/PageHeader";
 import { PresenceCheckSettingsSection } from "@/components/PresenceCheckSettings";
+import { OfficeNetworksSection } from "@/components/OfficeNetworksSection";
 import { EmployeePicker } from "@/components/EmployeePicker";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
@@ -332,6 +333,8 @@ function AttendanceRulesPage() {
         )}
         <DataPagination {...ovPg} label="people" />
       </section>
+
+      <OfficeNetworksSection canEdit={canEdit} />
 
       <PresenceCheckSettingsSection />
     </div>

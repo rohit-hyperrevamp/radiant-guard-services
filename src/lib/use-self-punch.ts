@@ -37,6 +37,8 @@ export type AllowedUnit = {
   longitude: number | null;
   /** Present attendance is only accepted at the primary unit. */
   isPrimary?: boolean;
+  /** True when this request comes from the site's registered office internet (attendance_office_networks). */
+  onOfficeNetwork?: boolean;
 };
 
 type AttendanceLocationRule = {
@@ -235,6 +237,20 @@ export function useSelfPunch({
       cancelText: "Not now",
     });
 
+  // Trusted office network (owner 15-Dec): old desktops/laptops cannot locate themselves, so on the site's
+  // registered office internet the punch needs no location fix. Asked fresh at punch time — the server
+  // (enforce_attendance_location_rule / …_checkout_…) checks the same network again and decides.
+  const officeNetworkUnits = async (): Promise<AllowedUnit[]> => {
+    if (!gated) return [];
+    const { data } = await supabase.rpc("my_attendance_location_rule" as never);
+    const fresh = (data as AttendanceLocationRule | null)?.units ?? [];
+    return fresh.filter((u) => u.onOfficeNetwork);
+  };
+  /** Location when the device can give one; never blocks a punch on the office network. */
+  const softPosition = async (): Promise<Geo | null> => {
+    try { return await getCurrentPosition({ fresh: true }); } catch { return null; }
+  };
+
   const checkOfficeDistance = (distance: number, geo: Geo, unitName: string) => {
     if (distance < 0) return;
     const status = attendancePositionStatus(distance, geo.accuracy, proximityThresholdM);
@@ -255,12 +271,12 @@ export function useSelfPunch({
       tone: "warning",
     });
 
-  const takeSelfie = (action: "in" | "out", geo: Geo) =>
+  const takeSelfie = (action: "in" | "out", geo: Geo | null) =>
     captureAttendanceSelfie({ candidateId: candidateId!, name: meNameQ.data?.label ?? "Employee", action, geo });
 
-  const performCheckIn = async (unitId: string | null, geo: Geo | null, face: boolean) => {
+  const performCheckIn = async (unitId: string | null, geo: Geo | null, face: boolean, viaNetwork = false) => {
     if (!candidateId) throw new Error("Profile not ready.");
-    if (!geo) throw new Error("Location is required.");
+    if (!geo && !viaNetwork) throw new Error("Location is required.");
     const photo = selfieRequired ? await takeSelfie("in", geo) : null;
     const [row, battery, network] = await Promise.allSettled([checkIn(candidateId, geo, face, unitId, photo), readBattery(), readNetworkType()]);
     if (row.status !== "fulfilled") throw row.reason;
@@ -299,7 +315,16 @@ export function useSelfPunch({
       if (selfieRequired && isNativePlatform()) {
         face = await verifyFaceForAttendance("Attendance login");
       }
-      // Location is MANDATORY for every attendance punch.
+      // On the site's office internet the location is optional (desktops without GPS).
+      const onNet = await officeNetworkUnits();
+      const netUnit = onNet.length === 1 ? onNet[0] : onNet.find((u) => u.isPrimary) ?? onNet[0];
+      if (netUnit) {
+        const soft = await softPosition();
+        const where = `${netUnit.name} (office network)`;
+        if (!skipConfirm && !(await confirmPunch("in", where))) return null;
+        return { row: await performCheckIn(netUnit.id, soft, face, true), location: where };
+      }
+      // Location is MANDATORY for every other attendance punch.
       const geo: Geo = await getCurrentPosition({ fresh: true });
 
       if (gated) {
@@ -370,6 +395,15 @@ export function useSelfPunch({
       let face = false;
       if (selfieRequired && isNativePlatform()) {
         face = await verifyFaceForAttendance("Attendance logout");
+      }
+      // Office network: same rule as log in — no location fix needed on the site's office internet.
+      const onNet = await officeNetworkUnits();
+      const netUnit = onNet.find((u) => u.id === punch.unit_id);
+      if (netUnit) {
+        const soft = await softPosition();
+        if (!(await confirmPunch("out", `${netUnit.name} (office network)`))) return null;
+        const photo = selfieRequired ? await takeSelfie("out", soft) : null;
+        return await checkOut(punch.id, soft, face, photo);
       }
       const geo = await getCurrentPosition({ fresh: true });
       // Log out follows the same geofence as log in: the site of today's punch, same
