@@ -305,6 +305,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
             </>
           ) : null}
         </div>
+        <ClientAgreementDetails unitId={unitId} variant="front" />
         {edit && !edit.direct && !edit.granted_until && !edit.pending && edit.last_rejected ? (
           <p className="mt-2 text-xs text-muted-foreground">Last edit request declined: “{edit.last_rejected}”</p>
         ) : null}
@@ -344,9 +345,6 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
             <div className="mb-1 flex items-center gap-2 text-sm font-semibold"><FileSignature className="h-4 w-4 text-primary" /> Agreement</div>
             <p className="mb-3 text-xs text-muted-foreground">The agreement our team sent and the client signed.</p>
             <ContractCopySection contractId={contract.id} kind="agreement" />
-            <div className="mb-2 mt-5 text-sm font-semibold">Agreement details</div>
-            <p className="mb-3 text-xs text-muted-foreground">Inception date, agreement period and the legal team's remarks.</p>
-            <ClientAgreementDetails unitId={unitId} />
           </div>
         ) : null}
 
@@ -840,5 +838,33 @@ function AskDialog({ title, description, placeholder, rpcName, contractId, done,
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Edit for people without direct contract edit: asks leadership (contract_edit_access); once allowed (7 days)
+ *  opens the whole contract form. Used in the full contract view (Clients & Contracts › View contract). */
+export function ContractEditAccess({ contractId, label }: { contractId: string; label: string }) {
+  const session = useHasSupabaseSession();
+  const qc = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const q = useQuery({
+    queryKey: ["crm", "client", contractId, "edit-status"], enabled: session && !!contractId,
+    queryFn: async (): Promise<EditStatus> => (await rpc("crm_contract_edit_status", { _contract: contractId })) as EditStatus,
+  });
+  return (
+    <>
+      <EditButton edit={q.data} onAsk={() => setAsking(true)} onEdit={() => setEditing(true)} />
+      {asking ? (
+        <AskDialog title="Ask to edit this contract" rpcName="crm_request_contract_edit" contractId={contractId}
+          description={`${label}. Leadership decides in Approvals; once allowed, Edit opens the whole contract form for 7 days.`}
+          placeholder="What needs to change and why (e.g. client asked for 2 more guards from 1 Jan)"
+          done="Sent to leadership — you can edit once they allow it" onClose={() => setAsking(false)} />
+      ) : null}
+      {editing ? (
+        <ContractEditDialogById contractId={contractId} onClose={() => setEditing(false)}
+          onSaved={() => { setEditing(false); void qc.invalidateQueries({ queryKey: ["crm", "client"] }); void qc.invalidateQueries({ queryKey: ["admin", "client-contracts"] }); }} />
+      ) : null}
+    </>
   );
 }

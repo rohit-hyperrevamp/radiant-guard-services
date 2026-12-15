@@ -1,5 +1,6 @@
 import { useDeferredValue, useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { Navigate, createFileRoute } from "@tanstack/react-router";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { useQuery } from "@tanstack/react-query";
 import { Eye } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -48,6 +49,13 @@ const STATUS_TONE: Record<string, string> = {
 };
 
 function ClientsPage() {
+  // Clients and Contracts are one list for Contracts viewers (owner 15-Dec).
+  const { can, isSuperAdmin, isLoading } = useCurrentPermissions();
+  if (!isLoading && (isSuperAdmin || can("contracts"))) return <Navigate to="/admin/contracts/client-contracts" replace />;
+  return <ClientsList />;
+}
+
+function ClientsList() {
   const session = useHasSupabaseSession();
   const q = useQuery({ queryKey: ["crm", "client-units"], queryFn: fetchClientUnits, enabled: session, staleTime: 5 * 60_000 });
   const rows = q.data ?? [];

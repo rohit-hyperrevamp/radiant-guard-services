@@ -1,5 +1,5 @@
 import { normalizeBaseComponents, normalizeFormulaLineBases } from "@/lib/base-components";
-import { ClientView } from "@/components/sales/ClientView";
+import { ClientView, ContractEditAccess } from "@/components/sales/ClientView";
 import { SalesViewToggle } from "@/components/sales/SalesViewToggle";
 import { addDaysISO, contractEndsWithin, todayIST } from "@/lib/contract-renewals";
 import {
@@ -3327,8 +3327,10 @@ function ClientContractsPage() {
   const [viewing, setViewing] = useState<
     (ClientContract & { unitName?: string; unitCode?: string; orgName?: string }) | null
   >(null);
-  // Client contracts open the shared client pop-up; prospects and HR executives (pay hidden) keep the classic view.
-  const wantsClientPopup = (c: ClientContract) => c.recordType === "client" && !!c.unitId;
+  // One list (owner 15-Dec): a client row offers View client (the client pop-up) or View contract (the full
+  // contract with its rate table, Edit inside). Prospects always open the contract view.
+  const [viewAs, setViewAs] = useState<"client" | "contract">("client");
+  const wantsClientPopup = (c: ClientContract) => c.recordType === "client" && !!c.unitId && viewAs === "client";
   const [renewalOnly, setRenewalOnly] = useState(false);
   // Set only by the dashboard link (?renewals=60): same end-date rule as its count.
   const [renewalDays, setRenewalDays] = useState<number | null>(null);
@@ -3569,10 +3571,10 @@ function ClientContractsPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Client Contracts"
-        eyebrow="Contracts"
+        title="Clients & Contracts"
+        eyebrow="Sales & Contracts"
         description={isHrReadOnly ? "View contracts across organisations and clients." : "Manage contracts across organisations and clients."}
-        crumbs={[{ label: "Contracts" }, { label: "Client Contracts" }]}
+        crumbs={[{ label: "Sales & Contracts" }, { label: "Clients & Contracts" }]}
         className="mb-0 sm:mb-0"
         actions={
           <>
@@ -3949,17 +3951,37 @@ function ClientContractsPage() {
                   </td>
                   <td className="px-5 py-3 text-right" data-col="actions">
                     <div className="inline-flex items-center gap-1">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-8 rounded-full px-3 text-xs"
-                        onClick={() => setViewing(c)}
-                        aria-label="View contract"
-                        title="View contract"
-                      >
-                        <Eye className="mr-1.5 h-3.5 w-3.5" />
-                        View
-                      </Button>
+                      {c.recordType === "client" && c.unitId ? (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button size="sm" variant="outline" className="h-8 rounded-full px-3 text-xs" aria-label="View client or contract">
+                              <Eye className="mr-1.5 h-3.5 w-3.5" />
+                              View
+                              <ChevronDown className="ml-1 h-3.5 w-3.5" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="min-w-44">
+                            <DropdownMenuItem onSelect={() => { setViewAs("client"); setViewing(c); }}>
+                              <Users className="mr-2 h-4 w-4" /> View client
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => { setViewAs("contract"); setViewing(c); }}>
+                              <FileText className="mr-2 h-4 w-4" /> View contract
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 rounded-full px-3 text-xs"
+                          onClick={() => { setViewAs("contract"); setViewing(c); }}
+                          aria-label="View contract"
+                          title="View contract"
+                        >
+                          <Eye className="mr-1.5 h-3.5 w-3.5" />
+                          View
+                        </Button>
+                      )}
                       <ContractRowMenu
                         contractId={c.id}
                         canDelete={canDelete}
@@ -4335,6 +4357,7 @@ function ContractViewDialog({
             {contract.orgName} · {contract.unitCode} {contract.unitName}
           </DialogDescription>
         </DialogHeader>
+        {contract.unitId ? <ClientAgreementDetails unitId={contract.unitId} variant="front" /> : null}
 
         <div className="grid gap-2 sm:grid-cols-3">
           <ViewRow label="Organisation" value={contract.orgName} />
@@ -4415,12 +4438,6 @@ function ContractViewDialog({
           </div>
         </div>
 
-        {contract.unitId ? (
-          <div className="rounded-xl border border-border p-3">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Agreement details — inception, agreement period & remarks</div>
-            <ClientAgreementDetails unitId={contract.unitId} />
-          </div>
-        ) : null}
 
         {isClient && contract.unitId ? (
           <ContractHistoryPanel unitId={contract.unitId} currentId={contract.id} />
@@ -4430,12 +4447,14 @@ function ContractViewDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
-          {canEdit && (
+          {canEdit ? (
             <Button onClick={() => onEdit(contract)}>
               <Edit2 className="mr-1.5 h-4 w-4" />
               Edit contract
             </Button>
-          )}
+          ) : isClient ? (
+            <ContractEditAccess contractId={contract.id} label={`${contract.unitName ?? "Client"} · ${contract.contractCode ?? ""}`} />
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -56,7 +56,6 @@ export function ContractCopySection({ contractId, kind = "contract" }: { contrac
     queryFn: async () => Boolean((await db.rpc("current_user_can_upload_agreement")).data),
   });
   const canUpload = kind === "agreement" ? isSuperAdmin || !!agreementQ.data : isSuperAdmin || canSub("contracts", "client_contracts", "edit");
-  const [signedOn, setSignedOn] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const q = useQuery({
@@ -96,7 +95,6 @@ export function ContractCopySection({ contractId, kind = "contract" }: { contrac
         file_name: file.name,
         sources: [{ file: file.name, label: text.source }],
         doc_kind: kind,
-        signed_on: kind === "agreement" && signedOn ? signedOn : null,
       });
       if (ins.error) {
         await supabase.storage.from(BUCKET).remove([path]);
@@ -123,12 +121,6 @@ export function ContractCopySection({ contractId, kind = "contract" }: { contrac
           if (f) void upload(f);
         }}
       />
-      {kind === "agreement" ? (
-        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          Signed on
-          <input type="date" value={signedOn} onChange={(e) => setSignedOn(e.target.value)} className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground" />
-        </label>
-      ) : null}
       <Button
         type="button"
         variant="outline"

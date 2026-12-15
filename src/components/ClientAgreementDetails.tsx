@@ -65,7 +65,7 @@ function shown(text: string | null, date: string | null) {
  * status and the legal team's remarks, kept apart from the contract's own start/end dates (payroll/invoice).
  * Read: Contracts view or Sales with Clients. Edit: whoever may upload the signed agreement.
  */
-export function ClientAgreementDetails({ unitId }: { unitId: string }) {
+export function ClientAgreementDetails({ unitId, variant = "full" }: { unitId: string; variant?: "full" | "front" }) {
   const session = useHasSupabaseSession();
   const qc = useQueryClient();
   const { isSuperAdmin, can } = useCurrentPermissions();
@@ -165,6 +165,44 @@ export function ClientAgreementDetails({ unitId }: { unitId: string }) {
       </div>
     </div>
   ) : null;
+
+  if (variant === "front") {
+    // Front page (owner 15-Dec): the latest agreement's inception date and period beside the contract, one line;
+    // the pencil opens the same editor. Older agreement records still show in the contract editor.
+    const r = rows[0];
+    if (q.isLoading) return null;
+    if (draft) return <div className="mt-3">{editor}</div>;
+    if (!r && !canEdit) return null;
+    const item = (label: string, value: string) => (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs">
+        <span className="text-muted-foreground">{label}</span><span className="font-medium tabular-nums">{value}</span>
+      </span>
+    );
+    return (
+      <div className="mt-3 space-y-1.5" data-agreement-front>
+        <div className="flex flex-wrap items-center gap-2">
+          {r ? (
+            <>
+              {item("Inception", shown(r.inception_text, r.inception_date))}
+              {item("Agreement start", shown(r.valid_from_text, r.valid_from))}
+              {item("Agreement end", shown(r.valid_to_text, r.valid_to))}
+              {r.document_type || r.agreement_status ? item("Agreement", [r.document_type, r.agreement_status].filter(Boolean).join(" · ")) : null}
+              {canEdit ? (
+                <Button type="button" variant="ghost" size="sm" className="h-7 rounded-full px-2" onClick={() => setDraft(toDraft(r))}>
+                  <Pencil className="mr-1 h-3.5 w-3.5" /> Edit dates
+                </Button>
+              ) : null}
+            </>
+          ) : (
+            <Button type="button" variant="outline" size="sm" className="h-7 rounded-full" onClick={() => setDraft({ ...blank })}>
+              <Plus className="mr-1.5 h-3.5 w-3.5" /> Add inception & agreement dates
+            </Button>
+          )}
+        </div>
+        {r?.remarks ? <p className="whitespace-pre-line text-xs text-muted-foreground"><span className="font-medium text-foreground">Remarks:</span> {r.remarks}</p> : null}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-2">

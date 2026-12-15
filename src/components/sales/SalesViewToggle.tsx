@@ -10,9 +10,10 @@ export function SalesViewToggle({ active }: { active: "prospects" | "clients" | 
   if (isLoading) return null;
   const tabs = [
     { key: "prospects", label: "Prospects", to: "/admin/sales/prospects", show: isSuperAdmin || can("sales_marketing") },
-    { key: "clients", label: "Clients", to: "/admin/sales/clients", show: isSuperAdmin || (can("sales_marketing") && canSub("sales_marketing", "clients")) },
-    { key: "contracts", label: "Contracts", to: "/admin/contracts/client-contracts", show: isSuperAdmin || can("contracts") },
-  ].filter((t) => t.show || t.key === active);
+    // Clients and Contracts are one list for anyone with Contracts view (owner 15-Dec); Sales-only people keep Clients.
+    { key: "clients", label: "Clients", to: "/admin/sales/clients", show: !isSuperAdmin && !can("contracts") && can("sales_marketing") && canSub("sales_marketing", "clients") },
+    { key: "contracts", label: "Clients & Contracts", to: "/admin/contracts/client-contracts", show: isSuperAdmin || can("contracts") },
+  ].filter((t) => t.show);
   if (tabs.length < 2) return null;
   const item = (on: boolean) =>
     cn("rounded-full px-5 py-2 text-sm font-semibold transition-colors",

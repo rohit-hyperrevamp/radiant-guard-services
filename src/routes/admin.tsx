@@ -144,10 +144,10 @@ type GroupItem = {
 const salesChildren: LeafItem[] = [
   { to: "/admin/sales/dashboard", label: "Sales Dashboard", icon: LayoutDashboard, sub: "dashboard" },
   { to: "/admin/sales/prospects", label: "Prospects", icon: Users, sub: "prospects" },
+  // One "Clients & Contracts" entry (owner 15-Dec): each row offers View client / View contract. The Sales-only
+  // Clients list shows only to people without Contracts view.
   { to: "/admin/sales/clients", label: "Clients", icon: FileText, sub: "clients" },
-  // Contracts live here too (owner 15-Dec): one place for sales and contracts. A contracts-only person sees
-  // just this entry — no prospects, no sales dashboard; sales people see it only with Contracts access.
-  { to: "/admin/contracts/client-contracts", label: "Contracts", icon: Files, module: "contracts" },
+  { to: "/admin/contracts/client-contracts", label: "Clients & Contracts", icon: Files, module: "contracts" },
 ];
 
 // Hiring hub: everything from a job opening to the first day (and coming back), in one place.
@@ -675,7 +675,7 @@ function AdminLayout() {
           const m = c.module ?? subModule;
           if (!can(m)) return false;
           return !c.sub || canSub(m, c.sub);
-        });
+        }).filter((c) => !(c.to === "/admin/sales/clients" && (isSuperAdmin || can("contracts"))));
         return { ...g, children: filtered };
       });
 
