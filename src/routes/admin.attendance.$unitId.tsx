@@ -5345,7 +5345,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             onClick={handleClearAll}
             disabled={!editable || clearingAll}
             title={editable ? "Delete every attendance entry on this sheet" : "Sheet locked"}
-            className="col-span-1 h-10 w-full shrink-0 rounded-full text-destructive hover:text-destructive sm:w-10 sm:rounded-xl"
+            className="col-span-1 h-10 w-full shrink-0 rounded-full text-destructive hover:text-destructive max-sm:!border max-sm:!border-border max-sm:!bg-card max-sm:!text-destructive max-sm:!shadow-sm sm:w-10 sm:rounded-xl"
           >
             {clearingAll ? (
               <Loader2 className="h-4 w-4 animate-spin" />

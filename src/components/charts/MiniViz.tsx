@@ -60,7 +60,7 @@ export function MiniDotMatrix({
   return (
     <div
       className={cn("grid w-full min-w-0 gap-[4px]", className)}
-      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, ${size}px))` }}
+      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, ${size}px))`, justifyContent: "space-between" }}
       role="img"
       aria-label={label}
     >

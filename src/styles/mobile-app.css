@@ -868,7 +868,7 @@ html[data-mobile-app] [data-period-controls] {
 }
 html[data-mobile-app] [data-period-controls] > :first-child { grid-column: 1 / -1; width: 100%; }
 html[data-mobile-app] [data-period-controls] > :nth-child(2):last-child { grid-column: 1 / -1; }
-html[data-mobile-app] [data-period-controls] > :nth-child(2) { width: 100%; justify-content: space-between; }
+html[data-mobile-app] [data-period-controls] > :nth-child(2) { width: 100%; max-width: none !important; justify-content: space-between; }
 html[data-mobile-app] [data-period-controls] > :nth-child(3) { width: 44px; height: 44px; padding: 0; }
 
 /* Owner 16-Dec review: a grid with no base column count gets one implicit column sized to its widest
@@ -886,4 +886,15 @@ html[data-mobile-app] [data-period-controls] > :nth-child(3) { width: 44px; heig
 html[data-mobile-app] .page-enter > :is([class*="p-"], [class*="px-"]) {
   padding-left: 0 !important;
   padding-right: 0 !important;
+}
+
+/* A span-2 child in a one-column phone grid would add a hidden second column and squeeze the
+   real one to a sliver (dashboard tiles overlapped). One-column grids keep every child in it. */
+@media (max-width: 767px) {
+  html[data-mobile-app] .grid:not([class^="grid-cols-"]):not([class*=" grid-cols-"]):not([class*="grid-template"]):not([style*="grid-template"]) > [class*="col-span-"] {
+    grid-column: auto / span 1 !important;
+  }
+}
+@media (max-width: 479px) {
+  html[data-mobile-app] .grid.grid-cols-1 > [class*="col-span-"] { grid-column: auto / span 1 !important; }
 }

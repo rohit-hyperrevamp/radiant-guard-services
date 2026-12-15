@@ -156,7 +156,7 @@ export function TaskCreateDialog({
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Complete by">
-              <div className="grid grid-cols-[1fr_7.5rem] gap-2">
+              <div className="grid grid-cols-[minmax(0,1fr)_8.75rem] gap-2">
                 <Input
                   type="date"
                   aria-label="Due date"
