@@ -67,6 +67,7 @@ import { EmployeePicker } from "@/components/EmployeePicker";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { ROLE_KEYS } from "@/lib/role-keys";
+import { CLIENT_SETUP_STEP, clientSetupMissing } from "@/lib/deal-client-setup";
 import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFormStep } from "@/components/GuidedForm";
 import { resolvePt, usePincodeRanges, usePtSlabs } from "@/lib/pt-lookup";
 import { pickEsicBranchId } from "@/lib/esic-auto-map";
@@ -794,6 +795,7 @@ export function UnitFormDialog({
   units,
   onSubmit,
   dealSetup = false,
+  dealGstRequired = true,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -802,6 +804,8 @@ export function UnitFormDialog({
   onSubmit: (data: Omit<Unit, "id">) => Promise<{ error: string | null; id: string | null }>;
   /** Filling a new client from a sales deal: organisation and status are fixed (approval switches the site on). */
   dealSetup?: boolean;
+  /** Deal setup only: the contract charges GST, so the client's GSTIN is required. */
+  dealGstRequired?: boolean;
 }) {
   const { branches } = useBranches();
   const { customers } = useCustomers();
@@ -1205,7 +1209,10 @@ export function UnitFormDialog({
     if (key === "inclusions" && !form.uniformIncluded && !(Number(form.uniformFeeAmount) > 0)) return "Enter the uniform fee";
     return null;
   };
+  // Deal setup: the same checklist the database uses before the deal can go to leadership.
+  const dealMissing = dealSetup ? clientSetupMissing(form, dealGstRequired) : [];
   const isStepComplete = (key: string): boolean => {
+    if (dealSetup && key !== "review" && dealMissing.some((m) => CLIENT_SETUP_STEP[m] === key)) return false;
     if (["organization", "details", "billing", "inclusions"].includes(key)) return !validateStep(key);
     if (key === "deployment") return form.shippingSameAsBilling || form.shippingSameAsOrg || Boolean(form.shippingAddress1.trim());
     if (key === "statutory" || key === "mappings") return true;
@@ -1242,6 +1249,20 @@ export function UnitFormDialog({
             <div className="mb-4 rounded-xl border border-accent/30 bg-accent/5 px-4 py-3 text-sm">
               <div className="font-semibold text-foreground">New client from a deal — {form.code}</div>
               <div className="text-xs text-muted-foreground">Fill every step, then save. It switches on with its contract when leadership approves the deal.</div>
+              {dealMissing.length ? (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-semibold text-amber-800 dark:text-amber-200">Still needed:</span>
+                  {dealMissing.map((m) => (
+                    <button key={m} type="button" onClick={() => setStepKey(CLIENT_SETUP_STEP[m] ?? stepKey)}
+                      className="rounded-full px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:text-amber-100"
+                      style={{ background: "color-mix(in oklab, #f59e0b 18%, var(--card))", boxShadow: "inset 0 0 0 1px color-mix(in oklab, #f59e0b 45%, transparent)" }}>
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">Everything needed is filled — save, then send the deal to leadership.</div>
+              )}
             </div>
           ) : null}
           {/* Client status sits above every step so it is never buried inside Client details. */}

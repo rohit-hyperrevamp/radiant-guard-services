@@ -809,7 +809,7 @@ export function DealClientSetupDialog({ unitId, onClose }: { unitId: string; onC
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["crm", "setup-unit", unitId],
-    queryFn: () => crmRpc<UnitRow>("crm_setup_unit", { _unit: unitId }),
+    queryFn: () => crmRpc<UnitRow & { _gst_option?: string | null }>("crm_setup_unit", { _unit: unitId }),
     staleTime: 0,
   });
   useEffect(() => { if (q.error) { toast.error(errorText(q.error, "Could not open the client")); onClose(); } }, [q.error, onClose]);
@@ -819,6 +819,7 @@ export function DealClientSetupDialog({ unitId, onClose }: { unitId: string; onC
     <UnitFormDialog
       open
       dealSetup
+      dealGstRequired={(q.data?._gst_option ?? "csgst") !== "none"}
       editing={unit}
       units={[]}
       onOpenChange={(o) => { if (!o) onClose(); }}
