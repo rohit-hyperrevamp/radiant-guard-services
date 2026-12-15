@@ -15,7 +15,6 @@ import { shouldRedirect } from "@/lib/notification-routing";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { NotificationDetailDialog } from "@/components/NotificationDetailDialog";
 import { markReadInCache } from "@/components/NotificationTabs";
-import { cn } from "@/lib/utils";
 
 const NQK = ["notifications", "mine"] as const;
 const SHOWN_KEY = "radiant.notifications.slid";
@@ -68,7 +67,7 @@ export function NotificationSlideIn() {
   return (
     <>
       {cards.length > 0 && createPortal(
-        <div className="pointer-events-none fixed inset-x-3 top-3 z-[130] flex flex-col items-end gap-2 sm:inset-x-auto sm:right-5 sm:top-[92px] sm:w-[min(24rem,calc(100vw-2rem))]"
+        <div className="pointer-events-none fixed inset-x-3 top-3 z-[130] flex flex-col items-end gap-3 sm:inset-x-auto sm:right-5 sm:top-[92px] sm:w-[min(24rem,calc(100vw-2rem))]"
           aria-live="polite" data-notification-slide-ins>
           {cards.map((n) => <SlideCard key={n.id} n={n} onOpen={() => void open(n)} onClose={() => dismiss(n.id)} />)}
         </div>,
@@ -89,25 +88,36 @@ function SlideCard({ n, onOpen, onClose }: { n: Notification; onOpen: () => void
     const t = window.setTimeout(() => close.current(), SHOW_MS);
     return () => window.clearTimeout(t);
   }, [paused]);
+  const ago = timeAgo(n.createdAt);
   return (
     <div role="status" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
-      className={cn("pointer-events-auto relative w-full overflow-hidden rounded-[18px] border border-primary/40 bg-card text-foreground shadow-2xl",
-        "ring-4 ring-primary/15 animate-in slide-in-from-right-8 fade-in-0 duration-300 ease-out")}>
-      <span className="absolute inset-y-0 left-0 w-1 bg-primary" aria-hidden />
-      <button type="button" onClick={onOpen} className="flex w-full items-start gap-3 py-3 pl-4 pr-10 text-left">
-        <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/15 text-primary"><Bell className="h-4 w-4" /></span>
+      data-paused={paused ? "true" : "false"} style={{ ["--notice-ms" as string]: `${SHOW_MS}ms` }}
+      className="notice-glass pointer-events-auto w-full overflow-hidden">
+      <button type="button" onClick={onOpen} className="relative z-[1] flex w-full items-start gap-3.5 pb-5 pl-4 pr-11 pt-4 text-left">
+        <span className="notice-glass__icon shrink-0"><Bell className="h-[18px] w-[18px]" /></span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">New notification</span>
-          <span className="mt-0.5 block text-sm font-semibold leading-snug">{n.title || "Notification"}</span>
-          {n.message ? <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{n.message}</span> : null}
-          <span className="mt-1.5 inline-flex items-center gap-0.5 text-xs font-medium text-primary">Open <ChevronRight className="h-3.5 w-3.5" /></span>
+          <span className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-accent">
+            <span className="h-1.5 w-1.5 rounded-full bg-accent shadow-[0_0_8px_var(--accent)]" aria-hidden />
+            New notification{ago ? <span className="font-medium normal-case tracking-normal text-muted-foreground">· {ago}</span> : null}
+          </span>
+          <span className="mt-1 block text-[15px] font-semibold leading-snug">{n.title || "Notification"}</span>
+          {n.message ? <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-muted-foreground">{n.message}</span> : null}
+          <span className="notice-glass__open mt-2.5">Open <ChevronRight className="h-3.5 w-3.5" /></span>
         </span>
       </button>
       <button type="button" aria-label="Dismiss" onClick={onClose}
-        className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground">
-        <X className="h-4 w-4" />
+        className="absolute right-2.5 top-2.5 z-[2] grid h-7 w-7 place-items-center rounded-full bg-foreground/5 text-muted-foreground backdrop-blur hover:bg-foreground/10 hover:text-foreground">
+        <X className="h-3.5 w-3.5" />
       </button>
-      {!paused ? <span className="absolute bottom-0 left-0 h-0.5 bg-primary/60" style={{ animation: `slidein-countdown ${SHOW_MS}ms linear forwards` }} aria-hidden /> : null}
+      <span className="notice-glass__timer" aria-hidden><span /></span>
     </div>
   );
+}
+
+function timeAgo(iso: string): string {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (!Number.isFinite(m) || m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h} h ago` : "";
 }

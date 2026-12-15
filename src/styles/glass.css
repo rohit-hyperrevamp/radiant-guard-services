@@ -207,3 +207,125 @@ html[data-mobile-app][data-has-fab] main[data-admin-scroll] {
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   [data-glass] { background: var(--frame) !important; }
 }
+
+/* ---------------------------------------------------------------- */
+/* Slide-in notification (NotificationSlideIn) — floating glass card  */
+/* ---------------------------------------------------------------- */
+.notice-glass {
+  position: relative;
+  isolation: isolate;
+  border-radius: 22px;
+  color: var(--foreground);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in oklab, var(--accent) 16%, transparent) 0%, transparent 55%),
+    color-mix(in oklab, var(--card) 62%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  backdrop-filter: blur(28px) saturate(190%);
+  box-shadow:
+    0 24px 60px -20px rgb(15 23 42 / 0.45),
+    0 8px 24px -12px color-mix(in oklab, var(--accent) 45%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.35);
+  animation: notice-in 520ms var(--spring) both;
+}
+.dark .notice-glass {
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in oklab, var(--accent) 22%, transparent) 0%, transparent 55%),
+    color-mix(in oklab, var(--card) 48%, transparent);
+  box-shadow:
+    0 28px 70px -18px rgb(0 0 0 / 0.75),
+    0 10px 30px -12px color-mix(in oklab, var(--accent) 55%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.10);
+}
+/* Edge-lit rim, like the dock and sidebar. */
+.notice-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(150deg, var(--glass-rim-a) 0%, var(--glass-rim-b) 40%, var(--glass-rim-b) 60%, var(--glass-rim-c) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 3;
+}
+/* Specular sheen across the top-left. */
+.notice-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--glass-sheen);
+  pointer-events: none;
+  z-index: 0;
+}
+.notice-glass__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  color: #fff;
+  background: linear-gradient(140deg, var(--accent), color-mix(in oklab, var(--accent) 55%, #06b6d4));
+  box-shadow: 0 8px 20px -8px color-mix(in oklab, var(--accent) 80%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.35);
+}
+.notice-glass__icon::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 17px;
+  border: 2px solid color-mix(in oklab, var(--accent) 45%, transparent);
+  animation: notice-ping 1.8s ease-out infinite;
+}
+.notice-glass__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 999px;
+  padding: 4px 10px 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  transition: background 160ms ease, transform 200ms var(--spring);
+}
+.notice-glass:hover .notice-glass__open { background: color-mix(in oklab, var(--accent) 24%, transparent); transform: translateX(2px); }
+.notice-glass__timer {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 8px;
+  height: 3px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  z-index: 2;
+}
+.notice-glass__timer > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), color-mix(in oklab, var(--accent) 40%, #06b6d4));
+  transform-origin: left center;
+  animation: notice-countdown var(--notice-ms, 12000ms) linear forwards;
+}
+.notice-glass[data-paused="true"] .notice-glass__timer > span { animation-play-state: paused; }
+@keyframes notice-in {
+  from { opacity: 0; transform: translateX(36px) scale(0.96); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes notice-ping {
+  0% { opacity: 0.9; transform: scale(0.92); }
+  80%, 100% { opacity: 0; transform: scale(1.25); }
+}
+@keyframes notice-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (max-width: 639px) {
+  .notice-glass { animation-name: notice-in-top; }
+  @keyframes notice-in-top { from { opacity: 0; transform: translateY(-24px) scale(0.97); } to { opacity: 1; transform: none; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notice-glass, .notice-glass__icon::after { animation: none; }
+  .notice-glass__timer > span { animation-duration: var(--notice-ms, 12000ms); }
+}
