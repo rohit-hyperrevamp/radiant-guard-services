@@ -3,6 +3,7 @@ import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
 import { DepartmentTeamCard } from '@/components/DepartmentTeamCard';
 import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
 import { readDashboardFinance } from "@/lib/finance-summary-read";
+import { TeamOverview } from "@/components/dashboard/TeamOverview";
 import { TileNumber } from "@/components/TileNumber";
 import { AdminFieldOfficerUnitsCard } from "@/components/AdminFieldOfficerUnitsCard";
 import { AdminEscalationRequestsCard } from "@/components/AdminEscalationRequestsCard";
@@ -459,6 +460,8 @@ function DashboardPage() {
   const showDriverDashboard =
     showTransportDashboard && meProfile.designation.trim().toLowerCase() === "driver";
   const showHrExecutiveDashboard = roleKey === ROLE_KEYS.HR_EXECUTIVE;
+  // HR / Finance team band (owner 16-Dec) on top of the permission-driven dashboard.
+  const teamOverview: "hr" | "finance" | null = roleKey === "hr" ? "hr" : roleKey === "finance" || roleKey === "accounts" ? "finance" : null;
   // Payroll team: homepage is the payroll lifecycle for the selected window only.
   const showPayrollDashboard = roleKey === ROLE_KEYS.PAYROLL;
   // Operations focus: Radar access without payroll/invoicing. Their homepage is
@@ -1264,6 +1267,7 @@ function DashboardPage() {
             description="Your assigned clients, payroll schedules, dividing factors and salary-slip requirements."
             crumbs={[{ label: "Dashboard" }]}
           />
+          <TeamOverview team="hr" />
           <HrExecutiveDashboard />
           <MyPendingAndInterviews />
           <div className="my-4 grid min-h-[124px] grid-cols-1 empty:hidden sm:min-h-[172px]"><DocumentFollowupPanel tile /></div>
@@ -1504,6 +1508,7 @@ function DashboardPage() {
             </div>
           </div>
 
+          {teamOverview && <TeamOverview team={teamOverview} />}
           {!opsFocus && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}

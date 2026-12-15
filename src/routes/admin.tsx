@@ -631,7 +631,6 @@ function AdminLayout() {
         // Leadership-only analytics surfaces — hidden from field officers and
         // the operations team (their scope is sites, visits and deployments).
         if (g.key === "compliance") {
-          if (roleKey === "hr_executive") return false;
           if (isFieldOfficer || (roleKey && OPERATIONS_ROLES.has(roleKey))) return false;
           // Compliance registers are built from the payroll ledger (salary money): follow Payroll access
           // or an explicit Compliance grant in Access Control.
@@ -640,7 +639,6 @@ function AdminLayout() {
         // Client/organization masters are leadership surfaces — never for field officers.
         if (g.key === "org-manager" || g.key === "unit-manager") {
           if (isFieldOfficer) return false;
-          if (roleKey === "hr_executive" && g.key === "org-manager") return false;
         }
         // Sales & Marketing CRM: Super Admin only until a role is granted sales_marketing.
         // Sales & Contracts: sales people (sales_marketing) and contracts people (contracts) — the children
