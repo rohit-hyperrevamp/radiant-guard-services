@@ -152,12 +152,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 const THEME_BOOT = `(function(){try{var t=localStorage.getItem("radiant.theme");var d=t==="dark";var r=document.documentElement;if(d)r.classList.add("dark");r.style.colorScheme=d?"dark":"light";r.style.backgroundColor=d?"#0e0e0f":"#f1f1f1";var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?"#0e0e0f":"#f1f1f1");}catch(e){}})();`;
 
+// Right after a deploy the new page can arrive a few seconds before its /assets files reach the
+// edge; those 404s are uncached, so one delayed reload heals the page instead of leaving it blank.
+const ASSET_RETRY = `(function(){var K="radiant.assetRetry";function heal(){try{var l=+sessionStorage.getItem(K)||0;if(Date.now()-l<60000)return;sessionStorage.setItem(K,String(Date.now()));}catch(e){return;}setTimeout(function(){location.reload();},3000);}window.addEventListener("error",function(e){var t=e&&e.target;var u=t&&(t.src||t.href)||"";if(t&&(t.tagName==="SCRIPT"||t.tagName==="LINK")&&u.indexOf("/assets/")>-1)heal();},true);window.addEventListener("unhandledrejection",function(e){var m=String(e&&e.reason&&(e.reason.message||e.reason)||"");if(/dynamically imported module|Importing a module script failed|Unable to preload CSS/i.test(m))heal();});})();`;
+
 function RootShell({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* Apply the saved theme before the first paint, so a reload never flashes light in dark mode. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+        <script dangerouslySetInnerHTML={{ __html: ASSET_RETRY }} />
         <HeadContent />
       </head>
       <body>
