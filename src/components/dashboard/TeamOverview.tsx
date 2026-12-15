@@ -46,14 +46,14 @@ export function TeamOverview({ team }: { team: "hr" | "finance" }) {
         <h2 className="text-base font-semibold">{team === "hr" ? "HR overview" : "Finance overview"}</h2>
         <span className="text-xs text-muted-foreground">Clients, contracts and people across the company</span>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {tiles.map((t) => (
           <Link
             key={t.key}
             to={t.to as never}
             search={t.search as never}
             className={cn(
-              "group flex min-h-[148px] min-w-0 flex-col justify-between rounded-[24px] p-4 transition-transform active:scale-[0.98]",
+              "group flex min-h-[140px] min-w-0 @container flex-col justify-between rounded-[24px] p-4 transition-transform active:scale-[0.98]",
               t.dark ? "bg-ink text-ink-foreground" : "bg-card text-foreground shadow-sm ring-1 ring-border/50",
             )}
           >
