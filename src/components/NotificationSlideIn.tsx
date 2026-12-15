@@ -1,5 +1,6 @@
 // Slide-in notices (owner 15-Dec): every NEW notification also slides in at the top-right of the screen
-// (top on phones) as a highlighted card, so nothing waits unseen behind the bell. Mounted once in admin.tsx;
+// (top on phones) as a highlighted card, so nothing waits unseen behind the bell — once per notice per device,
+// including ones that came while the app was closed (last 24 h). Mounted once in admin.tsx;
 // it reads the same cached list as the bell (["notifications","mine"], polled every minute), so no extra
 // requests. Click = open it exactly like the bell does (mark read → its page, e.g. the approval with the full
 // overview); × or 12 seconds dismisses (hover pauses). Up to three at a time, newest on top.
@@ -17,6 +18,13 @@ import { markReadInCache } from "@/components/NotificationTabs";
 import { cn } from "@/lib/utils";
 
 const NQK = ["notifications", "mine"] as const;
+const SHOWN_KEY = "radiant.notifications.slid";
+function loadShown(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(SHOWN_KEY) ?? "[]") as string[]); } catch { return new Set(); }
+}
+function saveShown(ids: Set<string>) {
+  try { localStorage.setItem(SHOWN_KEY, JSON.stringify([...ids].slice(-200))); } catch { /* storage full / private mode */ }
+}
 const SHOW_MS = 12_000;
 const MAX = 3;
 
@@ -33,11 +41,15 @@ export function NotificationSlideIn() {
   const [cards, setCards] = useState<Notification[]>([]);
   const [detail, setDetail] = useState<Notification | null>(null);
 
+  // Each unread notice slides in ONCE per device — also one that arrived while the app was closed (last 24 h);
+  // the ids already shown are kept in localStorage so a reload never repeats them.
   useEffect(() => {
-    if (items.length === 0 && seen.current === null) return;
-    if (seen.current === null) { seen.current = new Set(items.map((n) => n.id)); return; } // first load: no slide-ins for old notices
-    const fresh = items.filter((n) => !n.readAt && !seen.current!.has(n.id));
+    if (items.length === 0) return;
+    if (seen.current === null) seen.current = loadShown();
+    const since = Date.now() - 24 * 3_600_000;
+    const fresh = items.filter((n) => !n.readAt && !seen.current!.has(n.id) && new Date(n.createdAt).getTime() >= since);
     for (const n of items) seen.current.add(n.id);
+    saveShown(seen.current);
     if (fresh.length) setCards((c) => [...fresh, ...c].slice(0, MAX));
   }, [items]);
 
