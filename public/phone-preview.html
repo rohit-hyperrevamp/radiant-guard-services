@@ -37,12 +37,6 @@
   <input id="path" value="/admin/dashboard" spellcheck="false" />
   <button class="primary" id="go">Open in both</button>
   <button id="reload">Reload</button>
-  <select id="theme" title="Light / dark mode" style="padding:8px 12px;border-radius:999px;border:1px solid #334155;background:#1e293b;color:#e2e8f0">
-    <option value="app">Theme: as in the app</option>
-    <option value="light">Both light</option>
-    <option value="dark">Both dark</option>
-    <option value="split">Android light · iPhone dark</option>
-  </select>
 </header>
 <div class="quick" id="quick"></div>
 <div class="stage">
@@ -63,21 +57,6 @@
   document.getElementById("reload").onclick = () => { try { a.contentWindow.location.reload(); i.contentWindow.location.reload(); } catch { open(path.value); } };
   const q = document.getElementById("quick");
   for (const [label, p] of quick) { const b = document.createElement("button"); b.textContent = label; b.onclick = () => open(p); q.appendChild(b); }
-  // Light / dark per phone: applied inside each frame after every page load and kept if the app re-applies its own.
-  const themeSel = document.getElementById("theme");
-  themeSel.value = localStorage.getItem("radiant.preview.theme") || "app";
-  const wanted = (frame) => { const v = themeSel.value; if (v === "app") return null; if (v === "split") return frame === a ? "light" : "dark"; return v; };
-  const applyTheme = (frame) => {
-    const t = wanted(frame);
-    let d; try { d = frame.contentDocument; } catch { return; }
-    if (!d || !t) return;
-    const root = d.documentElement;
-    const set = () => { if (root.classList.contains("dark") !== (t === "dark")) root.classList.toggle("dark", t === "dark"); root.style.backgroundColor = t === "dark" ? "#0e0e0f" : "#f1f1f1"; };
-    set();
-    if (!root.__previewObs) { root.__previewObs = new MutationObserver(() => { const tt = wanted(frame); if (tt && root.classList.contains("dark") !== (tt === "dark")) root.classList.toggle("dark", tt === "dark"); }); root.__previewObs.observe(root, { attributes: true, attributeFilter: ["class"] }); }
-  };
-  for (const f of [a, i]) f.addEventListener("load", () => { applyTheme(f); setTimeout(() => applyTheme(f), 1500); });
-  themeSel.onchange = () => { localStorage.setItem("radiant.preview.theme", themeSel.value); if (themeSel.value === "app") { open(path.value); return; } applyTheme(a); applyTheme(i); };
   // Fit both phones to the window height.
   const fit = () => { const h = window.innerHeight - 150; for (const id of ["fa", "fi"]) { const f = document.getElementById(id); const s = Math.min(1, h / (f.offsetHeight || 940)); f.style.transform = `scale(${s})`; f.parentElement.style.height = (f.offsetHeight * s + 24) + "px"; } };
   window.addEventListener("resize", fit); setTimeout(fit, 50);
