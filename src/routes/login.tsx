@@ -125,10 +125,24 @@ function LoginPage() {
   }, [resendIn]);
 
   const phoneValid = /^\d{10}$/.test(phone);
+  const previewRef = useRef(false);
+
+  // ?preview=otp (training videos): the code screen for a sample number — no server call, no SMS.
+  useEffect(() => {
+    try {
+      if (new URLSearchParams(window.location.search).get("preview") !== "otp") return;
+      previewRef.current = true;
+      setPhone("9876543210");
+      setStep("otp");
+      setResendIn(30);
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   async function sendOtp(e?: React.FormEvent) {
     e?.preventDefault();
-    if (!phoneValid || sending) return;
+    if (!phoneValid || sending || previewRef.current) return;
     setSending(true);
     setError(null);
     const isResend = step === "otp";
@@ -186,7 +200,7 @@ function LoginPage() {
 
   async function handleVerify(value?: string) {
     const code = value ?? otp;
-    if (code.length !== OTP_LENGTH || verifyInFlightRef.current) return;
+    if (code.length !== OTP_LENGTH || verifyInFlightRef.current || previewRef.current) return;
     verifyInFlightRef.current = true;
     setVerifying(true);
     try {

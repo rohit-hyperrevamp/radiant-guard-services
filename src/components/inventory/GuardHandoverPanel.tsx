@@ -45,6 +45,7 @@ import {
   type HolderType,
   type QtyLine,
   type ReturnReason,
+  type VerifyResult,
 } from "@/lib/inventory-api";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { Button } from "@/components/ui/button";
@@ -172,6 +173,15 @@ export function GuardHandoverPanel({
   const [guardId, setGuardId] = useState<string | null>(initialGuardId ?? null);
   const [batchId, setBatchId] = useState<string | null>(resumeBatchId ?? null);
   const [done, setDone] = useState<{ batch: HandoverBatch | null } | null>(null);
+  // ?preview=handover (training videos): the code step with a sample guard — nothing is read or saved.
+  const [sample, setSample] = useState<HandoverBatch | null>(null);
+  useEffect(() => {
+    try {
+      if (new URLSearchParams(window.location.search).get("preview") === "handover") setSample(PREVIEW_BATCH);
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const choices = useMemo(() => (holder ? [holder] : holderChoices ?? []), [holder, holderChoices]);
   const [holderKey, setHolderKey] = useState<string>("");
@@ -195,6 +205,8 @@ export function GuardHandoverPanel({
   let body: React.ReactNode;
   if (done) {
     body = <DoneStep batch={done.batch} onNext={reset} />;
+  } else if (sample) {
+    body = <WaitingStep batchId="preview" sample={sample} onCompleted={(b) => setDone({ batch: b })} onCancelled={() => setSample(null)} />;
   } else if (batchId) {
     body = (
       <WaitingStep
@@ -707,19 +719,30 @@ function GuardStep({
 
 // ------------------------------------------------------- step 4: waiting --
 
+const PREVIEW_BATCH: HandoverBatch = {
+  batch_id: "preview", guard_id: "preview", guard_name: "Ramesh Kumar", holder_type: "field_officer", holder_id: "preview",
+  holder_name: "My stock", status: "waiting", created_at: new Date(0).toISOString(), code_shown: true,
+  lines: [
+    { kind: "issue", item_id: "a", item_name: "Full Shirt", colour: "Black", size_value: "40", qty: 2, reason: "", issue_price: null },
+    { kind: "issue", item_id: "b", item_name: "Trouser", colour: "Black", size_value: "34", qty: 2, reason: "", issue_price: null },
+  ],
+};
+
 function WaitingStep({
   batchId,
+  sample,
   onCompleted,
   onCancelled,
 }: {
   batchId: string;
+  sample?: HandoverBatch;
   onCompleted: (b: HandoverBatch | null) => void;
   onCancelled: () => void;
 }) {
   const hasSession = useHasSupabaseSession();
   const batch = useQuery({
     queryKey: ["inv", "handover-batch", batchId],
-    enabled: hasSession,
+    enabled: hasSession && !sample,
     refetchInterval: 10_000,
     queryFn: () => handoverBatch(batchId),
   });
@@ -727,7 +750,7 @@ function WaitingStep({
   const [problem, setProblem] = useState<{ error: string; attempts_left?: number } | null>(null);
   const finished = useRef(false);
 
-  const b = batch.data ?? null;
+  const b = sample ?? batch.data ?? null;
   useEffect(() => {
     if (!b || finished.current) return;
     if (b.status === "completed") {
@@ -741,9 +764,12 @@ function WaitingStep({
   }, [b, onCompleted, onCancelled]);
 
   const verify = useMutation({
-    mutationFn: () => verifyHandover(batchId, code),
+    mutationFn: () => (sample ? Promise.resolve({ ok: true } as VerifyResult) : verifyHandover(batchId, code)),
     onSuccess: async (res) => {
-      if (res.ok) {
+      if (res.ok && sample) {
+        finished.current = true;
+        onCompleted({ ...sample, status: "completed" });
+      } else if (res.ok) {
         finished.current = true;
         const fresh = await handoverBatch(batchId).catch(() => b);
         toast.success("Done — hand-over complete");
@@ -766,7 +792,7 @@ function WaitingStep({
     onError: (e: Error) => toast.error(e.message),
   });
 
-  if (batch.isLoading) return <div className="h-48 animate-pulse rounded-[18px] bg-muted" />;
+  if (!sample && batch.isLoading) return <div className="h-48 animate-pulse rounded-[18px] bg-muted" />;
   if (batch.isError || !b) {
     return (
       <div className="space-y-3">
