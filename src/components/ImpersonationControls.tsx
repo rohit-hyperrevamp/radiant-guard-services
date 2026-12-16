@@ -46,7 +46,7 @@ function FilterSelect({
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={ALL} textValue={allLabel}>{allLabel}</SelectItem>
-        {options.map((o) => (
+        {options.filter((o) => o.value && o.value.trim()).map((o) => (
           <SelectItem key={o.value} value={o.value} textValue={o.label}>
             <span className="flex w-full items-center justify-between gap-3">
               <span className="truncate">{o.label}</span>

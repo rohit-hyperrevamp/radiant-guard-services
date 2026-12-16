@@ -183,7 +183,8 @@ export const impersonationFilterOptions = createServerFn({ method: "POST" })
     const { data: counts, error } = countsRes;
     if (error) throw new Error(error.message);
     const c = (counts ?? {}) as Record<"roles" | "departments" | "designations", { k: string; c: number }[]>;
-    const toMap = (list?: { k: string; c: number }[]) => new Map((list ?? []).map((r) => [String(r.k), Number(r.c)]));
+    const toMap = (list?: { k: string; c: number }[]) =>
+      new Map((list ?? []).filter((r) => String(r.k ?? "").trim()).map((r) => [String(r.k), Number(r.c)]));
     const roleCount = toMap(c.roles);
     const deptCount = toMap(c.departments);
     const desigCount = toMap(c.designations);
