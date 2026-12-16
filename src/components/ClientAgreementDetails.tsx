@@ -88,6 +88,15 @@ export function ClientAgreementDetails({ unitId, variant = "full" }: { unitId: s
       return (data ?? []) as ClientAgreementRow[];
     },
   });
+  // Inception falls back to the client's onboarding date (units.onboarding_date, filled from Pages 17-Dec) when no
+  // agreement record carries one.
+  const unitQ = useQuery({
+    queryKey: ["unit-onboarding-date", unitId], enabled: session && !!unitId && variant === "front", staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data } = await db.from("units").select("onboarding_date").eq("id", unitId).maybeSingle();
+      return (data?.onboarding_date as string | null | undefined) ?? null;
+    },
+  });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -186,7 +195,7 @@ export function ClientAgreementDetails({ unitId, variant = "full" }: { unitId: s
             )
           ) : null}
         >
-          <Fact label="Inception">{r ? shown(r.inception_text, r.inception_date) : ""}</Fact>
+          <Fact label="Inception">{r && (r.inception_text || r.inception_date) ? shown(r.inception_text, r.inception_date) : unitQ.data ? shown(null, unitQ.data) : ""}</Fact>
           <Fact label="Document">{r?.document_type ?? ""}</Fact>
           <Fact label="Agreement status">{r?.agreement_status ?? ""}</Fact>
           <Fact label="Signed copy">{r?.file_name ? "Attached" : r ? "Not attached" : ""}</Fact>
