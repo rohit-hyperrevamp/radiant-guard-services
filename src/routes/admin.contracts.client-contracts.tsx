@@ -262,6 +262,8 @@ type ClientContract = {
   experienceRates?: boolean;
   /** Service up to this many months = Regular rate; beyond = Increment rate. */
   experienceMonths?: number;
+  /** Billing earnings/contributions missing from a role's salary are added to its salary employer contributions on save (DB trigger). */
+  salaryFillFromBilling?: boolean;
   /** Invoice: show a custom per-hour Extra Duty rate as days (rate × shift hours). */
   invoiceHourlyEdAsDays?: boolean;
   /** Invoice: print duty lines as "@ Rs. <day rate> Per Duty" instead of the monthly rate. */
@@ -679,6 +681,7 @@ function rowToContract(r: Record<string, unknown>): ClientContract {
     invoiceWholeEdDayRate: r.invoice_whole_ed_day_rate === true,
     experienceRates: r.experience_rates === true,
     experienceMonths: Number(r.experience_months) > 0 ? Number(r.experience_months) : 12,
+    salaryFillFromBilling: r.salary_fill_from_billing === true,
     invoiceHourlyEdAsDays: r.invoice_hourly_ed_as_days === true,
     invoicePerDutyLabel: r.invoice_per_duty_label === true,
     invoiceDoubleShift2x: r.invoice_double_shift_2x === true,
@@ -843,7 +846,7 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
           fetchRegisterPagesParallel((from, to, withCount) =>
             supabase
               .from("client_contracts" as never)
-              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,experience_rates,experience_months,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
+              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
               .order("created_at", { ascending: false })
               .order("id", { ascending: false })
               .range(from, to)
@@ -928,6 +931,7 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
       invoice_whole_ed_day_rate: p.invoiceWholeEdDayRate === true,
       experience_rates: p.experienceRates === true,
       experience_months: Number(p.experienceMonths) > 0 ? Math.round(Number(p.experienceMonths)) : 12,
+      salary_fill_from_billing: p.salaryFillFromBilling === true,
       invoice_hourly_ed_as_days: p.invoiceHourlyEdAsDays === true,
       invoice_per_duty_label: p.invoicePerDutyLabel === true,
       invoice_double_shift_2x: p.invoiceDoubleShift2x === true,
@@ -4561,6 +4565,7 @@ function ContractFormDialog({
   const [invoiceWholeEdDayRate, setInvoiceWholeEdDayRate] = useState(false);
   const [experienceRates, setExperienceRates] = useState(false);
   const [experienceMonths, setExperienceMonths] = useState("12");
+  const [salaryFillFromBilling, setSalaryFillFromBilling] = useState(false);
   const [invoiceHourlyEdAsDays, setInvoiceHourlyEdAsDays] = useState(false);
   const [invoicePerDutyLabel, setInvoicePerDutyLabel] = useState(false);
   const [invoiceDoubleShift2x, setInvoiceDoubleShift2x] = useState(false);
@@ -4643,6 +4648,7 @@ function ContractFormDialog({
       setInvoiceWholeEdDayRate(editing.invoiceWholeEdDayRate === true);
       setExperienceRates(editing.experienceRates === true);
       setExperienceMonths(String(editing.experienceMonths ?? 12));
+      setSalaryFillFromBilling(editing.salaryFillFromBilling === true);
       setInvoiceHourlyEdAsDays(editing.invoiceHourlyEdAsDays === true);
       setInvoicePerDutyLabel(editing.invoicePerDutyLabel === true);
       setInvoiceDoubleShift2x(editing.invoiceDoubleShift2x === true);
@@ -4668,7 +4674,7 @@ function ContractFormDialog({
       
       setGstOption("csgst"); setWoAsPresent(false);
       setInvoiceWholeEdDayRate(false); setInvoiceHourlyEdAsDays(false); setInvoicePerDutyLabel(false);
-      setExperienceRates(false); setExperienceMonths("12");
+      setExperienceRates(false); setExperienceMonths("12"); setSalaryFillFromBilling(false);
       setInvoiceDoubleShift2x(false); setInvoiceDoubleShiftFrom(""); setInvoiceDoubleShiftUntil("");
       setApprovalValue(null);
     }
@@ -4812,7 +4818,7 @@ function ContractFormDialog({
       startDate: submittedStartDate, endDate: submittedEndDate,
       expiryDate: submittedExpiryDate, originalStartDate: originalStartDate || submittedStartDate, renewalCount, description,
       serviceTypeId: serviceTypeId || null, payrollWindowId: payrollWindowId || null,
-      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, invoiceWholeEdDayRate, experienceRates, experienceMonths: Number(experienceMonths) > 0 ? Number(experienceMonths) : 12, invoiceHourlyEdAsDays, invoicePerDutyLabel, invoiceDoubleShift2x, invoiceDoubleShiftFrom: invoiceDoubleShiftFrom || null, invoiceDoubleShiftUntil: invoiceDoubleShiftUntil || null, gstOption, woAsPresent, status: editing?.status ?? "inactive",
+      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, invoiceWholeEdDayRate, experienceRates, experienceMonths: Number(experienceMonths) > 0 ? Number(experienceMonths) : 12, salaryFillFromBilling, invoiceHourlyEdAsDays, invoicePerDutyLabel, invoiceDoubleShift2x, invoiceDoubleShiftFrom: invoiceDoubleShiftFrom || null, invoiceDoubleShiftUntil: invoiceDoubleShiftUntil || null, gstOption, woAsPresent, status: editing?.status ?? "inactive",
       approvalStatus: editing?.approvalStatus ?? "pending", prospectStage: editing?.prospectStage ?? "new",
       rejectionReason: editing?.rejectionReason ?? "", createdBy: editing?.createdBy ?? null,
       promotedAt: editing?.promotedAt ?? null,
@@ -5355,6 +5361,19 @@ function ContractFormDialog({
                       ) : null}
                     </div>
                   </div>
+                </Field>
+              </div>
+              <div className="sm:col-span-3">
+                <Field label="Salary picks up what billing has">
+                  <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm">
+                    <input type="checkbox" checked={salaryFillFromBilling} onChange={(e) => setSalaryFillFromBilling(e.target.checked)} className="mt-0.5 h-4 w-4 accent-accent" />
+                    <span>
+                      <span className="text-xs font-semibold">Add billing items missing from the salary to salary employer contributions</span>
+                      <span className="block text-[11px] text-muted-foreground">
+                        Every time a role or rate is saved: a billing earning or contribution that is neither in the salary gross nor in its contributions (matched by item — bonus, gratuity, leave, uniform…, not exact name) is added to the salary's employer contributions with its formula. Reliever and management fee stay billing-only; ER ESIC / EPF are added only where the salary deducts the employee's share.
+                      </span>
+                    </span>
+                  </label>
                 </Field>
               </div>
               <div className="sm:col-span-3">
@@ -9661,7 +9680,7 @@ export function ContractEditDialogById({ contractId, onClose, onSaved }: { contr
     queryKey: ["contract-edit-one", contractId],
     queryFn: async (): Promise<ClientContract> => {
       const { data, error } = await supabase.from("client_contracts" as never)
-        .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,experience_rates,experience_months,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at")
+        .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at")
         .eq("id", contractId).single();
       if (error) throw error;
       const row = data as unknown as Record<string, unknown>;
