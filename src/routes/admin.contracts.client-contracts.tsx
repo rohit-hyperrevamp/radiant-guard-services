@@ -6362,6 +6362,64 @@ export function sortMasterOptions<T extends { name: string }>(list: T[]): T[] {
   return [...list].sort((a, b) => group(a.name) - group(b.name) || side(a.name) - side(b.name) || a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" }));
 }
 
+/** Sections any contract line can be moved between (billing and salary alike). */
+export type LineSection = "components" | "deductions" | "employerContributions";
+export const LINE_SECTION_LABEL: Record<LineSection, string> = { components: "Earnings (in gross)", employerContributions: "Employer contributions", deductions: "Deductions" };
+
+/**
+ * A line moved to another section (owner 16-Dec: e.g. Bonus from gross to employer contributions in
+ * salary). It keeps its name, amount and its own formula (unless the formula reads the billing base,
+ * which only exists after CTC); earnings ↔ contribution/deduction swaps the line shape. Periodic
+ * payout stays on earnings only.
+ */
+export function moveLineToSection(line: ResourceComponent | BenefitItem, to: LineSection, amount: number): ResourceComponent | BenefitItem {
+  const l = line as Partial<ResourceComponent> & Partial<BenefitItem>;
+  const isComponent = !("baseComponents" in l) && "allowanceId" in l;
+  const keepFormula = hasConfiguredFormula(l as BenefitItem) && !formulaReferencesBillingBase(String(l.formulaExpression ?? ""));
+  const formula = keepFormula
+    ? { formulaMode: l.formulaMode ?? null, formulaExpression: l.formulaExpression ?? null, formulaVersion: l.formulaVersion ?? null }
+    : { formulaMode: null, formulaExpression: null, formulaVersion: null };
+  const id = l.costComponentId || l.allowanceId || `moved-${slugifyVar(String(l.name ?? "line"))}`;
+  const amt = Math.round((Number(amount) || 0) * 100) / 100;
+  if (to === "components") {
+    if (isComponent) return { ...(line as ResourceComponent), billingAddOn: undefined } as ResourceComponent;
+    return {
+      allowanceId: id, costComponentId: l.costComponentId ?? null, name: String(l.name ?? ""), amount: amt, includeInOt: false,
+      calcType: keepFormula ? undefined : "fixed", ...formula, roundOff: l.roundOff, unroundedAmount: null,
+      contractOverride: keepFormula ? false : true, fixedCalcMethod: l.fixedCalcMethod, fixedDutyComponents: l.fixedDutyComponents, fixedDutyDivisor: l.fixedDutyDivisor,
+      ...(l.billingAddOn === false ? { billingAddOn: false } : {}),
+    } as ResourceComponent;
+  }
+  if (!isComponent) {
+    const { payout: _p, ...rest } = line as BenefitItem;
+    return { ...rest, billingAddOn: l.billingAddOn === false ? false : undefined } as BenefitItem;
+  }
+  const benefitKeep = keepFormula;
+  return {
+    costComponentId: id, name: String(l.name ?? ""), amount: amt, state: "N/A",
+    calcType: benefitKeep ? "percentage" : "fixed", percentage: 0, baseComponents: [], capAmount: null, capFlatAmount: null,
+    deductionCalcType: "earned_salary", ...formula, roundOff: l.roundOff, unroundedAmount: null, contractOverride: !benefitKeep,
+    fixedCalcMethod: l.fixedCalcMethod ?? "flat", fixedDutyComponents: l.fixedDutyComponents, fixedDutyDivisor: l.fixedDutyDivisor,
+    ...(l.billingAddOn === false ? { billingAddOn: false } : {}),
+  } as BenefitItem;
+}
+
+function MoveToSelect({ current, onMove, label }: { current: LineSection; onMove: (to: LineSection) => void; label: string }) {
+  return (
+    <label className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+      Move to
+      <select
+        className="h-6 rounded-full border border-border bg-background px-2 text-[11px] text-foreground"
+        value={current}
+        onChange={(e) => onMove(e.target.value as LineSection)}
+        aria-label={`Move ${label} to another section`}
+      >
+        {(Object.keys(LINE_SECTION_LABEL) as LineSection[]).map((k) => <option key={k} value={k}>{LINE_SECTION_LABEL[k]}</option>)}
+      </select>
+    </label>
+  );
+}
+
 /** Inline formula box (Enter / Apply saves, Esc closes). */
 function FormulaBox({ initial, varNames, onApply, onCancel, label }: { initial: string; varNames: string[]; onApply: (f: string) => void; onCancel: () => void; label: string }) {
   const [draft, setDraft] = useState(initial);
@@ -6506,8 +6564,23 @@ function SalaryStructureCard({
     setFormulaKey(null);
     onChange(next);
   };
+  const moveSalaryLine = (section: SalarySection, idx: number, to: LineSection) => {
+    if (!lines) return;
+    const line = (lines[section] as (ResourceComponent | BenefitItem)[])[idx];
+    const from: LineSection = section === "benefits" ? "components" : (section as LineSection);
+    if (!line || from === to) return;
+    const amount = Number((shown?.[section]?.[idx] as { amount?: unknown } | undefined)?.amount ?? line.amount) || 0;
+    const moved = moveLineToSection(line, to, amount);
+    const next: SalaryLines = { ...lines, [section]: (lines[section] as unknown[]).filter((_, i) => i !== idx) } as SalaryLines;
+    (next as Record<string, unknown>)[to] = [...(next[to] as unknown[]), moved];
+    setFormulaKey(null);
+    onChange(next);
+  };
   const placeControl = (section: SalarySection, line: ResourceComponent | BenefitItem, idx: number) => {
-    if (!addOnKind(line) || !(isBillingAddOn(line as BenefitItem) || (line as { billingAddOn?: boolean }).billingAddOn === false)) return null;
+    if (!addOnKind(line) || !(isBillingAddOn(line as BenefitItem) || (line as { billingAddOn?: boolean }).billingAddOn === false)) {
+      if (!canEdit) return null;
+      return <MoveToSelect current={section === "benefits" ? "components" : (section as LineSection)} label={standardPayItemName(line.name)} onMove={(to) => moveSalaryLine(section, idx, to)} />;
+    }
     return (
       <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
         Place in
@@ -7582,6 +7655,23 @@ export function ResourceFormDialog({
       if (place === "deductions") setDeductions((prev) => [...prev, placed]);
     });
   };
+  /** Move any billing line to another section (earnings / employer contributions / deductions). */
+  const moveBillingLine = (from: LineSection | "benefits", line: ResourceComponent | BenefitItem, to: LineSection) => {
+    const fromSection: LineSection = from === "benefits" ? "components" : from;
+    if (fromSection === to) return;
+    const moved = moveLineToSection(line, to, Number(line.amount) || 0);
+    preserveDialogScroll(() => {
+      setRuleEditKey(null);
+      if (from === "components") setComponents((p) => p.filter((x) => x !== line));
+      if (from === "benefits") setBenefits((p) => p.filter((x) => x !== line));
+      if (from === "deductions") setDeductions((p) => p.filter((x) => x !== line));
+      if (from === "employerContributions") setEmployerContributions((p) => p.filter((x) => x !== line));
+      if (to === "components") setComponents((p) => [...p, moved as ResourceComponent]);
+      if (to === "deductions") setDeductions((p) => [...p, moved as BenefitItem]);
+      if (to === "employerContributions") setEmployerContributions((p) => [...p, moved as BenefitItem]);
+    });
+  };
+
   const returnAddOn = (kind: "reliever" | "mgmt") => {
     const found = placedAddOn(kind);
     if (!found) return;
@@ -8297,6 +8387,7 @@ export function ResourceFormDialog({
                         ) : (
                           <div className="truncate text-[10px] text-muted-foreground">Fixed amount</div>
                         )}
+                        {!readOnly ? <MoveToSelect current="components" label={name} onMove={(to) => moveBillingLine("components", c, to)} /> : null}
                       </td>
                       <td data-label="Amount" className="px-3 py-1.5">
                         <div className="flex items-center justify-end gap-1.5">
@@ -8348,6 +8439,7 @@ export function ResourceFormDialog({
                       <td data-label="Component" className="px-3 py-1.5">
                         <div className="truncate font-medium text-foreground" title={name}>{name}</div>
                         <div className="truncate text-[10px] text-muted-foreground">{describeFormulaItem(b)}</div>
+                        {!readOnly ? <MoveToSelect current="components" label={name} onMove={(to) => moveBillingLine("benefits", b, to)} /> : null}
                       </td>
                       <td data-label="Amount" className="px-3 py-1.5">
                         <div className="flex items-center justify-end">
@@ -8410,6 +8502,7 @@ export function ResourceFormDialog({
                             {b.state && b.state !== "N/A" ? <span className="rounded bg-secondary px-1 text-[9px] uppercase tracking-wider text-muted-foreground">{b.state}</span> : null}
                             {b.contractOverride ? <ContractOverrideBadge /> : null}
                           </div>
+                          {!readOnly ? <MoveToSelect current="deductions" label={name} onMove={(to) => moveBillingLine("deductions", b, to)} /> : null}
                           <div className="truncate text-[10px] text-muted-foreground" title={hasConfiguredFormula(b) ? String(b.formulaExpression ?? "") : undefined}>{lineRuleText(b)}</div>
                         </td>
                         <td data-label="Amount" className="px-3 py-1.5 text-right">{amountInput}</td>
@@ -8480,6 +8573,7 @@ export function ResourceFormDialog({
                             {b.state && b.state !== "N/A" ? <span className="rounded bg-secondary px-1 text-[9px] uppercase tracking-wider text-muted-foreground">{b.state}</span> : null}
                             {b.contractOverride ? <ContractOverrideBadge /> : null}
                           </div>
+                          {!readOnly ? <MoveToSelect current="employerContributions" label={name} onMove={(to) => moveBillingLine("employerContributions", b, to)} /> : null}
                           <div className="truncate text-[10px] text-muted-foreground" title={hasConfiguredFormula(b) ? String(b.formulaExpression ?? "") : undefined}>{lineRuleText(b)}</div>
                         </td>
                         <td data-label="Amount" className="px-3 py-1.5">
