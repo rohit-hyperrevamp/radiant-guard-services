@@ -4565,7 +4565,7 @@ function ContractFormDialog({
   const [invoiceWholeEdDayRate, setInvoiceWholeEdDayRate] = useState(false);
   const [experienceRates, setExperienceRates] = useState(false);
   const [experienceMonths, setExperienceMonths] = useState("12");
-  const [salaryFillFromBilling, setSalaryFillFromBilling] = useState(false);
+  const [salaryFillFromBilling, setSalaryFillFromBilling] = useState(true);
   const [invoiceHourlyEdAsDays, setInvoiceHourlyEdAsDays] = useState(false);
   const [invoicePerDutyLabel, setInvoicePerDutyLabel] = useState(false);
   const [invoiceDoubleShift2x, setInvoiceDoubleShift2x] = useState(false);
@@ -4674,7 +4674,7 @@ function ContractFormDialog({
       
       setGstOption("csgst"); setWoAsPresent(false);
       setInvoiceWholeEdDayRate(false); setInvoiceHourlyEdAsDays(false); setInvoicePerDutyLabel(false);
-      setExperienceRates(false); setExperienceMonths("12"); setSalaryFillFromBilling(false);
+      setExperienceRates(false); setExperienceMonths("12"); setSalaryFillFromBilling(true);
       setInvoiceDoubleShift2x(false); setInvoiceDoubleShiftFrom(""); setInvoiceDoubleShiftUntil("");
       setApprovalValue(null);
     }
@@ -5370,7 +5370,7 @@ function ContractFormDialog({
                     <span>
                       <span className="text-xs font-semibold">Add billing items missing from the salary to salary employer contributions</span>
                       <span className="block text-[11px] text-muted-foreground">
-                        Every time a role or rate is saved: a billing earning or contribution that is neither in the salary gross nor in its contributions (matched by item — bonus, gratuity, leave, uniform…, not exact name) is added to the salary's employer contributions with its formula. Reliever and management fee stay billing-only; ER ESIC / EPF are added only where the salary deducts the employee's share.
+                        Every time a role or rate is saved: a billing earning or contribution that is neither in the salary gross nor in its contributions (matched by item — bonus, gratuity, leave, uniform…, not exact name) is added to the salary's employer contributions with its formula. Reliever and management fee stay billing-only; ER ESIC / EPF are added only where the salary deducts the employee's share. On for every client by default.
                       </span>
                     </span>
                   </label>
