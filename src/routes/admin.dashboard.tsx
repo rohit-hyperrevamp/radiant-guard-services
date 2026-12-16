@@ -1544,7 +1544,6 @@ function DashboardPage() {
           <>
             {/* Below the fold: each card mounts (and fetches) only as it
                 scrolls near the viewport. */}
-            {teamOverview && <LazyMount minHeight={240}><OfficeStaffMoments /></LazyMount>}
             {canWidget("open_positions") && <LazyMount minHeight={120}><OpenPositionsCard /></LazyMount>}
             {can("sales_marketing") && canWidget("sales_mine") && <LazyMount minHeight={120}><MySalesCard /></LazyMount>}
             {can("sales_marketing") && canWidget("sales") && <LazyMount minHeight={120}><SalesTeamCard /></LazyMount>}
@@ -1696,6 +1695,8 @@ function DashboardPage() {
         {/* Operations: today's attendance sits under the tiles (beside the activity rail), so the
             left column never leaves a hole next to a long rail. */}
         {opsFocus && <LazyMount minHeight={120}><TodayAndDocumentsRow /></LazyMount>}
+        {/* HR / Finance: office-staff birthdays & anniversaries fill the column beside the rail. */}
+        {teamOverview && <OfficeStaffMoments />}
 
         {/* P&L renders full-width below the shell via fullWidthBelow */}
       </DashboardShell>
