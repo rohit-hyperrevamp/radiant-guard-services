@@ -7993,8 +7993,10 @@ export function ResourceFormDialog({
     for (const section of ["components", "benefits", "deductions", "employerContributions"] as const) {
       for (const l of billingNow[section] as (ResourceComponent | BenefitItem)[]) {
         const k = `${section}|${salaryKeyOf(l)}`;
-        // Management fee stays billing-only (margin, not a salary cost).
-        if (!seen.has(k)) { seen.add(k); if (!isMgmtFeeLine(l)) added.push([section, l]); }
+        // Billing add-ons (reliever / management fee) are never copied on their own: the add-on pass
+        // rebuilds them right after a role opens, which made the reliever look "newly added" and
+        // silently put it into a saved salary structure (16-Dec, CLI4884). Tick it to copy it on purpose.
+        if (!seen.has(k)) { seen.add(k); if (!isMgmtFeeLine(l) && !isBillingAddOn(l as BenefitItem)) added.push([section, l]); }
       }
     }
     if (!canEditSalary) return;
