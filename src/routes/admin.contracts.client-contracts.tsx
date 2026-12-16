@@ -258,6 +258,10 @@ type ClientContract = {
   invoiceEdUnit?: InvoiceEdUnit | null;
   /** Invoice: bill every whole Extra Duty day at the contract day rate (part-day hours stay at the ED rate). */
   invoiceWholeEdDayRate?: boolean;
+  /** Rates by experience: attendance moves between each Regular/Increment role pair by the employee's service. */
+  experienceRates?: boolean;
+  /** Service up to this many months = Regular rate; beyond = Increment rate. */
+  experienceMonths?: number;
   /** Invoice: show a custom per-hour Extra Duty rate as days (rate × shift hours). */
   invoiceHourlyEdAsDays?: boolean;
   /** Invoice: print duty lines as "@ Rs. <day rate> Per Duty" instead of the monthly rate. */
@@ -450,6 +454,10 @@ export type ContractResource = {
   invoiceEdLabel?: string | null;
   /** Payroll-only lines (own amounts/formulas, periodic payouts). null = salary follows billing. */
   salaryStructure?: SalaryLines | null;
+  /** Rates by experience: this role's band (null = not banded). undefined = not read (save leaves it). */
+  experienceBand?: "regular" | "increment" | null;
+  /** Designation of the partner role (the other band) in the same contract. */
+  experiencePairDesignationId?: string | null;
   /** Optional ESI charged on the Extra Duty amount (client exception). */
   otEsi?: OtEsiSetting | null;
 };
@@ -496,6 +504,8 @@ export function cloneContractResource(resource: ContractResource): ContractResou
     invoiceEdPerHour: resource.invoiceEdPerHour === true,
     invoiceEdLabel: resource.invoiceEdLabel?.trim() || null,
     salaryStructure: resource.salaryStructure ? cloneSalaryLines(resource.salaryStructure) : null,
+    experienceBand: resource.experienceBand,
+    experiencePairDesignationId: resource.experiencePairDesignationId,
   });
 }
 
@@ -667,6 +677,8 @@ function rowToContract(r: Record<string, unknown>): ClientContract {
     invoiceEdMode: normalizeInvoiceEdMode(r.invoice_ed_mode),
     invoiceEdUnit: normalizeInvoiceEdUnit(r.invoice_ed_unit),
     invoiceWholeEdDayRate: r.invoice_whole_ed_day_rate === true,
+    experienceRates: r.experience_rates === true,
+    experienceMonths: Number(r.experience_months) > 0 ? Number(r.experience_months) : 12,
     invoiceHourlyEdAsDays: r.invoice_hourly_ed_as_days === true,
     invoicePerDutyLabel: r.invoice_per_duty_label === true,
     invoiceDoubleShift2x: r.invoice_double_shift_2x === true,
@@ -831,7 +843,7 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
           fetchRegisterPagesParallel((from, to, withCount) =>
             supabase
               .from("client_contracts" as never)
-              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
+              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,experience_rates,experience_months,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
               .order("created_at", { ascending: false })
               .order("id", { ascending: false })
               .range(from, to)
@@ -914,6 +926,8 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
       invoice_ed_mode: invoiceEdModeForSave(p.invoiceEdMode),
       invoice_ed_unit: normalizeInvoiceEdUnit(p.invoiceEdUnit),
       invoice_whole_ed_day_rate: p.invoiceWholeEdDayRate === true,
+      experience_rates: p.experienceRates === true,
+      experience_months: Number(p.experienceMonths) > 0 ? Math.round(Number(p.experienceMonths)) : 12,
       invoice_hourly_ed_as_days: p.invoiceHourlyEdAsDays === true,
       invoice_per_duty_label: p.invoicePerDutyLabel === true,
       invoice_double_shift_2x: p.invoiceDoubleShift2x === true,
@@ -1438,7 +1452,7 @@ function useContractResources(contractId: string | null) {
       const { data, error } = await supabase
         .from("contract_resources" as never)
         .select(
-          "id,designation_id,role_key,service_type_id,quantity,shift_hours,components,sort_order,payroll_day_base_id,billing_day_base_id,invoice_present_cap,benefits,deductions,employer_contributions,round_off_final,round_off_totals,ot_multiplier,ot_basis,ot_formula,ot_esi,ot_hourly_rate,ot_hourly_esic,invoice_ed_rate_formula,invoice_ed_per_hour,invoice_ed_label,invoice_day_rate_formula,salary_structure",
+          "id,designation_id,role_key,service_type_id,quantity,shift_hours,components,sort_order,payroll_day_base_id,billing_day_base_id,invoice_present_cap,benefits,deductions,employer_contributions,round_off_final,round_off_totals,ot_multiplier,ot_basis,ot_formula,ot_esi,ot_hourly_rate,ot_hourly_esic,invoice_ed_rate_formula,invoice_ed_per_hour,invoice_ed_label,invoice_day_rate_formula,salary_structure,experience_band,experience_pair_designation_id",
         )
         .eq("contract_id", contractId)
         .order("sort_order");
@@ -1482,6 +1496,10 @@ export function contractResourceToRow(r: ContractResource) {
     // Never wipe a salary structure a screen did not load (undefined). A deliberate "none" is
     // saved as {} — the database ignores a NULL over an existing structure (stale screens).
     ...(r.salaryStructure === undefined ? {} : { salary_structure: salaryLinesToJson(r.salaryStructure) ?? {} }),
+    ...(r.experienceBand === undefined ? {} : {
+      experience_band: r.experienceBand || null,
+      experience_pair_designation_id: r.experienceBand ? r.experiencePairDesignationId || null : null,
+    }),
   };
 }
 
@@ -1516,6 +1534,10 @@ export function mapContractResourceRow(r: Record<string, unknown>): ContractReso
         invoiceEdLabel: (r as { invoice_ed_label?: string | null }).invoice_ed_label ?? null,
         // undefined = this read did not load the column: saving then leaves it untouched.
         salaryStructure: "salary_structure" in r ? salaryLinesFromJson(r as Record<string, unknown>) : undefined,
+        experienceBand: "experience_band" in r
+          ? (r.experience_band === "regular" || r.experience_band === "increment" ? r.experience_band : null)
+          : undefined,
+        experiencePairDesignationId: r.experience_pair_designation_id ? String(r.experience_pair_designation_id) : null,
       });
 }
 
@@ -4537,6 +4559,8 @@ function ContractFormDialog({
   const [gstOption, setGstOption] = useState<GstOption>("csgst");
   const [woAsPresent, setWoAsPresent] = useState(false);
   const [invoiceWholeEdDayRate, setInvoiceWholeEdDayRate] = useState(false);
+  const [experienceRates, setExperienceRates] = useState(false);
+  const [experienceMonths, setExperienceMonths] = useState("12");
   const [invoiceHourlyEdAsDays, setInvoiceHourlyEdAsDays] = useState(false);
   const [invoicePerDutyLabel, setInvoicePerDutyLabel] = useState(false);
   const [invoiceDoubleShift2x, setInvoiceDoubleShift2x] = useState(false);
@@ -4617,6 +4641,8 @@ function ContractFormDialog({
       setGstOption(editing.gstOption);
       setWoAsPresent(Boolean(editing.woAsPresent));
       setInvoiceWholeEdDayRate(editing.invoiceWholeEdDayRate === true);
+      setExperienceRates(editing.experienceRates === true);
+      setExperienceMonths(String(editing.experienceMonths ?? 12));
       setInvoiceHourlyEdAsDays(editing.invoiceHourlyEdAsDays === true);
       setInvoicePerDutyLabel(editing.invoicePerDutyLabel === true);
       setInvoiceDoubleShift2x(editing.invoiceDoubleShift2x === true);
@@ -4642,6 +4668,7 @@ function ContractFormDialog({
       
       setGstOption("csgst"); setWoAsPresent(false);
       setInvoiceWholeEdDayRate(false); setInvoiceHourlyEdAsDays(false); setInvoicePerDutyLabel(false);
+      setExperienceRates(false); setExperienceMonths("12");
       setInvoiceDoubleShift2x(false); setInvoiceDoubleShiftFrom(""); setInvoiceDoubleShiftUntil("");
       setApprovalValue(null);
     }
@@ -4785,7 +4812,7 @@ function ContractFormDialog({
       startDate: submittedStartDate, endDate: submittedEndDate,
       expiryDate: submittedExpiryDate, originalStartDate: originalStartDate || submittedStartDate, renewalCount, description,
       serviceTypeId: serviceTypeId || null, payrollWindowId: payrollWindowId || null,
-      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, invoiceWholeEdDayRate, invoiceHourlyEdAsDays, invoicePerDutyLabel, invoiceDoubleShift2x, invoiceDoubleShiftFrom: invoiceDoubleShiftFrom || null, invoiceDoubleShiftUntil: invoiceDoubleShiftUntil || null, gstOption, woAsPresent, status: editing?.status ?? "inactive",
+      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, invoiceWholeEdDayRate, experienceRates, experienceMonths: Number(experienceMonths) > 0 ? Number(experienceMonths) : 12, invoiceHourlyEdAsDays, invoicePerDutyLabel, invoiceDoubleShift2x, invoiceDoubleShiftFrom: invoiceDoubleShiftFrom || null, invoiceDoubleShiftUntil: invoiceDoubleShiftUntil || null, gstOption, woAsPresent, status: editing?.status ?? "inactive",
       approvalStatus: editing?.approvalStatus ?? "pending", prospectStage: editing?.prospectStage ?? "new",
       rejectionReason: editing?.rejectionReason ?? "", createdBy: editing?.createdBy ?? null,
       promotedAt: editing?.promotedAt ?? null,
@@ -5327,6 +5354,28 @@ function ContractFormDialog({
                         </div>
                       ) : null}
                     </div>
+                  </div>
+                </Field>
+              </div>
+              <div className="sm:col-span-3">
+                <Field label="Rates by experience (Regular / Increment)">
+                  <div className="rounded-lg border border-border bg-card px-3 py-2 text-sm">
+                    <label className="flex cursor-pointer items-start gap-2">
+                      <input type="checkbox" checked={experienceRates} onChange={(e) => setExperienceRates(e.target.checked)} className="mt-0.5 h-4 w-4 accent-accent" />
+                      <span>
+                        <span className="text-xs font-semibold">Pay and bill by the employee's experience</span>
+                        <span className="block text-[11px] text-muted-foreground">
+                          Each post gets two roles: mark one "Regular" and one "Increment" in its role (Rate by experience) and pair them. Attendance then moves automatically to the right role for every day, from the employee's joining date — payroll, invoice and reports follow. Off = every role is paid as entered.
+                        </span>
+                      </span>
+                    </label>
+                    {experienceRates ? (
+                      <label className="mt-2 flex items-center gap-2 pl-6 text-[11px] text-muted-foreground">
+                        Regular up to
+                        <input type="number" min={1} max={600} value={experienceMonths} onChange={(e) => setExperienceMonths(e.target.value)} className="w-16 rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground" />
+                        months of service (including the anniversary day); Increment after that.
+                      </label>
+                    ) : null}
                   </div>
                 </Field>
               </div>
@@ -6883,6 +6932,9 @@ export function ResourceFormDialog({
   const [invoiceEdRateFormula, setInvoiceEdRateFormula] = useState<string>("");
   const [invoiceDayRateFormula, setInvoiceDayRateFormula] = useState<string>("");
   const [invoiceEdPerHour, setInvoiceEdPerHour] = useState(false);
+  const [experienceBand, setExperienceBand] = useState<"" | "regular" | "increment">("");
+  const [experiencePairDesignationId, setExperiencePairDesignationId] = useState("");
+  const experienceBandLoaded = initial ? initial.experienceBand !== undefined : true;
   const [invoiceEdLabel, setInvoiceEdLabel] = useState<string>("");
   /** Salary structure (payroll only); null = salary follows the billing lines. */
   const [salaryLines, setSalaryLines] = useState<SalaryLines | null>(null);
@@ -6965,6 +7017,8 @@ export function ResourceFormDialog({
       setInvoiceDayRateFormula(initial.invoiceDayRateFormula ?? "");
       setInvoiceEdPerHour(initial.invoiceEdPerHour === true);
       setInvoiceEdLabel(initial.invoiceEdLabel ?? "");
+      setExperienceBand(initial.experienceBand ?? "");
+      setExperiencePairDesignationId(initial.experiencePairDesignationId ?? "");
       // Default: no salary structure yet = an exact copy of billing (untick / edit afterwards).
       const billingNow: SalaryLines = { components: nextComponents, benefits: nextBenefits, deductions: nextDeductions, employerContributions: nextEmployerContributions };
       const openedSalary = initial.salaryStructure ? cloneSalaryLines(initial.salaryStructure) : isWages ? null : salaryLinesFromBilling(billingNow, () => true);
@@ -7045,9 +7099,11 @@ export function ResourceFormDialog({
       invoiceEdPerHour,
       invoiceEdLabel: invoiceEdLabel.trim() || null,
       salaryStructure: salaryLines,
+      experienceBand: experienceBandLoaded ? experienceBand || null : undefined,
+      experiencePairDesignationId: experienceBand ? experiencePairDesignationId || null : null,
         },
       ]),
-    [salaryLines, benefits, billingDayBaseId, invoicePresentCap, components, deductions, designationId, employerContributions, initial?.id, payrollDayBaseId, quantity, shiftHours, roleKey, serviceTypeId, roundOffFinal, roundTotals, otMultiplier, otBasis, otFormula, otEsi, otHourlyRate, otHourlyEsic, invoiceEdRateFormula, invoiceDayRateFormula, invoiceEdPerHour, invoiceEdLabel],
+    [salaryLines, benefits, billingDayBaseId, invoicePresentCap, components, deductions, designationId, employerContributions, initial?.id, payrollDayBaseId, quantity, shiftHours, roleKey, serviceTypeId, roundOffFinal, roundTotals, otMultiplier, otBasis, otFormula, otEsi, otHourlyRate, otHourlyEsic, invoiceEdRateFormula, invoiceDayRateFormula, invoiceEdPerHour, invoiceEdLabel, experienceBand, experiencePairDesignationId, experienceBandLoaded],
   );
   const resourceHasChanges = resourceBaselineSnapshot !== "" && currentResourceSnapshot !== resourceBaselineSnapshot;
 
@@ -7766,6 +7822,8 @@ export function ResourceFormDialog({
       invoiceEdPerHour,
       invoiceEdLabel: invoiceEdLabel.trim() || null,
       salaryStructure: saved.salaryStructure,
+      experienceBand: experienceBandLoaded ? experienceBand || null : undefined,
+      experiencePairDesignationId: experienceBand ? experiencePairDesignationId || null : null,
     });
   };
 
@@ -7805,6 +7863,8 @@ export function ResourceFormDialog({
       invoiceEdPerHour,
       invoiceEdLabel: invoiceEdLabel.trim() || null,
       salaryStructure: saved.salaryStructure,
+      experienceBand: experienceBandLoaded ? experienceBand || null : undefined,
+      experiencePairDesignationId: experienceBand ? experiencePairDesignationId || null : null,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inline, currentResourceSnapshot]);
@@ -8245,6 +8305,36 @@ export function ResourceFormDialog({
               </Select>
             </Field>
           </div>
+
+          {!isWages && experienceBandLoaded ? (
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Rate by experience">
+                <Select value={experienceBand || "__none"} onValueChange={(v) => setExperienceBand(v === "__none" ? "" : (v as "regular" | "increment"))}>
+                  <SelectTrigger className="h-10 rounded-lg"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none">Not by experience</SelectItem>
+                    <SelectItem value="regular">Regular (up to the contract's months of service)</SelectItem>
+                    <SelectItem value="increment">Increment (after that)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              {experienceBand ? (
+                <Field label={experienceBand === "regular" ? "Increment role of this post" : "Regular role of this post"}>
+                  <SearchSelect
+                    value={experiencePairDesignationId}
+                    onChange={setExperiencePairDesignationId}
+                    options={designations.filter((d) => d.id !== designationId).map((d) => ({ value: d.id, label: d.name }))}
+                    placeholder="Pick the paired designation"
+                    searchPlaceholder="Search designation…"
+                    emptyText="No designation found."
+                  />
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Used only when the contract's "Rates by experience" switch is on: attendance moves to the paired role by each employee's joining date.
+                  </p>
+                </Field>
+              ) : null}
+            </div>
+          ) : null}
 
 
           {!isWages && (
@@ -8818,11 +8908,11 @@ export function ResourceFormDialog({
           ) : null}
           </div>
 
-          {/* Extra Duty and invoice-only rules (unchanged settings, folded away) */}
-          <details className="group rounded-xl border border-border bg-secondary/20">
+          {/* OT (Extra Duty) rate: which pay lines OT is paid on, multiplier / fixed hourly / formula, invoice-only ED rules. Open by default so it is always found. */}
+          <details open className="group rounded-xl border border-border bg-secondary/20">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5">
               <span>
-                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Extra Duty &amp; invoice-only rules</span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">OT (Extra Duty) rate &amp; invoice-only rules</span>
                 <span className="ml-2 text-xs text-muted-foreground">
                   ED on {otBasis === "components" ? "selected components" : otBasis === "gross" ? "Gross" : otBasis === "earned_gross" ? "Earned Gross" : otBasis === "hourly" ? "per-hour rate" : "custom formula"}
                   {otBasis !== "formula" && otBasis !== "hourly" ? ` × ${Number(otMultiplier) > 0 ? Number(otMultiplier) : 1}` : ""}
@@ -9571,7 +9661,7 @@ export function ContractEditDialogById({ contractId, onClose, onSaved }: { contr
     queryKey: ["contract-edit-one", contractId],
     queryFn: async (): Promise<ClientContract> => {
       const { data, error } = await supabase.from("client_contracts" as never)
-        .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at")
+        .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,experience_rates,experience_months,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at")
         .eq("id", contractId).single();
       if (error) throw error;
       const row = data as unknown as Record<string, unknown>;
