@@ -115,3 +115,52 @@ describe("move any line to another section", () => {
     expect([fixed.calcType, fixed.amount]).toEqual(["fixed", 500]);
   });
 });
+
+import { applyPeriodicPayouts, payoutMarkers, periodicPayoutsDue } from "./salary-structure";
+import { groupPeriodicLines } from "@/components/PeriodicPayPanel";
+
+describe("held contribution paid at cycle end", () => {
+  const salary = (payout: "quarterly" | "yearly") => {
+    const s = moveIn(salaryLinesFromBilling(billing(), () => true), "components", "Bonus", "employerContributions");
+    return { ...s, employerContributions: s.employerContributions.map((l) => (l.name === "Bonus" ? { ...l, payout } : l)) };
+  };
+  it("a yearly bonus contribution is an employer cost every month and accrues for the employee", () => {
+    const st = settleSalaryLines(salary("yearly"), []);
+    expect(st.gross).toBe(15900);
+    expect(st.lines.employerContributions.find((l) => l.name === "Bonus")!.amount).toBeCloseTo(1324.47, 2);
+    const row = toSalaryRow({ components: [], deductions: [], employer_contributions: [], salary_structure: salaryLinesToJson(st.lines) }) as Record<string, unknown>;
+    expect((row.employer_contributions as BenefitItem[]).some((l) => l.name === "Bonus")).toBe(true); // cost each month
+    expect(row.salary_deferred).toEqual([{ name: "Bonus", amount: expect.closeTo(1324.47, 2), payout: "yearly", held: true }]);
+  });
+  it("months add up and the total is paid automatically in the cycle's last month (once)", () => {
+    const acc = (run: string, end: string, amount: number, version = 1) => ({ payroll_run_id: run, candidate_id: "c1", version, period_end: end, deferred: [{ name: "Bonus", amount, payout: "quarterly" as const, held: true }] });
+    const history = [acc("oct", "2026-10-20", 1000), acc("nov", "2026-11-20", 900), acc("nov", "2026-11-20", 1000, 2), acc("sep", "2026-09-20", 777)];
+    // November: cycle (Oct–Dec) does not end → nothing paid.
+    expect(periodicPayoutsDue("2026-11-01", "2026-11-30", "c1", [{ name: "Bonus", amount: 1000, payout: "quarterly", held: true }], history)).toEqual([]);
+    // December: Oct + Nov (latest version) + Dec = 3,000 (September belongs to the previous quarter).
+    const due = periodicPayoutsDue("2026-12-01", "2026-12-31", "c1", [{ name: "Bonus", amount: 1000, payout: "quarterly", held: true }], history);
+    expect(due.map((d) => [d.name, d.amount, d.months, d.cycle.start])).toEqual([["Bonus", 3000, 3, "2026-10-01"]]);
+    const wages = applyPeriodicPayouts({ components: [{ name: "Basic", amount: 12000 }], earnedGross: 15900, netPay: 14000, employerCost: 20000 }, due);
+    expect(wages.netPay).toBe(17000);
+    expect(wages.earnedGross).toBe(18900);
+    expect(wages.employerCost).toBe(20000); // cost was recorded month by month
+    expect(wages.components.at(-1)!.name).toMatch(/^Bonus — Oct 2026 – Dec 2026 payout$/);
+    // Part already paid by hand is not paid twice.
+    expect(periodicPayoutsDue("2026-12-01", "2026-12-31", "c1", [{ name: "Bonus", amount: 1000, payout: "quarterly" }], history, [{ candidate_id: "c1", line_name: "Bonus", cycle_start: "2026-10-01", amount: 3000 }])).toEqual([]);
+    // The payslip marker closes the cycle in the periodic pay list.
+    const list = groupPeriodicLines(
+      [...history.map((h) => ({ ...h, employee_code: "E1", full_name: "A", payroll_runs: { period_end: h.period_end } })),
+        { payroll_run_id: "dec", candidate_id: "c1", version: 1, employee_code: "E1", full_name: "A", payroll_runs: { period_end: "2026-12-31" }, deferred: [{ name: "Bonus", amount: 1000, payout: "quarterly" as const }, ...payoutMarkers(due)] as never }],
+      [],
+    );
+    const q = list.find((l) => l.cycleStart === "2026-10-01")!;
+    expect([q.amount, q.paid?.paid_note]).toEqual([3000, "Paid in payroll"]);
+  });
+  it("yearly: paid in the March payroll with the whole financial year", () => {
+    const hist = ["2026-04-20", "2026-05-20", "2026-06-20", "2026-07-20", "2026-08-20", "2026-09-20", "2026-10-20", "2026-11-20", "2026-12-20", "2027-01-20", "2027-02-20"]
+      .map((e, i) => ({ payroll_run_id: `r${i}`, candidate_id: "c1", version: 1, period_end: e, deferred: [{ name: "Bonus", amount: 1324.47, payout: "yearly" as const }] }));
+    expect(periodicPayoutsDue("2027-02-01", "2027-02-28", "c1", [{ name: "Bonus", amount: 1324.47, payout: "yearly" }], hist)).toEqual([]);
+    const due = periodicPayoutsDue("2027-03-01", "2027-03-31", "c1", [{ name: "Bonus", amount: 1324.47, payout: "yearly" }], hist);
+    expect([due[0].months, due[0].amount, due[0].cycle.label]).toEqual([12, 15893.64, "Apr 2026 – Mar 2027"]);
+  });
+});

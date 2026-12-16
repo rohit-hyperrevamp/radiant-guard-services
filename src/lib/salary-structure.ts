@@ -87,7 +87,15 @@ export function asFormulaLine<T extends LineLike>(line: T, formula: string): T {
   return { ...line, formulaMode: "advanced", formulaExpression: formula, contractOverride: false };
 }
 
-export type DeferredLine = { name: string; amount: number; payout: PayoutCycle };
+export type DeferredLine = {
+  name: string;
+  amount: number;
+  payout: PayoutCycle;
+  /** An employer contribution held by the company (cost every month) and paid to the employee at cycle end. */
+  held?: boolean;
+  /** Marker on the payslip that PAID a cycle in payroll (not an accrual). */
+  paidCycle?: { start: string; end: string; label: string };
+};
 
 /**
  * Payroll copy of a saved contract_resources / contract_rate_revisions row: with a salary
@@ -113,6 +121,12 @@ export function toSalaryRow<R extends Record<string, unknown>>(row: R): R {
   const deferred: DeferredLine[] = [...s.components, ...s.benefits]
     .filter((l) => !monthly(l))
     .map((l) => ({ name: String(l.name ?? ""), amount: Number(l.amount) || 0, payout: payoutOf(l) }));
+  // Employer contributions with a payout cycle stay a monthly employer cost AND accrue for the
+  // employee; payroll pays the total in the month the cycle ends (applyPeriodicPayouts).
+  for (const l of s.employer_contributions) {
+    if (monthly(l) || (l as { billingAddOn?: unknown }).billingAddOn === true) continue;
+    deferred.push({ name: String(l.name ?? ""), amount: Number(l.amount) || 0, payout: payoutOf(l), held: true });
+  }
   return {
     ...row,
     components: s.components.filter(monthly),
@@ -206,4 +220,72 @@ export function withSalaryCopyOfBilling<R extends Record<string, unknown>>(row: 
       employer_contributions: arr(row.employer_contributions),
     },
   };
+}
+
+
+export type SnapshotHistory = { payroll_run_id: string; candidate_id: string; version: number; deferred: DeferredLine[] | null; period_end: string };
+export type ManualPayout = { candidate_id: string; line_name: string; cycle_start: string; amount: number };
+export type DuePayout = { name: string; payout: PayoutCycle; cycle: { start: string; end: string; label: string }; amount: number; months: number };
+
+/**
+ * Periodic lines whose cycle ENDS in this payroll month: the cycle's accruals from earlier processed
+ * payslips (latest version of each run, this site) plus this month's share, minus anything already
+ * paid by hand. Earlier months of the cycle that were never processed simply add nothing.
+ */
+export function periodicPayoutsDue(
+  periodStart: string,
+  periodEnd: string,
+  candidateId: string,
+  current: DeferredLine[],
+  history: SnapshotHistory[],
+  manual: ManualPayout[] = [],
+): DuePayout[] {
+  const latest = new Map<string, SnapshotHistory>();
+  for (const h of history) {
+    if (h.candidate_id !== candidateId || h.period_end >= periodStart) continue;
+    const prev = latest.get(h.payroll_run_id);
+    if (!prev || Number(h.version) > Number(prev.version)) latest.set(h.payroll_run_id, h);
+  }
+  const out = new Map<string, DuePayout>();
+  const add = (d: DeferredLine, end: string) => {
+    if (!d || d.paidCycle || d.payout === "monthly" || !(Number(d.amount) > 0)) return;
+    const thisCycle = payoutCycleOf(periodEnd, d.payout);
+    if (thisCycle.end.slice(0, 7) !== periodEnd.slice(0, 7)) return; // cycle does not end this month
+    const c = payoutCycleOf(end, d.payout);
+    if (c.start !== thisCycle.start) return;
+    const key = `${d.name}|${d.payout}`;
+    const row = out.get(key) ?? { name: d.name, payout: d.payout, cycle: thisCycle, amount: 0, months: 0 };
+    row.amount = Math.round((row.amount + Number(d.amount)) * 100) / 100;
+    row.months += 1;
+    out.set(key, row);
+  };
+  for (const h of latest.values()) for (const d of h.deferred ?? []) add(d, h.period_end);
+  for (const d of current) add(d, periodEnd);
+  return [...out.values()]
+    .map((r) => {
+      const already = manual.filter((m) => m.candidate_id === candidateId && m.line_name === r.name && m.cycle_start === r.cycle.start).reduce((x, m) => x + (Number(m.amount) || 0), 0);
+      return { ...r, amount: Math.round(Math.max(0, r.amount - already) * 100) / 100 };
+    })
+    .filter((r) => r.amount > 0);
+}
+
+/**
+ * Adds the due pay-outs to the payslip as their own earning lines ("Bonus — Apr 2026 – Mar 2027"):
+ * paid with net pay, outside the PF/ESIC base (deductions are already worked out), and not counted
+ * again as employer cost (that was recorded each month).
+ */
+export function applyPeriodicPayouts<W extends { components: { name: string; amount: number }[]; earnedGross: number; netPay: number }>(wages: W, due: DuePayout[]): W {
+  if (!due.length) return wages;
+  const total = due.reduce((x, d) => x + d.amount, 0);
+  return {
+    ...wages,
+    components: [...wages.components, ...due.map((d) => ({ name: `${d.name} — ${d.cycle.label} payout`, amount: d.amount, periodicPayout: true }))],
+    earnedGross: Math.round((wages.earnedGross + total) * 100) / 100,
+    netPay: Math.round((wages.netPay + total) * 100) / 100,
+  };
+}
+
+/** Payslip markers recording that payroll paid these cycles (read by the periodic pay list). */
+export function payoutMarkers(due: DuePayout[]): DeferredLine[] {
+  return due.map((d) => ({ name: d.name, amount: d.amount, payout: d.payout, paidCycle: d.cycle }));
 }

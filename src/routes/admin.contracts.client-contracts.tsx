@@ -6392,13 +6392,14 @@ export function moveLineToSection(line: ResourceComponent | BenefitItem, to: Lin
   }
   if (!isComponent) {
     const { payout: _p, ...rest } = line as BenefitItem;
-    return { ...rest, billingAddOn: l.billingAddOn === false ? false : undefined } as BenefitItem;
+    return { ...(to === "employerContributions" ? (line as BenefitItem) : rest), billingAddOn: l.billingAddOn === false ? false : undefined } as BenefitItem;
   }
   const benefitKeep = keepFormula;
   return {
     costComponentId: id, name: String(l.name ?? ""), amount: amt, state: "N/A",
     calcType: benefitKeep ? "percentage" : "fixed", percentage: 0, baseComponents: [], capAmount: null, capFlatAmount: null,
     deductionCalcType: "earned_salary", ...formula, roundOff: l.roundOff, unroundedAmount: null, contractOverride: !benefitKeep,
+    ...(to === "employerContributions" && l.payout ? { payout: l.payout } : {}),
     fixedCalcMethod: l.fixedCalcMethod ?? "flat", fixedDutyComponents: l.fixedDutyComponents, fixedDutyDivisor: l.fixedDutyDivisor,
     ...(l.billingAddOn === false ? { billingAddOn: false } : {}),
   } as BenefitItem;
@@ -6673,7 +6674,7 @@ function SalaryStructureCard({
       <Fragment key={key}>
         <tr className="group border-b border-border/60 hover:bg-muted/20" data-line-row>
           <td className="px-2 py-1.5 text-center">
-            {earning ? (
+            {earning || (section === "employerContributions" && !isBillingAddOn(line as BenefitItem)) ? (
               <Select value={payout} onValueChange={(v) => edit(section, idx, (l: ResourceComponent) => ({ ...l, payout: v === "monthly" ? undefined : (v as PayoutCycle) }))} disabled={!canEdit}>
                 <SelectTrigger className={cn("mx-auto h-7 w-full min-w-0 justify-center gap-1 rounded-full px-2 text-[11px] font-medium shadow-none [&>svg]:h-3 [&>svg]:w-3 [&>svg]:shrink-0 [&>span]:truncate", payout !== "monthly" ? "border-emerald-500 bg-emerald-600 text-white dark:bg-emerald-500/80" : "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200")} aria-label={`When ${name} is paid`} title={`Paid ${PAYOUT_LABEL[payout].toLowerCase()}`}>
                   <SelectValue>{({ monthly: "Monthly", quarterly: "Quarterly", half_yearly: "Half-yr", yearly: "Yearly" } as Record<string, string>)[payout] ?? payout}</SelectValue>

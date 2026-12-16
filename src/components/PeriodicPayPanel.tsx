@@ -21,7 +21,7 @@ type SnapshotRow = {
   version: number;
   employee_code: string | null;
   full_name: string | null;
-  deferred: { name: string; amount: number; payout: PayoutCycle }[] | null;
+  deferred: { name: string; amount: number; payout: PayoutCycle; held?: boolean; paidCycle?: { start: string; end: string; label: string } }[] | null;
   payroll_runs: { period_end: string } | null;
 };
 type PaidRow = { id: string; candidate_id: string; line_name: string; payout: PayoutCycle; cycle_start: string; cycle_end: string; amount: number; paid_on: string; paid_note: string };
@@ -50,10 +50,15 @@ export function groupPeriodicLines(snapshots: SnapshotRow[], paid: PaidRow[]): P
     if (!prev || Number(s.version) > Number(prev.version)) latest.set(k, s);
   }
   const out = new Map<string, PeriodicLine>();
+  const inPayroll: PaidRow[] = [];
   for (const s of latest.values()) {
     const end = s.payroll_runs?.period_end;
     if (!end) continue;
     for (const d of s.deferred ?? []) {
+      if (d?.paidCycle) {
+        inPayroll.push({ id: `payroll-${s.payroll_run_id}-${d.name}`, candidate_id: s.candidate_id, line_name: d.name, payout: d.payout, cycle_start: d.paidCycle.start, cycle_end: d.paidCycle.end, amount: Number(d.amount) || 0, paid_on: end, paid_note: "Paid in payroll" });
+        continue;
+      }
       if (!d || d.payout === "monthly" || !(Number(d.amount) > 0)) continue;
       const c = payoutCycleOf(end, d.payout);
       const key = `${s.candidate_id}|${d.name}|${c.start}`;
@@ -66,7 +71,7 @@ export function groupPeriodicLines(snapshots: SnapshotRow[], paid: PaidRow[]): P
       out.set(key, row);
     }
   }
-  for (const p of paid) {
+  for (const p of [...inPayroll, ...paid]) {
     const r = out.get(`${p.candidate_id}|${p.line_name}|${p.cycle_start}`);
     if (r) r.paid = p;
   }

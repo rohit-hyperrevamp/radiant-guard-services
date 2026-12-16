@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getReference, type ReferenceName } from "@/lib/reference-data";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { normShift, shiftKey } from "@/lib/shift-resources";
-import { deferredEarned, toSalaryRow, type DeferredLine } from "@/lib/salary-structure";
+import { applyPeriodicPayouts, deferredEarned, payoutCycleOf, payoutMarkers, periodicPayoutsDue, toSalaryRow, type DeferredLine, type ManualPayout, type SnapshotHistory } from "@/lib/salary-structure";
 import { applyRateRevisionsWith, fetchRevisions, payrollRateSegmentsWith, type RateRevisionRow, type RateSegment } from "@/lib/rate-revisions";
 import { computeContractRateSegments, type PayrollRateBreakdown, type PreparedPayrollRateSegment } from "@/lib/payroll-rate-segments";
 import { hydrateFormulasFromMaster } from "@/lib/contract-hydrate";
@@ -97,6 +97,8 @@ type AnyRow = Record<string, any>;
  * corresponding single-site query returns; absent = query it as the page does.
  */
 export type PayrollUnitSource = {
+  /** Earlier processed payslips + manual pay-outs of this financial year (periodic pay-outs). */
+  periodicHistory?: { history: SnapshotHistory[]; manual: ManualPayout[] };
   primary: AnyRow[];
   linkIds: string[];
   secondary: AnyRow[];
@@ -1035,7 +1037,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       totals,
       wages,
       // Earned share of periodic salary lines: kept on the payslip snapshot, paid at cycle end.
-      deferredPay: contractOnly ? deferredEarned(contractResource?.salaryDeferred, wages, (n) => EXTRA_DUTY_COMPONENT_RE.test(n)) : [],
+      deferredPay: (contractOnly ? deferredEarned(contractResource?.salaryDeferred, wages, (n) => EXTRA_DUTY_COMPONENT_RE.test(n)) : []) as DeferredLine[],
       resource: mergedResource ?? null,
       hasContract: !!resource,
       pt: ptResolved,
@@ -1104,6 +1106,36 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       const wAny = wages as unknown as { additions?: { name: string; amount: number }[] };
       if (Array.isArray(wAny.additions)) {
         wAny.additions = mergePayItems(wAny.additions);
+      }
+    }
+  }
+
+  // Periodic pay-outs (owner 16-Dec): a quarterly / half-yearly / yearly line accrues on every
+  // payslip; in the month its cycle ends payroll pays the cycle's total automatically.
+  if (contractOnly) {
+    const endsNow = rows.some((r) => r.wages && r.deferredPay.some((d) => payoutCycleOf(input.end, d.payout).end.slice(0, 7) === input.end.slice(0, 7)));
+    if (endsNow) {
+      const fyStart = payoutCycleOf(input.end, "yearly").start;
+      const ids = Array.from(new Set(rows.map((r) => r.id)));
+      const [hist, manual] = src?.periodicHistory
+        ? [src.periodicHistory.history, src.periodicHistory.manual]
+        : await Promise.all([
+            supabase.from("payroll_run_snapshots" as never).select("payroll_run_id,candidate_id,version,deferred,payroll_runs!inner(period_end)").eq("unit_id", input.unitId).in("candidate_id", ids).neq("deferred", "[]").gte("payroll_runs.period_end", fyStart).limit(10000)
+              .then((r) => ((r.data ?? []) as unknown as { payroll_run_id: string; candidate_id: string; version: number; deferred: DeferredLine[] | null; payroll_runs: { period_end: string } | null }[])
+                .map((x) => ({ ...x, period_end: x.payroll_runs?.period_end ?? "" })) as SnapshotHistory[]),
+            supabase.from("salary_deferred_payouts" as never).select("candidate_id,line_name,cycle_start,amount").eq("unit_id", input.unitId).gte("cycle_start", fyStart).limit(5000)
+              .then((r) => (r.data ?? []) as unknown as ManualPayout[]),
+          ]);
+      // One pay-out per person (all their lines at this site), on their first paid line.
+      const paidFor = new Set<string>();
+      for (const r of rows) {
+        if (!r.wages || paidFor.has(r.id)) continue;
+        paidFor.add(r.id);
+        const current = rows.filter((x) => x.id === r.id && x.wages).flatMap((x) => x.deferredPay);
+        const due = periodicPayoutsDue(input.start, input.end, r.id, current, hist, manual);
+        if (!due.length) continue;
+        Object.assign(r.wages, applyPeriodicPayouts(r.wages, due));
+        r.deferredPay = [...r.deferredPay, ...payoutMarkers(due)];
       }
     }
   }
