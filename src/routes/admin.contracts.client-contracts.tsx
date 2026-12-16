@@ -6140,7 +6140,7 @@ function LineRuleEditor({
   };
 
   return (
-    <div className="mt-1 space-y-3 rounded-lg border border-border bg-background p-3">
+    <div className="sticky left-0 mt-1 w-full max-w-[min(100%,36rem)] space-y-3 rounded-lg border border-border bg-background p-3" onKeyDown={(e) => { if (e.key === "Enter" && !(e.target instanceof HTMLTextAreaElement)) { e.preventDefault(); apply(); } if (e.key === "Escape") onCancel(); }}>
       <div className="flex flex-wrap gap-1">
         {([
           ["fixed", "Fixed amount"],
@@ -6226,16 +6226,22 @@ function LineRuleEditor({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <p className="text-[11px] text-muted-foreground">Applies to this contract only. Payroll and invoices use it after you save the contract.</p>
+      <div className="space-y-1.5">
         <div className="flex gap-2">
+          <Button type="button" size="sm" className="h-8 px-4" disabled={!canApply} onClick={apply}>
+            Apply
+          </Button>
           <Button type="button" size="sm" variant="ghost" className="h-8" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="button" size="sm" className="h-8" disabled={!canApply} onClick={apply}>
-            Apply
-          </Button>
         </div>
+        <p className={cn("text-[11px]", canApply ? "text-muted-foreground" : "text-destructive")}>
+          {canApply
+            ? "Applies to this contract only — the amount updates now; payroll and invoices use it after you save the contract."
+            : mode === "formula"
+            ? unknown.length ? `Unknown name${unknown.length > 1 ? "s" : ""}: ${unknown.join(", ")} — use a line of this role.` : "Formula is not complete yet."
+            : mode === "percentage" ? "Enter a percentage and pick at least one component." : "Enter an amount."}
+        </p>
       </div>
     </div>
   );
@@ -6345,13 +6351,24 @@ function AddLinePicker({ label, placeholder, items, onPick }: { label: string; p
   );
 }
 
+/**
+ * Master pickers read in a fixed order: EPF, EPF admin/EDLI, ESIC, PT, LWF, then the rest — each
+ * group by rate then name (natural order, so 12% before 13%), one clean list on every contract form.
+ */
+const MASTER_GROUPS: RegExp[] = [/\bE?PF\b(?!.*admin)/i, /admin|edli/i, /\besic?\b/i, /\b(pt|professional tax)\b/i, /\blwf|labour welfare/i];
+export function sortMasterOptions<T extends { name: string }>(list: T[]): T[] {
+  const group = (n: string) => { const i = MASTER_GROUPS.findIndex((r) => r.test(n)); return i < 0 ? MASTER_GROUPS.length : i; };
+  const side = (n: string) => (/^EE\b/i.test(n) ? 0 : /^ER\b/i.test(n) ? 1 : 2);
+  return [...list].sort((a, b) => group(a.name) - group(b.name) || side(a.name) - side(b.name) || a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" }));
+}
+
 /** Inline formula box (Enter / Apply saves, Esc closes). */
 function FormulaBox({ initial, varNames, onApply, onCancel, label }: { initial: string; varNames: string[]; onApply: (f: string) => void; onCancel: () => void; label: string }) {
   const [draft, setDraft] = useState(initial);
   const check = draft.trim() ? validateExpression(draft) : null;
   const apply = () => { if (check?.ok) onApply(draft.trim()); };
   return (
-    <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/30 p-2">
+    <div className="sticky left-0 flex w-full max-w-[min(100%,36rem)] flex-col gap-1.5 rounded-lg border border-border bg-muted/30 p-2">
       <Input
         autoFocus
         className="h-8 font-mono text-xs"
@@ -6361,14 +6378,12 @@ function FormulaBox({ initial, varNames, onApply, onCancel, label }: { initial: 
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } if (e.key === "Escape") onCancel(); }}
         aria-label={`Formula for ${label}`}
       />
-      <div className="flex items-center justify-between gap-2 text-[11px]">
+      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        <Button type="button" size="sm" className="h-7 px-4 text-xs" disabled={!check?.ok} onClick={apply}>Apply</Button>
+        <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={onCancel}>Cancel</Button>
         {check && !check.ok
-          ? <span className="text-destructive">Formula is not valid.</span>
-          : <span className="truncate text-muted-foreground" title={varNames.join(", ")}>Use: {varNames.slice(0, 8).join(", ")}{varNames.length > 8 ? "…" : ""}</span>}
-        <div className="flex shrink-0 gap-1">
-          <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={onCancel}>Cancel</Button>
-          <Button type="button" size="sm" className="h-6 px-2 text-[11px]" disabled={!check?.ok} onClick={apply}>Apply</Button>
-        </div>
+          ? <span className="text-destructive">Formula is not valid yet.</span>
+          : <span className="min-w-0 truncate text-muted-foreground" title={varNames.join(", ")}>Use: {varNames.slice(0, 8).join(", ")}{varNames.length > 8 ? "…" : ""}</span>}
       </div>
     </div>
   );
@@ -7032,18 +7047,18 @@ export function ResourceFormDialog({
   const usedBenefitIds = new Set(benefits.map((b) => b.costComponentId));
   const usedDeductionIds = new Set(deductions.map((b) => b.costComponentId));
   const usedEmployerIds = new Set(employerContributions.map((b) => b.costComponentId));
-  const availableBenefits = costComponents.filter((c) => !usedBenefitIds.has(c.id));
-  const availableDeductions: CostComponentOption[] = [
+  const availableBenefits = sortMasterOptions(costComponents.filter((c) => !usedBenefitIds.has(c.id)));
+  const availableDeductions: CostComponentOption[] = sortMasterOptions([
     ...costComponents.filter((c) => !usedDeductionIds.has(c.id) && c.party !== "employer"),
     ...(usedDeductionIds.has(PT_SYNTHETIC_ID) ? [] : [ptSynthetic]),
-  ];
-  const availableEmployer = costComponents.filter(
+  ]);
+  const availableEmployer = sortMasterOptions(costComponents.filter(
     (c) =>
       !usedEmployerIds.has(c.id) &&
       c.party !== "employee" &&
       !isRelieverLine(c) &&
       !isMgmtFeeLine(c),
-  );
+  ));
   const filteredAvailableBenefits = useMemo(() => {
     const q = benefitQuery.trim().toLowerCase();
     if (!q) return availableBenefits;
@@ -8270,8 +8285,10 @@ export function ResourceFormDialog({
                 ) : null}
                 {components.map((c, ci) => {
                   const name = standardPayItemName(c.name);
+                  const fKey = `cf-${c.allowanceId}-${ci}`;
                   return (
-                    <tr key={`c-${c.allowanceId}-${ci}`} className="border-b border-border/60 hover:bg-muted/20" data-line-row>
+                    <Fragment key={`c-${c.allowanceId}-${ci}`}>
+                    <tr className="border-b border-border/60 hover:bg-muted/20" data-line-row>
                       {salaryTick("components", c)}
                       <td data-label="Component" className="px-3 py-1.5">
                         <div className="truncate font-medium text-foreground" title={name}>{name}</div>
@@ -8290,6 +8307,9 @@ export function ResourceFormDialog({
                       <td className="px-2 py-1.5">
                         {!readOnly ? (
                           <div className="flex items-center justify-end gap-1">
+                            <button type="button" onClick={() => setRuleEditKey((k) => (k === fKey ? null : fKey))} className={cn("grid h-7 w-7 place-items-center rounded-full", ruleEditKey === fKey ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary hover:bg-primary/20")} title="Edit formula" aria-label={`Edit formula for ${name}`}>
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
                             {c.contractOverride ? (
                               <button type="button" onClick={() => resetComponentLine(c)} className="grid h-7 w-7 place-items-center rounded-full bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300" title="Edited on this contract — reset to the master formula" aria-label={`Reset ${name} to master`}>
                                 <RotateCcw className="h-3.5 w-3.5" />
@@ -8303,6 +8323,20 @@ export function ResourceFormDialog({
                         ) : null}
                       </td>
                     </tr>
+                    {ruleEditKey === fKey ? (
+                      <tr className="border-b border-border/60 bg-muted/10">
+                        <td colSpan={gridCols} className="px-3 py-2">
+                          <FormulaBox
+                            label={name}
+                            initial={hasConfiguredFormula(c) ? readableFormula(c) : String(c.amount ?? "")}
+                            varNames={Array.from(new Set(components.filter((x) => x !== c).map((x) => slugifyVar(x.name)).filter(Boolean)))}
+                            onCancel={() => setRuleEditKey(null)}
+                            onApply={(f) => preserveDialogScroll(() => { setComponents((prev) => prev.map((x) => (x === c ? { ...x, formulaMode: "advanced", formulaExpression: f, contractOverride: false } : x))); setRuleEditKey(null); })}
+                          />
+                        </td>
+                      </tr>
+                    ) : null}
+                    </Fragment>
                   );
                 })}
                 {benefits.map((b, bi) => {
