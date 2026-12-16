@@ -1137,8 +1137,12 @@ function DashboardPage() {
       ["fo", "fo-live", "sites-today", "most-visited", "least-visited"].includes(k)
         ? "fo"
         : k.replace(/-/g, "_");
-    return t.filter((x) => canWidget(widgetOf(x.key)));
+    // HR / Finance team band already shows organisations, clients, contracts, employees and the
+    // attendance / payroll / invoice status — keep only the follow-up tiles below it (no repeats).
+    const teamKeep = new Set(["tasks", "cases", "uan", "contract-designations", "docs", "onb"]);
+    return t.filter((x) => canWidget(widgetOf(x.key)) && (!teamOverview || teamKeep.has(x.key)));
   }, [
+    teamOverview,
     data,
     month,
     year,
@@ -1652,7 +1656,7 @@ function DashboardPage() {
           )}
         {/* What is happening today comes straight after the month overview, beside the activity
             rail, with the person's own documents card next to it (never at the top). */}
-        {!opsFocus && <TodayAndDocumentsRow />}
+        {!opsFocus && !teamOverview && <TodayAndDocumentsRow />}
         {/* Tiles */}
         {/* Columns follow the tile area's own width (container query), not the
             screen: the sidebar and right rail can leave little room on laptops. */}

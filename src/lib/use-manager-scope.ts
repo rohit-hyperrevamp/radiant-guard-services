@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 
@@ -32,7 +33,11 @@ export type ManagerFieldOfficerScope = {
  */
 export function useManagerFieldOfficerScope(): ManagerFieldOfficerScope {
   const { candidateId, isSuperAdmin, isFieldOfficer, roleKey, isLoading: roleLoading } = useCurrentUserRole();
-  const enabled = !!candidateId && !isSuperAdmin && !isFieldOfficer;
+  // Unit reach is data-driven (owner 16-Dec): the attendance::all_units switch means every client —
+  // HR / Finance teams work across all clients, never an assigned subset.
+  const { canExplicit, isLoading: permsLoading } = useCurrentPermissions();
+  const allUnits = !permsLoading && canExplicit("attendance", "all_units");
+  const enabled = !!candidateId && !isSuperAdmin && !isFieldOfficer && !permsLoading && !allUnits;
   const isAccounts = roleKey === ROLE_KEYS.ACCOUNTS;
   // HR Executives and Accounts see only the units assigned to them.
   const mustScope = roleKey === ROLE_KEYS.HR_EXECUTIVE || isAccounts;
@@ -69,7 +74,7 @@ export function useManagerFieldOfficerScope(): ManagerFieldOfficerScope {
   const customerIds = useMemo(() => new Set(q.data?.customerIds ?? []), [q.data]);
 
   return {
-    isLoading: roleLoading || (enabled && q.isLoading),
+    isLoading: roleLoading || permsLoading || (enabled && q.isLoading),
     // An HR Executive with no assignments must see zero units, never the
     // company-wide fallback used by ordinary managers with no reportees.
     isScoped: enabled && (mustScope || !!q.data?.hasTeam || fieldOfficerIds.size > 0),
