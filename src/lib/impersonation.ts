@@ -50,8 +50,11 @@ export async function beginImpersonation(
   const { data } = await supabase.auth.getSession();
   const s = data.session;
   if (!s) throw new Error("Your session has expired. Please sign in again.");
+  // Switching from one person to another keeps the real admin as the way back.
+  const prev = readImpersonation();
   const adminPhone =
-    (JSON.parse(window.localStorage.getItem(AUTH_KEY) ?? "null")?.phone as string | undefined) ?? "";
+    prev?.adminPhone ??
+    ((JSON.parse(window.localStorage.getItem(AUTH_KEY) ?? "null")?.phone as string | undefined) ?? "");
   await logActivity({
     module: "View as User",
     action: "open",
@@ -60,8 +63,8 @@ export async function beginImpersonation(
   });
   const state: ImpersonationState = {
     adminPhone,
-    adminRefreshToken: s.refresh_token,
-    adminAccessToken: s.access_token,
+    adminRefreshToken: prev?.adminRefreshToken ?? s.refresh_token,
+    adminAccessToken: prev?.adminAccessToken ?? s.access_token,
     target,
     startedAt: new Date().toISOString(),
   };
@@ -71,7 +74,8 @@ export async function beginImpersonation(
     refresh_token: tokens.refreshToken,
   });
   if (res.error) {
-    window.localStorage.removeItem(IMP_KEY);
+    if (prev) safeSet(IMP_KEY, JSON.stringify(prev));
+    else window.localStorage.removeItem(IMP_KEY);
     await supabase.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token });
     throw res.error;
   }
@@ -79,9 +83,10 @@ export async function beginImpersonation(
   hardReload("/");
 }
 
-export async function endImpersonation() {
+export async function endImpersonation(opts: { reload?: boolean } = {}) {
   const st = readImpersonation();
   if (!st) return;
+  const reload = opts.reload ?? true;
   // Local-only sign out so the employee's own devices stay signed in.
   await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
   const res = await supabase.auth.setSession({
@@ -92,6 +97,7 @@ export async function endImpersonation() {
   if (res.error || !res.data.session) {
     window.localStorage.removeItem(AUTH_KEY);
     hardReload("/login");
+    if (!reload) throw new Error("Please sign in again.");
     return;
   }
   safeSet(AUTH_KEY, JSON.stringify({ phone: st.adminPhone, role: "super_admin" }));
@@ -101,5 +107,31 @@ export async function endImpersonation() {
     entityType: "user",
     entityLabel: `${st.target.fullName} (${st.target.employeeCode || st.target.phone})`,
   }).catch(() => undefined);
-  hardReload("/admin/dashboard");
+  if (reload) hardReload("/admin/dashboard");
+}
+
+/**
+ * While viewing as someone, the server checks must run as the real admin: switch the
+ * session back to the admin (no reload) before asking for another person's view.
+ */
+export async function switchToAdminSession(): Promise<void> {
+  const st = readImpersonation();
+  if (!st) return;
+  const res = await supabase.auth.setSession({
+    access_token: st.adminAccessToken,
+    refresh_token: st.adminRefreshToken,
+  });
+  if (res.error || !res.data.session) throw new Error("Please go back to your own view and try again.");
+  // Keep the fresh admin tokens as the way back.
+  safeSet(IMP_KEY, JSON.stringify({ ...st, adminAccessToken: res.data.session.access_token, adminRefreshToken: res.data.session.refresh_token }));
+}
+
+/** Another tab or phone frame switched user: follow it instead of breaking. */
+export function followSessionSwitches(): () => void {
+  if (typeof window === "undefined") return () => {};
+  const on = (e: StorageEvent) => {
+    if (e.key === IMP_KEY || e.key === AUTH_KEY) window.location.reload();
+  };
+  window.addEventListener("storage", on);
+  return () => window.removeEventListener("storage", on);
 }

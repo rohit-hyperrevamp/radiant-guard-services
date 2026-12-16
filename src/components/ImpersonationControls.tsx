@@ -4,7 +4,7 @@ import { Eye, Search, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { startImpersonation, searchImpersonationTargets, impersonationFilterOptions } from "@/lib/impersonation.functions";
-import { beginImpersonation, endImpersonation, readImpersonation, type ImpersonationState } from "@/lib/impersonation";
+import { beginImpersonation, endImpersonation, followSessionSwitches, readImpersonation, switchToAdminSession, type ImpersonationState } from "@/lib/impersonation";
 import { Dialog, DialogContent, DialogDirtyGuardOff, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -71,6 +71,7 @@ export function ImpersonationBanner() {
     setSt(readImpersonation());
     setFolded(sessionStorage.getItem("radiant.viewas.folded") === "1");
   }, []);
+  useEffect(() => followSessionSwitches(), []);
   if (!st) return null;
   const t = st.target;
   const fold = (v: boolean) => {
@@ -156,21 +157,39 @@ export function ViewAsUserButton({ className }: { className?: string }) {
         .then((res) => pageCache.set(key, { rows: res.rows as Row[], hasMore: res.hasMore }))
         .catch(() => {});
   };
+  // While viewing as someone, go back to the admin session first (no reload) so the
+  // picker runs as the admin; closing without picking then lands on the admin's own view.
+  const [cameBack, setCameBack] = useState(false);
+  const openPicker = async () => {
+    if (readImpersonation()) {
+      try {
+        await endImpersonation({ reload: false });
+        setCameBack(true);
+      } catch {
+        return;
+      }
+    }
+    setOpen(true);
+    warm();
+  };
+  const close = () => {
+    setOpen(false);
+    if (cameBack) window.location.assign("/admin/dashboard");
+  };
   return (
     <>
       <button
         type="button"
-        onPointerEnter={warm}
-        onFocus={warm}
-        onTouchStart={warm}
-        onClick={() => setOpen(true)}
+        onPointerEnter={() => !readImpersonation() && warm()}
+        onFocus={() => !readImpersonation() && warm()}
+        onClick={() => void openPicker()}
         aria-label="View as user"
         title="View as user"
         className={className ?? "grid h-11 w-11 place-items-center rounded-full text-foreground hover:bg-accent/10"}
       >
         <Eye className="h-5 w-5" />
       </button>
-      {open && <ViewAsDialog onClose={() => setOpen(false)} />}
+      {open && <ViewAsDialog onClose={close} />}
     </>
   );
 }
@@ -250,6 +269,7 @@ function ViewAsDialog({ onClose }: { onClose: () => void }) {
   const pick = async (r: Row) => {
     setSwitching(r.id);
     try {
+      await switchToAdminSession();
       const res = await start({ data: { candidateId: r.id } });
       await beginImpersonation(res, {
         phone: res.phone,
