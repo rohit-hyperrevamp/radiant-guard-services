@@ -21,6 +21,7 @@ import { isNativePlatform } from "@/lib/native";
 import { captureAttendanceSelfie } from "@/lib/attendance-selfie";
 import { requireLocation } from "@/lib/location-prompt";
 import { attendancePositionStatus } from "@/lib/attendance-position";
+import { announceCelebration } from "@/lib/shift-start";
 import { earlyLogoutWarning, firstNameOf, istTimeLabel, logoutSummary, overtimeMs, workedMs } from "@/lib/workday";
 import { MY_WORKDAY_KEY, shiftHoursForPunch, useMyWorkday } from "@/lib/my-workday";
 import { errorText } from "@/lib/form-copy";
@@ -312,6 +313,17 @@ export function useSelfPunch({
   };
 
   const announceLogin = (row: SelfPunch, location: string) => {
+    // Full-screen welcome (owner 16-Dec) when the companion is mounted; otherwise the toast.
+    if (
+      announceCelebration({
+        kind: "in",
+        firstName,
+        checkInAt: row.check_in_at ?? new Date().toISOString(),
+        location,
+        shiftHours: shiftHoursForPunch(workdayQ.data, row.unit_id),
+      })
+    )
+      return;
     void notifySaved({
       title: `You're logged in at ${istTimeLabel(row.check_in_at ?? Date.now())}`,
       description: `${firstName ? `Have a great day, ${firstName}!` : "Have a great day!"} · ${location}`,
@@ -452,7 +464,16 @@ export function useSelfPunch({
       if (!row) return;
       const worked = workedMs(row.check_in_at, row.check_out_at, Date.now());
       const shift = shiftHoursForPunch(workdayQ.data, row.unit_id);
-      void notifySaved({ ...logoutSummary(firstName, worked, overtimeMs(worked, shift)), actionText: "Done" });
+      const shown = announceCelebration({
+        kind: "out",
+        firstName,
+        checkInAt: row.check_in_at ?? null,
+        checkOutAt: row.check_out_at ?? new Date().toISOString(),
+        workedMs: worked,
+        shiftHours: shift,
+        location: (allowedUnits ?? []).find((u) => u.id === row.unit_id)?.name ?? null,
+      });
+      if (!shown) void notifySaved({ ...logoutSummary(firstName, worked, overtimeMs(worked, shift)), actionText: "Done" });
       refresh();
     },
     onError: (e: unknown) => {

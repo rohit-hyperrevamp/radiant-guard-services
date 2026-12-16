@@ -6,7 +6,12 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SelfPunchUnitPicker } from "@/components/SelfPunchUnitPicker";
 import { PresenceCheckAlert } from "@/components/PresenceCheckAlert";
+import { useQuery } from "@tanstack/react-query";
 import { useMyWorkday, useNow } from "@/lib/my-workday";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { CelebrationHost, ShiftSoonBanner, ShiftStartScreen } from "@/components/celebration/Celebrations";
+import { CelebrationPreview } from "@/components/celebration/CelebrationPreview";
+import { fetchMyShiftStart, minutesToStart, MY_SHIFT_START_KEY, shiftPhase } from "@/lib/shift-start";
 import { useSelfPunch } from "@/lib/use-self-punch";
 import { readImpersonation } from "@/lib/impersonation";
 import { istDateOf } from "@/lib/self-attendance";
@@ -42,10 +47,21 @@ export function WorkDayCompanion({ mobile }: { mobile: boolean }) {
   const wd = useMyWorkday();
   // "View as user" must never start someone else's work day from the admin's browser.
   const [impersonating, setImpersonating] = useState(false);
-  useEffect(() => setImpersonating(!!readImpersonation()), []);
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => {
+    setImpersonating(!!readImpersonation());
+    try {
+      setPreview(new URLSearchParams(window.location.search).get("preview"));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  // ?preview=start|soon|in|out|ot shows the screens with sample data (nothing is saved) — for review.
+  if (preview && ["start", "soon", "in", "out", "ot"].includes(preview)) return <CelebrationPreview kind={preview} />;
   if (impersonating || !wd.data?.eligible || !wd.data.candidate_id) return null;
   return (
     <>
+      <CelebrationHost />
       <CompanionInner mobile={mobile} candidateId={wd.data.candidate_id} />
       {/* Random presence checks ring full screen while the app is open. */}
       <PresenceCheckAlert candidateId={wd.data.candidate_id} name={wd.data.full_name ?? "Employee"} />
@@ -86,8 +102,20 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
     dismissed: dismissed || sp.loggingIn,
   });
 
+  // ---- Today's start time: duty assignment, else usual log-in time (owner 16-Dec) ----
+  const session = useHasSupabaseSession();
+  const startQ = useQuery({ queryKey: MY_SHIFT_START_KEY, enabled: session && state !== "in" && state !== "done", queryFn: fetchMyShiftStart, staleTime: 10 * 60_000 });
+  const startAt = startQ.data?.start ?? null;
+
   // ---- Live clock: every second on duty or while greeting, else every 30s ----
   const now = useNow(true, skew, state === "in" || greetingOpen ? 1_000 : 30_000);
+  const phase = shiftPhase(now, startAt);
+  const notStarted = state !== "in" && state !== "done" && !sp.isLoading;
+  const [soonClosed, setSoonClosed] = useState(false);
+  const showSoon = notStarted && phase === "soon" && !soonClosed && !startQ.data?.cant_come;
+  // Full-screen start: at the start time (if known), else the old once-a-day greeting moment.
+  const showStart = greetingOpen && !startQ.data?.cant_come && !startQ.isLoading && (startAt ? phase === "now" : true);
+  const minutesLate = startAt ? Math.max(0, -Math.round(minutesToStart(now, startAt))) : null;
   const worked = workedMs(punch?.check_in_at, punch?.check_out_at, now);
   const overtime = overtimeMs(worked, sp.shiftHours);
 
@@ -254,38 +282,31 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
     <>
       {chip}
 
-      <Dialog open={greetingOpen} onOpenChange={(o) => !o && dismissGreeting()}>
-        <DialogContent className="text-center sm:max-w-md">
-          <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-brand-soft text-3xl" aria-hidden>
-            👋
-          </div>
-          <DialogTitle className="font-display text-2xl font-medium text-foreground">
-            {greetingFor(now)}{firstName ? `, ${firstName}` : ""} 👋
-          </DialogTitle>
-          <DialogDescription asChild>
-            <div className="space-y-1 text-[15px] text-muted-foreground">
-              <p>{wd?.is_office === false ? "Welcome to your shift." : "Welcome to the office."}</p>
-              <p>
-                It's <span className="font-medium tabular-nums text-foreground">{istTimeLabel(now)}</span>, {istDayLabel(now)}. Log in to start your day.
-              </p>
-            </div>
-          </DialogDescription>
-          <Button
-            className="h-14 w-full rounded-full text-base"
-            disabled={sp.loggingIn}
-            onClick={() => {
-              dismissGreeting();
-              sp.logIn({ skipConfirm: true });
-            }}
-          >
-            {sp.loggingIn ? <Loader2 className="h-5 w-5 animate-spin" /> : <LogIn className="h-5 w-5" />}
-            Log in
-          </Button>
-          <button type="button" data-no-pill onClick={dismissGreeting} className="mx-auto text-[13px] text-muted-foreground hover:text-foreground">
-            Not now
-          </button>
-        </DialogContent>
-      </Dialog>
+      {showSoon && (
+        <ShiftSoonBanner
+          minutes={minutesToStart(now, startAt!)}
+          loggingIn={sp.loggingIn}
+          onClose={() => setSoonClosed(true)}
+          onLogIn={() => {
+            setSoonClosed(true);
+            sp.logIn({ skipConfirm: true });
+          }}
+        />
+      )}
+      {showStart && (
+        <ShiftStartScreen
+          firstName={firstName}
+          start={startAt}
+          unitName={startQ.data?.unit_name ?? null}
+          minutesLate={minutesLate}
+          loggingIn={sp.loggingIn}
+          onLater={dismissGreeting}
+          onLogIn={() => {
+            dismissGreeting();
+            sp.logIn({ skipConfirm: true });
+          }}
+        />
+      )}
 
       <Dialog open={stillWorkingOpen} onOpenChange={(o) => !o && keepWorking()}>
         <DialogContent className="text-center sm:max-w-md">
