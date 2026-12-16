@@ -6616,8 +6616,6 @@ function SalaryStructureCard({
       </div>
     );
   };
-  // No employer contribution in this salary structure (e.g. BFL's sheet) = no contribution section on the salary side.
-  const hasSalaryContributions = !!lines && lines.employerContributions.some((b) => !isBillingAddOn(b));
   const addOnIdx = (kind: "reliever" | "mgmt") =>
     lines ? lines.employerContributions.findIndex((b) => isBillingAddOn(b) && addOnKind(b) === kind) : -1;
   const addOnAmount = (kind: "reliever" | "mgmt") => {
@@ -6803,20 +6801,12 @@ function SalaryStructureCard({
           {totalRow("Total deductions", settled?.deductions ?? 0)}
           {totalRow("Net pay", settled?.net ?? 0, true)}
 
-          {hasSalaryContributions ? sectionHead("Employer contributions", "actually paid",  <AddLinePicker label="Add contribution" placeholder="Add a contribution…" items={employerOptions} onPick={(id) => { const o = employerOptions.find((x) => x.id === id); if (o) add("employerContributions", o.make()); }} />) : null}
-          {hasSalaryContributions ? lines.employerContributions.map((b, i) => (isBillingAddOn(b) ? null : lineRow("employerContributions", b, i, false))) : null}
-          {hasSalaryContributions ? totalRow("Employer contribution", settled?.employer ?? 0) : null}
-          {/* Salary cost = everything Radiant pays out for this guard: net pay to the guard + the deductions it pays
-              to PF / ESIC / PT on the guard's behalf + employer contributions (owner 16-Dec: show the sum, not a bare gross). */}
-          {sectionHead("What Radiant pays out", "per guard per month", null)}
-          {totalRow("Net pay — to the guard", settled?.net ?? 0)}
-          {totalRow("Deductions — paid to PF / ESIC / PT for the guard", settled?.deductions ?? 0)}
-          {hasSalaryContributions ? totalRow("Employer contributions", settled?.employer ?? 0) : null}
-          {settled && settled.periodic > 0 ? totalRow("Paid later (quarterly / yearly)", settled.periodic) : null}
-          {totalRow("Salary cost", settled?.cost ?? 0, true, hasSalaryContributions ? "= net pay + deductions + employer contributions" : "= net pay + deductions")}
+          {sectionHead("Employer contributions", "actually paid",  <AddLinePicker label="Add contribution" placeholder="Add a contribution…" items={employerOptions} onPick={(id) => { const o = employerOptions.find((x) => x.id === id); if (o) add("employerContributions", o.make()); }} />)}
+          {lines.employerContributions.map((b, i) => (isBillingAddOn(b) ? null : lineRow("employerContributions", b, i, false)))}
+          {totalRow("Employer contribution", settled?.employer ?? 0)}
+          {totalRow("Salary cost", settled?.cost ?? 0, true, settled && settled.periodic > 0 ? "incl. paid later" : undefined)}
           {sectionHead("Reliever charges", "paid to relievers — a cost, after salary cost", null)}
           {addOnRow("reliever")}
-
           {totalRow("Salary cost + reliever", Math.round(((settled?.cost ?? 0) + addOnAmount("reliever")) * 100) / 100, true)}
           <tr><td colSpan={4} className="px-4 py-2 text-[11px] text-muted-foreground">The management fee is billed to the client only — it is margin, never a salary cost.</td></tr>
             </tbody>
@@ -8003,10 +7993,8 @@ export function ResourceFormDialog({
     for (const section of ["components", "benefits", "deductions", "employerContributions"] as const) {
       for (const l of billingNow[section] as (ResourceComponent | BenefitItem)[]) {
         const k = `${section}|${salaryKeyOf(l)}`;
-        // Billing add-ons (reliever / management fee) are never copied on their own: the add-on pass
-        // rebuilds them right after a role opens, which made the reliever look "newly added" and
-        // silently put it into a saved salary structure (16-Dec, CLI4884). Tick it to copy it on purpose.
-        if (!seen.has(k)) { seen.add(k); if (!isMgmtFeeLine(l) && !isBillingAddOn(l as BenefitItem)) added.push([section, l]); }
+        // Management fee stays billing-only (margin, not a salary cost).
+        if (!seen.has(k)) { seen.add(k); if (!isMgmtFeeLine(l)) added.push([section, l]); }
       }
     }
     if (!canEditSalary) return;

@@ -572,7 +572,6 @@ function RateTable({ resource, totals, salary, reliever, cost }: {
   const sEarn = sl ? ([...sl.components, ...sl.benefits.filter((x) => !addOn(x))] as L[]) : [];
   const sEmp = sl ? (sl.employerContributions.filter((x) => !addOn(x)) as L[]) : [];
   // Management fee is margin: never shown as a salary cost (older structures may still carry a copy).
-  // The salary column shows only what the salary structure holds: an unticked reliever is not shown there (owner 16-Dec).
   const sAdd = sl ? ([...sl.benefits, ...sl.employerContributions].filter((x) => addOn(x) && !isMgmtFeeLine(x as never)) as L[]) : [];
   const sDed = sl ? (sl.deductions as L[]) : [];
   const bDedTotal = bDed.reduce((t, l) => t + (Number(l.amount) || 0), 0);
