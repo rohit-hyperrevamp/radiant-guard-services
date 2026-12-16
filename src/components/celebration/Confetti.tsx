@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
@@ -15,8 +16,8 @@ export function Confetti() {
     })),
     [],
   );
-  if (reduce) return null;
-  return (
+  if (reduce || typeof document === "undefined") return null;
+  return createPortal(
     <div aria-hidden className="pointer-events-none fixed inset-0 z-[170] overflow-hidden">
       {pieces.map((p) => (
         <motion.span
@@ -28,6 +29,7 @@ export function Confetti() {
           transition={{ duration: p.dur, delay: p.delay, ease: "easeIn" }}
         />
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }

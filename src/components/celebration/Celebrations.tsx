@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BellRing, Clock, Loader2, LogIn, LogOut, MapPin, Moon, Sun, Trophy, X } from "lucide-react";
@@ -27,7 +28,10 @@ function Shell({ tone, children, confetti, onClose }: { tone: "sun" | "moon" | "
     gold: "from-emerald-500 via-teal-500 to-sky-500",
     calm: "from-slate-500 via-slate-600 to-slate-700",
   }[tone];
-  return (
+  // Portal to <body>: the companion lives inside the top bar, whose stacking context would put the
+  // dock and the floating button above a full-screen layer.
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <div className="fixed inset-0 z-[165] flex flex-col overflow-y-auto bg-background/60 backdrop-blur-xl sm:p-6" role="dialog" aria-modal="true">
       {confetti && <Confetti />}
       <motion.div
@@ -39,7 +43,8 @@ function Shell({ tone, children, confetti, onClose }: { tone: "sun" | "moon" | "
         </button>
         {children}
       </motion.div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -127,7 +132,8 @@ function Stat({ icon: Icon, label, value }: { icon: typeof Clock; label: string;
 
 /** "Duty starts in N minutes" strip (15 minutes before the start). */
 export function ShiftSoonBanner({ minutes, onLogIn, onClose, loggingIn }: { minutes: number; onLogIn: () => void; onClose: () => void; loggingIn?: boolean }) {
-  return (
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <motion.div initial={{ y: -40, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
       className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[140] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink p-3 text-ink-foreground shadow-xl">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300"><BellRing className="h-5 w-5" /></span>
@@ -137,7 +143,8 @@ export function ShiftSoonBanner({ minutes, onLogIn, onClose, loggingIn }: { minu
       </div>
       <Button size="sm" className="rounded-full" disabled={loggingIn} onClick={onLogIn}>{loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : "Log in"}</Button>
       <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-1 opacity-70"><X className="h-4 w-4" /></button>
-    </motion.div>
+    </motion.div>,
+    document.body,
   );
 }
 
