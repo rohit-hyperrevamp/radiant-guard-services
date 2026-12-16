@@ -1,23 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Building2, CalendarCheck, FileSignature, MapPin, Receipt, ShieldCheck, Users, Wallet } from "lucide-react";
+import { ArrowUpRight, Building2, CalendarCheck, FileSignature, MapPin, Users } from "lucide-react";
 import { SlitDial } from "@/components/viz/Viz";
 import { fetchDashboardMasterCounts } from "@/lib/dashboard-master-counts";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { useClientPayDates } from "@/components/HrExecutiveDashboard";
 import { cn } from "@/lib/utils";
 
 type Stage = { approved: number; pending: number; draft: number; rejected: number; open: number; processed: number };
 export type TeamStages = { sheet?: Stage | null; run?: Stage | null; invoice?: Stage | null } | null;
 
-const total = (s: Stage) => s.approved + s.pending + s.draft + s.rejected + s.open + s.processed;
-
-/**
- * HR / Finance team overview (owner 16-Dec): leadership-style dial band with only what the team
- * works with — organisations, clients, contracts and people, plus the team's own desk
- * (HR: attendance + compliance; Finance: attendance, payroll, invoices). No renewals, no profit.
- * Counts come from the same master-count rule as the leadership dashboard.
- */
 /** EPF/ESIC challans for this month's wages are due on the 15th of next month (India date). */
 export function pfEsicDue(today = new Date()) {
   const ist = new Date(today.getTime() + 330 * 60_000);
@@ -29,92 +22,144 @@ export function pfEsicDue(today = new Date()) {
   return { label, days, wages };
 }
 
-export function TeamOverview({ team, stages, monthLabel, nextPay }: { team: "hr" | "finance"; stages?: TeamStages; monthLabel?: string; nextPay?: { label: string; n: number; days: number } | null }) {
+const fmt = (v: number | undefined | null) => (v == null ? "—" : v.toLocaleString("en-IN"));
+const pct = (done: number, all: number) => (all ? Math.round((done / all) * 100) : 0);
+
+/**
+ * HR / Finance team overview (owner 16-Dec): four count tiles (organisations, clients, contracts,
+ * employees or next pay date) and one status board — how many sites are not started, waiting and
+ * done for attendance, payroll and (Finance) invoices. Counts come from the same rules as the
+ * leadership dashboard; no renewals, no profit.
+ */
+export function TeamOverview({ team, stages, monthLabel }: { team: "hr" | "finance"; stages?: TeamStages; monthLabel?: string }) {
   const session = useHasSupabaseSession();
   const { can, isSuperAdmin } = useCurrentPermissions();
-  const q = useQuery({
-    queryKey: ["team-overview-counts"],
-    enabled: session,
-    staleTime: 120_000,
-    queryFn: () => fetchDashboardMasterCounts(),
-  });
+  const q = useQuery({ queryKey: ["team-overview-counts"], enabled: session, staleTime: 120_000, queryFn: () => fetchDashboardMasterCounts() });
   const c = q.data;
-  const fmt = (v: number | undefined) => (v == null ? "—" : v.toLocaleString("en-IN"));
-  const pct = (done: number, all: number) => (all ? Math.round((done / all) * 100) : 0);
-  const period = monthLabel ? ` · ${monthLabel}` : "";
+  const pay = useClientPayDates();
+  const next = pay.upcoming[0];
 
   type Tile = { key: string; label: string; icon: typeof Users; to: string; value: string; sub: string; dial: number; max: number };
-  const stageTile = (key: string, label: string, icon: typeof Users, to: string, s: Stage | null | undefined, doneOf: (s: Stage) => number, word: string): Tile => {
-    if (!s) return { key, label, icon, to, value: "Open", sub: `Open the register${period}`, dial: 0, max: 1 };
-    const all = total(s);
-    const done = doneOf(s);
-    return { key, label, icon, to, value: `${pct(done, all)}%`, sub: `${fmt(done)} of ${fmt(all)} sites ${word}${period}`, dial: done, max: Math.max(1, all) };
-  };
-
-  const common: Tile[] = [
-    { key: "orgs", label: "Organizations", icon: Building2, to: "/admin/customers/customer-manager", value: fmt(c?.orgs), sub: "Companies we bill", dial: c?.orgs ?? 0, max: Math.max(1, c?.orgs ?? 1) },
-    { key: "clients", label: "Clients", icon: MapPin, to: "/admin/contracts/client-contracts", value: fmt(c?.units), sub: "Active client sites", dial: c?.units ?? 0, max: Math.max(1, c?.units ?? 1) },
-    { key: "contracts", label: "Contracts", icon: FileSignature, to: "/admin/contracts/client-contracts", value: fmt(c?.contractsActive), sub: c ? `${pct(c.contractsActive, c.units)}% of clients covered` : "Active contracts", dial: c?.contractsActive ?? 0, max: Math.max(1, c?.units ?? 1) },
+  const tiles: Tile[] = [
+    { key: "orgs", label: "Organizations", icon: Building2, to: "/admin/customers/customer-manager", value: fmt(c?.orgs), sub: "Companies we bill", dial: 1, max: 1 },
+    { key: "clients", label: "Clients", icon: MapPin, to: "/admin/contracts/client-contracts", value: fmt(c?.units), sub: "Active client sites", dial: 1, max: 1 },
+    { key: "contracts", label: "Contracts", icon: FileSignature, to: "/admin/contracts/client-contracts", value: fmt(c?.contractsActive), sub: c ? `${pct(c.contractsActive, c.units)}% of clients covered` : "Active", dial: c?.contractsActive ?? 0, max: Math.max(1, c?.units ?? 1) },
+    team === "hr" && (isSuperAdmin || can("employees"))
+      ? { key: "employees", label: "Employees", icon: Users, to: "/admin/employees", value: fmt(c?.employees), sub: "Active people", dial: 1, max: 1 }
+      : { key: "pay", label: "Next pay date", icon: CalendarCheck, to: "/admin/payroll", value: next?.label ?? "—", sub: next ? `${fmt(next.n)} clients · ${next.days === 0 ? "today" : `in ${next.days}d`}` : "Pay dates", dial: next ? Math.max(0, 31 - next.days) : 0, max: 31 },
   ];
-  const due = pfEsicDue();
-  const attendanceOrMine: Tile =
-    stages?.sheet || !nextPay
-      ? stageTile("attendance", "Attendance", CalendarCheck, "/admin/attendance", stages?.sheet, (s) => s.approved + s.processed, "approved")
-      : { key: "pay", label: "Next pay date", icon: CalendarCheck, to: "/admin/payroll", value: nextPay.label, sub: `${nextPay.n.toLocaleString("en-IN")} clients · ${nextPay.days === 0 ? "today" : `in ${nextPay.days}d`}`, dial: Math.max(0, 31 - nextPay.days), max: 31 };
-  const attendance = stageTile("attendance", "Attendance", CalendarCheck, "/admin/attendance", stages?.sheet, (s) => s.approved + s.processed, "approved");
-  const tiles: Tile[] =
-    team === "hr"
-      ? [
-          ...common,
-          isSuperAdmin || can("employees")
-            ? { key: "employees", label: "Employees", icon: Users, to: "/admin/employees", value: fmt(c?.employees), sub: "Active people", dial: c?.employees ?? 0, max: Math.max(1, c?.employees ?? 1) }
-            : stageTile("payroll", "Payroll", Wallet, "/admin/payroll", stages?.run, (s) => s.processed, "processed"),
-          attendanceOrMine,
-          { key: "compliance", label: "PF & ESIC due", icon: ShieldCheck, to: "/admin/compliance", value: due.label, sub: `${due.wages} wages · ${due.days}d left`, dial: Math.max(0, 31 - due.days), max: 31 },
-        ]
-      : [
-          ...common,
-          attendance,
-          stageTile("payroll", "Payroll", Wallet, "/admin/payroll", stages?.run, (s) => s.processed, "processed"),
-          stageTile("invoices", "Invoices", Receipt, "/admin/invoice", stages?.invoice, (s) => s.processed, "invoiced"),
-        ];
 
   return (
-    <section aria-label={team === "hr" ? "HR overview" : "Finance overview"} className="mb-4">
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 px-1">
-        <h2 className="text-base font-semibold">{team === "hr" ? "HR overview" : "Finance overview"}</h2>
-        <span className="text-xs text-muted-foreground">Clients, contracts and people across the company</span>
+    <section aria-label={team === "hr" ? "HR overview" : "Finance overview"} className="space-y-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {tiles.map((t, i) => (
+          <Link
+            key={t.key}
+            to={t.to as never}
+            className={cn(
+              "group flex min-h-[132px] min-w-0 flex-col rounded-[22px] p-4 transition-transform active:scale-[0.98]",
+              i === 0 ? "bg-ink text-ink-foreground" : "bg-card text-foreground shadow-sm ring-1 ring-border/50",
+            )}
+          >
+            <div className="flex items-center justify-between gap-2 text-sm font-medium">
+              <span className="flex min-w-0 items-center gap-2"><t.icon className="h-4 w-4 shrink-0 opacity-80" /><span className="truncate">{t.label}</span></span>
+              <ArrowUpRight className="h-4 w-4 shrink-0 opacity-50 transition-opacity group-hover:opacity-100" />
+            </div>
+            <div className="mt-auto flex items-end justify-between gap-2 pt-3">
+              <div className="min-w-0">
+                <div className="truncate font-display text-[clamp(1.5rem,2.2vw,2.1rem)] font-semibold tabular-nums leading-none">{t.value}</div>
+                <div className={cn("mt-1.5 truncate text-[11px]", i === 0 ? "opacity-70" : "text-muted-foreground")}>{t.sub}</div>
+              </div>
+              <SlitDial value={t.dial} max={t.max} segments={18} label={t.label} className="mx-0 w-[clamp(3.5rem,5vw,4.75rem)] max-w-none shrink-0" />
+            </div>
+          </Link>
+        ))}
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        {tiles.map((t, i) => {
-          const dark = i === 0;
+      <StatusBoard team={team} stages={stages} monthLabel={monthLabel} />
+    </section>
+  );
+}
+
+const TONE = {
+  idle: "bg-muted-foreground/30",
+  work: "bg-sky-400",
+  wait: "bg-amber-400",
+  back: "bg-red-400",
+  done: "bg-emerald-500",
+} as const;
+
+type Part = { label: string; n: number; tone: keyof typeof TONE };
+
+/** One card: per stage, sites by status (not started → waiting → done), with a stacked bar. */
+function StatusBoard({ team, stages, monthLabel }: { team: "hr" | "finance"; stages?: TeamStages; monthLabel?: string }) {
+  const cols: Array<{ key: string; title: string; to: string; parts: Part[]; done: number } | null> = [
+    stages?.sheet
+      ? {
+          key: "att", title: "Attendance", to: "/admin/attendance", done: stages.sheet.approved + stages.sheet.processed,
+          parts: [
+            { label: "Not submitted", n: stages.sheet.open + stages.sheet.draft, tone: "idle" },
+            { label: "Sent back", n: stages.sheet.rejected, tone: "back" },
+            { label: "Submitted · to approve", n: stages.sheet.pending, tone: "wait" },
+            { label: "Approved", n: stages.sheet.approved + stages.sheet.processed, tone: "done" },
+          ],
+        }
+      : null,
+    stages?.run
+      ? {
+          key: "pay", title: "Payroll", to: "/admin/payroll", done: stages.run.processed,
+          parts: [
+            { label: "Waiting for attendance", n: stages.run.open + stages.run.draft, tone: "idle" },
+            { label: "Ready to process", n: stages.run.pending, tone: "wait" },
+            { label: "Approved", n: stages.run.approved, tone: "work" },
+            { label: "Processed", n: stages.run.processed, tone: "done" },
+          ],
+        }
+      : null,
+    team === "finance" && stages?.invoice
+      ? {
+          key: "inv", title: "Invoices", to: "/admin/invoice", done: stages.invoice.processed,
+          parts: [
+            { label: "Waiting for attendance", n: stages.invoice.open + stages.invoice.draft, tone: "idle" },
+            { label: "Ready / in progress", n: stages.invoice.pending + stages.invoice.approved, tone: "wait" },
+            { label: "Invoiced", n: stages.invoice.processed, tone: "done" },
+          ],
+        }
+      : null,
+  ];
+  const shown = cols.filter(Boolean) as NonNullable<(typeof cols)[number]>[];
+  if (!shown.length) return null;
+  return (
+    <div className="rounded-[22px] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
+      <div className="mb-3 flex items-baseline justify-between gap-2">
+        <h2 className="text-base font-semibold">Work status{monthLabel ? ` · ${monthLabel}` : ""}</h2>
+        <span className="text-xs text-muted-foreground">Client sites by stage</span>
+      </div>
+      <div className={cn("grid grid-cols-1 gap-4 sm:gap-6", shown.length === 3 ? "md:grid-cols-3" : shown.length === 2 ? "md:grid-cols-2" : "")}>
+        {shown.map((col) => {
+          const total = col.parts.reduce((s, p) => s + p.n, 0);
           return (
-            <Link
-              key={t.key}
-              to={t.to as never}
-              className={cn(
-                "group flex min-h-[150px] min-w-0 flex-col rounded-[24px] p-4 transition-transform active:scale-[0.98] sm:p-5",
-                dark ? "bg-ink text-ink-foreground" : "bg-card text-foreground shadow-sm ring-1 ring-border/50",
-              )}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
-                  <t.icon className="h-4 w-4 shrink-0 opacity-80" />
-                  <span className="truncate">{t.label}</span>
+            <Link key={col.key} to={col.to as never} className="group min-w-0 rounded-2xl p-1 hover:bg-secondary/40">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-sm font-semibold">{col.title}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  <span className="font-display text-lg font-semibold text-foreground">{pct(col.done, total)}%</span> done · {fmt(total)} sites
                 </span>
-                <ArrowUpRight className="h-4 w-4 shrink-0 opacity-50 transition-opacity group-hover:opacity-100" />
               </div>
-              <div className="mt-auto flex items-end justify-between gap-3 pt-3">
-                <div className="min-w-0">
-                  <div className="truncate font-display text-[clamp(1.5rem,2vw,2.25rem)] font-semibold tabular-nums leading-none">{t.value}</div>
-                  <div className={cn("mt-1.5 truncate text-[11px] leading-snug", dark ? "opacity-70" : "text-muted-foreground")}>{t.sub}</div>
-                </div>
-                <SlitDial value={t.dial} max={t.max} segments={20} label={t.label} className="mx-0 w-[clamp(4rem,6vw,5.5rem)] max-w-none shrink-0" />
+              <div className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-muted">
+                {col.parts.map((p) => p.n > 0 && <span key={p.label} className={TONE[p.tone]} style={{ width: `${(p.n / Math.max(1, total)) * 100}%` }} />)}
               </div>
+              <ul className="mt-3 space-y-1.5">
+                {col.parts.map((p) => (
+                  <li key={p.label} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="flex min-w-0 items-center gap-2"><span className={cn("h-2 w-2 shrink-0 rounded-full", TONE[p.tone])} /><span className="truncate text-muted-foreground">{p.label}</span></span>
+                    <span className="font-medium tabular-nums">{fmt(p.n)}</span>
+                  </li>
+                ))}
+              </ul>
             </Link>
           );
         })}
       </div>
-    </section>
+    </div>
   );
 }

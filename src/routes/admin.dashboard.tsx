@@ -461,9 +461,10 @@ function DashboardPage() {
   const meProfile = useMe();
   const showDriverDashboard =
     showTransportDashboard && meProfile.designation.trim().toLowerCase() === "driver";
-  const showHrExecutiveDashboard = roleKey === ROLE_KEYS.HR_EXECUTIVE;
+  // HR executives use the same team dashboard as HR (owner 16-Dec): live attendance / payroll status, all clients.
+  const showHrExecutiveDashboard = false;
   // HR / Finance team band (owner 16-Dec) on top of the permission-driven dashboard.
-  const teamOverview: "hr" | "finance" | null = roleKey === "hr" ? "hr" : roleKey === "finance" || roleKey === "accounts" ? "finance" : null;
+  const teamOverview: "hr" | "finance" | null = roleKey === "hr" || roleKey === ROLE_KEYS.HR_EXECUTIVE ? "hr" : roleKey === "finance" || roleKey === "accounts" ? "finance" : null;
   // Payroll team: homepage is the payroll lifecycle for the selected window only.
   const showPayrollDashboard = roleKey === ROLE_KEYS.PAYROLL;
   // Operations focus: Radar access without payroll/invoicing. Their homepage is
@@ -1260,33 +1261,6 @@ function DashboardPage() {
     );
   }
 
-  if (showHrExecutiveDashboard) {
-    // Desktop: overview + pending beside the activity rail ("Your month" under it); the wide
-    // client table runs full width below so nothing is squeezed and the rail space is used.
-    return (
-      <div className="px-0 py-1 sm:p-6">
-        <DashboardShell
-          rightExtras={<HrMonthCard due={pfEsicDue()} />}
-          fullWidthBelow={
-            <>
-              <OfficeStaffMoments />
-              <DepartmentTeamCard />
-              <HireRequestCard />
-            </>
-          }
-        >
-          <PageHeader
-            title="HR dashboard"
-            description="Clients, contracts and people across the company."
-            crumbs={[{ label: "Dashboard" }]}
-          />
-          <HrExecTeamOverview stages={data ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} />
-          <MyPendingAndInterviews />
-          <div className="grid min-h-[124px] grid-cols-1 empty:hidden sm:min-h-[172px]"><DocumentFollowupPanel tile /></div>
-        </DashboardShell>
-      </div>
-    );
-  }
 
   if (showDriverDashboard) {
     return (
@@ -1519,7 +1493,7 @@ function DashboardPage() {
           </div>
 
           {teamOverview && <TeamOverview team={teamOverview} stages={data ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} />}
-          {!opsFocus && (
+          {!opsFocus && !teamOverview && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}
               sheet={can("attendance") && data ? data.sheetCounts : null}
@@ -2579,11 +2553,6 @@ function TransportFleetAssetsTiles() {
   );
 }
 
-/** HR executive band: company counts + the next pay date across all clients. */
-function HrExecTeamOverview(props: Omit<React.ComponentProps<typeof TeamOverview>, "team" | "nextPay">) {
-  const pay = useClientPayDates();
-  return <TeamOverview team="hr" {...props} nextPay={pay.upcoming[0] ?? null} />;
-}
 
 /** Birthdays and work anniversaries of office staff only (owner 16-Dec) — side by side. */
 function OfficeStaffMoments() {
