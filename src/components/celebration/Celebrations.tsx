@@ -50,7 +50,7 @@ function Shell({ children, confetti, onClose }: { children: React.ReactNode; con
 /** Ink hero panel with the theme's card geometry and one quiet animated mark. */
 function Hero({ icon: Icon, eyebrow, title, sub, accent = "text-amber-300", spin }: { icon: typeof Sun; eyebrow: string; title: string; sub?: string; accent?: string; spin?: boolean }) {
   return (
-    <div className="page-hero relative shrink-0 overflow-hidden bg-ink px-6 pb-6 pt-7 text-ink-foreground">
+    <div className="page-hero relative shrink-0 overflow-hidden rounded-none px-6 pb-6 pt-7 text-white" style={HERO_VARS}>
       <CardGeometry tone="light" className="-right-10 -top-10 h-44 w-44" />
       <div className="relative flex items-center gap-4">
         <motion.span
@@ -213,3 +213,6 @@ export function ShiftStartScreen({
     </Shell>
   );
 }
+
+/** Brand hue for the `page-hero` panel — these screens render at <body>, outside any page identity. */
+const HERO_VARS = { "--page-c": "0.16", "--page-h": "258", "--hero-l": "0.5" } as React.CSSProperties;

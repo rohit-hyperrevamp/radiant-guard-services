@@ -127,7 +127,7 @@ function DutyScreen({
         className="relative m-auto flex w-full max-w-md shrink-0 flex-col overflow-hidden rounded-[28px] bg-card text-card-foreground shadow-2xl ring-1 ring-border/60"
       >
         {/* Hero */}
-        <div className="page-hero relative shrink-0 overflow-hidden bg-ink px-6 pb-6 pt-7 text-ink-foreground">
+        <div className="page-hero relative shrink-0 overflow-hidden rounded-none px-6 pb-6 pt-7 text-white" style={HERO_VARS}>
           <CardGeometry tone="light" className="-right-10 -top-10 h-44 w-44" />
           {onClose && (
             <button type="button" onClick={onClose} aria-label="Close" className="absolute right-3 top-3 z-10 rounded-full bg-white/10 p-2 text-white/80">
@@ -215,3 +215,6 @@ function Row({ icon: Icon, label, value }: { icon: typeof Clock; label: string; 
     </div>
   );
 }
+
+/** Brand hue for the `page-hero` panel — these screens render at <body>, outside any page identity. */
+const HERO_VARS = { "--page-c": "0.16", "--page-h": "258", "--hero-l": "0.5" } as React.CSSProperties;
