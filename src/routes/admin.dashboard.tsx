@@ -1525,7 +1525,6 @@ function DashboardPage() {
       <DashboardShell
         rightExtras={
           <>
-            {teamOverview && <HrMonthCard due={pfEsicDue()} />}
             {canWidget("live_people") && (can("employees") || can("field_sense")) && (
               <LivePeopleCard liveOfficers={liveOfficerCount} compact />
             )}
@@ -2563,9 +2562,20 @@ function TransportFleetAssetsTiles() {
 function OfficeStaffMoments() {
   const p = usePeopleInsights({ roleKeys: OFFICE_STAFF });
   return (
+    // Birthdays beside "This month" (pay dates, PF/ESIC, set-up gaps); anniversaries only once someone
+    // has one, full width so every row closes. The rail keeps just Activity, so no column leaves a hole.
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <PeopleInsightsCard kind="birthdays" items={p.birthdays} isLoading={p.isLoading} />
-      <PeopleInsightsCard kind="anniversaries" items={p.anniversaries} isLoading={p.isLoading} />
+      <div className="flex min-w-0 flex-col [&>*]:flex-1">
+        <PeopleInsightsCard kind="birthdays" items={p.birthdays} isLoading={p.isLoading} />
+      </div>
+      <div className="flex min-w-0 flex-col [&>*]:flex-1">
+        <HrMonthCard due={pfEsicDue()} />
+      </div>
+      {!p.isLoading && p.anniversaries.length > 0 && (
+        <div className="lg:col-span-2">
+          <PeopleInsightsCard kind="anniversaries" items={p.anniversaries} isLoading={false} />
+        </div>
+      )}
     </div>
   );
 }
