@@ -59,36 +59,74 @@ function FilterSelect({
   );
 }
 
+/**
+ * "Viewing as" marker: a small floating pill at the bottom centre (above the phone dock),
+ * never a full-width bar over the page. Tap the eye to fold it to a round button.
+ */
 export function ImpersonationBanner() {
   const [st, setSt] = useState<ImpersonationState | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setSt(readImpersonation()), []);
+  const [folded, setFolded] = useState(false);
+  useEffect(() => {
+    setSt(readImpersonation());
+    setFolded(sessionStorage.getItem("radiant.viewas.folded") === "1");
+  }, []);
   if (!st) return null;
   const t = st.target;
+  const fold = (v: boolean) => {
+    setFolded(v);
+    sessionStorage.setItem("radiant.viewas.folded", v ? "1" : "0");
+  };
+  const back = async () => {
+    setBusy(true);
+    try {
+      await endImpersonation();
+    } catch (e) {
+      console.error("[ViewAs] could not return to own view", e);
+      setBusy(false);
+    }
+  };
   return (
-    <div className="fixed inset-x-0 top-0 z-[60] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-destructive px-3 py-2 text-center text-xs font-medium text-destructive-foreground safe-top sm:text-sm">
-      <Eye className="h-4 w-4 shrink-0" />
-      <span className="min-w-0">
-        Viewing as <b>{t.fullName || t.phone}</b>
-        {t.employeeCode ? ` (${t.employeeCode}` : " ("}
-        {t.roleKey ? `${t.employeeCode ? ", " : ""}${t.roleKey.replace(/_/g, " ")})` : ")"}
-      </span>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          try {
-            await endImpersonation();
-          } catch (e) {
-            console.error("[ViewAs] could not return to own view", e);
-            setBusy(false);
-          }
-        }}
-        className="inline-flex items-center gap-1 rounded-full bg-background px-3 py-1 text-xs font-semibold text-foreground"
-      >
-        <Undo2 className="h-3.5 w-3.5" /> {busy ? "Switching…" : "Back to my view"}
-      </button>
+    <div
+      data-viewas-pill
+      className="pointer-events-none fixed inset-x-0 z-[60] flex justify-center px-3"
+      style={{ bottom: "calc(var(--mobile-dock-clearance, 0px) + 16px)" }}
+    >
+      {folded ? (
+        <button
+          type="button"
+          onClick={() => fold(false)}
+          aria-label={`Viewing as ${t.fullName || t.phone} — show`}
+          title={`Viewing as ${t.fullName || t.phone}`}
+          className="pointer-events-auto grid h-11 w-11 place-items-center rounded-full bg-destructive text-destructive-foreground shadow-lg ring-4 ring-destructive/20"
+        >
+          <Eye className="h-5 w-5" />
+        </button>
+      ) : (
+        <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full bg-destructive py-1.5 pl-1.5 pr-1.5 text-xs font-medium text-destructive-foreground shadow-lg ring-4 ring-destructive/20 sm:text-sm">
+          <button
+            type="button"
+            onClick={() => fold(true)}
+            aria-label="Fold"
+            title="Fold to an icon"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-white/15"
+          >
+            <Eye className="h-4 w-4" />
+          </button>
+          <span className="min-w-0 truncate">
+            Viewing as <b>{t.fullName || t.phone}</b>
+            {t.employeeCode ? <span className="opacity-80"> ({t.employeeCode})</span> : null}
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={back}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-background px-3 py-1.5 text-xs font-semibold text-foreground"
+          >
+            <Undo2 className="h-3.5 w-3.5" /> {busy ? "Switching…" : "Back to my view"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

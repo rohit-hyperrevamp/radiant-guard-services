@@ -70,7 +70,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { WorkDayCompanion } from "@/components/WorkDayCompanion";
 import { HelpFinder } from "@/components/HelpFinder";
 import { DutyAlert } from "@/components/duty/DutyAlert";
-import { ImpersonationBanner, ViewAsUserButton } from "@/components/ImpersonationControls";
+import { ViewAsUserButton } from "@/components/ImpersonationControls";
 import { AppleNativeSetupCard } from "@/components/AppleNativeSetupCard";
 import { Button } from "@/components/ui/button";
 import {
@@ -721,7 +721,6 @@ function AdminLayout() {
       (isFieldOfficer || isGuard) && "bg-white dark:bg-neutral-950",
     )}>
       <AppleNativeSetupCard autoStart nativeOnly className="hidden" />
-      <ImpersonationBanner />
       {/* Soft tinted canvas — clean glass backdrop, no grid */}
       {!isFieldOfficer && !isGuard && <div className="pointer-events-none fixed inset-0 z-0 app-canvas" />}
 
