@@ -54,28 +54,7 @@ export function MobileNavBar({
     return () => { window.removeEventListener("popstate", onPop); if (t) clearTimeout(t); };
   }, []);
 
-  // The dock tucks away while reading down a page and returns on the first scroll up.
-  useEffect(() => {
-    const root = document.documentElement;
-    let last = 0;
-    let ticking = false;
-    const read = (e: Event) => {
-      const el = e.target instanceof HTMLElement ? e.target : document.scrollingElement;
-      if (!el || (el !== document.scrollingElement && !el.matches?.("main[data-admin-scroll]"))) return;
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(() => {
-        ticking = false;
-        const y = (el as HTMLElement).scrollTop;
-        const dy = y - last;
-        if (y < 80 || dy < -6) delete root.dataset.dockHidden;
-        else if (dy > 10) root.dataset.dockHidden = "true";
-        last = y;
-      });
-    };
-    document.addEventListener("scroll", read, { capture: true, passive: true });
-    return () => { document.removeEventListener("scroll", read, { capture: true }); delete root.dataset.dockHidden; };
-  }, []);
+  // The dock stays fixed in place (owner 16-Dec): it never hides while scrolling.
   const markTab = () => {
     const root = document.documentElement;
     root.dataset.navDir = "tab";

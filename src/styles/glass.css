@@ -421,14 +421,6 @@ nav[data-bottom-nav][data-m3-nav][data-glass="dock"] {
   border-color: rgb(255 255 255 / 0.1) !important;
   box-shadow: 0 20px 48px -16px rgb(0 0 0 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.08) !important;
 }
-html[data-dock-hidden] nav[data-bottom-nav][data-glass="dock"] {
-  translate: 0 calc(100% + var(--dock-gap) + env(safe-area-inset-bottom, 0px) + 8px);
-  opacity: 0;
-  pointer-events: none;
-}
-html[data-dock-hidden] [data-m3-fab] {
-  translate: 0 calc(var(--dock-h) + var(--dock-gap));
-}
 [data-m3-fab] { transition: translate 0.42s var(--spring), padding 0.22s cubic-bezier(0.2, 0, 0, 1), gap 0.22s, transform 0.4s var(--spring), filter 0.15s !important; }
 
 /* The lens: one glass pill behind the active tab, sliding with a spring. */
@@ -553,5 +545,22 @@ html[data-fab-open] [data-m3-fab] { translate: 0 0 !important; }
 }
 
 /* Guards' help button sits bottom-left above the dock and tucks away with it. */
-html[data-dock-hidden] [data-help-button] { translate: 0 calc(var(--dock-h) + var(--dock-gap)); opacity: 0; pointer-events: none; }
 [data-help-button] { transition: translate 0.42s var(--spring), opacity 0.25s ease; }
+
+/* Phone / app: status-bar fade (owner 16-Dec). A solid band under the clock, battery and
+   notification icons that fades from 100% to 0%, so scrolling content never reads under them. */
+html[data-mobile-app] body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: calc(env(safe-area-inset-top, 0px) + 22px);
+  background: linear-gradient(
+    to bottom,
+    var(--background) 0,
+    var(--background) env(safe-area-inset-top, 0px),
+    color-mix(in oklab, var(--background) 70%, transparent) calc(env(safe-area-inset-top, 0px) + 8px),
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 45;
+}
