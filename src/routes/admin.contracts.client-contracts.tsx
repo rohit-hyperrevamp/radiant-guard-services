@@ -6486,7 +6486,10 @@ function SalaryStructureCard({
   onCopyAll,
   addOnMasters,
   buildAddOn,
+  billingReliever = 0,
 }: {
+  /** The billing reliever charge: paid to relievers, so it is Radiant's cost even without a salary reliever line. */
+  billingReliever?: number;
   onCopyAll: () => void;
   /** Same reliever / management-fee formula lists as billing's dropdowns. */
   addOnMasters: { reliever: { id: string; name: string; code?: string | null }[]; mgmt: { id: string; name: string; code?: string | null }[] };
@@ -6616,11 +6619,13 @@ function SalaryStructureCard({
       </div>
     );
   };
+  // No employer contribution in this salary structure (e.g. BFL's sheet) = no contribution section on the salary side.
+  const hasSalaryContributions = !!lines && lines.employerContributions.some((b) => !isBillingAddOn(b));
   const addOnIdx = (kind: "reliever" | "mgmt") =>
     lines ? lines.employerContributions.findIndex((b) => isBillingAddOn(b) && addOnKind(b) === kind) : -1;
   const addOnAmount = (kind: "reliever" | "mgmt") => {
     const i = addOnIdx(kind);
-    if (!lines || i < 0) return 0;
+    if (!lines || i < 0) return kind === "reliever" && !placedSection("reliever") ? billingReliever : 0;
     return Number((shown?.employerContributions?.[i] as { amount?: unknown } | undefined)?.amount ?? lines.employerContributions[i].amount) || 0;
   };
   const placedSection = (kind: "reliever" | "mgmt"): string | null => {
@@ -6801,12 +6806,22 @@ function SalaryStructureCard({
           {totalRow("Total deductions", settled?.deductions ?? 0)}
           {totalRow("Net pay", settled?.net ?? 0, true)}
 
-          {sectionHead("Employer contributions", "actually paid",  <AddLinePicker label="Add contribution" placeholder="Add a contribution…" items={employerOptions} onPick={(id) => { const o = employerOptions.find((x) => x.id === id); if (o) add("employerContributions", o.make()); }} />)}
-          {lines.employerContributions.map((b, i) => (isBillingAddOn(b) ? null : lineRow("employerContributions", b, i, false)))}
-          {totalRow("Employer contribution", settled?.employer ?? 0)}
-          {totalRow("Salary cost", settled?.cost ?? 0, true, settled && settled.periodic > 0 ? "incl. paid later" : undefined)}
+          {hasSalaryContributions ? sectionHead("Employer contributions", "actually paid",  <AddLinePicker label="Add contribution" placeholder="Add a contribution…" items={employerOptions} onPick={(id) => { const o = employerOptions.find((x) => x.id === id); if (o) add("employerContributions", o.make()); }} />) : null}
+          {hasSalaryContributions ? lines.employerContributions.map((b, i) => (isBillingAddOn(b) ? null : lineRow("employerContributions", b, i, false))) : null}
+          {hasSalaryContributions ? totalRow("Employer contribution", settled?.employer ?? 0) : null}
+          {/* Salary cost = everything Radiant pays out for this guard: net pay to the guard + the deductions it pays
+              to PF / ESIC / PT on the guard's behalf + employer contributions (owner 16-Dec: show the sum, not a bare gross). */}
+          {sectionHead("What Radiant pays out", "per guard per month", null)}
+          {totalRow("Net pay — to the guard", settled?.net ?? 0)}
+          {totalRow("Deductions — paid to PF / ESIC / PT for the guard", settled?.deductions ?? 0)}
+          {hasSalaryContributions ? totalRow("Employer contributions", settled?.employer ?? 0) : null}
+          {settled && settled.periodic > 0 ? totalRow("Paid later (quarterly / yearly)", settled.periodic) : null}
+          {totalRow("Salary cost", settled?.cost ?? 0, true, hasSalaryContributions ? "= net pay + deductions + employer contributions" : "= net pay + deductions")}
           {sectionHead("Reliever charges", "paid to relievers — a cost, after salary cost", null)}
           {addOnRow("reliever")}
+          {addOnIdx("reliever") < 0 && !placedSection("reliever") && billingReliever > 0 ? (
+            <tr><td /><td className="px-3 pb-2 text-[11px] text-muted-foreground" colSpan={2}>Billing reliever charge {fmtGrid(billingReliever)} — paid to the relievers, counted as cost</td><td /></tr>
+          ) : null}
           {totalRow("Salary cost + reliever", Math.round(((settled?.cost ?? 0) + addOnAmount("reliever")) * 100) / 100, true)}
           <tr><td colSpan={4} className="px-4 py-2 text-[11px] text-muted-foreground">The management fee is billed to the client only — it is margin, never a salary cost.</td></tr>
             </tbody>
@@ -8786,6 +8801,7 @@ export function ResourceFormDialog({
               describe={(l) => ("costComponentId" in l ? lineRuleText(l as BenefitItem) : "Fixed amount")}
               onCopyAll={copyAllToSalary}
               addOnMasters={{ reliever: relieverMasters, mgmt: mgmtFeeMasters }}
+              billingReliever={summaryReliever}
               buildAddOn={(kind, id, previousAmount) => {
                 if (id === "__none__") return null;
                 if (id === CUSTOM_MANAGEMENT_FEE_ID || id === CUSTOM_RELIEVER_ID) {
