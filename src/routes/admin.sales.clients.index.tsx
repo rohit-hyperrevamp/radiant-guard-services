@@ -21,6 +21,7 @@ export type ClientUnitRow = {
   unit_id: string; unit_code: string | null; unit_name: string | null; customer_name: string | null; state: string | null;
   contract_count: number; contract_id: string; contract_code: string | null; contract_status: string;
   start_date: string | null; end_date: string | null; headcount: number; roles: number;
+  payroll_window_id: string | null; payroll_window_label: string | null;
 };
 
 type Tab = "active" | "expired" | "all";
@@ -62,14 +63,27 @@ function ClientsList() {
   const [tab, setTab] = useSessionState<Tab>("admin.sales.clients:tab", "active");
   const [search, setSearch] = useSessionState("admin.sales.clients:q", "");
   const dq = useDeferredValue(search);
+  const [win, setWin] = useSessionState("admin.sales.clients:window", "all");
+  const windows = useMemo(() => {
+    const m = new Map<string, { label: string; n: number }>();
+    for (const r of rows) {
+      if (!inTab(r, tab)) continue;
+      const k = r.payroll_window_id ?? "none";
+      const e = m.get(k) ?? { label: r.payroll_window_label ?? "No payroll window", n: 0 };
+      e.n += 1;
+      m.set(k, e);
+    }
+    return [...m.entries()].sort((a, b) => a[1].label.localeCompare(b[1].label, "en", { numeric: true }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, tab]);
 
   const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
   const in60 = new Date(Date.now() + 330 * 60_000 + 60 * 86400000).toISOString().slice(0, 10);
   const inTab = (r: ClientUnitRow, t: Tab) => t === "all" || (t === "active" ? r.contract_status === "active" : r.contract_status !== "active");
   const filtered = useMemo(
-    () => rankBySearch(rows.filter((r) => inTab(r, tab)), dq, (r) => [r.unit_code, r.unit_name, r.contract_code, r.customer_name, r.state], (r) => (r.contract_status === "active" ? 0 : 1)),
+    () => rankBySearch(rows.filter((r) => inTab(r, tab) && (win === "all" || (r.payroll_window_id ?? "none") === win)), dq, (r) => [r.unit_code, r.unit_name, r.contract_code, r.customer_name, r.state], (r) => (r.contract_status === "active" ? 0 : 1)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, tab, dq],
+    [rows, tab, dq, win],
   );
   const pg = usePagination(filtered, 25);
   const active = rows.filter((r) => r.contract_status === "active");
@@ -105,6 +119,17 @@ function ClientsList() {
             { value: "all", label: "All", count: rows.length },
           ]} />
         }
+        filters={
+          <select
+            className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm sm:max-w-xs"
+            value={win}
+            onChange={(e) => setWin(e.target.value)}
+            aria-label="Payroll window"
+          >
+            <option value="all">All payroll windows</option>
+            {windows.map(([id, w]) => <option key={id} value={id}>{w.label} ({w.n})</option>)}
+          </select>
+        }
         search={<RegisterSearch value={search} onChange={setSearch} placeholder="Search client, code, contract, state…" />}
         count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "client" : "clients"}`}
       >
@@ -130,7 +155,7 @@ function ClientsList() {
                     <div className="font-mono text-xs">{r.contract_code ?? "—"}</div>
                     {r.contract_count > 1 ? <div className="text-[11px] text-muted-foreground">{r.contract_count} contracts</div> : null}
                   </td>
-                  <td data-label="Period" className="px-5 py-3 text-xs tabular-nums">{fmtDate(r.start_date)} → {fmtDate(r.end_date)}</td>
+                  <td data-label="Period" className="px-5 py-3 text-xs tabular-nums">{fmtDate(r.start_date)} → {fmtDate(r.end_date)}{r.payroll_window_label ? <div className="text-[11px] text-muted-foreground">Payroll {r.payroll_window_label}</div> : null}</td>
                   <td data-label="Strength" className="px-5 py-3 tabular-nums">{r.headcount} <span className="text-xs text-muted-foreground">· {r.roles} {r.roles === 1 ? "role" : "roles"}</span></td>
                   <td data-label="Status" className="px-5 py-3">
                     <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium capitalize", STATUS_TONE[r.contract_status] ?? STATUS_TONE.inactive)}>{r.contract_status}</span>

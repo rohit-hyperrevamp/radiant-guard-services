@@ -3425,6 +3425,22 @@ function ClientContractsPage() {
     return due >= renewalWindow.from && due <= renewalWindow.to;
   };
 
+  // Clients per payroll window for the filter (every other filter applied, window ignored).
+  const windowCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of enriched) {
+      if (c.recordType !== tab) continue;
+      if (renewalOnly && !isUpForRenewal(c)) continue;
+      if (statusFilter.length > 0 && !statusFilter.includes(deriveStatus(c))) continue;
+      if (orgFilter.length > 0 && !orgFilter.includes(c.orgId)) continue;
+      if (unitFilter.length > 0 && !unitFilter.includes(c.unitId)) continue;
+      const k = c.payrollWindowId ?? "";
+      m.set(k, (m.get(k) ?? 0) + 1);
+    }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enriched, tab, renewalOnly, renewalDays, renewalWindow, statusFilter, orgFilter, unitFilter]);
+
   // State/City options only come from contracts that match every other filter.
   const optionPool = useMemo(
     () =>
@@ -3835,7 +3851,7 @@ function ClientContractsPage() {
                 <SelectItem value="all">All payroll windows</SelectItem>
                 {payrollWindows.map((w) => (
                   <SelectItem key={w.id} value={w.id}>
-                    {w.label} ({w.windowStartDay}–{w.windowEndDay})
+                    {w.label} · {windowCounts.get(w.id) ?? 0} {windowCounts.get(w.id) === 1 ? "client" : "clients"}
                   </SelectItem>
                 ))}
               </SelectContent>
