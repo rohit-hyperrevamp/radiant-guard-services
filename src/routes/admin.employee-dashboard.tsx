@@ -31,6 +31,7 @@ import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
 import { DashboardShell } from "@/components/LiveFeed";
 import { TasksSummaryTile, useTaskSummary } from "@/components/TasksSummaryTile";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
+import { MyDutiesCard } from "@/components/duty/DutyAlert";
 import { MyPendingItems } from "@/components/MyPendingItems";
 import { RingDial } from "@/components/Gauge";
 import { CardFill } from "@/components/ModuleDashKit";
@@ -752,6 +753,7 @@ function EmployeeDashboard() {
           </div>
           {/* Pending sits under the overview (attendance + this month), not at the top. */}
           <MyPendingItems />
+          <MyDutiesCard />
         </div>
 
 
