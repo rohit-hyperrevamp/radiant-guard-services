@@ -19,3 +19,13 @@ describe("department training categories", () => {
     expect(trainingCategory("sales")).toBe("general");
   });
 });
+describe("training platform", () => {
+  it("treats rows without a platform as computer guides", async () => {
+    const { trainingPlatformOf, isTrainingVideo } = await import("./training-library");
+    expect(trainingPlatformOf({})).toBe("desktop");
+    expect(trainingPlatformOf({ platform: "mobile" })).toBe("mobile");
+    expect(isTrainingVideo({ mime_type: "video/mp4" })).toBe(true);
+    expect(isTrainingVideo({ file_path: "guard/videos/Guard-01.mp4" })).toBe(true);
+    expect(isTrainingVideo({ mime_type: "application/pdf", file_path: "x.pdf" })).toBe(false);
+  });
+});

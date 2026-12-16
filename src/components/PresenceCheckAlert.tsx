@@ -205,3 +205,42 @@ function Overlay({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
+
+/** Review only (`?preview=presence|presence-done`): the real screens with sample data — no alarm, nothing saved. */
+export function PresenceCheckPreview({ done }: { done?: boolean }) {
+  const [passed, setPassed] = useState(!!done);
+  if (passed) {
+    return (
+      <Overlay>
+        <CheckCircle2 className="h-16 w-16 text-success" />
+        <h2 className="text-2xl font-bold">Presence confirmed</h2>
+        <p className="max-w-sm text-base text-muted-foreground">Thank you — presence confirmed at CLI3296 Alfa Laval (Dapodi).</p>
+        <Button size="lg" className="mt-2 h-14 w-full max-w-sm rounded-full text-base" onClick={() => setPassed(false)}>
+          Done
+        </Button>
+      </Overlay>
+    );
+  }
+  return (
+    <Overlay>
+      <div className="grid h-24 w-24 place-items-center rounded-full bg-destructive/15 text-destructive">
+        <BellRing className="h-12 w-12 animate-pulse" />
+      </div>
+      <h2 className="text-2xl font-bold">Presence check</h2>
+      <p className="max-w-sm text-base text-muted-foreground">
+        Take a selfie now to confirm you are at CLI3296 Alfa Laval (Dapodi). Your location is saved with it.
+      </p>
+      <p className="flex items-center gap-1.5 text-sm font-medium">
+        <MapPin className="h-4 w-4" aria-hidden />
+        Answer before 2:45 PM
+      </p>
+      <Button size="lg" className="mt-2 h-16 w-full max-w-sm rounded-full text-lg" onClick={() => setPassed(true)}>
+        <Camera className="h-5 w-5" />
+        Take selfie & check in
+      </Button>
+      <Button variant="ghost" className="rounded-full">
+        <VolumeX className="h-4 w-4" /> Silence ringing
+      </Button>
+    </Overlay>
+  );
+}

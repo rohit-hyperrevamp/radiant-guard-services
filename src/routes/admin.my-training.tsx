@@ -3,7 +3,7 @@ import { ListSkeleton } from "@/components/Skeletons";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, BookOpen, BriefcaseBusiness, CalendarCheck, ChevronLeft, Download, FileSignature, FileText, Footprints, Library, Loader2, Package, Radio, RefreshCw, Scale, Shield, Truck, UserPlus, Users, Wallet } from "lucide-react";
+import { ArrowUpRight, BookOpen, BriefcaseBusiness, Monitor, PlayCircle, Smartphone, CalendarCheck, ChevronLeft, Download, FileSignature, FileText, Footprints, Library, Loader2, Package, Radio, RefreshCw, Scale, Shield, Truck, UserPlus, Users, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,8 @@ import { useSessionState } from "@/lib/use-session-state";
 import { errorText } from "@/lib/form-copy";
 import { TrainingStepViewer } from "@/components/TrainingStepViewer";
 import { toast } from "sonner";
+import { useMobileApp } from "@/components/mobile/mobile-app";
+import { isTrainingVideo, trainingPlatformOf, type TrainingPlatform } from "@/lib/training-library";
 
 const BUCKET = "training";
 
@@ -34,10 +36,14 @@ type TrainingModule = {
   description_hi?: string | null;
   file_path_hi?: string | null;
   file_name_hi?: string | null;
+  mime_type?: string | null;
+  platform?: string | null;
+  duration_seconds?: number | null;
 };
 
 type Lang = "en" | "hi";
 const LANG_KEY = "radiant.training.lang";
+const PLATFORM_KEY = "radiant.training.platform";
 /** The file, title and summary for the chosen language — English when no Hindi copy exists. */
 const inLang = (m: TrainingModule, lang: Lang) => {
   const hi = lang === "hi" && !!m.file_path_hi;
@@ -64,6 +70,10 @@ export const Route = createFileRoute("/admin/my-training")({
   ] }),
 });
 
+function formatDuration(sec: number) {
+  return `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
+}
+
 function formatSize(bytes: number) {
   if (!bytes) return "";
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -84,6 +94,21 @@ function MyTrainingPage() {
   const [lang, setLangState] = useState<Lang>(() => (typeof window !== "undefined" && window.localStorage.getItem(LANG_KEY) === "hi" ? "hi" : "en"));
   const setLang = (l: Lang) => { setLangState(l); try { window.localStorage.setItem(LANG_KEY, l); } catch { /* private mode */ } };
 
+  // Phone app videos vs computer guides: phones open on the app videos, the choice is kept.
+  const mobileApp = useMobileApp();
+  const [platformPick, setPlatformPick] = useState<TrainingPlatform | null>(() => {
+    if (typeof window === "undefined") return null;
+    const v = window.localStorage.getItem(PLATFORM_KEY);
+    return v === "mobile" || v === "desktop" ? v : null;
+  });
+  const platform: TrainingPlatform = platformPick ?? (mobileApp ? "mobile" : "desktop");
+  const setPlatform = (p: TrainingPlatform) => {
+    setPlatformPick(p);
+    setCategoryKey(null);
+    setSelectedId(null);
+    try { window.localStorage.setItem(PLATFORM_KEY, p); } catch { /* private mode */ }
+  };
+
   const modulesQ = useQuery({
     queryKey: ["my-training-modules"],
     enabled: hasSession,
@@ -91,7 +116,7 @@ function MyTrainingPage() {
       const db = supabase as any;
       const { data, error } = await db
         .from("training_modules")
-        .select("id, role_key, title, description, file_path, file_name, size_bytes, sort_order, title_hi, description_hi, file_path_hi, file_name_hi")
+        .select("id, role_key, title, description, file_path, file_name, size_bytes, sort_order, title_hi, description_hi, file_path_hi, file_name_hi, mime_type, platform, duration_seconds")
         .eq("is_active", true)
         .order("sort_order")
         .order("created_at");
@@ -100,22 +125,26 @@ function MyTrainingPage() {
     },
   });
 
-  const modules = useMemo(() => modulesQ.data ?? [], [modulesQ.data]);
+  const allModules = useMemo(() => modulesQ.data ?? [], [modulesQ.data]);
+  const modules = useMemo(() => allModules.filter((m) => trainingPlatformOf(m) === platform), [allModules, platform]);
+  const hasVideos = useMemo(() => allModules.some((m) => trainingPlatformOf(m) === "mobile"), [allModules]);
   // "?" help finder links here with ?open=<guide id>: open that guide in its department.
   const { open: openId } = Route.useSearch();
   const navigateTo = Route.useNavigate();
   useEffect(() => {
     if (!openId || !modules.length) return;
-    const m = modules.find((x) => x.id === openId);
+    const m = allModules.find((x) => x.id === openId);
     if (m) {
+      if (trainingPlatformOf(m) !== platform) setPlatformPick(trainingPlatformOf(m));
       setCategoryKey(trainingCategory(m.role_key));
       setSelectedId(m.id);
     }
     void navigateTo({ search: {}, replace: true });
-  }, [openId, modules]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [openId, allModules]); // eslint-disable-line react-hooks/exhaustive-deps
   const category = TRAINING_CATEGORIES.find((c) => c.key === categoryKey);
   const visibleModules = useMemo(() => rankBySearch(categoryDocuments(modules, categoryKey ?? ""), search, (m) => [m.title, m.description, m.title_hi, m.description_hi]), [modules, categoryKey, search]);
   const selected = modules.find((m) => m.id === selectedId) ?? null;
+  const selectedVideo = !!selected && isTrainingVideo(selected);
 
   const loadSignedUrl = async (m: TrainingModule, valid: () => boolean = () => true) => {
     setViewerLoading(true);
@@ -134,7 +163,7 @@ function MyTrainingPage() {
   useEffect(() => {
     let active = true;
     setSignedUrl(null);
-    setStepMode(selected ? isStepGuide(selected) : true);
+    setStepMode(selected ? isStepGuide(selected) && !isTrainingVideo(selected) : true);
     if (selected) void loadSignedUrl(selected, () => active);
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -144,7 +173,7 @@ function MyTrainingPage() {
     setDownloading(true);
     try {
       const l = inLang(m, lang);
-      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(l.path, 600, { download: l.fileName || `${l.title}.pdf` });
+      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(l.path, 600, { download: l.fileName || `${l.title}${isTrainingVideo(m) ? ".mp4" : ".pdf"}` });
       if (error) throw error;
       const a = document.createElement("a");
       a.href = data.signedUrl;
@@ -167,13 +196,13 @@ function MyTrainingPage() {
         <PageHeader
           title={category?.name ?? "Training"}
           icon={BookOpen}
-          description={`${category ? "Department guides" : "Department library"} · ${modules.length} guides`}
+          description={platform === "mobile" ? `Phone app videos · ${modules.length} videos` : `${category ? "Department guides" : "Department library"} · ${modules.length} guides`}
           crumbs={[{ label: "Home", to: "/" }, ...(category ? [{ label: "Training" }] : [])]}
           className="mb-0 sm:mb-0"
           kpis={
             !category && modules.length > 0 ? (
               <>
-                <PageStat label="Guides" value={modules.length.toLocaleString("en-IN")} sub="available to you" />
+                <PageStat label={platform === "mobile" ? "Videos" : "Guides"} value={modules.length.toLocaleString("en-IN")} sub="available to you" />
                 {topBreakdown(modules, (m) => trainingCategory(m.role_key), 3, "Other departments").map((p) => (
                   <PageStat
                     key={p.key}
@@ -188,7 +217,20 @@ function MyTrainingPage() {
         />
       </div>
 
-      {category && <div className="flex flex-wrap items-center gap-3"><Button variant="outline" size="sm" onClick={() => { setCategoryKey(null); setSelectedId(null); setSearch(""); }}><ChevronLeft className="mr-1 h-4 w-4" />All categories</Button><Input aria-label="Search training guides" placeholder="Search guides" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm" /></div>}
+      {hasVideos && !selected && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Training for">
+          <div className="flex rounded-full bg-muted p-1">
+            <Button variant={platform === "mobile" ? "default" : "ghost"} size="sm" className="h-9 rounded-full px-4" aria-pressed={platform === "mobile"} onClick={() => setPlatform("mobile")}>
+              <Smartphone className="mr-1.5 h-4 w-4" />Phone app videos
+            </Button>
+            <Button variant={platform === "desktop" ? "default" : "ghost"} size="sm" className="h-9 rounded-full px-4" aria-pressed={platform === "desktop"} onClick={() => setPlatform("desktop")}>
+              <Monitor className="mr-1.5 h-4 w-4" />Computer guides
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">{platform === "mobile" ? "Short videos: how to use the Radiant app on your phone." : "Step-by-step guides for the Radiant portal on a computer."}</p>
+        </div>
+      )}
+      {category && <div className="flex flex-wrap items-center gap-3"><Button variant="outline" size="sm" onClick={() => { setCategoryKey(null); setSelectedId(null); setSearch(""); }}><ChevronLeft className="mr-1 h-4 w-4" />All categories</Button><Input aria-label="Search training guides" placeholder={platform === "mobile" ? "Search videos" : "Search guides"} value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm" /></div>}
       {modulesQ.isError ? <div><p>Could not load training guides.</p><Button onClick={() => void modulesQ.refetch()}>Try again</Button></div> : !hasSession || modulesQ.isLoading ? (
         <div className="flex-1 rounded-2xl border bg-card">
           <ListSkeleton rows={6} />
@@ -197,7 +239,7 @@ function MyTrainingPage() {
         <div className="grid flex-1 place-items-center rounded-2xl border bg-card p-8 text-center">
           <div>
             <FileText className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-            <p className="font-semibold">No training documents yet</p>
+            <p className="font-semibold">{platform === "mobile" ? "No phone app videos yet" : "No training documents yet"}</p>
             <p className="mt-1 text-sm text-muted-foreground">
               When your team adds training material for your role, it will appear here.
             </p>
@@ -244,8 +286,8 @@ function MyTrainingPage() {
                     {inLang(m, lang).description ? (
                       <ScrollingText text={inLang(m, lang).description ?? ""} className="mt-0.5 block text-xs font-normal text-muted-foreground" />
                     ) : null}
-                    <p className="mt-1 text-[11px] font-normal text-muted-foreground">
-                      PDF{formatSize(m.size_bytes) ? ` · ${formatSize(m.size_bytes)}` : ""}
+                    <p className="mt-1 flex items-center gap-1 text-[11px] font-normal text-muted-foreground">
+                      {isTrainingVideo(m) ? <><PlayCircle className="h-3 w-3" />Video{m.duration_seconds ? ` · ${formatDuration(m.duration_seconds)}` : ""}</> : <>PDF{formatSize(m.size_bytes) ? ` · ${formatSize(m.size_bytes)}` : ""}</>}
                     </p>
                   </div>
                 </Button>
@@ -285,7 +327,7 @@ function MyTrainingPage() {
                         <Button variant={lang === "hi" ? "default" : "ghost"} size="sm" className="h-7 rounded-full px-2.5 text-xs" aria-pressed={lang === "hi"} onClick={() => setLang("hi")}>हिंदी</Button>
                       </div>
                     )}
-                    <div className="hidden rounded-full bg-muted p-0.5 sm:flex" role="group" aria-label="Reading mode">
+                    <div className={cn("hidden rounded-full bg-muted p-0.5", !selectedVideo && "sm:flex")} role="group" aria-label="Reading mode">
                       <Button variant={stepMode ? "default" : "ghost"} size="sm" className="h-7 rounded-full px-3 text-xs" onClick={() => setStepMode(true)}>
                         <Footprints className="mr-1 h-3.5 w-3.5" />Step by step
                       </Button>
@@ -295,7 +337,7 @@ function MyTrainingPage() {
                     </div>
                     <Button variant="outline" size="sm" className="h-8" onClick={() => void downloadPdf(selected)} disabled={downloading}>
                       {downloading ? <Loader2 className="h-4 w-4 animate-spin sm:mr-1" /> : <Download className="h-4 w-4 sm:mr-1" />}
-                      <span className="hidden sm:inline">Download PDF</span>
+                      <span className="hidden sm:inline">{selectedVideo ? "Download video" : "Download PDF"}</span>
                     </Button>
                     <Button
                       variant="ghost"
@@ -323,6 +365,19 @@ function MyTrainingPage() {
                         </Button>
                       </div>
                     </div>
+                  ) : signedUrl && selectedVideo ? (
+                    <div className="grid h-full place-items-center bg-black">
+                      <video
+                        key={signedUrl}
+                        src={signedUrl}
+                        controls
+                        autoPlay
+                        playsInline
+                        preload="metadata"
+                        className="h-full max-h-full w-auto max-w-full"
+                        aria-label={inLang(selected, lang).title}
+                      />
+                    </div>
                   ) : signedUrl && (stepMode || isPhone()) ? (
                     <TrainingStepViewer key={signedUrl} url={signedUrl} title={inLang(selected, lang).title} />
                   ) : signedUrl ? (
@@ -337,7 +392,7 @@ function MyTrainingPage() {
               </>
             ) : (
               <div className="grid h-full place-items-center p-6 text-center text-sm text-muted-foreground">
-                Pick a document to start reading.
+                {platform === "mobile" ? "Pick a video to start watching." : "Pick a document to start reading."}
               </div>
             )}
           </div>

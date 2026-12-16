@@ -27,3 +27,13 @@ export function trainingCategory(roleKey: string): string {
 export function categoryDocuments<T extends TrainingDocument>(documents: T[], category: string): T[] {
   return documents.filter((d) => trainingCategory(d.role_key) === category);
 }
+/** Phone-app videos ("mobile") vs portal guides ("desktop"); rows without a platform are desktop guides. */
+export type TrainingPlatform = "mobile" | "desktop";
+
+export function trainingPlatformOf(m: { platform?: string | null }): TrainingPlatform {
+  return m.platform === "mobile" ? "mobile" : "desktop";
+}
+
+export function isTrainingVideo(m: { mime_type?: string | null; file_path?: string | null }): boolean {
+  return (m.mime_type ?? "").startsWith("video/") || /\.(mp4|webm|mov)$/i.test(m.file_path ?? "");
+}

@@ -5,12 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SelfPunchUnitPicker } from "@/components/SelfPunchUnitPicker";
-import { PresenceCheckAlert } from "@/components/PresenceCheckAlert";
+import { PresenceCheckAlert, PresenceCheckPreview } from "@/components/PresenceCheckAlert";
 import { useQuery } from "@tanstack/react-query";
 import { useMyWorkday, useNow } from "@/lib/my-workday";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { CelebrationHost, ShiftSoonBanner, ShiftStartScreen } from "@/components/celebration/Celebrations";
 import { CelebrationPreview } from "@/components/celebration/CelebrationPreview";
+import { DutyAlertPreview } from "@/components/duty/DutyAlert";
 import { fetchMyShiftStart, minutesToStart, MY_SHIFT_START_KEY, shiftPhase } from "@/lib/shift-start";
 import { useSelfPunch } from "@/lib/use-self-punch";
 import { readImpersonation } from "@/lib/impersonation";
@@ -56,8 +57,10 @@ export function WorkDayCompanion({ mobile }: { mobile: boolean }) {
       /* ignore */
     }
   }, []);
-  // ?preview=start|soon|in|out|ot shows the screens with sample data (nothing is saved) — for review.
+  // ?preview=start|soon|in|out|ot|duty|presence|presence-done shows the screens with sample data (nothing is saved) — for review and training videos.
   if (preview && ["start", "soon", "in", "out", "ot"].includes(preview)) return <CelebrationPreview kind={preview} />;
+  if (preview === "duty") return <DutyAlertPreview />;
+  if (preview === "presence" || preview === "presence-done") return <PresenceCheckPreview done={preview === "presence-done"} />;
   if (impersonating || !wd.data?.eligible || !wd.data.candidate_id) return null;
   return (
     <>
