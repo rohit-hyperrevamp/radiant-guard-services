@@ -16,7 +16,16 @@ function phoneFromEmail(email: unknown): string | null {
 const PRIVILEGED_ROLES = new Set(["super_admin", "admin", "leadership"]);
 
 /** Resolves the caller: "super" (Super Admin), "leadership", or null. */
+const levelCache = new Map<string, { at: number; level: "super" | "leadership" | null }>();
 async function callerLevel(email: unknown): Promise<"super" | "leadership" | null> {
+  const key = String(email ?? "");
+  const hit = levelCache.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return hit.level;
+  const level = await resolveCallerLevel(email);
+  levelCache.set(key, { at: Date.now(), level });
+  return level;
+}
+async function resolveCallerLevel(email: unknown): Promise<"super" | "leadership" | null> {
   const { superAdminPhone } = await import("@/lib/phone-session.server");
   const callerPhone = phoneFromEmail(email);
   if (!callerPhone) return null;
@@ -165,33 +174,19 @@ export const impersonationFilterOptions = createServerFn({ method: "POST" })
     const level = await callerLevel(context.claims.email);
     if (!level) throw new Error("Only the Super Admin or Leadership can view as another user.");
     const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
-    const [rolesRes, deptRes, desigRes] = await Promise.all([
+    const [rolesRes, deptRes, desigRes, countsRes] = await Promise.all([
       supabaseAdmin.from("roles").select("key,name,sort_order"),
       supabaseAdmin.from("departments").select("id,name"),
       supabaseAdmin.from("designations").select("id,name"),
+      supabaseAdmin.rpc("impersonation_filter_counts" as never),
     ]);
-    const roleCount = new Map<string, number>();
-    const deptCount = new Map<string, number>();
-    const desigCount = new Map<string, number>();
-    const bump = (m: Map<string, number>, k: unknown) => {
-      if (k) m.set(String(k), (m.get(String(k)) ?? 0) + 1);
-    };
-    const STEP = 1000;
-    for (let from = 0; from < 200_000; from += STEP) {
-      const { data: rows, error } = await supabaseAdmin
-        .from("candidates")
-        .select("id,role_key,department_id,designation_id")
-        .not("mobile", "is", null)
-        .order("id")
-        .range(from, from + STEP - 1);
-      if (error) throw new Error(error.message);
-      for (const r of rows ?? []) {
-        bump(roleCount, r.role_key);
-        bump(deptCount, r.department_id);
-        bump(desigCount, r.designation_id);
-      }
-      if ((rows ?? []).length < STEP) break;
-    }
+    const { data: counts, error } = countsRes;
+    if (error) throw new Error(error.message);
+    const c = (counts ?? {}) as Record<"roles" | "departments" | "designations", { k: string; c: number }[]>;
+    const toMap = (list?: { k: string; c: number }[]) => new Map((list ?? []).map((r) => [String(r.k), Number(r.c)]));
+    const roleCount = toMap(c.roles);
+    const deptCount = toMap(c.departments);
+    const desigCount = toMap(c.designations);
     const byName = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
     const roleRows = rolesRes.data ?? [];
     const roleName = new Map(roleRows.map((r) => [String(r.key), String(r.name ?? r.key)]));

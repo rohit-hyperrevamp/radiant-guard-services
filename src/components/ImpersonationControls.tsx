@@ -93,12 +93,38 @@ export function ImpersonationBanner() {
   );
 }
 
+/* Kept for the browser session so the picker opens instantly the second time. */
+let optionsCache: FilterOptions | null = null;
+let optionsLoading: Promise<FilterOptions> | null = null;
+const pageCache = new Map<string, { rows: Row[]; hasMore: boolean }>();
+function fetchOptions(load: () => Promise<FilterOptions>) {
+  if (optionsCache) return Promise.resolve(optionsCache);
+  optionsLoading ??= load()
+    .then((r) => (optionsCache = r))
+    .finally(() => (optionsLoading = null));
+  return optionsLoading;
+}
+
 export function ViewAsUserButton({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
+  const loadOptions = useServerFn(impersonationFilterOptions);
+  const search = useServerFn(searchImpersonationTargets);
+  // Start loading while the pointer is on the button, so the list is there when it opens.
+  const warm = () => {
+    void fetchOptions(() => loadOptions()).catch(() => {});
+    const key = pageKey("", 0, "", "", "");
+    if (!pageCache.has(key))
+      void search({ data: { q: "", page: 0 } })
+        .then((res) => pageCache.set(key, { rows: res.rows as Row[], hasMore: res.hasMore }))
+        .catch(() => {});
+  };
   return (
     <>
       <button
         type="button"
+        onPointerEnter={warm}
+        onFocus={warm}
+        onTouchStart={warm}
         onClick={() => setOpen(true)}
         aria-label="View as user"
         title="View as user"
@@ -111,6 +137,10 @@ export function ViewAsUserButton({ className }: { className?: string }) {
   );
 }
 
+function pageKey(q: string, page: number, role: string, dept: string, desig: string) {
+  return [q.toLowerCase(), page, role, dept, desig].join("|");
+}
+
 function ViewAsDialog({ onClose }: { onClose: () => void }) {
   const start = useServerFn(startImpersonation);
   const search = useServerFn(searchImpersonationTargets);
@@ -119,16 +149,17 @@ function ViewAsDialog({ onClose }: { onClose: () => void }) {
   const [roleKey, setRoleKey] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [designationId, setDesignationId] = useState("");
-  const [options, setOptions] = useState<FilterOptions>({ roles: [], departments: [], designations: [] });
+  const [options, setOptions] = useState<FilterOptions>(optionsCache ?? { roles: [], departments: [], designations: [] });
   const [page, setPage] = useState(0);
-  const [rows, setRows] = useState<Row[]>([]);
-  const [hasMore, setHasMore] = useState(false);
+  const first = pageCache.get(pageKey("", 0, "", "", ""));
+  const [rows, setRows] = useState<Row[]>(first?.rows ?? []);
+  const [hasMore, setHasMore] = useState(first?.hasMore ?? false);
   const [loading, setLoading] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    loadOptions()
+    fetchOptions(() => loadOptions())
       .then((res) => alive && setOptions(res))
       .catch(() => {});
     return () => {
@@ -142,10 +173,16 @@ function ViewAsDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => setPage(0), [q, roleKey, departmentId, designationId]);
   useEffect(() => {
     let alive = true;
+    const key = pageKey(q.trim(), page, roleKey, departmentId, designationId);
+    const cached = pageCache.get(key);
+    if (cached) {
+      setRows(cached.rows);
+      setHasMore(cached.hasMore);
+      setLoading(false);
+    }
+    // Typing waits a moment; a filter, page change or first open loads at once.
     const h = setTimeout(async () => {
-      setLoading(true);
-      let list: Row[] = [];
-      let more = false;
+      if (!cached) setLoading(true);
       try {
         const res = await search({
           data: {
@@ -156,16 +193,16 @@ function ViewAsDialog({ onClose }: { onClose: () => void }) {
             designationId: designationId || undefined,
           },
         });
-        list = res.rows as Row[];
-        more = res.hasMore;
+        const next = { rows: res.rows as Row[], hasMore: res.hasMore };
+        pageCache.set(key, next);
+        if (!alive) return;
+        setRows(next.rows);
+        setHasMore(next.hasMore);
       } catch {
-        list = [];
+        if (alive && !cached) setRows([]);
       }
-      if (!alive) return;
-      setHasMore(more);
-      setRows(list);
-      setLoading(false);
-    }, 250);
+      if (alive) setLoading(false);
+    }, q.trim() ? 200 : 0);
     return () => {
       alive = false;
       clearTimeout(h);
