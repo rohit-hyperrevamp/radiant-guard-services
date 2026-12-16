@@ -115,15 +115,15 @@ function DutyScreen({
     : `You are assigned to a new unit for ${dutyDatesLabel(duty.duty_date, duty.end_date)}.`;
 
   return (
-    <div className="fixed inset-0 z-[160] flex flex-col overflow-y-auto bg-background/70 backdrop-blur-xl sm:items-center sm:justify-center sm:p-6"
+    <div className="fixed inset-0 z-[160] flex flex-col overflow-y-auto bg-background/70 backdrop-blur-xl sm:p-6"
       role="alertdialog" aria-modal="true" aria-labelledby="duty-screen-title">
       {celebrate && <Confetti />}
       <motion.div
         initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 24 }}
-        className="relative flex min-h-full w-full flex-col bg-card text-card-foreground sm:min-h-0 sm:max-w-md sm:rounded-[32px] sm:shadow-2xl sm:ring-1 sm:ring-border/60"
+        className="relative flex min-h-full w-full shrink-0 flex-col bg-card text-card-foreground sm:m-auto sm:min-h-0 sm:max-w-md sm:rounded-[32px] sm:shadow-2xl sm:ring-1 sm:ring-border/60"
       >
         {/* Hero */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-primary via-sky-500 to-emerald-500 px-6 pb-8 pt-[max(env(safe-area-inset-top),2.5rem)] text-white sm:rounded-t-[32px]">
+        <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-primary via-sky-500 to-emerald-500 px-6 pb-8 pt-[max(env(safe-area-inset-top),2.5rem)] text-white sm:rounded-t-[32px]">
           {onClose && (
             <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-[max(env(safe-area-inset-top),1rem)] rounded-full bg-white/20 p-2">
               <X className="h-4 w-4" />
@@ -159,7 +159,7 @@ function DutyScreen({
         </div>
 
         {/* Actions */}
-        <div className="sticky bottom-0 border-t bg-card/95 px-6 pb-[max(env(safe-area-inset-bottom),1rem)] pt-3 backdrop-blur sm:rounded-b-[32px]">
+        <div className="sticky bottom-0 shrink-0 border-t bg-card/95 px-6 pb-[max(env(safe-area-inset-bottom),1rem)] pt-3 backdrop-blur sm:rounded-b-[32px]">
           {mode === "new" && declining ? (
             <div className="space-y-2">
               <p className="text-sm font-medium">Why can't you go?</p>
