@@ -29,7 +29,7 @@ import {
   type ContractResource, type SalarySettled,
 } from "@/routes/admin.contracts.client-contracts";
 import { contractBillingTotals } from "@/lib/contract-rate-display";
-import { isBillingAddOn, isMgmtFeeLine, isRelieverLine } from "@/lib/contract-billing-addons";
+import { isBillingAddOn, isMgmtFeeLine } from "@/lib/contract-billing-addons";
 import { standardPayItemName } from "@/lib/pay-item-names";
 import { PAYOUT_LABEL, payoutOf } from "@/lib/salary-structure";
 import { payrollRateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
@@ -572,12 +572,8 @@ function RateTable({ resource, totals, salary, reliever, cost }: {
   const sEarn = sl ? ([...sl.components, ...sl.benefits.filter((x) => !addOn(x))] as L[]) : [];
   const sEmp = sl ? (sl.employerContributions.filter((x) => !addOn(x)) as L[]) : [];
   // Management fee is margin: never shown as a salary cost (older structures may still carry a copy).
-  const sOwnAdd = sl ? ([...sl.benefits, ...sl.employerContributions].filter((x) => addOn(x) && !isMgmtFeeLine(x as never)) as L[]) : [];
-  // The reliever charge is paid out to the relievers, so it is Radiant's cost even when the salary
-  // structure has no reliever line: show it on the salary side so the column adds up to "Cost to Radiant".
-  const sAdd = sl && reliever > 0 && !sOwnAdd.some((x) => isRelieverLine(x as never))
-    ? [...sOwnAdd, ...bAdd.filter((x) => isRelieverLine(x as never)).map((x) => ({ ...x, amount: reliever }))]
-    : sOwnAdd;
+  // The salary column shows only what the salary structure holds: an unticked reliever is not shown there (owner 16-Dec).
+  const sAdd = sl ? ([...sl.benefits, ...sl.employerContributions].filter((x) => addOn(x) && !isMgmtFeeLine(x as never)) as L[]) : [];
   const sDed = sl ? (sl.deductions as L[]) : [];
   const bDedTotal = bDed.reduce((t, l) => t + (Number(l.amount) || 0), 0);
   return (
