@@ -32,6 +32,15 @@ const RATE_FIELDS = [
   "salary_missing",
 ] as const;
 const ARRAY_FIELDS = ["components", "benefits", "deductions", "employer_contributions"] as const;
+/**
+ * OT (Extra Duty) settings dated with the rate: a revision whose ot_basis is set carries
+ * its own OT settings for its window; a revision without them (NULL) keeps the role's.
+ */
+const OT_FIELDS = ["ot_basis", "ot_multiplier", "ot_formula", "ot_hourly_rate", "ot_hourly_esic", "ot_esi"] as const;
+function copyDatedOt(out: Row, v: Row, res: Row) {
+  if (v === res || v.ot_basis == null || v.ot_basis === "") return;
+  for (const f of OT_FIELDS) if (f in res) out[f] = f === "ot_multiplier" ? (Number(v[f]) > 0 ? v[f] : 1) : v[f] ?? null;
+}
 
 const addDays = (iso: string, n: number) => {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -132,11 +141,13 @@ export function applyRateRevisionsWith<T extends Row>(
       const v = segs[0].values;
       const out: Row = { ...res };
       for (const f of RATE_FIELDS) if (f in res) out[f] = v[f];
+      copyDatedOt(out, v, res);
       return out as T;
     }
     const last = segs[segs.length - 1].values;
     const out: Row = { ...res };
     for (const f of RATE_FIELDS) if (f in res) out[f] = last[f];
+    copyDatedOt(out, last, res);
     for (const f of ARRAY_FIELDS) {
       if (f in res) out[f] = blendArrays(segs.map((s) => ({ arr: s.values[f], w: s.w })));
     }
@@ -213,6 +224,7 @@ function splitSegments<T extends Row>(res: T, revs: Rev[], start: string, end: s
     const revKey = rev ? `${String((rev as unknown as Row).id ?? "")}|${rev.effective_from ?? ""}|${rev.effective_to ?? ""}` : "";
     const values: Row = { ...res };
     for (const f of RATE_FIELDS) if (f in res && f in v) values[f] = v[f];
+    copyDatedOt(values, v, res);
     const prev = segs[segs.length - 1] as (RateSegment<T> & { _rev?: string }) | undefined;
     // Merge only windows resolved from the same revision; distinct revisions
     // (e.g. 1–16 and 17+ windows) always print as separate invoice lines,
