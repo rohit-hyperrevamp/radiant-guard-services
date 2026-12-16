@@ -124,6 +124,7 @@ import {
 } from "@/components/ui/popover";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ContractCopySection } from "@/components/ContractCopySection";
+import { RateAttachments } from "@/components/RateAttachments";
 import { ClientAgreementDetails } from "@/components/ClientAgreementDetails";
 import {
   Command,
@@ -4465,6 +4466,9 @@ function ContractViewDialog({
                       roundOffFinal={r.roundOffFinal === true}
                       roundOffTotals={r.roundOffTotals ?? {}}
                     />
+                    {r.id ? (
+                      <RateAttachments contractId={contract.id} resourceId={r.id} from={new Date().toISOString().slice(0, 10)} to={null} periodText="Current rate" />
+                    ) : null}
                   </div>
                 );
               })}

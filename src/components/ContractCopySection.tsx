@@ -15,7 +15,7 @@ const SIGN_TTL = 300; // short-lived link: the copy is client pricing
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png";
 const MAX_BYTES = 20 * 1024 * 1024;
 
-function mimeFor(name: string) {
+export function mimeFor(name: string) {
   const ext = name.split(".").pop()?.toLowerCase();
   if (ext === "png") return "image/png";
   if (ext === "jpg" || ext === "jpeg") return "image/jpeg";

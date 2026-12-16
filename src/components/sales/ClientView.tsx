@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { StructureProofs } from "@/components/StructureProofs";
+import { RateAttachments } from "@/components/RateAttachments";
 import { ContractCopySection } from "@/components/ContractCopySection";
 import { ClientAgreementDetails } from "@/components/ClientAgreementDetails";
 import { ResourceRateRevisions } from "@/components/ResourceRateRevisions";
@@ -238,7 +238,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
   }, { people: 0, billing: 0, salary: 0 }), [roles, allowanceTypes]);
 
   const [view, setView] = useState<"rates" | "agreement">("rates");
-  const [dialog, setDialog] = useState<null | "proofs" | "ask-edit" | "ask-revision" | "history">(null);
+  const [dialog, setDialog] = useState<null | "ask-edit" | "ask-revision" | "history">(null);
   const [editingContract, setEditingContract] = useState(false);
 
 
@@ -337,7 +337,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
                   {[...role.periods].reverse().map((p) => <SelectItem key={p.key} value={p.key}>{periodLabel(p, now)}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <Button size="sm" variant="outline" className="h-8 rounded-full text-xs" onClick={() => setDialog("proofs")}><Paperclip className="mr-1.5 h-4 w-4" /> View contract rate</Button>
+              <Button size="sm" variant="outline" className="h-8 rounded-full text-xs" onClick={() => document.getElementById("rate-attachments")?.scrollIntoView({ behavior: "smooth", block: "center" })}><Paperclip className="mr-1.5 h-4 w-4" /> View contract rate</Button>
             </div>
           ) : null}
         </div>
@@ -384,6 +384,9 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
                   <p className="rounded-[var(--r-inner)] bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Revised rate — not in use until the client accepts and leadership approves.</p>
                 ) : null}
                 <RateTable resource={shown.resource} totals={shown.totals} salary={shown.salary} reliever={shown.reliever} cost={shown.cost} />
+                <div id="rate-attachments">
+                  <RateAttachments contractId={contract?.id} resourceId={role.id} from={period.kind === "draft" ? null : period.from} to={period.kind === "draft" ? null : period.to} periodText={periodLabel(period, now)} />
+                </div>
 
                 {mode !== "review" && (canDraft || role.draft) ? (
                   <div className="rounded-[var(--r-inner)] border border-dashed border-primary/40 bg-primary/5 p-3">
@@ -414,14 +417,6 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
       {editingContract && contract ? (
         <ContractEditDialogById contractId={contract.id} onClose={() => setEditingContract(false)}
           onSaved={() => { setEditingContract(false); void qc.invalidateQueries({ queryKey: ["crm", "client"] }); }} />
-      ) : null}
-      {dialog === "proofs" && role ? (
-        <SimpleDialog title={`Contract rate — ${role.name}`} description="The client's signed rate sheet (billing) and the wage approval (salary) attached to this role. Click a file to open it." onClose={() => setDialog(null)}>
-          <div className="space-y-4">
-            <div><div className="mb-1 text-xs font-semibold text-blue-700 dark:text-blue-300">Billing — client rate sheet</div><StructureProofs resourceId={role.id} kind="billing" canEdit={false} /></div>
-            <div><div className="mb-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">Salary — wage approval</div><StructureProofs resourceId={role.id} kind="salary" canEdit={false} /></div>
-          </div>
-        </SimpleDialog>
       ) : null}
       {dialog === "history" && journey ? (
         <SimpleDialog title="Rate revision history" description={journey.reason} onClose={() => setDialog(null)}>
