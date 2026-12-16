@@ -1,0 +1,82 @@
+import { supabase } from "@/integrations/supabase/client";
+
+/**
+ * Duty assignments (owner 16-Dec): a field officer sends an employee (or themself) to a client site for
+ * one or more days, in a role the site's contract prices — duty hours come from that contract role.
+ * Every write is a `duty_*` RPC; the employee answers through `duty_assignment_respond`.
+ */
+export type DutyPerson = { candidate_id: string; code: string | null; name: string | null; designation: string | null; home_unit_id: string | null; home_code: string | null; home: string | null };
+export type DutySite = { unit_id: string; code: string | null; name: string | null; org: string | null };
+export type DutyRole = { designation_id: string; designation: string | null; shift_hours: number; people: number };
+export type DutyRow = {
+  id: string; status: "pending" | "accepted" | "declined" | "cancelled" | "completed";
+  duty_date: string; end_date: string; shift: DutyShift; start_time: string; duty_hours: number; role: string | null;
+  unit_code: string | null; unit_name: string | null; address: string | null; person: string | null; person_code: string | null;
+  assigned_by_name: string | null; decline_reason: string | null; decline_note: string | null; created_at: string;
+  responded_at: string | null; followed_up: boolean; candidate_id: string; unit_id: string; designation_id: string | null;
+  note: string | null; home_unit_id: string | null; home_code: string | null; home_name: string | null; last_day: boolean;
+  person_mobile?: string | null;
+};
+export type DutyShift = "morning" | "general" | "evening" | "night";
+
+export const DUTY_SHIFTS: Array<{ key: DutyShift; label: string; start: string }> = [
+  { key: "morning", label: "Morning", start: "07:00" },
+  { key: "general", label: "General", start: "09:00" },
+  { key: "evening", label: "Evening", start: "15:00" },
+  { key: "night", label: "Night", start: "19:00" },
+];
+
+export const DUTY_DECLINE_REASONS = [
+  "Not feeling well",
+  "Family emergency",
+  "On leave that day",
+  "Already on duty elsewhere",
+  "Too far / no transport",
+  "Other",
+];
+
+export const MY_DUTIES_KEY = ["duty-assignments", "mine"] as const;
+export const SENT_DUTIES_KEY = ["duty-assignments", "sent"] as const;
+
+const rpc = async <T,>(fn: string, args: Record<string, unknown>): Promise<T> => {
+  const { data, error } = await supabase.rpc(fn as never, args as never);
+  if (error) throw new Error(error.message);
+  return data as T;
+};
+
+export const searchDutyPeople = (q: string) => rpc<DutyPerson[]>("duty_assign_people", { _q: q });
+export const searchDutySites = (q: string) => rpc<DutySite[]>("duty_assign_sites", { _q: q });
+export const fetchDutySiteRoles = (unitId: string) => rpc<DutyRole[]>("duty_assign_site_roles", { _unit: unitId });
+export const fetchDuties = (mode: "mine" | "sent") => rpc<DutyRow[]>("duty_assignments_list", { _mode: mode });
+
+export const assignDuty = (a: {
+  candidateId: string; unitId: string; from: string; to: string; shift: DutyShift; start: string; designationId: string; note?: string; replacesId?: string | null;
+}) =>
+  rpc<string>("duty_assign", {
+    _candidate: a.candidateId, _unit: a.unitId, _date: a.from, _end: a.to, _shift: a.shift, _start: a.start,
+    _designation: a.designationId, _note: a.note ?? null, _replaces: a.replacesId ?? null,
+  });
+
+export const respondDuty = (id: string, accept: boolean, reason?: string, note?: string) =>
+  rpc<void>("duty_assignment_respond", { _id: id, _accept: accept, _reason: reason ?? null, _note: note ?? null });
+export const cancelDuty = (id: string) => rpc<void>("duty_assignment_cancel", { _id: id });
+export const markDutyFollowed = (id: string) => rpc<void>("duty_assignment_mark_followed", { _id: id });
+
+/** "Thu 17 Dec" or "17 Dec – 19 Dec · 3 days". */
+export function dutyDatesLabel(from: string, to: string): string {
+  const f = (d: string, wd = false) =>
+    new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(wd ? { weekday: "short" } : {}) });
+  if (!to || to === from) return f(from, true);
+  return `${f(from)} – ${f(to)} · ${dutyDays(from, to)} days`;
+}
+export function dutyDays(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+}
+export function dutyTimeLabel(t: string): string {
+  const [h, m] = t.split(":").map(Number);
+  const ap = h >= 12 ? "PM" : "AM";
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${ap}`;
+}
+export function todayIST(): string {
+  return new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+}

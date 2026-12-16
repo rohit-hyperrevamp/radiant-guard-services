@@ -3,6 +3,7 @@ import { istAddDays, istDate, pickSelfEmployee } from "@/lib/dashboard-base";
 import { fetchAllPages, fetchInChunks } from "@/lib/supabase-batch";
 import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
 import { SiteAttendanceShortcuts } from "@/components/attendance/SiteAttendanceShortcuts";
+import { DutiesSentCard } from "@/components/duty/DutiesSentCard";
 import { useAttendancePeople } from "@/lib/attendance-people";
 import { distinctPresentPeople } from "@/lib/attendance-people-utils";
 import { TileNumber } from "@/components/TileNumber";
@@ -842,6 +843,7 @@ function FieldOfficerDashboard() {
       <div className="space-y-3 sm:space-y-4">
         <SecondaryDutyCard />
         <SiteAttendanceShortcuts />
+        <DutiesSentCard />
         <AttendanceTodayCard />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <HeroStat

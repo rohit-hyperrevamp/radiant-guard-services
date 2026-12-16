@@ -3760,12 +3760,12 @@ function ClientContractsPage() {
         <InsightStrip
           items={[
             {
-              label: renewalDays != null ? `Ending ≤ ${renewalDays} days` : "Renewals ≤ 6 months",
+              label: renewalDays != null ? `Ending ≤ ${renewalDays} days` : "Agreement renewals ≤ 6 months",
               value: isLoading ? "—" : (renewalDays != null ? renewalCountDays : renewalCount6m).toLocaleString("en-IN"),
               sub: renewalOnly
                 ? renewalDays != null
                   ? `showing contracts ending in ${renewalDays} days — tap to clear`
-                  : "showing renewals — tap to clear"
+                  : "showing agreement renewals — tap to clear"
                 : "tap to list them",
               active: renewalOnly,
               onClick: () => {
@@ -4368,7 +4368,7 @@ function ContractViewDialog({
           <ViewRow label="Service type" value={serviceTypeName(contract.serviceTypeId)} />
           <ViewRow label="Start date" value={contract.startDate} />
           <ViewRow label="End date" value={contract.endDate} />
-          <ViewRow label="Next renewal / expiry" value={contract.expiryDate} />
+          <ViewRow label="Agreement renewal / expiry" value={contract.expiryDate} />
           <ViewRow label="Original start" value={contract.originalStartDate} />
           <ViewRow label="Renewals so far" value={String(contract.renewalCount ?? 0)} />
           <ViewRow label="GST option" value={contract.gstOption?.toUpperCase()} />
@@ -5086,7 +5086,7 @@ function ContractFormDialog({
                   }}
                 />
               </Field>
-              <Field label="Next renewal / expiry date" className="hidden sm:col-span-2">
+              <Field label="Agreement renewal / expiry date" className="hidden sm:col-span-2">
                 <Input
                   ref={expiryDateInputRef}
                   type="date"

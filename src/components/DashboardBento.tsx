@@ -380,7 +380,7 @@ export function DashboardBento({
       <CardGeometry tone="light" className="-right-12 -top-12 h-48 w-48" />
       <div className="relative flex items-start justify-between gap-3">
         <div className="text-[20px] leading-tight sm:text-[22px]">
-          <span className="font-normal text-white/80">Contract </span>
+          <span className="font-normal text-white/80">Agreement </span>
           <span className="font-medium">Renewals</span>
           <br />
           <span className="font-normal text-white/80">due in </span>

@@ -69,6 +69,7 @@ import { useT } from "@/lib/i18n";
 import { NotificationBell } from "@/components/NotificationBell";
 import { WorkDayCompanion } from "@/components/WorkDayCompanion";
 import { HelpFinder } from "@/components/HelpFinder";
+import { DutyAlert } from "@/components/duty/DutyAlert";
 import { ImpersonationBanner, ViewAsUserButton } from "@/components/ImpersonationControls";
 import { AppleNativeSetupCard } from "@/components/AppleNativeSetupCard";
 import { Button } from "@/components/ui/button";
@@ -988,6 +989,7 @@ function AdminLayout() {
       </main>
 
       {isReady && user && !permsLoading ? <NotificationSlideIn /> : null}
+      {isReady && user && !permsLoading ? <DutyAlert /> : null}
       {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} inMenu={mobileApp} /> : null}
 
       {/* Phone / native: Material navigation bar + "More" sheet + FAB */}

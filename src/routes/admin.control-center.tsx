@@ -147,7 +147,7 @@ const tiles: Tile[] = [
   { to: "/admin/public-holiday-manager", label: "Public Holidays", description: "Holiday calendar.", icon: CalendarHeart, group: "operations", keywords: "holiday ph calendar" },
   { to: "/admin/asset-manager", label: "Asset Types", description: "Uniforms, IDs and devices.", icon: Package, group: "operations", keywords: "asset uniform id card device" },
   { to: "/admin/policy-manager", label: "Policies", description: "Insurance and company policies.", icon: FileBadge, group: "operations", keywords: "policy insurance" },
-  { to: "/admin/contract-expiry-alerts", label: "Contract Expiry Alerts", description: "When contract expiry reminders go out.", icon: BellRing, group: "operations", keywords: "contract renewal expiry reminder" },
+  { to: "/admin/contract-expiry-alerts", label: "Agreement Expiry Alerts", description: "When agreement renewal reminders go out.", icon: BellRing, group: "operations", keywords: "agreement contract renewal expiry reminder" },
 
   // Legal & alerts
   { to: "/admin/case-type-manager", label: "Case Types", description: "Categories for the legal Case Desk.", icon: Gavel, group: "legal", keywords: "case desk legal category" },

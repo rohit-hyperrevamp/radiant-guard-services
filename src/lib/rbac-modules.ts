@@ -340,7 +340,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "w_people_insights", label: "Birthdays & anniversaries", path: "", icon: LayoutDashboard },
       { key: "w_employee_insights", label: "Employee insights", path: "", icon: LayoutDashboard },
       { key: "w_contract_portfolio", label: "Client contract portfolio", path: "", icon: LayoutDashboard },
-      { key: "w_renewals", label: "Contract renewals due (60 days)", path: "", icon: LayoutDashboard },
+      { key: "w_renewals", label: "Agreement renewals due (60 days)", path: "", icon: LayoutDashboard },
       { key: "w_payroll_coverage", label: "Payroll coverage", path: "", icon: LayoutDashboard },
       { key: "w_invoice_coverage", label: "Invoice coverage", path: "", icon: LayoutDashboard },
       { key: "w_profitability", label: "Profitability", path: "", icon: LayoutDashboard },

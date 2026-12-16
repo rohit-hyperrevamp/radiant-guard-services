@@ -2373,8 +2373,8 @@ function ContractsTile({
   const alertText = !showRenewals
     ? ""
     : hasExpiring
-      ? `${expiring.length} renewal${expiring.length === 1 ? "" : "s"} in 60d`
-      : "No renewals in 60d";
+      ? `${expiring.length} agreement renewal${expiring.length === 1 ? "" : "s"} in 60d`
+      : "No agreement renewals in 60d";
   const alertTone = hasExpiring
     ? "border-amber-200/70 bg-amber-50 text-amber-800 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-300"
     : "border-emerald-200/70 bg-emerald-50 text-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-300";
@@ -2386,7 +2386,7 @@ function ContractsTile({
           cols={28}
           rows={2}
           series={[
-            { label: "Renewals due", value: expiring.length, color: "var(--warning, oklch(0.76 0.15 75))" },
+            { label: "Agreement renewals due", value: expiring.length, color: "var(--warning, oklch(0.76 0.15 75))" },
             { label: "Active", value: Math.max(0, active - expiring.length), color: PAGE },
           ]}
         />

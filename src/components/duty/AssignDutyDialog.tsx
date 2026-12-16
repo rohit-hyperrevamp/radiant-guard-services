@@ -1,0 +1,318 @@
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Building2, CalendarDays, Check, Clock, Loader2, Search, UserRound, UserCheck } from "lucide-react";
+import { toast } from "sonner";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useCurrentUserRole } from "@/lib/use-current-user-role";
+import { cn } from "@/lib/utils";
+import {
+  assignDuty, DUTY_SHIFTS, dutyDays, fetchDutySiteRoles, searchDutyPeople, searchDutySites, SENT_DUTIES_KEY, todayIST,
+  type DutyPerson, type DutyShift, type DutySite,
+} from "@/lib/duty-assignments";
+
+export type AssignDutyPrefill = {
+  person?: DutyPerson | null;
+  site?: DutySite | null;
+  designationId?: string | null;
+  replacesId?: string | null;
+  from?: string;
+};
+
+/**
+ * Assign duty (owner 16-Dec): employee (search by name / ID / phone, or "Assign myself") → client site
+ * (defaults to the person's own site; "Change" searches by name or CLI code) → role from the site's contract
+ * (duty hours come with it) → dates (one or several days) → shift and start time. The employee gets a
+ * full-screen notice to accept or decline; assigning yourself is accepted at once.
+ */
+export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolean; onOpenChange: (v: boolean) => void; prefill?: AssignDutyPrefill | null }) {
+  const qc = useQueryClient();
+  const { candidateId } = useCurrentUserRole();
+  const [person, setPerson] = useState<DutyPerson | null>(null);
+  const [personQ, setPersonQ] = useState("");
+  const [site, setSite] = useState<DutySite | null>(null);
+  const [changingSite, setChangingSite] = useState(false);
+  const [siteQ, setSiteQ] = useState("");
+  const [roleId, setRoleId] = useState<string | null>(null);
+  const [from, setFrom] = useState(todayIST());
+  const [to, setTo] = useState(todayIST());
+  const [shift, setShift] = useState<DutyShift>("general");
+  const [start, setStart] = useState("09:00");
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    const p = prefill?.person ?? null;
+    setPerson(p);
+    setPersonQ("");
+    setSite(prefill?.site ?? (p?.home_unit_id ? { unit_id: p.home_unit_id, code: p.home_code, name: p.home, org: null } : null));
+    setChangingSite(false);
+    setSiteQ("");
+    setRoleId(prefill?.designationId ?? null);
+    const d = prefill?.from && prefill.from >= todayIST() ? prefill.from : todayIST();
+    setFrom(d);
+    setTo(d);
+    setShift("general");
+    setStart("09:00");
+    setNote("");
+  }, [open, prefill]);
+
+  const dPersonQ = useDeferredValue(personQ.trim());
+  const peopleQ = useQuery({
+    queryKey: ["duty-people", dPersonQ],
+    enabled: open && !person && dPersonQ.length >= 2,
+    queryFn: () => searchDutyPeople(dPersonQ),
+    staleTime: 30_000,
+  });
+  const dSiteQ = useDeferredValue(siteQ.trim());
+  const sitesQ = useQuery({
+    queryKey: ["duty-sites", dSiteQ],
+    enabled: open && (changingSite || !site),
+    queryFn: () => searchDutySites(dSiteQ),
+    staleTime: 60_000,
+  });
+  const rolesQ = useQuery({
+    queryKey: ["duty-site-roles", site?.unit_id],
+    enabled: open && !!site?.unit_id,
+    queryFn: () => fetchDutySiteRoles(site!.unit_id),
+    staleTime: 300_000,
+  });
+  const roles = rolesQ.data ?? [];
+
+  // Pick the person's own role when the site's contract has it; else the only role.
+  useEffect(() => {
+    if (!rolesQ.data || (roleId && rolesQ.data.some((r) => r.designation_id === roleId))) return;
+    const own = person?.designation ? rolesQ.data.find((r) => (r.designation ?? "").toLowerCase() === person.designation!.toLowerCase()) : null;
+    setRoleId(own?.designation_id ?? (rolesQ.data.length === 1 ? rolesQ.data[0].designation_id : null));
+  }, [rolesQ.data, person?.designation, roleId]);
+
+  const role = roles.find((r) => r.designation_id === roleId) ?? null;
+  const days = to >= from ? dutyDays(from, to) : 0;
+  const isSelf = !!person && person.candidate_id === candidateId;
+
+  const save = useMutation({
+    mutationFn: () =>
+      assignDuty({ candidateId: person!.candidate_id, unitId: site!.unit_id, from, to, shift, start, designationId: roleId!, note, replacesId: prefill?.replacesId ?? null }),
+    onSuccess: () => {
+      toast.success(isSelf ? "You are on this duty" : `Duty sent to ${person?.name ?? "the employee"} — waiting for them to accept`);
+      void qc.invalidateQueries({ queryKey: SENT_DUTIES_KEY });
+      onOpenChange(false);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const ready = !!person && !!site && !!roleId && days >= 1 && days <= 63 && !!start;
+  const minDate = todayIST();
+
+  const shownSites = useMemo(() => sitesQ.data ?? [], [sitesQ.data]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{prefill?.replacesId ? "Reassign duty" : "Assign duty"}</DialogTitle>
+          <DialogDescription>Send an employee — or yourself — to a client site for a duty.</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-5">
+          {/* 1 · Employee */}
+          <section className="space-y-2">
+            <Label n={1} text="Employee" />
+            {person ? (
+              <Picked
+                icon={isSelf ? UserCheck : UserRound}
+                title={isSelf ? "Me" : `${person.name ?? ""}`}
+                sub={isSelf ? "Assigning myself" : [person.code, person.designation, person.home_code ? `works at ${person.home_code}` : null].filter(Boolean).join(" · ")}
+                onChange={() => { setPerson(null); setRoleId(null); }}
+              />
+            ) : (
+              <>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input autoFocus value={personQ} onChange={(e) => setPersonQ(e.target.value)} placeholder="Name, employee ID or phone" className="pl-9" />
+                </div>
+                {candidateId && (
+                  <button
+                    type="button"
+                    onClick={() => setPerson({ candidate_id: candidateId, code: null, name: "Me", designation: null, home_unit_id: null, home_code: null, home: null })}
+                    className="flex w-full items-center gap-2 rounded-xl border border-dashed px-3 py-2 text-left text-sm hover:bg-secondary/50"
+                  >
+                    <UserCheck className="h-4 w-4 text-primary" /> Assign myself (no one else is free)
+                  </button>
+                )}
+                {dPersonQ.length >= 2 && (
+                  <ul className="max-h-56 divide-y overflow-y-auto rounded-xl border">
+                    {peopleQ.isLoading && <li className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Searching…</li>}
+                    {peopleQ.data?.length === 0 && <li className="p-3 text-sm text-muted-foreground">No active employee found.</li>}
+                    {peopleQ.data?.map((p) => (
+                      <li key={p.candidate_id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPerson(p);
+                            setSite(p.home_unit_id ? { unit_id: p.home_unit_id, code: p.home_code, name: p.home, org: null } : null);
+                            setRoleId(null);
+                          }}
+                          className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-secondary/50"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium">{p.name}</span>
+                            <span className="block truncate text-xs text-muted-foreground">{[p.code, p.designation, p.home_code].filter(Boolean).join(" · ")}</span>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </section>
+
+          {/* 2 · Client site */}
+          {person && (
+            <section className="space-y-2">
+              <Label n={2} text="Client site" />
+              {site && !changingSite ? (
+                <Picked
+                  icon={Building2}
+                  title={`${site.code ?? ""} ${site.name ?? ""}`.trim()}
+                  sub={person.home_unit_id === site.unit_id ? "Their own site (default)" : site.org ?? "Chosen site"}
+                  onChange={() => setChangingSite(true)}
+                />
+              ) : (
+                <>
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input autoFocus value={siteQ} onChange={(e) => setSiteQ(e.target.value)} placeholder="Client name or CLI code" className="pl-9" />
+                  </div>
+                  <ul className="max-h-56 divide-y overflow-y-auto rounded-xl border">
+                    {sitesQ.isLoading && <li className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading sites…</li>}
+                    {sitesQ.data?.length === 0 && <li className="p-3 text-sm text-muted-foreground">No site found among your sites.</li>}
+                    {shownSites.map((s) => (
+                      <li key={s.unit_id}>
+                        <button
+                          type="button"
+                          onClick={() => { setSite(s); setChangingSite(false); setSiteQ(""); setRoleId(null); }}
+                          className="flex w-full flex-col px-3 py-2.5 text-left hover:bg-secondary/50"
+                        >
+                          <span className="truncate text-sm font-medium">{s.code} · {s.name}</span>
+                          {s.org && <span className="truncate text-xs text-muted-foreground">{s.org}</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+          )}
+
+          {/* 3 · Role from the contract */}
+          {person && site && !changingSite && (
+            <section className="space-y-2">
+              <Label n={3} text="Work as (roles on this site's contract)" />
+              {rolesQ.isLoading ? (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Reading the contract…</p>
+              ) : roles.length === 0 ? (
+                <p className="rounded-xl bg-warning/10 p-3 text-sm text-warning">This site has no active contract role you can assign to. Change the site.</p>
+              ) : (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {roles.map((r) => (
+                    <button
+                      key={`${r.designation_id}-${r.shift_hours}`}
+                      type="button"
+                      onClick={() => setRoleId(r.designation_id)}
+                      className={cn(
+                        "flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm",
+                        roleId === r.designation_id ? "border-primary bg-primary/10 outline outline-2 outline-primary" : "hover:bg-secondary/50",
+                      )}
+                    >
+                      <span className="min-w-0 truncate font-medium">{r.designation}</span>
+                      <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                        {r.shift_hours}-hour duty {roleId === r.designation_id && <Check className="h-3.5 w-3.5 text-primary" />}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* 4 · Dates and shift */}
+          {person && site && !changingSite && roles.length > 0 && (
+            <section className="space-y-3">
+              <Label n={4} text="When" />
+              <div className="grid grid-cols-2 gap-3">
+                <label className="space-y-1 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" /> From</span>
+                  <Input type="date" min={minDate} value={from} onChange={(e) => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} />
+                </label>
+                <label className="space-y-1 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" /> To (last day)</span>
+                  <Input type="date" min={from} value={to} onChange={(e) => setTo(e.target.value)} />
+                </label>
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {DUTY_SHIFTS.map((s) => (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => { setShift(s.key); setStart(s.start); }}
+                    className={cn("rounded-xl border px-2 py-2 text-sm", shift === s.key ? "border-primary bg-primary/10 font-medium outline outline-2 outline-primary" : "hover:bg-secondary/50")}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <label className="flex items-center gap-3 text-sm">
+                <Clock className="h-4 w-4 text-muted-foreground" /> Starts at
+                <Input type="time" value={start} onChange={(e) => setStart(e.target.value)} className="w-32" />
+                {role && <span className="text-muted-foreground">· {role.shift_hours}-hour duty</span>}
+              </label>
+              <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the employee (optional) — whom to report to, gate number…" rows={2} />
+            </section>
+          )}
+
+          {ready && (
+            <p className="rounded-xl bg-secondary/60 p-3 text-sm">
+              <b>{isSelf ? "You" : person!.name}</b> → {site!.code} {site!.name} as <b>{role?.designation}</b>, {days === 1 ? "1 day" : `${days} days`}, {DUTY_SHIFTS.find((s) => s.key === shift)?.label.toLowerCase()} shift from {start} ({role?.shift_hours} h).
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button disabled={!ready || save.isPending} onClick={() => save.mutate()}>
+              {save.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              {isSelf ? "Assign myself" : "Send duty"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Label({ n, text }: { n: number; text: string }) {
+  return (
+    <div className="flex items-center gap-2 text-sm font-semibold">
+      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">{n}</span>
+      {text}
+    </div>
+  );
+}
+
+function Picked({ icon: Icon, title, sub, onChange }: { icon: typeof UserRound; title: string; sub: string; onChange: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border bg-secondary/30 px-3 py-2.5">
+      <span className="flex min-w-0 items-center gap-2.5">
+        <Icon className="h-4 w-4 shrink-0 text-primary" />
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium">{title}</span>
+          {sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}
+        </span>
+      </span>
+      <Button size="sm" variant="ghost" onClick={onChange}>Change</Button>
+    </div>
+  );
+}

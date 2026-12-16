@@ -181,7 +181,7 @@ export function ClientContractPortfolioCard() {
       />
       <div className={showRenewals ? "mt-3 grid grid-cols-2 gap-y-2 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-border" : "mt-3 grid grid-cols-2 gap-y-2 lg:grid-cols-4 lg:divide-x lg:divide-border"}>
         <ContractTile label="Active" value={counts.active} tone="accent" to={to} search={{ status: "active", tab: "client" }} />
-        {showRenewals && <ContractTile label="Renewal ≤ 6m" value={counts.renewals} tone="warning" to={to} search={{ renewals: true }} />}
+        {showRenewals && <ContractTile label="Agreement renewal ≤ 6m" value={counts.renewals} tone="warning" to={to} search={{ renewals: true }} />}
         <ContractTile label="Inactive" value={counts.inactive} tone="warning" to={to} search={{ status: "inactive" }} />
         <ContractTile label="Expired" value={counts.expired} tone="destructive" to={to} search={{ status: "expired" }} />
         <ContractTile label="Pending approval" value={counts.pending_approval} tone="warning" to={to} search={{ status: "pending_approval", tab: "prospect" }} />

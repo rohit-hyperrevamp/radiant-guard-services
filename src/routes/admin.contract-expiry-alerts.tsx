@@ -13,9 +13,9 @@ import { logActivity } from "@/lib/activity-log";
 export const Route = createFileRoute("/admin/contract-expiry-alerts")({
   head: () => ({
     meta: [
-      { title: "Contract Expiry Alerts — Radiant Guard" },
+      { title: "Agreement Expiry Alerts — Radiant Guard" },
       { name: "description", content: "Choose how many days before a contract expires reminders are sent." },
-      { property: "og:title", content: "Contract Expiry Alerts — Radiant Guard" },
+      { property: "og:title", content: "Agreement Expiry Alerts — Radiant Guard" },
       { property: "og:description", content: "Configure the contract expiry reminder schedule." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -74,7 +74,7 @@ function ContractExpiryAlertsPage() {
         .upsert({ id: true, ...after, updated_at: new Date().toISOString() } as never);
       if (error) throw error;
       await logActivity({
-        module: "Contract Expiry Alerts",
+        module: "Agreement Expiry Alerts",
         action: "update",
         entityType: "contract_expiry_alert_settings",
         entityLabel: "Reminder schedule",
@@ -95,9 +95,9 @@ function ContractExpiryAlertsPage() {
   return (
     <div className="space-y-5 p-1 sm:p-6">
       <PageHeader
-        title="Contract Expiry Alerts"
+        title="Agreement Expiry Alerts"
         description="Pick how long before a contract ends people get reminded. Everyone who can see the contract gets it in their live feed and notifications."
-        crumbs={[{ label: "Control Center", to: "/admin/control-center" }, { label: "Contract Expiry Alerts" }]}
+        crumbs={[{ label: "Control Center", to: "/admin/control-center" }, { label: "Agreement Expiry Alerts" }]}
       />
       <div className="max-w-3xl space-y-5 rounded-2xl border border-border bg-card p-5">
         <div className="flex items-center justify-between gap-4">
