@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Confetti } from "@/components/celebration/Confetti";
+import { CardGeometry } from "@/components/Gauge";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, CalendarDays, ChevronRight, Clock, Loader2, MapPin, Navigation, PartyPopper, ShieldCheck, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
@@ -115,36 +117,38 @@ function DutyScreen({
     ? "Your field officer has been told. Find this duty any time under My duties."
     : `You are assigned to a new unit for ${dutyDatesLabel(duty.duty_date, duty.end_date)}.`;
 
-  return (
-    <div className="fixed inset-0 z-[160] flex flex-col overflow-y-auto bg-background/70 backdrop-blur-xl sm:p-6"
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div className="modal-scrim fixed inset-0 z-[160] flex flex-col overflow-y-auto p-3 sm:p-6"
       role="alertdialog" aria-modal="true" aria-labelledby="duty-screen-title">
       {celebrate && <Confetti />}
       <motion.div
         initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 24 }}
-        className="relative flex min-h-full w-full shrink-0 flex-col bg-card text-card-foreground sm:m-auto sm:min-h-0 sm:max-w-md sm:rounded-[32px] sm:shadow-2xl sm:ring-1 sm:ring-border/60"
+        className="relative m-auto flex w-full max-w-md shrink-0 flex-col overflow-hidden rounded-[28px] bg-card text-card-foreground shadow-2xl ring-1 ring-border/60"
       >
         {/* Hero */}
-        <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-primary via-sky-500 to-emerald-500 px-6 pb-8 pt-[max(env(safe-area-inset-top),2.5rem)] text-white sm:rounded-t-[32px]">
+        <div className="page-hero relative shrink-0 overflow-hidden bg-ink px-6 pb-6 pt-7 text-ink-foreground">
+          <CardGeometry tone="light" className="-right-10 -top-10 h-44 w-44" />
           {onClose && (
-            <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-[max(env(safe-area-inset-top),1rem)] rounded-full bg-white/20 p-2">
+            <button type="button" onClick={onClose} aria-label="Close" className="absolute right-3 top-3 z-10 rounded-full bg-white/10 p-2 text-white/80">
               <X className="h-4 w-4" />
             </button>
           )}
           <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 300, damping: 14, delay: 0.15 }}
-            className="mx-auto flex h-20 w-20 items-center justify-center rounded-[28px] bg-white/20 ring-1 ring-white/40">
-            {mode === "view" ? <ShieldCheck className="h-10 w-10" /> : <PartyPopper className="h-10 w-10" />}
+            className="relative mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10 text-amber-300 ring-1 ring-white/15">
+            {mode === "view" ? <ShieldCheck className="h-7 w-7" /> : <PartyPopper className="h-7 w-7" />}
           </motion.div>
-          <h2 id="duty-screen-title" className="mt-4 text-center text-2xl font-semibold">{title}</h2>
-          <p className="mx-auto mt-1 max-w-xs text-center text-sm text-white/90">{lead}</p>
-          <div className="mt-5 rounded-2xl bg-white/15 p-4 text-center ring-1 ring-white/30">
-            <div className="text-xs uppercase tracking-wide text-white/80">Report to</div>
+          <h2 id="duty-screen-title" className="relative mt-3 text-center font-display text-[26px] font-medium">{title}</h2>
+          <p className="relative mx-auto mt-1 max-w-xs text-center text-sm text-white/70">{lead}</p>
+          <div className="relative mt-5 rounded-2xl bg-white/10 p-4 text-center ring-1 ring-white/15">
+            <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/60">Report to</div>
             <div className="mt-1 text-lg font-semibold leading-snug">{site}</div>
-            <div className="mt-1 text-sm text-white/90">{dutyDatesLabel(duty.duty_date, duty.end_date)} · from {dutyTimeLabel(duty.start_time)}</div>
+            <div className="mt-1 text-sm text-white/70">{dutyDatesLabel(duty.duty_date, duty.end_date)} · from {dutyTimeLabel(duty.start_time)}</div>
           </div>
         </div>
 
         {/* Details */}
-        <div className="flex-1 space-y-3 px-6 py-5">
+        <div className="space-y-3 px-6 py-5">
           <Row icon={CalendarDays} label="Date" value={dutyDatesLabel(duty.duty_date, duty.end_date)} />
           <Row icon={Clock} label="Shift" value={`${shiftLabel} · ${dutyTimeLabel(duty.start_time)} · ${duty.duty_hours}-hour duty`} />
           {duty.role && <Row icon={ShieldCheck} label="Work as" value={duty.role} />}
@@ -160,7 +164,7 @@ function DutyScreen({
         </div>
 
         {/* Actions */}
-        <div className="sticky bottom-0 shrink-0 border-t bg-card/95 px-6 pb-[max(env(safe-area-inset-bottom),1rem)] pt-3 backdrop-blur sm:rounded-b-[32px]">
+        <div className="shrink-0 border-t px-6 pb-5 pt-3">
           {mode === "new" && declining ? (
             <div className="space-y-2">
               <p className="text-sm font-medium">Why can't you go?</p>
@@ -195,7 +199,8 @@ function DutyScreen({
           )}
         </div>
       </motion.div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
