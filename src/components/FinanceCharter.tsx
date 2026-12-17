@@ -57,6 +57,8 @@ import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
 import { invoiceEdFormulaRate, invoiceDayFormulaRate } from "@/lib/invoice-duty-rates";
 import { errorText } from "@/lib/form-copy";
+import { RoleBillingCompare } from "@/components/RoleBillingCompare";
+import { roleBillingCompare, roleCompareTotal } from "@/lib/role-billing-compare";
 
 
 // ---------------------------------------------------------------------------
@@ -78,6 +80,8 @@ type PersonMoney = {
   designationName: string;
   paidDays: number;
   otDays: number;
+  /** Duties the invoice bills (P, HD, PH + Extra Duty). */
+  billedDays: number;
   /** Flat contracted monthly gross per head — no OT, no pro-rating. */
   contractedGross: number;
   /** Flat contracted monthly bill rate per head — no OT, no pro-rating. */
@@ -194,6 +198,7 @@ function buildPeople(
         designationName: rate?.designationName ?? "—",
         paidDays: 0,
         otDays: 0,
+        billedDays: 0,
         contractedGross: rate?.grossRate ?? 0,
         contractedBill: rate?.billRate ?? 0,
         invoiceAmount: 0,
@@ -212,6 +217,7 @@ function buildPeople(
     const ot = Number(e.ot_hours) || 0;
     person.paidDays += counted;
     person.otDays += ot;
+    person.billedDays += (!code ? 0 : code.counts_as_present || code.code.startsWith("PH") ? dayValue : 0) * n + ot;
     const payable = counted + ot;
     // Billing counts only what the MIS/invoice bills: present days (P, HD)
     // and paid holidays (PH) plus Extra Duty. Paid weekly offs and paid
@@ -297,6 +303,8 @@ export function FinanceCharter({
 }) {
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  // Breakdown role toggle per site ("all" first).
+  const [roleTab, setRoleTab] = useState<Record<string, string>>({});
   // Invoice finalisation: nothing carries a number until the user picks sites and
   // presses "Generate final invoice".
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -1646,7 +1654,19 @@ export function FinanceCharter({
                         )}
                       </div>
                     </div>
-                    {r.rates.length > 0 && (
+                    {mode === "invoice" && (r.rates.length > 0 || (peopleByUnit.get(r.unit.id) ?? []).length > 0) ? (() => {
+                      const people = breakdownLoading.has(r.unit.id) || breakdownFailed.has(r.unit.id) ? null : peopleByUnit.get(r.unit.id) ?? [];
+                      const roleRows = roleBillingCompare(r.rates, people && people.length ? people : null, periodDateList(r.period.start, r.period.end));
+                      return (
+                        <RoleBillingCompare
+                          rows={roleRows}
+                          total={roleCompareTotal(roleRows)}
+                          selected={roleTab[r.unit.id] ?? "all"}
+                          onSelect={(key) => setRoleTab((m) => ({ ...m, [r.unit.id]: key }))}
+                          loading={breakdownLoading.has(r.unit.id)}
+                        />
+                      );
+                    })() : r.rates.length > 0 ? (
 
                       <div>
                         <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -1670,7 +1690,7 @@ export function FinanceCharter({
                           ))}
                         </div>
                       </div>
-                    )}
+                    ) : null}
 
                     <div>
                       <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -1704,7 +1724,7 @@ export function FinanceCharter({
                               </tr>
                             </thead>
                             <tbody>
-                              {(peopleByUnit.get(r.unit.id) ?? []).map((p) => (
+                              {(peopleByUnit.get(r.unit.id) ?? []).filter((p) => mode !== "invoice" || (roleTab[r.unit.id] ?? "all") === "all" || (p.designationId ?? `name:${p.designationName.trim().toLowerCase()}`) === roleTab[r.unit.id]).map((p) => (
                                 <tr key={p.id} className="border-t border-border/50 hover:bg-muted/40">
                                   <td className="px-3 py-1.5 font-medium">{p.name}</td>
                                   <td className="px-2 py-1.5 text-right tabular-nums">{p.paidDays}</td>
