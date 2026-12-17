@@ -226,6 +226,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "approve", label: "Approve / reject payroll (Approve) — plus Workflow approvers", path: "/admin/payroll#approve", icon: BadgeCheck },
       { key: "process", label: "Process payroll & bank file (Edit) — plus Workflow processors", path: "/admin/payroll#process", icon: Wallet },
       { key: "reopen",  label: "Reopen approved payroll (Approve)",                         path: "/admin/payroll#reopen",  icon: Wallet },
+      { key: "held_pay", label: "Held pay — bonus and other pay owed to employees later, all sites (View; Leadership only by default)", path: "/admin/payroll/held-pay", icon: Wallet },
     ],
   },
   {

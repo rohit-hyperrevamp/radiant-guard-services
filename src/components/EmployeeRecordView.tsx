@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { EmployeeAvatar } from "@/components/EmployeeAvatar";
 import { SensitiveValue } from "@/components/SensitiveValue";
 import { AssetsHeld } from "@/components/assets/AssetsHeld";
+import { EmployeeHeldPay } from "@/components/HeldPay";
 import type { SensitiveField } from "@/lib/sensitive";
 import { cn } from "@/lib/utils";
 
@@ -178,6 +179,7 @@ export function EmployeeRecordView({
               );
             })}
             <AssetsHeld candidateId={r.id} className="rounded-xl border-border/60 p-3" />
+            <EmployeeHeldPay candidateId={r.id} className="border-border/60" />
             {sendingBack && (
               <div className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
                 <div className="text-sm font-medium">What needs to change?</div>
