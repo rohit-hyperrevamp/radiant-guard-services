@@ -56,24 +56,45 @@ function NotFoundComponent() {
   );
 }
 
+const STALE_RELOAD_KEY = "radiant.stale-build-reload";
+
+function isStaleBuildError(error: unknown): boolean {
+  const message = `${(error as Error)?.name}: ${(error as Error)?.message}`.toLowerCase();
+  return (
+    message.includes("chunkloaderror") ||
+    message.includes("dynamically imported module") ||
+    message.includes("failed to fetch module script") ||
+    message.includes("importing a module script failed") ||
+    message.includes("unable to preload css")
+  );
+}
+
+/** A page's code file failed to load and we have not just reloaded for it: reload quietly. */
+function willReloadForStaleBuild(error: unknown): boolean {
+  if (typeof window === "undefined" || !isStaleBuildError(error)) return false;
+  const lastReload = Number(window.sessionStorage.getItem(STALE_RELOAD_KEY) ?? 0);
+  return Date.now() - lastReload >= 30_000;
+}
+
 function ErrorComponent({ error }: import("@tanstack/react-router").ErrorComponentProps) {
   console.error(error);
+  // Decided once per error so the spinner does not flip to the error card after the key is written.
+  const [reloading] = useState(() => willReloadForStaleBuild(error));
 
   useEffect(() => {
-    const message = `${(error as Error).name}: ${(error as Error).message}`.toLowerCase();
-    const isStaleBuildError =
-      message.includes("chunkloaderror") ||
-      message.includes("dynamically imported module") ||
-      message.includes("failed to fetch module script") ||
-      message.includes("importing a module script failed");
-    if (!isStaleBuildError) return;
-
-    const key = "radiant.stale-build-reload";
-    const lastReload = Number(window.sessionStorage.getItem(key) ?? 0);
-    if (Date.now() - lastReload < 30_000) return;
-    window.sessionStorage.setItem(key, String(Date.now()));
+    if (!reloading) return;
+    window.sessionStorage.setItem(STALE_RELOAD_KEY, String(Date.now()));
     window.location.reload();
-  }, [error]);
+  }, [reloading]);
+
+  if (reloading) {
+    // Reload in progress: show a quiet loader, never the error card (it flashed in the phone app).
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background" aria-busy="true">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 pt-12">
