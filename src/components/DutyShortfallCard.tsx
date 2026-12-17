@@ -27,13 +27,15 @@ const fmt = (v: number) => Math.round(v).toLocaleString("en-IN");
 export function DutyShortfallCard({ rows, monthLabel }: { rows: DutyShortfallRow[]; monthLabel: string }) {
   const [showAll, setShowAll] = useState(false);
   const today = indiaToday();
-  const { short, checked, missing } = useMemo(() => {
+  const { short, checked, missing, unmarked } = useMemo(() => {
     const list = rows
       .filter((r) => !r.internal && r.totals_status === "ready")
       .map((r) => ({ r, s: dutyShortfall(r.committed_duties, r.billed_duties, { start: r.period_start, end: r.period_end }, today) }))
       .filter((x): x is { r: DutyShortfallRow; s: NonNullable<typeof x.s> } => !!x.s);
-    const shortList = list.filter((x) => x.s.short).sort((a, b) => (a.s.pct ?? 0) - (b.s.pct ?? 0));
-    return { short: shortList, checked: list.length, missing: shortList.reduce((t, x) => t - x.s.gap, 0) };
+    // A running period with nothing marked yet is "not marked", not a 100% shortfall.
+    const notMarked = list.filter((x) => x.s.partial && x.s.actual === 0);
+    const shortList = list.filter((x) => x.s.short && !(x.s.partial && x.s.actual === 0)).sort((a, b) => (a.s.pct ?? 0) - (b.s.pct ?? 0));
+    return { short: shortList, checked: list.length, missing: shortList.reduce((t, x) => t - x.s.gap, 0), unmarked: notMarked.length };
   }, [rows, today]);
   const visible = showAll ? short : short.slice(0, 8);
 
@@ -88,6 +90,9 @@ export function DutyShortfallCard({ rows, monthLabel }: { rows: DutyShortfallRow
             </li>
           ))}
         </ul>
+      )}
+      {unmarked > 0 && (
+        <p className="mt-2 text-[11px] text-muted-foreground">{unmarked} more site{unmarked === 1 ? "" : "s"} have no attendance marked yet this period — not counted as short.</p>
       )}
       {short.length > 8 && (
         <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-xs font-medium text-primary hover:underline">
