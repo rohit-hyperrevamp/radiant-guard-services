@@ -17,6 +17,7 @@ import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { useSessionState } from "@/lib/use-session-state";
 import { errorText } from "@/lib/form-copy";
 import { TrainingStepViewer } from "@/components/TrainingStepViewer";
+import { TrainingVideoPlayer } from "@/components/TrainingVideoPlayer";
 import { toast } from "sonner";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { isTrainingVideo, trainingPlatformOf, type TrainingPlatform } from "@/lib/training-library";
@@ -188,11 +189,12 @@ function MyTrainingPage() {
     }
   };
 
-  const selectedIndex = selected ? modules.findIndex((module) => module.id === selected.id) : -1;
+  const selectedIndex = selected ? visibleModules.findIndex((module) => module.id === selected.id) : -1;
+  const goTo = (i: number) => { const m = visibleModules[i]; if (m) setSelectedId(m.id); };
 
   return (
     <div className="flex h-[calc(100dvh-4rem)] min-h-0 w-full flex-col gap-3 overflow-hidden px-3 pb-2 pt-3 sm:h-[calc(100dvh-5rem)] sm:px-5 sm:pb-4 sm:pt-4 lg:gap-4 lg:px-6">
-      <div className={cn(selected && "hidden lg:block")}>
+      <div className={cn(selected && !selectedVideo && "hidden lg:block")}>
         <PageHeader
           title={category?.name ?? "Training"}
           icon={BookOpen}
@@ -217,7 +219,7 @@ function MyTrainingPage() {
         />
       </div>
 
-      {hasVideos && !selected && (
+      {hasVideos && (!selected || selectedVideo) && (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Training for">
           <div className="flex rounded-full bg-muted p-1">
             <Button variant={platform === "mobile" ? "default" : "ghost"} size="sm" className="h-9 rounded-full px-4" aria-pressed={platform === "mobile"} onClick={() => setPlatform("mobile")}>
@@ -245,17 +247,17 @@ function MyTrainingPage() {
             </p>
           </div>
         </div>
-      ) : !category ? <div className="min-h-0 flex-1 overflow-y-auto"><TrainingCategories documents={modules} onSelect={setCategoryKey} /></div> : (
+      ) : !category ? <div className="min-h-0 flex-1 overflow-y-auto"><TrainingCategories documents={modules} onSelect={setCategoryKey} unit={platform === "mobile" ? "video" : "guide"} /></div> : (
         <div className="grid min-h-0 flex-1 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-4">
           {/* Document list */}
           <div
             className={cn(
               "min-h-0 flex-col overflow-y-auto bg-card lg:gap-1.5 lg:rounded-lg lg:border lg:p-2",
-              selected ? "hidden lg:flex" : "flex",
+              selected && !selectedVideo ? "hidden lg:flex" : "flex",
             )}
           >
             <div className="mb-2 flex items-center justify-between border-b px-1 pb-3 lg:hidden">
-              <p className="text-sm font-semibold">Your documents</p>
+              <p className="text-sm font-semibold">{platform === "mobile" ? "Videos" : "Your documents"}</p>
               <p className="text-xs text-muted-foreground">{visibleModules.length} available</p>
             </div>
             {visibleModules.length === 0 && <p className="p-3 text-sm text-muted-foreground">No guides match your search.</p>}
@@ -299,10 +301,10 @@ function MyTrainingPage() {
           <div
             className={cn(
               "min-h-0 flex-col overflow-hidden bg-card lg:rounded-lg lg:border",
-              selected ? "flex" : "hidden lg:flex",
+              selected && !selectedVideo ? "flex" : "hidden lg:flex",
             )}
           >
-            {selected ? (
+            {selected && !selectedVideo ? (
               <>
                 <div className="grid min-h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b px-1 sm:px-2 lg:px-3">
                   <Button
@@ -317,7 +319,7 @@ function MyTrainingPage() {
                   <div className="min-w-0 flex-1">
                     <ScrollingText text={inLang(selected, lang).title} className="block text-sm font-semibold" />
                     <p className="text-[11px] text-muted-foreground lg:hidden">
-                      Document {selectedIndex + 1} of {modules.length}
+                      Document {selectedIndex + 1} of {visibleModules.length}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
@@ -365,19 +367,6 @@ function MyTrainingPage() {
                         </Button>
                       </div>
                     </div>
-                  ) : signedUrl && selectedVideo ? (
-                    <div className="grid h-full place-items-center bg-black">
-                      <video
-                        key={signedUrl}
-                        src={signedUrl}
-                        controls
-                        autoPlay
-                        playsInline
-                        preload="metadata"
-                        className="h-full max-h-full w-auto max-w-full"
-                        aria-label={inLang(selected, lang).title}
-                      />
-                    </div>
                   ) : signedUrl && (stepMode || isPhone()) ? (
                     <TrainingStepViewer key={signedUrl} url={signedUrl} title={inLang(selected, lang).title} />
                   ) : signedUrl ? (
@@ -397,6 +386,24 @@ function MyTrainingPage() {
             )}
           </div>
         </div>
+      )}
+      {selected && selectedVideo && (
+        <TrainingVideoPlayer
+          url={signedUrl}
+          title={inLang(selected, lang).title}
+          position={selectedIndex >= 0 ? `Video ${selectedIndex + 1} of ${visibleModules.length}` : "Video"}
+          loading={viewerLoading}
+          error={viewerError}
+          onRetry={() => void loadSignedUrl(selected)}
+          onClose={() => setSelectedId(null)}
+          onPrev={selectedIndex > 0 ? () => goTo(selectedIndex - 1) : undefined}
+          onNext={selectedIndex >= 0 && selectedIndex < visibleModules.length - 1 ? () => goTo(selectedIndex + 1) : undefined}
+          lang={lang}
+          onLang={setLang}
+          hasHindi={!!selected.file_path_hi}
+          onDownload={() => void downloadPdf(selected)}
+          downloading={downloading}
+        />
       )}
     </div>
   );
