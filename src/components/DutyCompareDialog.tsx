@@ -32,6 +32,10 @@ function tone(actual: number | null, standard: number) {
 const toneText = { short: "text-destructive", near: "text-amber-600", ok: "text-emerald-600", muted: "text-muted-foreground" };
 const toneBar = { short: "bg-destructive", near: "bg-amber-500", ok: "bg-emerald-500", muted: "bg-muted-foreground/40" };
 
+function Pending({ loading }: { loading?: boolean }) {
+  return <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600">{loading ? "Loading…" : "Pending"}</span>;
+}
+
 function Signed({ value, fmt, className }: { value: number; fmt: (v: number) => string; className?: string }) {
   const text = fmt(Math.abs(value));
   const zero = text === "0" || text === "₹0";
@@ -107,92 +111,84 @@ export function DutyCompareDialog({
             </p>
           </header>
 
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
-            {[{ key: "all", name: "All roles", count: total.people || total.actualPeople, off: false }, ...rows.map((r) => ({ key: r.key, name: r.name, count: r.people || r.actualPeople, off: !!r.offContract }))].map((p) => (
-              <button
-                key={p.key}
-                type="button"
-                onClick={() => setSelected(p.key)}
-                aria-pressed={selected === p.key}
-                className={cn(
-                  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-                  selected === p.key ? "border-primary bg-primary text-primary-foreground" : "border-border/70 bg-background hover:bg-muted",
-                  p.off && selected !== p.key && "border-destructive/50 text-destructive",
-                )}
-              >
-                {p.name}
-                <span className={cn("tabular-nums", selected === p.key ? "opacity-80" : "text-muted-foreground")}>{p.count}</span>
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="duty-role" className="text-xs font-medium text-muted-foreground">Role</label>
+            <select
+              id="duty-role"
+              value={selected}
+              onChange={(e) => setSelected(e.target.value)}
+              className="h-9 rounded-lg border border-border bg-background px-3 text-sm font-medium"
+            >
+              <option value="all">All roles ({total.people})</option>
+              {rows.map((r) => (
+                <option key={r.key} value={r.key}>{r.name} ({r.people || r.actualPeople}){r.offContract ? " — not on contract" : ""}</option>
+              ))}
+            </select>
           </div>
 
-          <section className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div>
-                <p className="text-xs text-muted-foreground">Standard (agreement)</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums">{n(row.standardDuties)}<span className="ml-1 text-sm font-normal text-muted-foreground">duties</span></p>
-                <p className="text-xs text-muted-foreground tabular-nums">{row.people} people · {fmtMoney(row.standardAmount)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Actual (attendance)</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums">
-                  {row.actualDuties == null ? <span className="text-muted-foreground">—</span> : n(row.actualDuties)}
-                  {row.actualDuties != null && <span className="ml-1 text-sm font-normal text-muted-foreground">duties</span>}
-                </p>
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  {loading ? "Loading attendance…" : failed ? "Could not load — close and open again" : row.actualAmount == null ? "No attendance marked yet" : `${row.actualPeople} people · ${fmtMoney(row.actualAmount)}`}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Difference</p>
-                <p className={cn("mt-1 text-2xl font-semibold tabular-nums", toneText[t])}>
-                  {dutyGap == null ? <span className="text-muted-foreground">—</span> : <Signed value={dutyGap} fmt={n} />}
-                  {dutyGap != null && row.standardDuties > 0 && <span className="ml-1 text-sm font-normal">({Math.round((dutyGap / row.standardDuties) * 100)}%)</span>}
-                </p>
-                <p className="text-xs text-muted-foreground tabular-nums">{moneyGap == null ? "—" : <Signed value={moneyGap} fmt={fmtMoney} className={toneText[t]} />} on the bill</p>
-              </div>
-            </div>
-            <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-muted">
-              <div className={cn("h-full rounded-full transition-all", toneBar[t])} style={{ width: `${fill}%` }} />
-            </div>
-            <p className="mt-1.5 text-[11px] text-muted-foreground">
-              {row.actualDuties == null ? "Actual fills in once attendance is marked." : `${Math.round(fill)}% of standard duties worked${t === "short" ? " — 10% or more short" : ""}.`}
-            </p>
-          </section>
-
-          <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl border border-border/60 bg-background/70 p-4 text-sm">
-              <p className="mb-2 text-xs font-semibold text-muted-foreground">How standard is worked out</p>
-              {isAll ? (
-                <ul className="space-y-1 tabular-nums">
-                  {rows.filter((r) => !r.offContract).map((r) => (
-                    <li key={r.key} className="flex justify-between gap-3">
-                      <span className="truncate">{r.name}</span>
-                      <span className="whitespace-nowrap text-muted-foreground">{r.people} × {n(r.dutiesPerPerson * (notStarted ? 1 : share))} = <span className="text-foreground">{n(r.standardDuties)}</span></span>
-                    </li>
-                  ))}
-                </ul>
-              ) : row.offContract ? (
-                <p className="text-destructive">This role is not on the contract, so it has no standard or billing rate. Move these duties to a contract role on the attendance sheet.</p>
-              ) : (
-                <div className="space-y-1 tabular-nums">
-                  <p>{row.people} people × {n(row.dutiesPerPerson * (notStarted ? 1 : share))} duties = <b>{n(row.standardDuties)} duties</b></p>
-                  <p className="text-muted-foreground">{n(row.standardDuties)} × ₹{row.dayRate.toLocaleString("en-IN", { maximumFractionDigits: 2 })} per duty = <span className="text-foreground">{fmtMoney(row.standardAmount)}</span></p>
-                  <p className="text-xs text-muted-foreground">Monthly rate {fmtMoney(row.monthlyRate)} per person ÷ {row.dutiesPerPerson} billing days</p>
-                </div>
-              )}
-            </div>
-            <div className="rounded-2xl border border-border/60 bg-background/70 p-4 text-sm tabular-nums">
-              <p className="mb-2 text-xs font-semibold text-muted-foreground">Bill and margin</p>
-              <div className="flex justify-between"><span>Standard bill</span><span>{fmtMoney(row.standardAmount)}</span></div>
-              <div className="flex justify-between"><span>Actual bill</span><span>{row.actualAmount == null ? "—" : fmtMoney(row.actualAmount)}</span></div>
-              <div className="flex justify-between"><span>Wages + employer cost</span><span>{row.actualCost == null ? "—" : fmtMoney(row.actualCost)}</span></div>
-              <div className="mt-1 flex justify-between border-t border-border/60 pt-1 font-semibold">
-                <span>Margin</span>
-                <span>{margin == null ? "—" : `${fmtMoney(margin)}${row.actualAmount ? ` (${Math.round((margin / row.actualAmount) * 100)}%)` : ""}`}</span>
-              </div>
-            </div>
-          </section>
+          <div className="overflow-x-auto rounded-2xl border border-border/60">
+            <table className="w-full text-sm tabular-nums">
+              <thead>
+                <tr className="bg-muted/50 text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <th rowSpan={2} className="px-3 py-2 text-left font-semibold">Role</th>
+                  <th colSpan={5} className="border-l border-border/60 px-3 py-1.5 text-center font-semibold text-sky-600">Standard rate · as per deployment</th>
+                  <th colSpan={3} className="border-l border-border/60 px-3 py-1.5 text-center font-semibold text-emerald-600">Actual rate · as per attendance</th>
+                  <th rowSpan={2} className="border-l border-border/60 px-3 py-2 text-right font-semibold">Difference</th>
+                </tr>
+                <tr className="bg-muted/30 text-[10px] uppercase tracking-wide text-muted-foreground">
+                  <th className="border-l border-border/60 px-2 py-1.5 text-right font-medium">Deployed</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Duty / person</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Total duties</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Rate / duty</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Amount</th>
+                  <th className="border-l border-border/60 px-2 py-1.5 text-right font-medium">People</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Duties</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(isAll ? rows : [row]).map((r) => {
+                  const gap = r.actualAmount == null ? null : r.actualAmount - r.standardAmount;
+                  const pend = r.actualAmount == null;
+                  return (
+                    <tr key={r.key} className="border-t border-border/50">
+                      <td data-label="Role" className={cn("px-3 py-2.5 font-medium", r.offContract && "text-destructive")}>{r.name}{r.offContract && <span className="block text-[10px] font-normal">not on contract</span>}</td>
+                      <td data-label="Deployed" className="border-l border-border/60 px-2 py-2.5 text-right">{r.people || "—"}</td>
+                      <td data-label="Duty / person" className="px-2 py-2.5 text-right">{r.dutiesPerPerson ? n(r.dutiesPerPerson * (notStarted ? 1 : share)) : "—"}</td>
+                      <td data-label="Total duties" className="px-2 py-2.5 text-right">{r.people ? `${r.people} × ${n(r.dutiesPerPerson * (notStarted ? 1 : share))} = ${n(r.standardDuties)}` : "—"}</td>
+                      <td data-label="Rate / duty" className="px-2 py-2.5 text-right">{r.dayRate ? `₹${r.dayRate.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</td>
+                      <td data-label="Standard amount" className="px-2 py-2.5 text-right font-semibold text-sky-600">{r.people ? fmtMoney(r.standardAmount) : "—"}</td>
+                      <td data-label="People" className="border-l border-border/60 px-2 py-2.5 text-right">{pend ? <Pending loading={loading} /> : r.actualPeople}</td>
+                      <td data-label="Duties" className="px-2 py-2.5 text-right">{pend ? <Pending loading={loading} /> : n(r.actualDuties ?? 0)}</td>
+                      <td data-label="Actual amount" className="px-2 py-2.5 text-right font-semibold text-emerald-600">{pend ? <Pending loading={loading} /> : fmtMoney(r.actualAmount ?? 0)}</td>
+                      <td data-label="Difference" className={cn("border-l border-border/60 px-3 py-2.5 text-right font-semibold", toneText[tone(r.actualDuties, r.standardDuties)])}>
+                        {gap == null ? <Pending loading={loading} /> : <><Signed value={gap} fmt={fmtMoney} />{r.standardAmount > 0 && <span className="block text-[10px] font-normal">{Math.round((gap / r.standardAmount) * 100)}%</span>}</>}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {isAll && (
+                  <tr className="border-t-2 border-border bg-muted/40 font-semibold">
+                    <td className="px-3 py-2.5">Total</td>
+                    <td className="border-l border-border/60 px-2 py-2.5 text-right">{total.people}</td>
+                    <td className="px-2 py-2.5 text-right">—</td>
+                    <td className="px-2 py-2.5 text-right">{n(total.standardDuties)}</td>
+                    <td className="px-2 py-2.5 text-right">—</td>
+                    <td className="px-2 py-2.5 text-right text-sky-600">{fmtMoney(total.standardAmount)}</td>
+                    <td className="border-l border-border/60 px-2 py-2.5 text-right">{total.actualAmount == null ? <Pending loading={loading} /> : total.actualPeople}</td>
+                    <td className="px-2 py-2.5 text-right">{total.actualDuties == null ? <Pending loading={loading} /> : n(total.actualDuties)}</td>
+                    <td className="px-2 py-2.5 text-right text-emerald-600">{total.actualAmount == null ? <Pending loading={loading} /> : fmtMoney(total.actualAmount)}</td>
+                    <td className={cn("border-l border-border/60 px-3 py-2.5 text-right", toneText[t])}>{moneyGap == null ? <Pending loading={loading} /> : <Signed value={moneyGap} fmt={fmtMoney} />}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-muted-foreground">
+            <span>Duties worked: <b className={toneText[t]}>{row.actualDuties == null ? "pending" : `${Math.round(fill)}% of standard`}</b>{dutyGap != null && <> (<Signed value={dutyGap} fmt={n} /> duties)</>}</span>
+            <span>Margin: <b className="text-foreground">{margin == null ? "pending" : `${fmtMoney(margin)}${row.actualAmount ? ` (${Math.round((margin / row.actualAmount) * 100)}%)` : ""}`}</b></span>
+            {failed && <span className="text-destructive">Attendance could not load — close and open again.</span>}
+          </div>
 
           <section>
             <p className="mb-2 text-xs font-semibold text-muted-foreground">People {isAll ? "" : `· ${row.name}`} — fewest duties first</p>
