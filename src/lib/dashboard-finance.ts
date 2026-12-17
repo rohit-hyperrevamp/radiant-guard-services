@@ -27,7 +27,7 @@ export type DashboardUnitFinance = {
   actual_strength: number;
   /** Agreement duties for the period: Σ contract people × the role's billing days. */
   committed_duties: number;
-  /** Duties the invoice bills (P, HD, PH + Extra Duty), all parts. */
+  /** Attendance duties (P, HD, PH + Extra Duty), including roles without a contract rate. */
   billed_duties: number;
   invoice_amount: number;
   payroll_cost: number;
@@ -161,8 +161,10 @@ export async function computeDashboardUnitFinance(
       const base = result.billingDayBaseByDesignation.get(String(line.resource.designationId ?? "")) ?? line.resource.payrollDayBase ?? null;
       committedDuties += line.quantity * (resolvePayrollDayCount(base, result.periodDates, { clampToPeriod: false }) ?? result.periodDates.length);
     }
+    // Every attendance duty (P, HD, PH + ED), also on roles the contract does not price — the
+    // comparison is about duties worked; unpriced roles are flagged separately (unbilled).
     let billedDuties = 0;
-    for (const part of partOut) for (const line of part.mis) billedDuties += line.billedDays;
+    if (!unit.isInternal) for (const row of result.rows) if (row.wages) billedDuties += Number(row.totals.tDays ?? 0);
     for (const line of result.contractLines) {
       if (!line.resource) continue;
       committedPayroll += line.quantity * line.resource.components.reduce((s, c) => s + (Number(c.amount) || 0), 0);
