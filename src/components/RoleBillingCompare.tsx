@@ -1,6 +1,8 @@
 import { cn } from "@/lib/utils";
 import { fmtMoney } from "@/lib/contract-finance";
-import { formatDutyQty } from "@/lib/duty-days";
+import { roundDutyDays } from "@/lib/duty-days";
+
+const formatDutyQty = (n: number) => roundDutyDays(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 import type { RoleCompare } from "@/lib/role-billing-compare";
 
 const dash = <span className="text-muted-foreground">—</span>;
@@ -130,6 +132,7 @@ export function RoleBillingCompare({
 }
 
 function signed(n: number, fmt: (n: number) => string) {
-  if (Math.abs(n) < 0.005) return "0";
-  return n > 0 ? `+${fmt(n)}` : `−${fmt(Math.abs(n))}`;
+  const text = fmt(Math.abs(n));
+  if (Math.abs(n) < 0.005 || text === "₹0" || text === "0") return "0";
+  return n > 0 ? `+${text}` : `−${text}`;
 }
