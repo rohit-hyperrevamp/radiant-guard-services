@@ -36,7 +36,15 @@ export function dutyShortfall(
   const expected = Math.round(committed * (passed / total) * 100) / 100;
   const gap = Math.round((billed - expected) * 100) / 100;
   const pct = expected > 0 ? gap / expected : null;
-  return { standard: committed, expected, actual: billed, gap, pct, short: pct != null && pct <= -DUTY_SHORT_THRESHOLD, partial };
+  return {
+    standard: committed,
+    expected,
+    actual: billed,
+    gap,
+    pct,
+    short: pct != null && pct <= -DUTY_SHORT_THRESHOLD,
+    partial,
+  };
 }
 
 /** Today's date in India (YYYY-MM-DD). */
