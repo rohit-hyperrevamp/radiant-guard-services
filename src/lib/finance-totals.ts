@@ -35,6 +35,8 @@ export type SavedFinanceRow = {
     invoice_amount: number; payroll_cost: number; employer_contribution: number; management_fee: number;
     employer_cost: number; billing_addons: number;
     deductions: number; net_pay: number;
+    /** Agreement duties vs billed duties (absent on totals saved before 17-Dec). */
+    committed_duties?: number; billed_duties?: number;
     /** taxable = today's invoice-engine value (always live); issued_amount = the final invoice's stored value, record only. */
     invoice_parts: { key: string; taxable: number; computed?: number; issued?: boolean; issued_amount?: number }[];
     /** Today's invoice-engine total — the amount every money screen uses. */
@@ -98,6 +100,7 @@ export function dashboardFinanceRows(
       customer_name: unit?.customer_name ?? t?.customer_name ?? "", internal: unit?.internal ?? t?.internal ?? false,
       contract_value: t?.contract_value ?? 0, committed_payroll: t?.committed_payroll ?? 0,
       committed_strength: t?.committed_strength ?? 0, actual_strength: t?.actual_strength ?? 0,
+      committed_duties: t?.committed_duties ?? null, billed_duties: t?.billed_duties ?? null,
       invoice_amount: money.invoice, payroll_cost: money.gross, employer_contribution: employer,
       management_fee: t?.management_fee ?? 0, billing_addons: t?.billing_addons ?? 0,
       deductions: t?.deductions ?? 0, net_pay: t?.net_pay ?? 0, invoice_parts: t?.invoice_parts ?? [],

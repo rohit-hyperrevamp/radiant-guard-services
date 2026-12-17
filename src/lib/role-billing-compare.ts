@@ -48,7 +48,9 @@ export type RoleCompare = {
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const keyOf = (id: string | null, name: string) => id ?? `name:${name.trim().toLowerCase()}`;
 
-export function roleBillingCompare(rates: RoleRateLike[], people: RolePersonLike[] | null, dates: string[]): RoleCompare[] {
+/** `share` (0–1) = part of the period passed so far: standard is pro-rated while a period is still running. */
+export function roleBillingCompare(rates: RoleRateLike[], people: RolePersonLike[] | null, dates: string[], share = 1): RoleCompare[] {
+  const sh = Math.min(1, Math.max(0, share));
   const rows = new Map<string, RoleCompare>();
   for (const rate of rates) {
     const key = keyOf(rate.designationId, rate.designationName);
@@ -62,13 +64,13 @@ export function roleBillingCompare(rates: RoleRateLike[], people: RolePersonLike
     if (prev) {
       // Same role on two duty lengths: add the people and money, keep one row.
       prev.people += qty;
-      prev.standardDuties += qty * divisor;
-      prev.standardAmount = r2(prev.standardAmount + (agreed != null ? dayRate * divisor : rate.billRate) * qty);
+      prev.standardDuties = r2(prev.standardDuties + qty * divisor * sh);
+      prev.standardAmount = r2(prev.standardAmount + (agreed != null ? dayRate * divisor : rate.billRate) * qty * sh);
       continue;
     }
     rows.set(key, {
       key, name: rate.designationName, people: qty, actualPeople: 0, dutiesPerPerson: divisor, dayRate, monthlyRate: rate.billRate,
-      standardDuties: qty * divisor, standardAmount: r2((agreed != null ? dayRate * divisor : rate.billRate) * qty),
+      standardDuties: r2(qty * divisor * sh), standardAmount: r2((agreed != null ? dayRate * divisor : rate.billRate) * qty * sh),
       actualDuties: null, actualAmount: null, actualCost: null,
     });
   }

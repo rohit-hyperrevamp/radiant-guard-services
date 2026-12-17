@@ -57,8 +57,8 @@ import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
 import { invoiceEdFormulaRate, invoiceDayFormulaRate } from "@/lib/invoice-duty-rates";
 import { errorText } from "@/lib/form-copy";
-import { RoleBillingCompare } from "@/components/RoleBillingCompare";
-import { roleBillingCompare, roleCompareTotal } from "@/lib/role-billing-compare";
+import { DutyCompareDialog } from "@/components/DutyCompareDialog";
+import { dutyShortfall, indiaToday } from "@/lib/duty-shortfall";
 
 
 // ---------------------------------------------------------------------------
@@ -303,8 +303,9 @@ export function FinanceCharter({
 }) {
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  // Breakdown role toggle per site ("all" first).
-  const [roleTab, setRoleTab] = useState<Record<string, string>>({});
+  // "Actual vs standard" duties window (one site at a time).
+  const [compareId, setCompareId] = useState<string | null>(null);
+  const today = indiaToday();
   // Invoice finalisation: nothing carries a number until the user picks sites and
   // presses "Generate final invoice".
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -659,15 +660,24 @@ export function FinanceCharter({
           marginPct: invoiceAmount > 0 ? Math.round((margin / invoiceAmount) * 100) : 0,
           realisationPct: pct(invoiceAmount, contractedMtd),
           period,
+          /** Agreement duties vs billed duties (saved totals, else the live engine); null until known. */
+          duty: mode === "invoice"
+            ? dutyShortfall(
+                savedTotals?.ready.get(u.id)?.committed_duties ?? liveByUnit.get(u.id)?.engine.get(u.id)?.committed_duties,
+                savedTotals?.ready.get(u.id)?.billed_duties ?? liveByUnit.get(u.id)?.engine.get(u.id)?.billed_duties,
+                period,
+                today,
+              )
+            : null,
         };
       });
-  }, [periodsReady, matchedUnits, financeQ.data, contractCodesQ.data, allStatusQ.data, periodsByUnit, year, monthIdx, finalsQ.data, savedTotals, liveByUnit, mode]);
+  }, [periodsReady, matchedUnits, financeQ.data, contractCodesQ.data, allStatusQ.data, periodsByUnit, year, monthIdx, finalsQ.data, savedTotals, liveByUnit, mode, today]);
   const unavailableCount = useMemo(() => allRows.filter((r) => r.moneyUnavailable).length, [allRows]);
 
   // Per-employee breakdown: loaded only for the sites someone expands.
   const expandedIds = useMemo(
-    () => (mode === "invoice" ? pageUnits.filter((u) => expanded[u.id] && periodsByUnit.has(u.id)).map((u) => u.id) : []),
-    [mode, pageUnits, expanded, periodsByUnit],
+    () => (mode === "invoice" ? pageUnits.filter((u) => (expanded[u.id] || u.id === compareId) && periodsByUnit.has(u.id)).map((u) => u.id) : []),
+    [mode, pageUnits, expanded, periodsByUnit, compareId],
   );
   const breakdownQs = useQueries({
     queries: expandedIds.map((id) => {
@@ -1609,6 +1619,24 @@ export function FinanceCharter({
                     </div>
                   </Link>
 
+                  {mode === "invoice" && r.duty && (
+                    <button
+                      type="button"
+                      onClick={() => setCompareId(r.unit.id)}
+                      title={`Actual vs standard: ${Math.round(r.duty.actual)} of ${Math.round(r.duty.expected)} duties${r.duty.partial ? " (so far this period)" : ""} — click for the breakdown`}
+                      className={cn(
+                        "mr-2 hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold tabular-nums sm:inline-flex",
+                        r.duty.short
+                          ? "border-destructive/40 bg-destructive/10 text-destructive"
+                          : (r.duty.pct ?? 0) < 0
+                            ? "border-amber-500/40 bg-amber-500/10 text-amber-600"
+                            : "border-emerald-500/40 bg-emerald-500/10 text-emerald-600",
+                      )}
+                    >
+                      {Math.round(r.duty.actual).toLocaleString("en-IN")}/{Math.round(r.duty.expected).toLocaleString("en-IN")} duties
+                      {r.duty.pct != null && <span className="font-normal">{r.duty.pct >= 0 ? "+" : "−"}{Math.abs(Math.round(r.duty.pct * 100))}%</span>}
+                    </button>
+                  )}
                   <Button
                     type="button"
                     variant="outline"
@@ -1654,19 +1682,22 @@ export function FinanceCharter({
                         )}
                       </div>
                     </div>
-                    {mode === "invoice" && (r.rates.length > 0 || (peopleByUnit.get(r.unit.id) ?? []).length > 0) ? (() => {
-                      const people = breakdownLoading.has(r.unit.id) || breakdownFailed.has(r.unit.id) ? null : peopleByUnit.get(r.unit.id) ?? [];
-                      const roleRows = roleBillingCompare(r.rates, people && people.length ? people : null, periodDateList(r.period.start, r.period.end));
-                      return (
-                        <RoleBillingCompare
-                          rows={roleRows}
-                          total={roleCompareTotal(roleRows)}
-                          selected={roleTab[r.unit.id] ?? "all"}
-                          onSelect={(key) => setRoleTab((m) => ({ ...m, [r.unit.id]: key }))}
-                          loading={breakdownLoading.has(r.unit.id)}
-                        />
-                      );
-                    })() : r.rates.length > 0 ? (
+                    {mode === "invoice" && (
+                      <button
+                        type="button"
+                        onClick={() => setCompareId(r.unit.id)}
+                        className="flex w-full items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2.5 text-left text-sm hover:bg-primary/10"
+                      >
+                        <span>
+                          <span className="font-semibold">Actual vs standard duties</span>
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            {r.duty ? `${Math.round(r.duty.actual).toLocaleString("en-IN")} of ${Math.round(r.duty.expected).toLocaleString("en-IN")} duties` : "per role, with each person's duties"}
+                          </span>
+                        </span>
+                        <span className="text-xs font-medium text-primary">Open →</span>
+                      </button>
+                    )}
+                    {r.rates.length > 0 ? (
 
                       <div>
                         <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -1724,7 +1755,7 @@ export function FinanceCharter({
                               </tr>
                             </thead>
                             <tbody>
-                              {(peopleByUnit.get(r.unit.id) ?? []).filter((p) => mode !== "invoice" || (roleTab[r.unit.id] ?? "all") === "all" || (p.designationId ?? `name:${p.designationName.trim().toLowerCase()}`) === roleTab[r.unit.id]).map((p) => (
+                              {(peopleByUnit.get(r.unit.id) ?? []).map((p) => (
                                 <tr key={p.id} className="border-t border-border/50 hover:bg-muted/40">
                                   <td className="px-3 py-1.5 font-medium">{p.name}</td>
                                   <td className="px-2 py-1.5 text-right tabular-nums">{p.paidDays}</td>
@@ -1785,6 +1816,24 @@ export function FinanceCharter({
         </div>
       )}
       </RegisterCard>
+
+      {(() => {
+        const cr = compareId ? allRows.find((x) => x.unit.id === compareId) : null;
+        return cr ? (
+          <DutyCompareDialog
+            open
+            onOpenChange={(o) => { if (!o) setCompareId(null); }}
+            siteName={cr.unit.name || cr.unit.code}
+            siteCode={cr.unit.code}
+            period={{ start: cr.period.start, end: cr.period.end }}
+            today={today}
+            rates={cr.rates}
+            people={peopleByUnit.get(cr.unit.id) ?? null}
+            loading={breakdownLoading.has(cr.unit.id)}
+            failed={breakdownFailed.has(cr.unit.id)}
+          />
+        ) : null;
+      })()}
 
       <FinalInvoiceDialog
         open={finalOpen}

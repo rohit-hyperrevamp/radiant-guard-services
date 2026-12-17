@@ -10,6 +10,7 @@ import { contractMonthlyBilling } from "@/lib/contract-rate-display";
 import { loadAllFormulaMasters } from "@/lib/contract-hydrate";
 import { supabase } from "@/integrations/supabase/client";
 import { employerCostOnly } from "@/lib/contract-billing-addons";
+import { resolvePayrollDayCount } from "@/lib/payroll-days";
 import { contextCopy, contextCovers, financeWindowOf, type FinanceSharedContext } from "@/lib/finance-shared-context";
 
 export type DashboardUnitFinance = {
@@ -24,6 +25,10 @@ export type DashboardUnitFinance = {
   committed_payroll: number;
   committed_strength: number;
   actual_strength: number;
+  /** Agreement duties for the period: Σ contract people × the role's billing days. */
+  committed_duties: number;
+  /** Duties the invoice bills (P, HD, PH + Extra Duty), all parts. */
+  billed_duties: number;
   invoice_amount: number;
   payroll_cost: number;
   employer_contribution: number;
@@ -149,8 +154,16 @@ export async function computeDashboardUnitFinance(
     let contractValue = 0;
     let committedPayroll = 0;
     let committedStrength = 0;
+    let committedDuties = 0;
     for (const line of result.contractLines) {
       committedStrength += line.quantity;
+      if (!line.resource) continue;
+      const base = result.billingDayBaseByDesignation.get(String(line.resource.designationId ?? "")) ?? line.resource.payrollDayBase ?? null;
+      committedDuties += line.quantity * (resolvePayrollDayCount(base, result.periodDates, { clampToPeriod: false }) ?? result.periodDates.length);
+    }
+    let billedDuties = 0;
+    for (const part of partOut) for (const line of part.mis) billedDuties += line.billedDays;
+    for (const line of result.contractLines) {
       if (!line.resource) continue;
       committedPayroll += line.quantity * line.resource.components.reduce((s, c) => s + (Number(c.amount) || 0), 0);
       if (!unit.isInternal) contractValue += line.quantity * contractMonthlyBilling(line.resource);
@@ -166,6 +179,8 @@ export async function computeDashboardUnitFinance(
       contract_value: r2(contractValue),
       committed_payroll: r2(committedPayroll),
       committed_strength: committedStrength,
+      committed_duties: unit.isInternal ? 0 : r2(committedDuties),
+      billed_duties: r2(billedDuties),
       actual_strength: result.rosterSize,
       invoice_amount: unit.isInternal ? 0 : taxable.taxable,
       payroll_cost: r2(payroll),

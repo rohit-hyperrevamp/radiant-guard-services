@@ -38,3 +38,14 @@ describe("roleBillingCompare", () => {
     expect(roleCompareTotal(rows).actualDuties).toBe(49);
   });
 });
+
+describe("roleBillingCompare while the period runs", () => {
+  it("pro-rates standard by the share of days passed", () => {
+    const rows = roleBillingCompare(
+      [{ designationId: "sg", designationName: "Security Guard", quantity: 2, billRate: 30000, billingDayBase: { method: "fixed_days" as const, fixedDays: 26 }, payrollDayBase: null }],
+      null, periodDateList("2026-10-26", "2026-11-25"), 0.5,
+    );
+    expect(rows[0].standardDuties).toBe(26);
+    expect(rows[0].standardAmount).toBe(30000);
+  });
+});

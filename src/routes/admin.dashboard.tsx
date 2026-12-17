@@ -3,6 +3,7 @@ import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
 import { DepartmentTeamCard } from '@/components/DepartmentTeamCard';
 import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
 import { readDashboardFinance } from "@/lib/finance-summary-read";
+import { DutyShortfallCard } from "@/components/DutyShortfallCard";
 import { TeamOverview, pfEsicDue } from "@/components/dashboard/TeamOverview";
 import { HrMonthCard, useClientPayDates } from "@/components/HrExecutiveDashboard";
 import { TileNumber } from "@/components/TileNumber";
@@ -296,6 +297,11 @@ type PnLRow = {
   internal: boolean;
   /** Attendance for the window is approved — invoice/payroll can be shown. */
   attendance_approved: boolean;
+  period_start: string;
+  period_end: string;
+  /** Agreement duties vs billed duties; null on totals saved before 17-Dec. */
+  committed_duties: number | null;
+  billed_duties: number | null;
 };
 
 function useNearScreen(onNear: () => void) {
@@ -1627,6 +1633,9 @@ function DashboardPage() {
                           {canSeeCommercial && canWidget("invoice_coverage") && <InvoiceCoverageCard rows={financeRows} />}
                         </div>
                       )}
+                    {pnlQuery.data && can("invoice") && canWidget("duty_shortfall") && (
+                      <DutyShortfallCard rows={(data?.pnlRows ?? []).map((r) => ({ ...r, totals_status: r.totals_status ?? "pending" }))} monthLabel={`${MONTH_NAMES[month]} ${year}`} />
+                    )}
                     {pnlQuery.data && canSeeCommercial && canWidget("profitability") && (
                       <>
                         <ProfitabilityCard rows={financeRows} />
