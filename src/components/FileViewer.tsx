@@ -12,6 +12,7 @@ import { Download, ExternalLink, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lu
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { errorText } from "@/lib/form-copy";
+import { PDFJS_ASSETS, PDF_VIEW_LONG_SIDE } from "@/lib/pdfjs-assets";
 
 type FileItem = { url: string; name: string; mime?: string | null };
 
@@ -209,14 +210,14 @@ function usePdfPages(url: string | null) {
         pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
         const res = await fetch(url);
         if (!res.ok) throw new Error(String(res.status));
-        const doc = await pdfjs.getDocument({ data: new Uint8Array(await res.arrayBuffer()) })
+        const doc = await pdfjs.getDocument({ data: new Uint8Array(await res.arrayBuffer()), ...PDFJS_ASSETS })
           .promise;
         const out: string[] = [];
         for (let i = 1; i <= Math.min(doc.numPages, 40); i++) {
           const page = await doc.getPage(i);
           const v1 = page.getViewport({ scale: 1 });
           const viewport = page.getViewport({
-            scale: Math.min(3, 2000 / Math.max(v1.width, v1.height)),
+            scale: Math.min(4, PDF_VIEW_LONG_SIDE / Math.max(v1.width, v1.height)),
           });
           const canvas = document.createElement("canvas");
           canvas.width = Math.round(viewport.width);
@@ -225,7 +226,7 @@ function usePdfPages(url: string | null) {
           ctx.fillStyle = "#fff";
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-          out.push(canvas.toDataURL("image/jpeg", 0.9));
+          out.push(canvas.toDataURL("image/jpeg", 0.92));
           if (alive) setPages([...out]);
         }
         if (alive && !out.length) setFailed(true);

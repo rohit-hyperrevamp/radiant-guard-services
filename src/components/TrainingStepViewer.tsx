@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { PDFJS_ASSETS } from "@/lib/pdfjs-assets";
 
 type PdfDoc = { numPages: number; getPage: (n: number) => Promise<any>; destroy?: () => void };
 
@@ -33,7 +34,7 @@ export function TrainingStepViewer({ url, title }: { url: string; title: string 
         pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
         const res = await fetch(url);
         if (!res.ok) throw new Error(String(res.status));
-        loaded = (await pdfjs.getDocument({ data: new Uint8Array(await res.arrayBuffer()) }).promise) as unknown as PdfDoc;
+        loaded = (await pdfjs.getDocument({ data: new Uint8Array(await res.arrayBuffer()), ...PDFJS_ASSETS }).promise) as unknown as PdfDoc;
         if (alive) setDoc(loaded);
       } catch {
         if (alive) setFailed(true);

@@ -1,9 +1,11 @@
+import { PDFJS_ASSETS } from "@/lib/pdfjs-assets";
+
 /** Renders every page of a PDF into a JPEG File so it can be read like a photo. */
 export async function pdfToImageFiles(file: File, maxPages = 12): Promise<File[]> {
   const pdfjs = await import("pdfjs-dist");
   const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), ...PDFJS_ASSETS }).promise;
   const out: File[] = [];
   const base = file.name.replace(/\.pdf$/i, "");
   for (let i = 1; i <= Math.min(doc.numPages, maxPages); i++) {

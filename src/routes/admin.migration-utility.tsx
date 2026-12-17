@@ -25,6 +25,7 @@ import { extractMigrationSheetViaApi } from "@/lib/sheet-ocr-api";
 import { scanDocument } from "@/lib/document-scan";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { errorText } from "@/lib/form-copy";
+import { PDFJS_ASSETS } from "@/lib/pdfjs-assets";
 
 export const Route = createFileRoute("/admin/migration-utility")({
   component: MigrationUtilityPage,
@@ -302,7 +303,7 @@ function MigrationUtilityPage() {
     const pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.mjs");
     const workerUrl = (await import("pdfjs-dist/legacy/build/pdf.worker.mjs?url")).default;
     pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
-    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), ...PDFJS_ASSETS }).promise;
     const urls: string[] = [];
     const pageCount = Math.min(doc.numPages, 12);
     for (let p = 1; p <= pageCount; p += 1) {
