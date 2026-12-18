@@ -208,7 +208,7 @@ export function DutyCompareDialog({
               <p className="mt-1 text-xl font-semibold tabular-nums">{fmtMoney(row.standardAmount)}</p>
               <p className="text-xs text-muted-foreground">
                 {isAll
-                  ? `${row.people} people · ${n(row.standardDuties)} duties`
+                  ? `${row.people} ${row.people === 1 ? "person" : "people"} · ${n(row.standardDuties)} duties`
                   : `${row.people} × ${n(row.dutiesPerPerson * (notStarted ? 1 : share))} = ${n(row.standardDuties)} duties${row.dayRate ? ` · ₹${row.dayRate.toLocaleString("en-IN", { maximumFractionDigits: 2 })}/duty` : ""}`}
               </p>
             </div>
@@ -218,7 +218,7 @@ export function DutyCompareDialog({
                 {row.actualAmount == null ? <Pending loading={loading} /> : fmtMoney(row.actualAmount)}
               </p>
               <p className="text-xs text-muted-foreground">
-                {row.actualAmount == null ? "No attendance yet" : `${row.actualPeople} people · ${n(row.actualDuties ?? 0)} duties`}
+                {row.actualAmount == null ? "No attendance yet" : `${row.actualPeople} ${row.actualPeople === 1 ? "person" : "people"} · ${n(row.actualDuties ?? 0)} duties`}
               </p>
             </div>
             <div className="rounded-2xl border border-border/60 bg-muted/30 px-4 py-3">
