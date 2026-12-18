@@ -225,13 +225,14 @@ export function RegisterNameCell({
       {avatar ? (
         <span data-m3-lead className="contents">{avatar}</span>
       ) : (
-        <span data-m3-lead className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-medium text-accent">
+        <span data-m3-lead className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-medium text-accent">
           {initialsOf(source)}
         </span>
       )}
-      <div className="min-w-0">
-        <span className="block truncate text-sm font-medium text-foreground" title={typeof name === "string" ? name : undefined}>{name}</span>
-        {secondary && <span className="block truncate text-[12px] text-muted-foreground" title={typeof secondary === "string" ? secondary : undefined}>{secondary}</span>}
+      {/* One line: name, then the ID / second detail muted beside it — rows never grow taller. */}
+      <div className="flex min-w-0 items-baseline gap-2">
+        <span className="min-w-0 truncate text-sm font-medium text-foreground" title={typeof name === "string" ? name : undefined}>{name}</span>
+        {secondary && <span className="shrink-0 truncate text-[12px] text-muted-foreground" title={typeof secondary === "string" ? secondary : undefined}>{secondary}</span>}
       </div>
     </div>
   );

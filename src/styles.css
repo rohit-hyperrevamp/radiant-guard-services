@@ -3426,3 +3426,32 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 /* Slide-in notification countdown bar (NotificationSlideIn). */
 @keyframes slidein-countdown { from { width: 100%; } to { width: 0%; } }
 @media (prefers-reduced-motion: reduce) { [data-notification-slide-ins] > * { animation: none !important; } }
+
+/* Register rows are ONE line on desktop (owner 18-Dec): a cell never spills over its neighbour
+   (clip + "…", full text in the title) and never stacks a second line that makes the row taller —
+   secondary text (ID, category, "3 of 6 paid") sits beside the main text, muted. Phone cards
+   (< 768px, SmartList stacked mode) keep their own layout. Opt out per cell with data-wrap="true". */
+@media (min-width: 768px) {
+  .ios-table:not([data-smart-stacked="true"]) tbody td:not([data-wrap="true"]) {
+    white-space: nowrap;
+    overflow-x: clip;
+    text-overflow: ellipsis;
+  }
+  .ios-table:not([data-smart-stacked="true"]) tbody td:not([data-wrap="true"]) :where(*) {
+    white-space: nowrap;
+  }
+  .ios-table:not([data-smart-stacked="true"]) tbody td :where(span.truncate, a.truncate) {
+    display: inline-block;
+    max-width: min(22rem, 100%);
+    vertical-align: bottom;
+  }
+  .ios-table:not([data-smart-stacked="true"]) tbody td > :where(.flex-col) {
+    flex-direction: row;
+    align-items: baseline;
+    column-gap: 0.5rem;
+    min-width: 0;
+  }
+  .ios-table:not([data-smart-stacked="true"]) tbody td > :where(.flex-col) > * {
+    min-width: 0;
+  }
+}
