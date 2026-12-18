@@ -66,6 +66,20 @@ describe("contract-only client payroll", () => {
     expect((await computePayrollUnitRows(input, src))[0]?.wages?.totalDeductions).toBe(1800);
   });
 
+  it("payout month: employer cost = pay without the payout + contributions + this month's bonus share", async () => {
+    const mar = Array.from({ length: 31 }, (_, i) => `2026-03-${String(i + 1).padStart(2, "0")}`);
+    const src = fixture();
+    src.additions = []; src.deductions = [];
+    src.entries = mar.slice(0, 26).map((entry_date) => ({ candidate_id: "person", designation_id: "guard", entry_date, code: "P", ot_hours: 0, shift_hours: 8 }));
+    src.resources = [{ ...src.resources[0]!, salary_structure: { components: [{ name: "Basic", amount: 26000 }, { name: "Bonus", amount: 2000, payout: "quarterly" }], benefits: [], deductions: [], employer_contributions: [] } }];
+    const hist = (period_end: string) => ({ payroll_run_id: period_end, candidate_id: "person", version: 1, period_end, deferred: [{ name: "Bonus", amount: 2000, payout: "quarterly" as const }] });
+    src.periodicHistory = { history: [hist("2026-01-31"), hist("2026-02-28")], manual: [] };
+    const rows = await computeRows({ ...input, start: "2026-03-01", end: "2026-03-31", periodDates: mar }, src);
+    const w = rows[0]!.wages!;
+    expect(w.earnedGross).toBe(32000); // 26,000 + 6,000 quarter paid out
+    expect(w.employerCost).toBe(28000); // 26,000 pay + 2,000 March share; the 6,000 pay-out is not cost again
+  });
+
   it("recovers a debt with no site only at the person's home site", async () => {
     const src = fixture();
     src.deductions = [{ id: "adv", candidate_id: "person", deduction_name: "Advance", source_kind: "manual", amount: 500, installments: 1, deduction_date: "2026-09-05", unit_id: null }];

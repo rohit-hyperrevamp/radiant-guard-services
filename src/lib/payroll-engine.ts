@@ -1189,10 +1189,12 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
 
 
 
-  // Employer cost carries the periodic accrual each month and drops the pay-out (counted when earned).
+  // Employer cost carries the periodic accrual each month. The row's employerCost never included
+  // the pay-out (applyPeriodicPayouts adds it to gross / net only), so only the accrual is added here;
+  // totals built from gross (payrollUnitTotals, posted snapshots) take the pay-out off instead.
   for (const r of rows) {
     if (!r.wages) continue;
-    const adj = periodicCostAdjustment(r.deferredPay);
+    const adj = periodicCostAdjustment(r.deferredPay.filter((d) => !d.paidCycle));
     if (adj) r.wages.employerCost = Math.round((r.wages.employerCost + adj) * 100) / 100;
   }
 
