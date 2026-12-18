@@ -47,3 +47,19 @@ describe("dated OT settings", () => {
     expect(segs.map((s) => s.values.ot_basis)).toEqual(["components", "hourly"]);
   });
 });
+
+describe("dated rounding of the monthly bill", () => {
+  const res = { id: "r1", components: [{ name: "Basic", amount: 100 }], round_off_final: true };
+  const old = { id: "v0", resource_id: "r1", status: "expired", effective_from: null, effective_to: "2026-10-31", components: [{ name: "Basic", amount: 90 }], round_off_final: false };
+  const cur = { id: "v1", resource_id: "r1", status: "approved", effective_from: "2026-11-01", effective_to: null, components: [{ name: "Basic", amount: 100 }], round_off_final: true };
+  it("an invoiced month keeps its own window's rounding; the new rate rounds", () => {
+    expect(applyRateRevisionsWith([res], [old, cur], "2026-09-01", "2026-09-30")[0].round_off_final).toBe(false);
+    expect(applyRateRevisionsWith([res], [old, cur], "2026-11-01", "2026-11-30")[0].round_off_final).toBe(true);
+    const segs = payrollRateSegmentsWith([res], [old, cur], "2026-10-16", "2026-11-15").get("r1")!;
+    expect(segs.map((s) => s.values.round_off_final)).toEqual([false, true]);
+  });
+  it("a revision without a rounding choice keeps the role's", () => {
+    const [sep] = applyRateRevisionsWith([res], [{ ...old, round_off_final: null }, cur], "2026-09-01", "2026-09-30");
+    expect(sep.round_off_final).toBe(true);
+  });
+});

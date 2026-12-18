@@ -38,7 +38,12 @@ const ARRAY_FIELDS = ["components", "benefits", "deductions", "employer_contribu
  */
 const OT_FIELDS = ["ot_basis", "ot_multiplier", "ot_formula", "ot_hourly_rate", "ot_hourly_esic", "ot_esi"] as const;
 function copyDatedOt(out: Row, v: Row, res: Row) {
-  if (v === res || v.ot_basis == null || v.ot_basis === "") return;
+  if (v === res) return;
+  // Rounding of the monthly bill dated with the rate: a revision with round_off_final set
+  // decides it for its window (NULL keeps the role's), so turning rounding on for a new
+  // rate never re-prices months already invoiced on the old one.
+  if (typeof v.round_off_final === "boolean" && "round_off_final" in res) out.round_off_final = v.round_off_final;
+  if (v.ot_basis == null || v.ot_basis === "") return;
   for (const f of OT_FIELDS) if (f in res) out[f] = f === "ot_multiplier" ? (Number(v[f]) > 0 ? v[f] : 1) : v[f] ?? null;
 }
 
