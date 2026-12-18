@@ -73,7 +73,7 @@ export function useOwedToUs(candidateId?: string, enabled = true) {
     staleTime: 60_000,
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const rpc = supabase.rpc as any;
+      const rpc = supabase.rpc.bind(supabase) as any;
       const { data, error } = await rpc("owed_to_us_rows", { _candidate: candidateId ?? null });
       if (error) throw error;
       const rows = (data ?? []) as OwedSource[];
