@@ -1240,8 +1240,8 @@
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
-    max-width: 22rem;
   }
+  .ios-table tbody td :where(.truncate):not([class*="max-w-"]) { max-width: 18rem; }
   /* Subtle zebra for readability — light-mode only */
   .ios-table tbody tr:nth-child(even) > td {
     background: transparent;
