@@ -106,9 +106,11 @@ export function DutyCompareDialog({
   const [selected, setSelected] = useState("all");
   const dates = useMemo(() => periodDateList(period.start, period.end), [period.start, period.end]);
   const passed = dates.filter((d) => d <= today).length;
-  const share = dates.length ? passed / dates.length : 1;
+  // Standard is always the FULL period at the contract's standard duties (owner 18-Dec) —
+  // never pro-rated by the days passed; actual fills in as attendance comes.
+  const share = 1;
   const partial = passed > 0 && passed < dates.length;
-  const notStarted = passed === 0;
+  const notStarted = false;
   const rows = useMemo(
     () =>
       roleBillingCompare(
@@ -176,12 +178,20 @@ export function DutyCompareDialog({
               {siteCode ? `${siteCode} · ` : ""}
               {dateLabel(period.start)} – {dateLabel(period.end)}
               {partial &&
-                ` · running: standard counts the ${passed} of ${dates.length} days passed`}
+                ` · period running (${passed} of ${dates.length} days so far) — standard is the full period`}
             </p>
           </header>
 
           <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Role">
-            {[{ key: "all", label: "All", count: total.people || total.actualPeople, off: false }, ...rows.map((r) => ({ key: r.key, label: r.name, count: r.people || r.actualPeople, off: !!r.offContract }))].map((tab) => (
+            {[
+              { key: "all", label: "All", count: total.people || total.actualPeople, off: false },
+              ...rows.map((r) => ({
+                key: r.key,
+                label: r.name,
+                count: r.people || r.actualPeople,
+                off: !!r.offContract,
+              })),
+            ].map((tab) => (
               <button
                 key={tab.key}
                 type="button"
@@ -204,8 +214,12 @@ export function DutyCompareDialog({
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <div className="rounded-2xl border border-sky-500/30 bg-sky-500/5 px-4 py-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-600">Standard · as per deployment</p>
-              <p className="mt-1 text-xl font-semibold tabular-nums">{fmtMoney(row.standardAmount)}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-600">
+                Standard · as per deployment
+              </p>
+              <p className="mt-1 text-xl font-semibold tabular-nums">
+                {fmtMoney(row.standardAmount)}
+              </p>
               <p className="text-xs text-muted-foreground">
                 {isAll
                   ? `${row.people} ${row.people === 1 ? "person" : "people"} · ${n(row.standardDuties)} duties`
@@ -213,21 +227,41 @@ export function DutyCompareDialog({
               </p>
             </div>
             <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-600">Actual · as per attendance</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-600">
+                Actual · as per attendance
+              </p>
               <p className="mt-1 text-xl font-semibold tabular-nums">
-                {row.actualAmount == null ? <Pending loading={loading} /> : fmtMoney(row.actualAmount)}
+                {row.actualAmount == null ? (
+                  <Pending loading={loading} />
+                ) : (
+                  fmtMoney(row.actualAmount)
+                )}
               </p>
               <p className="text-xs text-muted-foreground">
-                {row.actualAmount == null ? "No attendance yet" : `${row.actualPeople} ${row.actualPeople === 1 ? "person" : "people"} · ${n(row.actualDuties ?? 0)} duties`}
+                {row.actualAmount == null
+                  ? "No attendance yet"
+                  : `${row.actualPeople} ${row.actualPeople === 1 ? "person" : "people"} · ${n(row.actualDuties ?? 0)} duties`}
               </p>
             </div>
             <div className="rounded-2xl border border-border/60 bg-muted/30 px-4 py-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Difference</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Difference
+              </p>
               <p className={cn("mt-1 text-xl font-semibold tabular-nums", toneText[t])}>
-                {moneyGap == null ? <Pending loading={loading} /> : <Signed value={moneyGap} fmt={fmtMoney} />}
+                {moneyGap == null ? (
+                  <Pending loading={loading} />
+                ) : (
+                  <Signed value={moneyGap} fmt={fmtMoney} />
+                )}
               </p>
               <p className="text-xs text-muted-foreground">
-                {dutyGap == null ? "—" : <><Signed value={dutyGap} fmt={n} /> duties · {Math.round(fill)}% of standard</>}
+                {dutyGap == null ? (
+                  "—"
+                ) : (
+                  <>
+                    <Signed value={dutyGap} fmt={n} /> duties · {Math.round(fill)}% of standard
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -326,7 +360,15 @@ const SECTION_LABEL: Record<BreakdownRow["section"], string> = {
 };
 
 /** Standard vs actual, one bill line per row, grouped Wages → Employer → Reliever → Fee, with subtotals. */
-function BreakdownTable({ rows, pending, loading }: { rows: BreakdownRow[]; pending: boolean; loading: boolean }) {
+function BreakdownTable({
+  rows,
+  pending,
+  loading,
+}: {
+  rows: BreakdownRow[];
+  pending: boolean;
+  loading: boolean;
+}) {
   if (!rows.length) {
     return (
       <p className="rounded-xl border border-dashed border-border/60 px-3 py-4 text-center text-xs text-muted-foreground">
@@ -347,7 +389,17 @@ function BreakdownTable({ rows, pending, loading }: { rows: BreakdownRow[]; pend
   const cell = "px-3 py-2 text-right tabular-nums whitespace-nowrap";
   const money = (v: number | null) => (v == null ? <Pending loading={loading} /> : fmtMoney(v));
   const diff = (a: number | null, s: number) =>
-    a == null ? "—" : <Signed value={a - s} fmt={fmtMoney} className={a - s < -0.004 ? "text-destructive" : a - s > 0.004 ? "text-emerald-600" : undefined} />;
+    a == null ? (
+      "—"
+    ) : (
+      <Signed
+        value={a - s}
+        fmt={fmtMoney}
+        className={
+          a - s < -0.004 ? "text-destructive" : a - s > 0.004 ? "text-emerald-600" : undefined
+        }
+      />
+    );
   return (
     <div className="rounded-2xl border border-border/60">
       <table className="w-full table-fixed text-sm" data-breakdown>
@@ -369,12 +421,15 @@ function BreakdownTable({ rows, pending, loading }: { rows: BreakdownRow[]; pend
           {groups.map((g) => {
             const gs = sum(g.items, (r) => r.standard);
             const ga = pending ? null : sum(g.items, (r) => r.actual);
-            const single = g.items.length === 1 && g.section !== "earning" && g.section !== "employer";
+            const single =
+              g.items.length === 1 && g.section !== "earning" && g.section !== "employer";
             return (
               <Fragment key={g.section}>
                 {!single && (
                   <tr className="border-t border-border/60 bg-muted/20">
-                    <td className="truncate px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{SECTION_LABEL[g.section]}</td>
+                    <td className="truncate px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      {SECTION_LABEL[g.section]}
+                    </td>
                     <td className={cn(cell, "py-1.5 text-xs font-semibold")}>{fmtMoney(gs)}</td>
                     <td className={cn(cell, "py-1.5 text-xs font-semibold")}>{money(ga)}</td>
                     <td className={cn(cell, "py-1.5 text-xs font-semibold")}>{diff(ga, gs)}</td>
@@ -385,11 +440,17 @@ function BreakdownTable({ rows, pending, loading }: { rows: BreakdownRow[]; pend
                     <td className={cn("truncate px-3 py-2", !single && "pl-6")} title={r.name}>
                       {single ? <span className="font-medium">{r.name}</span> : r.name}
                       {r.section === "other" && (
-                        <span className="ml-2 text-[11px] text-muted-foreground">Extra Duty rate, limits, part days</span>
+                        <span className="ml-2 text-[11px] text-muted-foreground">
+                          Extra Duty rate, limits, part days
+                        </span>
                       )}
                     </td>
-                    <td className={cn(cell, "text-sky-700 dark:text-sky-300")}>{r.section === "other" ? "—" : fmtMoney(r.standard)}</td>
-                    <td className={cn(cell, "text-emerald-700 dark:text-emerald-300")}>{money(pending ? null : r.actual)}</td>
+                    <td className={cn(cell, "text-sky-700 dark:text-sky-300")}>
+                      {r.section === "other" ? "—" : fmtMoney(r.standard)}
+                    </td>
+                    <td className={cn(cell, "text-emerald-700 dark:text-emerald-300")}>
+                      {money(pending ? null : r.actual)}
+                    </td>
                     <td className={cell}>{diff(pending ? null : r.actual, r.standard)}</td>
                   </tr>
                 ))}
