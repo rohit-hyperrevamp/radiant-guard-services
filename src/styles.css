@@ -1231,7 +1231,8 @@
     overflow-wrap: break-word;
     word-break: normal;
   }
-  .ios-table tbody td > * { min-width: 0; max-width: 100%; }
+  .ios-table tbody td > * { min-width: 0; }
+  .ios-table tbody td > :not([class*="max-w-"]) { max-width: 100%; }
   .ios-table :where(th, td, th *, td *) {
     text-align: left !important;
   }
