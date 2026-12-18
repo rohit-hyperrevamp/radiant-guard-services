@@ -28,6 +28,8 @@ const COLUMNS = [
   "emergency_contact_mobile", "present_address1", "present_address2", "present_city", "present_state",
   "present_pincode", "permanent_address1", "permanent_address2", "permanent_city", "permanent_state",
   "permanent_pincode", "rejection_reason", "assigned_asset_ids", "created_by",
+  "medical_certificate_no", "medical_certificate_date", "medical_certificate_valid_till",
+  "police_verification_no", "police_verification_date", "police_verification_valid_till",
 ].join(",");
 
 export type EmployeeViewRecord = Record<string, unknown> & {
@@ -103,6 +105,9 @@ export function EmployeeRecordView({
   const close = () => { setSendingBack(false); setReason(""); onClose(); };
 
   const text = (label: string, value: unknown) => ({ label, node: value ? String(value) : "" });
+  const docLine = (no: unknown, on: unknown, till: unknown) => [
+    no ? `No. ${String(no)}` : "", on ? `dated ${fmtDate(on as string)}` : "", till ? `valid till ${fmtDate(till as string)}` : "",
+  ].filter(Boolean).join(" · ");
   const hidden = (label: string, field: SensitiveField, value: unknown) => ({
     label,
     node: value ? <SensitiveValue field={field} value={value} subject={subject} context="employee view" /> : "",
@@ -121,6 +126,8 @@ export function EmployeeRecordView({
     { title: "Identity & statutory", rows: [
       hidden("Aadhaar", "aadhaar_number", r.aadhaar_number), hidden("PAN", "pan_number", r.pan_number),
       hidden("UAN", "uan", compliance.uan), hidden("ESIC number", "esic_number", compliance.esic_number),
+      text("Medical certificate", docLine(r.medical_certificate_no, r.medical_certificate_date, r.medical_certificate_valid_till)),
+      text("Police verification", docLine(r.police_verification_no, r.police_verification_date, r.police_verification_valid_till)),
     ] },
     { title: "Bank", rows: [
       text("Account holder", r.bank_account_holder), text("Bank", [r.bank_name, r.bank_branch].filter(Boolean).join(" · ")),
