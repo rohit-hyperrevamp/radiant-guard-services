@@ -213,7 +213,7 @@ function LeadsPage() {
                     </td>
                     <td data-label="Stage" className="px-5 py-3">
                       <StageBadge stage={e.stage} fallback={l.stage_key} />
-                      {e.stale[0] && <div className="mt-1 text-xs text-amber-700 dark:text-amber-300">{e.stale[0].label}</div>}
+                      {e.stale[0] && <span className="ml-2 inline-block max-w-[10rem] truncate align-bottom text-xs text-amber-700 dark:text-amber-300" title={e.stale[0].label}>{e.stale[0].label}</span>}
                     </td>
                     <td data-label="Proposal" className="px-5 py-3">
                       {(() => {

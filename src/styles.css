@@ -3445,9 +3445,16 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
      the screen and end in "…"; button cells are never cut. */
   .ios-table:not([data-smart-stacked="true"]) tbody td [data-name-cell] { max-width: clamp(14rem, 25vw, 24rem); }
   .ios-table:not([data-smart-stacked="true"]) tbody td:not([data-wrap="true"]):not(:has(button, [role="button"])) > :where(div, p, a) {
-    max-width: clamp(10rem, 22vw, 22rem);
+    max-width: clamp(8rem, 16vw, 18rem);
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* A second block in a cell (a note under a badge) sits beside the first, never below it. */
+  .ios-table:not([data-smart-stacked="true"]) tbody td:not([data-wrap="true"]) > :where(div, p):not(:first-child) {
+    display: inline-block;
+    margin-top: 0;
+    margin-left: 0.5rem;
+    vertical-align: bottom;
   }
   /* Row buttons stay in view: when a wide table still has to scroll, the last (actions) column is
      pinned to the right edge so View / Edit / menus are never hidden off screen. */
