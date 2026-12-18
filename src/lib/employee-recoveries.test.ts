@@ -7,6 +7,7 @@ import {
   owedTotals,
   recoveredOutside,
   recoveryDue,
+  recoveryLineName,
   type OwedSource,
   type RecoveryHistoryRow,
 } from "@/lib/employee-recoveries";
@@ -346,5 +347,25 @@ describe("held pay: people who left", () => {
     const [stay] = buildHeldPay([e({})], "2026-12-18");
     expect(stay!.status).toBe("building");
     expect(stay!.expectedTotal).toBe(12000);
+  });
+});
+
+describe("recovery parts and source (owner 18-Dec)", () => {
+  const debt = { id: "u1", candidate_id: "p", deduction_name: "Blue Trouser", deduction_date: "2026-01-05", amount: 950, installments: 3, source_kind: "issuance", description: "Auto-created on OTP acknowledgement of issuance ISS-77 — Blue Trouser (size 32) × 2 @ ₹475 (unit uniform not included in contract)" };
+  it("numbers parts from real payslips when the plan changes halfway (3 → 2 parts)", () => {
+    const jan = recoveryDue(debt, 0, 0)!;
+    expect([jan.due, jan.instalment, jan.instalments]).toEqual([316.67, 1, 3]);
+    const feb = recoveryDue({ ...debt, installments: 2 }, 316.67, 1)!;
+    expect([feb.due, feb.instalment, feb.instalments]).toEqual([475, 2, 3]);
+    const mar = recoveryDue({ ...debt, installments: 2 }, 791.67, 2)!;
+    expect([mar.due, mar.instalment, mar.instalments]).toEqual([158.33, 3, 3]);
+    expect(recoveryLineName(feb)).toBe("Blue Trouser — part 2 of 3");
+  });
+  it("says where the debt came from", () => {
+    const due = recoveryDue(debt, 316.67, 1)!;
+    expect(due.source).toContain("Uniform hand-over ISS-77 on 05 Jan 2026 — Blue Trouser (size 32) × 2 @ ₹475");
+    expect(due.source).toContain("₹950 in 3 monthly parts");
+    expect(due.source).toContain("₹316.67 already recovered");
+    expect(recoveryDue({ ...debt, source_kind: "manual", description: null, installments: 1 }, 0, 0)!.source).toBe("Entered on the Deductions page, dated 05 Jan 2026 · ₹950 in one go");
   });
 });

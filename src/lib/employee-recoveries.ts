@@ -29,7 +29,11 @@ export type RecoverableDeduction = {
   entry_mode?: string | null;
   include_in_total_days?: boolean | null;
   unit_id?: string | null;
+  description?: string | null;
 };
+
+/** A line payroll added by itself this month, with where it came from (shown to whoever runs payroll). */
+export type AutoLine = { kind: "recovery" | "payout"; candidateId: string; line: string; amount: number; source: string };
 
 /** One recovered part as stored on a payslip snapshot. */
 export type RecoveryRecord = { id: string; amount: number };
@@ -52,6 +56,8 @@ export type DueRecovery = {
   recovered: number;
   instalment: number;
   instalments: number;
+  /** Where the debt came from, in plain words (uniform hand-over, Deductions page …). */
+  source: string;
 };
 
 const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
@@ -86,8 +92,45 @@ export function recoveredOutside(
   return out;
 }
 
+/** How many payslips (other than the one being recalculated) already took a part of each debt. */
+export function recoveredPartsOutside(
+  rows: RecoveryHistoryRow[],
+  unitId: string,
+  periodStart: string,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) {
+    if (r.unit_id === unitId && r.period_start === periodStart) continue;
+    if (!((Number(r.amount) || 0) > 0)) continue;
+    out.set(r.deduction_id, (out.get(r.deduction_id) ?? 0) + 1);
+  }
+  return out;
+}
+
+const fmtDay = (iso: string) => {
+  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(d.getTime())
+    ? String(iso)
+    : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+};
+const inr = (n: number) =>
+  `₹${(Math.round(n * 100) / 100).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+/** Plain-words origin of a debt: the uniform hand-over (number, items), the site's uniform fee, or the Deductions page. */
+export function recoverySource(d: Pick<RecoverableDeduction, "source_kind" | "description" | "deduction_date" | "deduction_name">): string {
+  const desc = String(d.description ?? "");
+  const day = fmtDay(d.deduction_date);
+  if (d.source_kind === "issuance") {
+    const no = desc.match(/issuance\s+(\S+)/i)?.[1];
+    const what = desc.split(" — ")[1]?.replace(/\s*\(unit uniform not included.*$/i, "").trim();
+    return `Uniform hand-over${no ? ` ${no}` : ""} on ${day}${what ? ` — ${what}` : ""}`;
+  }
+  if (d.source_kind === "unit_fee") return `Uniform fee (site's uniform is not in the contract), ${day}`;
+  return `Entered on the Deductions page, dated ${day}`;
+}
+
 /** What this payslip should take for one debt (before the payslip limit). */
-export function recoveryDue(d: RecoverableDeduction, recovered: number): DueRecovery | null {
+export function recoveryDue(d: RecoverableDeduction, recovered: number, partsDone?: number): DueRecovery | null {
   const total = round2(Number(d.amount) || 0);
   const instalments = Math.max(1, Math.floor(Number(d.installments) || 1));
   const per = round2(total / instalments);
@@ -95,7 +138,12 @@ export function recoveryDue(d: RecoverableDeduction, recovered: number): DueReco
   if (!(outstanding > 0.004)) return null;
   // The last part takes the paise left over by rounding.
   const due = outstanding - per < 0.01 ? outstanding : per;
-  const instalment = Math.min(instalments, Math.floor(round2(recovered) / (per || 1) + 1e-6) + 1);
+  // Parts are counted from the payslips that really took one, so a changed plan (3 parts → 2) or a
+  // month the payslip limit cut short still reads "part 2 of 3", never restarting at 1.
+  const left = Math.max(1, Math.ceil(outstanding / (per || outstanding) - 1e-6));
+  const done = partsDone ?? Math.floor(round2(recovered) / (per || 1) + 1e-6);
+  const instalment = partsDone != null ? done + 1 : Math.min(instalments, done + 1);
+  const ofParts = partsDone != null ? done + left : instalments;
   return {
     id: d.id,
     name: d.deduction_name,
@@ -104,7 +152,11 @@ export function recoveryDue(d: RecoverableDeduction, recovered: number): DueReco
     total,
     recovered: round2(recovered),
     instalment,
-    instalments,
+    instalments: ofParts,
+    source:
+      `${recoverySource(d)} · ${inr(total)}` +
+      (instalments > 1 ? ` in ${instalments} monthly parts` : " in one go") +
+      (recovered > 0 ? ` · ${inr(recovered)} already recovered` : ""),
   };
 }
 

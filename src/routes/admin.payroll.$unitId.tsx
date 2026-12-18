@@ -19,6 +19,7 @@ import { usePeriodInvoiceLock } from "@/lib/final-invoice";
 import { PayArrearsPanel } from "@/components/PayArrearsPanel";
 import { PeriodicPayPanel } from "@/components/PeriodicPayPanel";
 import { UnappliedDeductionsBanner } from "@/components/UnappliedDeductionsBanner";
+import { AutoLinesPanel } from "@/components/AutoLinesPanel";
 import { ChevronLeft, Download, CheckCircle2, XCircle, Send, ChevronDown, ChevronUp, Banknote, PauseCircle, PlayCircle, FileText, Loader2, RotateCcw, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -1506,6 +1507,11 @@ function PayrollUnitPage() {
           {payrollExceptions.length > 25 && <p className="mt-2 text-muted-foreground">{payrollExceptions.length - 25} further exceptions</p>}
         </section>
       )}
+
+      <AutoLinesPanel
+        lines={rows.flatMap((r) => (r as { autoLines?: import("@/lib/employee-recoveries").AutoLine[] }).autoLines ?? [])}
+        people={Array.from(new Map(rows.map((r) => [r.id, { id: r.id, employeeCode: r.employeeCode, name: r.name }])).values())}
+      />
 
       {<UnappliedDeductionsBanner
         unitId={unitId}

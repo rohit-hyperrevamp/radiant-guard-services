@@ -10,7 +10,7 @@ import { withContractEdRule } from "@/lib/ed-rule";
 import { fetchPeriodContract } from "@/lib/period-contract";
 import { isFieldOfficerDesignationName } from "@/lib/attendance";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
-import { applyRecoveries, isRecoverable, recoveredOutside, recoveryDue, type DueRecovery, type RecoverableDeduction, type RecoveryHistoryRow, type RecoveryRecord } from "@/lib/employee-recoveries";
+import { applyRecoveries, isRecoverable, recoveredOutside, recoveredPartsOutside, recoveryDue, recoveryLineName, type AutoLine, type DueRecovery, type RecoverableDeduction, type RecoveryHistoryRow, type RecoveryRecord } from "@/lib/employee-recoveries";
 import { mergePayItems } from "@/lib/pay-item-names";
 import { supabase } from "@/integrations/supabase/client";
 import { getReference, type ReferenceName } from "@/lib/reference-data";
@@ -421,7 +421,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
 
       supabase
         .from("deductions" as never)
-        .select("id, unit_id, candidate_id, deduction_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind, deduction_date")
+        .select("id, unit_id, candidate_id, deduction_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind, deduction_date, description")
         .in("candidate_id", candidateIds)
         .lte("deduction_date", end)
         .eq("status", "active")
@@ -444,7 +444,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
         .map((t) => t.id),
     );
     type RawAdd = { candidate_id: string; addition_type_id?: string | null; addition_name: string; calculation_type: string; amount: number | string; installments: number; entry_mode?: string | null; days?: number | string | null; include_in_total_days?: boolean | null; affects_days_for?: string[] | null; source_kind?: string | null; repeat_monthly?: boolean | null; prorate_by_days?: boolean | null; counts_for_pf?: boolean | null; counts_for_esi?: boolean | null; formula_expression?: string | null; per_day_amount?: number | string | null };
-    type RawDed = { id: string; unit_id?: string | null; candidate_id: string; deduction_name: string; calculation_type: string; amount: number | string; installments: number; entry_mode?: string | null; days?: number | string | null; include_in_total_days?: boolean | null; affects_days_for?: string[] | null; source_kind?: string | null; deduction_date: string };
+    type RawDed = { id: string; unit_id?: string | null; candidate_id: string; deduction_name: string; calculation_type: string; amount: number | string; installments: number; entry_mode?: string | null; days?: number | string | null; include_in_total_days?: boolean | null; affects_days_for?: string[] | null; source_kind?: string | null; deduction_date: string; description?: string | null };
     // Carry-forward from an amended earlier payroll: flag it on the line so
     // the register shows it came from a previous month.
     const carryLabel = (name: string, sourceKind: string | null | undefined) =>
@@ -554,12 +554,13 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       ? (src.recoveries ?? [])
       : await fetchRecoveryHistory(recoverableIds);
     const recoveredElsewhere = recoveredOutside(recoveryHistory, unitId, start);
+    const partsElsewhere = recoveredPartsOutside(recoveryHistory, unitId, start);
     for (const d of dedRows) {
       if (isPayrollReconciliationItem(d)) continue;
       if (clientSkips(d)) continue;
       if (isRecoverable(d)) {
         if (!d.unit_id && !homeHere.has(d.candidate_id)) continue;
-        const due = recoveryDue(d as unknown as RecoverableDeduction, recoveredElsewhere.get(d.id) ?? 0);
+        const due = recoveryDue(d as unknown as RecoverableDeduction, recoveredElsewhere.get(d.id) ?? 0, partsElsewhere.get(d.id) ?? 0);
         if (due) dueRecoveriesByCandidate.set(d.candidate_id, [...(dueRecoveriesByCandidate.get(d.candidate_id) ?? []), due]);
         continue;
       }
@@ -1083,6 +1084,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       wages,
       // Earned share of periodic salary lines: kept on the payslip snapshot, paid at cycle end.
       recoveries: [] as RecoveryRecord[],
+      /** Lines payroll added by itself (debt parts, periodic pay-outs) with where they came from. */
+      autoLines: [] as AutoLine[],
       deferredPay: (contractOnly ? deferredEarned(contractResource?.salaryDeferred, wages, (n) => EXTRA_DUTY_COMPONENT_RE.test(n)) : []) as DeferredLine[],
       resource: mergedResource ?? null,
       hasContract: !!resource,
@@ -1182,6 +1185,14 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
         if (!due.length) continue;
         Object.assign(r.wages, applyPeriodicPayouts(r.wages, due));
         r.deferredPay = [...r.deferredPay, ...payoutMarkers(due)];
+        const cycleWord: Record<string, string> = { quarterly: "quarterly", half_yearly: "half-yearly", yearly: "yearly" };
+        r.autoLines.push(...due.map((d) => ({
+          kind: "payout" as const,
+          candidateId: r.id,
+          line: `${d.name} — ${d.cycle.label} payout`,
+          amount: d.amount,
+          source: `${d.name} is paid ${cycleWord[d.payout] ?? d.payout}: built up over ${d.months} month${d.months === 1 ? "" : "s"} of ${d.cycle.label} on processed payslips at this site (this month included); the cycle ends this month, so it is paid automatically`,
+        })));
       }
     }
   }
@@ -1209,6 +1220,18 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       const { wages, applied } = applyRecoveries(r.wages, due);
       Object.assign(r.wages, wages);
       r.recoveries = applied;
+      const byId = new Map(due.map((x) => [x.id, x]));
+      r.autoLines.push(...applied.map((x) => {
+        const d = byId.get(x.id)!;
+        const after = Math.round((d.total - d.recovered - x.amount) * 100) / 100;
+        return {
+          kind: "recovery" as const,
+          candidateId: r.id,
+          line: recoveryLineName(d),
+          amount: x.amount,
+          source: `${d.source}${x.amount < d.due - 0.004 ? " · cut to fit the 50% payslip limit" : ""} · ${after > 0.004 ? `₹${after.toLocaleString("en-IN")} still to recover` : "fully recovered with this payslip"}`,
+        };
+      }));
     }
   }
 

@@ -1189,6 +1189,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
 exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
 [
   {
+    "autoLines": [],
     "bankAccountHolder": "",
     "bankAccountNumber": "",
     "bankBranch": "",
@@ -1372,6 +1373,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
     },
   },
   {
+    "autoLines": [],
     "bankAccountHolder": "",
     "bankAccountNumber": "",
     "bankBranch": "",
@@ -1508,6 +1510,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
     },
   },
   {
+    "autoLines": [],
     "bankAccountHolder": "",
     "bankAccountNumber": "",
     "bankBranch": "",
@@ -1681,6 +1684,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
 exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchanged 1`] = `
 [
   {
+    "autoLines": [],
     "bankAccountHolder": "",
     "bankAccountNumber": "",
     "bankBranch": "",
@@ -1811,6 +1815,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
     },
   },
   {
+    "autoLines": [],
     "bankAccountHolder": "",
     "bankAccountNumber": "",
     "bankBranch": "",
@@ -1910,6 +1915,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
     },
   },
   {
+    "autoLines": [],
     "bankAccountHolder": "",
     "bankAccountNumber": "",
     "bankBranch": "",
