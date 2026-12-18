@@ -296,26 +296,26 @@ export function OwedToUsRegister({
                   </td>
                   <td className="px-5 py-3" data-label="Item">
                     <div className="flex flex-col">
-                      <span className="truncate" title={r.description || r.name}>
+                      <span className="block max-w-[14rem] truncate" title={r.description || r.name}>
                         {r.name}
                       </span>
                       <span className="text-xs text-muted-foreground">{r.kind}</span>
                     </div>
                   </td>
                   <td className="px-5 py-3" data-label="Recovered at">
-                    <span className="truncate" title={r.unitName}>
+                    <span className="block max-w-[16rem] truncate" title={r.unitCode ? `${r.unitCode} · ${r.unitName}` : undefined}>
                       {r.unitCode ? `${r.unitCode} · ${r.unitName}` : "—"}
                     </span>
                   </td>
-                  <td className="px-5 py-3" data-label="From">
+                  <td className="whitespace-nowrap px-5 py-3" data-label="From">
                     {fmtDate(r.date)}
                   </td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Total">
+                  <td className="whitespace-nowrap px-5 py-3 text-right tabular-nums" data-label="Total">
                     {inr(r.total)}
                   </td>
                   <td className="px-5 py-3" data-label="Split">
                     <div className="flex flex-col">
-                      <span>{splitText(r)}</span>
+                      <span className="whitespace-nowrap">{splitText(r)}</span>
                       {r.instalments > 1 && (
                         <span className="text-xs text-muted-foreground">
                           {r.partsPaid} of {r.instalments} paid
@@ -323,16 +323,16 @@ export function OwedToUsRegister({
                       )}
                     </div>
                   </td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Recovered">
+                  <td className="whitespace-nowrap px-5 py-3 text-right tabular-nums" data-label="Recovered">
                     {r.recovered > 0 ? inr(r.recovered) : "—"}
                   </td>
                   <td
-                    className="px-5 py-3 text-right font-medium tabular-nums"
+                    className="whitespace-nowrap px-5 py-3 text-right font-medium tabular-nums"
                     data-label="Pending"
                   >
                     {inr(r.pending)}
                   </td>
-                  <td className="px-5 py-3" data-label="Status">
+                  <td className="whitespace-nowrap px-5 py-3" data-label="Status">
                     <OwedStatusBadge status={r.status} />
                   </td>
                 </tr>

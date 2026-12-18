@@ -307,13 +307,13 @@ export function HeldPayRegister({
                     <RegisterNameCell name={l.name || "—"} secondary={l.employeeCode} />
                   </td>
                   <td className="px-5 py-3" data-label="Site">
-                    <span className="truncate" title={l.unitName}>
+                    <span className="block max-w-[16rem] truncate" title={l.unitName}>
                       {l.unitCode} · {l.unitName}
                     </span>
                   </td>
                   <td className="px-5 py-3" data-label="Line">
                     <div className="flex flex-col">
-                      <span className="truncate" title={l.line}>
+                      <span className="block max-w-[14rem] truncate" title={l.line}>
                         {l.category}
                       </span>
                       <span className="text-xs text-muted-foreground">
@@ -330,10 +330,10 @@ export function HeldPayRegister({
                       </span>
                     </div>
                   </td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Months">
+                  <td className="whitespace-nowrap px-5 py-3 text-right tabular-nums" data-label="Months">
                     {l.months.length}/{l.monthsInCycle}
                   </td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Built up">
+                  <td className="whitespace-nowrap px-5 py-3 text-right tabular-nums" data-label="Built up">
                     {inr(l.accrued)}
                   </td>
                   <td
@@ -342,7 +342,7 @@ export function HeldPayRegister({
                   >
                     {l.paid > 0 ? "—" : inr(l.expectedTotal)}
                   </td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Paid">
+                  <td className="whitespace-nowrap px-5 py-3 text-right tabular-nums" data-label="Paid">
                     {l.paid > 0 ? inr(l.paid) : "—"}
                   </td>
                   <td
