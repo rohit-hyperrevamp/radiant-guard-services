@@ -3467,8 +3467,11 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
   }
   .ios-table:not([data-smart-stacked="true"]) tbody td :where(span.truncate, a.truncate) {
     display: inline-block;
-    max-width: min(22rem, 100%);
     vertical-align: bottom;
+  }
+  /* Only when the element sets no width limit of its own (unlayered CSS would beat max-w-* classes). */
+  .ios-table:not([data-smart-stacked="true"]) tbody td :where(span.truncate, a.truncate):not([class*="max-w-"]) {
+    max-width: min(18rem, 100%);
   }
   .ios-table:not([data-smart-stacked="true"]) tbody td > :where(.flex-col) {
     flex-direction: row;
