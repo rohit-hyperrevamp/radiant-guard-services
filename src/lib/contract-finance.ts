@@ -6,6 +6,9 @@ import type { PayrollDayBaseLike } from "@/lib/payroll-days";
 import { fetchPostingShifts, shiftKey } from "@/lib/shift-resources";
 import { invoiceExtraDutyRate } from "@/lib/invoice-duty-rates";
 import { contractMonthlyBilling } from "@/lib/contract-rate-display";
+import { isMgmtFeeLine, isRelieverLine } from "@/lib/contract-billing-addons";
+import { standardPayItemName } from "@/lib/pay-item-names";
+import { roleBillingLines, type BillingLine } from "@/lib/role-billing-compare";
 import { invoiceCapPool, invoicePoolStrength } from "@/lib/invoice-present-cap";
 import { applyRateRevisionsWith } from "@/lib/rate-revisions";
 
@@ -45,6 +48,8 @@ export type ResourceRate = {
   dayRateFormula?: { expr: string; components: unknown[] } | null;
   /** Role ED rate formula that needs the billing divisor (billing_days): evaluated where the divisor is known. */
   extraDutyFormula?: { expr: string; components: { name?: unknown; amount?: unknown; includeInOt?: unknown }[] } | null;
+  /** Lines of the monthly bill (Basic, DA, ER PF…, reliever, fee) — adds up to billRate. */
+  billingLines?: BillingLine[];
 };
 
 export type UnitFinance = {
@@ -306,6 +311,15 @@ export async function fetchUnitFinance(
         : null,
       payrollDayBase: r.payroll_day_base_id ? payrollBaseById.get(String(r.payroll_day_base_id)) ?? null : null,
       billingDayBase: r.billing_day_base_id ? billingBaseById.get(String(r.billing_day_base_id)) ?? null : null,
+      billingLines: roleBillingLines(
+        {
+          components: amountLines(r.components),
+          benefits: amountLines(r.benefits),
+          employerContributions: amountLines(r.employer_contributions),
+        },
+        monthlyBilling,
+        { isReliever: isRelieverLine, isFee: isMgmtFeeLine, nameOf: standardPayItemName },
+      ),
     };
     const arr = grouped.get(unitId) ?? [];
     arr.push(rate);

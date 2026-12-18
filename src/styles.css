@@ -3440,8 +3440,24 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
   .ios-table:not([data-smart-stacked="true"]) tbody td:not([data-wrap="true"]) :where(*) {
     white-space: nowrap;
   }
-  /* The name column (avatar + name + ID on one line) gets room so ordinary names show in full. */
-  .ios-table:not([data-smart-stacked="true"]) tbody td:first-child { max-width: 21rem; }
+  /* No sideways scrolling (owner 18-Dec): a table cell's max-width is ignored by the browser, so the
+     cap goes on the content — the name cell (avatar + name + ID) and any long text block shrink with
+     the screen and end in "…"; button cells are never cut. */
+  .ios-table:not([data-smart-stacked="true"]) tbody td [data-name-cell] { max-width: clamp(14rem, 25vw, 24rem); }
+  .ios-table:not([data-smart-stacked="true"]) tbody td:not([data-wrap="true"]):not(:has(button, [role="button"])) > :where(div, p, a) {
+    max-width: clamp(10rem, 22vw, 22rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Row buttons stay in view: when a wide table still has to scroll, the last (actions) column is
+     pinned to the right edge so View / Edit / menus are never hidden off screen. */
+  .ios-table:not([data-smart-stacked="true"]):has(tbody td:last-child :where(button, a[href])) :where(thead th, tbody td):last-child {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--card);
+    box-shadow: -10px 0 10px -10px rgb(0 0 0 / 0.18);
+  }
   .ios-table:not([data-smart-stacked="true"]) tbody td :where(span.truncate, a.truncate) {
     display: inline-block;
     max-width: min(22rem, 100%);

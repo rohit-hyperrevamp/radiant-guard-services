@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { roleBillingCompare, roleCompareTotal } from "./role-billing-compare";
+import { roleBillingCompare, roleBillingLines, roleCompareTotal, roleLineBreakdown } from "./role-billing-compare";
 import { periodDateList } from "./mis-billing";
 
 const fixed26 = { method: "fixed_days" as const, fixedDays: 26 };
@@ -47,5 +47,42 @@ describe("roleBillingCompare while the period runs", () => {
     );
     expect(rows[0].standardDuties).toBe(26);
     expect(rows[0].standardAmount).toBe(30000);
+  });
+});
+
+describe("line-by-line breakdown (owner 18-Dec)", () => {
+  const helpers = { isReliever: (l: { name?: unknown }) => /reliev/i.test(String(l.name)), isFee: (l: { name?: unknown }) => /management fee/i.test(String(l.name)), nameOf: (n: string) => n };
+  const lines = roleBillingLines(
+    {
+      components: [{ name: "Basic", amount: 15000 }, { name: "DA", amount: 5000 }],
+      employerContributions: [{ name: "ER PF", amount: 1800 }, { name: "Reliever Charges", amount: 3634 }, { name: "Management Fee", amount: 1000 }],
+    },
+    26434.4,
+    helpers,
+  );
+  it("lists the bill lines in order and keeps rounding so they add up to the monthly bill", () => {
+    expect(lines.map((l) => [l.name, l.section, l.monthly])).toEqual([
+      ["Basic", "earning", 15000], ["DA", "earning", 5000], ["ER PF", "employer", 1800],
+      ["Reliever Charges", "reliever", 3634], ["Management Fee", "fee", 1000], ["Rounding", "rounding", 0.4],
+    ]);
+  });
+  it("standard = people × standard duties per line; actual = duties from attendance per line; extra on the bill is shown apart", () => {
+    // 2 guards × 26 duties at 26434.40/26 a duty; attendance 50 duties, bill 52,000 (some ED at a higher rate).
+    const dayRate = 26434.4 / 26;
+    const compare = { key: "g", name: "Guard", people: 2, actualPeople: 2, dutiesPerPerson: 26, dayRate, monthlyRate: 26434.4, standardDuties: 52, standardAmount: 52868.8, actualDuties: 50, actualAmount: 52000, actualCost: 0 };
+    const rows = roleLineBreakdown([{ compare, lines }]);
+    const basic = rows.find((r) => r.name === "Basic")!;
+    expect(basic.standard).toBe(30000);
+    expect(basic.actual).toBeCloseTo(15000 / 26 * 50, 1);
+    const actualSum = rows.reduce((s, r) => s + (r.actual ?? 0), 0);
+    expect(actualSum).toBeCloseTo(52000, 1);
+    expect(rows.at(-1)!.name).toBe("Other on the bill");
+    expect(rows.reduce((s, r) => s + r.standard, 0)).toBeCloseTo(52868.8, 1);
+  });
+  it("All adds the roles up by line name; before attendance the actual column is empty", () => {
+    const c = (k: string, people: number) => ({ key: k, name: k, people, actualPeople: 0, dutiesPerPerson: 26, dayRate: 1000, monthlyRate: 26000, standardDuties: people * 26, standardAmount: people * 26000, actualDuties: null, actualAmount: null, actualCost: null });
+    const l = [{ name: "Basic", section: "earning" as const, monthly: 26000 }];
+    const rows = roleLineBreakdown([{ compare: c("a", 1), lines: l }, { compare: c("b", 2), lines: l }]);
+    expect(rows).toEqual([{ key: "earning|basic", name: "Basic", section: "earning", standard: 78000, actual: null }]);
   });
 });

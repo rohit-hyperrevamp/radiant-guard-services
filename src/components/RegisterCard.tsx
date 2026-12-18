@@ -221,7 +221,7 @@ export function RegisterNameCell({
 }) {
   const source = avatarText ?? (typeof name === "string" ? name : "");
   return (
-    <div className="flex min-w-0 items-center gap-3">
+    <div data-name-cell className="flex min-w-0 items-center gap-3">
       {avatar ? (
         <span data-m3-lead className="contents">{avatar}</span>
       ) : (
@@ -232,7 +232,7 @@ export function RegisterNameCell({
       {/* One line: name, then the ID / second detail muted beside it — rows never grow taller. */}
       <div className="flex min-w-0 items-baseline gap-2">
         <span className="min-w-0 truncate text-sm font-medium text-foreground" title={typeof name === "string" ? name : undefined}>{name}</span>
-        {secondary && <span className="shrink-0 truncate text-[12px] text-muted-foreground" title={typeof secondary === "string" ? secondary : undefined}>{secondary}</span>}
+        {secondary && <span className="min-w-0 max-w-[12rem] shrink truncate text-[12px] text-muted-foreground" title={typeof secondary === "string" ? secondary : undefined}>{secondary}</span>}
       </div>
     </div>
   );

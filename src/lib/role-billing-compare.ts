@@ -16,6 +16,8 @@ export type RoleRateLike = {
   billingDayBase: PayrollDayBaseLike | null;
   payrollDayBase: PayrollDayBaseLike | null;
   dayRateFormula?: { expr: string; components: unknown[] } | null;
+  /** The lines of the monthly bill (for the line-by-line breakdown). */
+  billingLines?: BillingLine[];
 };
 export type RolePersonLike = {
   designationId: string | null;
@@ -149,4 +151,91 @@ export function roleCompareTotal(rows: RoleCompare[]): RoleCompare {
     actualAmount: anyActual ? r2(sum((r) => r.actualAmount)) : null,
     actualCost: anyActual ? r2(sum((r) => r.actualCost)) : null,
   };
+}
+
+/* ---------- Line-by-line breakdown (owner 18-Dec) ---------- */
+
+export type BillingLineSection = "earning" | "employer" | "reliever" | "fee" | "rounding";
+/** One line of a role's monthly billing rate (Basic, DA, ER PF, ESIC, reliever, fee…). */
+export type BillingLine = { name: string; section: BillingLineSection; monthly: number };
+export type BreakdownRow = { key: string; name: string; section: BillingLineSection | "other"; standard: number; actual: number | null };
+
+type LineSrc = { name?: unknown; amount?: unknown };
+
+/**
+ * The lines of one role's monthly billing rate, in bill order, named the standard way and merged
+ * (two "PF" lines become one). A last "Rounding" line holds whatever the saved rounding of the
+ * totals adds or takes, so the lines always add up to the role's monthly bill exactly.
+ */
+export function roleBillingLines(
+  input: { components?: LineSrc[]; benefits?: LineSrc[]; employerContributions?: LineSrc[] },
+  monthlyBill: number,
+  helpers: {
+    isReliever: (l: LineSrc) => boolean;
+    isFee: (l: LineSrc) => boolean;
+    nameOf: (n: string) => string;
+  },
+): BillingLine[] {
+  const out: BillingLine[] = [];
+  const add = (name: string, section: BillingLineSection, amount: number) => {
+    if (!amount) return;
+    const label = helpers.nameOf(name) || name;
+    const hit = out.find((l) => l.section === section && l.name.toLowerCase() === label.toLowerCase());
+    if (hit) hit.monthly = r2(hit.monthly + amount);
+    else out.push({ name: label, section, monthly: r2(amount) });
+  };
+  const addOn = (l: LineSrc) => helpers.isReliever(l) || helpers.isFee(l);
+  for (const l of input.components ?? []) add(String(l.name ?? ""), "earning", Number(l.amount) || 0);
+  for (const l of input.benefits ?? []) if (!addOn(l)) add(String(l.name ?? ""), "earning", Number(l.amount) || 0);
+  for (const l of input.employerContributions ?? []) if (!addOn(l)) add(String(l.name ?? ""), "employer", Number(l.amount) || 0);
+  for (const l of [...(input.benefits ?? []), ...(input.employerContributions ?? [])]) {
+    if (helpers.isReliever(l)) add(String(l.name ?? ""), "reliever", Number(l.amount) || 0);
+  }
+  for (const l of [...(input.benefits ?? []), ...(input.employerContributions ?? [])]) {
+    if (helpers.isFee(l)) add(String(l.name ?? ""), "fee", Number(l.amount) || 0);
+  }
+  const rest = r2(monthlyBill - out.reduce((s, l) => s + l.monthly, 0));
+  if (Math.abs(rest) >= 0.01) out.push({ name: "Rounding", section: "rounding", monthly: rest });
+  return out;
+}
+
+const SECTION_ORDER: Record<BreakdownRow["section"], number> = { earning: 0, employer: 1, reliever: 2, fee: 3, rounding: 4, other: 5 };
+
+/**
+ * Standard vs actual, line by line, for one role or several (the "All" view adds them up by name).
+ * Standard line = the line's share of the standard bill; actual line = the same share of the bill
+ * for the duties attendance gives at the agreed day rate. "Other on the bill" carries whatever the
+ * real invoice has beyond that (Extra Duty at its own rate, Present limits, part-day hours…), so the
+ * actual column always adds up to the invoice.
+ */
+export function roleLineBreakdown(
+  roles: { compare: RoleCompare; lines: BillingLine[] }[],
+): BreakdownRow[] {
+  const rows = new Map<string, BreakdownRow>();
+  let anyActual = false;
+  let other = 0;
+  for (const { compare: c, lines } of roles) {
+    const monthly = lines.reduce((s, l) => s + l.monthly, 0);
+    const stdShare = monthly > 0 ? c.standardAmount / monthly : 0;
+    const atDayRate = c.actualDuties == null ? null : c.dayRate * c.actualDuties;
+    const actShare = atDayRate == null || monthly <= 0 ? null : atDayRate / monthly;
+    if (c.actualAmount != null) anyActual = true;
+    for (const l of lines) {
+      const key = `${l.section}|${l.name.toLowerCase()}`;
+      const row = rows.get(key) ?? { key, name: l.name, section: l.section, standard: 0, actual: null };
+      row.standard = r2(row.standard + l.monthly * stdShare);
+      if (actShare != null) row.actual = r2((row.actual ?? 0) + l.monthly * actShare);
+      rows.set(key, row);
+    }
+    if (c.actualAmount != null) {
+      const split = lines.length && actShare != null ? r2(lines.reduce((s, l) => s + l.monthly * actShare, 0)) : 0;
+      other = r2(other + c.actualAmount - split);
+    }
+  }
+  const list = [...rows.values()].sort((a, b) => SECTION_ORDER[a.section] - SECTION_ORDER[b.section]);
+  if (anyActual) {
+    for (const row of list) if (row.actual == null) row.actual = 0;
+    if (Math.abs(other) >= 0.01) list.push({ key: "other", name: "Other on the bill", section: "other", standard: 0, actual: other });
+  }
+  return list;
 }
