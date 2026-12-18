@@ -26,7 +26,7 @@ function fixture(): PayrollUnitSource {
     periodContract: { id: "contract", is_internal: false },
     resources: [{ id: "rate", designation_id: "guard", shift_hours: 8, components: base.components, benefits: [], deductions: [], employer_contributions: [], payroll_day_base_id: "days", ot_basis: "components", ot_multiplier: 1 }],
     additions: [{ candidate_id: "person", addition_name: "Pages PH", addition_type_id: "ph", source_kind: "pages_import", amount: 5000, days: 5, installments: 1 }],
-    deductions: [{ candidate_id: "person", deduction_name: "Balancing", source_kind: "manual", amount: 999, deduction_date: "2026-09-30" }],
+    deductions: [{ id: "ded-pages", candidate_id: "person", deduction_name: "Balancing", source_kind: "pages_history", amount: 999, deduction_date: "2026-09-30" }],
     priorAttendance: async () => { throw new Error("Client payroll must not read adjustment carry-forward"); },
     addTypes: [{ id: "ph", code: "paid_holidays" }],
     pdbs: [{ id: "days", method: "fixed_days", fixed_days: 26 }],
@@ -45,7 +45,38 @@ describe("contract-only client payroll", () => {
     expect(rows[0]?.calculationIssues.some((i) => i.blocking && /No salary structure/.test(i.detail))).toBe(true);
   });
 
-  it("ignores ledger cash/day adjustments, personal salary and imported PT allocations", async () => {
+  it("applies a manual incentive and recovers uniform / advance in monthly parts (owner 18-Dec)", async () => {
+    const src = fixture();
+    src.additions = [{ candidate_id: "person", addition_name: "Incentive", source_kind: "manual", amount: 1000, installments: 1, addition_date: "2026-09-10", counts_for_esi: true }];
+    src.deductions = [
+      { id: "adv", candidate_id: "person", deduction_name: "Salary Advance", source_kind: "manual", amount: 1500, installments: 1, deduction_date: "2026-09-05" },
+      { id: "shirt", candidate_id: "person", deduction_name: "Uniform Shirt", source_kind: "issuance", amount: 900, installments: 3, deduction_date: "2026-08-20" },
+    ];
+    // One part of the shirt was already taken in August's payslip.
+    src.recoveries = [{ deduction_id: "shirt", unit_id: "site", period_start: "2026-08-01", period_end: "2026-08-31", amount: 300 }];
+    const rows = await computePayrollUnitRows(input, src);
+    const w = rows[0]?.wages;
+    expect(w?.earnedGross).toBe(15000);
+    expect(w?.deductions.map((d) => [d.name, d.amount])).toEqual([["Uniform Shirt — part 2 of 3", 300], ["Salary Advance", 1500]]);
+    expect(w?.totalDeductions).toBe(1800);
+    expect(w?.netPay).toBe(13200);
+    expect(rows[0]?.recoveries).toEqual([{ id: "shirt", amount: 300 }, { id: "adv", amount: 1500 }]);
+    // Recalculating the same month (amendment) does not count its own recovery as already taken.
+    src.recoveries.push({ deduction_id: "adv", unit_id: "site", period_start: "2026-09-01", period_end: "2026-09-30", amount: 1500 });
+    expect((await computePayrollUnitRows(input, src))[0]?.wages?.totalDeductions).toBe(1800);
+  });
+
+  it("recovers a debt with no site only at the person's home site", async () => {
+    const src = fixture();
+    src.deductions = [{ id: "adv", candidate_id: "person", deduction_name: "Advance", source_kind: "manual", amount: 500, installments: 1, deduction_date: "2026-09-05", unit_id: null }];
+    expect((await computePayrollUnitRows(input, src))[0]?.wages?.totalDeductions).toBe(500);
+    src.primary = [];
+    src.attendedIds = ["person"];
+    src.people = new Map([["person", { id: "person", employee_code: "TEST", full_name: "Payroll test", designation_id: "guard" }]]);
+    expect((await computePayrollUnitRows(input, src))[0]?.wages?.totalDeductions).toBe(0);
+  });
+
+  it("ignores Pages records, day adjustments, personal salary and imported PT allocations", async () => {
     const rows = await computePayrollUnitRows(input, fixture());
     const row = rows[0];
     expect(rows).toHaveLength(1);

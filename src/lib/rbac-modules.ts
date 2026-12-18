@@ -227,6 +227,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "process", label: "Process payroll & bank file (Edit) — plus Workflow processors", path: "/admin/payroll#process", icon: Wallet },
       { key: "reopen",  label: "Reopen approved payroll (Approve)",                         path: "/admin/payroll#reopen",  icon: Wallet },
       { key: "held_pay", label: "Held pay — bonus and other pay owed to employees later, all sites (View; Leadership only by default)", path: "/admin/payroll/held-pay", icon: Wallet },
+      { key: "owed_to_us", label: "Owed to us — uniform, advances, loans and fines employees owe, recovered from payslips (View; no row = Payroll view)", path: "/admin/payroll/owed-to-us", icon: Wallet },
     ],
   },
   {

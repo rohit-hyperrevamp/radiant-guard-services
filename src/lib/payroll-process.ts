@@ -35,6 +35,8 @@ export type ProcessableRow = {
   netPay: number;
   /** Periodic salary lines earned this period, paid later (not in gross / net). */
   deferred?: { name: string; amount: number; payout: string }[];
+  /** Debt parts recovered on this payslip (deduction id + amount) — the "owed to us" register reads them. */
+  recoveries?: { id: string; amount: number }[];
 };
 
 export type ProcessResult = {
@@ -138,6 +140,7 @@ function buildSnapshots(args: {
       ],
       additions: [...(prev.additions ?? []), ...(r.additions ?? [])],
       deferred: [...(prev.deferred ?? []), ...(r.deferred ?? [])],
+      recoveries: [...(prev.recoveries ?? []), ...(r.recoveries ?? [])],
     });
   }
   const payload = [...byCandidate.values()].map((r) => ({
@@ -162,6 +165,7 @@ function buildSnapshots(args: {
     employer_contributions: r.employerContributions ?? [],
     additions: r.additions ?? [],
     deferred: r.deferred ?? [],
+    recoveries: r.recoveries ?? [],
     on_hold: args.heldIds.has(r.candidateId),
     posted_by: args.uid,
   }));

@@ -740,6 +740,7 @@ function PayrollUnitPage() {
         gross: Number(r.wages!.earnedGross) || 0,
         netPay: Number(r.wages!.netPay) || 0,
         deferred: r.deferredPay ?? [],
+        recoveries: r.recoveries ?? [],
       }));
 
   // Monthly statutory registers: processed snapshot when payroll is processed, else live figures (DRAFT).
@@ -1506,7 +1507,7 @@ function PayrollUnitPage() {
         </section>
       )}
 
-      {!contractPayroll && <UnappliedDeductionsBanner
+      {<UnappliedDeductionsBanner
         unitId={unitId}
         start={start}
         end={end}

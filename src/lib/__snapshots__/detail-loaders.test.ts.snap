@@ -1274,6 +1274,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
         },
       },
     ],
+    "recoveries": [],
     "resource": {
       "benefits": [],
       "components": [
@@ -1324,6 +1325,12 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
     "uan": "",
     "usesPtSlab": false,
     "wages": {
+      "additions": [
+        {
+          "amount": 500,
+          "name": "Bonus",
+        },
+      ],
       "baseDays": 26,
       "benefits": [],
       "billingAddOns": [],
@@ -1348,10 +1355,10 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
           "name": "EPF",
         },
       ],
-      "earnedGross": 2769.23,
+      "earnedGross": 3269.23,
       "employerContributions": [],
-      "employerCost": 2769.23,
-      "netPay": 2769.23,
+      "employerCost": 3269.23,
+      "netPay": 3269.23,
       "otBaseAmount": 18000,
       "otDuties": 1,
       "perDayRate": 692.31,
@@ -1431,6 +1438,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
         },
       },
     ],
+    "recoveries": [],
     "resource": {
       "benefits": [],
       "components": [
@@ -1580,6 +1588,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
         },
       },
     ],
+    "recoveries": [],
     "resource": {
       "benefits": [],
       "components": [
@@ -1704,6 +1713,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
       "state": "Maharashtra",
     },
     "rateBreakdown": [],
+    "recoveries": [],
     "resource": {
       "benefits": [],
       "components": [
@@ -1833,6 +1843,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
       "state": "Maharashtra",
     },
     "rateBreakdown": [],
+    "recoveries": [],
     "resource": {
       "benefits": [],
       "components": [
@@ -1881,16 +1892,11 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
         },
       ],
       "contractGross": 20000,
-      "deductions": [
-        {
-          "amount": 200,
-          "name": "Uniform Allowance",
-        },
-      ],
+      "deductions": [],
       "earnedGross": 1538,
       "employerContributions": [],
       "employerCost": 1538,
-      "netPay": 1338,
+      "netPay": 1538,
       "otBaseAmount": 20000,
       "otDuties": 0,
       "perDayRate": 769.23,
@@ -1898,7 +1904,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
       "ratio": 0.076923,
       "shortfall": 0,
       "totalBillingAddOns": 0,
-      "totalDeductions": 200,
+      "totalDeductions": 0,
       "totalEmployerContributions": 0,
       "totalOtAmount": 0,
     },
@@ -1936,6 +1942,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
       "state": "Maharashtra",
     },
     "rateBreakdown": [],
+    "recoveries": [],
     "resource": {
       "benefits": [],
       "components": [

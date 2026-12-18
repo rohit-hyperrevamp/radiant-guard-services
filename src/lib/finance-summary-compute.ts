@@ -26,7 +26,7 @@ export async function computeFinanceSummaries(periods: Map<string, { start: stri
       committed_duties: inv.committed_duties, billed_duties: inv.billed_duties,
       invoice_amount: inv.invoice_amount, payroll_cost: pay.gross,
       employer_contribution: pay.employerAll, management_fee: pay.managementFee,
-      employer_cost: pay.employer, billing_addons: Math.round((pay.employerAll - pay.employer + (pay.billingAddOns ?? 0)) * 100) / 100,
+      employer_cost: Math.round((pay.employer + (pay.periodicAdj ?? 0)) * 100) / 100, billing_addons: Math.round((pay.employerAll - pay.employer + (pay.billingAddOns ?? 0)) * 100) / 100,
       deductions: pay.deductions, net_pay: pay.net,
       invoice_parts: inv.parts.map((p) => ({ key: p.key, taxable: p.taxable })),
     });
@@ -36,7 +36,7 @@ export async function computeFinanceSummaries(periods: Map<string, { start: stri
     db.from("payroll_runs").select("id,unit_id,period_start,period_end").in("unit_id", chunk).eq("payroll_status" as never, "processed").order("id").range(a, b));
   const exactRuns = runs.filter((r) => { const p = periods.get(r.unit_id); return p?.start === r.period_start && p.end === r.period_end; });
   const snapshots = await fetchInChunks<PostedPayrollSnapshot>(exactRuns.map((r) => r.id), (chunk, a, b) =>
-    db.from("payroll_run_snapshots" as never).select("payroll_run_id,version,unit_id,gross,total_deductions,net_pay,total_employer,employer_contributions").in("payroll_run_id", chunk).order("id").range(a, b));
+    db.from("payroll_run_snapshots" as never).select("payroll_run_id,version,unit_id,gross,total_deductions,net_pay,total_employer,employer_contributions,deferred").in("payroll_run_id", chunk).order("id").range(a, b));
   for (const [id, posted] of latestPostedPayrollTotals(snapshots)) {
     const t = out.get(id);
     if (t) Object.assign(t, { payroll_cost: posted.gross, deductions: posted.deductions, net_pay: posted.net, employer_contribution: posted.employer, management_fee: posted.managementFee, employer_cost: posted.employerCost, billing_addons: posted.billingAddons });

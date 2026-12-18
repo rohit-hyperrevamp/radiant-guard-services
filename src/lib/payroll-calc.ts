@@ -188,6 +188,17 @@ export function computeAttendanceTotals(
 
 export type FixedCalcMethod = "flat" | "per_duty";
 export type FixedDutyBucket = "p_days" | "ot_days" | "ph_days" | "other_paid_days";
+/**
+ * Duties a "per duty" line counts. Nothing ticked = every regular paid duty
+ * (present, paid holiday, other paid days) — never zero (owner 18-Dec: 47 saved
+ * lines such as ER PF / ESIC / management fee had no ticks and paid nothing).
+ * Extra Duty counts only when ticked, like every other deduction base.
+ */
+export const DEFAULT_PER_DUTY_BUCKETS: FixedDutyBucket[] = ["p_days", "ph_days", "other_paid_days"];
+export function perDutyBuckets(list: unknown): FixedDutyBucket[] {
+  const picked = Array.isArray(list) ? (list.filter((b) => b === "p_days" || b === "ot_days" || b === "ph_days" || b === "other_paid_days") as FixedDutyBucket[]) : [];
+  return picked.length ? picked : DEFAULT_PER_DUTY_BUCKETS;
+}
 // Built-ins: "base_days" | "days_in_month" | "payable_days" | "fixed_26".
 // Dynamic: "pdb:<uuid>" — references a Payroll Days Manager entry,
 // resolved at runtime via options.dayBases passed to computeWages.
@@ -306,7 +317,7 @@ export type ContractResourceLike = {
   /** ESI charged on the Extra Duty amount, only when switched on for the role. */
   otEsi?: OtEsiSetting | null;
   /** Salary-structure lines paid quarterly / half-yearly / yearly — never in monthly gross. */
-  salaryDeferred?: { name: string; amount: number; payout: "monthly" | "quarterly" | "half_yearly" | "yearly" }[];
+  salaryDeferred?: { name: string; amount: number; payout: "monthly" | "quarterly" | "half_yearly" | "yearly"; held?: boolean; formulaMode?: string | null; formulaExpression?: string | null }[];
   /** The rate has no salary structure: payroll has no lines to pay and blocks this role. */
   salaryMissing?: boolean;
   payrollDayBase: {
@@ -332,6 +343,8 @@ export type WageComputation = {
    * employerContributions, its total, employer cost and the contribution ledger; shown on their own.
    */
   billingAddOns?: WageComponent[];
+  /** Earned share of periodic salary lines that carry their own formula, worked out on this month's earned pay. */
+  deferredFormulaEarned?: Record<string, number>;
   totalBillingAddOns?: number;
   totalDeductions: number;
   totalEmployerContributions: number;
@@ -1108,7 +1121,7 @@ export function computeWages(
   };
   const perDutyAmountEarly = (i: { amount?: number | string | null; fixedDutyComponents?: FixedDutyBucket[] | null; fixedDutyDivisor?: FixedDutyDivisor | null }): number => {
     const configured = Number(i.amount) || 0;
-    const buckets = Array.isArray(i.fixedDutyComponents) ? i.fixedDutyComponents : [];
+    const buckets = perDutyBuckets(i.fixedDutyComponents);
     const totalDuties = buckets.reduce((s, b) => s + dutyBucketValueEarly(b), 0);
     const divisor = resolveDivisor(i.fixedDutyDivisor);
     const perDuty = divisor > 0 ? configured / divisor : 0;
@@ -1166,6 +1179,15 @@ export function computeWages(
     if (r.error && options?.savedContractOnly) throw new Error(`Invalid saved formula: ${r.error}`);
     return r.error ? null : r.amount;
   };
+
+  // Periodic (quarterly / half-yearly / yearly) earnings with a formula accrue on the same
+  // earned figures as the monthly lines, so a rate change reaches the accrual (owner 18-Dec).
+  const deferredFormulaEarned: Record<string, number> = {};
+  for (const d of resource.salaryDeferred ?? []) {
+    if (d.held || !hasConfiguredFormula(d)) continue;
+    const v = tryFormulaAmount(d);
+    if (v != null) deferredFormulaEarned[d.name] = round2(Math.max(0, v));
+  }
 
   // Pass 2: formula lines override the pass-1 pro-rated amount.
   const components: WageComponent[] = resource.components.map((c, idx) => {
@@ -1327,7 +1349,7 @@ export function computeWages(
   };
   const computePerDutyAmount = (i: BenefitLike): number => {
     const configured = Number(i.amount) || 0;
-    const buckets = Array.isArray(i.fixedDutyComponents) ? i.fixedDutyComponents : [];
+    const buckets = perDutyBuckets(i.fixedDutyComponents);
     const totalDuties = buckets.reduce((s, b) => s + dutyBucketValue(b), 0);
     const divisor = resolveDivisor(i.fixedDutyDivisor);
     const perDuty = divisor > 0 ? configured / divisor : 0;
@@ -1700,6 +1722,7 @@ export function computeWages(
     deductions: finalDeductions,
     employerContributions: finalEmployerContributions,
     billingAddOns,
+    ...(Object.keys(deferredFormulaEarned).length ? { deferredFormulaEarned } : {}),
     totalBillingAddOns: round2(billingAddOns.reduce((s, d) => s + d.amount, 0)),
     totalDeductions: round2(totalDeductions),
     totalEmployerContributions: round2(totalEmployerContributions),

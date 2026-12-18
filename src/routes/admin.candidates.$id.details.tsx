@@ -61,6 +61,7 @@ import { OffboardingDocuments } from "@/components/OffboardingDocuments";
 import { NotReturnedUniform } from "@/components/inventory/NotReturnedUniform";
 import { AssetsHeld } from "@/components/assets/AssetsHeld";
 import { EmployeeHeldPay } from "@/components/HeldPay";
+import { EmployeeOwedToUs } from "@/components/OwedToUs";
 import { hasEmployeeOffboarding } from "@/lib/employee-workspace";
 import { DocumentChecklist } from "@/components/recruitment/DocumentChecklist";
 import { CandidateEsicCard } from "@/components/CandidateEsicCard";
@@ -487,7 +488,7 @@ function CandidateDetailsPage() {
             )}
           {active === "hiring_letters" && <EmploymentLetters key="hiring" candidateId={id} group="hiring" />}
           {active === "confirmation_letter" && <EmploymentLetters key="confirmation" candidateId={id} group="confirmation" />}
-          {active === "offboarding" && hasExit && <div className="space-y-6"><NotReturnedUniform candidateId={id} /><AssetsHeld candidateId={id} mode="exit" /><EmployeeHeldPay candidateId={id} className="border-amber-500/40" /><OffboardingDocuments candidateId={id} employee={form} start={form.offboarding_details?.date_of_offboarding ?? form.offboarded_at ?? null} /><OffboardingRecordsSection details={form.offboarding_details} /></div>}
+          {active === "offboarding" && hasExit && <div className="space-y-6"><NotReturnedUniform candidateId={id} /><AssetsHeld candidateId={id} mode="exit" /><EmployeeHeldPay candidateId={id} className="border-amber-500/40" /><EmployeeOwedToUs candidateId={id} className="border-rose-500/40" /><OffboardingDocuments candidateId={id} employee={form} start={form.offboarding_details?.date_of_offboarding ?? form.offboarded_at ?? null} /><OffboardingRecordsSection details={form.offboarding_details} /></div>}
         </section>
       </div>
 

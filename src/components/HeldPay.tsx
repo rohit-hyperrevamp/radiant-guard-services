@@ -84,6 +84,7 @@ export function useHeldPay(candidateId?: string, enabled = true) {
 const STATUS_TONE: Record<HeldPayStatus, string> = {
   building: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
   due: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  settle: "bg-rose-500/15 text-rose-800 dark:text-rose-300",
   part_paid: "bg-orange-500/15 text-orange-800 dark:text-orange-300",
   paid: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
 };
@@ -96,7 +97,7 @@ export function HeldStatusBadge({ status }: { status: HeldPayStatus }) {
         STATUS_TONE[status],
       )}
     >
-      {status === "due" ? "Due" : HELD_STATUS_LABEL[status]}
+      {status === "due" ? "Due" : status === "settle" ? "Left — settle in F&F" : HELD_STATUS_LABEL[status]}
     </span>
   );
 }
@@ -134,6 +135,7 @@ const TAB_LABEL: Record<Tab, string> = {
   owed: "Still owed",
   building: "Building up",
   due: "Due",
+  settle: "Left — settle",
   part_paid: "Part paid",
   paid: "Paid",
   all: "All",
@@ -505,7 +507,7 @@ export function EmployeeHeldPay({
   const [open, setOpen] = useState(false);
   if (!can || !q.data?.length) return null;
   const t = heldPayTotals(q.data);
-  const due = q.data.some((l) => l.status === "due" || l.status === "part_paid");
+  const due = q.data.some((l) => l.status === "due" || l.status === "part_paid" || l.status === "settle");
   return (
     <section className={cn("rounded-xl border p-3", className)}>
       <div className="flex items-center justify-between gap-2">

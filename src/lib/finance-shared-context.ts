@@ -34,7 +34,7 @@ const fields = (cols: string) => cols.split(",").map((c) => c.trim()).filter(Boo
 export const INVOICE_ADDITION_FIELDS = [...fields(ADDITION_COLS), "addition_date", "end_date", "unit_id"];
 export const INVOICE_DEDUCTION_FIELDS = [...fields(DEDUCTION_COLS), "deduction_date", "unit_id"];
 export const PAYROLL_ADDITION_FIELDS = fields("candidate_id, addition_type_id, addition_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind, repeat_monthly, prorate_by_days, counts_for_pf, counts_for_esi, formula_expression, per_day_amount, addition_date, end_date, unit_id");
-export const PAYROLL_DEDUCTION_FIELDS = fields("candidate_id, deduction_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind, deduction_date, unit_id");
+export const PAYROLL_DEDUCTION_FIELDS = fields("id, candidate_id, deduction_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind, deduction_date, unit_id");
 const union = (...lists: string[][]) => Array.from(new Set(lists.flat()));
 const ADDITION_READ = union(INVOICE_ADDITION_FIELDS, PAYROLL_ADDITION_FIELDS).join(", ");
 const DEDUCTION_READ = union(INVOICE_DEDUCTION_FIELDS, PAYROLL_DEDUCTION_FIELDS).join(", ");
@@ -48,10 +48,13 @@ export function financeWindowOf(periods: Periods): FinanceWindow | null {
   return { minStart: starts[0]!, maxEnd: ends[ends.length - 1]! };
 }
 
-/** Payroll reads deductions from 62 days before the window (joining fees carry into a first window). */
+/**
+ * Payroll reads active deductions from two years before the window: an unrecovered
+ * debt (uniform, advance …) carries forward until it is recovered (employee-recoveries).
+ */
 export function payrollDeductionFrom(minStart: string): string {
   const d = new Date(`${minStart}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 62);
+  d.setUTCDate(d.getUTCDate() - 731);
   return d.toISOString().slice(0, 10);
 }
 

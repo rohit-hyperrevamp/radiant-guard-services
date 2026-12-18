@@ -25,9 +25,11 @@ export type HeldPayEntry = {
   cycle_end: string | null;
   paid_on: string | null;
   paid_note: string | null;
+  /** NULL = still works at this site; "left" = left Radiant; "moved" = no longer posted here. */
+  left_site?: "left" | "moved" | null;
 };
 
-export type HeldPayStatus = "building" | "due" | "part_paid" | "paid";
+export type HeldPayStatus = "building" | "due" | "settle" | "part_paid" | "paid";
 
 export type HeldPayMonth = { periodEnd: string; amount: number };
 
@@ -63,6 +65,8 @@ export type HeldPayLine = {
   status: HeldPayStatus;
   paidOn: string | null;
   paidNote: string | null;
+  /** The person left Radiant ("left") or this site ("moved"): payroll will not pay it automatically. */
+  leftSite: "left" | "moved" | null;
 };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -129,6 +133,7 @@ export function buildHeldPay(entries: HeldPayEntry[], today: string): HeldPayLin
     status: "building",
     paidOn: null,
     paidNote: null,
+    leftSite: e.left_site ?? null,
   });
 
   for (const e of entries) {
@@ -175,8 +180,14 @@ export function buildHeldPay(entries: HeldPayEntry[], today: string): HeldPayLin
     const ended = row.cycleEnd < today;
     if (row.paid > 0 && row.owed <= 0.5) row.status = "paid";
     else if (row.paid > 0) row.status = "part_paid";
+    else if (row.leftSite) row.status = "settle";
     else row.status = ended ? "due" : "building";
     if (row.paid > 0) row.monthsLeft = 0;
+    // A leaver earns nothing more here: no projection, settle what was built up.
+    if (row.status === "settle") {
+      row.monthsLeft = 0;
+      row.expectedTotal = row.accrued;
+    }
   }
 
   return [...out.values()].sort(
@@ -192,6 +203,7 @@ export function buildHeldPay(entries: HeldPayEntry[], today: string): HeldPayLin
 export const HELD_STATUS_LABEL: Record<HeldPayStatus, string> = {
   building: "Building up",
   due: "Due — cycle ended, not paid",
+  settle: "Left — settle in full & final",
   part_paid: "Part paid",
   paid: "Paid",
 };
@@ -213,7 +225,7 @@ export function heldPayTotals(lines: HeldPayLine[]): HeldPayTotals {
   for (const l of lines) {
     if (l.owed > 0) people.add(l.candidateId);
     owed += l.owed;
-    if (l.status === "due" || l.status === "part_paid") due += l.owed;
+    if (l.status === "due" || l.status === "part_paid" || l.status === "settle") due += l.owed;
     if (l.status === "building") expected += l.expectedTotal;
     paid += l.paid;
   }

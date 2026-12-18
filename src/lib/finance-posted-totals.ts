@@ -1,9 +1,12 @@
 import { billingMarkupOf, isBillingAddOn, managementFeeOf } from "./contract-billing-addons";
+import { periodicCostAdjustment, type DeferredLine } from "./salary-structure";
 
 export type PostedPayrollSnapshot = {
   payroll_run_id: string; version: number; unit_id: string;
   gross: number; total_deductions: number; net_pay: number; total_employer: number | null;
   employer_contributions: { name?: string; amount?: number }[] | null;
+  /** Periodic pay accrued on this payslip / pay-out markers (bonus cost belongs to the month it is earned). */
+  deferred?: DeferredLine[] | null;
 };
 
 /** Amendments store full snapshots; adding every saved version double-counts payroll. */
@@ -26,7 +29,7 @@ export function latestPostedPayrollTotals(snapshots: PostedPayrollSnapshot[]) {
     const legacyAddOns = total === 0 ? 0 : inTotal.filter(isBillingAddOn).reduce((n, l) => n + (Number(l.amount) || 0), 0);
     t.employer += Math.round((total - legacyAddOns) * 100) / 100;
     t.billingAddons += markupIn + flagged.reduce((n, l) => n + (Number(l.amount) || 0), 0);
-    t.employerCost += Math.round((total - markupIn) * 100) / 100;
+    t.employerCost += Math.round((total - markupIn + periodicCostAdjustment(s.deferred)) * 100) / 100;
     t.managementFee += managementFeeOf(s.employer_contributions ?? []);
     out.set(s.unit_id, t);
   }

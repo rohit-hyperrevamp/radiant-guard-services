@@ -94,7 +94,7 @@ describe("move any line to another section", () => {
       expect(paidNow).toBe(payout === "monthly");
       if (payout !== "monthly") {
         expect(st.gross).toBe(15900);
-        expect(row.salary_deferred).toEqual([{ name: "Bonus", amount: expect.closeTo(1324.47, 2), payout }]);
+        expect(row.salary_deferred).toEqual([{ name: "Bonus", amount: expect.closeTo(1324.47, 2), payout, formulaMode: "advanced", formulaExpression: "(basic + da) * 8.33 / 100" }]);
         const earned = deferredEarned(row.salary_deferred as never, { earnedGross: 7950, contractGross: 15900, components: [] });
         expect(earned[0].amount).toBeCloseTo(662.24, 1); // half month worked → half accrues
       }

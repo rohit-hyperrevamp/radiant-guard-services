@@ -7,6 +7,7 @@ import { DocumentChecklist } from "@/components/recruitment/DocumentChecklist";
 import { OffboardingDocuments } from "@/components/OffboardingDocuments";
 import { AssetsHeld } from "@/components/assets/AssetsHeld";
 import { EmployeeHeldPay } from "@/components/HeldPay";
+import { EmployeeOwedToUs } from "@/components/OwedToUs";
 import { employeeLetterFields } from "@/lib/employment-letters";
 import { DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
@@ -10625,7 +10626,7 @@ function OffboardingDialog({
           </section>
 
           {/* Asset Manager items still issued (asset_issues): shown as "Not returned", never written off here. */}
-          <AssetsHeld candidateId={target.id} mode="exit" /><EmployeeHeldPay candidateId={target.id} className="border-amber-500/40" />
+          <AssetsHeld candidateId={target.id} mode="exit" /><EmployeeHeldPay candidateId={target.id} className="border-amber-500/40" /><EmployeeOwedToUs candidateId={target.id} className="border-rose-500/40" />
 
           <OffboardingDocuments key={target.id} candidateId={target.id} employee={{...target, offboarding_details: {...target.offboarding_details, date_of_offboarding: dateOfOffboarding, date_of_resignation: dateOfResignation, date_of_last_working: dateOfLastWorking, reason_text: reasonText}}} start={dateOfOffboarding || null} fieldOverrides={(() => {
             const values = employeeLetterFields({ offboarding_details: { date_of_resignation: dateOfResignation, date_of_last_working: dateOfLastWorking, reason_text: reasonText, review } });

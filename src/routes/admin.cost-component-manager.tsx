@@ -914,7 +914,7 @@ function CostComponentDialog({
                         ? fixedDutyComponents
                             .map((b) => FIXED_DUTY_BUCKETS.find((x) => x.value === b)?.short ?? b)
                             .join(" + ")
-                        : "select duties"})
+                        : "P + PH + other paid days — nothing ticked counts every regular paid duty"})
                     </div>
                   </div>
                 )}

@@ -10,12 +10,13 @@ import { withContractEdRule } from "@/lib/ed-rule";
 import { fetchPeriodContract } from "@/lib/period-contract";
 import { isFieldOfficerDesignationName } from "@/lib/attendance";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
+import { applyRecoveries, isRecoverable, recoveredOutside, recoveryDue, type DueRecovery, type RecoverableDeduction, type RecoveryHistoryRow, type RecoveryRecord } from "@/lib/employee-recoveries";
 import { mergePayItems } from "@/lib/pay-item-names";
 import { supabase } from "@/integrations/supabase/client";
 import { getReference, type ReferenceName } from "@/lib/reference-data";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { normShift, shiftKey } from "@/lib/shift-resources";
-import { applyPeriodicPayouts, deferredEarned, payoutCycleOf, payoutMarkers, periodicPayoutsDue, toSalaryRow, type DeferredLine, type ManualPayout, type SnapshotHistory } from "@/lib/salary-structure";
+import { applyPeriodicPayouts, deferredEarned, payoutCycleOf, payoutMarkers, periodicCostAdjustment, periodicPayoutsDue, toSalaryRow, type DeferredLine, type ManualPayout, type SnapshotHistory } from "@/lib/salary-structure";
 import { applyRateRevisionsWith, fetchRevisions, payrollRateSegmentsWith, type RateRevisionRow, type RateSegment } from "@/lib/rate-revisions";
 import { computeContractRateSegments, type PayrollRateBreakdown, type PreparedPayrollRateSegment } from "@/lib/payroll-rate-segments";
 import { hydrateFormulasFromMaster } from "@/lib/contract-hydrate";
@@ -114,6 +115,8 @@ export type PayrollUnitSource = {
   rateRevisions?: RateRevisionRow[];
   additions: AnyRow[];
   deductions: AnyRow[];
+  /** Parts of these deductions already recovered on processed payslips (any site / period). */
+  recoveries?: RecoveryHistoryRow[];
   /** Answers the page's prior-attendance query for these candidates. */
   priorAttendance: (candidateIds: string[]) => Promise<{ candidate_id: string }[]>;
   addTypes: AnyRow[];
@@ -124,6 +127,18 @@ export type PayrollUnitSource = {
   otherSitePt: Map<string, { gross: number; pt: number }>;
   ptAllocated: Map<string, number>;
 };
+
+/** Recovered parts of these deductions on processed payslips (latest version of each run). */
+export async function fetchRecoveryHistory(ids: string[], db: typeof supabase = supabase): Promise<RecoveryHistoryRow[]> {
+  if (!ids.length) return [];
+  const out: RecoveryHistoryRow[] = [];
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data, error } = await db.rpc("deduction_recovery_history" as never, { _ids: ids.slice(i, i + 300) } as never);
+    if (error) throw new Error(`Recovered deductions could not be read: ${error.message}`);
+    out.push(...((data ?? []) as unknown as RecoveryHistoryRow[]));
+  }
+  return out;
+}
 
 /**
  * Marks a promise as handled so an early failure elsewhere never surfaces as an
@@ -385,11 +400,14 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
   // PH cash override: user-entered PH addition amount is paid as-is on
   // the "Paid Holiday" line (bypasses the engine's perDayRate × phCount).
   const phCashByCandidate = new Map<string, number>();
-  if (!contractOnly && candidateIds.length > 0) {
+  // Debts (uniform, advance, fines …) recovered on this payslip, oldest first, applied at the end.
+  const dueRecoveriesByCandidate = new Map<string, DueRecovery[]>();
+  // Additions and deductions reach client-site payslips too (owner 18-Dec).
+  if (candidateIds.length > 0) {
     const [addsRes, dedsRes, priorAttendanceRes, addTypesRes] = src ? [
       { data: src.additions },
       { data: src.deductions },
-      { data: await src.priorAttendance(candidateIds) },
+      { data: contractOnly ? [] : await src.priorAttendance(candidateIds) },
       { data: src.addTypes },
     ] : await Promise.all([
       supabase
@@ -403,7 +421,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
 
       supabase
         .from("deductions" as never)
-        .select("candidate_id, deduction_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind, deduction_date")
+        .select("id, unit_id, candidate_id, deduction_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind, deduction_date")
         .in("candidate_id", candidateIds)
         .lte("deduction_date", end)
         .eq("status", "active")
@@ -426,7 +444,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
         .map((t) => t.id),
     );
     type RawAdd = { candidate_id: string; addition_type_id?: string | null; addition_name: string; calculation_type: string; amount: number | string; installments: number; entry_mode?: string | null; days?: number | string | null; include_in_total_days?: boolean | null; affects_days_for?: string[] | null; source_kind?: string | null; repeat_monthly?: boolean | null; prorate_by_days?: boolean | null; counts_for_pf?: boolean | null; counts_for_esi?: boolean | null; formula_expression?: string | null; per_day_amount?: number | string | null };
-    type RawDed = { candidate_id: string; deduction_name: string; calculation_type: string; amount: number | string; installments: number; entry_mode?: string | null; days?: number | string | null; include_in_total_days?: boolean | null; affects_days_for?: string[] | null; source_kind?: string | null; deduction_date: string };
+    type RawDed = { id: string; unit_id?: string | null; candidate_id: string; deduction_name: string; calculation_type: string; amount: number | string; installments: number; entry_mode?: string | null; days?: number | string | null; include_in_total_days?: boolean | null; affects_days_for?: string[] | null; source_kind?: string | null; deduction_date: string };
     // Carry-forward from an amended earlier payroll: flag it on the line so
     // the register shows it came from a previous month.
     const carryLabel = (name: string, sourceKind: string | null | undefined) =>
@@ -466,8 +484,13 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       && buckets.length > 0
       && buckets.every((b) => SYSTEM_COMPUTED_BUCKETS.has(b));
 
+    // Client sites: attendance alone decides days, and Pages records are history — only cash
+    // additions / deductions (incentive, uniform, advance, fine …) reach the payslip.
+    const clientSkips = (r: { source_kind?: string | null; entry_mode?: string | null }) =>
+      contractOnly && (r.entry_mode === "days_x_per_day" || /^pages_/.test(r.source_kind ?? ""));
     for (const a of ((addsRes.data ?? []) as unknown as RawAdd[])) {
       if (isPayrollReconciliationItem(a)) continue;
+      if (clientSkips(a) || (contractOnly && a.addition_type_id && phTypeIds.has(String(a.addition_type_id)))) continue;
       const inst = Math.max(1, Number(a.installments) || 1);
       const amt = (Number(a.amount) || 0) / inst;
       const isPhType = !!(a.addition_type_id && phTypeIds.has(String(a.addition_type_id)));
@@ -523,8 +546,23 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
         ((c as unknown as Record<string, unknown>)["preferred_joining_date"] as string | null) ?? null,
       ]),
     );
-    for (const d of ((dedsRes.data ?? []) as unknown as RawDed[])) {
+    const dedRows = (dedsRes.data ?? []) as unknown as RawDed[];
+    // A deduction with no site is recovered only where the person is based (never at two sites).
+    const homeHere = new Set((primary ?? []).map((c) => String(c.id)));
+    const recoverableIds = dedRows.filter((d) => isRecoverable(d)).map((d) => d.id);
+    const recoveryHistory: RecoveryHistoryRow[] = src
+      ? (src.recoveries ?? [])
+      : await fetchRecoveryHistory(recoverableIds);
+    const recoveredElsewhere = recoveredOutside(recoveryHistory, unitId, start);
+    for (const d of dedRows) {
       if (isPayrollReconciliationItem(d)) continue;
+      if (clientSkips(d)) continue;
+      if (isRecoverable(d)) {
+        if (!d.unit_id && !homeHere.has(d.candidate_id)) continue;
+        const due = recoveryDue(d as unknown as RecoverableDeduction, recoveredElsewhere.get(d.id) ?? 0);
+        if (due) dueRecoveriesByCandidate.set(d.candidate_id, [...(dueRecoveriesByCandidate.get(d.candidate_id) ?? []), due]);
+        continue;
+      }
       const isInPeriod = d.deduction_date >= start;
       const joined = joiningDateByCandidate.get(d.candidate_id) ?? null;
       const isNewJoiner = !!joined && joined >= prevWindowStart;
@@ -927,15 +965,22 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
 
     // Fold per-employee additions/deductions onto the primary line only so
     // we don't double-count across multiple designation lines for one person.
-    if (!contractOnly && wages && isPrimary) {
+    if (wages && isPrimary) {
       const rawAdds = additionsByCandidate.get(c.id) ?? [];
       const extraDeds = deductionsByCandidate.get(c.id) ?? [];
       if (extraDeds.length > 0) {
         wages.deductions = [...wages.deductions, ...extraDeds];
+        if (contractOnly) {
+          const totalDeductions = Math.round(wages.deductions.reduce((s2, d) => s2 + (Number(d.amount) || 0), 0) * 100) / 100;
+          Object.assign(wages, { totalDeductions, netPay: Math.max(0, Math.round((wages.earnedGross - totalDeductions) * 100) / 100) });
+        }
       }
+      // Client sites: the contract's own lines stay exactly as worked out unless there is an addition to fold in.
+      if (!contractOnly || rawAdds.length > 0) {
       const applied = applyEmployeeAdditions(wages, rawAdds, totals.pDays, { isDisabled: candidateIsDisabled, period: { ot: totals.otDays, ph: totals.phDays, payable_days: totals.tDays, days_in_month: periodDates.length } });
       Object.assign(wages, applied.wages);
       (wages as unknown as { additions: { name: string; amount: number }[] }).additions = applied.additions;
+      }
     }
 
     // Resolve Professional Tax for this employee from state/gender/earnedGross slabs.
@@ -1037,6 +1082,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       totals,
       wages,
       // Earned share of periodic salary lines: kept on the payslip snapshot, paid at cycle end.
+      recoveries: [] as RecoveryRecord[],
       deferredPay: (contractOnly ? deferredEarned(contractResource?.salaryDeferred, wages, (n) => EXTRA_DUTY_COMPONENT_RE.test(n)) : []) as DeferredLine[],
       resource: mergedResource ?? null,
       hasContract: !!resource,
@@ -1143,6 +1189,27 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
 
 
 
+  // Employer cost carries the periodic accrual each month and drops the pay-out (counted when earned).
+  for (const r of rows) {
+    if (!r.wages) continue;
+    const adj = periodicCostAdjustment(r.deferredPay);
+    if (adj) r.wages.employerCost = Math.round((r.wages.employerCost + adj) * 100) / 100;
+  }
+
+  // Debts last, on the person's primary paid line, within the payslip limit (employee-recoveries).
+  if (dueRecoveriesByCandidate.size) {
+    const done = new Set<string>();
+    for (const r of rows) {
+      if (!r.wages || !r.isPrimary || done.has(r.id)) continue;
+      const due = dueRecoveriesByCandidate.get(r.id);
+      if (!due?.length) continue;
+      done.add(r.id);
+      const { wages, applied } = applyRecoveries(r.wages, due);
+      Object.assign(r.wages, wages);
+      r.recoveries = applied;
+    }
+  }
+
   // Client payroll shows only people with attendance in this period, and
   // never Field Officers (non-billable; paid from the Radiant home unit).
   const FO_HOME_UNIT_ID = "92541381-14d3-4be6-ae8c-078b79c2e0f1";
@@ -1186,6 +1253,8 @@ export type PayrollUnitTotals = {
   managementFee: number;
   /** Reliever charges + management fee, kept apart from employer contributions. */
   billingAddOns: number;
+  /** Periodic pay accrued this period minus pay-outs on these payslips (employer-cost side; see periodicCostAdjustment). */
+  periodicAdj: number;
   /** Per employee: gross / deductions / profit-side employer cost summed over their lines at this site. */
   byPerson: Map<string, { gross: number; deductions: number; employerCost: number }>;
 };
@@ -1205,7 +1274,7 @@ function payrollDates(start: string, end: string): string[] {
 
 export function payrollUnitTotals(rows: PayrollUnitRow[]): PayrollUnitTotals {
   const byPerson = new Map<string, { gross: number; deductions: number; employerCost: number }>();
-  let gross = 0, deductions = 0, net = 0, employer = 0, employerAll = 0, managementFee = 0, billingAddOns = 0;
+  let gross = 0, deductions = 0, net = 0, employer = 0, employerAll = 0, managementFee = 0, billingAddOns = 0, periodicAdj = 0;
   for (const r of rows) {
     if (!r.wages) continue;
     gross += Number(r.wages.earnedGross) || 0;
@@ -1220,10 +1289,13 @@ export function payrollUnitTotals(rows: PayrollUnitRow[]): PayrollUnitTotals {
     p.deductions += Number(r.wages.totalDeductions) || 0;
     // Commercial fees and reliever charges are billing margin, not employer cost.
     p.employerCost += employerCostOnly(r.wages.employerContributions as never);
+    const adj = periodicCostAdjustment(r.deferredPay);
+    periodicAdj += adj;
+    p.employerCost += adj;
     byPerson.set(r.id, p);
   }
   const r2 = (n: number) => Math.round(n * 100) / 100;
-  return { gross: r2(gross), deductions: r2(deductions), net: r2(net), employer: r2(employer), employerAll: r2(employerAll), managementFee: r2(managementFee), billingAddOns: r2(billingAddOns), byPerson };
+  return { gross: r2(gross), deductions: r2(deductions), net: r2(net), employer: r2(employer), employerAll: r2(employerAll), managementFee: r2(managementFee), billingAddOns: r2(billingAddOns), periodicAdj: r2(periodicAdj), byPerson };
 }
 
 /**
@@ -1347,6 +1419,8 @@ export async function computePayrollUnitsTotals(
   const scopesByUnit = group(inputs.scopes, (x) => s(x.scope_id));
   const addsByCand = group(additions, (a) => s(a.candidate_id));
   const dedsByCand = group(deductions, (d) => s(d.candidate_id));
+  const dedCandidate = new Map(deductions.map((d) => [s(d.id), s(d.candidate_id)]));
+  const recoveryHistory = await fetchRecoveryHistory(deductions.filter((d) => isRecoverable(d as never)).map((d) => s(d.id)), db);
   const siteById = new Map(inputs.sites.map((u) => [s(u.id), u]));
 
   // Roster per site (the page's rule), then the people-wide reads in batches.
@@ -1386,6 +1460,7 @@ export async function computePayrollUnitsTotals(
           return !a.unit_id || s(a.unit_id) === unitId;
         }),
         deductions: pick(dedsByCand).filter((d) => s(d.deduction_date) <= p.end && (!d.unit_id || s(d.unit_id) === unitId)),
+        recoveries: recoveryHistory.filter((h) => rosterSet.has(String(dedCandidate.get(h.deduction_id) ?? ""))),
         // Only needed for one-time joining fees; queried exactly as the page does.
         priorAttendance: async (cids) => {
           // The answer only matters for one-time joining fees (unit_fee deductions).

@@ -1,5 +1,5 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { CalendarDays, TrendingUp, TrendingDown, Building2, CalendarClock } from "lucide-react";
+import { CalendarDays, TrendingUp, TrendingDown, Building2, CalendarClock, HandCoins } from "lucide-react";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
@@ -10,12 +10,18 @@ const tabs = [
   { to: "/admin/employer-contributions", label: "Employer Contributions", icon: Building2 },
   // Leadership only by default (Access Control › Payroll › Held pay).
   { to: "/admin/payroll/held-pay", label: "Held pay", icon: CalendarClock, sub: "held_pay" },
+  // What employees owe us (uniform, advances…): explicit row wins, else Payroll view.
+  { to: "/admin/payroll/owed-to-us", label: "Owed to us", icon: HandCoins, switch: "owed_to_us" },
 ];
 
 export function PayrollTabs() {
   const location = useLocation();
-  const { canExplicit } = useCurrentPermissions();
-  const visible = tabs.filter((t) => !("sub" in t) || canExplicit("payroll", String(t.sub)));
+  const { canExplicit, canSwitch } = useCurrentPermissions();
+  const visible = tabs.filter(
+    (t) =>
+      ("sub" in t ? canExplicit("payroll", String(t.sub)) : true) &&
+      ("switch" in t ? canSwitch("payroll", String(t.switch)) : true),
+  );
 
   return (
     <div className="scrollbar-hide flex w-full items-center gap-1.5 overflow-x-auto">

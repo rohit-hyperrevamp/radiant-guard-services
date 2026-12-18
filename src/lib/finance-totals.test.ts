@@ -4,7 +4,7 @@ import { checkedQueryData } from "./finance-source";
 
 describe("authoritative finance totals", () => {
   it("requires the rate-segment calculation version rather than the earlier blended payroll", () => {
-    expect(FINANCE_CALCULATION_VERSION).toBe(5);
+    expect(FINANCE_CALCULATION_VERSION).toBe(6);
     const row = { generation: 1, calculated_generation: 1, calculation_version: 3, computed_at: "2026-11-24", totals: { employer_cost: 1800 } } as SavedFinanceRow;
     expect(financeRowIsCurrent(row)).toBe(false);
   });
@@ -61,7 +61,7 @@ describe("authoritative finance totals", () => {
     expect(financeRowIsCurrent(row)).toBe(false);
   });
   it("keeps compatible newer saved results visible during a rolling deployment", () => {
-    const row = { generation: 7, calculated_generation: 7, calculation_version: 5, computed_at: "2026-11-24", totals: { employer_cost: 1800 } } as SavedFinanceRow;
+    const row = { generation: 7, calculated_generation: 7, calculation_version: 6, computed_at: "2026-11-24", totals: { employer_cost: 1800 } } as SavedFinanceRow;
     expect(financeRowIsCurrent(row)).toBe(true);
     expect(financeRowIsCurrent({ ...row, calculated_generation: 6 })).toBe(false);
   });

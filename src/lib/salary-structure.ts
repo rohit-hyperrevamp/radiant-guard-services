@@ -93,6 +93,9 @@ export type DeferredLine = {
   payout: PayoutCycle;
   /** An employer contribution held by the company (cost every month) and paid to the employee at cycle end. */
   held?: boolean;
+  /** The line's own formula (earnings): the accrual follows it, not the saved amount. */
+  formulaMode?: string | null;
+  formulaExpression?: string | null;
   /** Marker on the payslip that PAID a cycle in payroll (not an accrual). */
   paidCycle?: { start: string; end: string; label: string };
 };
@@ -120,7 +123,14 @@ export function toSalaryRow<R extends Record<string, unknown>>(row: R): R {
   const monthly = (l: Record<string, unknown>) => payoutOf(l) === "monthly";
   const deferred: DeferredLine[] = [...s.components, ...s.benefits]
     .filter((l) => !monthly(l))
-    .map((l) => ({ name: String(l.name ?? ""), amount: Number(l.amount) || 0, payout: payoutOf(l) }));
+    .map((l) => ({
+      name: String(l.name ?? ""),
+      amount: Number(l.amount) || 0,
+      payout: payoutOf(l),
+      ...(typeof l.formulaExpression === "string" && l.formulaExpression.trim()
+        ? { formulaMode: (l.formulaMode as string | null | undefined) ?? "advanced", formulaExpression: l.formulaExpression }
+        : {}),
+    }));
   // Employer contributions with a payout cycle stay a monthly employer cost AND accrue for the
   // employee; payroll pays the total in the month the cycle ends (applyPeriodicPayouts).
   for (const l of s.employer_contributions) {
@@ -139,19 +149,28 @@ export function toSalaryRow<R extends Record<string, unknown>>(row: R): R {
 }
 
 /**
- * This period's earned share of each periodic line: the monthly amount scaled like the
- * regular wage (earned gross without Extra Duty ÷ contract gross).
+ * This period's earned share of each periodic line:
+ * - an earning with its own formula: the formula on this month's earned pay;
+ * - a held employer contribution: exactly the contribution this payslip records as cost;
+ * - otherwise the monthly amount scaled like the regular wage (earned gross without
+ *   Extra Duty ÷ contract gross).
  */
 export function deferredEarned(
   lines: DeferredLine[] | null | undefined,
-  wages: { earnedGross: number; contractGross: number; components?: { name: string; amount: number }[] } | null | undefined,
+  wages: { earnedGross: number; contractGross: number; components?: { name: string; amount: number }[]; employerContributions?: { name: string; amount: number }[]; deferredFormulaEarned?: Record<string, number> } | null | undefined,
   isExtraDuty: (name: string) => boolean = (n) => /\b(extra\s*duty|ot|overtime)\b/i.test(n),
 ): DeferredLine[] {
   if (!lines?.length || !wages || !(wages.contractGross > 0)) return [];
   const ed = (wages.components ?? []).filter((c) => isExtraDuty(c.name)).reduce((s, c) => s + (Number(c.amount) || 0), 0);
   const factor = Math.max(0, (Number(wages.earnedGross) || 0) - ed) / wages.contractGross;
+  const contribution = (name: string) => (wages.employerContributions ?? []).find((c) => c.name === name);
   return lines
-    .map((l) => ({ ...l, amount: Math.round((Number(l.amount) || 0) * factor * 100) / 100 }))
+    .map(({ formulaMode: _m, formulaExpression: _f, ...l }) => {
+      const fromFormula = wages.deferredFormulaEarned?.[l.name];
+      const held = l.held ? contribution(l.name) : undefined;
+      const amount = fromFormula != null ? fromFormula : held ? Number(held.amount) || 0 : (Number(l.amount) || 0) * factor;
+      return { ...l, amount: Math.round(amount * 100) / 100 };
+    })
     .filter((l) => l.amount > 0);
 }
 
@@ -288,4 +307,20 @@ export function applyPeriodicPayouts<W extends { components: { name: string; amo
 /** Payslip markers recording that payroll paid these cycles (read by the periodic pay list). */
 export function payoutMarkers(due: DuePayout[]): DeferredLine[] {
   return due.map((d) => ({ name: d.name, amount: d.amount, payout: d.payout, paidCycle: d.cycle }));
+}
+
+/**
+ * Employer-cost correction for periodic pay (owner 18-Dec): a bonus earned this month is a cost
+ * this month (its accrual), and the month that pays it out must not count it again. Held employer
+ * contributions are already in the monthly contributions, so only their pay-out comes off.
+ * = accrued periodic earnings − amounts paid out on this payslip.
+ */
+export function periodicCostAdjustment(deferred: DeferredLine[] | null | undefined): number {
+  let adj = 0;
+  for (const d of deferred ?? []) {
+    const amt = Number(d?.amount) || 0;
+    if (d?.paidCycle) adj -= amt;
+    else if (!d?.held && d?.payout !== "monthly") adj += amt;
+  }
+  return Math.round(adj * 100) / 100;
 }
