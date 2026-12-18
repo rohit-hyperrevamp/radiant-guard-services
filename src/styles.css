@@ -3440,6 +3440,8 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
   .ios-table:not([data-smart-stacked="true"]) tbody td:not([data-wrap="true"]) :where(*) {
     white-space: nowrap;
   }
+  /* The name column (avatar + name + ID on one line) gets room so ordinary names show in full. */
+  .ios-table:not([data-smart-stacked="true"]) tbody td:first-child { max-width: 21rem; }
   .ios-table:not([data-smart-stacked="true"]) tbody td :where(span.truncate, a.truncate) {
     display: inline-block;
     max-width: min(22rem, 100%);
