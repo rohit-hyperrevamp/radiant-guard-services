@@ -1111,12 +1111,8 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
       const saved = savedRow as Record<string, unknown> | null;
       const savedStartDate = String(saved?.start_date ?? "");
       const savedEndDate = String(saved?.end_date ?? "");
-      const savedExpiryDate = String(saved?.expiry_date ?? "");
-      if (
-        savedStartDate !== p.startDate ||
-        savedEndDate !== p.endDate ||
-        savedExpiryDate !== p.expiryDate
-      ) {
+      // expiry_date is set by the database to the end date (one date pair) — only start/end are checked.
+      if (savedStartDate !== p.startDate || savedEndDate !== p.endDate) {
         throw new Error("The contract dates were not saved. Please try again.");
       }
       await syncUnitDates(p.unitId || String(before?.unit_id ?? ""), p.startDate, p.endDate);
@@ -2860,7 +2856,6 @@ async function exportContractToXlsx(contract: ClientContract): Promise<void> {
   ]);
   summaryRows.push(["Start Date", contract.startDate]);
   summaryRows.push(["End Date", contract.endDate]);
-  summaryRows.push(["Expiry Date", contract.expiryDate]);
   summaryRows.push(["Status", contract.status]);
   summaryRows.push(["Description", contract.description]);
   summaryRows.push(["Service Type", svcMap.get(contract.serviceTypeId ?? "") ?? ""]);
@@ -3449,7 +3444,7 @@ function ClientContractsPage() {
   const isUpForRenewal6m = (c: RenewalCandidate) => {
     if (c.recordType !== "client") return false;
     if (c.status !== "active") return false;
-    const due = c.dueDate ?? (c.expiryDate || c.endDate);
+    const due = c.dueDate ?? (c.endDate || c.expiryDate);
     if (!due) return false;
     return due >= renewalWindow.from && due <= renewalWindow.to;
   };
@@ -4413,7 +4408,6 @@ function ContractViewDialog({
           <ViewRow label="Service type" value={serviceTypeName(contract.serviceTypeId)} />
           <ViewRow label="Start date" value={contract.startDate} />
           <ViewRow label="End date" value={contract.endDate} />
-          <ViewRow label="Agreement renewal / expiry" value={contract.expiryDate} />
           <ViewRow label="Original start" value={contract.originalStartDate} />
           <ViewRow label="Renewals so far" value={String(contract.renewalCount ?? 0)} />
           <ViewRow label="GST option" value={contract.gstOption?.toUpperCase()} />

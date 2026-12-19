@@ -62,7 +62,7 @@ async function fetchContractPortfolio(): Promise<Row[]> {
     else status = "inactive";
 
     const unitId = String(c.unit_id ?? "");
-    const due = dueByUnit.has(unitId) ? dueByUnit.get(unitId)! : String(c.expiry_date ?? "") || String(c.end_date ?? "");
+    const due = dueByUnit.has(unitId) ? dueByUnit.get(unitId)! : String(c.end_date ?? "") || String(c.expiry_date ?? "");
     const isRenewal =
       recordType === "client" && rawStatus === "active" && !!due && due >= today && due <= renewalTo;
 
