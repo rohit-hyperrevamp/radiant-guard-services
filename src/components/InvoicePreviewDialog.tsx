@@ -1,3 +1,4 @@
+import { inrWords } from "@/components/TaxInvoiceSheet";
 import { useRef } from "react";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,30 +36,8 @@ export type InvoicePreviewData = {
   grandTotal: number;
 };
 
-/** Amount in words (Indian numbering), used on the printed tax invoice. */
-function amountInWords(value: number): string {
-  const n = Math.round(value);
-  if (n === 0) return "Zero Rupees Only";
-  const ones = [
-    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
-    "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen",
-  ];
-  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
-  const two = (x: number): string =>
-    x < 20 ? ones[x] : `${tens[Math.floor(x / 10)]}${x % 10 ? ` ${ones[x % 10]}` : ""}`;
-  const three = (x: number): string =>
-    x >= 100 ? `${ones[Math.floor(x / 100)]} Hundred${x % 100 ? ` ${two(x % 100)}` : ""}` : two(x);
-  const parts: string[] = [];
-  const crore = Math.floor(n / 10000000);
-  const lakh = Math.floor((n % 10000000) / 100000);
-  const thousand = Math.floor((n % 100000) / 1000);
-  const rest = n % 1000;
-  if (crore) parts.push(`${three(crore)} Crore`);
-  if (lakh) parts.push(`${three(lakh)} Lakh`);
-  if (thousand) parts.push(`${three(thousand)} Thousand`);
-  if (rest) parts.push(three(rest));
-  return `${parts.join(" ")} Rupees Only`;
-}
+/** Amount in words (Indian numbering) with paise — no rounding (owner 20-Dec). */
+const amountInWords = (value: number): string => inrWords(value, true);
 
 export function InvoicePreviewDialog({
   open,

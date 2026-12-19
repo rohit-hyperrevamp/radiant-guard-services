@@ -10911,7 +10911,7 @@ function AssetMultiPicker({
     return Number(a.unit_price ?? 0) || 0;
   };
 
-  const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+  const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   const uniformSelected = selected.filter(isUniform);
   const totalRecoverable =

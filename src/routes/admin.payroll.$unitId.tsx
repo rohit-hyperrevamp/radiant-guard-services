@@ -1476,14 +1476,6 @@ function PayrollUnitPage() {
             >
               Recalculate
             </Button>
-            {!contractPayroll && <label className="flex items-center gap-2 text-xs text-muted-foreground" title="Applies when the contract sets no rounding for ESI">
-              <Switch
-                checked={esiRoundUp}
-                disabled={esiRoundFlag.isLoading || esiRoundMut.isPending}
-                onCheckedChange={(v) => esiRoundMut.mutate(v)}
-              />
-              Round ESI up
-            </label>}
           </div>
         </div>
 

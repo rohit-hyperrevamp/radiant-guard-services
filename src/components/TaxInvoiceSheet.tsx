@@ -254,7 +254,7 @@ export function TaxInvoiceSheet({ data }: { data: TaxInvoiceData }) {
 
           <div className="mt-2 border border-border p-2">
             <span className="text-muted-foreground">Amount Chargeable (in words): </span>
-            <span className="font-semibold">{inrWords(data.grandTotal)}</span>
+            <span className="font-semibold">{inrWords(data.grandTotal, true)}</span>
             <span className="float-right text-muted-foreground">E. &amp; O.E</span>
           </div>
 

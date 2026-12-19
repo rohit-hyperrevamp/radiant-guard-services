@@ -31,16 +31,16 @@ const run = (adds: { name: string; amount: number; countsForEsi?: boolean }[]) =
 };
 
 describe("ESI includes ESI-eligible additions", () => {
-  it("Mahendra Kumar Meena: 20 days + ₹500 allowance → ESI ₹103", () => {
+  it("Mahendra Kumar Meena: 20 days + ₹500 allowance → ESI ₹102.35 (exact, no rounding)", () => {
     const r = run([{ name: "Additional Allowance", amount: 500, countsForEsi: true }]);
     expect(r.gross).toBe(14607.69);
-    expect(r.ee).toBe(103);
-    expect(r.er).toBe(444);
+    expect(r.ee).toBe(102.35);
+    expect(r.er).toBe(443.5);
   });
-  it("without the allowance ESI stays ₹99", () => {
-    expect(run([]).ee).toBe(99);
+  it("without the allowance ESI stays ₹98.60", () => {
+    expect(run([]).ee).toBe(98.6);
   });
-  it("an addition not counted for ESI leaves ESI at ₹99", () => {
-    expect(run([{ name: "Reimbursement", amount: 500, countsForEsi: false }]).ee).toBe(99);
+  it("an addition not counted for ESI leaves ESI at ₹98.60", () => {
+    expect(run([{ name: "Reimbursement", amount: 500, countsForEsi: false }]).ee).toBe(98.6);
   });
 });

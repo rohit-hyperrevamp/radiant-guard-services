@@ -98,8 +98,10 @@ export type EcrRow = {
 /**
  * One ECR line per person (several sites in the month are added together, as the EPFO portal
  * expects one row per UAN). EPF wages = posted employee share ÷ 12%; EPS wages capped at ₹15,000;
- * EPS 8.33% and employer difference = employee share − EPS. Whole rupees, as ECR requires.
+ * EPS 8.33% and employer difference = employee share − EPS. Amounts exact to the paisa (owner 20-Dec: no automatic rounding).
  */
+const paise = (n: number) => Math.round(n * 100) / 100;
+
 export function buildEcrRows(ym: string, snaps: FilingSnapshot[], people: Map<string, FilingPerson>): EcrRow[] {
   const byPerson = new Map<string, { gross: number; ee: number; days: number }>();
   for (const s of snaps) {
@@ -115,10 +117,10 @@ export function buildEcrRows(ym: string, snaps: FilingSnapshot[], people: Map<st
   const rows: EcrRow[] = [];
   for (const [id, v] of byPerson) {
     const p = people.get(id);
-    const eeShare = Math.round(v.ee);
-    const epfWages = Math.round(v.ee / EPF_EE_RATE);
+    const eeShare = paise(v.ee);
+    const epfWages = paise(v.ee / EPF_EE_RATE);
     const epsWages = Math.min(epfWages, EPS_WAGE_CEILING);
-    const epsShare = Math.round(epsWages * EPS_RATE);
+    const epsShare = paise(epsWages * EPS_RATE);
     const problems: string[] = [];
     const uan = (p?.uan ?? "").replace(/\D/g, "");
     if (!uan) problems.push("UAN missing");
@@ -128,13 +130,13 @@ export function buildEcrRows(ym: string, snaps: FilingSnapshot[], people: Map<st
       uan,
       name: (p?.full_name ?? "").trim().toUpperCase(),
       employeeCode: p?.employee_code ?? "",
-      grossWages: Math.round(Math.max(v.gross, epfWages)),
+      grossWages: paise(Math.max(v.gross, epfWages)),
       epfWages,
       epsWages,
       edliWages: epsWages,
       eeShare,
       epsShare,
-      erShare: Math.max(0, eeShare - epsShare),
+      erShare: Math.max(0, paise(eeShare - epsShare)),
       ncpDays: Math.max(0, Math.round(month - Math.min(month, v.days))),
       problems,
     });
@@ -195,7 +197,7 @@ export function buildEsicRows(snaps: FilingSnapshot[], people: Map<string, Filin
       name: (p?.full_name ?? "").trim().toUpperCase(),
       employeeCode: p?.employee_code ?? "",
       days: Math.round(v.days),
-      wages: Math.round(wages),
+      wages: paise(wages),
       eeShare: Math.round(v.ee * 100) / 100,
       erShare: Math.round(v.er * 100) / 100,
       problems,

@@ -93,7 +93,7 @@ describe("CLI3619 verified formula conversion preserves the agreed rate structur
     const r = proposed.find((x) => x.designation_name === "Security Guard");
     if (!r) throw new Error("Guard is required");
     const wages = computeWages({ pDays: 13, tDays: 13, otDays: 0, otHours: 0, phDays: 0, otherPaidDays: 0 }, resource(r), 30);
-    expect(wages.deductions.find((l) => l.name === "EE EPF")?.amount).toBe(963);
+    expect(wages.deductions.find((l) => l.name === "EE EPF")?.amount).toBe(962.52); // exact — no automatic rounding (owner 20-Dec)
     expect(wages.employerContributions.find((l) => l.name.startsWith("ER EPF"))?.amount).toBe(1181.31);
   });
 

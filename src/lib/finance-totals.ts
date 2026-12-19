@@ -1,4 +1,4 @@
-export const FINANCE_CALCULATION_VERSION = 6;
+export const FINANCE_CALCULATION_VERSION = 7;
 
 export type FinanceTotals = {
   invoice: number;

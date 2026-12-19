@@ -219,7 +219,7 @@ export function fmtINRCompact(value: number): string {
   const n = Math.abs(value);
   if (n >= 1e7) return `${sign}₹${(n / 1e7).toFixed(2)} Cr`;
   if (n >= 1e5) return `${sign}₹${(n / 1e5).toFixed(2)} L`;
-  return `${sign}₹${Math.round(n).toLocaleString("en-IN")}`;
+  return `${sign}₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function summaryMoney(value: number, readyCount: number): string {
@@ -355,7 +355,7 @@ function CoverageCard({
               label: totals.remaining >= 0 ? "Still to earn" : "Earned above commitment",
               hint: totals.ready === 0 ? "Awaiting updated totals" : "Rest of the month",
               value: totals.ready > 0 ? fmtINRCompact(Math.abs(Math.round(totals.remaining))) : "—",
-              exact: totals.ready > 0 ? fmtINR(Math.abs(Math.round(totals.remaining))) : undefined,
+              exact: totals.ready > 0 ? fmtINR(Math.abs(totals.remaining)) : undefined,
               cls: "text-muted-foreground",
             },
           ].map((m) => (

@@ -71,7 +71,7 @@ type Emp = { id: string; full_name: string; employee_code: string; mobile: strin
 const QK_ADD = ["admin", "additions"] as const;
 
 function fmtINR(n: number) {
-  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 }
 
 function AdditionsPage() {

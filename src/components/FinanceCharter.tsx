@@ -793,7 +793,7 @@ export function FinanceCharter({
     }
     const rowsForCsv = allRows.map((r) => {
       // A site without a total exports blank money, never 0.
-      const amount = (n: number) => (mode !== "invoice" || r.moneyReady ? Math.round(n) : "");
+      const amount = (n: number) => (mode !== "invoice" || r.moneyReady ? Math.round(n * 100) / 100 : "");
       if (mode === "payroll") {
         return {
           Name: r.unit.name || r.unit.code,

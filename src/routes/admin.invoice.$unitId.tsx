@@ -394,7 +394,11 @@ function PayrollUnitPage() {
       const source = await sourceP;
       const globals = await globalsP;
       // Exact-day-rate comes from the same period contract that priced the invoice.
-      return { ...computeInvoiceUnit(source, globals), exactDayRate: source.exactDayRate };
+      // The grand total is rounded to the rupee only when the contract's
+      // "Round off final billing rate" switch is on (owner 20-Dec: no automatic rounding).
+      const roundInvoice = [...(source.resources ?? []), ...(source.revisions ?? [])]
+        .some((r) => (r as { round_off_final?: boolean | null }).round_off_final === true);
+      return { ...computeInvoiceUnit(source, globals), exactDayRate: source.exactDayRate, roundInvoice };
     },
   });
   const exactDayRate = data?.exactDayRate ?? false;
@@ -631,7 +635,7 @@ function PayrollUnitPage() {
     finalInvoice && data && !isLoading && (finalInvoice.site_count ?? 1) === 1 && finalInvoice.taxable_value != null
       ? (() => { const g = r2(taxableValue - Number(finalInvoice.taxable_value)); return Math.abs(g) >= INVOICE_SYNC_TOLERANCE ? g : null; })()
       : null;
-  const roundedGrandTotal = Math.round(grandTotal);
+  const roundedGrandTotal = data?.roundInvoice ? Math.round(grandTotal) : grandTotal;
   const roundingOff = r2(roundedGrandTotal - grandTotal);
 
   // Printed tax invoice: one line per designation × hourly rate, billed on hours.

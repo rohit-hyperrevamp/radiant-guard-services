@@ -380,10 +380,14 @@ const GRATUITY_NAME_RE = /\bgratuity\b/i;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Applies a contract line's rounding: "up" = next rupee, "nearest"/roundOff = nearest rupee. */
-function roundLineAmount(raw: number, mode: string | null | undefined, roundOff: boolean | null | undefined): number {
-  if (mode === "up") return Math.ceil(round2(raw));
-  if (mode === "nearest" || roundOff) return Math.round(raw);
+/**
+ * Applies a contract line's rounding. Only the owner's "Round off" tick rounds
+ * (nearest rupee); an imported `roundMode` ("up"/"nearest") is ignored so every
+ * amount stays exact to the paisa unless rounding was deliberately chosen
+ * (owner 20-Dec, test `no-auto-rounding`).
+ */
+function roundLineAmount(raw: number, _mode: string | null | undefined, roundOff: boolean | null | undefined): number {
+  if (roundOff) return Math.round(raw);
   return raw;
 }
 
@@ -587,13 +591,13 @@ export function calculateEsiAmounts(
     return { base, employee: 0, employer: 0 };
   }
   // Statutory ESIC rule: only up to ₹21,000 earned gross; contributions are
-  // rounded UP to the next rupee.
+  // exact to the paisa (no automatic rounding, owner 20-Dec).
   const employeePct = options.employeePct && options.employeePct > 0 ? options.employeePct : 0.75;
   const employerPct = options.employerPct && options.employerPct > 0 ? options.employerPct : 3.25;
   return {
     base,
-    employee: base > 0 ? Math.ceil(base * (employeePct / 100)) : 0,
-    employer: base > 0 ? Math.ceil(base * (employerPct / 100)) : 0,
+    employee: base > 0 ? round2(base * (employeePct / 100)) : 0,
+    employer: base > 0 ? round2(base * (employerPct / 100)) : 0,
   };
 }
 
@@ -1628,11 +1632,9 @@ export function computeWages(
   const roundFlagged = (items: WageComponent[], contractItems: BenefitLike[]): WageComponent[] =>
     items.map((i) => {
       const src = contractItems.find((c) => c.name === i.name) as (BenefitLike & { roundMode?: string }) | undefined;
-      const contractMode = (i as { roundMode?: string | null }).roundMode ?? src?.roundMode;
-      // Contract rounding wins; otherwise the payroll "Round ESI up" switch applies.
-      const mode =
-        contractMode ||
-        (!options?.savedContractOnly && options?.esiRoundUp && !(i.roundOff ?? src?.roundOff) && /\besi(c)?\b/i.test(i.name) ? "up" : contractMode);
+      // Only the line's own "Round off" tick rounds; imported roundMode and the
+      // old "Round ESI up" switch no longer round anything (owner 20-Dec).
+      const mode: string | null = null;
       const raw = Number(i.amount) || 0;
       const roundOff = i.roundOff ?? src?.roundOff ?? null;
       const rounded = roundLineAmount(raw, mode, roundOff);
@@ -1690,7 +1692,7 @@ export function computeWages(
       try { v = evaluateExpression(String(formula), edCtx); } catch { v = 0; }
       if (!Number.isFinite(v) || v <= 0) return null;
       const raw = round2(v);
-      return { name, amount: Math.ceil(raw - 1e-9), calcType: "fixed", roundMode: "up", preRoundAmount: raw, edEsi: true } as WageComponent;
+      return { name, amount: raw, calcType: "fixed", preRoundAmount: raw, edEsi: true } as WageComponent;
     };
     const ee = edEsiLine(resource.otEsi.eeFormula, "EE ESI on Extra Duty");
     const er = edEsiLine(resource.otEsi.erFormula, "ER ESI on Extra Duty");
@@ -1887,40 +1889,10 @@ export function applyEmployeeAdditions(
   return { wages: w, additions: payable.map((a) => ({ name: a.name, amount: a.amount })) };
 }
 
-/**
- * Final ESI rounding pass (payroll "Round ESI up" switch): every ESI line the
- * contract leaves unrounded goes up to the next whole rupee. Lines whose
- * contract sets "nearest"/round-off keep the contract's rule. Runs after all
- * additions/re-computations so later ESI recalculations can't undo it.
- */
+/** Former "Round ESI up" pass — kept as a no-op so callers stay unchanged (owner 20-Dec: no automatic rounding). */
 export function roundEsiUp(wages: WageComputation): WageComputation {
-  const re = /\besi(c)?\b|state\s+insurance/i;
-  let changed = false;
-  const fix = (items: WageComponent[]) =>
-    items.map((i) => {
-      if (!re.test(i.name)) return i;
-      const mode = (i as { roundMode?: string | null }).roundMode;
-      if ((mode && mode !== "up") || (!mode && i.roundOff)) return i;
-      const raw = Number(i.amount) || 0;
-      const up = Math.ceil(round2(raw));
-      if (up === raw) return i;
-      changed = true;
-      return { ...i, amount: up, roundMode: "up", preRoundAmount: i.preRoundAmount ?? raw };
-    });
-  const deductions = fix(wages.deductions);
-  const employerContributions = fix(wages.employerContributions);
-  if (!changed) return wages;
-  const totalDeductions = round2(deductions.reduce((s, d) => s + d.amount, 0));
-  const totalEmployerContributions = round2(employerContributions.reduce((s, d) => s + d.amount, 0));
-  return {
-    ...wages,
-    deductions,
-    employerContributions,
-    totalDeductions,
-    totalEmployerContributions,
-    netPay: Math.max(0, round2(wages.earnedGross - totalDeductions)),
-    employerCost: round2(wages.earnedGross + totalEmployerContributions),
-  };
+  // No automatic rounding (owner 20-Dec): ESI stays exact to the paisa.
+  return wages;
 }
 
 /**

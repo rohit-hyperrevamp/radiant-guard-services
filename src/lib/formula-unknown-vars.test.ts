@@ -33,6 +33,6 @@ describe("CLI1493 ESI includes Bonus (Addition) like Pages", () => {
     const totals = { candidateId: "x", pDays: 31, otDays: 0, phDays: 0, otherPaidDays: 0, tDays: 31, absentDays: 0 };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const w = computeWages(totals as any, resource as any, 31, {} as any);
-    expect(w.deductions.find((d) => /esi/i.test(d.name))?.amount).toBe(152);
+    expect(w.deductions.find((d) => /esi/i.test(d.name))?.amount).toBe(151.58); // exact — no automatic rounding (owner 20-Dec)
   });
 });

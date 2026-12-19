@@ -39,10 +39,10 @@ describe("compliance filing", () => {
       people,
     );
     const a = rows.find((r) => r.candidateId === "a")!;
-    expect(a).toMatchObject({ uan: "101234567890", epfWages: 15000, epsWages: 15000, eeShare: 1800, epsShare: 1250, erShare: 550, ncpDays: 4, grossWages: 21000 });
+    expect(a).toMatchObject({ uan: "101234567890", epfWages: 15000, epsWages: 15000, eeShare: 1800, epsShare: 1249.5, erShare: 550.5, ncpDays: 4, grossWages: 21000 });
     expect(rows.find((r) => r.candidateId === "b")!.problems).toContain("UAN missing");
     // only complete rows go into the upload file
-    expect(ecrText(rows)).toBe("101234567890#~#RAVI KUMAR#~#21000#~#15000#~#15000#~#15000#~#1800#~#1250#~#550#~#4#~#0");
+    expect(ecrText(rows)).toBe("101234567890#~#RAVI KUMAR#~#21000#~#15000#~#15000#~#15000#~#1800#~#1249.5#~#550.5#~#4#~#0");
   });
 
   it("ESIC wages come from the employer 3.25% share", () => {

@@ -22,13 +22,13 @@ describe("Pages Payroll contract rules", () => {
     expect(w.deductions.find((d) => /esi/i.test(d.name))?.amount).toBe(0);
   });
 
-  it("ESI with round-up rounds to the next rupee (₹91.31 → ₹92)", () => {
+  it("an imported roundMode 'up' no longer rounds ESI (₹91.31 stays ₹91.31, owner 20-Dec)", () => {
     const esi = { name: "EE ESI 0.75%", amount: 0, calcType: "percentage", percentage: 0.75, capAmount: 21000, formulaMode: "advanced", formulaExpression: "basic * 0.0075", roundMode: "up" };
     const w = computeWages(totals(26) as never, {
       designationId: "d", components: [{ name: "Basic", amount: 12174.67 }], benefits: [], deductions: [esi], employerContributions: [],
       payrollDayBase: { method: "fixed_days", fixedDays: 26, weeklyOffDay: null },
     } as never, 30, {});
-    expect(w.deductions.find((d) => /esi/i.test(d.name))?.amount).toBe(92);
+    expect(w.deductions.find((d) => /esi/i.test(d.name))?.amount).toBe(91.31);
   });
 
   it("an uncapped PF formula is not clipped to ₹1,800 (12% of ₹20,306 = ₹2,436.72)", () => {

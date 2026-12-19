@@ -238,7 +238,7 @@ function buildDescription(c: Pick<CostComponent, "calc_type" | "percentage" | "b
   const base = parts.length ? parts.join(" ") : "—";
   if (c.cap_amount && c.cap_amount > 0) {
     if (c.cap_flat_amount == null) {
-      const flat = Math.round(((c.percentage || 0) / 100) * c.cap_amount);
+      const flat = Math.round(((c.percentage || 0) / 100) * c.cap_amount * 100) / 100;
       return `${c.percentage}% of (${base}) if ≤ ₹${c.cap_amount.toLocaleString("en-IN")}, else flat ₹${flat.toLocaleString("en-IN")}`;
     }
     if (c.cap_flat_amount <= 0) {

@@ -417,7 +417,8 @@ export function rateFor(
 }
 
 export function fmtMoney(n: number): string {
-  return `₹${Math.round(n).toLocaleString("en-IN")}`;
+  // Exact to the paisa (owner 20-Dec: nothing is rounded unless chosen).
+  return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function fmtMoneyCompact(n: number): string {
