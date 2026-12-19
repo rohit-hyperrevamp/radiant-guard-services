@@ -15,7 +15,7 @@ import { mergePayItems } from "@/lib/pay-item-names";
 import { supabase } from "@/integrations/supabase/client";
 import { getReference, type ReferenceName } from "@/lib/reference-data";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
-import { normShift, shiftKey } from "@/lib/shift-resources";
+import { normShift, shiftKey, isDutyHours } from "@/lib/shift-resources";
 import { applyPeriodicPayouts, deferredEarned, payoutCycleOf, payoutMarkers, periodicCostAdjustment, periodicPayoutsDue, toSalaryRow, type DeferredLine, type ManualPayout, type SnapshotHistory } from "@/lib/salary-structure";
 import { applyRateRevisionsWith, fetchRevisions, payrollRateSegmentsWith, type RateRevisionRow, type RateSegment } from "@/lib/rate-revisions";
 import { computeContractRateSegments, type PayrollRateBreakdown, type PreparedPayrollRateSegment } from "@/lib/payroll-rate-segments";
@@ -698,7 +698,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       otFormula: (r as { ot_formula?: string | null }).ot_formula ?? null,
       otHourlyRate: (r as { ot_hourly_rate?: number | null }).ot_hourly_rate ?? null,
       otHourlyEsic: (r as { ot_hourly_esic?: number | null }).ot_hourly_esic ?? null,
-      otShiftHours: ([8,10,12].includes(Number(Number((r as { shift_hours?: number | null }).shift_hours))) ? (Number(Number((r as { shift_hours?: number | null }).shift_hours)) as 8 | 10 | 12) : 8),
+      otShiftHours: normShift(Number(Number((r as { shift_hours?: number | null }).shift_hours))),
       otEsi: normalizeOtEsi((r as { ot_esi?: unknown }).ot_esi),
       payrollDayBase: r.payroll_day_base_id
         ? pdbMap.get(String(r.payroll_day_base_id)) ?? null
@@ -745,7 +745,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
   }
   const resourceForLine = (cid: string, did: string, lineShift?: number) => {
     const offered = shiftsByDesignation.get(did);
-    const wanted = [8, 10, 12].includes(Number(lineShift)) ? lineShift : postingShift.get(cid);
+    const wanted = isDutyHours(Number(lineShift)) ? lineShift : postingShift.get(cid);
     if (wanted && !offered?.has(wanted)) return undefined;
     const shift = wanted && offered?.has(wanted) ? wanted : (shiftForDesignationDefault.get(did) ?? 8);
     return resourceByShiftKey.get(shiftKey(did, shift)) ?? resourceByDesignation.get(did);

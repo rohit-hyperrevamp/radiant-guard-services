@@ -1,3 +1,4 @@
+import { normShift } from "@/lib/shift-resources";
 import { Fragment, useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Copy, Download, Edit2, GitCompare, History, Loader2, X } from "lucide-react";
@@ -77,7 +78,7 @@ function revToResource(base: ContractResource, r: Rev): ContractResource {
     employerContributions: r.employer_contributions ?? [],
     payrollDayBaseId: r.payroll_day_base_id,
     billingDayBaseId: r.billing_day_base_id,
-    shiftHours: ([8,10,12].includes(Number(r.shift_hours)) ? (Number(r.shift_hours) as 8 | 10 | 12) : 8),
+    shiftHours: normShift(Number(r.shift_hours)),
     salaryStructure: r.salary_structure === undefined ? base.salaryStructure ?? null : salaryLinesFromJson<ResourceComponent, BenefitItem>({ salary_structure: r.salary_structure }),
   };
 }

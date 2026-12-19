@@ -1,8 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
-import { fetchPostingShifts } from "@/lib/shift-resources";
+import { fetchPostingShifts, normShift } from "@/lib/shift-resources";
 
 /**
- * Contractual shift hours (8h or 12h) are the foundational layer for
+ * Contractual shift hours (8h, 9h, 12h … any length in Duty Types) are the foundational layer for
  * attendance + overtime. They are defined per contract resource line
  * (unit x designation) on active client contracts.
  *
@@ -46,8 +46,7 @@ export function shiftHoursFor(
 }
 
 function normalize(hours: unknown): number {
-  const n = Number(hours);
-  return n === 12 ? 12 : DEFAULT_SHIFT_HOURS;
+  return normShift(hours, DEFAULT_SHIFT_HOURS);
 }
 
 export async function fetchShiftHoursMap(unitIds: string[]): Promise<ShiftHoursMap> {
@@ -101,7 +100,7 @@ export async function fetchShiftHoursMap(unitIds: string[]): Promise<ShiftHoursM
 
 /** Attendance code for worked hours against the contractual shift length. */
 export function attendanceCodeForShift(workedHours: number, shiftHours: number): "A" | "HD" | "P" {
-  const shift = shiftHours === 12 ? 12 : DEFAULT_SHIFT_HOURS;
+  const shift = normShift(shiftHours, DEFAULT_SHIFT_HOURS);
   if (workedHours >= shift) return "P";
   if (workedHours >= shift / 2) return "HD";
   return "A";
@@ -109,7 +108,7 @@ export function attendanceCodeForShift(workedHours: number, shiftHours: number):
 
 /** Overtime expressed in OT days (1 OT day = one full contractual shift). */
 export function overtimeDaysForShift(workedHours: number, shiftHours: number): number {
-  const shift = shiftHours === 12 ? 12 : DEFAULT_SHIFT_HOURS;
+  const shift = normShift(shiftHours, DEFAULT_SHIFT_HOURS);
   const otHours = Math.max(0, workedHours - shift);
   return Math.round((otHours / shift) * 2) / 2;
 }

@@ -1,3 +1,4 @@
+import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { useDeferredValue, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -315,7 +316,7 @@ function NewLeadDialog({ viewAll, meId, onClose, onCreated }: { viewAll: boolean
               <Input aria-label="People" inputMode="numeric" value={r.quantity} onChange={(e) => updReq(i, { quantity: e.target.value.replace(/\D/g, "") })} />
               <Select value={r.shift_hours} onValueChange={(v) => updReq(i, { shift_hours: v })}>
                 <SelectTrigger aria-label="Shift"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="8">8 h</SelectItem><SelectItem value="10">10 h</SelectItem><SelectItem value="12">12 h</SelectItem></SelectContent>
+                <SelectContent><DutyHoursSelectItems current={r.shift_hours} unit=" h" /></SelectContent>
               </Select>
               <Input className="col-span-2 sm:col-span-4" placeholder="Special asks (optional)" value={r.notes} onChange={(e) => updReq(i, { notes: e.target.value })} />
             </div>

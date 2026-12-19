@@ -1,3 +1,4 @@
+import { normShift } from "@/lib/shift-resources";
 // "Apply a Control Center formula change to existing contracts" — the maths.
 //
 // For one contract role: put the master's formula on the lines linked to that master, then
@@ -116,7 +117,7 @@ export async function loadMasterUsage(m: MasterFormula): Promise<RoleUsage[]> {
       roleKey: r.role_key ? String(r.role_key) : null,
       serviceTypeId: r.service_type_id ? String(r.service_type_id) : "",
       quantity: Number(r.quantity ?? 1),
-      shiftHours: ([8, 10, 12].includes(Number(r.shift_hours ?? 8)) ? Number(r.shift_hours ?? 8) : 8) as 8 | 10 | 12,
+      shiftHours: normShift(r.shift_hours ?? 8),
       components: Array.isArray(r.components) ? (r.components as ResourceComponent[]) : [],
       payrollDayBaseId: r.payroll_day_base_id ? String(r.payroll_day_base_id) : null,
       billingDayBaseId: r.billing_day_base_id ? String(r.billing_day_base_id) : null,

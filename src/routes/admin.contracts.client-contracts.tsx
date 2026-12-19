@@ -1,3 +1,5 @@
+import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
+import { normShift } from "@/lib/shift-resources";
 import { normalizeBaseComponents, normalizeFormulaLineBases } from "@/lib/base-components";
 import { ClientView, ContractEditAccess } from "@/components/sales/ClientView";
 import { ClientRecordDialog } from "@/components/ClientRecordView";
@@ -483,7 +485,7 @@ export function cloneContractResource(resource: ContractResource): ContractResou
     roleKey: resource.roleKey ?? null,
     serviceTypeId: resource.serviceTypeId,
     quantity: Number(resource.quantity) || 1,
-    shiftHours: ([8,10,12].includes(Number(Number(resource.shiftHours))) ? (Number(Number(resource.shiftHours)) as 8 | 10 | 12) : 8),
+    shiftHours: normShift(Number(Number(resource.shiftHours))),
     components: (resource.components ?? []).map((c) => ({
       ...c,
       amount: Number(c.amount) || 0,
@@ -1477,7 +1479,7 @@ export function contractResourceToRow(r: ContractResource) {
     role_key: r.roleKey || null,
     service_type_id: r.serviceTypeId || null,
     quantity: r.quantity,
-    shift_hours: ([8,10,12].includes(Number(r.shiftHours)) ? (Number(r.shiftHours) as 8 | 10 | 12) : 8),
+    shift_hours: normShift(Number(r.shiftHours)),
     components: r.components,
     gross: r.components.reduce((s, c) => s + (Number(c.amount) || 0), 0),
     payroll_day_base_id: r.payrollDayBaseId || null,
@@ -1515,7 +1517,7 @@ export function mapContractResourceRow(r: Record<string, unknown>): ContractReso
         roleKey: r.role_key ? String(r.role_key) : null,
         serviceTypeId: r.service_type_id ? String(r.service_type_id) : "",
         quantity: Number(r.quantity ?? 1),
-        shiftHours: ([8,10,12].includes(Number(Number(r.shift_hours ?? 8))) ? (Number(Number(r.shift_hours ?? 8)) as 8 | 10 | 12) : 8),
+        shiftHours: normShift(Number(Number(r.shift_hours ?? 8))),
         components: Array.isArray(r.components)
           ? (r.components as ResourceComponent[])
           : [],
@@ -3047,7 +3049,7 @@ async function exportContractToXlsx(contract: ClientContract): Promise<void> {
     designation_id: r.designation_id ? String(r.designation_id) : "",
     service_type_id: r.service_type_id ? String(r.service_type_id) : "",
     quantity: Number(r.quantity ?? 1),
-    shift_hours: ([8,10,12].includes(Number(Number(r.shift_hours ?? 8))) ? (Number(Number(r.shift_hours ?? 8)) as 8 | 10 | 12) : 8),
+    shift_hours: normShift(Number(Number(r.shift_hours ?? 8))),
     payroll_day_base_id: r.payroll_day_base_id ? String(r.payroll_day_base_id) : "",
     components_json: JSON.stringify(r.components ?? []),
     benefits_json: JSON.stringify(r.benefits ?? []),
@@ -3271,7 +3273,7 @@ async function importContractFromXlsx(buf: ArrayBuffer): Promise<{
     designationId: String(r.designation_id ?? ""),
     serviceTypeId: String(r.service_type_id ?? ""),
     quantity: Number(r.quantity ?? 1) || 1,
-    shiftHours: ([8,10,12].includes(Number(Number(r.shift_hours ?? 8))) ? (Number(Number(r.shift_hours ?? 8)) as 8 | 10 | 12) : 8),
+    shiftHours: normShift(Number(Number(r.shift_hours ?? 8))),
     payrollDayBaseId: r.payroll_day_base_id ? String(r.payroll_day_base_id) : null,
     billingDayBaseId: r.billing_day_base_id ? String(r.billing_day_base_id) : null,
         invoicePresentCap: r.invoice_present_cap === true,
@@ -7101,7 +7103,7 @@ export function ResourceFormDialog({
           roleKey: roleKey || null,
           serviceTypeId,
           quantity: Number.parseInt(quantity, 10) || 1,
-          shiftHours: ([8, 10, 12].includes(Number.parseInt(shiftHours, 10)) ? (Number.parseInt(shiftHours, 10) as 8 | 10 | 12) : 8),
+          shiftHours: normShift(Number.parseInt(shiftHours, 10)),
           components,
           payrollDayBaseId: payrollDayBaseId || null,
           billingDayBaseId: billingDayBaseId || null,
@@ -7822,7 +7824,7 @@ export function ResourceFormDialog({
       roleKey: roleKey || null,
       serviceTypeId,
       quantity: q,
-      shiftHours: ([8, 10, 12].includes(Number.parseInt(shiftHours, 10)) ? (Number.parseInt(shiftHours, 10) as 8 | 10 | 12) : 8),
+      shiftHours: normShift(Number.parseInt(shiftHours, 10)),
       components: saved.components,
       payrollDayBaseId: payrollDayBaseId || null,
       billingDayBaseId: billingDayBaseId || null,
@@ -7863,7 +7865,7 @@ export function ResourceFormDialog({
       roleKey: roleKey || null,
       serviceTypeId,
       quantity: isWages ? 1 : parseInt(quantity, 10) || 1,
-      shiftHours: ([8, 10, 12].includes(Number.parseInt(shiftHours, 10)) ? (Number.parseInt(shiftHours, 10) as 8 | 10 | 12) : 8),
+      shiftHours: normShift(Number.parseInt(shiftHours, 10)),
       components: saved.components,
       payrollDayBaseId: payrollDayBaseId || null,
       billingDayBaseId: billingDayBaseId || null,
@@ -8322,8 +8324,7 @@ export function ResourceFormDialog({
                   <SelectValue placeholder="Select shift" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="8">8 hours</SelectItem>
-                  <SelectItem value="10">10 hours</SelectItem>                  <SelectItem value="12">12 hours</SelectItem>
+                  <DutyHoursSelectItems current={shiftHours} />
                 </SelectContent>
               </Select>
             </Field>
@@ -9125,8 +9126,8 @@ export function ResourceFormDialog({
                       </div>
                       <p className="text-[11px] text-muted-foreground">
                         Payroll pays the ED rate per hour for each Extra Duty hour (
-                        {([8, 10, 12].includes(Number.parseInt(shiftHours, 10)) ? (Number.parseInt(shiftHours, 10) as 8 | 10 | 12) : 8)} h duty = ₹
-                        {((([8,10,12].includes(Number(Number(otHourlyRate) || 0) * (Number.parseInt(shiftHours, 10))) ? (Number(Number(otHourlyRate) || 0) * (Number.parseInt(shiftHours, 10)) as 8 | 10 | 12) : 8))).toFixed(2)}
+                        {normShift(Number.parseInt(shiftHours, 10))} h duty = ₹
+                        {((Number(otHourlyRate) || 0) * normShift(Number.parseInt(shiftHours, 10))).toFixed(2)}
                         ). The invoice bills ED rate + ESIC per hour.
                       </p>
                     </div>

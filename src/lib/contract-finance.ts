@@ -3,7 +3,7 @@ import { fetchForIds, fetchInChunks } from "@/lib/supabase-batch";
 import { getReference } from "@/lib/reference-data";
 import { fetchAllRevisions, fetchContractResources } from "@/lib/invoice-engine-bulk";
 import type { PayrollDayBaseLike } from "@/lib/payroll-days";
-import { fetchPostingShifts, shiftKey } from "@/lib/shift-resources";
+import { fetchPostingShifts, shiftKey, normShift } from "@/lib/shift-resources";
 import { invoiceExtraDutyRate } from "@/lib/invoice-duty-rates";
 import { contractMonthlyBilling } from "@/lib/contract-rate-display";
 import { isMgmtFeeLine, isRelieverLine } from "@/lib/contract-billing-addons";
@@ -66,7 +66,7 @@ export type UnitFinance = {
   /** `${designationId}|8|12` -> rate, for contracts with both duty lengths. */
   byDesignationShift: Map<string, ResourceRate>;
   /** candidate_id -> duty length set on their posting at this unit. */
-  postingShift: Map<string, 8 | 10 | 12>;
+  postingShift: Map<string, number>;
   /** Weighted average rate, used when an employee's designation is not on the contract. */
   fallback: ResourceRate | null;
 };
@@ -223,7 +223,7 @@ export async function fetchUnitFinance(
     getReference<Record<string, unknown>>("payrollDayBases").then((data) => ({ data }), () => ({ data: null })),
     // Same failure handling as before: a failed read leaves billing divisors unset.
     getReference<Record<string, unknown>>("billingDayBases").then((data) => ({ data }), () => ({ data: null })),
-    options.postingShifts === false ? Promise.resolve(new Map<string, 8 | 10 | 12>()) : fetchPostingShifts(Array.from(contractByUnit.keys())),
+    options.postingShifts === false ? Promise.resolve(new Map<string, number>()) : fetchPostingShifts(Array.from(contractByUnit.keys())),
     knownCodes && ids.every((id) => knownCodes.has(id))
       ? Promise.resolve(ids.map((id) => ({ id, code: knownCodes.get(id) ?? null })))
       : fetchInChunks<{ id: string; code: string | null }>(ids, (chunk, from, to) =>
@@ -289,7 +289,7 @@ export async function fetchUnitFinance(
       designationId: (r.designation_id as string) ?? null,
       designationName: (r.designation_id ? desigMap.get(r.designation_id as string) : undefined) || "Resource",
       quantity: Number(r.quantity) || 0,
-      shiftHours: ([8,10,12].includes(Number(Number(r.shift_hours))) ? (Number(Number(r.shift_hours)) as 8 | 10 | 12) : 8),
+      shiftHours: normShift(Number(Number(r.shift_hours))),
       grossRate: Math.round(grossRate * 100) / 100,
       deductionRate: Math.round(deductionRate * 100) / 100,
       netRate: Math.round(Math.max(0, grossRate - deductionRate) * 100) / 100,
@@ -342,7 +342,7 @@ export async function fetchUnitFinance(
       if (!byDesignation.has(r.designationId)) byDesignation.set(r.designationId, r);
       byDesignationShift.set(shiftKey(r.designationId, r.shiftHours), r);
     }
-    const postingShift = new Map<string, 8 | 10 | 12>();
+    const postingShift = new Map<string, number>();
     for (const [k, v] of postingShifts) {
       const [u, cid] = k.split("|");
       if (u === unitId) postingShift.set(cid, v);

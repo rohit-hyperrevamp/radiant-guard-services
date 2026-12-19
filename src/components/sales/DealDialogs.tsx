@@ -1,3 +1,4 @@
+import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 // Deal-page dialogs. Each one is a single step of the deal with one obvious button; every save is
 // one crm_* database call so nothing is left half done.
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -146,7 +147,7 @@ export function ProposalEditorDialog({
                   <Field label="Shift">
                     <Select value={l.shift_hours} onValueChange={(v) => upd(l.key, { shift_hours: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent><SelectItem value="8">8 hours</SelectItem><SelectItem value="10">10 hours</SelectItem><SelectItem value="12">12 hours</SelectItem></SelectContent>
+                      <SelectContent><DutyHoursSelectItems current={l.shift_hours} /></SelectContent>
                     </Select>
                   </Field>
                   {/* One number for the client: the monthly price per person. Salary and the pay

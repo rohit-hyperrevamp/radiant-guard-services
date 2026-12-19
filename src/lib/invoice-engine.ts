@@ -36,7 +36,7 @@ import {
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
 import { exactDayRateFor, invoiceDayFormulaRate, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, type ExtraDutyOrigin, doubleShiftDays, DOUBLE_SHIFT_LINE_KIND, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { fetchAttendanceEntriesForPeriod, fetchExtraDutyOrigins, withExtraDutyOrigins, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
-import { normShift, shiftKey } from "@/lib/shift-resources";
+import { normShift, shiftKey, isDutyHours } from "@/lib/shift-resources";
 import { applyRateRevisionsWith, fetchRevisions, rateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
 import { formulaMasterIds, hydrateFormulasWith, type FormulaMaster } from "@/lib/contract-hydrate";
 import { refreshBillingAddOns } from "@/lib/contract-billing-addons";
@@ -355,7 +355,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
     invoiceEdPerHour: r.invoice_ed_per_hour === true,
     invoiceDayRateFormula: (r.invoice_day_rate_formula as string | null | undefined) ?? null,
     invoiceEdLabel: (r.invoice_ed_label as string | null | undefined) ?? null,
-    otShiftHours: ([8, 10, 12].includes(Number(r.shift_hours)) ? (Number(r.shift_hours) as 8 | 10 | 12) : 8),
+    otShiftHours: normShift(Number(r.shift_hours)),
     otEsi: normalizeOtEsi(r.ot_esi),
     roundOffFinal: r.round_off_final === true,
     roundOffTotals: (r.round_off_totals ?? {}) as Record<string, boolean>,
@@ -417,7 +417,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
   const lineFor = (cid: string, rawDid: string, lineShift?: number) => {
     const did = resolveContractDesignation(rawDid, resourceByDesignation.keys(), (id) => desigMap.get(id));
     const offered = shiftsByDesignation.get(did);
-    const wanted = [8, 10, 12].includes(Number(lineShift)) ? lineShift : postingShift.get(cid);
+    const wanted = isDutyHours(Number(lineShift)) ? lineShift : postingShift.get(cid);
     const shift = wanted && offered?.has(wanted) ? wanted : (shiftForDesignationDefault.get(did) ?? 8);
     const sk = shiftKey(did, shift);
     return {

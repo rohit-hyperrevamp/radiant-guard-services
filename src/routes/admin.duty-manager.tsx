@@ -1,3 +1,5 @@
+import { isDutyHours } from "@/lib/shift-resources";
+import { DUTY_TYPES_KEY } from "@/lib/duty-hours";
 import { LongText } from "@/components/LongText";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
@@ -51,7 +53,7 @@ type Duty = {
   enabled: boolean;
 };
 
-const QK = ["admin", "duties"] as const;
+const QK = DUTY_TYPES_KEY;
 
 function rowToDuty(r: Record<string, unknown>): Duty {
   return {
@@ -151,7 +153,7 @@ function DutyManagerPage() {
     <div>
       <PageHeader
         title="Duties"
-        description="Define duty types (e.g. 8 hrs, 12 hrs) used across rosters and payroll."
+        description="Define duty types (e.g. 8 hrs, 9 hrs, 12 hrs) used across rosters and payroll. Every enabled length is offered in contract roles, postings and attendance."
         crumbs={[{ label: "Control Center", to: "/admin/control-center" }, { label: "Duties" }]}
       />
 
@@ -399,8 +401,9 @@ function DutyFormDialog({
             <Label>Hours</Label>
             <Input
               type="number"
-              min={0}
-              step="0.5"
+              min={1}
+              max={24}
+              step="1"
               value={hours}
               onChange={(e) => setHours(e.target.value)}
               placeholder="8"
@@ -430,6 +433,10 @@ function DutyFormDialog({
           <Button
             disabled={saving}
             onClick={async () => {
+              if (!isDutyHours(Number(hours))) {
+                toast.error("Duty hours must be a whole number from 1 to 24");
+                return;
+              }
               setSaving(true);
               const err = await onSubmit({
                 name,

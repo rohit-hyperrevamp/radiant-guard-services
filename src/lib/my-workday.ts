@@ -1,3 +1,4 @@
+import { normShift } from "@/lib/shift-resources";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -47,7 +48,7 @@ export function useMyWorkday(enabled = true) {
 export function shiftHoursForPunch(wd: MyWorkday | null | undefined, unitId: string | null | undefined): number {
   const byUnit = unitId ? wd?.shift_by_unit?.[unitId] : undefined;
   const hours = Number(byUnit ?? wd?.shift_hours ?? 8);
-  return hours === 12 ? 12 : 8;
+  return normShift(hours, 8);
 }
 
 /** Current time (server-corrected), re-rendering every `intervalMs` while `active`. */

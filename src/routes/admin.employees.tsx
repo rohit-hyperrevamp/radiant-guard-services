@@ -1,3 +1,5 @@
+import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
+import { normShift } from "@/lib/shift-resources";
 import { matchesSearch as matchesSearchText, buildSearchHay, compileSearch, type SearchHay, rankBySearch } from "@/lib/search-match";
 import { EmployeeRowActions } from "@/components/EmployeeRowActions";
 import { requestEmployeeStatusAction } from "@/lib/employee-status-action";
@@ -594,14 +596,13 @@ function InlineWageEditor({
           <Label className="text-xs">Shift Hours *</Label>
           <Select
             value={String(value.shiftHours ?? 8)}
-            onValueChange={(v) => patch({ shiftHours: v === "12" ? 12 : 8 })}
+            onValueChange={(v) => patch({ shiftHours: normShift(v) })}
           >
             <SelectTrigger className="h-10 rounded-lg">
               <SelectValue placeholder="Select shift" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="8">8 hours</SelectItem>
-              <SelectItem value="10">10 hours</SelectItem>              <SelectItem value="12">12 hours</SelectItem>
+              <DutyHoursSelectItems current={value.shiftHours} />
             </SelectContent>
           </Select>
         </div>
@@ -6597,7 +6598,7 @@ function CandidateWizard({
           roleKey: null,
           serviceTypeId: "",
           quantity: 1,
-          shiftHours: ([8,10,12].includes(Number(Number(row.shift_hours))) ? (Number(Number(row.shift_hours)) as 8 | 10 | 12) : 8),
+          shiftHours: normShift(Number(Number(row.shift_hours))),
           payrollDayBaseId: (row.payroll_day_base_id as string) ?? null,
           components: (row.components as ContractResource["components"]) ?? [],
           benefits: (row.benefits as ContractResource["benefits"]) ?? [],

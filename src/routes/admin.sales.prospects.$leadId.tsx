@@ -1,3 +1,4 @@
+import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ContractCopySection } from "@/components/ContractCopySection";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -410,7 +411,7 @@ function RequirementsCard({ leadId, locked }: { leadId: string; locked: boolean 
             <Input disabled={locked} aria-label="People" inputMode="numeric" value={r.quantity} onChange={(e) => upd(r.key, { quantity: e.target.value.replace(/\D/g, "") })} />
             <Select disabled={locked} value={r.shift_hours} onValueChange={(v) => upd(r.key, { shift_hours: v })}>
               <SelectTrigger aria-label="Shift"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="8">8 h</SelectItem><SelectItem value="10">10 h</SelectItem><SelectItem value="12">12 h</SelectItem></SelectContent>
+              <SelectContent><DutyHoursSelectItems current={r.shift_hours} unit=" h" /></SelectContent>
             </Select>
             {!locked && <Button size="icon" variant="ghost" aria-label="Remove" onClick={() => setRows(list.filter((x) => x.key !== r.key))}><Trash2 className="h-4 w-4" /></Button>}
             <Input disabled={locked} className="col-span-2 sm:col-span-5" placeholder="Special asks (optional)" value={r.notes} onChange={(e) => upd(r.key, { notes: e.target.value })} />
