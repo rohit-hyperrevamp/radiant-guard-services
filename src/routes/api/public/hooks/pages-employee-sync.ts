@@ -75,21 +75,33 @@ async function signIn(email: string, password: string): Promise<PagesClient> {
     bearer = j.token ?? j.access_token ?? j.data?.token ?? "";
     if (!r2.ok || !bearer) throw new Error(`Pages sign-in failed (${r1.status}/${r2.status})`);
   }
+  // Pages allows 100 API requests a minute: keep ≥ 650 ms between calls, wait out a 429.
+  let lastCall = 0;
+  const pause = (ms: number) => new Promise((res) => setTimeout(res, ms));
   return async (path: string) => {
-    const r = await fetch(`${BASE}${path}`, {
-      headers: {
-        ...common,
-        Referer: `${BASE}/dashboard`,
-        Cookie: jar.header(),
-        "X-XSRF-TOKEN": jar.xsrf(),
-        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
-      },
-    });
-    jar.take(r);
-    if (r.status === 401 || r.status === 419)
-      throw new Error("Pages session refused (sign-in details?)");
-    if (!r.ok) throw new Error(`Pages ${path.split("?")[0]} failed (${r.status})`);
-    return r.json();
+    for (let attempt = 0; ; attempt++) {
+      const wait = lastCall + 650 - Date.now();
+      if (wait > 0) await pause(wait);
+      lastCall = Date.now();
+      const r = await fetch(`${BASE}${path}`, {
+        headers: {
+          ...common,
+          Referer: `${BASE}/dashboard`,
+          Cookie: jar.header(),
+          "X-XSRF-TOKEN": jar.xsrf(),
+          ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+        },
+      });
+      jar.take(r);
+      if (r.status === 429 && attempt < 3) {
+        await pause(20_000);
+        continue;
+      }
+      if (r.status === 401 || r.status === 419)
+        throw new Error("Pages session refused (sign-in details?)");
+      if (!r.ok) throw new Error(`Pages ${path.split("?")[0]} failed (${r.status})`);
+      return r.json();
+    }
   };
 }
 
