@@ -1,4 +1,5 @@
 import { WorkTeamMap } from '@/components/WorkTeamMap';
+import { OfflineWait, RecoveryLoader, useErrorRecovery } from "@/components/ErrorRecovery";
 import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
 import { DepartmentTeamCard } from '@/components/DepartmentTeamCard';
 import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
@@ -216,7 +217,10 @@ function PeopleInsightsCards({ roleKeys }: { roleKeys?: readonly string[] }) {
 }
 
 /** Active field officers — the operations headcount that matters. */
-function DashboardErrorState({ error }: import("@tanstack/react-router").ErrorComponentProps) {
+function DashboardErrorState({ error, reset }: import("@tanstack/react-router").ErrorComponentProps) {
+  const recovery = useErrorRecovery(error, reset);
+  if (recovery === "offline" && typeof navigator !== "undefined" && !navigator.onLine) return <OfflineWait />;
+  if (recovery !== "show") return <RecoveryLoader />;
   return (
     <div className="mx-auto max-w-md p-6 text-center">
       <h1 className="text-lg font-semibold">Dashboard could not load</h1>

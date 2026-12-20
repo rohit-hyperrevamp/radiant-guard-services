@@ -32,6 +32,7 @@ import { checkEmploymentAccess } from "@/lib/auth";
 
 import { NativeAppLock } from "@/components/NativeAppLock";
 import { ImpersonationBanner } from "@/components/ImpersonationControls";
+import { OfflineWait, useErrorRecovery } from "@/components/ErrorRecovery";
 
 
 function NotFoundComponent() {
@@ -56,36 +57,10 @@ function NotFoundComponent() {
   );
 }
 
-const STALE_RELOAD_KEY = "radiant.stale-build-reload";
-
-function isStaleBuildError(error: unknown): boolean {
-  const message = `${(error as Error)?.name}: ${(error as Error)?.message}`.toLowerCase();
-  return (
-    message.includes("chunkloaderror") ||
-    message.includes("dynamically imported module") ||
-    message.includes("failed to fetch module script") ||
-    message.includes("importing a module script failed") ||
-    message.includes("unable to preload css")
-  );
-}
-
-/** A page's code file failed to load and we have not just reloaded for it: reload quietly. */
-function willReloadForStaleBuild(error: unknown): boolean {
-  if (typeof window === "undefined" || !isStaleBuildError(error)) return false;
-  const lastReload = Number(window.sessionStorage.getItem(STALE_RELOAD_KEY) ?? 0);
-  return Date.now() - lastReload >= 30_000;
-}
-
-function ErrorComponent({ error }: import("@tanstack/react-router").ErrorComponentProps) {
-  console.error(error);
-  // Decided once per error so the spinner does not flip to the error card after the key is written.
-  const [reloading] = useState(() => willReloadForStaleBuild(error));
-
-  useEffect(() => {
-    if (!reloading) return;
-    window.sessionStorage.setItem(STALE_RELOAD_KEY, String(Date.now()));
-    window.location.reload();
-  }, [reloading]);
+function ErrorComponent({ error, reset }: import("@tanstack/react-router").ErrorComponentProps) {
+  const recovery = useErrorRecovery(error, reset);
+  const reloading = recovery !== "show";
+  if (recovery === "offline" && typeof navigator !== "undefined" && !navigator.onLine) return <OfflineWait />;
 
   if (reloading) {
     // Reload in progress: show a quiet loader, never the error card (it flashed in the phone app).

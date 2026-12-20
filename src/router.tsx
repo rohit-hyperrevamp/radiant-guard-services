@@ -3,14 +3,15 @@ import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
 import { PageSkeleton } from "@/components/Skeletons";
 
-const STALE_BUILD_RELOAD_KEY = "radiant.stale-build-reload";
+import { takeAttempt } from "@/lib/error-recovery";
+
+// Same budget as the root error screen: at most 2 quiet reloads in 2 minutes.
+const STALE_BUILD_RELOAD_KEY = "radiant.stale-build-reloads";
 
 if (typeof window !== "undefined") {
   window.addEventListener("vite:preloadError", (event) => {
     event.preventDefault();
-    const lastReload = Number(window.sessionStorage.getItem(STALE_BUILD_RELOAD_KEY) ?? 0);
-    if (Date.now() - lastReload < 30_000) return;
-    window.sessionStorage.setItem(STALE_BUILD_RELOAD_KEY, String(Date.now()));
+    if (!takeAttempt(window.sessionStorage, STALE_BUILD_RELOAD_KEY, 2, 120_000, Date.now())) return;
     window.location.reload();
   });
 }
