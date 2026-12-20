@@ -4169,6 +4169,8 @@ function ClientContractsPage() {
             }
             await persistResources(contractId, resources);
             await qc.invalidateQueries({ queryKey: ["admin", "contract-resources", contractId] });
+            // The client / contract view (ClientView) reads roles and dated rates under "crm","client".
+            void qc.invalidateQueries({ queryKey: ["crm", "client"] });
             await qc.invalidateQueries({ queryKey: ["contract-designation-follow-up"] });
             // Payroll / invoice pages recompute from the edited contract.
             void qc.invalidateQueries({ queryKey: ["payroll-register-compute"] });
@@ -9726,6 +9728,7 @@ export function ContractEditDialogById({ contractId, onClose, onSaved }: { contr
           await persistResources(contractId, resources);
           await qc.invalidateQueries({ queryKey: ["admin", "contract-resources", contractId] });
           void qc.invalidateQueries({ queryKey: ["contract-edit-one", contractId] });
+          void qc.invalidateQueries({ queryKey: ["crm", "client"] });
           void qc.invalidateQueries({ queryKey: ["payroll-register-compute"] });
           void qc.invalidateQueries({ queryKey: ["invoice-compute"] });
           void qc.invalidateQueries({ queryKey: ["dashboard-pnl"] });
