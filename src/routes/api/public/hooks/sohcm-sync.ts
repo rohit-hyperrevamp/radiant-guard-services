@@ -79,7 +79,14 @@ export const Route = createFileRoute("/api/public/hooks/sohcm-sync")({
             password = cr?.password ?? "";
           }
           if (!password) throw new Error("SmartApp sign-in not configured");
-          const rows = parseCsv(await fetchExport(date, password));
+          // SmartApp's export fails now and then (nightly runs failed Oct–Dec while a manual
+          // run minutes later worked): sign in again and retry before giving up.
+          let csv = "";
+          for (let attempt = 1; ; attempt++) {
+            try { csv = await fetchExport(date, password); break; }
+            catch (e) { if (attempt >= 3) throw e; await new Promise((r) => setTimeout(r, 8000)); }
+          }
+          const rows = parseCsv(csv);
           const h = rows.shift() ?? [];
           const col = (n: string) => h.indexOf(n);
           const cCode = col("Employee Code"), cName = col("Employee Name"), cLoc = col("Location"), cIn = col("In Time"), cOut = col("Out Time");
