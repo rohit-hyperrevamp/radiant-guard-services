@@ -10,10 +10,10 @@ import viteReact from "@vitejs/plugin-react";
 // configuration for both preview and production instead of allowing preview to
 // silently connect to a another empty database.
 const PRODUCTION_SUPABASE_CLIENT = {
-  VITE_SUPABASE_PROJECT_ID: "yimpxawqoarprhtxapie",
-  VITE_SUPABASE_URL: "https://yimpxawqoarprhtxapie.supabase.co",
+  VITE_SUPABASE_PROJECT_ID: "ujgmlolzokbwubthqqal",
+  VITE_SUPABASE_URL: "https://ujgmlolzokbwubthqqal.supabase.co",
   VITE_SUPABASE_PUBLISHABLE_KEY:
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlpbXB4YXdxb2FycHJodHhhcGllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc3NTgyMzYsImV4cCI6MjEwMzMzNDIzNn0.6MaMS-my38sgzBhVkYJ0-GNT7SMIhy3C61gKNmFKq1o",
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVqZ21sb2x6b2tid3VidGhxcWFsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3Mjc5NjAsImV4cCI6MjExMzMwMzk2MH0.6dmF3ZmkTPMcOWzDjD4Cex7LHxynY89LCf1fasKQWxs",
 };
 
 const define = {

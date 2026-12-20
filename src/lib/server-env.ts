@@ -8,10 +8,10 @@
 // Called from `src/server.ts` on every request entry, so it runs ahead of every
 // server function and SSR render. Never imported by browser code.
 export const PRODUCTION_SUPABASE: Record<string, string> = {
-  SUPABASE_PROJECT_ID: "yimpxawqoarprhtxapie",
-  SUPABASE_URL: "https://yimpxawqoarprhtxapie.supabase.co",
+  SUPABASE_PROJECT_ID: "ujgmlolzokbwubthqqal",
+  SUPABASE_URL: "https://ujgmlolzokbwubthqqal.supabase.co",
   SUPABASE_PUBLISHABLE_KEY:
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlpbXB4YXdxb2FycHJodHhhcGllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc3NTgyMzYsImV4cCI6MjEwMzMzNDIzNn0.6MaMS-my38sgzBhVkYJ0-GNT7SMIhy3C61gKNmFKq1o",
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVqZ21sb2x6b2tid3VidGhxcWFsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3Mjc5NjAsImV4cCI6MjExMzMwMzk2MH0.6dmF3ZmkTPMcOWzDjD4Cex7LHxynY89LCf1fasKQWxs",
 };
 
 /** Service-role key from the runtime environment (bracket access so builds never inline it). */
