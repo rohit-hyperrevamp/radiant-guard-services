@@ -27,6 +27,33 @@ function createSupabaseClient() {
   });
 }
 
+/**
+ * When the app moves to another Supabase project (20-Dec: Singapore → Mumbai), a browser
+ * still holds the old project's login, which the new project cannot accept. The app keeps
+ * "radiant.auth" until a manual Log out, so without this the page would wait forever.
+ * If a login of another project is stored and none of this one, forget it and every
+ * cached row (old signed links, old IDs) so the person lands on the login screen.
+ */
+function forgetOtherProjectLogin(url: string) {
+  try {
+    const ref = new URL(url).hostname.split('.')[0];
+    const mine = `sb-${ref}-auth-token`;
+    const ls = window.localStorage;
+    const keys = Object.keys(ls);
+    const others = keys.filter((k) => /^sb-[a-z0-9]+-auth-token/.test(k) && !k.startsWith(mine));
+    if (others.length === 0 || ls.getItem(mine)) return;
+    const cached = /^(sb-|radiant|rbac:|fo-snap|contract-designation)/;
+    for (const store of [ls, window.sessionStorage]) {
+      for (const k of Object.keys(store)) if (cached.test(k)) store.removeItem(k);
+    }
+  } catch { /* Storage unavailable: nothing to forget. */ }
+}
+
+// Runs when this module loads, before auth.ts reads its stored login.
+if (typeof window !== 'undefined' && import.meta.env.VITE_SUPABASE_URL) {
+  forgetOtherProjectLogin(import.meta.env.VITE_SUPABASE_URL);
+}
+
 let _supabase: ReturnType<typeof createSupabaseClient> | undefined;
 
 // Import the supabase client like this:
