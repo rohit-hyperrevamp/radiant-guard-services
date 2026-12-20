@@ -85,6 +85,17 @@ function rowOn(res: Row, revs: Row[], day: string): { row: Row; rev: Row | null 
   return best ? { row: withRev(res, best), rev: best } : { row: res, rev: null };
 }
 
+/** A reliever line the salary pays out as an earning (gross), not a billing add-on. */
+export function salaryPaysReliever(lines: { components?: { name?: unknown }[]; benefits?: { name?: unknown }[] } | null | undefined): boolean {
+  return [...(lines?.components ?? []), ...(lines?.benefits ?? [])].some(
+    (l) => {
+      const n = String(l?.name ?? "");
+      // "EPF 12% (Basic+…+Reliever)" or "Service Charge (Total + Reliever)" only name a base.
+      return /reliev/i.test(n) && !/\b(?:e[er]\s*)?(?:epf|pf|esic?|lwf)\b|fee|service|management|agency|\(/i.test(n);
+    },
+  );
+}
+
 function ratesOf(row: Row, allowanceTypes: ReturnType<typeof useAllowanceTypes>) {
   const resource = mapContractResourceRow(row);
   const totals = contractBillingTotals(resource as never);
@@ -92,7 +103,10 @@ function ratesOf(row: Row, allowanceTypes: ReturnType<typeof useAllowanceTypes>)
   const salary = sal ? settleSalaryLines(sal, allowanceTypes) : null;
   // Reliever charge is paid out to the relievers who cover offs — it is a cost, never profit.
   // Only the management fee (and any line where salary is set below billing) is margin.
-  const reliever = Math.round((Number(totals.reliever) || 0) * 100) / 100;
+  // When the salary already pays the reliever as an earning (placed in gross), that pay IS the
+  // reliever cost — adding the billing reliever again would count it twice.
+  const billedReliever = Math.round((Number(totals.reliever) || 0) * 100) / 100;
+  const reliever = salary && salaryPaysReliever(salary.lines) ? 0 : billedReliever;
   const cost = salary ? Math.round((salary.cost + reliever) * 100) / 100 : null;
   return { resource, totals, billing: totals.final, salary, reliever, cost };
 }
