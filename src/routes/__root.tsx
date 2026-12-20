@@ -33,6 +33,7 @@ import { checkEmploymentAccess } from "@/lib/auth";
 import { NativeAppLock } from "@/components/NativeAppLock";
 import { ImpersonationBanner } from "@/components/ImpersonationControls";
 import { OfflineWait, useErrorRecovery } from "@/components/ErrorRecovery";
+import { startSmoothScroll } from "@/lib/smooth-scroll";
 
 
 function NotFoundComponent() {
@@ -174,6 +175,20 @@ function RootComponent() {
   const [cacheReady, setCacheReady] = useState(false);
 
   const router = useRouter();
+
+  // Smooth wheel scrolling on computers; phones keep native momentum.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let alive = true;
+    void startSmoothScroll().then((s) => {
+      if (alive) stop = s;
+      else s();
+    });
+    return () => {
+      alive = false;
+      stop?.();
+    };
+  }, []);
 
   // Notification taps navigate in-app through the router (never a hard page
   // load), so an unknown deep link falls back to home instead of a 404 page.
