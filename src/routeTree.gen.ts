@@ -161,6 +161,7 @@ import { Route as AdminSalesProspectsLeadIdRouteImport } from './routes/admin.sa
 import { Route as ApiPublicHooksAlertcheckinSyncRouteImport } from './routes/api/public/hooks/alertcheckin-sync'
 import { Route as ApiPublicHooksDailyPeoplePingsRouteImport } from './routes/api/public/hooks/daily-people-pings'
 import { Route as ApiPublicHooksFinanceRefreshRouteImport } from './routes/api/public/hooks/finance-refresh'
+import { Route as ApiPublicHooksPagesEmployeeSyncRouteImport } from './routes/api/public/hooks/pages-employee-sync'
 import { Route as ApiPublicHooksPresenceChecksRouteImport } from './routes/api/public/hooks/presence-checks'
 import { Route as ApiPublicHooksSohcmSyncRouteImport } from './routes/api/public/hooks/sohcm-sync'
 import { Route as ApiPublicNativePushRouteImport } from './routes/api/public/native/push'
@@ -968,6 +969,12 @@ const ApiPublicHooksFinanceRefreshRoute =
     path: '/api/public/hooks/finance-refresh',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksPagesEmployeeSyncRoute =
+  ApiPublicHooksPagesEmployeeSyncRouteImport.update({
+    id: '/api/public/hooks/pages-employee-sync',
+    path: '/api/public/hooks/pages-employee-sync',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksPresenceChecksRoute =
   ApiPublicHooksPresenceChecksRouteImport.update({
     id: '/api/public/hooks/presence-checks',
@@ -1147,6 +1154,7 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/alertcheckin-sync': typeof ApiPublicHooksAlertcheckinSyncRoute
   '/api/public/hooks/daily-people-pings': typeof ApiPublicHooksDailyPeoplePingsRoute
   '/api/public/hooks/finance-refresh': typeof ApiPublicHooksFinanceRefreshRoute
+  '/api/public/hooks/pages-employee-sync': typeof ApiPublicHooksPagesEmployeeSyncRoute
   '/api/public/hooks/presence-checks': typeof ApiPublicHooksPresenceChecksRoute
   '/api/public/hooks/sohcm-sync': typeof ApiPublicHooksSohcmSyncRoute
   '/api/public/native/push': typeof ApiPublicNativePushRoute
@@ -1301,6 +1309,7 @@ export interface FileRoutesByTo {
   '/api/public/hooks/alertcheckin-sync': typeof ApiPublicHooksAlertcheckinSyncRoute
   '/api/public/hooks/daily-people-pings': typeof ApiPublicHooksDailyPeoplePingsRoute
   '/api/public/hooks/finance-refresh': typeof ApiPublicHooksFinanceRefreshRoute
+  '/api/public/hooks/pages-employee-sync': typeof ApiPublicHooksPagesEmployeeSyncRoute
   '/api/public/hooks/presence-checks': typeof ApiPublicHooksPresenceChecksRoute
   '/api/public/hooks/sohcm-sync': typeof ApiPublicHooksSohcmSyncRoute
   '/api/public/native/push': typeof ApiPublicNativePushRoute
@@ -1461,6 +1470,7 @@ export interface FileRoutesById {
   '/api/public/hooks/alertcheckin-sync': typeof ApiPublicHooksAlertcheckinSyncRoute
   '/api/public/hooks/daily-people-pings': typeof ApiPublicHooksDailyPeoplePingsRoute
   '/api/public/hooks/finance-refresh': typeof ApiPublicHooksFinanceRefreshRoute
+  '/api/public/hooks/pages-employee-sync': typeof ApiPublicHooksPagesEmployeeSyncRoute
   '/api/public/hooks/presence-checks': typeof ApiPublicHooksPresenceChecksRoute
   '/api/public/hooks/sohcm-sync': typeof ApiPublicHooksSohcmSyncRoute
   '/api/public/native/push': typeof ApiPublicNativePushRoute
@@ -1622,6 +1632,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/alertcheckin-sync'
     | '/api/public/hooks/daily-people-pings'
     | '/api/public/hooks/finance-refresh'
+    | '/api/public/hooks/pages-employee-sync'
     | '/api/public/hooks/presence-checks'
     | '/api/public/hooks/sohcm-sync'
     | '/api/public/native/push'
@@ -1776,6 +1787,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/alertcheckin-sync'
     | '/api/public/hooks/daily-people-pings'
     | '/api/public/hooks/finance-refresh'
+    | '/api/public/hooks/pages-employee-sync'
     | '/api/public/hooks/presence-checks'
     | '/api/public/hooks/sohcm-sync'
     | '/api/public/native/push'
@@ -1935,6 +1947,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/alertcheckin-sync'
     | '/api/public/hooks/daily-people-pings'
     | '/api/public/hooks/finance-refresh'
+    | '/api/public/hooks/pages-employee-sync'
     | '/api/public/hooks/presence-checks'
     | '/api/public/hooks/sohcm-sync'
     | '/api/public/native/push'
@@ -1960,6 +1973,7 @@ export interface RootRouteChildren {
   ApiPublicHooksAlertcheckinSyncRoute: typeof ApiPublicHooksAlertcheckinSyncRoute
   ApiPublicHooksDailyPeoplePingsRoute: typeof ApiPublicHooksDailyPeoplePingsRoute
   ApiPublicHooksFinanceRefreshRoute: typeof ApiPublicHooksFinanceRefreshRoute
+  ApiPublicHooksPagesEmployeeSyncRoute: typeof ApiPublicHooksPagesEmployeeSyncRoute
   ApiPublicHooksPresenceChecksRoute: typeof ApiPublicHooksPresenceChecksRoute
   ApiPublicHooksSohcmSyncRoute: typeof ApiPublicHooksSohcmSyncRoute
   ApiPublicNativePushRoute: typeof ApiPublicNativePushRoute
@@ -3031,6 +3045,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksFinanceRefreshRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/pages-employee-sync': {
+      id: '/api/public/hooks/pages-employee-sync'
+      path: '/api/public/hooks/pages-employee-sync'
+      fullPath: '/api/public/hooks/pages-employee-sync'
+      preLoaderRoute: typeof ApiPublicHooksPagesEmployeeSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/presence-checks': {
       id: '/api/public/hooks/presence-checks'
       path: '/api/public/hooks/presence-checks'
@@ -3463,6 +3484,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksAlertcheckinSyncRoute: ApiPublicHooksAlertcheckinSyncRoute,
   ApiPublicHooksDailyPeoplePingsRoute: ApiPublicHooksDailyPeoplePingsRoute,
   ApiPublicHooksFinanceRefreshRoute: ApiPublicHooksFinanceRefreshRoute,
+  ApiPublicHooksPagesEmployeeSyncRoute: ApiPublicHooksPagesEmployeeSyncRoute,
   ApiPublicHooksPresenceChecksRoute: ApiPublicHooksPresenceChecksRoute,
   ApiPublicHooksSohcmSyncRoute: ApiPublicHooksSohcmSyncRoute,
   ApiPublicNativePushRoute: ApiPublicNativePushRoute,
