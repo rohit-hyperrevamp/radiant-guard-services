@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useServerFn } from "@tanstack/react-start";
 import { resendLoginOtp, sendLoginOtp, verifyLoginOtp } from "@/lib/otp.functions";
+import { formatWait, nextCooldown, readCooldown, secondsLeft, writeCooldown } from "@/lib/otp-cooldown";
 import { OTP_LENGTH } from "@/lib/otp-config";
 import { loadMsg91Widget, retryWidgetOtp, sendWidgetOtp, verifyWidgetOtp } from "@/lib/otp-widget";
 import {
@@ -118,6 +119,17 @@ function LoginPage() {
     });
   }, []);
 
+  // A wait started on this device (even before a reload) still applies.
+  useEffect(() => {
+    setResendIn(secondsLeft(readCooldown(), Date.now()));
+  }, []);
+
+  function startCooldown(blocked = false) {
+    const c = nextCooldown(readCooldown(), Date.now(), blocked);
+    writeCooldown(c);
+    setResendIn(secondsLeft(c, Date.now()));
+  }
+
   useEffect(() => {
     if (resendIn <= 0) return;
     const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
@@ -143,6 +155,12 @@ function LoginPage() {
   async function sendOtp(e?: React.FormEvent) {
     e?.preventDefault();
     if (!phoneValid || sending || previewRef.current) return;
+    // Asking again too soon makes MSG91 block the whole office network.
+    const wait = secondsLeft(readCooldown(), Date.now());
+    if (wait > 0) {
+      setResendIn(wait);
+      return;
+    }
     setSending(true);
     setError(null);
     const isResend = step === "otp";
@@ -162,8 +180,8 @@ function LoginPage() {
         movedToOtp = true;
       }
 
-      setResendIn(30);
       if (result.mode === "sms") {
+        startCooldown();
         // MSG91 OTP Widget = account default DLT template (the working path).
         const requestId =
           isResend && otpRequestId
@@ -185,12 +203,12 @@ function LoginPage() {
       // If the SMS provider fails after that, stay on the code screen so the
       // user can tap Resend instead of bouncing back and forth.
       if (!isResend && !movedToOtp) setStep("phone");
-      if (movedToOtp) setResendIn(0);
-      // MSG91 blocks networks after repeated sends — suggest switching network.
-      const shown =
-        movedToOtp && /ip\s*block|blocked/i.test(message)
-          ? "The SMS service has temporarily blocked this network. Switch to mobile data or another Wi‑Fi and tap Resend."
-          : message;
+      // MSG91 blocks networks after repeated sends: wait 5 minutes, suggest another network.
+      const blocked = movedToOtp && /ip\s*block|blocked/i.test(message);
+      if (blocked) startCooldown(true);
+      const shown = blocked
+        ? "Too many code requests from this network, so the SMS service paused it. Wait 5 minutes, or switch to mobile data, then tap Resend."
+        : message;
       setError(shown);
       toast.error(shown);
     } finally {
@@ -433,11 +451,13 @@ function LoginPage() {
 
                     <Button
                       type="submit"
-                      disabled={!phoneValid || sending}
+                      disabled={!phoneValid || sending || resendIn > 0}
                       className="group h-13 !w-full rounded-full bg-brand text-[15px] font-semibold text-white transition-all hover:bg-brand/90 disabled:opacity-50"
                     >
                       {sending ? (
                         <Loader2 className="h-5 w-5 animate-spin" />
+                      ) : resendIn > 0 ? (
+                        <>Please wait {formatWait(resendIn)} to send again</>
                       ) : (
                         <>
                           Send OTP
@@ -531,7 +551,7 @@ function LoginPage() {
                         onClick={() => sendOtp()}
                         className="font-semibold text-brand hover:opacity-80 disabled:cursor-not-allowed disabled:text-muted-foreground"
                       >
-                        {resendIn > 0 ? `Resend in ${resendIn}s` : "Resend OTP"}
+                        {resendIn > 0 ? `Resend in ${formatWait(resendIn)}` : "Resend OTP"}
                       </button>
                     </div>
                   </div>
