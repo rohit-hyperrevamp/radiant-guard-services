@@ -19,7 +19,7 @@ import { applyCtcPass, refreshBillingAddOns, formulaReferencesBillingBase, isBil
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { applyBillingAddOnRule, applyLineRule, asContractManualAmount, type LineRule, type LineRuleMode } from "@/lib/contract-line-override";
 import { isHiddenAllowanceChoice, mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-names";
-import { unknownFormulaVariables, normalizeOtEsi, type OtEsiSetting } from "@/lib/payroll-calc";
+import { unknownFormulaVariables, normalizeOtEsi, esiCeilingDecision, zeroEsiAboveCeiling, type OtEsiSetting } from "@/lib/payroll-calc";
 import { Switch } from "@/components/ui/switch";
 import { Link as RouterLink } from "@tanstack/react-router";
 import { createFileRoute } from "@tanstack/react-router";
@@ -1876,10 +1876,25 @@ export function settleSalaryLines(s: SalaryLines, allowanceTypes: AllowanceType[
   const mBens = bens.filter(monthly);
   const deds = settleStepDeductions(s.deductions, mComps, mBens, allowanceTypes);
   const emp = settleStepEmployer(s.employerContributions.filter((b) => !isBillingAddOn(b)), mComps, mBens, allowanceTypes);
-  const esi = resolveStatutoryEsiLines({ components: mComps, benefits: mBens, deductions: deds, employerContributions: emp }, true);
+  const esiRaw = resolveStatutoryEsiLines({ components: mComps, benefits: mBens, deductions: deds, employerContributions: emp }, true);
+  // Payroll's own ESIC limit (esiCeilingDecision): above it every ESI line is 0 on the
+  // salary side, formula lines included — the screen must show what the payslip pays.
+  const monthlyGross = mComps.reduce((x, c) => x + amt(c), 0);
+  const esiLimit = esiCeilingDecision({
+    deductions: esiRaw.deductions as never,
+    employerContributions: esiRaw.employerContributions as never,
+    rateComponents: mComps as never,
+    earnedComponents: mComps as never,
+    earnedGrossExcludingEd: monthlyGross,
+    savedContractOnly: true,
+  });
+  const esiZeroed = esiLimit.hasSavedCeiling && esiLimit.above;
+  const esi = esiZeroed
+    ? { ...esiRaw, deductions: zeroEsiAboveCeiling(esiRaw.deductions as never) as typeof esiRaw.deductions, employerContributions: zeroEsiAboveCeiling(esiRaw.employerContributions as never) as typeof esiRaw.employerContributions }
+    : esiRaw;
   const t = contractEditorTotals(
     { components: mComps, benefits: mBens, deductions: esi.deductions, employerContributions: esi.employerContributions, roundOffTotals: {} },
-    { liveEsi: true },
+    { liveEsi: !esiZeroed },
   );
   const periodic = Math.round([...comps, ...bens].filter((l) => !monthly(l)).reduce((x, l) => x + amt(l), 0) * 100) / 100;
   // Reliever / management fee stay in the salary structure exactly as in billing (worked
@@ -2381,8 +2396,12 @@ function computeBenefitAmountExact(
     // The reliever line's own name ("Reliever Charges") also aliases to these
     // keys and the alias helper adds, so restore the single reliever total —
     // otherwise "(total_ctc + reliever_charges) * x" counts the reliever twice.
-    ctx.reliever_charges = relieverTotal;
-    ctx.reliever = relieverTotal;
+    // A reliever PLACED in earnings (no reliever add-on) keeps its own amount, as in
+    // payroll — e.g. ESIC "(gross - reliever_charges) * 0.0075" (CLI338, 20-Dec).
+    if (employerItems.some(isRelieverLine)) {
+      ctx.reliever_charges = relieverTotal;
+      ctx.reliever = relieverTotal;
+    }
     const r = evaluateFormula(cfg, ctx);
     if (!r.error) return r.amount;
   }

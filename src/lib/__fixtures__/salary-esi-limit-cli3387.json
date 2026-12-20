@@ -1,0 +1,227 @@
+{
+ "components": [
+  {
+   "name": "Basic",
+   "amount": 13457,
+   "calcType": "fixed",
+   "roundOff": false,
+   "formulaMode": "preset",
+   "includeInOt": true,
+   "formulaVersion": 1,
+   "contractOverride": true
+  },
+  {
+   "name": "DA",
+   "amount": 3614,
+   "calcType": "fixed",
+   "roundOff": false,
+   "formulaMode": "preset",
+   "includeInOt": true,
+   "formulaVersion": 1,
+   "contractOverride": true
+  },
+  {
+   "name": "HRA 20% (Total A)",
+   "amount": 3414.2000000000003,
+   "calcType": "percentage",
+   "roundOff": false,
+   "formulaMode": "advanced",
+   "includeInOt": true,
+   "formulaVersion": 1,
+   "contractOverride": true,
+   "formulaExpression": "(basic + da) * 0.2"
+  },
+  {
+   "name": "Conveyance Allowance",
+   "amount": 2200,
+   "calcType": "fixed",
+   "roundOff": false,
+   "formulaMode": "preset",
+   "includeInOt": true,
+   "formulaVersion": 1,
+   "contractOverride": true
+  },
+  {
+   "name": "Uniform Allowance 4% (Total A)",
+   "amount": 682.84,
+   "calcType": "percentage",
+   "roundOff": false,
+   "formulaMode": "advanced",
+   "includeInOt": true,
+   "formulaVersion": 1,
+   "contractOverride": true,
+   "formulaExpression": "(basic + da) * 0.04"
+  },
+  {
+   "name": "LTA",
+   "amount": 100,
+   "calcType": "fixed",
+   "roundOff": false,
+   "formulaMode": "preset",
+   "includeInOt": true,
+   "formulaVersion": 1,
+   "contractOverride": true
+  },
+  {
+   "name": "Leave with Wages 6% (Total A)",
+   "amount": 1024.26,
+   "calcType": "percentage",
+   "roundOff": false,
+   "formulaMode": "advanced",
+   "includeInOt": true,
+   "formulaVersion": 1,
+   "contractOverride": true,
+   "formulaExpression": "(basic + da) * 0.06"
+  },
+  {
+   "name": "Bonus / Exgratia 8.33% (Total A)",
+   "amount": 1422.0143,
+   "calcType": "percentage",
+   "roundOff": false,
+   "formulaMode": "advanced",
+   "includeInOt": true,
+   "formulaVersion": 1,
+   "contractOverride": true,
+   "formulaExpression": "(basic + da) * 0.0833"
+  },
+  {
+   "name": "Washing Allowance",
+   "amount": 1200,
+   "calcType": "fixed",
+   "roundOff": false,
+   "formulaMode": "preset",
+   "includeInOt": true,
+   "formulaVersion": 1,
+   "contractOverride": true
+  },
+  {
+   "name": "Paid Holiday 1% (Total A)",
+   "amount": 170.71,
+   "calcType": "percentage",
+   "roundOff": false,
+   "formulaMode": "advanced",
+   "includeInOt": true,
+   "formulaVersion": 1,
+   "contractOverride": true,
+   "formulaExpression": "(basic + da) * 0.01"
+  }
+ ],
+ "deductions": [
+  {
+   "name": "PF",
+   "state": "N/A",
+   "amount": 1800,
+   "calcType": "percentage",
+   "capAmount": 15000,
+   "percentage": 12,
+   "formulaMode": "advanced",
+   "formulaVersion": 1,
+   "fixedCalcMethod": "flat",
+   "contractOverride": true,
+   "deductionCalcType": "earned_salary",
+   "formulaExpression": "min((basic + da), 15000) * 0.12"
+  },
+  {
+   "name": "Professional Tax",
+   "state": "N/A",
+   "amount": 200,
+   "calcType": "fixed",
+   "percentage": 0,
+   "formulaVersion": 1,
+   "fixedCalcMethod": "flat",
+   "contractOverride": true,
+   "deductionCalcType": "earned_salary"
+  },
+  {
+   "name": "ESIC",
+   "state": "N/A",
+   "amount": 0,
+   "calcType": "percentage",
+   "capAmount": 21000,
+   "esiLimitOn": [
+    "basic",
+    "da",
+    "hra",
+    "cca",
+    "bonus",
+    "paid_holiday",
+    "leave_pay",
+    "leave_travelling_allowance",
+    "uniform_allowance"
+   ],
+   "percentage": 0.75,
+   "formulaMode": "advanced",
+   "esiLimitBasis": "payrate",
+   "formulaVersion": 1,
+   "fixedCalcMethod": "flat",
+   "deductionCalcType": "earned_salary",
+   "formulaExpression": "gross * 0.0075"
+  }
+ ],
+ "employer_contributions": [
+  {
+   "name": "PF",
+   "state": "N/A",
+   "amount": 1950,
+   "calcType": "percentage",
+   "capAmount": 15000,
+   "percentage": 13,
+   "formulaMode": "advanced",
+   "formulaVersion": 1,
+   "fixedCalcMethod": "flat",
+   "contractOverride": true,
+   "deductionCalcType": "earned_salary",
+   "formulaExpression": "min((basic + da), 15000) * 0.13"
+  },
+  {
+   "name": "Gratuity 4% (Total A)",
+   "state": "N/A",
+   "amount": 682.84,
+   "calcType": "percentage",
+   "percentage": 0,
+   "formulaMode": "advanced",
+   "formulaVersion": 1,
+   "fixedCalcMethod": "flat",
+   "contractOverride": true,
+   "deductionCalcType": "earned_salary",
+   "formulaExpression": "(basic + da) * 0.04"
+  },
+  {
+   "name": "Guard Board Levy 3% (Total A)",
+   "state": "N/A",
+   "amount": 512.13,
+   "calcType": "percentage",
+   "percentage": 0,
+   "formulaMode": "advanced",
+   "formulaVersion": 1,
+   "fixedCalcMethod": "flat",
+   "contractOverride": true,
+   "deductionCalcType": "earned_salary",
+   "formulaExpression": "(basic + da) * 0.03"
+  },
+  {
+   "name": "ER LWF - MH",
+   "state": "N/A",
+   "amount": 12.5,
+   "calcType": "fixed",
+   "percentage": 0,
+   "formulaVersion": 1,
+   "fixedCalcMethod": "flat",
+   "contractOverride": true,
+   "deductionCalcType": "earned_salary"
+  },
+  {
+   "name": "ESIC",
+   "amount": 0,
+   "calcType": "percentage",
+   "roundOff": false,
+   "capAmount": 21000,
+   "percentage": 3.25,
+   "formulaMode": "advanced",
+   "formulaVersion": 1,
+   "costComponentId": "cc161330-0001-4001-8001-000000000002",
+   "contractOverride": true,
+   "formulaExpression": "gross * 0.0325"
+  }
+ ]
+}

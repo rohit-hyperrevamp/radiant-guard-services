@@ -542,6 +542,47 @@ export function unknownFormulaVariables(expression: string | null | undefined, c
   return vars.filter((v) => !FORMULA_FUNCS.has(v) && !known.has(v) && !knownLoose.has(looseVarKey(v)));
 }
 
+/**
+ * The ESIC wage-limit decision, shared by payroll and the contract salary screen
+ * (owner 20-Dec: the screen showed ESIC on a 27,285 gross that payroll never deducts).
+ * `esiLimitOn` (pay items whose total decides eligibility, matched by name aliases)
+ * with `esiLimitBasis` "payrate" (contract monthly rate) or "earnings" (earned);
+ * otherwise earned gross without Extra Duty. The limit is the line's saved
+ * `capAmount`, else ₹21,000. Saved-contract payroll applies it only when a line
+ * carries a saved limit.
+ */
+export function esiCeilingDecision(args: {
+  deductions: { name: string; capAmount?: unknown }[];
+  employerContributions: { name: string; capAmount?: unknown }[];
+  rateComponents: { name: string; amount: number | string | null | undefined }[];
+  earnedComponents: { name: string; amount: number | string | null | undefined }[];
+  earnedGrossExcludingEd: number;
+  savedContractOnly: boolean;
+}): { above: boolean; hasSavedCeiling: boolean; ceiling: number } {
+  const findEsi = <T extends { name: string }>(items: T[]) => items.find((i) => ESI_NAME_RE.test(i.name));
+  const employeeEsiItem = findEsi(args.deductions) as (BenefitLike & { esiLimitOn?: string[]; esiLimitBasis?: string }) | undefined;
+  const employerEsiItem = findEsi(args.employerContributions) as (BenefitLike & { esiLimitOn?: string[]; esiLimitBasis?: string }) | undefined;
+  const ceiling = Number(employeeEsiItem?.capAmount) || Number(employerEsiItem?.capAmount) || ESI_EARNED_GROSS_CEILING;
+  const esiLimitSrc = employeeEsiItem ?? employerEsiItem;
+  const esiLimitKeys = Array.isArray(esiLimitSrc?.esiLimitOn) ? esiLimitSrc.esiLimitOn.map((k) => slugifyVar(k)) : [];
+  const sumByKeys = (list: { name: string; amount: number | string | null | undefined }[]) => {
+    const taken = exactFormulaKeys(list.map((c) => c.name));
+    return list
+      .filter((c) => formulaNameAliases(c.name, taken).some((a) => esiLimitKeys.includes(slugifyVar(a))))
+      .reduce((s2, c) => s2 + (Number(c.amount) || 0), 0);
+  };
+  const hasSavedCeiling = Number(employeeEsiItem?.capAmount) > 0 || Number(employerEsiItem?.capAmount) > 0;
+  const above = args.savedContractOnly && !hasSavedCeiling ? false : esiLimitKeys.length > 0
+    ? (esiLimitSrc?.esiLimitBasis === "earnings" ? sumByKeys(args.earnedComponents) : sumByKeys(args.rateComponents)) > ceiling
+    : args.earnedGrossExcludingEd > ceiling;
+  return { above, hasSavedCeiling, ceiling };
+}
+
+/** Above the ESIC limit every ESI line is 0, except a line marked `noEsiCeiling`. */
+export function zeroEsiAboveCeiling<T extends { name: string; amount: number | string | null | undefined }>(items: T[]): T[] {
+  return items.map((i) => (ESI_NAME_RE.test(i.name) && !(i as T & { noEsiCeiling?: boolean }).noEsiCeiling ? { ...i, amount: 0 } : i));
+}
+
 function applyEsiRule(
   items: WageComponent[],
   share: number,
@@ -1557,29 +1598,17 @@ export function computeWages(
       Number(employerEsiItem?.capAmount) ||
       ESI_EARNED_GROSS_CEILING,
   });
-  const esiCeiling =
-    Number(employeeEsiItem?.capAmount) ||
-    Number(employerEsiItem?.capAmount) ||
-    ESI_EARNED_GROSS_CEILING;
   // ESIC eligibility ignores Extra Duty (overtime) wages — a guard is not
-  // pushed out of ESI just because he worked extra duties.
-  // Configurable per contract line: `esiLimitOn` lists the pay items whose
-  // total decides eligibility, and `esiLimitBasis` says whether that total is
-  // the contract monthly rate ("payrate") or what was earned ("earnings").
-  const esiLimitSrc = (employeeEsiItem ?? employerEsiItem) as
-    | (BenefitLike & { esiLimitOn?: string[]; esiLimitBasis?: string })
-    | undefined;
-  const esiLimitKeys = Array.isArray(esiLimitSrc?.esiLimitOn) ? esiLimitSrc.esiLimitOn.map((k) => slugifyVar(k)) : [];
-  const sumByKeys = (list: { name: string; amount: number | string | null | undefined }[]) => {
-    const taken = exactFormulaKeys(list.map((c) => c.name));
-    return list
-      .filter((c) => formulaNameAliases(c.name, taken).some((a) => esiLimitKeys.includes(slugifyVar(a))))
-      .reduce((s2, c) => s2 + (Number(c.amount) || 0), 0);
-  };
-  const hasSavedEsiCeiling = Number(employeeEsiItem?.capAmount) > 0 || Number(employerEsiItem?.capAmount) > 0;
-  const esiAboveCeiling = options?.savedContractOnly && !hasSavedEsiCeiling ? false : esiLimitKeys.length > 0
-    ? (esiLimitSrc?.esiLimitBasis === "earnings" ? sumByKeys(benefitBaseComponents) : sumByKeys(resource.components)) > esiCeiling
-    : earnedGrossExcludingEd > esiCeiling;
+  // pushed out of ESI just because he worked extra duties. One shared rule
+  // (`esiCeilingDecision`) so the contract salary screen and payroll agree.
+  const { above: esiAboveCeiling, hasSavedCeiling: hasSavedEsiCeiling } = esiCeilingDecision({
+    deductions: resource.deductions,
+    employerContributions: resource.employerContributions,
+    rateComponents: resource.components,
+    earnedComponents: benefitBaseComponents,
+    earnedGrossExcludingEd,
+    savedContractOnly: !!options?.savedContractOnly,
+  });
 
   const deductions = options?.savedContractOnly ? deductionsScaled : applyBonusRule(
     applyEsiRule(
@@ -1646,7 +1675,7 @@ export function computeWages(
   // included), so an ED-only line still keeps the contract's PT row; the slab
   // amount is filled later by applyPtToWageComputation (Pages does the same).
   const applySavedEsiEligibility = (items: WageComponent[]) => options?.savedContractOnly && hasSavedEsiCeiling && esiAboveCeiling
-    ? items.map((i) => ESI_NAME_RE.test(i.name) && !(i as WageComponent & { noEsiCeiling?: boolean }).noEsiCeiling ? { ...i, amount: 0 } : i)
+    ? zeroEsiAboveCeiling(items)
     : items;
   const finalDeductions = edOnly
     ? deductions.filter((d) => PT_NAME_RE.test(d.name) && !hasConfiguredFormula(d)).map((d) => ({ ...d, amount: 0 }))
