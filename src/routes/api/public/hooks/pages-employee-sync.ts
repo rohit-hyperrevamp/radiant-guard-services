@@ -9,6 +9,7 @@ import {
   type PagesEmployee,
   type PagesExit,
 } from "@/lib/pages-employee-sync";
+import { fillOnlyPatch, profileFromPages } from "@/lib/pages-employee-profile";
 
 // Nightly Pages Payroll -> Radiant employee sync (pg_cron, day end). Pages is only READ.
 // Sign-in: PAGES_EMAIL + PAGES_PASSWORD (a Pages login set by the owner in Vercel, never in code).
@@ -139,6 +140,103 @@ async function readPages(get: PagesClient, userId: string) {
   return { employees, exits };
 }
 
+// ---- Profile details + files (fill-only; see src/lib/pages-employee-profile.ts) ----
+const COLUMN_FOR_DOC: Record<string, string> = {
+  photo: "photo_url",
+  "aadhar card": "aadhaar_image_url",
+  "aadhaar card": "aadhaar_image_url",
+  "aadhar back side": "aadhaar_back_image_url",
+  "aadhaar back side": "aadhaar_back_image_url",
+  "pan card": "pan_image_url",
+  signature: "signature_url",
+};
+
+async function copyProfilesAndFiles(get: PagesClient, admin: any, budgetMs: number) {
+  const started = Date.now();
+  const db = admin as { from: (t: string) => any; storage: any };
+  const { data: todo } = await db
+    .from("candidates")
+    .select("*")
+    .not("pages_employee_id", "is", null)
+    .is("pages_files_synced_at", null)
+    .order("status", { ascending: true })
+    .limit(400);
+  let done = 0;
+  let files = 0;
+  let filled = 0;
+  const problems: string[] = [];
+  for (const c of (todo ?? []) as any[]) {
+    if (Date.now() - started > budgetMs) break;
+    try {
+      const o = await get(`/api/employees/${c.pages_employee_id}`);
+      const d = o?.data ?? o;
+      const { patch } = fillOnlyPatch(c, profileFromPages(d));
+      const docs: any[] = Array.isArray(c.documents) ? [...c.documents] : [];
+      const have = new Set(docs.map((x) => String(x?.pages_doc_id ?? "")));
+      for (const doc of (d?.documents ?? []) as any[]) {
+        const url = doc?.file?.url;
+        const docId = String(doc?.id ?? "");
+        if (!url || have.has(docId)) continue;
+        const type = String(
+          doc?.document_type?.name ?? doc?.document_type ?? doc?.name ?? "Document",
+        ).trim();
+        const res = await fetch(url);
+        if (!res.ok) {
+          problems.push(`${c.employee_code}: ${type} (${res.status})`);
+          continue;
+        }
+        const buf = new Uint8Array(await res.arrayBuffer());
+        const ext = (
+          String(doc?.file?.path ?? doc?.file_path ?? "").match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? "jpg"
+        ).toLowerCase();
+        const path = `pages/${c.employee_code || c.id}/${type.replace(/[^a-z0-9]+/gi, "_").toLowerCase()}-${docId}.${ext}`;
+        const up = await db.storage.from("candidate-files").upload(path, buf, {
+          upsert: true,
+          contentType: res.headers.get("content-type") ?? undefined,
+        });
+        if (up.error) {
+          problems.push(`${c.employee_code}: ${type} upload ${up.error.message}`);
+          continue;
+        }
+        const { data: signed } = await db.storage
+          .from("candidate-files")
+          .createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
+        const link = signed?.signedUrl;
+        if (!link) continue;
+        files++;
+        docs.push({
+          id: crypto.randomUUID(),
+          url: link,
+          name: type,
+          type,
+          notes: "Imported from Pages Payroll",
+          pages_doc_id: docId,
+        });
+        have.add(docId);
+        const col = COLUMN_FOR_DOC[type.toLowerCase()];
+        if (col && !c[col] && !patch[col]) patch[col] = link;
+      }
+      if (docs.length !== (Array.isArray(c.documents) ? c.documents.length : 0))
+        patch.documents = docs;
+      if (Object.keys(patch).length) filled++;
+      await db
+        .from("candidates")
+        .update({ ...patch, pages_files_synced_at: new Date().toISOString() })
+        .eq("id", c.id);
+      done++;
+    } catch (e) {
+      problems.push(`${c.employee_code}: ${errorText(e)}`);
+    }
+  }
+  return {
+    employees: done,
+    updated: filled,
+    files,
+    problems: problems.slice(0, 50),
+    left: (todo ?? []).length - done,
+  };
+}
+
 export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
   server: {
     handlers: {
@@ -154,10 +252,26 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
           .maybeSingle();
         if (!key || !k) return new Response("Unauthorized", { status: 401 });
         let dryRun = false;
+        let mode = "employees";
         try {
-          dryRun = !!((await request.json()) as { dryRun?: boolean })?.dryRun;
+          const body = (await request.json()) as { dryRun?: boolean; mode?: string };
+          dryRun = !!body?.dryRun;
+          if (body?.mode === "files") mode = "files";
         } catch {
           /* empty body */
+        }
+        if (mode === "files") {
+          try {
+            const email = process.env["PAGES_EMAIL"] ?? "";
+            const password = process.env["PAGES_PASSWORD"] ?? "";
+            if (!email || !password)
+              throw new Error("Pages sign-in not configured (PAGES_EMAIL / PAGES_PASSWORD)");
+            const get = await signIn(email, password);
+            const result = await copyProfilesAndFiles(get, supabaseAdmin as any, 230_000);
+            return Response.json(result);
+          } catch (e) {
+            return Response.json({ error: errorText(e) }, { status: 500 });
+          }
         }
 
         const { data: run } = await db
@@ -282,15 +396,13 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
               continue;
             }
             if (unit)
-              await db
-                .from("candidate_units")
-                .insert({
-                  candidate_id: c.id,
-                  unit_id: unit,
-                  designation_id: designation,
-                  is_reliever: false,
-                  is_primary: true,
-                });
+              await db.from("candidate_units").insert({
+                candidate_id: c.id,
+                unit_id: unit,
+                designation_id: designation,
+                is_reliever: false,
+                is_primary: true,
+              });
           }
           const { data: reasons } = await db.from("offboarding_reasons").select("id,name");
           const reasonId = new Map(((reasons ?? []) as any[]).map((r) => [r.name, r.id]));
