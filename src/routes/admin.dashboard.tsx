@@ -720,9 +720,13 @@ function DashboardPage() {
     },
   });
 
+  // Organization / client / contract totals follow Access Control (owner 20-Dec): whoever
+  // views all clients (Organizations → Clients) sees every client counted, even when their
+  // attendance/operations reach is a team's sites. Row security still applies in the RPC.
+  const seesAllClients = !permsLoading && (isSuperAdmin || canSub("organizations", "unit_manager"));
   const scopedUnitIds = useMemo(
-    () => (managerScope.isScoped ? [...managerScope.unitIds].sort() : null),
-    [managerScope.isScoped, managerScope.unitIds],
+    () => (managerScope.isScoped && !seesAllClients ? [...managerScope.unitIds].sort() : null),
+    [managerScope.isScoped, managerScope.unitIds, seesAllClients],
   );
   const mastersSnapshotKey = `masters:${user?.phone ?? ""}:${hashIds(scopedUnitIds)}`;
   const scopedCountsQuery = useQuery({
