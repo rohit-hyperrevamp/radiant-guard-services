@@ -117,7 +117,7 @@ export function PayArrearsPanel({ unitId, periodStart, canPay }: { unitId: strin
                   <Button size="sm" className="bg-amber-600 text-white hover:bg-amber-700" onClick={() => { setNote(""); setPaidOn(todayIst()); setPayOpen(true); }}>
                     <Wallet className="mr-1.5 h-4 w-4" /> Paid separately
                   </Button>
-                  <Button size="sm" variant="outline" disabled={busy} className="border-amber-600 bg-white/70 dark:bg-black/20" onClick={() => void addToNextPayroll()}>
+                  <Button size="sm" variant="outline" data-no-confirm="true" disabled={busy} className="border-amber-600 bg-white/70 dark:bg-black/20" onClick={() => void addToNextPayroll()}>
                     <Plus className="mr-1.5 h-4 w-4" /> Add to next payroll
                   </Button>
                 </>

@@ -267,7 +267,7 @@ function ChoiceButton({ icon: Icon, title, text, busy, disabled, onClick }: {
   icon: React.ComponentType<{ className?: string }>; title: string; text: string; busy: boolean; disabled: boolean; onClick: () => void;
 }) {
   return (
-    <button type="button" disabled={disabled} onClick={onClick}
+    <button type="button" data-no-confirm="true" disabled={disabled} onClick={onClick}
       className="flex items-start gap-3 rounded-xl border-2 border-border bg-card p-3 text-left transition hover:border-primary hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-60">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}</span>
       <span><span className="block font-semibold">{title}</span><span className="block text-xs text-muted-foreground">{text}</span></span>
