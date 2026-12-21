@@ -11,7 +11,7 @@ import {
 import { useMineFilter } from "@/lib/use-manager-scope";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTrackOnlinePresence } from "@/lib/online-presence";
-import { Activity, CircleHelp, Building2, CalendarCheck, Package, ListTodo, Scale, GraduationCap, CalendarClock, Route as RouteIcon, UserRound } from "lucide-react";
+import { Activity, Map as MapIcon, CircleHelp, Building2, CalendarCheck, Package, ListTodo, Scale, GraduationCap, CalendarClock, Route as RouteIcon, UserRound } from "lucide-react";
 import {
   Banknote,
   Bell,
@@ -194,6 +194,7 @@ const inventoryChildren: LeafItem[] = [
 
   { to: "/admin/inventory/stock", label: "Stock Report", icon: Wallet, sub: "stock_report" },
   { to: "/admin/inventory/stock-ledger", label: "Stock Ledger", icon: Banknote, sub: "stock_ledger" },
+  { to: "/admin/inventory/distribution", label: "State-wise distribution", icon: MapIcon, sub: "distribution" },
   { to: "/admin/inventory/rate-cards", label: "Vendor Rate Cards", icon: FileText, sub: "rate_cards" },
   { to: "/admin/inventory/caps", label: "Uniform Cap", icon: Gauge, adminOnly: true },
 ];

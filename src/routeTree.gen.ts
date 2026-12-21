@@ -114,6 +114,7 @@ import { Route as AdminInventoryCapsRouteImport } from './routes/admin.inventory
 import { Route as AdminInventoryCollectionsRouteImport } from './routes/admin.inventory.collections'
 import { Route as AdminInventoryDashboardRouteImport } from './routes/admin.inventory.dashboard'
 import { Route as AdminInventoryDemandsRouteImport } from './routes/admin.inventory.demands'
+import { Route as AdminInventoryDistributionRouteImport } from './routes/admin.inventory.distribution'
 import { Route as AdminInventoryGoodsReceiptsRouteImport } from './routes/admin.inventory.goods-receipts'
 import { Route as AdminInventoryIssuancesRouteImport } from './routes/admin.inventory.issuances'
 import { Route as AdminInventoryItemsRouteImport } from './routes/admin.inventory.items'
@@ -715,6 +716,12 @@ const AdminInventoryDemandsRoute = AdminInventoryDemandsRouteImport.update({
   path: '/demands',
   getParentRoute: () => AdminInventoryRoute,
 } as any)
+const AdminInventoryDistributionRoute =
+  AdminInventoryDistributionRouteImport.update({
+    id: '/distribution',
+    path: '/distribution',
+    getParentRoute: () => AdminInventoryRoute,
+  } as any)
 const AdminInventoryGoodsReceiptsRoute =
   AdminInventoryGoodsReceiptsRouteImport.update({
     id: '/goods-receipts',
@@ -1107,6 +1114,7 @@ export interface FileRoutesByFullPath {
   '/admin/inventory/collections': typeof AdminInventoryCollectionsRoute
   '/admin/inventory/dashboard': typeof AdminInventoryDashboardRoute
   '/admin/inventory/demands': typeof AdminInventoryDemandsRoute
+  '/admin/inventory/distribution': typeof AdminInventoryDistributionRoute
   '/admin/inventory/goods-receipts': typeof AdminInventoryGoodsReceiptsRoute
   '/admin/inventory/issuances': typeof AdminInventoryIssuancesRoute
   '/admin/inventory/items': typeof AdminInventoryItemsRoute
@@ -1262,6 +1270,7 @@ export interface FileRoutesByTo {
   '/admin/inventory/collections': typeof AdminInventoryCollectionsRoute
   '/admin/inventory/dashboard': typeof AdminInventoryDashboardRoute
   '/admin/inventory/demands': typeof AdminInventoryDemandsRoute
+  '/admin/inventory/distribution': typeof AdminInventoryDistributionRoute
   '/admin/inventory/goods-receipts': typeof AdminInventoryGoodsReceiptsRoute
   '/admin/inventory/issuances': typeof AdminInventoryIssuancesRoute
   '/admin/inventory/items': typeof AdminInventoryItemsRoute
@@ -1423,6 +1432,7 @@ export interface FileRoutesById {
   '/admin/inventory/collections': typeof AdminInventoryCollectionsRoute
   '/admin/inventory/dashboard': typeof AdminInventoryDashboardRoute
   '/admin/inventory/demands': typeof AdminInventoryDemandsRoute
+  '/admin/inventory/distribution': typeof AdminInventoryDistributionRoute
   '/admin/inventory/goods-receipts': typeof AdminInventoryGoodsReceiptsRoute
   '/admin/inventory/issuances': typeof AdminInventoryIssuancesRoute
   '/admin/inventory/items': typeof AdminInventoryItemsRoute
@@ -1585,6 +1595,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/collections'
     | '/admin/inventory/dashboard'
     | '/admin/inventory/demands'
+    | '/admin/inventory/distribution'
     | '/admin/inventory/goods-receipts'
     | '/admin/inventory/issuances'
     | '/admin/inventory/items'
@@ -1740,6 +1751,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/collections'
     | '/admin/inventory/dashboard'
     | '/admin/inventory/demands'
+    | '/admin/inventory/distribution'
     | '/admin/inventory/goods-receipts'
     | '/admin/inventory/issuances'
     | '/admin/inventory/items'
@@ -1900,6 +1912,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/collections'
     | '/admin/inventory/dashboard'
     | '/admin/inventory/demands'
+    | '/admin/inventory/distribution'
     | '/admin/inventory/goods-receipts'
     | '/admin/inventory/issuances'
     | '/admin/inventory/items'
@@ -2716,6 +2729,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminInventoryDemandsRouteImport
       parentRoute: typeof AdminInventoryRoute
     }
+    '/admin/inventory/distribution': {
+      id: '/admin/inventory/distribution'
+      path: '/distribution'
+      fullPath: '/admin/inventory/distribution'
+      preLoaderRoute: typeof AdminInventoryDistributionRouteImport
+      parentRoute: typeof AdminInventoryRoute
+    }
     '/admin/inventory/goods-receipts': {
       id: '/admin/inventory/goods-receipts'
       path: '/goods-receipts'
@@ -3147,6 +3167,7 @@ interface AdminInventoryRouteChildren {
   AdminInventoryCollectionsRoute: typeof AdminInventoryCollectionsRoute
   AdminInventoryDashboardRoute: typeof AdminInventoryDashboardRoute
   AdminInventoryDemandsRoute: typeof AdminInventoryDemandsRoute
+  AdminInventoryDistributionRoute: typeof AdminInventoryDistributionRoute
   AdminInventoryGoodsReceiptsRoute: typeof AdminInventoryGoodsReceiptsRoute
   AdminInventoryIssuancesRoute: typeof AdminInventoryIssuancesRoute
   AdminInventoryItemsRoute: typeof AdminInventoryItemsRoute
@@ -3166,6 +3187,7 @@ const AdminInventoryRouteChildren: AdminInventoryRouteChildren = {
   AdminInventoryCollectionsRoute: AdminInventoryCollectionsRoute,
   AdminInventoryDashboardRoute: AdminInventoryDashboardRoute,
   AdminInventoryDemandsRoute: AdminInventoryDemandsRoute,
+  AdminInventoryDistributionRoute: AdminInventoryDistributionRoute,
   AdminInventoryGoodsReceiptsRoute: AdminInventoryGoodsReceiptsRoute,
   AdminInventoryIssuancesRoute: AdminInventoryIssuancesRoute,
   AdminInventoryItemsRoute: AdminInventoryItemsRoute,

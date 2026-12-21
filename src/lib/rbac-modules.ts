@@ -194,6 +194,7 @@ export const RBAC_MODULES: ModuleDef[] = [
 
       { key: "stock_report",      label: "Stock Report",      path: "/admin/inventory/stock",           icon: Wallet },
       { key: "stock_ledger",      label: "Who got what",      path: "/admin/inventory/stock-ledger",    icon: Wallet },
+      { key: "distribution",      label: "State-wise distribution", path: "/admin/inventory/distribution", icon: Wallet },
       { key: "rate_cards",        label: "Vendor Rate Cards", path: "/admin/inventory/rate-cards",      icon: FileText },
       // Explicit grant only (no row = hidden): purchase prices, cost, margin and the money page.
       { key: "view_costs",        label: "Money — costs, purchase prices & margin (explicit grant only)", path: "/admin/inventory/money", icon: Wallet },

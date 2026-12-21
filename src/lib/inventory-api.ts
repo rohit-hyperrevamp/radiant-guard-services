@@ -392,3 +392,29 @@ export function productName(name: string, colour?: string | null): string {
 export function inr(n: number | null | undefined): string {
   return `₹${Number(n ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 }
+
+// ------------------------------------------------------- distribution --
+/** State-wise distribution (owner 21-Dec): one feed `inv_distribution` — states, or one state's full chain. */
+export type DistDoc = { no: string; date: string; status: string; qty: number; received: number; value: number; cost: number | null; items: string };
+export type DistGuard = { id: string; name: string | null; code: string | null; unit: string | null; qty: number; value: number; status: "received" | "waiting"; last: string; docs: DistDoc[] };
+export type DistOfficer = { id: string; name: string | null; code: string | null; qty: number; value: number; given_qty: number; docs: DistDoc[]; guards: DistGuard[] };
+export type DistWithout = { id: string; name: string | null; code: string | null; unit: string | null; waiting: boolean };
+export type DistBranch = {
+  id: string; name: string; sent_qty: number; received_qty: number; value: number; cost: number | null; shipments: DistDoc[];
+  field_officers: DistOfficer[]; direct_guards: DistGuard[]; guards_total: number; without_count: number; without: DistWithout[];
+};
+export type DistState = {
+  state: string; branches: number; branches_sent: number; sent_qty: number; received_qty: number; value: number; cost: number | null;
+  fo_count: number; fo_qty: number; guard_qty: number; guard_value: number; guards_received: number; guards_waiting: number;
+  guards_total: number; guards_without: number;
+};
+export async function distributionStates(from: string | null, to: string | null): Promise<{ can_costs: boolean; states: DistState[] }> {
+  const { data, error } = await supabase.rpc("inv_distribution" as never, { _p: { from, to } } as never);
+  if (error) throw new Error(cleanDbError(error.message));
+  return data as unknown as { can_costs: boolean; states: DistState[] };
+}
+export async function distributionState(state: string, from: string | null, to: string | null): Promise<{ state: string; can_costs: boolean; branches: DistBranch[] }> {
+  const { data, error } = await supabase.rpc("inv_distribution" as never, { _p: { state, from, to } } as never);
+  if (error) throw new Error(cleanDbError(error.message));
+  return data as unknown as { state: string; can_costs: boolean; branches: DistBranch[] };
+}
