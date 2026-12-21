@@ -171,7 +171,7 @@ export function PayArrearsPanel({ unitId, periodStart, canPay }: { unitId: strin
           <div className="mt-2 flex justify-end"><Button size="sm" variant="outline" onClick={() => exportSheet(paid)}><Download className="mr-1.5 h-4 w-4" /> Paid sheet</Button></div>
           {paid.map((r) => (
             <div key={r.id} className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-              <span className="flex-1 truncate">{r.employee_code ? `${r.employee_code} · ` : ""}{r.full_name} · {day(r.period_start)} — paid {day(r.paid_on)} ({r.paid_note})</span>
+              <span className="flex-1 truncate">{r.employee_code ? `${r.employee_code} · ` : ""}{r.full_name} · {day(r.period_start)} – {day(r.period_end)} — paid {day(r.paid_on)} ({r.paid_note})</span>
               <span className="font-semibold tabular-nums">{money(r.net)}</span>
               {canPay && <Button size="sm" variant="ghost" onClick={() => void undo(r)}><Undo2 className="mr-1 h-4 w-4" /> Undo</Button>}
             </div>
