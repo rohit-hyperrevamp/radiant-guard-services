@@ -1873,12 +1873,7 @@ export function settleSalaryLines(s: SalaryLines, allowanceTypes: AllowanceType[
   const amt = (x: { amount?: unknown }) => Number(x.amount) || 0;
   let comps = s.components;
   for (let i = 0; i < 10; i++) {
-    let next = settleStepComponents(comps, allowanceTypes);
-    next = next.map((c) =>
-      hasConfiguredFormula(c) && !c.contractOverride && !findAllowanceForResourceComponent(c, allowanceTypes)
-        ? { ...c, amount: computeBenefitAmount({ ...(c as unknown as BenefitItem), percentage: 0, baseComponents: [], capAmount: null, capFlatAmount: null }, next.filter((x) => x !== c), [], allowanceTypes) }
-        : c,
-    );
+    const next = settleStepComponents(comps, allowanceTypes);
     const stable = next.every((c, k) => Math.abs(amt(c) - amt(comps[k])) < 0.005);
     comps = next;
     if (stable) break;
@@ -2499,7 +2494,15 @@ export function settleStepComponents(prev: ResourceComponent[], allowanceTypes: 
         if (c.calcType === "fixed" && !hasConfiguredFormula(c)) return c;
         if (c.contractOverride) return c;
         const master = findAllowanceForResourceComponent(c, allowanceTypes);
-        if (!master) return c;
+        if (!master) {
+          // A line with its own formula and no master (custom / imported, e.g. HRA = basic * 0.05)
+          // follows the lines it names, like a spreadsheet cell — billing and salary alike.
+          if (!hasConfiguredFormula(c)) return c;
+          const own = computeBenefitAmount({ ...(c as unknown as BenefitItem), percentage: 0, baseComponents: [], capAmount: null, capFlatAmount: null }, prev.filter((x) => x !== c), [], allowanceTypes);
+          if (Math.abs((Number(c.amount) || 0) - own) < 0.005) return c;
+          changed = true;
+          return { ...c, amount: own };
+        }
         // A line keeps the formula it was saved with. A Control Center edit reaches existing
         // contracts only through "Apply to existing contracts" (a dated rate revision), never
         // because someone happened to edit another line of this role.

@@ -2,8 +2,40 @@ import { computeWages, isMissingStandardPayItemVar, isOptionalAllowanceVar, unkn
 import { isBillingAddOn } from "./contract-billing-addons";
 import { isMonthlyFlatPayrollLine, payrollComponentKey, payrollLiabilityKey, prepareContractPayrollResource, savedPayrollPfCap, type PayrollContractIssue } from "./payroll-contract-rules";
 import { errorText } from "@/lib/form-copy";
+import { evaluateExpression, expressionVariables, parseFormulaConfig, presetToExpression } from "./formula-engine";
 
 export type PreparedPayrollRateSegment = { from: string; to: string; resource: ContractResourceLike };
+
+const PROBE = 1e9;
+/**
+ * The most a deduction / employer line can come to in one month: the saved EPF cap, or the value a
+ * formula saturates at (`min(gross - hra, 15000) * 0.13` → 1,950), found by giving every variable a
+ * huge value twice. 0 = no monthly limit (the line keeps growing with pay, or saturates at 0).
+ */
+export function lineMonthlyLimit(line: { name: string; formulaMode?: string | null; formulaExpression?: string | null; capFlatAmount?: unknown; capAmount?: unknown; percentage?: unknown }): number {
+  const saved = savedPayrollPfCap(line);
+  if (saved > 0) return saved;
+  if (!line.formulaExpression?.trim()) return 0;
+  const cfg = parseFormulaConfig(line.formulaMode ?? "advanced", line.formulaExpression);
+  if (!cfg) return 0;
+  const expr = cfg.mode === "preset" ? presetToExpression(cfg.preset) : cfg.expression;
+  if (!/\bmin\s*\(/i.test(expr)) return 0;
+  const vars = expressionVariables(expr);
+  if (!vars.length) return 0;
+  const at = (on: string[], v: number) => {
+    try { return evaluateExpression(expr, Object.fromEntries(vars.map((k) => [k, on.includes(k) ? v : 0]))); } catch { return NaN; }
+  };
+  // Every variable high together, then each alone (so "gross - hra" is not cancelled out).
+  // Any probe that keeps rising means the line has no monthly limit (a deducted variable only falls).
+  let limit = 0;
+  for (const on of [vars, ...(vars.length > 1 ? vars.map((k) => [k]) : [])]) {
+    const a = at(on, PROBE), b = at(on, PROBE * 2);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
+    if (b > a + 0.005) return 0;           // still rising with pay → no limit
+    if (Math.abs(a - b) < 0.005 && a > limit) limit = a;
+  }
+  return limit > 0 && limit < PROBE / 100 ? cents(limit) : 0;
+}
 export type PayrollRateBreakdown = { from: string; to: string; totals: AttendanceTotals; wages: WageComputation | null; issues: PayrollContractIssue[] };
 const cents = (n: number) => Math.round(n * 100) / 100;
 
@@ -18,6 +50,10 @@ export function computeContractRateSegments(input: {
   const issues: PayrollContractIssue[] = [];
   const amounts = { components: new Map<string, WageComponent>(), benefits: new Map<string, WageComponent>(), deductions: new Map<string, WageComponent>(), employerContributions: new Map<string, WageComponent>(), billingAddOns: new Map<string, WageComponent>() };
   const pfCaps = new Map<string, number>();
+  // Monthly limits per line (PF ₹15,000 ceiling etc.): each window is worked out on its own duties,
+  // so two windows under the limit could add up to more than one month may ever carry.
+  const monthLimits = new Map<string, number>();
+  let windowsWithPay = 0;
   const monthlyAmounts = new Map<string, number>();
   let activeWeight = 0;
   let first: WageComputation | null = null;
@@ -69,6 +105,15 @@ export function computeContractRateSegments(input: {
     breakdown.push({ from: segment.from, to: segment.to, totals, wages, issues: scoped });
     if (!wages) continue;
     first ??= wages;
+    windowsWithPay += 1;
+    for (const side of ["deductions", "employerContributions"] as const) {
+      for (const line of prepared.resource[side]) {
+        const limit = lineMonthlyLimit(line);
+        if (limit <= 0) continue;
+        const key = `${side}|${payrollLiabilityKey(line.name)}`;
+        monthLimits.set(key, Math.max(monthLimits.get(key) ?? 0, limit));
+      }
+    }
     totalOt += wages.totalOtAmount;
     totalOtDuties += totals.otDays;
     for (const side of ["components", "benefits", "deductions", "employerContributions", "billingAddOns"] as const) {
@@ -95,8 +140,11 @@ export function computeContractRateSegments(input: {
   const components = [...amounts.components.values()];
   const benefits = [...amounts.benefits.values()];
   const capped = (side: "deductions" | "employerContributions") => [...amounts[side].values()].map((line) => {
-    const cap = pfCaps.get(`${side}|${payrollLiabilityKey(line.name)}`);
-    return cap && cap > 0 ? { ...line, payrollMonthlyCap: cents(cap) } : line;
+    const key = `${side}|${payrollLiabilityKey(line.name)}`;
+    const cap = pfCaps.get(key);
+    const limit = windowsWithPay > 1 ? monthLimits.get(key) ?? 0 : 0;
+    const held = limit > 0 && line.amount > limit ? { ...line, amount: cents(limit) } : line;
+    return cap && cap > 0 ? { ...held, payrollMonthlyCap: cents(cap) } : held;
   });
   const deductions = capped("deductions"), employerContributions = capped("employerContributions");
   const earnedGross = cents(components.reduce((s, l) => s + l.amount, 0));
