@@ -1957,6 +1957,27 @@ function billingKeysOf(b: SalaryLines): string[] {
   return (["components", "benefits", "deductions", "employerContributions"] as const).flatMap((sec) => (b[sec] as { name?: string }[]).map((l) => `${sec}|${k(l)}`));
 }
 
+/**
+ * Links of a SAVED salary structure: every salary line still identical to its billing line
+ * (same formula, amount, rounding…; the payout cycle ignored) follows billing while the role
+ * is edited, like a spreadsheet — change billing Basic and the matching salary Basic moves too.
+ * A line changed in salary has its own value and is never linked.
+ */
+export function linkIdenticalSalaryLines(salary: SalaryLines | null, billing: SalaryLines): Map<string, string> {
+  const m = new Map<string, string>();
+  if (!salary) return m;
+  const noPayout = (l: unknown) => { const { payout: _p, ...rest } = (l ?? {}) as Record<string, unknown>; return lineFingerprint(rest); };
+  const copies = salaryLinesFromBilling(billing, () => true);
+  for (const sec of ["components", "benefits", "deductions", "employerContributions"] as const) {
+    const fresh = copies[sec] as { name?: string }[];
+    for (const l of salary[sec] as { name?: string }[]) {
+      const b = fresh.find((x) => payKey(x) === payKey(l));
+      if (b && noPayout(b) === noPayout(l)) m.set(`${sec}|${payKey(l)}`, lineFingerprint(l));
+    }
+  }
+  return m;
+}
+
 export function salaryLinesFromBilling(
   billing: SalaryLines,
   pick: (section: keyof SalaryLines, line: ResourceComponent | BenefitItem) => boolean,
@@ -7105,7 +7126,7 @@ export function ResourceFormDialog({
       const billingNow: SalaryLines = { components: nextComponents, benefits: nextBenefits, deductions: nextDeductions, employerContributions: nextEmployerContributions };
       const openedSalary = initial.salaryStructure ? cloneSalaryLines(initial.salaryStructure) : isWages ? null : salaryLinesFromBilling(billingNow, () => true);
       setSalaryLines(openedSalary);
-      salaryLinkRef.current = initial.salaryStructure ? new Map() : linkSalaryLines(openedSalary, payKey);
+      salaryLinkRef.current = initial.salaryStructure ? linkIdenticalSalaryLines(openedSalary, billingNow) : linkSalaryLines(openedSalary, payKey);
       seenBillingRef.current = new Set(billingKeysOf(billingNow));
       seenBillingBaseRef.current = nextComponents;
       setResourceBaselineSnapshot(serializeContractResources([{ ...initial, otMultiplier: Number(initial.otMultiplier ?? 1) || 1, otBasis: initial.otBasis ?? "components", otFormula: initial.otFormula ?? "", otEsi: initial.otEsi?.enabled ? { ...initial.otEsi } : null, components: nextComponents, benefits: nextBenefits, deductions: nextDeductions, employerContributions: nextEmployerContributions, roundOffFinal: initial.roundOffFinal === true, roundOffTotals: { ...(initial.roundOffTotals ?? {}) } }]));

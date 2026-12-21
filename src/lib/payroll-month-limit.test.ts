@@ -55,4 +55,22 @@ describe("monthly limits across a mid-month rate change", () => {
     const r = run([{ from: dates[0], to: dates[14], basic: 12000 }, { from: dates[15], to: dates[29], basic: 13000 }]);
     expect(line(r, "employerContributions", /EPF/)).toBe(12500 * 0.13);
   });
+
+  it("drops ESIC for a month above ₹21,000 even when each half is below it", () => {
+    const esiRole = (basic: number) => ({
+      ...role(basic),
+      deductions: [{ name: "EE ESIC 0.75%", amount: 0, calcType: "percentage", capAmount: 21000, formulaMode: "advanced", formulaExpression: "gross * 0.0075" }],
+      employerContributions: [{ name: "ER ESIC 3.25%", amount: 0, calcType: "percentage", capAmount: 21000, formulaMode: "advanced", formulaExpression: "gross * 0.0325" }],
+    });
+    const go = (a: number, b: number) => computeContractRateSegments({
+      segments: [{ from: dates[0], to: dates[14], resource: esiRole(a) as never }, { from: dates[15], to: dates[29], resource: esiRole(b) as never }],
+      periodDates: dates, options: { savedContractOnly: true } as never, totalsForWindow: totals,
+    });
+    const over = go(22000, 24000); // month 23,000 — halves 11,000 + 12,000
+    expect(over.wages?.earnedGross).toBe(23000);
+    expect(line(over, "deductions", /ESIC/)).toBe(0);
+    expect(line(over, "employerContributions", /ESIC/)).toBe(0);
+    const under = go(18000, 20000); // month 19,000 stays in ESIC
+    expect(line(under, "employerContributions", /ESIC/)).toBeCloseTo(19000 * 0.0325, 2);
+  });
 });

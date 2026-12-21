@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { settleSalaryLines, settleStepComponents, settleStepDeductions, settleStepEmployer } from "@/routes/admin.contracts.client-contracts";
+import { linkIdenticalSalaryLines, settleSalaryLines, settleStepComponents, settleStepDeductions, settleStepEmployer } from "@/routes/admin.contracts.client-contracts";
 
 // The role editor works like a spreadsheet: change Basic and every line whose formula names it
 // (directly or through another formula line) shows its new amount — billing and salary alike.
@@ -46,5 +46,15 @@ describe("role editor recalculates like a spreadsheet", () => {
     expect(amount(s.lines.deductions, "PF")).toBe(1584);
     expect(amount(s.lines.employerContributions, "ER EPF")).toBe(1716);
     expect(s.gross).toBe(12000 + 1200 + 660 + 300);
+  });
+
+  it("a saved salary line identical to billing follows it; a line changed in salary keeps its own value", () => {
+    const bill = { components: earnings(12000), benefits: [], deductions: ded, employerContributions: er } as never;
+    const salary = { components: [{ ...(earnings(12000) as unknown[])[0] as object, payout: "yearly" }, { ...(earnings(11000) as unknown[])[0] as object, name: "Basic 2" }], benefits: [], deductions: ded, employerContributions: [{ ...(er as unknown[])[0] as object, amount: 999 }] } as never;
+    const links = linkIdenticalSalaryLines(salary, bill);
+    expect(links.has("components|basic")).toBe(true); // same as billing (payout ignored)
+    expect(links.has("deductions|pf")).toBe(true);
+    expect(links.has("employerContributions|er epf")).toBe(false); // changed in salary
+    expect(links.has("components|basic 2")).toBe(false); // salary-only line
   });
 });

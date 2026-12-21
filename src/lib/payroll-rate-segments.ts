@@ -1,4 +1,4 @@
-import { computeWages, isMissingStandardPayItemVar, isOptionalAllowanceVar, unknownFormulaVariables, type AttendanceTotals, type ContractResourceLike, type WageComponent, type WageComputation } from "./payroll-calc";
+import { computeWages, esiCeilingDecision, EXTRA_DUTY_COMPONENT_RE, zeroEsiAboveCeiling, isMissingStandardPayItemVar, isOptionalAllowanceVar, unknownFormulaVariables, type AttendanceTotals, type ContractResourceLike, type WageComponent, type WageComputation } from "./payroll-calc";
 import { isBillingAddOn } from "./contract-billing-addons";
 import { isMonthlyFlatPayrollLine, payrollComponentKey, payrollLiabilityKey, prepareContractPayrollResource, savedPayrollPfCap, type PayrollContractIssue } from "./payroll-contract-rules";
 import { errorText } from "@/lib/form-copy";
@@ -54,6 +54,7 @@ export function computeContractRateSegments(input: {
   // so two windows under the limit could add up to more than one month may ever carry.
   const monthLimits = new Map<string, number>();
   let windowsWithPay = 0;
+  let lastPaid: ContractResourceLike | null = null;
   const monthlyAmounts = new Map<string, number>();
   let activeWeight = 0;
   let first: WageComputation | null = null;
@@ -106,6 +107,7 @@ export function computeContractRateSegments(input: {
     if (!wages) continue;
     first ??= wages;
     windowsWithPay += 1;
+    lastPaid = prepared.resource;
     for (const side of ["deductions", "employerContributions"] as const) {
       for (const line of prepared.resource[side]) {
         const limit = lineMonthlyLimit(line);
@@ -146,7 +148,24 @@ export function computeContractRateSegments(input: {
     const held = limit > 0 && line.amount > limit ? { ...line, amount: cents(limit) } : line;
     return cap && cap > 0 ? { ...held, payrollMonthlyCap: cents(cap) } : held;
   });
-  const deductions = capped("deductions"), employerContributions = capped("employerContributions");
+  let deductions = capped("deductions"), employerContributions = capped("employerContributions");
+  // ESIC eligibility is a monthly test too: two windows each under ₹21,000 can be a month above it.
+  // Same shared rule as computeWages (`esiCeilingDecision`), on the whole month's earnings.
+  if (windowsWithPay > 1 && lastPaid) {
+    const monthBase = components.filter((c) => !EXTRA_DUTY_COMPONENT_RE.test(c.name));
+    const esi = esiCeilingDecision({
+      deductions: lastPaid.deductions,
+      employerContributions: lastPaid.employerContributions,
+      rateComponents: lastPaid.components as never,
+      earnedComponents: monthBase,
+      earnedGrossExcludingEd: cents(monthBase.reduce((x, c) => x + (Number(c.amount) || 0), 0)),
+      savedContractOnly: true,
+    });
+    if (esi.hasSavedCeiling && esi.above) {
+      deductions = zeroEsiAboveCeiling(deductions);
+      employerContributions = zeroEsiAboveCeiling(employerContributions);
+    }
+  }
   const earnedGross = cents(components.reduce((s, l) => s + l.amount, 0));
   const totalDeductions = cents(deductions.reduce((s, l) => s + l.amount, 0));
   const totalEmployerContributions = cents(employerContributions.reduce((s, l) => s + l.amount, 0));
