@@ -181,7 +181,18 @@ function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenera
         </button>
         {sum.notThisMonth ? <span className="text-muted-foreground">{sum.notThisMonth} no contract this month</span> : null}
       </div>
-      {sum.invoiceNos.length ? (
+      {sum.invoiceNos.length > 3 ? (
+        <details className="text-xs">
+          <summary className="cursor-pointer text-muted-foreground">
+            {sum.invoiceNos.length} separate invoices this month (sites invoiced one by one) — show
+          </summary>
+          <div className="mt-1.5 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+            {sum.invoiceNos.map((no) => (
+              <button key={no} type="button" onClick={() => onOpenIssued(no)} className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-200">{no}</button>
+            ))}
+          </div>
+        </details>
+      ) : sum.invoiceNos.length ? (
         <div className="flex flex-wrap gap-1.5">
           {sum.invoiceNos.map((no) => (
             <button key={no} type="button" onClick={() => onOpenIssued(no)} className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-200">
