@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useLocation, Link } from "@tanstack/react-router";
 import { ShieldAlert } from "lucide-react";
-import { useCurrentPermissions } from "@/lib/rbac";
+import { ADMIN_FOLLOWS_ACCESS_CONTROL, useCurrentPermissions } from "@/lib/rbac";
 import { RBAC_MODULES } from "@/lib/rbac-modules";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { GOVERNANCE_PATHS, GOVERNANCE_ROLES } from "@/lib/role-keys";
@@ -88,7 +88,14 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
       pathname.startsWith("/admin/inventory/issuances") ||
       pathname.startsWith("/admin/inventory/collections")
     )) return { allow: true as const };
-    if (isSuperAdmin) return { allow: true as const };
+    // The "admin" role reaches some modules (Invoice) only through Access Control, like everyone else.
+    const adminLimited = roleKey === "admin" && (() => {
+      const r = resolveRequiredModule(pathname);
+      return !!r && ADMIN_FOLLOWS_ACCESS_CONTROL.has(r.module);
+    })();
+    if (isSuperAdmin && !adminLimited) return { allow: true as const };
+    // One client's page (rate revision links) is the same view Clients & Contracts opens — Contracts viewers may open it.
+    if (/^\/admin\/sales\/clients\/[^/]+$/.test(pathname) && can("contracts")) return { allow: true as const };
     // Access Control and Workflow Manager: Super Admin and Leadership only.
     if (GOVERNANCE_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
       return { allow: !!roleKey && GOVERNANCE_ROLES.has(roleKey), module: "Leadership-only" };
