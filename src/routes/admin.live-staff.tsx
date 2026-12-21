@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, MapPin } from "lucide-react";
 import { PageHeader, PageStat } from "@/components/PageHeader";
@@ -86,7 +86,17 @@ const LEGACY_FILTER: Record<string, string> = { not_present: "not_marked", check
 function StaffAttendance() {
   const initial = Route.useSearch();
   const today = istDateOf();
-  const [date, setDate] = useSessionState("admin.live-staff:date", today);
+  // A picked date is remembered for the same day only — a new day (or an old tab
+  // refreshed on a later day) always opens on today (owner 21-Dec: two screens showed different days).
+  const [date, setDate] = useSessionState(`admin.live-staff:date:${today}`, today);
+  const prevToday = useRef(today);
+  useEffect(() => {
+    // Tab left open past midnight: if it was showing "today", follow the new day.
+    if (prevToday.current !== today) {
+      if (date === prevToday.current) setDate(today);
+      prevToday.current = today;
+    }
+  }, [today, date, setDate]);
   const [group, setGroup] = useSessionState("admin.live-staff:group", "staff");
   const [department, setDepartment] = useSessionState("admin.live-staff:department", "all");
   const [filter, setFilter] = useState(LEGACY_FILTER[initial.status] ?? initial.status);
