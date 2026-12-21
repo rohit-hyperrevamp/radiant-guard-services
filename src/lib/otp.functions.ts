@@ -26,14 +26,15 @@ const failedOtp = createRateLimiter(5, 15 * 60_000);
 
 export const sendLoginOtp = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({ phone: z.string().regex(/^\d{10}$/) }).parse(input))
-  .handler(async ({ data }): Promise<{ mode: OtpMode }> => {
+  .handler(async ({ data }): Promise<{ mode: OtpMode; officeCode: boolean }> => {
     // The SMS itself is sent by MSG91's OTP Widget in the browser: that is the
     // only path that carries the account's default DLT template. Server-side
     // /otp sends are held by operators (MSG91 pause code 211).
-    const { resolveOtpMode, assertRegisteredPhone } = await import("@/lib/otp.server");
+    const { resolveOtpMode, assertRegisteredPhone, officeCodeCandidate } =
+      await import("@/lib/otp.server");
     await assertRegisteredPhone(data.phone);
     const mode = await resolveOtpMode(data.phone);
-    return { mode };
+    return { mode, officeCode: mode === "sms" && !!(await officeCodeCandidate(data.phone)) };
   });
 
 export const resendLoginOtp = createServerFn({ method: "POST" })
@@ -62,6 +63,8 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
       verifyMsg91PhoneOtp,
       fixedCodeFor,
       assertRegisteredPhone,
+      officeCodeCandidate,
+      logOfficeCodeLogin,
     } = await import("@/lib/otp.server");
     const { mintPhoneSession, superAdminPhone } = await import("@/lib/phone-session.server");
 
@@ -78,8 +81,15 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
       throw new Error(message);
     };
 
+    // TEMPORARY office sign-in: last 4 digits of the mobile, office staff on office internet only.
+    const officeId =
+      !fixed && !data.accessToken && data.otp === data.phone.slice(-4)
+        ? await officeCodeCandidate(data.phone)
+        : null;
     if (fixed) {
       if (data.otp !== fixed) fail("Wrong code. Please try again.");
+    } else if (officeId) {
+      await logOfficeCodeLogin(officeId, data.phone);
     } else {
       await assertRegisteredPhone(data.phone);
       if ((await resolveOtpMode(data.phone)) === "fixed") {
@@ -101,7 +111,9 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
       const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
       const eligibility = await supabaseAdmin.rpc("can_phone_login", { _mobile: data.phone });
       if (eligibility.error || eligibility.data !== true) {
-        throw new Error("Access disabled. Your account is not active. Please contact your administrator.");
+        throw new Error(
+          "Access disabled. Your account is not active. Please contact your administrator.",
+        );
       }
     }
     const session = await mintPhoneSession(data.phone);

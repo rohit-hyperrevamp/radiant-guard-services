@@ -66,9 +66,7 @@ export async function resolveOtpMode(phone: string): Promise<OtpMode> {
       .maybeSingle();
     if (error || !data) return "sms";
     const value = (data as unknown as { value?: { enabled?: boolean } }).value;
-    return Boolean(value?.enabled ?? true)
-      ? "sms"
-      : "fixed";
+    return Boolean(value?.enabled ?? true) ? "sms" : "fixed";
   } catch {
     return "sms";
   }
@@ -100,7 +98,11 @@ export async function sendMsg91WidgetOtp(phone: string): Promise<string> {
   const response = await fetch(`${MSG91_API}/widget/sendOtp`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ widgetId: widgetId(), tokenAuth: WIDGET_TOKEN, identifier: `91${phone}` }),
+    body: JSON.stringify({
+      widgetId: widgetId(),
+      tokenAuth: WIDGET_TOKEN,
+      identifier: `91${phone}`,
+    }),
   });
   const payload = (await response.json().catch(() => ({}))) as WidgetVerificationResponse;
   if (!response.ok || payload.type?.toLowerCase() !== "success" || !payload.message) {
@@ -150,11 +152,16 @@ export async function verifyMsg91PhoneOtp(phone: string, otp: string): Promise<v
  * for one number could be replayed to sign in as another.
  */
 export function identifierMatches(message: string | undefined, phone: string): boolean {
-  const m = String(message ?? "").trim().match(/^\+?(\d{10,13})$/);
+  const m = String(message ?? "")
+    .trim()
+    .match(/^\+?(\d{10,13})$/);
   return !!m && m[1].slice(-10) === phone;
 }
 
-export async function verifyMsg91WidgetAccessToken(accessToken: string, phone: string): Promise<void> {
+export async function verifyMsg91WidgetAccessToken(
+  accessToken: string,
+  phone: string,
+): Promise<void> {
   const authKey = process.env["MSG91_AUTH_KEY"];
   if (!authKey) throw new Error("SMS service is not configured on this deployment.");
 
@@ -168,7 +175,10 @@ export async function verifyMsg91WidgetAccessToken(accessToken: string, phone: s
     throw new Error(msg91Error(payload.message, "OTP verification failed. Please try again."));
   }
   if (!identifierMatches(payload.message, phone)) {
-    console.error("[otp] widget token not verified for this number", JSON.stringify({ type: payload.type }));
+    console.error(
+      "[otp] widget token not verified for this number",
+      JSON.stringify({ type: payload.type }),
+    );
     throw new Error("OTP verification failed. Please try again.");
   }
 }
@@ -182,5 +192,47 @@ export async function verifyMsg91Otp(requestId: string, otp: string): Promise<vo
   const payload = (await response.json().catch(() => ({}))) as WidgetVerificationResponse;
   if (!response.ok || payload.type?.toLowerCase() !== "success") {
     throw new Error(msg91Error(payload.message, "Wrong code. Please try again."));
+  }
+}
+/** Caller's internet address. Vercel sets x-real-ip itself (clients can't spoof it). */
+export async function callerIp(): Promise<string | null> {
+  const { getRequestHeader } = await import("@tanstack/react-start/server");
+  const raw = getRequestHeader("x-real-ip") ?? getRequestHeader("x-forwarded-for") ?? "";
+  const ip = raw.split(",")[0]?.trim();
+  return ip || null;
+}
+
+/**
+ * TEMPORARY office sign-in (owner 21-Dec, until 28-Dec-2026): office staff on a listed
+ * office network may use the last 4 digits of their mobile. Decided only in the
+ * database (`office_code_login_candidate`); returns the employee id when allowed.
+ */
+export async function officeCodeCandidate(phone: string): Promise<string | null> {
+  const ip = await callerIp();
+  if (!ip) return null;
+  try {
+    const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
+    const { data, error } = await supabaseAdmin.rpc(
+      "office_code_login_candidate" as never,
+      {
+        _mobile: phone,
+        _ip: ip,
+      } as never,
+    );
+    if (error || !data) return null;
+    return String(data);
+  } catch {
+    return null;
+  }
+}
+
+export async function logOfficeCodeLogin(candidateId: string, phone: string): Promise<void> {
+  try {
+    const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
+    await supabaseAdmin
+      .from("office_code_logins" as never)
+      .insert({ candidate_id: candidateId, mobile: phone, ip: await callerIp() } as never);
+  } catch {
+    /* logging never blocks sign-in */
   }
 }

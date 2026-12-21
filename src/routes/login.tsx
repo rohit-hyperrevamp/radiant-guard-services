@@ -6,14 +6,16 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useServerFn } from "@tanstack/react-start";
 import { resendLoginOtp, sendLoginOtp, verifyLoginOtp } from "@/lib/otp.functions";
-import { formatWait, nextCooldown, readCooldown, secondsLeft, writeCooldown } from "@/lib/otp-cooldown";
+import {
+  formatWait,
+  nextCooldown,
+  readCooldown,
+  secondsLeft,
+  writeCooldown,
+} from "@/lib/otp-cooldown";
 import { OTP_LENGTH } from "@/lib/otp-config";
 import { loadMsg91Widget, retryWidgetOtp, sendWidgetOtp, verifyWidgetOtp } from "@/lib/otp-widget";
-import {
-  enableBiometric,
-  getBiometricStatus,
-  signInWithBiometric,
-} from "@/lib/biometric";
+import { enableBiometric, getBiometricStatus, signInWithBiometric } from "@/lib/biometric";
 import { markNativeAppSessionUnlocked } from "@/lib/native-app-lock";
 import { supabase } from "@/integrations/supabase/client";
 import logo from "@/assets/radiant-logo-v2.png";
@@ -26,22 +28,19 @@ export const Route = createFileRoute("/login")({
       { title: "Sign in — Radiant Guard Services" },
       {
         name: "description",
-        content:
-          "Sign in to Radiant Guard Services with your phone number and OTP.",
+        content: "Sign in to Radiant Guard Services with your phone number and OTP.",
       },
       { property: "og:title", content: "Sign in — Radiant Guard Services" },
       {
         property: "og:description",
-        content:
-          "Sign in to Radiant Guard Services with your phone number and OTP.",
+        content: "Sign in to Radiant Guard Services with your phone number and OTP.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "twitter:title", content: "Sign in — Radiant Guard Services" },
       {
         name: "twitter:description",
-        content:
-          "Sign in to Radiant Guard Services with your phone number and OTP.",
+        content: "Sign in to Radiant Guard Services with your phone number and OTP.",
       },
     ],
   }),
@@ -74,6 +73,8 @@ function LoginPage() {
   const [resendIn, setResendIn] = useState(0);
   const [otpMode, setOtpMode] = useState<"sms" | "fixed">("sms");
   const [otpRequestId, setOtpRequestId] = useState<string | null>(null);
+  // TEMPORARY (until 28-Dec): office staff on office internet may type the last 4 digits.
+  const [officeCode, setOfficeCode] = useState(false);
   const [revealing, setRevealing] = useState(false);
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioEnabled, setBioEnabled] = useState(false);
@@ -110,7 +111,6 @@ function LoginPage() {
     // Preload MSG91's widget so Send OTP responds instantly.
     void loadMsg91Widget().catch(() => undefined);
   }, []);
-
 
   useEffect(() => {
     void getBiometricStatus().then((status) => {
@@ -157,19 +157,34 @@ function LoginPage() {
     if (!phoneValid || sending || previewRef.current) return;
     // Asking again too soon makes MSG91 block the whole office network.
     const wait = secondsLeft(readCooldown(), Date.now());
-    if (wait > 0) {
+    const isResend = step === "otp";
+    if (wait > 0 && isResend) {
       setResendIn(wait);
       return;
     }
     setSending(true);
     setError(null);
-    const isResend = step === "otp";
     let movedToOtp = false;
     try {
       const result = isResend
         ? await requestOtpAgain({ data: { phone } })
         : await requestOtp({ data: { phone } });
       setOtpMode(result.mode);
+      const office = !!(result as { officeCode?: boolean }).officeCode;
+      setOfficeCode(office);
+      // Office staff on office internet: no SMS unless they ask for one (Resend).
+      if (!isResend && office) {
+        setStep("otp");
+        setOtp("");
+        setOtpRequestId(null);
+        if (wait > 0) setResendIn(wait);
+        toast.success("Office network: enter the last 4 digits of your mobile number");
+        return;
+      }
+      if (wait > 0) {
+        setResendIn(wait);
+        return;
+      }
 
       // Once the phone has passed the server-side checks, show the OTP input
       // immediately. MSG91 may keep its callback pending while its own human
@@ -197,8 +212,7 @@ function LoginPage() {
           : "Enter your access code to continue",
       );
     } catch (err) {
-      const message =
-        errorText(err, "Could not send the code. Please try again.");
+      const message = errorText(err, "Could not send the code. Please try again.");
       // Only return to the phone step when the number itself was refused.
       // If the SMS provider fails after that, stay on the code screen so the
       // user can tap Resend instead of bouncing back and forth.
@@ -224,7 +238,7 @@ function LoginPage() {
     try {
       // Real SMS codes are verified by the MSG91 widget and re-verified on the
       // server (bound to this phone), which then issues the session.
-      if (otpMode === "sms" && !otpRequestId) {
+      if (otpMode === "sms" && !otpRequestId && !officeCode) {
         throw new Error("Please tap Resend to get a fresh code.");
       }
       const useWidget = otpMode === "sms" && !!otpRequestId;
@@ -253,9 +267,7 @@ function LoginPage() {
       setRevealing(true);
       setTimeout(() => navigate({ to: "/", replace: true }), 640);
     } catch (err) {
-      setError(
-        errorText(err, "Could not start session. Try again."),
-      );
+      setError(errorText(err, "Could not start session. Try again."));
       setOtp("");
     } finally {
       verifyInFlightRef.current = false;
@@ -279,9 +291,7 @@ function LoginPage() {
       setRevealing(true);
       setTimeout(() => navigate({ to: "/", replace: true }), 640);
     } catch (err) {
-      setError(
-        errorText(err, "Face ID sign-in failed. Use OTP instead."),
-      );
+      setError(errorText(err, "Face ID sign-in failed. Use OTP instead."));
       void getBiometricStatus().then((status) => {
         setBioAvailable(status.available);
         setBioEnabled(status.enabled);
@@ -315,7 +325,9 @@ function LoginPage() {
               <img src={logo} alt="Radiant Guard Services" className="h-12 w-12 object-contain" />
             </div>
             <div className="text-center">
-              <div className="font-display text-xl font-semibold tracking-tight text-foreground">Radiant Guard</div>
+              <div className="font-display text-xl font-semibold tracking-tight text-foreground">
+                Radiant Guard
+              </div>
               <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">
                 Services Pvt. Ltd.
               </div>
@@ -334,13 +346,24 @@ function LoginPage() {
           <section
             aria-label="Radiant Guard"
             className="login-hero relative hidden overflow-hidden rounded-[28px] p-10 text-white lg:flex lg:flex-col xl:p-12"
-            style={{ animation: splashDone ? "login-brand-in 0.7s ease-out both" : "none", opacity: splashDone ? undefined : 0 }}
+            style={{
+              animation: splashDone ? "login-brand-in 0.7s ease-out both" : "none",
+              opacity: splashDone ? undefined : 0,
+            }}
           >
             <div className="inline-flex items-center gap-3 self-start rounded-2xl bg-white px-3.5 py-2.5 shadow-lg shadow-black/10">
-              <img src={logo} alt="Radiant Guard Services logo" className="h-10 w-10 shrink-0 object-contain" />
+              <img
+                src={logo}
+                alt="Radiant Guard Services logo"
+                className="h-10 w-10 shrink-0 object-contain"
+              />
               <div>
-                <div className="font-display text-[15px] font-semibold leading-none tracking-tight text-neutral-900">Radiant Guard</div>
-                <div className="mt-1 text-[9px] font-medium uppercase tracking-[0.16em] text-neutral-500">Services Pvt. Ltd.</div>
+                <div className="font-display text-[15px] font-semibold leading-none tracking-tight text-neutral-900">
+                  Radiant Guard
+                </div>
+                <div className="mt-1 text-[9px] font-medium uppercase tracking-[0.16em] text-neutral-500">
+                  Services Pvt. Ltd.
+                </div>
               </div>
             </div>
 
@@ -351,7 +374,8 @@ function LoginPage() {
                 <span className="text-white/65">managed.</span>
               </h1>
               <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/75">
-                One portal for attendance, payroll, contracts and field teams — built for the people who keep every site running.
+                One portal for attendance, payroll, contracts and field teams — built for the people
+                who keep every site running.
               </p>
             </div>
 
@@ -359,22 +383,46 @@ function LoginPage() {
             <div aria-hidden className="mt-8 grid grid-cols-3 gap-3">
               <div className="login-glass flex flex-col rounded-[22px] p-4">
                 <span className="text-[12px] font-medium text-white/80">Attendance</span>
-                <div className="mt-auto pt-3"><DotMatrix series={[{ label: "Present", value: 86 }, { label: "Leave", value: 14 }]} cols={10} rows={4} /></div>
+                <div className="mt-auto pt-3">
+                  <DotMatrix
+                    series={[
+                      { label: "Present", value: 86 },
+                      { label: "Leave", value: 14 },
+                    ]}
+                    cols={10}
+                    rows={4}
+                  />
+                </div>
               </div>
               <div className="login-glass flex flex-col rounded-[22px] p-4">
                 <span className="text-[12px] font-medium text-white/80">Payroll</span>
-                <div className="mt-auto pt-2"><SlitDial value={72} segments={22} className="max-w-[170px]" /></div>
+                <div className="mt-auto pt-2">
+                  <SlitDial value={72} segments={22} className="max-w-[170px]" />
+                </div>
               </div>
               <div className="login-glass flex flex-col rounded-[22px] p-4">
                 <span className="text-[12px] font-medium text-white/80">Invoices</span>
                 <div className="mt-auto pt-3">
-                  <WaveChart series={[{ label: "a", value: 30 }, { label: "b", value: 52 }, { label: "c", value: 41 }, { label: "d", value: 66 }, { label: "e", value: 58 }, { label: "f", value: 80 }]} className="h-[86px]" />
+                  <WaveChart
+                    series={[
+                      { label: "a", value: 30 },
+                      { label: "b", value: 52 },
+                      { label: "c", value: 41 },
+                      { label: "d", value: 66 },
+                      { label: "e", value: 58 },
+                      { label: "f", value: 80 },
+                    ]}
+                    className="h-[86px]"
+                  />
                 </div>
               </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
               {["Attendance", "Payroll", "Contracts", "Invoices", "Field teams"].map((label) => (
-                <span key={label} className="rounded-full bg-white/12 px-3.5 py-1.5 text-[12px] font-medium text-white/85 ring-1 ring-white/15">
+                <span
+                  key={label}
+                  className="rounded-full bg-white/12 px-3.5 py-1.5 text-[12px] font-medium text-white/85 ring-1 ring-white/15"
+                >
                   {label}
                 </span>
               ))}
@@ -384,14 +432,21 @@ function LoginPage() {
           {/* Right — sign-in card */}
           <section
             className="relative flex min-h-[calc(100dvh-1.5rem)] flex-col rounded-[28px] bg-card px-6 py-8 shadow-[0_1px_0_rgb(0_0_0/0.02)] sm:min-h-[calc(100dvh-2rem)] sm:px-12 lg:min-h-0 lg:py-12"
-            style={{ animation: splashDone ? "login-panel-in 0.7s cubic-bezier(0.22,1,0.36,1) 0.1s both" : "none", opacity: splashDone ? undefined : 0 }}
+            style={{
+              animation: splashDone
+                ? "login-panel-in 0.7s cubic-bezier(0.22,1,0.36,1) 0.1s both"
+                : "none",
+              opacity: splashDone ? undefined : 0,
+            }}
           >
             <div className="flex items-center gap-3">
               <div className="grid h-11 w-11 place-items-center rounded-2xl bg-white shadow-sm ring-1 ring-black/5">
                 <img src={logo} alt="" className="h-8 w-8 object-contain" />
               </div>
               <div className="leading-tight">
-                <div className="font-display text-[15px] font-semibold tracking-tight text-foreground">Radiant Guard</div>
+                <div className="font-display text-[15px] font-semibold tracking-tight text-foreground">
+                  Radiant Guard
+                </div>
                 <div className="text-[11px] text-muted-foreground">Operations portal</div>
               </div>
             </div>
@@ -407,7 +462,9 @@ function LoginPage() {
                 <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
                   {step === "phone"
                     ? "Sign in with your registered mobile number."
-                    : `Code sent to +91 ••• ••• ${phone.slice(-4)}.`}
+                    : officeCode && !otpRequestId
+                      ? "You're on the office network: enter the last 4 digits of your mobile number, or tap Send SMS code."
+                      : `Code sent to +91 ••• ••• ${phone.slice(-4)}.`}
                 </p>
               </div>
 
@@ -426,15 +483,15 @@ function LoginPage() {
                           <span className="h-6 w-px bg-border" />
                         </div>
                         <input
-                           id="mobile-number"
-                           name="tel-national"
+                          id="mobile-number"
+                          name="tel-national"
                           type="tel"
                           inputMode="numeric"
-                           autoComplete="tel-national"
+                          autoComplete="tel-national"
                           placeholder="98765 43210"
                           value={phone}
-                           onChange={(e) => setPhone(normalizeIndianMobile(e.target.value))}
-                           className="h-13 min-w-0 flex-1 bg-transparent pr-4 text-[16px] font-medium tracking-wide text-foreground placeholder:font-normal placeholder:text-muted-foreground/60 focus:outline-none"
+                          onChange={(e) => setPhone(normalizeIndianMobile(e.target.value))}
+                          className="h-13 min-w-0 flex-1 bg-transparent pr-4 text-[16px] font-medium tracking-wide text-foreground placeholder:font-normal placeholder:text-muted-foreground/60 focus:outline-none"
                         />
                       </div>
                     </label>
@@ -447,7 +504,6 @@ function LoginPage() {
                         {error}
                       </p>
                     )}
-
 
                     <Button
                       type="submit"
@@ -551,13 +607,16 @@ function LoginPage() {
                         onClick={() => sendOtp()}
                         className="font-semibold text-brand hover:opacity-80 disabled:cursor-not-allowed disabled:text-muted-foreground"
                       >
-                        {resendIn > 0 ? `Resend in ${formatWait(resendIn)}` : "Resend OTP"}
+                        {resendIn > 0
+                          ? `Resend in ${formatWait(resendIn)}`
+                          : officeCode && !otpRequestId
+                            ? "Send SMS code"
+                            : "Resend OTP"}
                       </button>
                     </div>
                   </div>
                 )}
               </div>
-
             </div>
 
             {/* Footer credit */}
