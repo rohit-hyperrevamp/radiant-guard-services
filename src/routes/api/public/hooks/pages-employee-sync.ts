@@ -80,9 +80,11 @@ async function signIn(email: string, password: string): Promise<PagesClient> {
   const pause = (ms: number) => new Promise((res) => setTimeout(res, ms));
   return async (path: string) => {
     for (let attempt = 0; ; attempt++) {
-      const wait = lastCall + 650 - Date.now();
-      if (wait > 0) await pause(wait);
-      lastCall = Date.now();
+      // Reserve the next slot first so parallel callers never fire together.
+      const now = Date.now();
+      const at = Math.max(now, lastCall + 650);
+      lastCall = at;
+      if (at > now) await pause(at - now);
       const r = await fetch(`${BASE}${path}`, {
         headers: {
           ...common,
@@ -163,6 +165,21 @@ const COLUMN_FOR_DOC: Record<string, string> = {
   signature: "signature_url",
 };
 
+/** Run `fn` over `items` with at most `n` at a time. */
+async function pool<T>(items: T[], n: number, fn: (item: T) => Promise<void>) {
+  const queue = [...items];
+  await Promise.all(
+    Array.from({ length: Math.min(n, queue.length) }, async () => {
+      while (queue.length) await fn(queue.shift() as T);
+    }),
+  );
+}
+
+// One night (owner 21-Dec): 3 employees at once, 4 files each at once; Pages calls stay
+// paced by the client (≥ 650 ms apart). Files Radiant already holds are not copied again.
+const EMPLOYEES_AT_ONCE = 3;
+const FILES_AT_ONCE = 4;
+
 async function copyProfilesAndFiles(get: PagesClient, admin: any, budgetMs: number) {
   const started = Date.now();
   const db = admin as { from: (t: string) => any; storage: any };
@@ -177,57 +194,71 @@ async function copyProfilesAndFiles(get: PagesClient, admin: any, budgetMs: numb
   let files = 0;
   let filled = 0;
   const problems: string[] = [];
-  for (const c of (todo ?? []) as any[]) {
-    if (Date.now() - started > budgetMs) break;
+  await pool((todo ?? []) as any[], EMPLOYEES_AT_ONCE, async (c) => {
+    if (Date.now() - started > budgetMs) return;
     try {
       const o = await get(`/api/employees/${c.pages_employee_id}`);
       const d = o?.data ?? o;
       const { patch } = fillOnlyPatch(c, profileFromPages(d));
       const docs: any[] = Array.isArray(c.documents) ? [...c.documents] : [];
       const have = new Set(docs.map((x) => String(x?.pages_doc_id ?? "")));
-      for (const doc of (d?.documents ?? []) as any[]) {
-        const url = doc?.file?.url;
+      const wanted = ((d?.documents ?? []) as any[]).filter((doc) => {
         const docId = String(doc?.id ?? "");
-        if (!url || have.has(docId)) continue;
+        if (!doc?.file?.url || have.has(docId)) return false;
+        const type = String(doc?.document_type?.name ?? doc?.document_type ?? doc?.name ?? "")
+          .trim()
+          .toLowerCase();
+        const col = COLUMN_FOR_DOC[type];
+        // Photo / Aadhaar / PAN / signature already in Radiant (earlier Pages import): skip.
+        return !(col && c[col]);
+      });
+      await pool(wanted, FILES_AT_ONCE, async (doc) => {
+        const url = doc.file.url;
+        const docId = String(doc?.id ?? "");
         const type = String(
           doc?.document_type?.name ?? doc?.document_type ?? doc?.name ?? "Document",
         ).trim();
-        const res = await fetch(url);
-        if (!res.ok) {
-          problems.push(`${c.employee_code}: ${type} (${res.status})`);
-          continue;
+        try {
+          const res = await fetch(url);
+          if (!res.ok) {
+            problems.push(`${c.employee_code}: ${type} (${res.status})`);
+            return;
+          }
+          const buf = new Uint8Array(await res.arrayBuffer());
+          const ext = (
+            String(doc?.file?.path ?? doc?.file_path ?? "").match(/\.([a-z0-9]{2,5})$/i)?.[1] ??
+            "jpg"
+          ).toLowerCase();
+          const path = `pages/${c.employee_code || c.id}/${type.replace(/[^a-z0-9]+/gi, "_").toLowerCase()}-${docId}.${ext}`;
+          const up = await db.storage.from("candidate-files").upload(path, buf, {
+            upsert: true,
+            contentType: res.headers.get("content-type") ?? undefined,
+          });
+          if (up.error) {
+            problems.push(`${c.employee_code}: ${type} upload ${up.error.message}`);
+            return;
+          }
+          const { data: signed } = await db.storage
+            .from("candidate-files")
+            .createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
+          const link = signed?.signedUrl;
+          if (!link) return;
+          files++;
+          docs.push({
+            id: crypto.randomUUID(),
+            url: link,
+            name: type,
+            type,
+            notes: "Imported from Pages Payroll",
+            pages_doc_id: docId,
+          });
+          have.add(docId);
+          const col = COLUMN_FOR_DOC[type.toLowerCase()];
+          if (col && !c[col] && !patch[col]) patch[col] = link;
+        } catch (e) {
+          problems.push(`${c.employee_code}: ${type} ${errorText(e)}`);
         }
-        const buf = new Uint8Array(await res.arrayBuffer());
-        const ext = (
-          String(doc?.file?.path ?? doc?.file_path ?? "").match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? "jpg"
-        ).toLowerCase();
-        const path = `pages/${c.employee_code || c.id}/${type.replace(/[^a-z0-9]+/gi, "_").toLowerCase()}-${docId}.${ext}`;
-        const up = await db.storage.from("candidate-files").upload(path, buf, {
-          upsert: true,
-          contentType: res.headers.get("content-type") ?? undefined,
-        });
-        if (up.error) {
-          problems.push(`${c.employee_code}: ${type} upload ${up.error.message}`);
-          continue;
-        }
-        const { data: signed } = await db.storage
-          .from("candidate-files")
-          .createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-        const link = signed?.signedUrl;
-        if (!link) continue;
-        files++;
-        docs.push({
-          id: crypto.randomUUID(),
-          url: link,
-          name: type,
-          type,
-          notes: "Imported from Pages Payroll",
-          pages_doc_id: docId,
-        });
-        have.add(docId);
-        const col = COLUMN_FOR_DOC[type.toLowerCase()];
-        if (col && !c[col] && !patch[col]) patch[col] = link;
-      }
+      });
       if (docs.length !== (Array.isArray(c.documents) ? c.documents.length : 0))
         patch.documents = docs;
       if (Object.keys(patch).length) filled++;
@@ -239,7 +270,7 @@ async function copyProfilesAndFiles(get: PagesClient, admin: any, budgetMs: numb
     } catch (e) {
       problems.push(`${c.employee_code}: ${errorText(e)}`);
     }
-  }
+  });
   return {
     employees: done,
     updated: filled,
@@ -279,7 +310,7 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
             if (!email || !password)
               throw new Error("Pages sign-in not configured (PAGES_EMAIL / PAGES_PASSWORD)");
             const get = await signIn(email, password);
-            const result = await copyProfilesAndFiles(get, supabaseAdmin as any, 230_000);
+            const result = await copyProfilesAndFiles(get, supabaseAdmin as any, 200_000);
             return Response.json(result);
           } catch (e) {
             return Response.json({ error: errorText(e) }, { status: 500 });
