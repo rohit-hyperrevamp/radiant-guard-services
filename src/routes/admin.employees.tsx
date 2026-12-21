@@ -5655,6 +5655,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         </DialogContent>
       </Dialog>
 
+      {/* Built only while open: its lists walk every employee, which froze typing in search (21-Dec). */}
+      {docsExportOpen && (
       <EmployeeDocumentsExportDialog
         open={docsExportOpen}
         onOpenChange={setDocsExportOpen}
@@ -5686,8 +5688,10 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           label: `${u.code} — ${u.name}`,
           customerId: u.customer_id,
         }))}
-        managers={candidates
-          .filter((c) => candidates.some((x) => x.reports_to === c.id))
+        managers={(() => {
+          const heads = new Set(candidates.map((x) => x.reports_to).filter(Boolean));
+          return candidates.filter((c) => heads.has(c.id));
+        })()
           .map((c) => ({
             value: c.id,
             label: `${c.full_name ?? "—"}${c.employee_code ? ` · ${c.employee_code}` : ""}`,
@@ -5709,6 +5713,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           });
         }}
       />
+      )}
 
       <ScopeAddDialog
         target={scopeTarget}
