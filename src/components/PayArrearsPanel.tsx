@@ -150,7 +150,18 @@ export function PayArrearsPanel({ unitId, periodStart, canPay }: { unitId: strin
             <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4" /> Staff arrears added to the payroll — {added.length} · gross {money(sum(added, "amount"))}</span>
             {canPay && <Button size="sm" variant="ghost" onClick={() => void takeOffPayroll(added)}><Undo2 className="mr-1 h-4 w-4" /> Take off</Button>}
           </div>
-          <div className="mt-1 text-xs opacity-80">On the payroll of {day(added[0].added_period_start)} – {day(added[0].added_period_end)} as “Arrears” — paid with that payroll.</div>
+          <div className="mt-1 text-xs opacity-80">Each person gets their own “Arrears” line on their payslip, paid with that payroll.</div>
+          <div className="mt-2 max-h-60 divide-y divide-sky-500/30 overflow-y-auto rounded-lg border border-sky-500/40 bg-white/70 dark:bg-black/20">
+            {added.map((r) => (
+              <div key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-sm">
+                <div className="min-w-0 flex-1 truncate">
+                  <span className="font-medium">{r.employee_code ? `${r.employee_code} · ` : ""}{r.full_name}</span>
+                  <span className="text-xs opacity-75"> · for {day(r.period_start)} – {day(r.period_end)}{r.role_label ? ` · ${r.role_label}` : ""} · on payroll {day(r.added_period_start)} – {day(r.added_period_end)}</span>
+                </div>
+                <div className="font-semibold tabular-nums">{money(r.amount)}</div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
