@@ -423,6 +423,8 @@ function AdminLayout() {
     )) {
       return;
     }
+    // One client's page (rate revision links) is the same view Clients & Contracts opens — Contracts viewers may open it.
+    if (/^\/admin\/sales\/clients\/[^/]+$/.test(pathname) && can("contracts")) return;
     if (!can(hit.module)) {
       // Never hop to an unrelated module: a denied page returns the user to
       // their own dashboard, so a link never appears to open a different tool.

@@ -1,5 +1,5 @@
 import { normShift } from "@/lib/shift-resources";
-import { Fragment, useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Copy, Download, Edit2, GitCompare, History, Loader2, X } from "lucide-react";
 import { openExport } from "@/lib/csv-export";
@@ -93,6 +93,8 @@ export function ResourceRateRevisions({
   contractEndDate,
   onPresentChanged,
   approveViaWorkflow = false,
+  autoEdit = false,
+  onDraftSaved,
 }: {
   resource: ContractResource;
   label: string;
@@ -105,6 +107,10 @@ export function ResourceRateRevisions({
   onPresentChanged?: () => void;
   /** Sales rate-revision journey: drafts only — approval happens through leadership's workflow, approved rates are not edited here. */
   approveViaWorkflow?: boolean;
+  /** Rate revision pop-up: opening the role copies the present rate as the revised draft (if none) and opens its editor. */
+  autoEdit?: boolean;
+  /** Called after the revised draft is created or saved. */
+  onDraftSaved?: () => void;
 }) {
   const canChangeApproved = canEdit && !approveViaWorkflow;
   const [revs, setRevs] = useState<Rev[]>([]);
@@ -145,8 +151,9 @@ export function ResourceRateRevisions({
     setPendingRequest((req as { id: string; created_at: string } | null) ?? null);
   }, [resource.id]);
 
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    void load();
+    void load().then(() => setLoaded(true));
   }, [load]);
 
   const today = todayIso();
@@ -164,6 +171,18 @@ export function ResourceRateRevisions({
   const presentFrom = presentRow?.effective_from ?? (history[0]?.effective_to ? addDays(history[0].effective_to, 1) : contractStartDate);
   const presentTo = presentRow?.effective_to ?? (upcoming[0]?.effective_from ? addDays(upcoming[0].effective_from, -1) : contractEndDate);
   const draftResource = useMemo(() => (draft ? revRes(resource, draft) : null), [draft, resource]);
+  const autoDone = useRef(false);
+  useEffect(() => {
+    if (!autoEdit || !canEdit || !loaded || autoDone.current || !contractId) return;
+    if (draft) {
+      autoDone.current = true;
+      setEditOpen(true);
+    } else if (!busy) {
+      autoDone.current = true;
+      void createCopy().then((ok) => { if (ok) setEditOpen(true); });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoEdit, canEdit, loaded, draft, contractId]);
   const [compareRevId, setCompareRevId] = useState<string | null>(null);
   const comparedRow = dated.find((r) => r.id === compareRevId) ?? null;
   const comparedIsExpired = !!comparedRow && history.some((h) => h.id === comparedRow.id);
@@ -181,8 +200,8 @@ export function ResourceRateRevisions({
   // Same monthly billing as the resource list, rate editor and invoices.
   const billing = (r: ContractResource) => contractRoleBilling(r);
 
-  async function createCopy() {
-    if (!contractId) return;
+  async function createCopy(): Promise<boolean> {
+    if (!contractId) return false;
     setBusy(true);
     const gross = sum(resource.components);
     const { error } = await supabase.from("contract_rate_revisions" as never).insert({
@@ -199,10 +218,15 @@ export function ResourceRateRevisions({
       shift_hours: resource.shiftHours,
     } as never);
     setBusy(false);
-    if (error) return toast.error(error.message);
+    if (error) {
+      toast.error(error.message);
+      return false;
+    }
     void logActivity({ module: "Contract Rate Card", action: "create", entityType: "contract_rate_revisions", entityId: resource.id, entityLabel: `${label} revised rate` });
-    toast.success("Revised rate copy created — edit the wages, then review and approve.");
-    void load();
+    toast.success(autoEdit ? "Present rate copied — change what is revised and save." : "Revised rate copy created — edit the wages, then review and approve.");
+    await load();
+    onDraftSaved?.();
+    return true;
   }
 
   async function saveDraft(r: ContractResource) {
@@ -226,7 +250,8 @@ export function ResourceRateRevisions({
     void logActivity({ module: "Contract Rate Card", action: "update", entityType: "contract_rate_revisions", entityId: draft.id, entityLabel: `${label} revised rate` });
     toast.success("Revised rate saved");
     setEditOpen(false);
-    void load();
+    await load();
+    onDraftSaved?.();
   }
 
   async function discard() {
@@ -397,7 +422,7 @@ export function ResourceRateRevisions({
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
         <span className="font-semibold uppercase tracking-wider text-muted-foreground">Rate timeline</span>
         {!draft && canEdit && (
-          <Button type="button" size="sm" variant="outline" className="ml-auto h-7 text-[11px]" disabled={busy} onClick={createCopy}>
+          <Button type="button" size="sm" variant="outline" className="ml-auto h-7 text-[11px]" disabled={busy} onClick={() => void createCopy()}>
             <Copy className="mr-1 h-3 w-3" /> Copy as revised rate
           </Button>
         )}

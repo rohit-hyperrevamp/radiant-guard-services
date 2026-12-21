@@ -5,7 +5,7 @@
 // "Real rate sheet" (the attached proofs); "Agreement" — the signed agreement and the contract copy, opened
 // in the in-app viewer. Edit and Rate revision ask leadership first; a rate revision then goes
 // rep → client → leadership (crm_rate_revision_* RPCs) before the new rate applies (payroll's dated rule).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2, Clock, Download, FileSignature, Handshake, History, Lock, Mail, MessageCircle, Paperclip, Pencil,
@@ -35,10 +35,9 @@ import { PAYOUT_LABEL, payoutOf } from "@/lib/salary-structure";
 import { payrollRateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { fmtDate, inr } from "@/lib/crm";
-import {
-  REVISION_DRAFTABLE, REVISION_OPEN, printRevision, revisionMailto, revisionTotals, revisionWhatsApp,
-  type RateRevisionStatus, type RevisionDoc,
-} from "@/lib/crm-rate-revision";
+import { REVISION_DRAFTABLE, REVISION_OPEN, type RateRevisionStatus } from "@/lib/crm-rate-revision";
+import { compareRoleBilling } from "@/lib/rate-revision-compare";
+import { ReviseRatesDialog, SendToClientWizard } from "@/components/sales/RateRevisionWizard";
 import { errorText } from "@/lib/form-copy";
 import { cn } from "@/lib/utils";
 
@@ -53,6 +52,8 @@ type Revision = {
   id: string; contract_id: string; status: RateRevisionStatus; reason: string; effective_from: string | null; round: number;
   sent_via: string; sent_to: string; sent_at: string | null; client_note: string; created_by: string | null; created_at: string;
   history: { at: string; by: string; what: string; note: string }[];
+  email_subject?: string; email_body?: string; client_emails?: string[]; cc_emails?: string[];
+  notice_files?: { path: string; name: string; size: number }[]; notify_ids?: string[]; email_delivery?: string;
 };
 /** One rate period of a role: a dated band (contract rate or an approved revision) or the drafted revised rate. */
 type Period = { key: string; from: string | null; to: string | null; kind: "contract" | "revised" | "draft"; row: Row; recorded?: string | null };
@@ -117,7 +118,7 @@ const statusText = (c: { status?: string | null; record_type?: string | null }) 
   (c.record_type ?? "client") === "prospect" ? "Draft — waiting for approval" : c.status === "active" ? "Active" : c.status === "expired" ? "Expired" : String(c.status ?? "—");
 
 /** One client: summary, rate structure and agreement. Used as the Clients pop-up and on /admin/sales/clients/$unitId. */
-export function ClientView({ unitId, initialName, initialContractId, mode = "sales", onEditContract, showDraft, onBack }: {
+export function ClientView({ unitId, initialName, initialContractId, mode = "sales", onEditContract, showDraft, onBack, openRevise }: {
   unitId: string;
   initialName?: string;
   initialContractId?: string;
@@ -129,6 +130,8 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
   onEditContract?: (contractId: string) => void;
   /** Pop-up use: sticky header with a Back button that closes the pop-up. */
   onBack?: () => void;
+  /** Link from "Rate revision allowed": open the revise-rates pop-up straight away. */
+  openRevise?: boolean;
 }) {
   const sales = mode === "sales";
   // Contracts viewers without direct edit ask leadership (contract_edit_access), same as Sales.
@@ -259,17 +262,17 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
   const name = unitQ.data?.name ?? initialName ?? "Client";
   const loadingFigures = resQ.isLoading || !contract;
   const windowLabel = contract?.payroll_window_id ? refQ.data?.window.get(contract.payroll_window_id) : null;
-  const revisionDoc: RevisionDoc | null = contract ? {
-    client: unitQ.data?.customer || name,
-    contractCode: contract.contract_code ?? "",
-    effectiveFrom: journey?.effective_from ?? today(),
-    repName: me.data?.full_name ?? "",
-    lines: roles.filter((r) => r.draft).map((r) => ({
-      role: r.name, shiftHours: Number(r.draft!.shift_hours ?? r.res.shift_hours) || 8, quantity: Number(r.res.quantity) || 0,
-      present: ratesOf(r.current.row, allowanceTypes).billing,
-      revised: ratesOf(withRev(r.res, r.draft!), allowanceTypes).billing,
-    })),
-  } : null;
+  const compareRoles = useMemo(() => roles.filter((r) => r.draft).map((r) =>
+    compareRoleBilling(r.name, Number(r.draft!.shift_hours ?? r.res.shift_hours) || 8, Number(r.res.quantity) || 0,
+      mapContractResourceRow(r.current.row), mapContractResourceRow(withRev(r.res, r.draft!)))), [roles]);
+  const [revise, setRevise] = useState<null | "roles" | "send">(null);
+  const autoRevise = useRef(false);
+  useEffect(() => {
+    if (!openRevise || autoRevise.current || !journey || !canDraft || resQ.isLoading) return;
+    autoRevise.current = true;
+    setRevise("roles");
+  }, [openRevise, journey, canDraft, resQ.isLoading]);
+  const refreshRates = () => void qc.invalidateQueries({ queryKey: ["crm", "client", contract?.id] });
 
   const multi = !!role && role.periods.length > 1;
   return (
@@ -328,8 +331,9 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
       ) : null}
 
       {contract && journey && (journeyOpen || ["approved", "refused"].includes(journey.status)) ? (
-        <RevisionJourney journey={journey} doc={revisionDoc} drafts={roles.filter((r) => r.draft).length}
-          onHistory={() => setDialog("history")} onAgain={() => setDialog("ask-revision")} />
+        <RevisionJourney journey={journey} drafts={roles.filter((r) => r.draft).length}
+          onHistory={() => setDialog("history")} onAgain={() => setDialog("ask-revision")}
+          onRevise={() => setRevise("roles")} onSend={() => setRevise("send")} />
       ) : null}
 
       <section>
@@ -431,6 +435,16 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
       {editingContract && contract ? (
         <ContractEditDialogById contractId={contract.id} onClose={() => setEditingContract(false)}
           onSaved={() => { setEditingContract(false); void qc.invalidateQueries({ queryKey: ["crm", "client"] }); }} />
+      ) : null}
+      {revise === "roles" && contract && journey ? (
+        <ReviseRatesDialog clientName={name} contractStart={cStart} contractEnd={cEnd} onChanged={refreshRates}
+          roles={roles.map((r) => ({ id: r.id, name: r.name, res: r.res, hasDraft: !!r.draft, people: Number(r.res.quantity) || 0, shiftHours: Number(r.current.row.shift_hours) || 8 }))}
+          onNext={() => setRevise("send")} onClose={() => setRevise(null)} />
+      ) : null}
+      {revise === "send" && contract && journey ? (
+        <SendToClientWizard revision={journey} client={unitQ.data?.customer || name} contractCode={contract.contract_code ?? ""}
+          repName={me.data?.full_name ?? ""} roles={compareRoles}
+          onDone={() => { setRevise(null); void qc.invalidateQueries({ queryKey: ["crm", "client"] }); }} onClose={() => setRevise(null)} />
       ) : null}
       {dialog === "history" && journey ? (
         <SimpleDialog title="Rate revision history" description={journey.reason} onClose={() => setDialog(null)}>
@@ -651,29 +665,29 @@ function RateTable({ resource, totals, salary, reliever, cost }: {
   );
 }
 
-const STEPS = ["Leadership allows", "Draft revised rates", "Client answers", "Leadership approves", "Revised rate live"];
-const stepOf = (s: RateRevisionStatus) =>
-  s === "asked" || s === "refused" ? 0 : s === "drafting" ? 1 : s === "sent" || s === "changes" || s === "accepted" ? 2 : s === "submitted" ? 3 : 4;
+const STEPS = ["Leadership allows", "Revise the rates", "Send to client", "Client answers", "Leadership approves", "Revised rate live"];
+const stepOf = (s: RateRevisionStatus, drafts: number) =>
+  s === "asked" || s === "refused" ? 0 : s === "drafting" ? (drafts ? 2 : 1) : s === "sent" || s === "changes" || s === "accepted" ? 3 : s === "submitted" ? 4 : 5;
 
-function RevisionJourney({ journey, doc, drafts, onHistory, onAgain }: {
-  journey: Revision; doc: RevisionDoc | null; drafts: number; onHistory: () => void; onAgain: () => void;
+function RevisionJourney({ journey, drafts, onHistory, onAgain, onRevise, onSend }: {
+  journey: Revision; drafts: number; onHistory: () => void; onAgain: () => void; onRevise: () => void; onSend: () => void;
 }) {
   const qc = useQueryClient();
-  const [open, setOpen] = useState<null | "send" | "answer-yes" | "answer-no" | "cancel">(null);
+  const [open, setOpen] = useState<null | "answer-yes" | "answer-no" | "cancel">(null);
   const done = () => { qc.invalidateQueries({ queryKey: ["crm", "client"] }); setOpen(null); };
   const submit = useMutation({
     mutationFn: () => rpc("crm_rate_revision_submit", { _id: journey.id }),
     onSuccess: () => { toast.success("Sent to leadership for approval"); done(); },
     onError: (e) => toast.error(errorText(e, "Could not send")),
   });
-  const step = stepOf(journey.status);
+  const step = stepOf(journey.status, drafts);
   const s = journey.status;
   const message =
     s === "asked" ? "Waiting for leadership to allow the revision."
     : s === "refused" ? "Leadership did not allow this revision."
-    : s === "drafting" ? (drafts ? `${drafts} role${drafts === 1 ? "" : "s"} drafted. When ready, send the revised rates to the client.` : "Pick a role below → “Copy as revised rate” → change billing and salary.")
-    : s === "sent" ? `Sent to the client${journey.sent_at ? ` on ${fmtDate(journey.sent_at)}` : ""} (round ${journey.round}). Record the client's answer.`
-    : s === "changes" ? "Changes asked — change the drafts and send again."
+    : s === "drafting" ? (drafts ? `${drafts} role${drafts === 1 ? "" : "s"} revised. When ready, send the revised rates to the client.` : "Leadership allowed it — press “Revise rates” and change the rate of each role.")
+    : s === "sent" ? `Emailed to ${journey.sent_to || "the client"}${journey.sent_at ? ` on ${fmtDate(journey.sent_at)}` : ""} (round ${journey.round}). Did the client accept the revised rates?`
+    : s === "changes" ? (journey.round > 0 ? "The client asked for changes — revise the rates as agreed, then send to leadership (or send to the client again)." : "Changes asked — revise the rates and send again.")
     : s === "accepted" ? "The client accepted. Send it to leadership for the final approval."
     : s === "submitted" ? "Waiting for leadership to approve the revised rates."
     : s === "approved" ? `Approved — the revised rates apply from ${fmtDate(journey.effective_from)}.`
@@ -684,7 +698,7 @@ function RevisionJourney({ journey, doc, drafts, onHistory, onAgain }: {
         <div className="flex items-center gap-2 text-sm font-semibold"><TrendingUp className="h-4 w-4 text-primary" /> Rate revision{journey.effective_from ? <span className="font-normal text-muted-foreground">· from {fmtDate(journey.effective_from)}</span> : null}</div>
         <Button size="sm" variant="ghost" className="h-8 rounded-full" onClick={onHistory}><History className="mr-1 h-3.5 w-3.5" /> History</Button>
       </div>
-      <ol className="mt-3 grid grid-cols-5 gap-1">
+      <ol className="mt-3 grid grid-cols-3 gap-1 sm:grid-cols-6">
         {STEPS.map((label, i) => (
           <li key={label} className="space-y-1">
             <div className={cn("h-1.5 rounded-full", i < step || s === "approved" ? "bg-emerald-500" : i === step ? (s === "refused" ? "bg-destructive" : "bg-primary") : "bg-muted")} />
@@ -694,17 +708,20 @@ function RevisionJourney({ journey, doc, drafts, onHistory, onAgain }: {
       </ol>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <p className="mr-auto text-sm">{message}{journey.client_note && (s === "changes" || s === "refused") ? <span className="block text-xs text-amber-700 dark:text-amber-300">“{journey.client_note}”</span> : null}</p>
+        {s === "drafting" || s === "changes" ? (
+          <Button size="sm" className="rounded-full" variant={drafts ? "outline" : "default"} onClick={onRevise}><Pencil className="mr-1.5 h-4 w-4" /> Revise rates</Button>
+        ) : null}
         {(s === "drafting" || s === "changes" || s === "sent") && drafts > 0 ? (
-          <Button size="sm" className="rounded-full" variant={s === "sent" ? "outline" : "default"} onClick={() => setOpen("send")}><Send className="mr-1.5 h-4 w-4" /> {s === "sent" ? "Send again" : "Send to client"}</Button>
+          <Button size="sm" className="rounded-full" variant={s === "drafting" ? "default" : "outline"} onClick={onSend}><Send className="mr-1.5 h-4 w-4" /> {s === "drafting" ? "Send to client" : "Send to client again"}</Button>
         ) : null}
         {s === "sent" ? (
           <>
-            <Button size="sm" className="rounded-full" onClick={() => setOpen("answer-yes")}><CheckCircle2 className="mr-1.5 h-4 w-4" /> Client accepted</Button>
-            <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpen("answer-no")}>Client asked for changes</Button>
+            <Button size="sm" className="rounded-full" onClick={() => setOpen("answer-yes")}><CheckCircle2 className="mr-1.5 h-4 w-4" /> Yes, client accepted</Button>
+            <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpen("answer-no")}>Client wants changes</Button>
           </>
         ) : null}
-        {s === "accepted" ? (
-          <Button size="sm" className="rounded-full" disabled={submit.isPending} onClick={() => submit.mutate()}><ShieldCheck className="mr-1.5 h-4 w-4" /> {submit.isPending ? "Sending…" : "Send to leadership"}</Button>
+        {s === "accepted" || (s === "changes" && journey.round > 0 && drafts > 0) ? (
+          <Button size="sm" className="rounded-full" disabled={submit.isPending} onClick={() => submit.mutate()}><ShieldCheck className="mr-1.5 h-4 w-4" /> {submit.isPending ? "Sending…" : s === "changes" ? "Changes made — send to leadership" : "Send to leadership"}</Button>
         ) : null}
         {s === "approved" || s === "refused" ? (
           <Button size="sm" variant="outline" className="rounded-full" onClick={onAgain}><TrendingUp className="mr-1.5 h-4 w-4" /> New rate revision</Button>
@@ -713,7 +730,6 @@ function RevisionJourney({ journey, doc, drafts, onHistory, onAgain }: {
           <Button size="sm" variant="ghost" className="rounded-full text-muted-foreground hover:text-destructive" onClick={() => setOpen("cancel")}><X className="mr-1 h-4 w-4" /> Cancel revision</Button>
         ) : null}
       </div>
-      {open === "send" && doc ? <SendRevisionDialog journey={journey} doc={doc} onDone={done} onClose={() => setOpen(null)} /> : null}
       {open === "answer-yes" || open === "answer-no" ? (
         <NoteDialog title={open === "answer-yes" ? "Client accepted the revised rates" : "Client asked for changes"}
           placeholder={open === "answer-yes" ? "Optional: who accepted and how (e.g. confirmed by email)" : "What the client wants changed"}
@@ -727,78 +743,6 @@ function RevisionJourney({ journey, doc, drafts, onHistory, onAgain }: {
           run={(note) => rpc("crm_rate_revision_cancel", { _id: journey.id, _note: note })} onDone={done} onClose={() => setOpen(null)} />
       ) : null}
     </section>
-  );
-}
-
-function SendRevisionDialog({ journey, doc, onDone, onClose }: { journey: Revision; doc: RevisionDoc; onDone: () => void; onClose: () => void }) {
-  const [from, setFrom] = useState(journey.effective_from ?? "");
-  const [via, setVia] = useState<"email" | "whatsapp" | "by hand">("email");
-  const [email, setEmail] = useState(journey.sent_via === "email" ? journey.sent_to : "");
-  const [phone, setPhone] = useState(journey.sent_via === "whatsapp" ? journey.sent_to : "");
-  const d: RevisionDoc = { ...doc, effectiveFrom: from || doc.effectiveFrom };
-  const wa = phone.trim() ? revisionWhatsApp(d, phone) : null;
-  const to = via === "email" ? email.trim() : via === "whatsapp" ? phone.trim() : "";
-  const t = revisionTotals(d.lines);
-  const sent = useMutation({
-    mutationFn: () => rpc("crm_rate_revision_sent", { _id: journey.id, _effective_from: from, _via: via, _to: to }),
-    onSuccess: () => { toast.success("Marked as sent to the client"); onDone(); },
-    onError: (e) => toast.error(errorText(e, "Could not save")),
-  });
-  const how = [
-    { v: "email" as const, label: "Email", icon: Mail },
-    { v: "whatsapp" as const, label: "WhatsApp", icon: MessageCircle },
-    { v: "by hand" as const, label: "In person", icon: Handshake },
-  ];
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Send revised rates to the client</DialogTitle>
-          <DialogDescription>{d.client} · {d.contractCode} · {inr(t.present)} → {inr(t.revised)} / month</DialogDescription>
-        </DialogHeader>
-        <ol className="space-y-3 text-sm">
-          <li className="rounded-2xl border border-border p-3">
-            <div className="mb-2 font-medium">1. Revised rates start on</div>
-            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          </li>
-          <li className="rounded-2xl border border-border p-3">
-            <div className="mb-2 font-medium">2. Download the PDF</div>
-            <Button variant="outline" className="w-full" disabled={!from} onClick={() => void printRevision(d)}><Download className="mr-1.5 h-4 w-4" /> Download PDF</Button>
-          </li>
-          <li className="rounded-2xl border border-border p-3">
-            <div className="mb-2 font-medium">3. Send it</div>
-            <div className="mb-2 grid grid-cols-3 gap-1 rounded-full border border-border bg-muted/40 p-1" role="radiogroup" aria-label="How it was sent">
-              {how.map((h) => (
-                <button key={h.v} type="button" role="radio" aria-checked={via === h.v} onClick={() => setVia(h.v)}
-                  className={cn("flex items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-medium",
-                    via === h.v ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-                  <h.icon className="h-3.5 w-3.5" /> {h.label}
-                </button>
-              ))}
-            </div>
-            {via === "email" ? (
-              <>
-                <Input type="email" value={email} placeholder="Client email" onChange={(e) => setEmail(e.target.value)} />
-                <Button asChild variant="outline" className="mt-2 w-full" disabled={!email.trim() || !from}>
-                  <a href={email.trim() && from ? revisionMailto(d, email) : undefined}><Mail className="mr-1.5 h-4 w-4" /> Open email (attach the PDF)</a>
-                </Button>
-              </>
-            ) : via === "whatsapp" ? (
-              <>
-                <Input inputMode="tel" value={phone} placeholder="Client WhatsApp number" onChange={(e) => setPhone(e.target.value)} />
-                <Button asChild variant="outline" className="mt-2 w-full" disabled={!wa || !from}>
-                  <a href={wa && from ? wa : undefined} target="_blank" rel="noreferrer"><MessageCircle className="mr-1.5 h-4 w-4" /> Open WhatsApp (attach the PDF)</a>
-                </Button>
-              </>
-            ) : <p className="text-xs text-muted-foreground">Hand the printed letter to the client, then press “I sent it”.</p>}
-          </li>
-        </ol>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Not yet</Button>
-          <Button disabled={!from || (via !== "by hand" && !to) || sent.isPending} onClick={() => sent.mutate()}><Send className="mr-1.5 h-4 w-4" /> I sent it</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 
