@@ -11,11 +11,12 @@ import { cn } from "@/lib/utils";
 type CompareRow = { section: string; name: string; current: number; revised: number; diff: number; total?: boolean };
 type RoleCompare = { role: string; quantity: number; shift_hours?: number; current: number; revised: number; rows?: CompareRow[] };
 type ArrearsLine = { period_start: string; period_end: string; old_amount: number; new_amount: number; amount: number; role?: string };
+type PayLine = { employee_code?: string; full_name?: string; role?: string; period_start: string; period_end: string; amount: number; net: number };
 type Payload = {
   unit_name?: string; unit_code?: string; contract_code?: string; effective_from?: string; client_answer?: string; sent_to?: string;
   comparison_path?: string | null; notice_files?: { path: string; name: string }[] | null;
   compare?: RoleCompare[]; backdated?: boolean; first_open?: string | null;
-  arrears_total?: number; pay_arrears_total?: number; pay_arrears_net?: number; pay_arrears_people?: number; arrears_lines?: ArrearsLine[];
+  arrears_total?: number; pay_arrears_total?: number; pay_arrears_net?: number; pay_arrears_people?: number; arrears_lines?: ArrearsLine[]; pay_arrears_lines?: PayLine[];
 };
 
 const rs = (n: number | undefined | null) => `₹${Number(n ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -132,11 +133,22 @@ export function RevisionApprovalSummary({ payload, reason }: { payload: unknown;
           </div>
           {(p.arrears_lines ?? []).length > 0 && (
             <table className="w-full text-xs">
-              <thead className="text-muted-foreground"><tr><th className="py-1 text-left">Period</th><th className="text-left">Role</th><th className="text-right">Invoiced</th><th className="text-right">With new rate</th><th className="text-right">Arrears</th></tr></thead>
+              <thead className="text-muted-foreground"><tr><th className="py-1 text-left">Client · role</th><th className="text-left">Days</th><th className="text-right">Arrears</th></tr></thead>
               <tbody>{(p.arrears_lines ?? []).map((a, i) => (
-                <tr key={`${a.period_start}-${i}`} className="border-t border-border"><td className="py-1">{day(a.period_start)} – {day(a.period_end)}</td><td>{a.role}</td><td className="text-right tabular-nums">{rs(a.old_amount)}</td><td className="text-right tabular-nums">{rs(a.new_amount)}</td><td className="text-right font-semibold tabular-nums">{rs(a.amount)}</td></tr>
+                <tr key={`${a.period_start}-${i}`} className="border-t border-border"><td className="py-1">{a.role}</td><td>{day(a.period_start)} – {day(a.period_end)}</td><td className="text-right font-semibold tabular-nums">{rs(a.amount)}</td></tr>
               ))}</tbody>
             </table>
+          )}
+          {(p.pay_arrears_lines ?? []).length > 0 && (
+            <details className="rounded-lg bg-card p-2 text-xs">
+              <summary className="cursor-pointer font-medium">Staff — each person's arrears ({(p.pay_arrears_lines ?? []).length})</summary>
+              <table className="mt-1 w-full">
+                <thead className="text-muted-foreground"><tr><th className="py-1 text-left">Employee</th><th className="text-left">Role</th><th className="text-left">Days</th><th className="text-right">Gross</th><th className="text-right">Take-home</th></tr></thead>
+                <tbody>{(p.pay_arrears_lines ?? []).map((l, i) => (
+                  <tr key={`${l.employee_code}-${i}`} className="border-t border-border"><td className="py-1">{l.employee_code ? `${l.employee_code} · ` : ""}{l.full_name}</td><td>{l.role}</td><td>{day(l.period_start)} – {day(l.period_end)}</td><td className="text-right tabular-nums">{rs(l.amount)}</td><td className="text-right font-semibold tabular-nums">{rs(l.net)}</td></tr>
+                ))}</tbody>
+              </table>
+            </details>
           )}
           <p className="text-xs text-muted-foreground">Closed months keep their invoices and payslips. After approval finance chooses: arrears invoice / pay now, or add to the next invoice / payroll.</p>
         </div>

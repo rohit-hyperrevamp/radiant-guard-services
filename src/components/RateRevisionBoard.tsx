@@ -202,7 +202,6 @@ export function ArrearsSettleDialog({ unitId, unitName, onClose }: { unitId: str
                 {pending.map((r) => (
                   <li key={r.id} className="flex items-center gap-2 px-3 py-2">
                     <span className="flex-1">{day(r.period_start)} – {day(r.period_end)}{r.role_label ? ` · ${r.role_label}` : ""}</span>
-                    <span className="text-xs text-muted-foreground tabular-nums">{money(r.old_amount)} → {money(r.new_amount)}</span>
                     <b className="tabular-nums">{money(r.amount)}</b>
                   </li>
                 ))}
@@ -222,7 +221,7 @@ export function ArrearsSettleDialog({ unitId, unitName, onClose }: { unitId: str
               {added.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-sky-500/10 px-3 py-2">
                   <CheckCircle2 className="h-4 w-4 text-sky-600" />
-                  <span className="flex-1">{day(r.period_start)} – {day(r.period_end)} · on the invoice of {day(r.billed_period_start)} – {day(r.billed_period_end)}</span>
+                  <span className="flex-1">{day(r.period_start)} – {day(r.period_end)}{r.role_label ? ` · ${r.role_label}` : ""} · on the invoice of {day(r.billed_period_start)} – {day(r.billed_period_end)}</span>
                   <b className="tabular-nums">{money(r.amount)}</b>
                   <Link to="/admin/invoice/$unitId" params={{ unitId }} search={{ start: r.billed_period_start, end: r.billed_period_end } as never} className="text-xs font-medium text-primary hover:underline">Open invoice</Link>
                   {canInvoice ? <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => void takeOff(r)}><Undo2 className="mr-1 h-3.5 w-3.5" /> Take off</Button> : null}

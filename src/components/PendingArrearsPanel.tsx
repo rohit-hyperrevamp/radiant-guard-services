@@ -112,7 +112,7 @@ export function PendingArrearsPanel({ unitId, start, end, canEdit, finalised }: 
               <div key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">Arrears for {day(r.period_start)} – {day(r.period_end)}{r.role_label ? ` · ${r.role_label}` : ""}</div>
-                  <div className="truncate text-xs opacity-75" title={r.reason}>Reason: {r.reason || "—"} · billed {money(r.old_amount)} → new rate {money(r.new_amount)}</div>
+                  <div className="truncate text-xs opacity-75" title={r.reason}>Reason: {r.reason || "—"}</div>
                   {r.deferrals?.length ? <div className="text-xs opacity-75">Skipped on {r.deferrals.length} earlier invoice(s): “{r.deferrals[r.deferrals.length - 1].reason}”</div> : null}
                 </div>
                 <div className="font-semibold tabular-nums">{money(r.amount)}</div>
