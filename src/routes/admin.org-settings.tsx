@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useOrgSettings } from "@/lib/org-settings";
 import { logActivity } from "@/lib/activity-log";
 import { errorText } from "@/lib/form-copy";
+import { CompanyGstRegistrations } from "@/components/CompanyGstRegistrations";
 
 export const Route = createFileRoute("/admin/org-settings")({
   component: OrgSettingsPage,
@@ -42,6 +43,8 @@ const FIELD_KEYS: FieldKey[] = [
   "default_hsn_sac", "invoice_declaration", "invoice_note",
 ];
 
+const GST_FOLLOWS_DEFAULT: FieldKey[] = ["company_gstin", "company_state", "company_state_code"];
+
 function OrgSettingsPage() {
   const qc = useQueryClient();
   const { data, isLoading } = useOrgSettings();
@@ -62,8 +65,9 @@ function OrgSettingsPage() {
 
   const saveMut = useMutation({
     mutationFn: async () => {
+      // Company GSTIN / state / state code follow the default GST number (trigger on branches).
       const payload = Object.fromEntries(
-        FIELD_KEYS.map((k) => [k, form[k].trim() || null]),
+        FIELD_KEYS.filter((k) => !GST_FOLLOWS_DEFAULT.includes(k)).map((k) => [k, form[k].trim() || null]),
       ) as Record<string, string | null>;
       if (data?.id) {
         const { error } = await supabase
@@ -97,6 +101,8 @@ function OrgSettingsPage() {
     <div className="modern-form-field">
       <Label>{label}</Label>
       <Input
+        readOnly={GST_FOLLOWS_DEFAULT.includes(k)}
+        className={GST_FOLLOWS_DEFAULT.includes(k) ? "bg-muted/40" : undefined}
         value={form[k]}
         onChange={(e) => set(k)(upper ? e.target.value.toUpperCase() : e.target.value)}
       />
@@ -139,7 +145,7 @@ function OrgSettingsPage() {
             <Field
               k="company_state"
               label="State"
-              hint="Invoices to customers in this state → CGST + SGST. Other states → IGST."
+              hint="From the default GST number below — change it in GST numbers. Invoices to customers in the billing GST number's state → CGST + SGST, other states → IGST."
             />
             <Field k="registered_address" label="Registered Office Address" />
             <Field k="corporate_address" label="Corporate Office Address" />
@@ -153,6 +159,8 @@ function OrgSettingsPage() {
             </div>
           </div>
         </section>
+
+        <CompanyGstRegistrations companyPan={form.pan || data?.pan} />
 
         <section className="modern-form-section">
           <div className="mb-4 text-base font-semibold">Statutory registrations</div>
