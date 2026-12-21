@@ -378,7 +378,7 @@ export function FinanceCharter({
       if (stateSet.size && !stateSet.has((u.client_state || u.billing_state || "").trim().toLowerCase())) return false;
       if (citySet.size && !citySet.has((u.client_city || u.billing_city || "").trim().toLowerCase())) return false;
       if (!term) return true;
-      return [u.name, u.code, u.customer_name, ...u.contract_codes]
+      return [u.name, u.alias_name, u.code, u.customer_name, ...u.contract_codes]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(term));
     });
