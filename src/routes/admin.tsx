@@ -355,6 +355,7 @@ function AdminLayout() {
     { prefix: "/admin/attendance", module: "attendance" },
     { prefix: "/admin/payroll", module: "payroll" },
     { prefix: "/admin/invoice", module: "invoice" },
+    { prefix: "/admin/invoice-bulk-generate", module: "invoice" },
     { prefix: "/admin/rbac", module: "rbac" },
     { prefix: "/admin/control-center", module: "control_center" },
     { prefix: "/admin/professional-tax-manager", module: "control_center" },

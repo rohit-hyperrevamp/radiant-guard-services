@@ -2,6 +2,9 @@ import { supabase } from "@/integrations/supabase/client";
 import type { PermissionAction } from "@/lib/rbac-modules";
 import { moduleSupportsApprove } from "@/lib/rbac-modules";
 
+/** Modules the "admin" role reaches only through Access Control (not automatically). */
+export const ADMIN_FOLLOWS_ACCESS_CONTROL = new Set(["invoice"]);
+
 export type RoleRow = {
   key: string;
   name: string;
@@ -215,10 +218,15 @@ export function useCurrentPermissions(): {
     isSuperAdminByAuthRole ||
     roleKey === ROLE_KEYS.SUPER_ADMIN ||
     roleKey === ROLE_KEYS.ADMIN;
+  // The "admin" role opens every module except those in ADMIN_FOLLOWS_ACCESS_CONTROL (owner 21-Dec: Invoice is
+  // finance + leadership only) — there it follows Access Control like everyone else. Super Admin is never limited.
+  const isAdminRoleOnly =
+    roleKey === ROLE_KEYS.ADMIN && !isSuperAdminByPhone && !isSuperAdminByAuthRole;
+  const full = (moduleKey: string) => isSuperAdmin && !(isAdminRoleOnly && ADMIN_FOLLOWS_ACCESS_CONTROL.has(moduleKey));
 
   const permsQ = useQuery({
     queryKey: ["rbac", "current-perms", roleKey, phone],
-    enabled: !!roleKey && !isSuperAdmin,
+    enabled: !!roleKey && (!isSuperAdmin || isAdminRoleOnly),
     queryFn: async () => {
       // Effective access: employee rules > department rules > role rules.
       const { data, error } = await supabase.rpc("current_user_effective_permissions" as never);
@@ -249,7 +257,7 @@ export function useCurrentPermissions(): {
   };
 
   const can: PermCheck = (moduleKey, action = "view") => {
-    if (isSuperAdmin) return action === "approve" ? moduleSupportsApprove(moduleKey) : true;
+    if (full(moduleKey)) return action === "approve" ? moduleSupportsApprove(moduleKey) : true;
     if (action === "approve" && !moduleSupportsApprove(moduleKey)) return false;
     // Module-level grant
     const m = map.get(`${moduleKey}::`);
@@ -262,7 +270,7 @@ export function useCurrentPermissions(): {
   };
 
   const canSub: SubPermCheck = (moduleKey, subModuleKey, action = "view") => {
-    if (isSuperAdmin) return action === "approve" ? moduleSupportsApprove(moduleKey) : true;
+    if (full(moduleKey)) return action === "approve" ? moduleSupportsApprove(moduleKey) : true;
     if (action === "approve" && !moduleSupportsApprove(moduleKey)) return false;
     const subGrant = map.get(`${moduleKey}::${subModuleKey}`);
     if (subGrant) return valueFor(subGrant, action);
@@ -281,7 +289,7 @@ export function useCurrentPermissions(): {
   // Action-level grant (e.g. attendance::reopen). An explicit row for the action
   // is the authority; without one we fall back so existing access keeps working.
   const canAction: ActionPermCheck = (moduleKey, actionKey, action, fallback) => {
-    if (isSuperAdmin) return true;
+    if (full(moduleKey)) return true;
     const r = map.get(`${moduleKey}::${actionKey}`);
     if (r) return valueFor(r, action);
     // Other actions listed for this module but not this one → no access, so an
@@ -304,26 +312,26 @@ export function useCurrentPermissions(): {
 
   // Export: explicit <module>::export row wins, else follows module View.
   const canExport = (moduleKey: string) => {
-    if (isSuperAdmin) return true;
+    if (full(moduleKey)) return true;
     const r = map.get(`${moduleKey}::export`);
     return r ? r.can_view : can(moduleKey, "view");
   };
 
   const canExplicit = (moduleKey: string, subKey: string) => {
-    if (isSuperAdmin) return true;
+    if (full(moduleKey)) return true;
     return map.get(`${moduleKey}::${subKey}`)?.can_view === true;
   };
 
   // Feature switch: explicit <module>::<sub> row wins, else follows module View.
   const canSwitch = (moduleKey: string, subKey: string) => {
-    if (isSuperAdmin) return true;
+    if (full(moduleKey)) return true;
     const r = map.get(`${moduleKey}::${subKey}`);
     return r ? r.can_view : can(moduleKey, "view");
   };
 
   // Restriction switch: explicit <module>::<sub> row decides, else allowed (whoever reaches the screen).
   const canUnlessDenied = (moduleKey: string, subKey: string, action: PermissionAction = "edit") => {
-    if (isSuperAdmin) return true;
+    if (full(moduleKey)) return true;
     const r = map.get(`${moduleKey}::${subKey}`);
     return r ? valueFor(r, action) : true;
   };
@@ -331,7 +339,7 @@ export function useCurrentPermissions(): {
   return {
     // Cached values prevent blank screens, but routing must wait for the live
     // role and permission reads so an old device cache cannot select a stale dashboard.
-    isLoading: !isSuperAdmin && (roleQ.isLoading || roleQ.isFetching || permsQ.isLoading || permsQ.isFetching),
+    isLoading: (!isSuperAdmin || isAdminRoleOnly) && (roleQ.isLoading || roleQ.isFetching || permsQ.isLoading || permsQ.isFetching),
     isSuperAdmin,
     isAdminConsole: isSuperAdmin || isAdminConsoleRole(roleKey),
     isFieldOfficer: !isSuperAdmin && isFieldOfficerRole(roleKey),
