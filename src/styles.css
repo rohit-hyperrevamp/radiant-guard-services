@@ -3489,6 +3489,40 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
   }
 }
 
+/* Full-width cells are not data cells (owner 21-Dec: "No employees yet" overlapped its own text).
+   A cell spanning several columns holds an empty state, a loading line or a section heading — it
+   keeps its own stacked, wrapping layout and is never clipped, squeezed or pinned like a data cell.
+   Each property falls back to the element's own classes (revert-layer). */
+@media (min-width: 768px) {
+  .ios-table tbody td[colspan]:not([colspan="1"]),
+  .ios-table tbody td[colspan]:not([colspan="1"]) :where(*) {
+    white-space: revert-layer;
+  }
+  .ios-table tbody td[colspan]:not([colspan="1"]) {
+    overflow-x: visible;
+    text-overflow: clip;
+    position: static;
+    box-shadow: none;
+  }
+  .ios-table tbody td[colspan]:not([colspan="1"]) > :where(div, p, a) {
+    max-width: revert-layer;
+    overflow: visible;
+  }
+  .ios-table tbody td[colspan]:not([colspan="1"]) > :where(div, p):not(:first-child) {
+    display: revert-layer;
+    margin-left: revert-layer;
+    margin-top: revert-layer;
+  }
+  .ios-table tbody td[colspan]:not([colspan="1"]) > :where(.flex-col) {
+    flex-direction: column;
+    align-items: revert-layer;
+    column-gap: revert-layer;
+  }
+  .ios-table tbody td[colspan]:not([colspan="1"]) :where(.truncate) {
+    max-width: revert-layer;
+  }
+}
+
 /* Lenis smooth wheel scrolling on computers (src/lib/smooth-scroll.ts). */
 html.lenis,
 html.lenis body {
