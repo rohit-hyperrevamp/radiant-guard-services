@@ -56,6 +56,7 @@ import { PERIOD_STATUS_QK } from "@/lib/period-status";
 import { INVOICE_SYNC_TOLERANCE } from "@/lib/finance-totals";
 import { FINAL_INVOICE_QK, reopenFinalInvoice, useFinalInvoicesForUnits, unitPeriodKey } from "@/lib/final-invoice";
 import { FinalInvoiceDialog, type FinalInvoiceTarget } from "@/components/FinalInvoiceDialog";
+import { InvoicePaymentsCard } from "@/components/InvoicePayments";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -235,7 +236,7 @@ function PayrollUnitPage() {
   const queryClient = useQueryClient();
   const tallyInvoiceInputRef = useRef<HTMLInputElement>(null);
   const [uploadingTallyInvoice, setUploadingTallyInvoice] = useState(false);
-  const { canAction, isSuperAdmin } = useCurrentPermissions();
+  const { can, canAction, isSuperAdmin } = useCurrentPermissions();
   const canUploadTallyInvoice = canAction("invoice", "upload_tally", "edit");
   const canFinaliseInvoice = canAction("invoice", "finalise", "edit");
   // Invoice numbers only exist once the invoice has been finalised.
@@ -1377,6 +1378,13 @@ function PayrollUnitPage() {
             )}
           </div>
         )}
+
+        {finalInvoice ? (
+          <div className="mt-3">
+            <InvoicePaymentsCard finalInvoiceId={finalInvoice.id} invoiceNo={finalInvoice.invoice_no}
+              total={Number(finalInvoice.total_value ?? 0)} canEdit={can("invoice", "edit")} />
+          </div>
+        ) : null}
 
         <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-1 font-semibold uppercase tracking-wider text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200">

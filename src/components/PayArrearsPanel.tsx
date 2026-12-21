@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Download, Loader2, Undo2, Wallet } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Loader2, Plus, Undo2, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,10 +41,11 @@ export function PayArrearsPanel({ unitId, periodStart, canPay }: { unitId: strin
   const [paidOn, setPaidOn] = useState(todayIst());
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const rows = useMemo(() => (q.data ?? []).filter((r) => r.period_end < periodStart || r.status === "pending"), [q.data, periodStart]);
+  const rows = useMemo(() => (q.data ?? []).filter((r) => r.period_end < periodStart || r.status !== "paid"), [q.data, periodStart]);
   const pending = rows.filter((r) => r.status === "pending");
   const paid = rows.filter((r) => r.status === "paid");
-  if (!pending.length && !paid.length) return null;
+  const added = rows.filter((r) => r.status === "added");
+  if (!pending.length && !paid.length && !added.length) return null;
   const sum = (list: PayArrearsRow[], k: "amount" | "net" | "deductions" | "employer") => list.reduce((s, r) => s + (Number(r[k]) || 0), 0);
   const refresh = () => void qc.invalidateQueries({ queryKey: [PAY_ARREARS_QK] });
 
@@ -75,6 +76,24 @@ export function PayArrearsPanel({ unitId, periodStart, canPay }: { unitId: strin
     setPayOpen(false);
   }
 
+  // The other way to pay: the difference goes on each person's next payslip as "Arrears" (one or the other).
+  async function addToNextPayroll() {
+    setBusy(true);
+    const { data, error } = await supabase.rpc("pay_arrears_add_to_next_payroll" as never, { _ids: pending.map((r) => r.id) } as never);
+    setBusy(false);
+    refresh();
+    if (error) return toast.error(error.message);
+    void logActivity({ module: "Payroll", action: "update", entityType: "employee_pay_arrears", entityId: unitId, entityLabel: "Staff arrears added to next payroll", details: { count: data, gross: sum(pending, "amount") } });
+    toast.success(`${String(data ?? pending.length)} arrears added to the next payroll`);
+  }
+
+  async function takeOffPayroll(list: PayArrearsRow[]) {
+    const { error } = await supabase.rpc("pay_arrears_remove_from_payroll" as never, { _ids: list.map((r) => r.id) } as never);
+    refresh();
+    if (error) return toast.error(error.message);
+    toast.success("Taken off the payroll — to pay again");
+  }
+
   async function undo(r: PayArrearsRow) {
     const { error } = await supabase.rpc("pay_arrears_undo_paid" as never, { _id: r.id } as never);
     refresh();
@@ -94,14 +113,20 @@ export function PayArrearsPanel({ unitId, periodStart, canPay }: { unitId: strin
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => exportSheet(pending)}><Download className="mr-1.5 h-4 w-4" /> Arrears sheet</Button>
               {canPay && (
-                <Button size="sm" className="bg-amber-600 text-white hover:bg-amber-700" onClick={() => { setNote(""); setPaidOn(todayIst()); setPayOpen(true); }}>
-                  <Wallet className="mr-1.5 h-4 w-4" /> Mark paid
-                </Button>
+                <>
+                  <Button size="sm" className="bg-amber-600 text-white hover:bg-amber-700" onClick={() => { setNote(""); setPaidOn(todayIst()); setPayOpen(true); }}>
+                    <Wallet className="mr-1.5 h-4 w-4" /> Paid separately
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={busy} className="border-amber-600 bg-white/70 dark:bg-black/20" onClick={() => void addToNextPayroll()}>
+                    <Plus className="mr-1.5 h-4 w-4" /> Add to next payroll
+                  </Button>
+                </>
               )}
             </div>
           </div>
           <p className="mt-1 text-xs opacity-80">
-            A higher rate was approved for months already closed. Those payslips stay as they are; pay this difference separately
+            A higher rate was approved for months already closed. Those payslips stay as they are. Pay the difference ONE way:
+            separately now (download the sheet, pay, then mark paid) or add it to the next payroll as “Arrears” on each payslip
             (gross {money(sum(pending, "amount"))}, deductions {money(sum(pending, "deductions"))}, employer {money(sum(pending, "employer"))}).
           </p>
           <div className="mt-2 max-h-60 divide-y divide-amber-500/30 overflow-y-auto rounded-lg border border-amber-500/40 bg-white/70 dark:bg-black/20">
@@ -116,6 +141,16 @@ export function PayArrearsPanel({ unitId, periodStart, canPay }: { unitId: strin
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {added.length > 0 && (
+        <div className="rounded-xl border border-sky-500/50 bg-sky-50 p-3 text-sky-950 dark:bg-sky-500/10 dark:text-sky-100">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+            <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4" /> Staff arrears added to the payroll — {added.length} · gross {money(sum(added, "amount"))}</span>
+            {canPay && <Button size="sm" variant="ghost" onClick={() => void takeOffPayroll(added)}><Undo2 className="mr-1 h-4 w-4" /> Take off</Button>}
+          </div>
+          <div className="mt-1 text-xs opacity-80">On the payroll of {day(added[0].added_period_start)} – {day(added[0].added_period_end)} as “Arrears” — paid with that payroll.</div>
         </div>
       )}
 

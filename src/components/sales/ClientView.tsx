@@ -39,6 +39,8 @@ import { REVISION_DRAFTABLE, REVISION_OPEN, type RateRevisionStatus } from "@/li
 import { compareRoleBilling } from "@/lib/rate-revision-compare";
 import { ReviseRatesDialog, SendToClientWizard } from "@/components/sales/RateRevisionWizard";
 import { errorText } from "@/lib/form-copy";
+import { computeRevisionArrears, summariseArrears, type RevisionArrears, type RoleArrears } from "@/lib/rate-revision-backdate";
+import type { RoleCompare } from "@/lib/rate-revision-compare";
 import { cn } from "@/lib/utils";
 
 
@@ -54,6 +56,7 @@ type Revision = {
   history: { at: string; by: string; what: string; note: string }[];
   email_subject?: string; email_body?: string; client_emails?: string[]; cc_emails?: string[];
   notice_files?: { path: string; name: string; size: number }[]; notify_ids?: string[]; email_delivery?: string;
+  first_open?: string | null; arrears?: RoleArrears[] | null;
 };
 /** One rate period of a role: a dated band (contract rate or an approved revision) or the drafted revised rate. */
 type Period = { key: string; from: string | null; to: string | null; kind: "contract" | "revised" | "draft"; row: Row; recorded?: string | null };
@@ -213,12 +216,29 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
       if (error) throw new Error(error.message);
       return (data?.[0] as Revision) ?? null;
     },
+    // Leadership decides elsewhere: keep the card current without a reload (one row, every 30 s while open).
+    refetchInterval: (q: { state: { data?: Revision | null } }) => (q.state.data && REVISION_OPEN.includes(q.state.data.status) ? 30_000 : false),
+    refetchOnWindowFocus: true,
   });
   const edit = editQ.data;
   const canEdit = !!edit && (edit.direct || !!edit.granted_until);
   const journey = journeyQ.data ?? null;
   const journeyOpen = !!journey && REVISION_OPEN.includes(journey.status);
   const canDraft = !!journey && REVISION_DRAFTABLE.includes(journey.status);
+  // When leadership allows / approves while this page is open, say so and refresh the rates.
+  const lastStatus = useRef<string | null>(null);
+  useEffect(() => {
+    const st = journey?.status ?? null;
+    const prev = lastStatus.current;
+    lastStatus.current = st;
+    if (!prev || !st || prev === st) return;
+    if (prev === "asked" && st === "drafting") toast.success("Leadership allowed the rate revision — press “Revise rates” to start.", { duration: 8000 });
+    if (prev === "asked" && st === "refused") toast.error("Leadership did not allow this rate revision.");
+    if (prev === "submitted" && st === "approved") toast.success("Leadership approved the revised rates.", { duration: 8000 });
+    if (prev === "submitted" && st === "changes") toast.warning("Leadership sent the revised rates back — see the note on the Rate revision card.");
+    void qc.invalidateQueries({ queryKey: ["crm", "client", contract?.id] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [journey?.status]);
 
   const resources = useMemo(() => resQ.data ?? [], [resQ.data]);
   const revisions = useMemo(() => revQ.data ?? [], [revQ.data]);
@@ -266,6 +286,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
     compareRoleBilling(r.name, Number(r.draft!.shift_hours ?? r.res.shift_hours) || 8, Number(r.res.quantity) || 0,
       mapContractResourceRow(r.current.row), mapContractResourceRow(withRev(r.res, r.draft!)))), [roles]);
   const [revise, setRevise] = useState<null | "roles" | "send">(null);
+  const [submitting, setSubmitting] = useState(false);
   const autoRevise = useRef(false);
   useEffect(() => {
     if (!openRevise || autoRevise.current || !journey || !canDraft || resQ.isLoading) return;
@@ -289,6 +310,9 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
           {askToEdit ? <EditButton edit={edit} onAsk={() => setDialog("ask-edit")} onEdit={() => setEditingContract(true)} /> : null}
           {!sales && onEditContract && contract ? (
             <Button size="sm" className="h-8 rounded-full" onClick={() => onEditContract(contract.id)}><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Button>
+          ) : null}
+          {canDraft && mode !== "review" ? (
+            <Button size="sm" className="h-8 rounded-full border-0 font-semibold ring-1 ring-amber-300/70" style={{ background: "linear-gradient(90deg, #f59e0b, #facc15)", color: "#451a03" }} onClick={() => setRevise("roles")}><Pencil className="mr-1.5 h-3.5 w-3.5" /> Revise rates</Button>
           ) : null}
           {journeyOpen || mode === "review" ? null : (
             <Button size="sm" className="h-8 rounded-full border-0 font-semibold ring-1 ring-amber-300/70 transition hover:brightness-105" style={{ background: "linear-gradient(90deg, #f59e0b, #facc15)", color: "#451a03", boxShadow: "0 6px 20px -6px rgb(245 158 11 / 0.75)" }} onClick={() => setDialog("ask-revision")} disabled={!contract}><TrendingUp className="mr-1.5 h-3.5 w-3.5" /> Rate revision</Button>
@@ -333,7 +357,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
       {contract && journey && (journeyOpen || ["approved", "refused"].includes(journey.status)) ? (
         <RevisionJourney journey={journey} drafts={roles.filter((r) => r.draft).length}
           onHistory={() => setDialog("history")} onAgain={() => setDialog("ask-revision")}
-          onRevise={() => setRevise("roles")} onSend={() => setRevise("send")} />
+          onRevise={() => setRevise("roles")} onSend={() => setRevise("send")} onSubmit={() => setSubmitting(true)} />
       ) : null}
 
       <section>
@@ -445,6 +469,11 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
         <SendToClientWizard revision={journey} client={unitQ.data?.customer || name} contractCode={contract.contract_code ?? ""}
           repName={me.data?.full_name ?? ""} roles={compareRoles}
           onDone={() => { setRevise(null); void qc.invalidateQueries({ queryKey: ["crm", "client"] }); }} onClose={() => setRevise(null)} />
+      ) : null}
+      {submitting && contract && journey ? (
+        <SubmitToLeadershipDialog journey={journey} contractEnd={contract.end_date} compare={compareRoles}
+          drafts={roles.filter((r) => r.draft).map((r) => ({ resource_id: r.id, label: r.name, rate: r.draft as Row }))}
+          onDone={() => { setSubmitting(false); void qc.invalidateQueries({ queryKey: ["crm", "client"] }); }} onClose={() => setSubmitting(false)} />
       ) : null}
       {dialog === "history" && journey ? (
         <SimpleDialog title="Rate revision history" description={journey.reason} onClose={() => setDialog(null)}>
@@ -669,17 +698,13 @@ const STEPS = ["Leadership allows", "Revise the rates", "Send to client", "Clien
 const stepOf = (s: RateRevisionStatus, drafts: number) =>
   s === "asked" || s === "refused" ? 0 : s === "drafting" ? (drafts ? 2 : 1) : s === "sent" || s === "changes" || s === "accepted" ? 3 : s === "submitted" ? 4 : 5;
 
-function RevisionJourney({ journey, drafts, onHistory, onAgain, onRevise, onSend }: {
-  journey: Revision; drafts: number; onHistory: () => void; onAgain: () => void; onRevise: () => void; onSend: () => void;
+function RevisionJourney({ journey, drafts, onHistory, onAgain, onRevise, onSend, onSubmit }: {
+  journey: Revision; drafts: number; onHistory: () => void; onAgain: () => void; onRevise: () => void; onSend: () => void; onSubmit: () => void;
 }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState<null | "answer-yes" | "answer-no" | "cancel">(null);
   const done = () => { qc.invalidateQueries({ queryKey: ["crm", "client"] }); setOpen(null); };
-  const submit = useMutation({
-    mutationFn: () => rpc("crm_rate_revision_submit", { _id: journey.id }),
-    onSuccess: () => { toast.success("Sent to leadership for approval"); done(); },
-    onError: (e) => toast.error(errorText(e, "Could not send")),
-  });
+  const arrears = journey.arrears?.length ? summariseArrears(journey.arrears) : null;
   const step = stepOf(journey.status, drafts);
   const s = journey.status;
   const message =
@@ -690,7 +715,9 @@ function RevisionJourney({ journey, drafts, onHistory, onAgain, onRevise, onSend
     : s === "changes" ? (journey.round > 0 ? "The client asked for changes — revise the rates as agreed, then send to leadership (or send to the client again)." : "Changes asked — revise the rates and send again.")
     : s === "accepted" ? "The client accepted. Send it to leadership for the final approval."
     : s === "submitted" ? "Waiting for leadership to approve the revised rates."
-    : s === "approved" ? `Approved — the revised rates apply from ${fmtDate(journey.effective_from)}.`
+    : s === "approved" ? (journey.first_open
+        ? `Approved — the revised rates apply from ${fmtDate(journey.first_open)} (the first open day). Arrears for the closed days: client ${inr(arrears?.clientTotal ?? 0)}, staff ${inr(arrears?.staffTotal ?? 0)} — settle them from the dashboard card “Rate revisions & arrears”.`
+        : `Approved — the revised rates apply from ${fmtDate(journey.effective_from)}.`)
     : "";
   return (
     <section className="mb-4 rounded-2xl border border-primary/30 bg-card p-4 shadow-sm">
@@ -721,7 +748,7 @@ function RevisionJourney({ journey, drafts, onHistory, onAgain, onRevise, onSend
           </>
         ) : null}
         {s === "accepted" || (s === "changes" && journey.round > 0 && drafts > 0) ? (
-          <Button size="sm" className="rounded-full" disabled={submit.isPending} onClick={() => submit.mutate()}><ShieldCheck className="mr-1.5 h-4 w-4" /> {submit.isPending ? "Sending…" : s === "changes" ? "Changes made — send to leadership" : "Send to leadership"}</Button>
+          <Button size="sm" className="rounded-full" onClick={onSubmit}><ShieldCheck className="mr-1.5 h-4 w-4" /> {s === "changes" ? "Changes made — send to leadership" : "Send to leadership"}</Button>
         ) : null}
         {s === "approved" || s === "refused" ? (
           <Button size="sm" variant="outline" className="rounded-full" onClick={onAgain}><TrendingUp className="mr-1.5 h-4 w-4" /> New rate revision</Button>
@@ -826,5 +853,108 @@ export function ContractEditAccess({ contractId, label }: { contractId: string; 
           onSaved={() => { setEditing(false); void qc.invalidateQueries({ queryKey: ["crm", "client"] }); void qc.invalidateQueries({ queryKey: ["admin", "client-contracts"] }); }} />
       ) : null}
     </>
+  );
+}
+
+
+/**
+ * "Send to leadership": checks whether the agreed start date is in a month already invoiced / paid. If it
+ * is, the arrears are worked out here (invoice + payroll engines) and shown before sending, and frozen
+ * with the request — leadership approves exact amounts.
+ */
+function SubmitToLeadershipDialog({ journey, drafts, compare, contractEnd, onDone, onClose }: {
+  journey: Revision;
+  drafts: { resource_id: string; label: string; rate: Row }[];
+  compare: RoleCompare[];
+  contractEnd: string | null;
+  onDone: () => void;
+  onClose: () => void;
+}) {
+  const [calc, setCalc] = useState<RevisionArrears | null>(null);
+  const [calcError, setCalcError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (!journey.effective_from) return;
+    computeRevisionArrears({ effectiveFrom: journey.effective_from, contractEnd, drafts })
+      .then((r) => { if (live) setCalc(r); })
+      .catch((e: unknown) => { if (live) setCalcError(e instanceof Error ? e.message : String(e)); });
+    return () => { live = false; };
+    // Worked out once when the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const sum = calc?.closed ? summariseArrears(calc.roles) : null;
+  async function send() {
+    if (!calc) return;
+    setBusy(true);
+    try {
+      await rpc("crm_rate_revision_submit", {
+        _id: journey.id,
+        _arrears: calc.closed ? calc.roles : null,
+        _compare: compare.map((c) => ({ role: c.role, quantity: c.quantity, shift_hours: c.shiftHours, current: c.current, revised: c.revised, rows: c.rows })),
+      });
+      toast.success("Sent to leadership for approval");
+      onDone();
+    } catch (e) {
+      toast.error(errorText(e, "Could not send"));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Send to leadership for approval</DialogTitle>
+          <DialogDescription>Leadership sees the reason, the client's answer and current vs revised rates side by side.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 text-sm">
+          <div className="rounded-xl bg-secondary/50 p-3">
+            <div className="text-xs text-muted-foreground">New rates from</div>
+            <div className="text-base font-semibold">{fmtDate(journey.effective_from)}</div>
+          </div>
+          {calcError ? (
+            <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-destructive">Could not check the closed months: {calcError}</div>
+          ) : !calc ? (
+            <div className="flex items-center gap-2 py-3 text-muted-foreground"><Clock className="h-4 w-4 animate-pulse" /> Checking invoices and payroll already done…</div>
+          ) : calc.closed && sum ? (
+            <div className="space-y-2 rounded-xl border-2 border-amber-500/60 bg-amber-500/10 p-3">
+              <div className="font-semibold">This start date is in a month already closed</div>
+              <p className="text-xs text-muted-foreground">{calc.reason}. On approval:</p>
+              <ol className="list-decimal space-y-1 pl-5 text-sm">
+                <li>The new rate starts on <b>{fmtDate(calc.firstOpen)}</b> (the first open day).</li>
+                <li>The days before that become <b>arrears</b> — finance bills / pays them now or adds them to the next invoice / payroll.</li>
+              </ol>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="rounded-lg bg-card p-2">
+                  <div className="text-xs text-muted-foreground">Client pays extra</div>
+                  <div className="text-lg font-semibold tabular-nums">{inr(sum.clientTotal)}</div>
+                  <div className="text-[11px] text-muted-foreground">before GST</div>
+                </div>
+                <div className="rounded-lg bg-card p-2">
+                  <div className="text-xs text-muted-foreground">Staff get extra</div>
+                  <div className="text-lg font-semibold tabular-nums">{inr(sum.staffTotal)}</div>
+                  <div className="text-[11px] text-muted-foreground">{sum.staffPeople} {sum.staffPeople === 1 ? "person" : "people"} · gross</div>
+                </div>
+              </div>
+              {sum.months.length > 0 && (
+                <table className="w-full text-xs">
+                  <thead className="text-muted-foreground"><tr><th className="py-1 text-left">Period</th><th className="text-right">Client</th><th className="text-right">Staff</th></tr></thead>
+                  <tbody>{sum.months.map((m) => (
+                    <tr key={m.start} className="border-t border-border"><td className="py-1">{fmtDate(m.start)} – {fmtDate(m.end)}</td><td className="text-right tabular-nums">{inr(m.client)}</td><td className="text-right tabular-nums">{inr(m.staff)}</td></tr>
+                  ))}</tbody>
+                </table>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> No invoice or payroll is done for these days yet — no arrears.</div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button data-no-confirm="true" disabled={busy || !calc || !!calcError} onClick={() => void send()}><ShieldCheck className="mr-1.5 h-4 w-4" /> {busy ? "Sending…" : "Send to leadership"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

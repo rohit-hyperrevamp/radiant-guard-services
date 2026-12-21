@@ -59,6 +59,8 @@ export type TaxInvoiceData = {
   igst: number;
   roundingOff: number;
   grandTotal: number;
+  /** Printed under "Tax Invoice", highlighted — e.g. "Arrears — rate revision" for a supplementary invoice. */
+  banner?: string;
 };
 
 const n2 = (v: number) =>
@@ -169,6 +171,11 @@ export function TaxInvoiceSheet({ data }: { data: TaxInvoiceData }) {
                   <div className="mt-2 text-center text-[13px] font-bold uppercase tracking-[0.14em]">
                     {gstEnabled ? "Tax Invoice" : "Invoice"}
                   </div>
+                  {data.banner ? (
+                    <div className="b center mt-1 rounded bg-amber-200 px-2 py-0.5 text-center text-[11px] font-bold uppercase tracking-wide text-amber-950" style={{ background: "#fde68a" }}>
+                      {data.banner}
+                    </div>
+                  ) : null}
                 </td>
               </tr>
               <tr>

@@ -49,6 +49,8 @@ import { loadGstBillingBranches, normalizeState, resolveGstBillingBranch } from 
 import { invoiceCompanyState, isIntraStateSupply } from "@/lib/gst-tax";
 import { roundDutyDays } from "@/lib/duty-days";
 import { useFinalInvoicesForUnits, unitPeriodKey } from "@/lib/final-invoice";
+import { PaymentBadge } from "@/components/InvoicePayments";
+import { paymentStatus, useInvoicePayments } from "@/lib/invoice-payments";
 import { FinalInvoiceDialog, type FinalInvoiceTarget } from "@/components/FinalInvoiceDialog";
 import { EXCLUDE, isSplit, loadOrgInvoiceSplit, type InvoiceItemKey, type InvoiceSplit } from "@/lib/invoice-split";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -391,6 +393,11 @@ export function FinanceCharter({
   // Every register period ends inside the viewed month: read only those finals.
   const viewedMonth = payrollPeriodForMonth(year, monthIdx);
   const finalsQ = useFinalInvoicesForUnits(mode === "invoice" ? allUnitIds : [], { periodEndFrom: viewedMonth.start, periodEndTo: viewedMonth.end });
+  // Payment from the client per final invoice → "Paid" / "Part paid" next to the number (owner 22-Dec).
+  const finalIdList = useMemo(() => [...new Set([...(finalsQ.data?.values() ?? [])].map((f) => f.id))].sort(), [finalsQ.data]);
+  const paymentsQ = useInvoicePayments({ finalIds: finalIdList });
+  const payStatusOf = (f: { id: string; total_value: number | null } | null | undefined) =>
+    f ? paymentStatus(Number(f.total_value ?? 0), (paymentsQ.data ?? []).filter((p) => p.final_invoice_id === f.id)) : null;
 
   const queryClient = useQueryClient();
   // Attendance edits (including overtime) push straight through to these
@@ -1604,6 +1611,7 @@ export function FinanceCharter({
                             {r.finalInvoice.invoice_no}
                           </span>
                         )}
+                        <PaymentBadge status={payStatusOf(r.finalInvoice)} />
                         <InvoiceStageBadges status={r.status} />
                       </div>
                     </div>
@@ -1614,6 +1622,7 @@ export function FinanceCharter({
                           {r.finalInvoice.invoice_no}
                         </span>
                       )}
+                      <PaymentBadge status={payStatusOf(r.finalInvoice)} />
                       <InvoiceStageBadges status={r.status} />
                       <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground">View Invoice <Receipt className="h-3.5 w-3.5" /></span>
                     </div>

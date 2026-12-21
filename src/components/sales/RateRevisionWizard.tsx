@@ -65,6 +65,7 @@ const MAX_FILE = 15 * 1024 * 1024;
 
 export type WizardRevision = {
   id: string;
+  contract_id?: string;
   status: string;
   reason: string;
   effective_from: string | null;
@@ -559,6 +560,7 @@ export function SendToClientWizard({
                   The new rate applies from this day once leadership approves.
                 </span>
               </label>
+              <ClosedMonthNote contractId={revision.contract_id} from={from} />
               <label className="block space-y-1.5">
                 <span className="text-sm font-medium">Subject *</span>
                 <Input
@@ -934,5 +936,30 @@ export function SendToClientWizard({
         </GuidedForm>
       </DialogContent>
     </Dialog>
+  );
+}
+
+
+/** Tells the rep, while picking the date, that a day in an invoiced / paid month becomes arrears. */
+function ClosedMonthNote({ contractId, from }: { contractId?: string; from: string }) {
+  const q = useQuery({
+    queryKey: ["crm", "contract-closed-info", contractId, from],
+    enabled: !!contractId && /^\d{4}-\d{2}-\d{2}$/.test(from),
+    queryFn: async () => {
+      const { data, error } = await db.rpc("crm_contract_closed_info", { _contract: contractId, _from: from });
+      if (error) throw new Error(error.message);
+      return data as { closed: boolean; reason?: string; first_open?: string };
+    },
+  });
+  if (!q.data?.closed) return null;
+  return (
+    <div className="max-w-xl rounded-xl border-2 border-amber-500/60 bg-amber-500/10 p-3 text-sm">
+      <div className="font-semibold">This day is in a month already closed</div>
+      <p className="mt-0.5 text-xs text-muted-foreground">
+        {(q.data.reason ?? "").replace(/^Closed month: /, "")}. That is fine: after approval the new rate runs from{" "}
+        <b>{q.data.first_open ? new Date(`${q.data.first_open}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : ""}</b>, and the difference for the earlier days becomes arrears — billed to the client and paid
+        to the staff separately or with the next invoice / payroll.
+      </p>
+    </div>
   );
 }

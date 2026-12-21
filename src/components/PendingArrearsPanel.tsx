@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { INVOICE_EXTRAS_QK } from "@/components/InvoiceExtraCharges";
 import { arrearsForInvoice, type ArrearsRow } from "@/lib/rate-arrears";
 import { logActivity } from "@/lib/activity-log";
+import { ARREARS_INVOICES_QK, ArrearsInvoiceDialog, useSupplyFor } from "@/components/ArrearsInvoice";
 
 export const ARREARS_QK = "contract-rate-arrears";
 const money = (n: number) => `₹${Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -57,13 +58,16 @@ function useArrearsActions(start: string, end: string) {
       if (error) return toast.error(error.message);
       toast.success("Arrears taken off this invoice — pending again");
     },
-    async separate(r: ArrearsRow, note: string) {
-      const { error } = await supabase.rpc("arrears_bill_separately" as never, { _id: r.id, _note: note } as never);
+    /** A separate arrears invoice with its own number (ARR/<FY>/0001); returns its id. */
+    async separate(rows: ArrearsRow[], intraState: boolean): Promise<string | null> {
+      const { data, error } = await supabase.rpc("arrears_make_invoice" as never, { _ids: rows.map((r) => r.id), _intra_state: intraState } as never);
       refresh();
-      if (error) { toast.error(error.message); return false; }
-      void logActivity({ module: "Invoice", action: "update", entityType: "contract_rate_arrears", entityId: r.id, entityLabel: `Arrears ${month(r.period_start)} billed separately`, details: { note } });
-      toast.success("Marked as billed on a separate arrears invoice");
-      return true;
+      void qc.invalidateQueries({ queryKey: [ARREARS_INVOICES_QK] });
+      void qc.invalidateQueries({ queryKey: ["rate-revision-board"] });
+      if (error) { toast.error(error.message); return null; }
+      void logActivity({ module: "Invoice", action: "create", entityType: "arrears_invoices", entityId: String(data ?? ""), entityLabel: `Arrears invoice for ${rows.length} period(s)`, details: { total: rows.reduce((s, r) => s + Number(r.amount), 0) } });
+      toast.success("Arrears invoice made — print it and send it to the client");
+      return String(data ?? "") || null;
     },
     async defer(rows: ArrearsRow[], reason: string) {
       const { error } = await supabase.rpc("arrears_defer" as never, { _ids: rows.map((r) => r.id), _period_end: end, _reason: reason } as never);
@@ -78,9 +82,10 @@ function useArrearsActions(start: string, end: string) {
 export function PendingArrearsPanel({ unitId, start, end, canEdit, finalised }: { unitId: string; start: string; end: string; canEdit: boolean; finalised: boolean }) {
   const { pending, added, pendingTotal } = usePendingArrears(unitId, start, end);
   const act = useArrearsActions(start, end);
+  const sup = useSupplyFor(unitId);
   const [busy, setBusy] = useState<string | null>(null);
   const [separateFor, setSeparateFor] = useState<ArrearsRow | null>(null);
-  const [note, setNote] = useState("");
+  const [openInvoice, setOpenInvoice] = useState<string | null>(null);
   if (!pending.length && !added.length) return null;
   const run = async (key: string, fn: () => Promise<unknown>) => { setBusy(key); try { await fn(); } finally { setBusy(null); } };
   const canAct = canEdit && !finalised;
@@ -116,8 +121,8 @@ export function PendingArrearsPanel({ unitId, start, end, canEdit, finalised }: 
                     <Button size="sm" disabled={!!busy} onClick={() => void run(r.id, () => act.add([r]))} className="bg-amber-600 text-white hover:bg-amber-700">
                       {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Plus className="mr-1 h-4 w-4" />} Add to this invoice
                     </Button>
-                    <Button size="sm" variant="outline" disabled={!!busy} onClick={() => { setNote(""); setSeparateFor(r); }}>
-                      <FileText className="mr-1 h-4 w-4" /> Bill separately
+                    <Button size="sm" variant="outline" disabled={!!busy} onClick={() => setSeparateFor(r)}>
+                      <FileText className="mr-1 h-4 w-4" /> Arrears invoice
                     </Button>
                   </>
                 )}
@@ -148,21 +153,21 @@ export function PendingArrearsPanel({ unitId, start, end, canEdit, finalised }: 
       <Dialog open={!!separateFor} onOpenChange={(o) => { if (!o) setSeparateFor(null); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Bill these arrears separately</DialogTitle>
-            <DialogDescription>Use this when the client wants a separate arrears / supplementary invoice. Write its number or a note — the arrears stop showing as pending.</DialogDescription>
+            <DialogTitle>Make a separate arrears invoice?</DialogTitle>
+            <DialogDescription>
+              {separateFor ? `${day(separateFor.period_start)} – ${day(separateFor.period_end)} · ${money(separateFor.amount)} + GST. ` : ""}
+              It gets its own number (ARR/…), prints with an “Arrears — rate revision” banner, and these arrears stop showing as pending.
+            </DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor="arrears-separate-note" className="text-xs font-semibold text-muted-foreground">Separate invoice number or note</Label>
-            <Input id="arrears-separate-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. RGS/ARR/2026-27/004" />
-          </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setSeparateFor(null)}>Cancel</Button>
-            <Button type="button" data-no-confirm="true" disabled={!note.trim() || !!busy} onClick={() => separateFor && void run("sep", async () => { if (await act.separate(separateFor, note.trim())) setSeparateFor(null); })}>
-              Save
+            <Button type="button" data-no-confirm="true" disabled={!!busy || !sup.ready} onClick={() => separateFor && void run("sep", async () => { const id = await act.separate([separateFor], sup.intraState); if (id) { setSeparateFor(null); setOpenInvoice(id); } })}>
+              <FileText className="mr-1.5 h-4 w-4" /> Make arrears invoice
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {openInvoice ? <ArrearsInvoiceDialog invoiceId={openInvoice} onClose={() => setOpenInvoice(null)} /> : null}
     </div>
   );
 }

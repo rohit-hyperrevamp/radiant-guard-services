@@ -5,13 +5,14 @@ import { DepartmentTeamCard } from '@/components/DepartmentTeamCard';
 import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
 import { readDashboardFinance } from "@/lib/finance-summary-read";
 import { DutyShortfallCard } from "@/components/DutyShortfallCard";
+import { RateRevisionBoard } from "@/components/RateRevisionBoard";
 import { TeamOverview, pfEsicDue } from "@/components/dashboard/TeamOverview";
 import { HrMonthCard, useClientPayDates } from "@/components/HrExecutiveDashboard";
 import { TileNumber } from "@/components/TileNumber";
 import { AdminFieldOfficerUnitsCard } from "@/components/AdminFieldOfficerUnitsCard";
 import { AdminEscalationRequestsCard } from "@/components/AdminEscalationRequestsCard";
 import { FieldSenseLeaderboards } from "@/components/FieldSenseLeaderboards";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import * as React from "react";
 import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -444,6 +445,11 @@ function DashboardPage() {
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
   const { can, canSub, canWidget, canExplicit, isLoading: permsLoading, roleKey, isSuperAdmin } = useCurrentPermissions();
+  // Notification link "/admin/dashboard?arrears=<site>" opens that client's arrears screen.
+  const arrearsParam = useRouterState({ select: (st) => {
+    const v = (st.location.search as Record<string, unknown>).arrears;
+    return v == null ? null : String(v);
+  } });
   const teamRadarScope = useManagerFieldOfficerScope();
   // People-function dashboards close with their own reporting structure, the
   // same way operations closes with its org tree.
@@ -1546,6 +1552,9 @@ function DashboardPage() {
           {canWidget("pending_approvals") && (
             <PendingTracker hideWhenEmpty limit={4}
               title={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? "Waiting across the company" : "Waiting on people"} />
+          )}
+          {canWidget("rate_revisions") && (can("contracts") || can("invoice") || can("payroll")) && (
+            <RateRevisionBoard openArrears={arrearsParam} />
           )}
       </div>
       <DashboardShell

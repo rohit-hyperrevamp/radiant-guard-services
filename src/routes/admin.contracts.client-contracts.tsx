@@ -3387,6 +3387,17 @@ function ClientContractsPage() {
   const [viewing, setViewing] = useState<
     (ClientContract & { unitName?: string; unitCode?: string; orgName?: string }) | null
   >(null);
+  // Open rate revisions → "Rate revision in progress" label on the row (owner 22-Dec).
+  const openRevisionsQ = useQuery({
+    queryKey: ["crm-rate-revisions", "open-contract-ids"],
+    staleTime: 60_000,
+    queryFn: async (): Promise<Map<string, string>> => {
+      const { data } = await (supabase as unknown as { from: (t: string) => any }) // eslint-disable-line @typescript-eslint/no-explicit-any
+        .from("crm_rate_revisions").select("contract_id, status")
+        .in("status", ["asked", "drafting", "sent", "changes", "accepted", "submitted"]);
+      return new Map(((data ?? []) as { contract_id: string; status: string }[]).map((r) => [r.contract_id, r.status]));
+    },
+  });
   // One list (owner 15-Dec): a client row offers View client (the shared client record — same as the Clients
   // page, Edit top right) or View contract (rates table + contract details, Edit top right opens the contract
   // form or asks leadership). Prospects keep the classic draft view.
@@ -4040,10 +4051,17 @@ function ClientContractsPage() {
                   </td>
                 )}
                 <td className="px-5 py-3" data-col="status" data-label="Status">
+                    <span className="inline-flex items-center gap-1.5">
                     <StatusBadge
                       status={deriveStatus(c)}
                       reason={c.approvalStatus === "rejected" ? c.rejectionReason : ""}
                     />
+                    {openRevisionsQ.data?.has(c.id) ? (
+                      <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300" title="A rate revision for this contract is in progress">
+                        Rate revision in progress
+                      </span>
+                    ) : null}
+                    </span>
                   </td>
                   <td className="px-5 py-3 text-right" data-col="actions">
                     <div className="inline-flex items-center gap-1">

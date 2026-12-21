@@ -17,6 +17,8 @@ import {
   Target,
   UserPlus,
   Workflow,
+  TrendingUp,
+  Receipt,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -36,6 +38,8 @@ const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   transport: Car,
   travel: RouteIcon,
   hire_request: UserPlus,
+  rate_revision: TrendingUp,
+  arrears: Receipt,
   notification: Bell,
 };
 

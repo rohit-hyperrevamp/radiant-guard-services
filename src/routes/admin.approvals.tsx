@@ -1,5 +1,6 @@
 import { useCurrentPermissions } from "@/lib/rbac";
 import { ContractOverview, approvalContractIds } from "@/components/sales/ContractOverview";
+import { RevisionApprovalSummary, RevisionAskSummary } from "@/components/sales/RevisionApprovalSummary";
 import { cn } from "@/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
@@ -298,7 +299,9 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
               <div className="text-xs text-muted-foreground">{[target?.designation, target?.department].filter(Boolean).join(" · ")}</div>
             </div>}
           </div>
-          {r.reason && <div><span className="text-muted-foreground">{r.workflow_key === "contract_rate_backdate" ? "Reason: " : "Note: "}</span>{r.reason}</div>}
+          {r.workflow_key === "contract_rate_revision_access" ? <RevisionAskSummary payload={r.payload} reason={r.reason} />
+            : r.workflow_key === "contract_rate_revision_approval" ? <RevisionApprovalSummary payload={r.payload} reason={r.reason} />
+            : r.reason && <div><span className="text-muted-foreground">{r.workflow_key === "contract_rate_backdate" ? "Reason: " : "Note: "}</span>{r.reason}</div>}
           {r.workflow_key === "contract_rate_backdate" && <RateChangeSummary payload={r.payload} />}
           {r.workflow_key === "recruitment_onboarding" && <OfferSummary req={r} />}
           {r.workflow_key === "sales_deal_approval" && <DealSummary payload={r.payload} entityId={r.entity_id} />}

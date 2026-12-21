@@ -96,6 +96,7 @@ export type ArrearsRow = {
   billed_period_start: string | null;
   billed_period_end: string | null;
   billed_note: string;
+  arrears_invoice_id?: string | null;
   deferrals: { invoice_period_end: string; reason: string; at: string }[];
 };
 
@@ -230,8 +231,11 @@ export type PayArrearsRow = PayArrearsLine & {
   resource_id: string;
   role_label: string;
   reason: string;
-  status: "pending" | "paid";
+  status: "pending" | "paid" | "added";
   paid_on: string | null;
+  addition_id?: string | null;
+  added_period_start?: string | null;
+  added_period_end?: string | null;
   paid_note: string;
   paid_in_period_end: string | null;
 };
