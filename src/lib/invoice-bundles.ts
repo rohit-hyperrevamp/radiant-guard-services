@@ -9,6 +9,8 @@ import type { PeriodStatus } from "@/lib/period-status";
  */
 export type InvoiceBundle = {
   id: string;
+  /** Client the bundle is shown under (BFL, L&T Finance …). */
+  client_group: string;
   name: string;
   customer_id: string | null;
   party_name: string;

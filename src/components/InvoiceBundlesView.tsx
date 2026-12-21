@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Boxes, CheckCircle2, Download, Eye, FileSpreadsheet, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Boxes, CheckCircle2, ChevronRight, Download, Eye, FileSpreadsheet, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,10 @@ import {
   type BundleLine, type BundleSite, type InvoiceBundle,
 } from "@/lib/invoice-bundles";
 import { cn } from "@/lib/utils";
+import { useSessionState } from "@/lib/use-session-state";
+
+/** Bundles are grouped by client on screen (BFL, L&T Finance …); party name when no group was set. */
+const clientOf = (b: InvoiceBundle) => b.client_group?.trim() || b.party_name?.trim() || "Other";
 
 const db = supabase as unknown as { from: (t: string) => any };
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -66,40 +70,88 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
   const [q, setQ] = useState("");
   const [openGen, setOpenGen] = useState<{ bundle: InvoiceBundle; mode: "generate" | "issued" | "preview"; invoiceNo?: string } | null>(null);
   const [editing, setEditing] = useState<InvoiceBundle | "new" | null>(null);
+  // Client first (owner 22-Dec): BFL, L&T Finance … then that client's bundles.
+  const [client, setClient] = useSessionState<string | null>("invoice:bundle-client", null);
 
-  const cards = useMemo(() => bundles
-    .filter((b) => !q.trim() || `${b.name} ${b.billing_state} ${b.client_gstin ?? ""} ${b.party_name}`.toLowerCase().includes(q.trim().toLowerCase()))
-    .map((b) => {
-      const sites = bundleSiteStates(b.unitIds, statuses, inMonth, invoiceNoOf);
-      return { bundle: b, sites, sum: summariseBundle(sites) };
-    }), [bundles, q, statuses, inMonth, finalsQ.data, periods.periods]);
-
-  const totals = cards.reduce((t, c) => ({ bundles: t.bundles + 1, done: t.done + (c.sum.stage === "done" ? 1 : 0), ready: t.ready + (c.sum.stage === "ready" ? 1 : 0) }), { bundles: 0, done: 0, ready: 0 });
+  const allCards = useMemo(() => bundles.map((b) => {
+    const sites = bundleSiteStates(b.unitIds, statuses, inMonth, invoiceNoOf);
+    return { bundle: b, sites, sum: summariseBundle(sites) };
+  }), [bundles, statuses, inMonth, finalsQ.data, periods.periods]);
+  const clients = useMemo(() => {
+    const m = new Map<string, { name: string; bundles: number; done: number; sites: number; invoiced: number; ready: number; pending: number }>();
+    for (const c of allCards) {
+      const key = clientOf(c.bundle);
+      const t = m.get(key) ?? { name: key, bundles: 0, done: 0, sites: 0, invoiced: 0, ready: 0, pending: 0 };
+      t.bundles += 1; t.done += c.sum.stage === "done" ? 1 : 0; t.sites += c.sum.total;
+      t.invoiced += c.sum.invoiced; t.ready += c.sum.ready; t.pending += c.sum.pending;
+      m.set(key, t);
+    }
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [allCards]);
+  const openClient = client && clients.some((c) => c.name === client) ? client : null;
+  const cards = useMemo(() => allCards
+    .filter((c) => clientOf(c.bundle) === openClient)
+    .filter((c) => !q.trim() || `${c.bundle.name} ${c.bundle.billing_state} ${c.bundle.client_gstin ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())),
+  [allCards, openClient, q]);
   const loading = bundlesQ.isLoading || (memberIds.length > 0 && (periods.isLoading || finalsQ.isLoading));
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-[22px] bg-card px-4 py-3">
-        <Layers className="h-5 w-5 text-[var(--page,theme(colors.blue.500))]" />
+        {openClient ? (
+          <Button size="sm" variant="ghost" onClick={() => { setClient(null); setQ(""); }}><ArrowLeft className="mr-1 h-4 w-4" /> All clients</Button>
+        ) : <Layers className="h-5 w-5 text-[var(--page,theme(colors.blue.500))]" />}
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold">Invoice bundles · {MONTHS[monthIdx]} {year}</div>
+          <div className="text-sm font-semibold">{openClient ? `${openClient} · ${MONTHS[monthIdx]} ${year}` : `Bundled invoices · ${MONTHS[monthIdx]} ${year}`}</div>
           <div className="text-xs text-muted-foreground">
-            Sites billed together on one invoice. {totals.bundles} bundles · {totals.done} invoiced · {totals.ready} ready to generate. Sites not in a bundle keep their own invoice in Sites.
+            {openClient ? "Each bundle is one invoice. Preview it, then generate when its sites are ready." : "Clients that take one invoice for many sites. Open a client to see its invoices."}
           </div>
         </div>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bundles" className="h-9 w-56 pl-8" />
-        </div>
-        {canEdit ? <Button size="sm" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" /> New bundle</Button> : null}
+        {openClient ? (
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search state or ref" className="h-9 w-52 pl-8" />
+          </div>
+        ) : null}
+        {canEdit ? <Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" /> New bundle</Button> : null}
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-2 rounded-[22px] bg-card px-5 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading bundles…</div>
+        <div className="flex items-center gap-2 rounded-[22px] bg-card px-5 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
       ) : bundlesQ.error ? (
         <div className="rounded-[22px] bg-card px-5 py-10 text-sm text-destructive">{errorText(bundlesQ.error, "Could not load bundles")}</div>
+      ) : !openClient ? (
+        clients.length === 0 ? (
+          <div className="rounded-[22px] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No bundled clients yet{canEdit ? " — press New bundle to club sites onto one invoice." : "."}</div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {clients.map((c) => {
+              const live = c.invoiced + c.ready + c.pending;
+              const pct = (n: number) => (live ? `${(n / live) * 100}%` : "0%");
+              return (
+                <button key={c.name} type="button" data-bundle-client onClick={() => { setClient(c.name); setQ(""); }}
+                  className="flex flex-col gap-3 rounded-[22px] bg-card p-5 text-left transition hover:ring-2 hover:ring-[var(--page,theme(colors.blue.500))]/40">
+                  <div className="flex items-center gap-3">
+                    <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[var(--page,theme(colors.blue.500))]/15 text-base font-bold text-[var(--page,theme(colors.blue.600))]">{c.name.slice(0, 1)}</div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-lg font-semibold">{c.name}</div>
+                      <div className="text-xs text-muted-foreground">{c.bundles} invoice{c.bundles === 1 ? "" : "s"} · {c.sites} sites</div>
+                    </div>
+                    <ChevronRight className="h-5 w-5 text-muted-foreground" />
+                  </div>
+                  <div className="flex h-2 overflow-hidden rounded-full bg-muted">
+                    <div className="bg-emerald-500" style={{ width: pct(c.invoiced) }} />
+                    <div className="bg-sky-500" style={{ width: pct(c.ready) }} />
+                    <div className="bg-amber-500" style={{ width: pct(c.pending) }} />
+                  </div>
+                  <div className="text-xs"><b>{c.done}</b> of {c.bundles} invoices done · <span className="text-sky-600">{c.ready} sites ready</span> · <span className="text-amber-700 dark:text-amber-300">{c.pending} pending</span></div>
+                </button>
+              );
+            })}
+          </div>
+        )
       ) : cards.length === 0 ? (
-        <div className="rounded-[22px] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No bundles yet{canEdit ? " — press New bundle to club sites onto one invoice." : "."}</div>
+        <div className="rounded-[22px] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No invoice matches this search.</div>
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {cards.map(({ bundle, sites, sum }) => (
@@ -125,7 +177,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           bundle={openGen.bundle}
           mode={openGen.mode}
           invoiceNo={openGen.invoiceNo}
-          sites={cards.find((c) => c.bundle.id === openGen.bundle.id)?.sites ?? []}
+          sites={allCards.find((c) => c.bundle.id === openGen.bundle.id)?.sites ?? []}
           periods={periods.periods}
           issuedOn={openGen.invoiceNo ? [...(finalsQ.data?.values() ?? [])].find((f) => f.invoice_no === openGen.invoiceNo)?.invoice_date ?? null : null}
           onClose={() => setOpenGen(null)}
@@ -135,6 +187,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
       {editing ? (
         <BundleEditorDialog
           bundle={editing === "new" ? null : editing}
+          defaultClient={openClient ?? ""}
           allUnits={allUnits}
           bundles={bundlesQ.data ?? []}
           onClose={() => setEditing(null)}
@@ -496,12 +549,12 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
   );
 }
 
-function BundleEditorDialog({ bundle, allUnits, bundles, onClose }: {
-  bundle: InvoiceBundle | null; allUnits: CharterUnitRow[]; bundles: InvoiceBundle[]; onClose: () => void;
+function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose }: {
+  bundle: InvoiceBundle | null; allUnits: CharterUnitRow[]; bundles: InvoiceBundle[]; defaultClient: string; onClose: () => void;
 }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({
-    name: bundle?.name ?? "", party_name: bundle?.party_name ?? "", party_address: bundle?.party_address ?? "",
+    client_group: bundle?.client_group ?? defaultClient, name: bundle?.name ?? "", party_name: bundle?.party_name ?? "", party_address: bundle?.party_address ?? "",
     client_gstin: bundle?.client_gstin ?? "", billing_state: bundle?.billing_state ?? "", deployment: bundle?.deployment ?? "",
     location_category: bundle?.location_category ?? "", notes: bundle?.notes ?? "",
   });
@@ -525,13 +578,13 @@ function BundleEditorDialog({ bundle, allUnits, bundles, onClose }: {
   }, [q, allUnits, members, form.billing_state]);
   const states = useMemo(() => Array.from(new Set(allUnits.map((u) => (u.billing_state ?? "").trim()).filter(Boolean))).sort(), [allUnits]);
   const gstOk = !form.client_gstin.trim() || isValidGstin(form.client_gstin);
-  const valid = form.name.trim() && form.billing_state.trim() && gstOk;
+  const valid = form.client_group.trim() && form.name.trim() && form.billing_state.trim() && gstOk;
 
   const save = async () => {
     setBusy(true);
     try {
       const row = {
-        name: form.name.trim(), party_name: form.party_name.trim(), party_address: form.party_address.trim(),
+        client_group: form.client_group.trim(), name: form.name.trim(), party_name: form.party_name.trim(), party_address: form.party_address.trim(),
         client_gstin: form.client_gstin.trim().toUpperCase() || null, billing_state: form.billing_state.trim(),
         deployment: form.deployment || null, location_category: form.location_category.trim() || null, notes: form.notes.trim(),
       };
@@ -586,7 +639,9 @@ function BundleEditorDialog({ bundle, allUnits, bundles, onClose }: {
           <DialogDescription>Sites in a bundle are billed on one invoice each month. A site can be in one bundle only, and only with sites of its own billing state.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="sm:col-span-2"><Label className="text-xs">Bundle name</Label><Input value={form.name} onChange={(e) => set("name")(e.target.value)} placeholder="e.g. BFL Maharashtra · Permanent · SGL" /></div>
+          <div><Label className="text-xs">Client (groups the bundles on screen)</Label><Input value={form.client_group} onChange={(e) => set("client_group")(e.target.value)} placeholder="e.g. BFL, L&T Finance" list="bundle-clients" />
+            <datalist id="bundle-clients">{Array.from(new Set(bundles.map((b) => b.client_group).filter(Boolean))).map((c) => <option key={c} value={c} />)}</datalist></div>
+          <div><Label className="text-xs">Bundle name</Label><Input value={form.name} onChange={(e) => set("name")(e.target.value)} placeholder="e.g. Maharashtra · Permanent · SGL" /></div>
           <div><Label className="text-xs">Billing state</Label>
             <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={form.billing_state} disabled={!!bundle && members.length > 0} onChange={(e) => set("billing_state")(e.target.value)}>
               <option value="">Choose…</option>
@@ -654,7 +709,7 @@ export function SelectedSitesInvoicePreview({ targets, onClose }: {
 }) {
   const first = targets[0];
   const bundle: InvoiceBundle = {
-    id: "selected", name: `${targets.length} selected site${targets.length === 1 ? "" : "s"}`, customer_id: first?.customerId ?? null,
+    id: "selected", client_group: "", name: `${targets.length} selected site${targets.length === 1 ? "" : "s"}`, customer_id: first?.customerId ?? null,
     party_name: first?.customerName ?? "", party_address: "", client_gstin: null, billing_state: first?.billingState ?? "",
     deployment: null, location_category: null, client_token: null, notes: "", active: true, sort_order: 0, unitIds: targets.map((t) => t.unitId),
   };
