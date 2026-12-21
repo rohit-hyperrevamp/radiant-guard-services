@@ -3286,6 +3286,7 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 .rmap-pin { --pin: oklch(0.55 0.2 292); position: relative; display: grid; place-items: center; width: 34px; height: 34px; }
 .rmap-pin-field_officer { --pin: oklch(0.55 0.21 292); }   /* violet circle */
 .rmap-pin-guard { --pin: oklch(0.6 0.15 158); }            /* emerald rounded square */
+.rmap-pin-staff { --pin: oklch(0.58 0.17 250); }           /* blue rounded square (office staff) */
 .rmap-pin-driver { --pin: oklch(0.68 0.16 62); }           /* amber diamond */
 .rmap-pin-shape {
   display: grid; place-items: center; width: 28px; height: 28px; color: #fff;
@@ -3295,6 +3296,7 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 .rmap-pin-shape svg { width: 14px; height: 14px; }
 .rmap-pin-field_officer .rmap-pin-shape { border-radius: 9999px; }
 .rmap-pin-guard .rmap-pin-shape { border-radius: 8px; }
+.rmap-pin-staff .rmap-pin-shape { border-radius: 6px; }
 .rmap-pin-driver .rmap-pin-shape { border-radius: 7px; transform: rotate(45deg) scale(.9); }
 .rmap-pin-driver .rmap-pin-shape svg { transform: rotate(-45deg); }
 .rmap-pin:hover .rmap-pin-shape { transform: scale(1.12); }
@@ -3322,6 +3324,7 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 .rmap-tip-kind { border-radius: 9999px; padding: 2px 8px; font-size: 10.5px; font-weight: 600; color: #fff; }
 .rmap-tip-kind-field_officer { background: oklch(0.55 0.21 292); }
 .rmap-tip-kind-guard { background: oklch(0.6 0.15 158); }
+.rmap-tip-kind-staff { background: oklch(0.58 0.17 250); }
 .rmap-tip-kind-driver { background: oklch(0.68 0.16 62); }
 .rmap-tip-status { font-size: 11px; color: var(--muted-foreground); display: inline-flex; align-items: center; gap: 5px; }
 .rmap-tip-status.is-online::before { content: ""; width: 7px; height: 7px; border-radius: 9999px; background: oklch(0.68 0.17 150); }
@@ -3333,6 +3336,7 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 .rmap-legend-dot { display: inline-block; width: 10px; height: 10px; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .08); }
 .rmap-legend-field_officer { background: oklch(0.55 0.21 292); border-radius: 9999px; }
 .rmap-legend-guard { background: oklch(0.6 0.15 158); border-radius: 3px; }
+.rmap-legend-staff { background: oklch(0.58 0.17 250); border-radius: 2px; }
 .rmap-legend-driver { background: oklch(0.68 0.16 62); border-radius: 2px; transform: rotate(45deg) scale(.85); }
 .leaflet-tooltip.rmap-tip.leaflet-tooltip-bottom::before { border-bottom-color: var(--card); border-top-color: transparent; }
 

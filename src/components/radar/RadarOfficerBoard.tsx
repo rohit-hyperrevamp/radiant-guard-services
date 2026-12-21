@@ -75,6 +75,7 @@ export type RadarOfficerRow = {
   id: string;
   full_name: string;
   employee_code: string | null;
+  kind?: "field_officer" | "guard" | "driver" | "staff";
   status: RadarStatus;
   checkInAt: string | null;
   lastActivity: string | null;
@@ -129,7 +130,9 @@ export function RadarManagerOverview({ moreTools }: { moreTools: React.ReactNode
     },
   });
   const officers = useMemo(
-    () => (peopleQ.data?.rows ?? []).filter((p) => p.kind === "field_officer"),
+    () =>
+      // Office staff appear when Attendance Location Rules has "Show on Radar" on for them.
+      (peopleQ.data?.rows ?? []).filter((p) => p.kind === "field_officer" || p.kind === "staff"),
     [peopleQ.data],
   );
 
@@ -205,6 +208,7 @@ export function RadarManagerOverview({ moreTools }: { moreTools: React.ReactNode
           id: o.id,
           full_name: o.full_name,
           employee_code: o.employee_code,
+          kind: o.kind,
           status,
           checkInAt: o.check_in_at,
           lastActivity: lastActivityAt({
@@ -371,7 +375,7 @@ export function RadarManagerOverview({ moreTools }: { moreTools: React.ReactNode
                 <td className="px-5 py-3" data-label="Field officer">
                   <RegisterNameCell
                     name={r.full_name}
-                    secondary={r.employee_code ? `EMP ${r.employee_code}` : "No employee ID"}
+                    secondary={`${r.employee_code ? `EMP ${r.employee_code}` : "No employee ID"}${r.kind === "staff" ? " · Office staff" : ""}`}
                   />
                 </td>
                 <td className="max-w-[280px] px-5 py-3" data-label="Status">

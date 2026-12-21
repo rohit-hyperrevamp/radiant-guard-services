@@ -9,7 +9,13 @@ import { ROLE_KEYS } from "@/lib/role-keys";
 import { useManagerFieldOfficerScope } from "@/lib/use-manager-scope";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { useAuth } from "@/lib/auth";
-import { indiaDate, locationFreshness, validWorkCoordinates, type WorkPeople, type WorkPerson } from "@/lib/work-location";
+import {
+  indiaDate,
+  locationFreshness,
+  validWorkCoordinates,
+  type WorkPeople,
+  type WorkPerson,
+} from "@/lib/work-location";
 import { bindPersonTooltip, clockTime, personPin, personTooltip, timeAgo } from "@/lib/map-people";
 import { MapKindFilter, type MapKindChoice } from "@/components/MapKindFilter";
 
@@ -33,7 +39,13 @@ function today(): string {
 
 function guardLocation(p: WorkPerson) {
   const state = locationFreshness(p);
-  return state === "check_in" ? "Check-in GPS" : state === "recent" ? "Live device location" : state === "stale" ? "Last known location" : null;
+  return state === "check_in"
+    ? "Check-in GPS"
+    : state === "recent"
+      ? "Live device location"
+      : state === "stale"
+        ? "Last known location"
+        : null;
 }
 
 /**
@@ -54,12 +66,18 @@ export function useOperationsRadarLive(enabled = true) {
       if (officerIds) {
         // Managers: one secure lookup of their own field officers live today
         // (row-by-row permission checks on check-ins are too slow for this).
-        const { data, error } = await (supabase.rpc as unknown as (
-          fn: string,
-          args: Record<string, unknown>,
-        ) => Promise<{ data: unknown; error: { message: string } | null }>)("team_live_field_officers", { _date: today() });
+        const { data, error } = await (
+          supabase.rpc as unknown as (
+            fn: string,
+            args: Record<string, unknown>,
+          ) => Promise<{ data: unknown; error: { message: string } | null }>
+        )("team_live_field_officers", { _date: today() });
         if (error) throw new Error(error.message);
-        return ((data ?? []) as Array<LivePunch & { full_name: string | null; employee_code: string | null }>).map((r) => ({
+        return (
+          (data ?? []) as Array<
+            LivePunch & { full_name: string | null; employee_code: string | null }
+          >
+        ).map((r) => ({
           ...r,
           candidate: { full_name: r.full_name, employee_code: r.employee_code },
         }));
@@ -74,7 +92,10 @@ export function useOperationsRadarLive(enabled = true) {
         .is("check_out_at", null)
         .eq("candidate.role_key", ROLE_KEYS.FIELD_OFFICER);
       if (officerIds) q = q.in("candidate_id", officerIds);
-      const { data, error } = await q.order("last_seen_at", { ascending: false, nullsFirst: false });
+      const { data, error } = await q.order("last_seen_at", {
+        ascending: false,
+        nullsFirst: false,
+      });
       if (error) throw error;
       return (data ?? []) as unknown as LivePunch[];
     },
@@ -110,7 +131,6 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
     },
   });
 
-
   const rows = useMemo(
     () => (liveQ.data ?? []).filter((r) => r.last_lat != null && r.last_lng != null),
     [liveQ.data],
@@ -126,13 +146,27 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
     staleTime: 30_000,
     refetchInterval: 30_000,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("work_map_people" as never, { _mode: "radar", _date: indiaDate() } as never);
+      const { data, error } = await supabase.rpc(
+        "work_map_people" as never,
+        { _mode: "radar", _date: indiaDate() } as never,
+      );
       if (error) throw error;
       return data as unknown as WorkPeople;
     },
   });
   const guards = useMemo(
-    () => (guardsQ.data?.rows ?? []).filter((p) => p.kind === "guard" && p.present && validWorkCoordinates(p.lat, p.lng)),
+    () =>
+      (guardsQ.data?.rows ?? []).filter(
+        (p) => p.kind === "guard" && p.present && validWorkCoordinates(p.lat, p.lng),
+      ),
+    [guardsQ.data],
+  );
+  // Office staff with "Show on Radar" on (Attendance Location Rules).
+  const staff = useMemo(
+    () =>
+      (guardsQ.data?.rows ?? []).filter(
+        (p) => p.kind === "staff" && p.present && validWorkCoordinates(p.lat, p.lng),
+      ),
     [guardsQ.data],
   );
   const [kindFilter, setKindFilter] = useState<MapKindChoice>("all");
@@ -179,9 +213,10 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
         markersRef.current.set(key, m);
       }
     };
-    if (kindFilter !== "guard")
+    if (kindFilter === "all" || kindFilter === "field_officer")
       for (const r of rows) {
-        const online = !!r.last_seen_at && Date.now() - new Date(r.last_seen_at).getTime() <= 5 * 60_000;
+        const online =
+          !!r.last_seen_at && Date.now() - new Date(r.last_seen_at).getTime() <= 5 * 60_000;
         const lowBattery = r.battery_pct != null && r.battery_pct <= 15;
         place(
           `fo:${r.id}`,
@@ -203,7 +238,30 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
           }),
         );
       }
-    if (kindFilter !== "field_officer")
+    if (kindFilter === "all" || kindFilter === "staff")
+      for (const st of staff) {
+        const online = !!st.check_in_at && !st.check_out_at;
+        place(
+          `s:${st.id}`,
+          Number(st.lat),
+          Number(st.lng),
+          L.divIcon(personPin("staff", { online })),
+          personTooltip({
+            kind: "staff",
+            name: st.full_name,
+            code: st.employee_code,
+            online,
+            status: online ? "Logged in" : st.check_out_at ? "Logged out" : "Present",
+            rows: [
+              ["Office", st.unit_name],
+              ["Logged in", clockTime(st.check_in_at)],
+              ["Logged out", clockTime(st.check_out_at)],
+              ["Location", guardLocation(st)],
+            ],
+          }),
+        );
+      }
+    if (kindFilter === "all" || kindFilter === "guard")
       for (const g of guards) {
         const online = !!g.check_in_at && !g.check_out_at;
         place(
@@ -238,7 +296,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
       else map.fitBounds(bounds.pad(0.25), { maxZoom: 13, animate: true });
       fittedRef.current = true;
     }
-  }, [rows, guards, kindFilter, ready]);
+  }, [rows, guards, staff, kindFilter, ready]);
 
   const onDuty = (liveQ.data ?? []).length;
   const charged = rows.filter((r) => (r.battery_pct ?? 100) > 40).length;
@@ -271,7 +329,12 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
           sub={`${onDuty} on duty now`}
           chartSide
           chart={
-            <SlitRing value={onDuty} max={Math.max(1, totalsQ.data?.fo ?? 0)} size={48} segments={24}>
+            <SlitRing
+              value={onDuty}
+              max={Math.max(1, totalsQ.data?.fo ?? 0)}
+              size={48}
+              segments={24}
+            >
               <span className="text-[10px] font-medium tabular-nums text-foreground">
                 {totalsQ.data?.fo ? `${Math.round((100 * onDuty) / totalsQ.data.fo)}%` : "—"}
               </span>
@@ -287,7 +350,9 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
           label="Healthy battery"
           value={charged}
           sub="Above 40% charge"
-          chart={<SlitBar value={charged} max={Math.max(1, rows.length)} segments={24} height={9} />}
+          chart={
+            <SlitBar value={charged} max={Math.max(1, rows.length)} segments={24} height={9} />
+          }
         />
       </div>
 
@@ -304,8 +369,18 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
                 setKindFilter(v);
                 fittedRef.current = false;
               }}
-              counts={{ field_officer: rows.length, guard: canSeeTeam ? guards.length : 0 }}
-              kinds={canSeeTeam ? ["field_officer", "guard"] : ["field_officer"]}
+              counts={{
+                field_officer: rows.length,
+                guard: canSeeTeam ? guards.length : 0,
+                staff: canSeeTeam ? staff.length : 0,
+              }}
+              kinds={
+                canSeeTeam
+                  ? staff.length
+                    ? ["field_officer", "guard", "staff"]
+                    : ["field_officer", "guard"]
+                  : ["field_officer"]
+              }
             />
           </div>
         </div>
