@@ -22,7 +22,15 @@ import { captureAttendanceSelfie } from "@/lib/attendance-selfie";
 import { requireLocation } from "@/lib/location-prompt";
 import { attendancePositionStatus } from "@/lib/attendance-position";
 import { announceCelebration } from "@/lib/shift-start";
-import { earlyLogoutWarning, firstNameOf, istTimeLabel, logoutSummary, overtimeMs, workedMs } from "@/lib/workday";
+import { earlyLeaveWarning, istTodayAt } from "@/lib/office-hours";
+import {
+  earlyLogoutWarning,
+  firstNameOf,
+  istTimeLabel,
+  logoutSummary,
+  overtimeMs,
+  workedMs,
+} from "@/lib/workday";
 import { MY_WORKDAY_KEY, shiftHoursForPunch, useMyWorkday } from "@/lib/my-workday";
 import { errorText } from "@/lib/form-copy";
 
@@ -49,18 +57,24 @@ type AttendanceLocationRule = {
   units: AllowedUnit[];
   /** When false (e.g. laptop-based office staff), no face photo is taken at log in / log out. */
   require_selfie?: boolean;
+  /** Office hours for the role ("HH:MM", Attendance Location Rules) — office staff only. */
+  shift_start?: string | null;
+  shift_end?: string | null;
 };
 
 export type PunchState = "idle" | "in" | "done";
 
-export const selfPunchTodayKey = (candidateId: string | null) => ["self-attendance-today", candidateId] as const;
+export const selfPunchTodayKey = (candidateId: string | null) =>
+  ["self-attendance-today", candidateId] as const;
 
 /** Server errors arrive as plain objects (not Error), so read their message too. */
 export function punchErrorMessage(error: unknown): string | null {
   if (error instanceof Error && error.message) return error.message;
   if (error && typeof error === "object") {
     const e = error as { message?: unknown; details?: unknown; hint?: unknown };
-    const parts = [e.message, e.details, e.hint].filter((x): x is string => typeof x === "string" && x.trim() !== "");
+    const parts = [e.message, e.details, e.hint].filter(
+      (x): x is string => typeof x === "string" && x.trim() !== "",
+    );
     if (parts.length) return parts.join(" — ");
   }
   if (typeof error === "string" && error.trim()) return error;
@@ -68,17 +82,32 @@ export function punchErrorMessage(error: unknown): string | null {
 }
 
 // ---- Live telemetry: one loop per on-duty punch, however many components show it ----
-type TelemetryLoop = { refs: number; timer: ReturnType<typeof setInterval> | null; threshold: number; qc: QueryClient; candidateId: string | null };
+type TelemetryLoop = {
+  refs: number;
+  timer: ReturnType<typeof setInterval> | null;
+  threshold: number;
+  qc: QueryClient;
+  candidateId: string | null;
+};
 const telemetryLoops = new Map<string, TelemetryLoop>();
 
 function startTelemetry(punchId: string, loop: TelemetryLoop) {
   const send = async () => {
     try {
-      const [geo, battery, network] = await Promise.allSettled([getCurrentPosition(), readBattery(), readNetworkType()]);
+      const [geo, battery, network] = await Promise.allSettled([
+        getCurrentPosition(),
+        readBattery(),
+        readNetworkType(),
+      ]);
       if (!telemetryLoops.has(punchId)) return;
       await pushTelemetry(punchId, {
         // A coarse network estimate must not overwrite a precise saved fix.
-        geo: geo.status === "fulfilled" && geo.value.accuracy > 0 && geo.value.accuracy <= loop.threshold ? geo.value : null,
+        geo:
+          geo.status === "fulfilled" &&
+          geo.value.accuracy > 0 &&
+          geo.value.accuracy <= loop.threshold
+            ? geo.value
+            : null,
         battery: battery.status === "fulfilled" ? battery.value : null,
         network: network.status === "fulfilled" ? network.value : null,
       });
@@ -91,7 +120,12 @@ function startTelemetry(punchId: string, loop: TelemetryLoop) {
   loop.timer = setInterval(send, 45_000);
 }
 
-function useOnDutyTelemetry(punchId: string | null, candidateId: string | null, threshold: number, active: boolean) {
+function useOnDutyTelemetry(
+  punchId: string | null,
+  candidateId: string | null,
+  threshold: number,
+  active: boolean,
+) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!active || !punchId) return;
@@ -138,7 +172,11 @@ export function useSelfPunch({
     },
   });
   const rule = ruleQ.data ?? null;
-  const allowedUnits: AllowedUnit[] | undefined = rule ? (rule.mode === "anywhere" ? undefined : rule.units) : allowedUnitsProp;
+  const allowedUnits: AllowedUnit[] | undefined = rule
+    ? rule.mode === "anywhere"
+      ? undefined
+      : rule.units
+    : allowedUnitsProp;
   const proximityThresholdM = rule?.radius_m ?? proximityProp;
   // Default to requiring the photo when no rule is loaded yet (safe side).
   const selfieRequired = rule?.require_selfie !== false;
@@ -149,9 +187,16 @@ export function useSelfPunch({
     enabled: !!candidateId,
     staleTime: 10 * 60_000,
     queryFn: async () => {
-      const { data } = await supabase.from("candidates" as never).select("full_name, employee_code").eq("id", candidateId!).maybeSingle();
+      const { data } = await supabase
+        .from("candidates" as never)
+        .select("full_name, employee_code")
+        .eq("id", candidateId!)
+        .maybeSingle();
       const r = data as { full_name?: string; employee_code?: string } | null;
-      return { full: r?.full_name ?? "", label: [r?.full_name, r?.employee_code].filter(Boolean).join(" · ") || "Employee" };
+      return {
+        full: r?.full_name ?? "",
+        label: [r?.full_name, r?.employee_code].filter(Boolean).join(" · ") || "Employee",
+      };
     },
   });
   const firstName = firstNameOf(meNameQ.data?.full);
@@ -187,7 +232,9 @@ export function useSelfPunch({
   });
 
   // ---- Location permission ----
-  const [locState, setLocState] = useState<"granted" | "denied" | "prompt" | "unavailable" | null>(null);
+  const [locState, setLocState] = useState<"granted" | "denied" | "prompt" | "unavailable" | null>(
+    null,
+  );
   const [askingLoc, setAskingLoc] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -215,7 +262,9 @@ export function useSelfPunch({
           toast.error(errorText(err, "Turn on GPS to continue"));
         }
       } else if (s === "denied") {
-        toast.error("Location is blocked. Allow location for this site in your browser or device settings.");
+        toast.error(
+          "Location is blocked. Allow location for this site in your browser or device settings.",
+        );
       } else if (s === "unavailable") {
         toast.error("This device cannot provide a location.");
       } else {
@@ -229,13 +278,35 @@ export function useSelfPunch({
   // ---- Unit picker (more than one mapped site) ----
   const [pickerOpen, setPickerOpen] = useState(false);
   const [nearby, setNearby] = useState<Array<{ unit: AllowedUnit; distance: number }>>([]);
-  const [pendingGeo, setPendingGeo] = useState<{ geo: Geo; face: boolean; skipConfirm: boolean } | null>(null);
+  const [pendingGeo, setPendingGeo] = useState<{
+    geo: Geo;
+    face: boolean;
+    skipConfirm: boolean;
+  } | null>(null);
 
   const confirmPunch = (action: "in" | "out", location: string) => {
     // Short duty (owner 16-Dec): say how long is left and what today becomes (HD / A) before logging out.
+    // Office staff (owner 21-Dec): before the office end time it is "leaving early".
+    const officeEnd = rule?.shift_end ?? null;
+    const leaving =
+      action === "out" && punch?.check_in_at && officeEnd
+        ? earlyLeaveWarning(Date.now(), officeEnd, istTimeLabel(istTodayAt(Date.now(), officeEnd)))
+        : null;
+    if (leaving) {
+      return confirmAction({
+        title: leaving.title,
+        description: `${leaving.description} (${istTimeLabel(Date.now())} · ${location})`,
+        confirmText: "Log out early",
+        cancelText: "Keep working",
+        tone: "warning",
+      });
+    }
     const early =
-      action === "out" && punch?.check_in_at
-        ? earlyLogoutWarning(workedMs(punch.check_in_at, null, Date.now()), shiftHoursForPunch(workdayQ.data, punch.unit_id))
+      action === "out" && punch?.check_in_at && !officeEnd
+        ? earlyLogoutWarning(
+            workedMs(punch.check_in_at, null, Date.now()),
+            shiftHoursForPunch(workdayQ.data, punch.unit_id),
+          )
         : null;
     if (early) {
       return confirmAction({
@@ -248,7 +319,10 @@ export function useSelfPunch({
     }
     return confirmAction({
       title: action === "in" ? "Confirm log in" : "Log out now?",
-      description: action === "in" ? `${istTimeLabel(Date.now())} · ${location}. Today is marked P now; log out when your duty ends.` : `${istTimeLabel(Date.now())} · ${location}. This ends your work day.`,
+      description:
+        action === "in"
+          ? `${istTimeLabel(Date.now())} · ${location}. Today is marked P now; log out when your duty ends.`
+          : `${istTimeLabel(Date.now())} · ${location}. This ends your work day.`,
       confirmText: action === "in" ? "Log in" : "Log out",
       cancelText: "Not now",
     });
@@ -268,30 +342,50 @@ export function useSelfPunch({
     if (distance < 0) return;
     const status = attendancePositionStatus(distance, geo.accuracy, proximityThresholdM);
     if (status === "uncertain") {
-      throw new Error(`Your device's location is not precise enough to confirm you are at ${unitName} (reported accuracy ±${Math.round(geo.accuracy)}m). Enable precise location and retry, or use your phone with GPS on. The office limit remains ${proximityThresholdM}m.`);
+      throw new Error(
+        `Your device's location is not precise enough to confirm you are at ${unitName} (reported accuracy ±${Math.round(geo.accuracy)}m). Enable precise location and retry, or use your phone with GPS on. The office limit remains ${proximityThresholdM}m.`,
+      );
     }
     if (status === "outside") {
-      throw new Error(`Your device reports ${formatDistance(distance)} from ${unitName} (accuracy ±${Math.round(geo.accuracy)}m). You must be within ${proximityThresholdM}m. If you are already there, enable precise location and retry or use your phone with GPS on.`);
+      throw new Error(
+        `Your device reports ${formatDistance(distance)} from ${unitName} (accuracy ±${Math.round(geo.accuracy)}m). You must be within ${proximityThresholdM}m. If you are already there, enable precise location and retry or use your phone with GPS on.`,
+      );
     }
   };
 
   const showPunchError = (action: "in" | "out", error: unknown) =>
     confirmAction({
       title: action === "in" ? "Unable to log in" : "Unable to log out",
-      description: punchErrorMessage(error) ?? `${action === "in" ? "Login" : "Logout"} could not be completed.`,
+      description:
+        punchErrorMessage(error) ??
+        `${action === "in" ? "Login" : "Logout"} could not be completed.`,
       confirmText: "Got it",
       hideCancel: true,
       tone: "warning",
     });
 
   const takeSelfie = (action: "in" | "out", geo: Geo | null) =>
-    captureAttendanceSelfie({ candidateId: candidateId!, name: meNameQ.data?.label ?? "Employee", action, geo });
+    captureAttendanceSelfie({
+      candidateId: candidateId!,
+      name: meNameQ.data?.label ?? "Employee",
+      action,
+      geo,
+    });
 
-  const performCheckIn = async (unitId: string | null, geo: Geo | null, face: boolean, viaNetwork = false) => {
+  const performCheckIn = async (
+    unitId: string | null,
+    geo: Geo | null,
+    face: boolean,
+    viaNetwork = false,
+  ) => {
     if (!candidateId) throw new Error("Profile not ready.");
     if (!geo && !viaNetwork) throw new Error("Location is required.");
     const photo = selfieRequired ? await takeSelfie("in", geo) : null;
-    const [row, battery, network] = await Promise.allSettled([checkIn(candidateId, geo, face, unitId, photo), readBattery(), readNetworkType()]);
+    const [row, battery, network] = await Promise.allSettled([
+      checkIn(candidateId, geo, face, unitId, photo),
+      readBattery(),
+      readNetworkType(),
+    ]);
     if (row.status !== "fulfilled") throw row.reason;
     await pushTelemetry(row.value.id, {
       geo,
@@ -341,7 +435,7 @@ export function useSelfPunch({
       }
       // On the site's office internet the location is optional (desktops without GPS).
       const onNet = await officeNetworkUnits();
-      const netUnit = onNet.length === 1 ? onNet[0] : onNet.find((u) => u.isPrimary) ?? onNet[0];
+      const netUnit = onNet.length === 1 ? onNet[0] : (onNet.find((u) => u.isPrimary) ?? onNet[0]);
       if (netUnit) {
         // Still ask to turn location on — the person may continue without it on the office network.
         const soft = await requireLocation("in", true);
@@ -357,7 +451,10 @@ export function useSelfPunch({
 
       if (gated) {
         const units = allowedUnits ?? [];
-        if (units.length === 0) throw new Error("No site is mapped to you for attendance. Ask your admin to map your site.");
+        if (units.length === 0)
+          throw new Error(
+            "No site is mapped to you for attendance. Ask your admin to map your site.",
+          );
         const withDist = units
           .map((u) => ({
             unit: u,
@@ -365,7 +462,10 @@ export function useSelfPunch({
             distance:
               u.latitude == null || u.longitude == null
                 ? -1
-                : distanceMeters({ lat: geo.lat, lng: geo.lng }, { lat: u.latitude as number, lng: u.longitude as number }) ?? Number.POSITIVE_INFINITY,
+                : (distanceMeters(
+                    { lat: geo.lat, lng: geo.lng },
+                    { lat: u.latitude as number, lng: u.longitude as number },
+                  ) ?? Number.POSITIVE_INFINITY),
           }))
           .sort((a, b) => a.distance - b.distance);
         // More than one assigned unit → the person always chooses where they are.
@@ -401,7 +501,10 @@ export function useSelfPunch({
       if (!picked) throw new Error("Please select a mapped site.");
       checkOfficeDistance(picked.distance, pendingGeo.geo, picked.unit.name);
       if (!pendingGeo.skipConfirm && !(await confirmPunch("in", picked.unit.name))) return null;
-      return { row: await performCheckIn(unitId, pendingGeo.geo, pendingGeo.face), location: picked.unit.name };
+      return {
+        row: await performCheckIn(unitId, pendingGeo.geo, pendingGeo.face),
+        location: picked.unit.name,
+      };
     },
     onSuccess: (res) => {
       if (!res) return;
@@ -419,7 +522,8 @@ export function useSelfPunch({
   const outMut = useMutation({
     mutationFn: async () => {
       if (!punch?.id) throw new Error("No active attendance login.");
-      if (openVisitQ.data?.id) throw new Error("Complete your active client visit before logging out.");
+      if (openVisitQ.data?.id)
+        throw new Error("Complete your active client visit before logging out.");
       let face = false;
       if (selfieRequired && isNativePlatform()) {
         face = await verifyFaceForAttendance("Attendance logout");
@@ -439,12 +543,17 @@ export function useSelfPunch({
       const geo: Geo = got;
       // Log out follows the same geofence as log in: the site of today's punch, same
       // radius (the server trigger enforce_attendance_checkout_location_rule decides).
-      const punchUnit = gated ? (allowedUnits ?? []).find((unit) => unit.id === punch.unit_id) : undefined;
+      const punchUnit = gated
+        ? (allowedUnits ?? []).find((unit) => unit.id === punch.unit_id)
+        : undefined;
       if (punchUnit) {
         const distance =
           punchUnit.latitude == null || punchUnit.longitude == null
             ? -1
-            : distanceMeters({ lat: geo.lat, lng: geo.lng }, { lat: punchUnit.latitude, lng: punchUnit.longitude }) ?? Number.POSITIVE_INFINITY;
+            : (distanceMeters(
+                { lat: geo.lat, lng: geo.lng },
+                { lat: punchUnit.latitude, lng: punchUnit.longitude },
+              ) ?? Number.POSITIVE_INFINITY);
         checkOfficeDistance(distance, geo, punchUnit.name);
       }
       const nearest = punchUnit
@@ -453,7 +562,11 @@ export function useSelfPunch({
             .filter((unit) => unit.latitude != null && unit.longitude != null)
             .map((unit) => ({
               unit,
-              distance: distanceMeters({ lat: geo.lat, lng: geo.lng }, { lat: unit.latitude as number, lng: unit.longitude as number }) ?? Number.POSITIVE_INFINITY,
+              distance:
+                distanceMeters(
+                  { lat: geo.lat, lng: geo.lng },
+                  { lat: unit.latitude as number, lng: unit.longitude as number },
+                ) ?? Number.POSITIVE_INFINITY,
             }))
             .sort((a, b) => a.distance - b.distance)[0];
       if (!(await confirmPunch("out", nearest?.unit.name ?? "Current GPS location"))) return null;
@@ -473,7 +586,11 @@ export function useSelfPunch({
         shiftHours: shift,
         location: (allowedUnits ?? []).find((u) => u.id === row.unit_id)?.name ?? null,
       });
-      if (!shown) void notifySaved({ ...logoutSummary(firstName, worked, overtimeMs(worked, shift)), actionText: "Done" });
+      if (!shown)
+        void notifySaved({
+          ...logoutSummary(firstName, worked, overtimeMs(worked, shift)),
+          actionText: "Done",
+        });
       refresh();
     },
     onError: (e: unknown) => {
@@ -491,6 +608,9 @@ export function useSelfPunch({
     firstName,
     workday: workdayQ.data ?? null,
     shiftHours: shiftHoursForPunch(workdayQ.data, punch?.unit_id),
+    /** Office staff: role office hours ("HH:MM"), else null. */
+    officeStart: rule?.shift_start ?? null,
+    officeEnd: rule?.shift_end ?? null,
     allowedUnits,
     gated,
     proximityThresholdM,

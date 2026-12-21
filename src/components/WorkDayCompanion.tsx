@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { CalendarClock, CheckCircle2, ChevronsLeftRight, Loader2, LogIn, LogOut, Timer } from "lucide-react";
+import {
+  CalendarClock,
+  CheckCircle2,
+  ChevronsLeftRight,
+  Loader2,
+  LogIn,
+  LogOut,
+  Timer,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -9,10 +17,27 @@ import { PresenceCheckAlert, PresenceCheckPreview } from "@/components/PresenceC
 import { useQuery } from "@tanstack/react-query";
 import { useMyWorkday, useNow } from "@/lib/my-workday";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
-import { CelebrationHost, ShiftSoonBanner, ShiftStartScreen } from "@/components/celebration/Celebrations";
+import {
+  CelebrationHost,
+  EndSoonBanner,
+  ShiftSoonBanner,
+  ShiftStartScreen,
+} from "@/components/celebration/Celebrations";
+import {
+  endPhase,
+  endPromptDue,
+  istTodayAt,
+  minutesToEnd,
+  officeOvertimeMs,
+} from "@/lib/office-hours";
 import { CelebrationPreview } from "@/components/celebration/CelebrationPreview";
 import { DutyAlertPreview } from "@/components/duty/DutyAlert";
-import { fetchMyShiftStart, minutesToStart, MY_SHIFT_START_KEY, shiftPhase } from "@/lib/shift-start";
+import {
+  fetchMyShiftStart,
+  minutesToStart,
+  MY_SHIFT_START_KEY,
+  shiftPhase,
+} from "@/lib/shift-start";
 import { useSelfPunch } from "@/lib/use-self-punch";
 import { readImpersonation } from "@/lib/impersonation";
 import { istDateOf } from "@/lib/self-attendance";
@@ -58,16 +83,21 @@ export function WorkDayCompanion({ mobile }: { mobile: boolean }) {
     }
   }, []);
   // ?preview=start|soon|in|out|ot|duty|presence|presence-done shows the screens with sample data (nothing is saved) — for review and training videos.
-  if (preview && ["start", "soon", "in", "out", "ot"].includes(preview)) return <CelebrationPreview kind={preview} />;
+  if (preview && ["start", "soon", "in", "out", "ot"].includes(preview))
+    return <CelebrationPreview kind={preview} />;
   if (preview === "duty") return <DutyAlertPreview />;
-  if (preview === "presence" || preview === "presence-done") return <PresenceCheckPreview done={preview === "presence-done"} />;
+  if (preview === "presence" || preview === "presence-done")
+    return <PresenceCheckPreview done={preview === "presence-done"} />;
   if (impersonating || !wd.data?.eligible || !wd.data.candidate_id) return null;
   return (
     <>
       <CelebrationHost />
       <CompanionInner mobile={mobile} candidateId={wd.data.candidate_id} />
       {/* Random presence checks ring full screen while the app is open. */}
-      <PresenceCheckAlert candidateId={wd.data.candidate_id} name={wd.data.full_name ?? "Employee"} />
+      <PresenceCheckAlert
+        candidateId={wd.data.candidate_id}
+        name={wd.data.full_name ?? "Employee"}
+      />
     </>
   );
 }
@@ -107,7 +137,12 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
 
   // ---- Today's start time: duty assignment, else usual log-in time (owner 16-Dec) ----
   const session = useHasSupabaseSession();
-  const startQ = useQuery({ queryKey: MY_SHIFT_START_KEY, enabled: session && state !== "in" && state !== "done", queryFn: fetchMyShiftStart, staleTime: 10 * 60_000 });
+  const startQ = useQuery({
+    queryKey: MY_SHIFT_START_KEY,
+    enabled: session && state !== "in" && state !== "done",
+    queryFn: fetchMyShiftStart,
+    staleTime: 10 * 60_000,
+  });
   const startAt = startQ.data?.start ?? null;
 
   // ---- Live clock: every second on duty or while greeting, else every 30s ----
@@ -117,10 +152,18 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
   const [soonClosed, setSoonClosed] = useState(false);
   const showSoon = notStarted && phase === "soon" && !soonClosed && !startQ.data?.cant_come;
   // Full-screen start: at the start time (if known), else the old once-a-day greeting moment.
-  const showStart = greetingOpen && !startQ.data?.cant_come && !startQ.isLoading && (startAt ? phase === "now" : true);
+  const showStart =
+    greetingOpen &&
+    !startQ.data?.cant_come &&
+    !startQ.isLoading &&
+    (startAt ? phase === "now" : true);
   const minutesLate = startAt ? Math.max(0, -Math.round(minutesToStart(now, startAt))) : null;
   const worked = workedMs(punch?.check_in_at, punch?.check_out_at, now);
-  const overtime = overtimeMs(worked, sp.shiftHours);
+  // Office staff (owner 21-Dec): fixed office end time — overtime is time after it.
+  const officeEnd = sp.officeEnd;
+  const overtime = officeEnd
+    ? officeOvertimeMs(punch?.check_in_at, punch?.check_out_at, now, officeEnd)
+    : overtimeMs(worked, sp.shiftHours);
 
   // ---- "Are you still working?" (persisted per person + work day) ----
   const swKey = punch?.punch_date ? stillWorkingKey(candidateId, punch.punch_date) : null;
@@ -138,7 +181,16 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
     setSw(next);
     if (swKey) writeStillWorking(swKey, next);
   };
-  const stillWorkingOpen = state === "in" && !sp.loggingOut && isStillWorkingDue(punch, sp.shiftHours, sw, now);
+  const stillWorkingOpen =
+    state === "in" &&
+    !sp.loggingOut &&
+    (officeEnd
+      ? endPromptDue(now, officeEnd, true, sw.continuedAt)
+      : isStillWorkingDue(punch, sp.shiftHours, sw, now));
+  const [endSoonClosed, setEndSoonClosed] = useState(false);
+  const showEndSoon =
+    !!officeEnd && state === "in" && !endSoonClosed && endPhase(now, officeEnd) === "soon";
+  const endLabel = officeEnd ? istTimeLabel(istTodayAt(now, officeEnd)) : null;
   useEffect(() => {
     if (stillWorkingOpen && swKey && !(sw.askedAt && sw.askedAt > (sw.continuedAt ?? 0))) {
       saveSw({ ...sw, askedAt: Date.now() + skew });
@@ -167,7 +219,11 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
     });
   };
 
-  const shiftEnd = punch?.check_in_at ? new Date(punch.check_in_at).getTime() + sp.shiftHours * 3_600_000 : null;
+  const shiftEnd = officeEnd
+    ? istTodayAt(now, officeEnd)
+    : punch?.check_in_at
+      ? new Date(punch.check_in_at).getTime() + sp.shiftHours * 3_600_000
+      : null;
   const unitName = (sp.allowedUnits ?? []).find((u) => u.id === punch?.unit_id)?.name ?? null;
   const otLabel = overtime >= 60_000 ? `+${formatHoursMinutes(overtime)} overtime` : null;
 
@@ -188,7 +244,9 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:hidden" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
             </span>
-            <span className="tabular-nums">{compact ? formatClock(worked).slice(0, 5) : formatClock(worked)}</span>
+            <span className="tabular-nums">
+              {compact ? formatClock(worked).slice(0, 5) : formatClock(worked)}
+            </span>
             {otLabel && !compact && (
               <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-amber-800 dark:text-amber-300">
                 +{formatHoursMinutes(overtime)} OT
@@ -219,7 +277,11 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
               mobile ? "h-8 px-3 text-[12px]" : "h-11 px-4 text-[13px]",
             )}
           >
-            {sp.loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+            {sp.loggingIn ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <LogIn className="h-4 w-4" />
+            )}
             Log in
           </button>
         )}
@@ -228,51 +290,101 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
         {state === "in" ? (
           <div className="space-y-3">
             <div>
-              <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Working today</div>
-              <div className="mt-1 font-display text-3xl font-medium tabular-nums text-foreground">{formatClock(worked)}</div>
-              {otLabel && <div className="mt-1 text-[13px] font-medium tabular-nums text-amber-700 dark:text-amber-300">{otLabel}</div>}
+              <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                Working today
+              </div>
+              <div className="mt-1 font-display text-3xl font-medium tabular-nums text-foreground">
+                {formatClock(worked)}
+              </div>
+              {otLabel && (
+                <div className="mt-1 text-[13px] font-medium tabular-nums text-amber-700 dark:text-amber-300">
+                  {otLabel}
+                </div>
+              )}
             </div>
             <dl className="grid grid-cols-2 gap-2 text-[12px]">
               <div className="rounded-xl bg-secondary/60 p-2">
                 <dt className="text-muted-foreground">Logged in</dt>
-                <dd className="mt-0.5 font-medium tabular-nums text-foreground">{punch?.check_in_at ? istTimeLabel(punch.check_in_at) : "—"}</dd>
+                <dd className="mt-0.5 font-medium tabular-nums text-foreground">
+                  {punch?.check_in_at ? istTimeLabel(punch.check_in_at) : "—"}
+                </dd>
               </div>
               <div className="rounded-xl bg-secondary/60 p-2">
-                <dt className="text-muted-foreground">{sp.shiftHours}h shift ends</dt>
-                <dd className="mt-0.5 font-medium tabular-nums text-foreground">{shiftEnd ? istTimeLabel(shiftEnd) : "—"}</dd>
+                <dt className="text-muted-foreground">
+                  {officeEnd ? "Office ends" : `${sp.shiftHours}h shift ends`}
+                </dt>
+                <dd className="mt-0.5 font-medium tabular-nums text-foreground">
+                  {shiftEnd ? istTimeLabel(shiftEnd) : "—"}
+                </dd>
               </div>
             </dl>
             {unitName && <p className="truncate text-[12px] text-muted-foreground">{unitName}</p>}
-            <Button className="h-11 w-full rounded-full" variant="destructive" disabled={sp.loggingOut} onClick={() => sp.logOut()}>
-              {sp.loggingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
+            <Button
+              className="h-11 w-full rounded-full"
+              variant="destructive"
+              disabled={sp.loggingOut}
+              onClick={() => sp.logOut()}
+            >
+              {sp.loggingOut ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <LogOut className="h-4 w-4" />
+              )}
               Log out
             </Button>
             <div className="flex items-center justify-between gap-2 text-[12px]">
-              <Link to="/admin/my-attendance" className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
+              <Link
+                to="/admin/my-attendance"
+                className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+              >
                 <CalendarClock className="h-3.5 w-3.5" /> My attendance
               </Link>
-              <button type="button" data-no-pill onClick={toggleCompact} className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground">
-                <ChevronsLeftRight className="h-3.5 w-3.5" /> {compact ? "Full timer" : "Compact timer"}
+              <button
+                type="button"
+                data-no-pill
+                onClick={toggleCompact}
+                className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+              >
+                <ChevronsLeftRight className="h-3.5 w-3.5" />{" "}
+                {compact ? "Full timer" : "Compact timer"}
               </button>
             </div>
           </div>
         ) : state === "done" ? (
           <div className="space-y-2">
-            <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Today</div>
+            <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+              Today
+            </div>
             <p className="text-[14px] text-foreground">
-              {punch?.check_in_at ? istTimeLabel(punch.check_in_at) : "—"} – {punch?.check_out_at ? istTimeLabel(punch.check_out_at) : "—"} ·{" "}
+              {punch?.check_in_at ? istTimeLabel(punch.check_in_at) : "—"} –{" "}
+              {punch?.check_out_at ? istTimeLabel(punch.check_out_at) : "—"} ·{" "}
               <span className="font-medium tabular-nums">{formatHoursMinutes(worked)}</span>
             </p>
-            {otLabel && <p className="text-[13px] tabular-nums text-amber-700 dark:text-amber-300">{otLabel}</p>}
-            <Link to="/admin/my-attendance" className="inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:underline">
+            {otLabel && (
+              <p className="text-[13px] tabular-nums text-amber-700 dark:text-amber-300">
+                {otLabel}
+              </p>
+            )}
+            <Link
+              to="/admin/my-attendance"
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:underline"
+            >
               <CalendarClock className="h-3.5 w-3.5" /> My attendance
             </Link>
           </div>
         ) : (
           <div className="space-y-3">
             <p className="text-[14px] text-foreground">You have not logged in for work today.</p>
-            <Button className="h-11 w-full rounded-full" disabled={sp.loggingIn} onClick={() => sp.logIn({ skipConfirm: true })}>
-              {sp.loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+            <Button
+              className="h-11 w-full rounded-full"
+              disabled={sp.loggingIn}
+              onClick={() => sp.logIn({ skipConfirm: true })}
+            >
+              {sp.loggingIn ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <LogIn className="h-4 w-4" />
+              )}
               Log in now
             </Button>
           </div>
@@ -299,6 +411,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
       {showStart && (
         <ShiftStartScreen
           firstName={firstName}
+          office={startQ.data?.source === "office"}
           start={startAt}
           unitName={startQ.data?.unit_name ?? null}
           minutesLate={minutesLate}
@@ -311,19 +424,51 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
         />
       )}
 
+      {showEndSoon && (
+        <EndSoonBanner
+          minutes={minutesToEnd(now, officeEnd!)}
+          endLabel={endLabel ?? ""}
+          onClose={() => setEndSoonClosed(true)}
+        />
+      )}
+
       <Dialog open={stillWorkingOpen} onOpenChange={(o) => !o && keepWorking()}>
         <DialogContent className="text-center sm:max-w-md">
-          <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[rgb(var(--tint-amber))] text-amber-700 dark:text-amber-300" aria-hidden>
+          <div
+            className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[rgb(var(--tint-amber))] text-amber-700 dark:text-amber-300"
+            aria-hidden
+          >
             <Timer className="h-7 w-7" />
           </div>
-          <DialogTitle className="font-display text-2xl font-medium text-foreground">Are you still working?</DialogTitle>
+          <DialogTitle className="font-display text-2xl font-medium text-foreground">
+            {officeEnd ? "Your duty time is over" : "Are you still working?"}
+          </DialogTitle>
           <DialogDescription className="text-[15px] text-muted-foreground">
-            Your {sp.shiftHours}-hour shift is complete — you have worked <span className="font-medium tabular-nums text-foreground">{formatHoursMinutes(worked)}</span>.
-            {otLabel ? ` Time after the shift counts as overtime (${otLabel}).` : " Time after the shift counts as overtime."}
+            {officeEnd ? (
+              <>
+                Office time ended at {endLabel}. You have worked{" "}
+                <span className="font-medium tabular-nums text-foreground">
+                  {formatHoursMinutes(worked)}
+                </span>{" "}
+                today. Continue to keep working — time after {endLabel} counts as overtime
+                {otLabel ? ` (${otLabel} so far)` : ""} — or end your duty now.
+              </>
+            ) : (
+              <>
+                Your {sp.shiftHours}-hour shift is complete — you have worked{" "}
+                <span className="font-medium tabular-nums text-foreground">
+                  {formatHoursMinutes(worked)}
+                </span>
+                .
+                {otLabel
+                  ? ` Time after the shift counts as overtime (${otLabel}).`
+                  : " Time after the shift counts as overtime."}
+              </>
+            )}
           </DialogDescription>
           <div className="grid gap-2">
             <Button className="h-12 w-full rounded-full" onClick={keepWorking}>
-              Yes, I'm still working
+              {officeEnd ? "Continue working (overtime)" : "Yes, I'm still working"}
             </Button>
             <Button
               variant="outline"
@@ -335,8 +480,12 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
                 sp.logOut();
               }}
             >
-              {sp.loggingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
-              Log out now
+              {sp.loggingOut ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <LogOut className="h-4 w-4" />
+              )}
+              {officeEnd ? "End duty & log out" : "Log out now"}
             </Button>
           </div>
         </DialogContent>

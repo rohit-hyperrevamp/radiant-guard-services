@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
  * today's duty assignment, else the person's usual log-in time). Pure helpers below are tested.
  */
 export type MyShiftStart = {
-  start: string | null; source?: "duty" | "usual"; unit_id?: string | null; unit_name?: string | null;
+  start: string | null; end?: string | null; late_after?: string | null; source?: "duty" | "usual" | "office"; unit_id?: string | null; unit_name?: string | null;
   cant_come?: boolean; cant_come_outcome?: "working" | "leave" | "absent" | null;
 };
 export type AbsenceRow = {

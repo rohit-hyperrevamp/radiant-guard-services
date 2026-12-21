@@ -147,13 +147,30 @@ export function ShiftSoonBanner({ minutes, onLogIn, onClose, loggingIn }: { minu
   );
 }
 
+/** "Duty ends in N minutes" strip (office staff, 10 minutes before the office end time). */
+export function EndSoonBanner({ minutes, endLabel, onClose }: { minutes: number; endLabel: string; onClose: () => void }) {
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <motion.div initial={{ y: -40, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
+      className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[140] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink p-3 text-ink-foreground shadow-xl">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300"><BellRing className="h-5 w-5" /></span>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-semibold">Your duty ends in {Math.max(1, Math.ceil(minutes))} min</div>
+        <div className="truncate text-xs opacity-75">Office time ends at {endLabel} — finish up or plan your overtime</div>
+      </div>
+      <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-1 opacity-70"><X className="h-4 w-4" /></button>
+    </motion.div>,
+    document.body,
+  );
+}
+
 /**
  * Full-screen start prompt: at the start time (or when the day is opened without a known start) — Log in,
  * or "Can't come today" with a reason that goes to the field officer, who calls and decides.
  */
 export function ShiftStartScreen({
-  firstName, start, unitName, minutesLate, onLogIn, loggingIn, onLater, preview,
-}: { firstName: string; start: string | null; unitName?: string | null; minutesLate: number | null; onLogIn: () => void; loggingIn?: boolean; onLater: () => void; preview?: boolean }) {
+  firstName, start, unitName, minutesLate, onLogIn, loggingIn, onLater, preview, office,
+}: { office?: boolean; firstName: string; start: string | null; unitName?: string | null; minutesLate: number | null; onLogIn: () => void; loggingIn?: boolean; onLater: () => void; preview?: boolean }) {
   const qc = useQueryClient();
   const [cant, setCant] = useState(false);
   const [reason, setReason] = useState("");
@@ -163,7 +180,7 @@ export function ShiftStartScreen({
   const send = useMutation({
     mutationFn: () => (preview ? Promise.resolve() : sendCantCome(reason, note)),
     onSuccess: () => {
-      toast.success("Sent to your field officer — they will call you");
+      toast.success(office ? "Sent to your manager" : "Sent to your field officer — they will call you");
       void qc.invalidateQueries({ queryKey: MY_SHIFT_START_KEY });
       onLater();
     },
@@ -192,7 +209,7 @@ export function ShiftStartScreen({
               ))}
             </div>
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Anything else (optional)" />
-            <p className="text-[11px] text-muted-foreground">Your field officer gets this and will call you. If they ask you to work, log in from this app.</p>
+            <p className="text-[11px] text-muted-foreground">{office ? "Your manager gets this. If you can come later, log in when you arrive." : "Your field officer gets this and will call you. If they ask you to work, log in from this app."}</p>
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1 rounded-full" onClick={() => setCant(false)}>Back</Button>
               <Button className="flex-1 rounded-full" disabled={!reason || send.isPending} onClick={() => send.mutate()}>
