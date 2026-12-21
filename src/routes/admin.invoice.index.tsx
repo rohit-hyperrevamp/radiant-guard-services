@@ -1,3 +1,4 @@
+import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useSessionState } from "@/lib/use-session-state";
@@ -11,6 +12,8 @@ import { PayrollWindowPeriodPicker } from "@/components/PayrollWindowPeriodPicke
 import { MonthYearPicker } from "@/components/MonthYearPicker";
 import {
   CHARTER_UNITS_QK,
+  clientSites,
+  ownSites,
   fetchCharterUnits,
   useCharterActiveEmployees,
   unitsCoveringMonth,
@@ -102,10 +105,16 @@ function InvoiceUnitsPage() {
 
   const foScope = useOperationalUnitScope();
   const rawUnits = data?.units ?? [];
+  const [showOffices, setShowOffices] = useSessionState<boolean>("admin.invoice:offices", false);
   const units = useMemo(
-    () => (foScope.isScoped ? rawUnits.filter((u) => foScope.unitIds.has(u.id)) : rawUnits),
-    [rawUnits, foScope.isScoped, foScope.unitIds],
+    () => {
+      const scoped = foScope.isScoped ? rawUnits.filter((u) => foScope.unitIds.has(u.id)) : rawUnits;
+      // Clients only; "Radiant offices" switches to Radiant's own sites (owner 21-Dec).
+      return showOffices ? ownSites(scoped) : clientSites(scoped);
+    },
+    [rawUnits, foScope.isScoped, foScope.unitIds, showOffices],
   );
+  const officeCount = useMemo(() => ownSites(foScope.isScoped ? rawUnits.filter((u) => foScope.unitIds.has(u.id)) : rawUnits).length, [rawUnits, foScope.isScoped, foScope.unitIds]);
   const periodSelection = usePayrollWindowSelection(
     units.map((unit) => unit.id),
     search,
@@ -193,6 +202,7 @@ function InvoiceUnitsPage() {
             selectedKey={selectedKey}
             onWindowChange={periodSelection.selectWindow}
           />
+          <RadiantOfficesToggle on={showOffices} count={officeCount} onChange={setShowOffices} />
           <MonthYearPicker
             className="rounded-full"
             value={`${year}-${String(monthIdx + 1).padStart(2, "0")}`}

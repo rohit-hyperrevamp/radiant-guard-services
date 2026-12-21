@@ -96,7 +96,7 @@ import { useTeamPeopleOnly, teamBirthdays, teamAnniversaries } from "@/lib/use-t
 import { TeamClientsCard } from "@/components/TeamClientsCard";
 import { PayrollWindowPeriodPicker } from "@/components/PayrollWindowPeriodPicker";
 import { MonthYearPicker } from "@/components/MonthYearPicker";
-import { CHARTER_UNITS_LITE_QK, fetchCharterUnitsLite, readCharterUnitsSnapshot } from "@/lib/charter-units";
+import { CHARTER_UNITS_LITE_QK, clientSites, fetchCharterUnitsLite, readCharterUnitsSnapshot, unitCoversPeriod } from "@/lib/charter-units";
 import { istAddDays, istDate } from "@/lib/dashboard-base";
 import { usePayrollWindowSelection } from "@/lib/use-payroll-window-selection";
 import { payrollPeriodForMonth } from "@/lib/payroll-period";
@@ -516,7 +516,8 @@ function DashboardPage() {
   // once every 30 s (the shared hook re-downloaded every money page in 5 s).
   useDashboardMoneyRealtime();
   const dashboardUnits = useMemo(() => {
-    const units = charterUnitsQ.data?.units ?? [];
+    // Clients only (owner 21-Dec): Radiant's own sites never join client totals.
+    const units = clientSites(charterUnitsQ.data?.units ?? []);
     return registerScope.isScoped
       ? units.filter((unit) => registerScope.unitIds.has(unit.id))
       : units;
@@ -525,6 +526,17 @@ function DashboardPage() {
     dashboardUnits.map((unit) => unit.id),
     { month, year },
   );
+  // Same rule as the registers (unitsCoveringMonth): a site counts only when a contract covers its own
+  // period — also dropping contracts that ENDED before it (the late-start check alone kept those, 21-Dec).
+  const windowUnitIds = useMemo(() => {
+    const byId = new Map(dashboardUnits.map((u) => [u.id, u]));
+    return new Set([...periodSelection.unitIdsForWindow].filter((id) => {
+      const u = byId.get(id);
+      if (!u) return true;
+      const p = payrollPeriodForMonth(year, month, periodSelection.windowsByUnit.get(id) ?? null);
+      return unitCoversPeriod(u, p.start, p.end);
+    }));
+  }, [dashboardUnits, periodSelection.unitIdsForWindow, periodSelection.windowsByUnit, year, month]);
   const selectedWindow = periodSelection.selectedWindow;
   const selectedPeriod = selectedWindow ? payrollPeriodForMonth(year, month, selectedWindow) : null;
   const monthStart = selectedPeriod?.start ?? `${year}-${String(month + 1).padStart(2, "0")}-01`;
@@ -641,7 +653,7 @@ function DashboardPage() {
   });
 
   const registerPeriods = useRegisterPeriods(
-    [...periodSelection.unitIdsForWindow], year, month, periodSelection.windowsByUnit,
+    [...windowUnitIds], year, month, periodSelection.windowsByUnit,
     authReady && !periodSelection.isLoading && !charterUnitsQ.isLoading,
   );
   const lifecycleQuery = registerPeriods.statusesQ;
@@ -650,7 +662,7 @@ function DashboardPage() {
     // Sites whose contract does not cover the window are not open work.
     const outside = registerPeriods.outsideContract;
     const counts = summarizeRegisterStatuses(
-      [...periodSelection.unitIdsForWindow].filter((id) => !outside.has(id)),
+      [...windowUnitIds].filter((id) => !outside.has(id)),
       lifecycleQuery.data,
     );
     const moneyCounts = (v: typeof counts.payroll): StatusCounts => ({
@@ -663,7 +675,7 @@ function DashboardPage() {
       // In-progress invoices (real invoice uploaded, final invoice not generated) are still pending work.
       invoiceCounts: { approved: 0, pending: counts.invoice.ready + counts.invoice.in_progress, processed: counts.invoice.processed, open: counts.invoice.open, draft: 0, rejected: 0 },
     };
-  }, [lifecycleQuery.data, periodSelection.unitIdsForWindow, registerPeriods.outsideContract]);
+  }, [lifecycleQuery.data, windowUnitIds, registerPeriods.outsideContract]);
 
   // Read small, versioned period aggregates once the section nears the screen.
   // Client coverage comes from the register roster, not the refreshed subset.
@@ -680,7 +692,7 @@ function DashboardPage() {
     authReady && !!user && !permsLoading &&
     !charterUnitsQ.isLoading && !periodSelection.isLoading &&
     registerPeriods.periodsReady &&
-    periodSelection.unitIdsForWindow.size > 0;
+    windowUnitIds.size > 0;
   const periodsHash = useMemo(() => {
     let h = 0;
     for (let i = 0; i < registerPeriods.periodKey.length; i++) h = (h * 31 + registerPeriods.periodKey.charCodeAt(i)) | 0;
@@ -711,7 +723,7 @@ function DashboardPage() {
       // Every site over its OWN invoice period (e.g. 21 Aug–20 Sep for 21–20
       // cycles), priced by the invoice engine — the exact calculation of the
       // single-site invoice page, so the two can never disagree.
-      const allowedUnitIds = periodSelection.unitIdsForWindow;
+      const allowedUnitIds = windowUnitIds;
       const unitPeriods = new Map<string, { start: string; end: string }>();
       for (const [unitId, p] of registerPeriods.periods) {
         if (allowedUnitIds.has(unitId)) unitPeriods.set(unitId, { start: p.start, end: p.end });
@@ -1623,7 +1635,7 @@ function DashboardPage() {
                           noSites={
                             !charterUnitsQ.isLoading &&
                             !periodSelection.isLoading &&
-                            periodSelection.unitIdsForWindow.size === 0
+                            windowUnitIds.size === 0
                           }
                           fetching={pnlQuery.isFetching}
                           hasData={!!pnlQuery.data}

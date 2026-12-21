@@ -143,6 +143,7 @@ import { contractBillingTotals, contractMonthlyBilling, contractDailyBilling } f
 import { periodDateList } from "@/lib/mis-billing";
 import { generateNextContractCode, generateNextProspectCode, isUniqueViolation } from "@/lib/contract-codes";
 import { useSessionState } from "@/lib/use-session-state";
+import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/form-copy";
 
@@ -222,7 +223,8 @@ function deriveStatus(c: {
     if (c.approvalStatus === "pending") return "pending_approval";
     if (c.approvalStatus === "rejected") return "inactive";
   }
-  if (c.status === "active" && c.endDate && c.endDate < new Date().toISOString().slice(0, 10)) return "expired";
+  // A live contract stays Active after its end date until it is renewed or closed (owner 21-Dec: one active-client
+  // count everywhere); the Agreement column shows "Ended" so renewals stay visible.
   if (c.status === "expired") return "expired";
   if (c.status === "active") return "active";
   return "inactive";
@@ -242,6 +244,8 @@ function contractStatusRank(s: UnifiedStatus): number {
 
 type ClientContract = {
   id: string;
+  /** Radiant's own site (office payroll) — kept out of client totals (owner 21-Dec). */
+  ownCompany?: boolean;
   contractCode: string;
   prospectCode: string;
   recordType: RecordType;
@@ -702,6 +706,7 @@ function rowToContract(r: Record<string, unknown>): ClientContract {
     unitCode: String(unit?.code ?? ""),
     orgName: String(customer?.name ?? "—"),
     orgId: customer?.id ? String(customer.id) : "",
+    ownCompany: unit?.own_company === true,
     stateLabel: String(unit?.billing_state ?? "").trim(),
     cityLabel: String(unit?.billing_city ?? "").trim(),
   };
@@ -877,6 +882,7 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
               code: unit.unit_code,
               name: unit.unit_name,
               customer_id: unit.customer_id,
+              own_company: unit.own_company === true,
               billing_state: unit.unit_state ?? "",
               billing_city: unit.unit_city ?? "",
               customers: unit.customer_id ? { id: unit.customer_id, name: unit.customer_name } : null,
@@ -893,7 +899,11 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
       }
     },
   });
-  const items = contractsQuery.data ?? [];
+  // Clients only; "Radiant offices" switches to Radiant's own sites (owner 21-Dec).
+  const [showOffices, setShowOffices] = useSessionState<boolean>("admin.contracts:offices", false);
+  const allItems = contractsQuery.data ?? [];
+  const officeCount = useMemo(() => new Set(allItems.filter((c) => c.ownCompany).map((c) => c.unitId)).size, [allItems]);
+  const items = useMemo(() => allItems.filter((c) => (showOffices ? c.ownCompany : !c.ownCompany)), [allItems, showOffices]);
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: QK });
@@ -1274,6 +1284,9 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
 
   return {
     items,
+    showOffices,
+    setShowOffices,
+    officeCount,
     isLoading: contractsQuery.isLoading,
     error: contractsQuery.error,
     refetch: contractsQuery.refetch,
@@ -3313,6 +3326,9 @@ function ClientContractsPage() {
   const qc = useQueryClient();
   const {
     items,
+    showOffices,
+    setShowOffices,
+    officeCount,
     isLoading,
     error,
     refetch,
@@ -3644,7 +3660,11 @@ function ClientContractsPage() {
       : []),
   ];
   const organisationCount = customers.length;
-  const clientCount = units.length;
+  // Active clients = sites with a live contract (same rule as dashboard, attendance, payroll and invoice).
+  const clientCount = useMemo(
+    () => new Set(items.filter((c) => c.recordType === "client" && c.unitId && deriveStatus(c) === "active").map((c) => c.unitId)).size,
+    [items],
+  );
 
   return (
     <div className="space-y-4">
@@ -3689,6 +3709,7 @@ function ClientContractsPage() {
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+            <RadiantOfficesToggle on={showOffices} count={officeCount} onChange={setShowOffices} />
             {/* New clients start from a deal (owner 15-Dec): prospect → proposal → "New client from deal" builds the
                 organisation (ORG code), client site (CLI code) and contract step by step; leadership approval switches
                 them on. Renewals of existing clients stay here (row ⋯ → Duplicate contract). */}
@@ -3834,7 +3855,7 @@ function ClientContractsPage() {
               },
             },
             { label: "Organisations", value: isLoading ? "—" : organisationCount.toLocaleString("en-IN"), sub: "with a contract or draft" },
-            { label: "Clients", value: isLoading ? "—" : clientCount.toLocaleString("en-IN"), sub: "sites under contract" },
+            { label: "Clients", value: isLoading ? "—" : clientCount.toLocaleString("en-IN"), sub: showOffices ? "Radiant offices" : "active clients" },
           ]}
         />
       </div>

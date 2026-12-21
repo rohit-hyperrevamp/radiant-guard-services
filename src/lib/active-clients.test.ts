@@ -1,75 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { clientSites, ownSites, unitsCoveringMonth } from "./charter-units";
 
-const state = vi.hoisted(() => ({
-  calls: 0,
-  fail: false,
-  user: "u1" as string | null,
-  authCb: null as null | ((e: string, s: { user: { id: string } } | null) => void),
-}));
-vi.mock("@/lib/supabase-ready", () => ({ supabaseSessionReady: async () => true }));
-vi.mock("@/integrations/supabase/client", () => {
-  const builder = {
-    select: () => builder,
-    eq: () => builder,
-    order: () => builder,
-    range: () => {
-      state.calls++;
-      return Promise.resolve(
-        state.fail
-          ? { data: null, error: { message: "down" } }
-          : { data: [{ id: "A", status: "active" }, { id: "B", status: "active" }], error: null },
-      );
-    },
-  };
-  return {
-    supabase: {
-      from: () => builder,
-      auth: {
-        getSession: async () => ({ data: { session: state.user ? { user: { id: state.user } } : null } }),
-        onAuthStateChange: (cb: typeof state.authCb) => {
-          state.authCb = cb;
-          return { data: { subscription: { unsubscribe() {} } } };
-        },
-      },
-    },
-  };
-});
-
-import { clearActiveClientIdsCache, fetchActiveClientIds } from "./active-clients";
-
-describe("fetchActiveClientIds cache", () => {
-  beforeEach(() => {
-    state.calls = 0;
-    state.fail = false;
-    state.user = "u1";
-    clearActiveClientIdsCache();
+describe("active clients — one rule everywhere", () => {
+  const units = [
+    { id: "a", own_company: false, contract_ranges: [{ s: "2026-04-01", e: "2027-03-31" }] },
+    { id: "hq", own_company: true, contract_ranges: [] },
+    { id: "ended", own_company: false, contract_ranges: [{ s: "2026-04-01", e: "2026-09-30" }] },
+  ];
+  it("keeps Radiant's own sites out of client totals", () => {
+    expect(clientSites(units).map((u) => u.id)).toEqual(["a", "ended"]);
+    expect(ownSites(units).map((u) => u.id)).toEqual(["hq"]);
   });
-
-  it("shares one read between concurrent and later callers", async () => {
-    const [a, b] = await Promise.all([fetchActiveClientIds(), fetchActiveClientIds()]);
-    await fetchActiveClientIds();
-    expect(state.calls).toBe(1);
-    expect([...a]).toEqual(["A", "B"]);
-    a.delete("A");
-    expect(b.has("A")).toBe(true);
-    expect((await fetchActiveClientIds()).has("A")).toBe(true);
-  });
-
-  it("reloads for a different user and after the cache is cleared", async () => {
-    await fetchActiveClientIds();
-    state.user = "u2";
-    await fetchActiveClientIds();
-    expect(state.calls).toBe(2);
-    clearActiveClientIdsCache();
-    await fetchActiveClientIds();
-    expect(state.calls).toBe(3);
-  });
-
-  it("does not cache a failed read", async () => {
-    state.fail = true;
-    await expect(fetchActiveClientIds()).rejects.toBeTruthy();
-    state.fail = false;
-    await fetchActiveClientIds();
-    expect(state.calls).toBe(2);
+  it("drops a site whose contract ended before the period (dashboard = registers)", () => {
+    const kept = unitsCoveringMonth(clientSites(units), 2026, 11, new Map());
+    expect(kept.map((u) => u.id)).toEqual(["a"]);
   });
 });

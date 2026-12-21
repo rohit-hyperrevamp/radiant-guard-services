@@ -56,6 +56,8 @@ export type CharterUnitRow = {
   /** Deployed + scope-assigned people (= full security_guards length); present from the fast RPC. */
   guard_count?: number;
   security_guards: EmployeeRef[];
+  /** Radiant's own site (organisation flagged is_own_company): office payroll, never counted as a client. */
+  own_company?: boolean;
 };
 
 export type CharterPageData = {
@@ -346,4 +348,16 @@ export function unitsCoveringMonth<T extends { id: string; contract_ranges?: Con
     const p = payrollPeriodForMonth(year, monthIdx, windowsByUnit.get(u.id) ?? null);
     return unitCoversPeriod(u, p.start, p.end);
   });
+}
+
+/**
+ * Active clients (owner 21-Dec): every client count — dashboard, attendance, payroll, invoice, contracts — uses the
+ * same set: active sites with a live contract, excluding Radiant's own sites (`own_company`). Registers can switch
+ * to "Radiant offices" to run office payroll; those sites are never added to client totals.
+ */
+export function clientSites<T extends { own_company?: boolean }>(units: readonly T[]): T[] {
+  return units.filter((u) => !u.own_company);
+}
+export function ownSites<T extends { own_company?: boolean }>(units: readonly T[]): T[] {
+  return units.filter((u) => !!u.own_company);
 }
