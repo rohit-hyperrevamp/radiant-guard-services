@@ -429,7 +429,7 @@ export function SendToClientWizard({
         if (r.error) throw new Error(r.error.message);
         return { mode: "radiant" as const, told: r.data ?? 0 };
       } catch (e) {
-        if (String((e as Error)?.message ?? "").includes("EMAIL_NOT_CONFIGURED")) {
+        if (/EMAIL_NOT_CONFIGURED|refused the message \[40[13]\]/.test(String((e as Error)?.message ?? ""))) {
           setOwnMail({ comparison, blob, fileName: comparisonFileName });
           return { mode: "own" as const, told: 0 };
         }

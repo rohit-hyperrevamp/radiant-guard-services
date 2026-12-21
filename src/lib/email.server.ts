@@ -38,8 +38,9 @@ export async function sendCompanyEmail(input: {
   if (!res.ok) {
     console.error(`Resend send failed [${res.status}]: ${bodyText}`);
     // Test mode (no verified company domain) can only deliver to the account owner.
-    if (res.status === 403 && /own email address|verify a domain/i.test(bodyText))
-      throw new EmailNotConfiguredError();
+    // Any 401/403 = sender not allowed (unverified domain, test key, revoked key): treat as "not set up"
+    // so the screen offers "send it from your own email" instead of a dead end (22-Dec).
+    if (res.status === 401 || res.status === 403) throw new EmailNotConfiguredError();
     throw new Error(`The email provider refused the message [${res.status}].`);
   }
   try {
