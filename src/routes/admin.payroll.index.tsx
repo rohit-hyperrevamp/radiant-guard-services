@@ -163,6 +163,7 @@ function PayrollUnitsPage() {
           u.customer_name,
           u.customer_code,
           u.name,
+          u.alias_name,
           u.code,
           u.location,
           ...u.contract_codes,
