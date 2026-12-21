@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Boxes, CheckCircle2, Download, FileSpreadsheet, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Boxes, CheckCircle2, Download, Eye, FileSpreadsheet, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -64,7 +64,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
     return p ? finalsQ.data?.get(unitPeriodKey(unitId, p.start, p.end))?.invoice_no ?? null : null;
   };
   const [q, setQ] = useState("");
-  const [openGen, setOpenGen] = useState<{ bundle: InvoiceBundle; mode: "generate" | "issued"; invoiceNo?: string } | null>(null);
+  const [openGen, setOpenGen] = useState<{ bundle: InvoiceBundle; mode: "generate" | "issued" | "preview"; invoiceNo?: string } | null>(null);
   const [editing, setEditing] = useState<InvoiceBundle | "new" | null>(null);
 
   const cards = useMemo(() => bundles
@@ -112,6 +112,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
               nameOf={(id) => unitById.get(id)?.name || unitById.get(id)?.code || id}
               onShowSites={onShowSites}
               onGenerate={() => setOpenGen({ bundle, mode: "generate" })}
+              onPreview={() => setOpenGen({ bundle, mode: "preview" })}
               onOpenIssued={(no) => setOpenGen({ bundle, mode: "issued", invoiceNo: no })}
               onEdit={() => setEditing(bundle)}
             />
@@ -143,9 +144,9 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
   );
 }
 
-function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenerate, onOpenIssued, onEdit }: {
+function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenerate, onPreview, onOpenIssued, onEdit }: {
   bundle: InvoiceBundle; sites: BundleSite[]; sum: ReturnType<typeof summariseBundle>; canEdit: boolean;
-  nameOf: (id: string) => string; onShowSites: (ids: string[]) => void; onGenerate: () => void; onOpenIssued: (no: string) => void; onEdit: () => void;
+  nameOf: (id: string) => string; onShowSites: (ids: string[]) => void; onGenerate: () => void; onPreview: () => void; onOpenIssued: (no: string) => void; onEdit: () => void;
 }) {
   const live = sum.total - sum.notThisMonth;
   const pct = (n: number) => (live ? `${(n / live) * 100}%` : "0%");
@@ -203,6 +204,7 @@ function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenera
       ) : null}
       <div className="mt-auto flex flex-wrap justify-end gap-2">
         {canEdit ? <Button size="sm" variant="ghost" onClick={onEdit}><Pencil className="mr-1 h-3.5 w-3.5" /> Sites & details</Button> : null}
+        {live > 0 ? <Button size="sm" variant="outline" onClick={onPreview}><Eye className="mr-1 h-4 w-4" /> Preview invoice</Button> : null}
         {canEdit && sum.ready > 0 ? (
           <Button size="sm" onClick={onGenerate}><CheckCircle2 className="mr-1 h-4 w-4" /> Generate invoice ({sum.ready} site{sum.ready === 1 ? "" : "s"})</Button>
         ) : null}
@@ -211,20 +213,28 @@ function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenera
   );
 }
 
+function statusChip(s: BundleSite | undefined) {
+  if (!s) return null;
+  const [label, cls] = s.state === "invoiced" ? [`Invoiced ${s.invoiceNo ?? ""}`, "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"]
+    : s.state === "ready" ? ["Ready", "bg-sky-500/15 text-sky-700 dark:text-sky-300"]
+    : ["Pending", "bg-amber-500/15 text-amber-800 dark:text-amber-300"];
+  return <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", cls)} title={s.reason || undefined}>{label}</span>;
+}
+
 type UnitDetail = {
-  id: string; code: string | null; name: string | null; customer_id: string | null; billing_state: string | null;
+  id: string; code: string | null; name: string | null; customer_id: string | null; billing_state: string | null; gst_number?: string | null;
   branch_sap_code: string | null; client_district: string | null; client_pincode: string | null; client_address: string | null;
   billing_address1: string | null; billing_address2: string | null; billing_city: string | null; billing_pincode: string | null;
 };
 
 function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn, onClose, onIssued }: {
-  bundle: InvoiceBundle; mode: "generate" | "issued"; invoiceNo?: string; sites: BundleSite[]; issuedOn?: string | null;
+  bundle: InvoiceBundle; mode: "generate" | "issued" | "preview"; invoiceNo?: string; sites: BundleSite[]; issuedOn?: string | null;
   periods: Map<string, { start: string; end: string }>; onClose: () => void; onIssued: (no: string) => void;
 }) {
   const qc = useQueryClient();
   const orgQ = useOrgSettings();
   const ids = useMemo(
-    () => sites.filter((s) => (mode === "generate" ? s.state === "ready" : s.invoiceNo === invoiceNo)).map((s) => s.unitId),
+    () => sites.filter((s) => (mode === "generate" ? s.state === "ready" : mode === "preview" ? s.state !== "not_this_month" : s.invoiceNo === invoiceNo)).map((s) => s.unitId),
     [sites, mode, invoiceNo],
   );
   const pendingCount = sites.filter((s) => s.state === "pending").length;
@@ -238,7 +248,7 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
     staleTime: 0,
     queryFn: async () => {
       const { data: u, error } = await db.from("units")
-        .select("id, code, name, customer_id, billing_state, branch_sap_code, client_district, client_pincode, client_address, billing_address1, billing_address2, billing_city, billing_pincode")
+        .select("id, code, name, customer_id, billing_state, gst_number, branch_sap_code, client_district, client_pincode, client_address, billing_address1, billing_address2, billing_city, billing_pincode")
         .in("id", ids);
       if (error) throw new Error(error.message);
       const details = new Map(((u ?? []) as UnitDetail[]).map((x) => [x.id, x]));
@@ -264,7 +274,7 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
       const p = periods.get(id);
       const name = d?.name || d?.code || id;
       if (!d || !f || !p) { extra.push({ unitId: id, name, reason: "Could not be calculated" }); continue; }
-      if (mode === "generate") {
+      if (mode !== "issued") {
         if (f.unbilled.length) extra.push({ unitId: id, name, reason: `Duties without a contract rate (would bill 0): ${f.unbilled.map((x) => `${x.name} · ${x.designation}`).join("; ")}` });
         if (f.parts.filter((x) => x.taxable > 0).length > 1) extra.push({ unitId: id, name, reason: "This site's contract splits its invoice into parts — invoice it on its own page" });
         if (!(f.invoice_amount > 0)) extra.push({ unitId: id, name, reason: "Nothing billable" });
@@ -328,13 +338,13 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
   };
 
   const issuedDate = mode === "issued" && issuedOn ? issuedOn : invoiceDate;
-  const sheet: TaxInvoiceData | null = built && mode === "issued" && orgQ.data ? (() => {
+  const sheet: TaxInvoiceData | null = built && mode !== "generate" && orgQ.data ? (() => {
     const org = orgQ.data!;
     const s = built.supplier;
     const split = built.lines.reduce((t, l) => { const x = taxSplit(l.taxable, built.intra, l.gstOption); return { cgst: t.cgst + x.cgst, sgst: t.sgst + x.sgst, igst: t.igst + x.igst }; }, { cgst: 0, sgst: 0, igst: 0 });
     const r2 = (n: number) => Math.round(n * 100) / 100;
     return {
-      invoiceNumber: invoiceNo ?? "", invoiceDate: dmy(issuedDate),
+      invoiceNumber: mode === "preview" ? "DRAFT (number given on Generate)" : invoiceNo ?? "", invoiceDate: dmy(issuedDate),
       periodLabel: built.lines.length ? `${dmy(built.lines[0].periodStart)} To ${dmy(built.lines[0].periodEnd)}` : "",
       company: {
         name: org.company_name ?? "", registeredAddress: s?.registeredAddress ?? org.registered_address ?? "", corporateAddress: s?.corporateAddress ?? org.corporate_address ?? "",
@@ -343,7 +353,10 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
         bankBranch: org.bank_branch ?? "", bankIfsc: org.bank_ifsc ?? "", supplierType: org.supplier_type ?? "", msmeUdyamNo: org.msme_udyam_no ?? "",
         pfNumber: org.pf_number ?? "", esicNumber: org.esic_number ?? "", declaration: org.invoice_declaration ?? "", note: org.invoice_note ?? "",
       },
-      party: { name: bundle.party_name || bundle.name, addressLines: partyAddress(), gstin: bundle.client_gstin ?? "", stateName: bundle.billing_state, stateCode: gstinStateCode(bundle.client_gstin ?? "") },
+      party: (() => {
+        const gstin = bundle.client_gstin ?? built.details.get(built.lines[0]?.unitId ?? "")?.gst_number ?? "";
+        return { name: bundle.party_name || bundle.name, addressLines: partyAddress(), gstin, stateName: bundle.billing_state, stateCode: gstinStateCode(gstin) };
+      })(),
       lines: built.lines.map((l) => ({
         id: l.unitId,
         description: `Security services — ${l.name}${l.sapCode ? ` (${l.sapCode})` : ""}`,
@@ -359,7 +372,7 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
       cgstRate: built.intra ? 9 : 0, sgstRate: built.intra ? 9 : 0, cgst: r2(split.cgst), sgst: r2(split.sgst),
       igstRate: built.intra ? 0 : 18, igst: r2(split.igst),
       roundingOff: r2(built.total - (built.taxable + built.tax)), grandTotal: built.total,
-      banner: `${built.lines.length} sites · site-wise annexure attached`,
+      banner: mode === "preview" ? `DRAFT PREVIEW — not issued · ${built.lines.length} sites` : `${built.lines.length} sites · site-wise annexure attached`,
     } satisfies TaxInvoiceData;
   })() : null;
 
@@ -393,9 +406,11 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{mode === "generate" ? `Generate one invoice — ${bundle.name}` : `Invoice ${invoiceNo} — ${bundle.name}`}</DialogTitle>
+          <DialogTitle>{mode === "generate" ? `Generate one invoice — ${bundle.name}` : mode === "preview" ? `Invoice preview — ${bundle.name}` : `Invoice ${invoiceNo} — ${bundle.name}`}</DialogTitle>
           <DialogDescription>
-            {mode === "generate"
+            {mode === "preview"
+              ? "How this bundle's invoice will look: every site of the month on its own row, added up to one total. Nothing is issued and no invoice number is used."
+              : mode === "generate"
               ? "Every ready site is recalculated now with the same engine as its own invoice page and billed on one invoice number."
               : "Amounts are live (they follow any correction since issue). Print the invoice, download the site-wise annexure or the Tally file."}
           </DialogDescription>
@@ -426,15 +441,23 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
                 </div>
               </>
             ) : null}
+            {mode === "preview" && built.blockers.length ? (
+              <div className="space-y-1 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                <div className="font-medium">To fix before this can be generated:</div>
+                <ul className="list-disc pl-5 text-xs">{built.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
+              </div>
+            ) : null}
             <div className="overflow-x-auto rounded-xl border">
               <table className="w-full text-sm">
                 <thead className="bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                  <tr><th className="px-3 py-2">Site</th><th className="px-3 py-2">Period</th><th className="px-3 py-2 text-right">Duties</th><th className="px-3 py-2 text-right">Amount</th></tr>
+                  <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Site</th>{mode === "preview" ? <th className="px-3 py-2">Status</th> : null}<th className="px-3 py-2">Period</th><th className="px-3 py-2 text-right">Duties</th><th className="px-3 py-2 text-right">Amount</th></tr>
                 </thead>
                 <tbody>
-                  {built.lines.map((l) => (
+                  {built.lines.map((l, i) => (
                     <tr key={l.unitId} className="border-t">
+                      <td className="px-3 py-1.5 tabular-nums text-muted-foreground" data-label="#">{i + 1}</td>
                       <td className="px-3 py-1.5" data-label="Site">{l.code} · {l.name}</td>
+                      {mode === "preview" ? <td className="px-3 py-1.5" data-label="Status">{statusChip(sites.find((x) => x.unitId === l.unitId))}</td> : null}
                       <td className="px-3 py-1.5 whitespace-nowrap" data-label="Period">{dmy(l.periodStart)} → {dmy(l.periodEnd)}</td>
                       <td className="px-3 py-1.5 text-right tabular-nums" data-label="Duties">{l.duties}</td>
                       <td className="px-3 py-1.5 text-right tabular-nums" data-label="Amount">{fmtMoney(l.taxable)}</td>
@@ -442,17 +465,17 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
                   ))}
                 </tbody>
                 <tfoot className="border-t bg-muted/20 text-sm">
-                  <tr><td className="px-3 py-1.5" colSpan={3}>Taxable value ({built.lines.length} sites)</td><td className="px-3 py-1.5 text-right font-medium tabular-nums">{fmtMoney(built.taxable)}</td></tr>
-                  <tr><td className="px-3 py-1.5" colSpan={3}>GST</td><td className="px-3 py-1.5 text-right tabular-nums">{fmtMoney(built.tax)}</td></tr>
-                  <tr><td className="px-3 py-1.5 font-semibold" colSpan={3}>Invoice total</td><td className="px-3 py-1.5 text-right font-semibold tabular-nums">{fmtMoney(built.total)}</td></tr>
+                  <tr><td className="px-3 py-1.5" colSpan={mode === "preview" ? 5 : 4}>Taxable value ({built.lines.length} sites)</td><td className="px-3 py-1.5 text-right font-medium tabular-nums">{fmtMoney(built.taxable)}</td></tr>
+                  <tr><td className="px-3 py-1.5" colSpan={mode === "preview" ? 5 : 4}>GST</td><td className="px-3 py-1.5 text-right tabular-nums">{fmtMoney(built.tax)}</td></tr>
+                  <tr><td className="px-3 py-1.5 font-semibold" colSpan={mode === "preview" ? 5 : 4}>Invoice total</td><td className="px-3 py-1.5 text-right font-semibold tabular-nums">{fmtMoney(built.total)}</td></tr>
                 </tfoot>
               </table>
             </div>
-            {mode === "issued" ? (
+            {mode !== "generate" ? (
               <>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" size="sm" onClick={() => void downloadAnnexure()}><FileSpreadsheet className="mr-1.5 h-4 w-4" /> Site-wise annexure (Excel)</Button>
-                  <Button variant="outline" size="sm" onClick={() => void downloadTally()}><Download className="mr-1.5 h-4 w-4" /> Tally file (one voucher)</Button>
+                  {mode === "issued" ? <Button variant="outline" size="sm" onClick={() => void downloadTally()}><Download className="mr-1.5 h-4 w-4" /> Tally file (one voucher)</Button> : null}
                 </div>
                 {sheet ? <TaxInvoiceSheet data={sheet} /> : null}
               </>
@@ -622,4 +645,20 @@ function BundleEditorDialog({ bundle, allUnits, bundles, onClose }: {
       </DialogContent>
     </Dialog>
   );
+}
+
+/** Sites view: preview the one invoice the picked sites would make (nothing issued). */
+export function SelectedSitesInvoicePreview({ targets, onClose }: {
+  targets: { unitId: string; customerId: string | null; customerName: string | null; billingState: string | null; periodStart: string; periodEnd: string }[];
+  onClose: () => void;
+}) {
+  const first = targets[0];
+  const bundle: InvoiceBundle = {
+    id: "selected", name: `${targets.length} selected site${targets.length === 1 ? "" : "s"}`, customer_id: first?.customerId ?? null,
+    party_name: first?.customerName ?? "", party_address: "", client_gstin: null, billing_state: first?.billingState ?? "",
+    deployment: null, location_category: null, client_token: null, notes: "", active: true, sort_order: 0, unitIds: targets.map((t) => t.unitId),
+  };
+  const sites: BundleSite[] = targets.map((t) => ({ unitId: t.unitId, state: "ready", reason: "Attendance approved", invoiceNo: null }));
+  const periods = new Map(targets.map((t) => [t.unitId, { start: t.periodStart, end: t.periodEnd }]));
+  return <BundleInvoiceDialog bundle={bundle} mode="preview" sites={sites} periods={periods} onClose={onClose} onIssued={() => undefined} />;
 }

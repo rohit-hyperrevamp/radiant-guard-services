@@ -13,7 +13,7 @@ import { useSessionState } from "@/lib/use-session-state";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ChevronDown, Download, FileCheck2, Receipt, Wallet, X } from "lucide-react";
+import { ChevronDown, Download, Eye, FileCheck2, Receipt, Wallet, X } from "lucide-react";
 import { PageInsights, PageStat } from "@/components/PageHeader";
 import { InsightStrip } from "@/components/viz/InsightStrip";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, type RegisterTab } from "@/components/RegisterCard";
@@ -52,6 +52,7 @@ import { useFinalInvoicesForUnits, unitPeriodKey } from "@/lib/final-invoice";
 import { PaymentBadge } from "@/components/InvoicePayments";
 import { paymentStatus, useInvoicePayments } from "@/lib/invoice-payments";
 import { FinalInvoiceDialog, type FinalInvoiceTarget } from "@/components/FinalInvoiceDialog";
+import { SelectedSitesInvoicePreview } from "@/components/InvoiceBundlesView";
 import { EXCLUDE, isSplit, loadOrgInvoiceSplit, type InvoiceItemKey, type InvoiceSplit } from "@/lib/invoice-split";
 import { Checkbox } from "@/components/ui/checkbox";
 import { loadPeriodGstOptions } from "@/lib/contract-gst";
@@ -311,6 +312,7 @@ export function FinanceCharter({
   // Invoice finalisation: nothing carries a number until the user picks sites and
   // presses "Generate final invoice".
   const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [previewSelected, setPreviewSelected] = useState(false);
   const [finalOpen, setFinalOpen] = useState(false);
   // Invoices are raised one state at a time, so the charter can be narrowed by
   // billing state and city exactly like Contracts.
@@ -1508,6 +1510,14 @@ export function FinanceCharter({
             </Button>
           )}
           <Button
+            variant="outline"
+            className="h-9 rounded-full"
+            disabled={selectedTargets.length === 0}
+            onClick={() => setPreviewSelected(true)}
+          >
+            <Eye className="h-4 w-4" /> Preview invoice
+          </Button>
+          <Button
             className="h-9 rounded-full"
             disabled={selectedTargets.length === 0 || preparingFinal}
             onClick={() => void openFinal()}
@@ -1844,6 +1854,9 @@ export function FinanceCharter({
         ) : null;
       })()}
 
+      {previewSelected && selectedTargets.length ? (
+        <SelectedSitesInvoicePreview targets={selectedTargets} onClose={() => setPreviewSelected(false)} />
+      ) : null}
       <FinalInvoiceDialog
         open={finalOpen}
         onOpenChange={setFinalOpen}
