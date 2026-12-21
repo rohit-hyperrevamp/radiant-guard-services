@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { bundleAnnexureRows, bundleBlockers, bundleSiteStates, summariseBundle, type BundleLine } from "./invoice-bundles";
+
+const st = (attendance: string) => ({ unitId: "", attendance, handedOff: false, payroll: "open", invoice: "open", runId: null }) as never;
+
+describe("invoice bundles", () => {
+  it("counts invoiced, ready, pending and out-of-month sites", () => {
+    const statuses = new Map([["a", st("approved")], ["b", st("approved")], ["c", st("submitted")], ["d", st("approved")]]);
+    const sites = bundleSiteStates(["a", "b", "c", "d", "e"], statuses, new Set(["a", "b", "c", "d"]), (u) => (u === "d" ? "MH-NOV26-27-4104" : null));
+    expect(sites.map((s) => s.state)).toEqual(["ready", "ready", "pending", "invoiced", "not_this_month"]);
+    const sum = summariseBundle(sites);
+    expect(sum).toMatchObject({ total: 5, invoiced: 1, ready: 2, pending: 1, notThisMonth: 1, stage: "partial", invoiceNos: ["MH-NOV26-27-4104"] });
+  });
+
+  it("is ready only when every site this month is ready, done when all are invoiced", () => {
+    const all = new Set(["a", "b"]);
+    expect(summariseBundle(bundleSiteStates(["a", "b"], new Map([["a", st("approved")], ["b", st("approved")]]), all, () => null)).stage).toBe("ready");
+    expect(summariseBundle(bundleSiteStates(["a", "b"], new Map([["a", st("approved")]]), all, () => null)).stage).toBe("pending");
+    expect(summariseBundle(bundleSiteStates(["a", "b"], undefined, all, () => "X-1")).stage).toBe("done");
+  });
+
+  const line = (o: Partial<BundleLine>): BundleLine => ({ unitId: "u", code: "CLI1", name: "Site", sapCode: "", district: "", state: "Maharashtra", pincode: "", address: "", strength: 1, duties: 30, taxable: 1000, gstOption: null, periodStart: "2026-10-21", periodEnd: "2026-11-20", ...o });
+
+  it("refuses mixed periods or mixed GST in one invoice", () => {
+    expect(bundleBlockers([line({}), line({ unitId: "v" })], [])).toEqual([]);
+    expect(bundleBlockers([line({}), line({ periodStart: "2026-11-01", periodEnd: "2026-11-30" })], [])[0]).toMatch(/different attendance periods/);
+    expect(bundleBlockers([line({}), line({ gstOption: "none" })], [])[0]).toMatch(/GST/);
+    expect(bundleBlockers([line({})], [{ unitId: "u", name: "Pune", reason: "Duties without a contract rate" }])[0]).toBe("Pune: Duties without a contract rate");
+  });
+
+  it("annexure rows carry each site's amount and 18% GST to the paisa", () => {
+    const rows = bundleAnnexureRows({
+      bundle: { name: "BFL", client_gstin: "27AABCB1518L1ZS", deployment: "permanent", location_category: "SGL" },
+      lines: [line({ taxable: 67501.74, duties: 93 }), line({ name: "Pune", taxable: 22925.25, gstOption: "none" })],
+      supplierGstin: "27AAECR2832A1ZT", invoiceNo: "MH-NOV26-27-4104", invoiceDate: "2026-11-25", intraState: true,
+    });
+    expect(rows[0]["GST@18% (CGST+SGST)"]).toBe(12150.31);
+    expect(rows[0]["With GST Invoice Value"]).toBe(79652.05);
+    expect(rows[0]["Dpl Type"]).toBe("Permanent");
+    expect(rows[1]["GST@18% (CGST+SGST)"]).toBe(0);
+  });
+});

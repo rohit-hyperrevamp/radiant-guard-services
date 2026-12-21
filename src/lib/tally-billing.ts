@@ -90,6 +90,9 @@ export function buildTallyVoucherRows(args: {
   /** Round the voucher to whole rupees (like the printed grand total) when the
    *  exact printed total isn't at hand. */
   roundToRupee?: boolean;
+  /** One voucher for several sites (invoice bundle): the final invoice number and the party as invoiced. */
+  voucherNo?: string;
+  partyName?: string;
 }): Record<string, unknown>[] {
   const { unit, companyState, periodStart, periodEnd, serviceTypeName } = args;
   const lines: TallyBillingLine[] = [
@@ -116,9 +119,9 @@ export function buildTallyVoucherRows(args: {
     ? `Sale ${serviceTypeName} Charges ${COMPANY_STATE_SHORT} SGST/CGST ${gstRate}%`
     : `Sale ${serviceTypeName} Charges ${COMPANY_STATE_SHORT} IGST ${gstRate}%`;
 
-  const vchNo = tallyVoucherNo(unit.code ?? "", periodStart);
+  const vchNo = args.voucherNo || tallyVoucherNo(unit.code ?? "", periodStart);
   const vchDate = periodEnd;
-  const partyName = `${unit.customer_name || ""}, ${unit.name || unit.code || ""}`.trim();
+  const partyName = args.partyName || `${unit.customer_name || ""}, ${unit.name || unit.code || ""}`.trim();
 
   const addr1 = unit.billing_address1 || unit.customer?.billing_address1 || "";
   const addr2 = unit.billing_address2 || unit.customer?.billing_address2 || "";

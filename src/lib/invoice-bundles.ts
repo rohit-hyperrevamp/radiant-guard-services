@@ -1,0 +1,157 @@
+import { supabase } from "@/integrations/supabase/client";
+import type { PeriodStatus } from "@/lib/period-status";
+
+/**
+ * Invoice bundles (owner 22-Dec): a saved set of client sites billed on ONE invoice each month
+ * (e.g. BFL "Maharashtra · Permanent · SGL" under BFL's GSTIN 27AABCB1518L1ZS). Sites keep their
+ * own attendance, payroll and invoice maths; the bundle only decides which sites share an invoice
+ * number. Tables `invoice_bundles` / `invoice_bundle_units` (one bundle per site, same billing state).
+ */
+export type InvoiceBundle = {
+  id: string;
+  name: string;
+  customer_id: string | null;
+  party_name: string;
+  party_address: string;
+  client_gstin: string | null;
+  billing_state: string;
+  deployment: "permanent" | "temporary" | null;
+  location_category: string | null;
+  client_token: string | null;
+  notes: string;
+  active: boolean;
+  sort_order: number;
+  unitIds: string[];
+};
+
+export const INVOICE_BUNDLES_QK = ["invoice-bundles"] as const;
+
+export async function loadInvoiceBundles(): Promise<InvoiceBundle[]> {
+  const db = supabase as unknown as { from: (t: string) => any };
+  const [{ data: b, error: be }, { data: m, error: me }] = await Promise.all([
+    db.from("invoice_bundles").select("*").order("sort_order").order("billing_state").order("name"),
+    db.from("invoice_bundle_units").select("bundle_id, unit_id").range(0, 9999),
+  ]);
+  if (be) throw new Error(be.message);
+  if (me) throw new Error(me.message);
+  const members = new Map<string, string[]>();
+  for (const r of (m ?? []) as { bundle_id: string; unit_id: string }[]) members.set(r.bundle_id, [...(members.get(r.bundle_id) ?? []), r.unit_id]);
+  return ((b ?? []) as Omit<InvoiceBundle, "unitIds">[]).map((x) => ({ ...x, unitIds: members.get(x.id) ?? [] }));
+}
+
+export type BundleSiteState = "invoiced" | "ready" | "pending" | "not_this_month";
+export type BundleSite = { unitId: string; state: BundleSiteState; reason: string; invoiceNo: string | null };
+
+/**
+ * Where each site of a bundle stands this month, from the register's own period status:
+ * invoiced (a final invoice links it), ready (attendance approved, nothing issued), pending
+ * (attendance not approved yet) or not this month (its contract does not cover the window).
+ */
+export function bundleSiteStates(
+  unitIds: string[],
+  statuses: Map<string, PeriodStatus> | undefined,
+  inMonth: Set<string>,
+  invoiceNoOf: (unitId: string) => string | null,
+): BundleSite[] {
+  return unitIds.map((unitId) => {
+    if (!inMonth.has(unitId)) return { unitId, state: "not_this_month", reason: "No contract for this month", invoiceNo: null };
+    const no = invoiceNoOf(unitId);
+    if (no) return { unitId, state: "invoiced", reason: `Invoiced · ${no}`, invoiceNo: no };
+    const s = statuses?.get(unitId);
+    const att = s?.attendance ?? "none";
+    if (att === "approved") return { unitId, state: "ready", reason: "Attendance approved", invoiceNo: null };
+    const label: Record<string, string> = { none: "No attendance yet", draft: "Attendance in draft", submitted: "Attendance submitted — waiting for approval", rejected: "Attendance sent back" };
+    return { unitId, state: "pending", reason: label[att] ?? `Attendance ${att}`, invoiceNo: null };
+  });
+}
+
+export type BundleSummary = {
+  total: number;
+  invoiced: number;
+  ready: number;
+  pending: number;
+  notThisMonth: number;
+  invoiceNos: string[];
+  /** done = every site this month on one invoice; ready = all left are ready; partial = some invoiced. */
+  stage: "empty" | "pending" | "ready" | "partial" | "done";
+};
+
+export function summariseBundle(sites: BundleSite[]): BundleSummary {
+  const n = (s: BundleSiteState) => sites.filter((x) => x.state === s).length;
+  const invoiced = n("invoiced"), ready = n("ready"), pending = n("pending"), notThisMonth = n("not_this_month");
+  const live = sites.length - notThisMonth;
+  const invoiceNos = Array.from(new Set(sites.map((s) => s.invoiceNo).filter((x): x is string => !!x))).sort();
+  const stage: BundleSummary["stage"] = live === 0 ? "empty"
+    : invoiced === live ? "done"
+    : invoiced > 0 ? "partial"
+    : pending === 0 ? "ready"
+    : "pending";
+  return { total: sites.length, invoiced, ready, pending, notThisMonth, invoiceNos, stage };
+}
+
+/** One site's share of a bundle invoice, from the live invoice engine. */
+export type BundleLine = {
+  unitId: string;
+  code: string;
+  name: string;
+  sapCode: string;
+  district: string;
+  state: string;
+  pincode: string;
+  address: string;
+  strength: number;
+  duties: number;
+  taxable: number;
+  gstOption: string | null | undefined;
+  periodStart: string;
+  periodEnd: string;
+};
+
+/** Reasons a set of ready sites cannot become one invoice (checked before a number is used). */
+export function bundleBlockers(lines: BundleLine[], extra: { unitId: string; name: string; reason: string }[]): string[] {
+  const out = extra.map((e) => `${e.name}: ${e.reason}`);
+  const periods = new Set(lines.map((l) => `${l.periodStart}|${l.periodEnd}`));
+  if (periods.size > 1) out.push(`Sites have different attendance periods (${[...periods].map((p) => p.replace("|", " → ")).join(", ")}) — one invoice covers one period.`);
+  const gst = new Set(lines.map((l) => (l.gstOption === "none" ? "none" : "gst")));
+  if (gst.size > 1) out.push("Some sites charge GST and some do not — split them into separate bundles.");
+  return out;
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** The client's annexure: one row per site, same columns as the BFL Pan-India annexure. */
+export function bundleAnnexureRows(args: {
+  bundle: Pick<InvoiceBundle, "name" | "client_gstin" | "deployment" | "location_category">;
+  lines: BundleLine[];
+  supplierGstin: string;
+  invoiceNo: string;
+  invoiceDate: string;
+  intraState: boolean;
+}): Record<string, unknown>[] {
+  return args.lines.map((l, i) => {
+    const gst = l.gstOption === "none" ? 0 : r2(l.taxable * 0.18);
+    return {
+      "Sr No": i + 1,
+      "Location Name (Branch Name)": l.name,
+      "Site ID": l.code,
+      "SAP Code": l.sapCode,
+      "District": l.district,
+      "State": l.state,
+      "Location Category": args.bundle.location_category ?? "",
+      "Pin Code": l.pincode,
+      "Address": l.address,
+      "SG Count": l.strength,
+      "Dpl Type": args.bundle.deployment === "temporary" ? "Temporary" : args.bundle.deployment === "permanent" ? "Permanent" : "",
+      "Client GST No.": args.bundle.client_gstin ?? "",
+      "Vendor GST No.": args.supplierGstin,
+      "Invoice Number": args.invoiceNo,
+      "Invoice Date": args.invoiceDate,
+      "Worked Days": l.duties,
+      "Service Start Date": l.periodStart,
+      "Service End Date": l.periodEnd,
+      "Basic Billing Claimed": r2(l.taxable),
+      [args.intraState ? "GST@18% (CGST+SGST)" : "GST@18% (IGST)"]: gst,
+      "With GST Invoice Value": r2(l.taxable + gst),
+    };
+  });
+}

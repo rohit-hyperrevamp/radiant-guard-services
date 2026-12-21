@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { LabeledMultiSelectFilter } from "@/components/MultiSelectFilter";
 import { FinanceCharter } from "@/components/FinanceCharter";
+import { InvoiceBundlesView } from "@/components/InvoiceBundlesView";
 import { PayrollWindowPeriodPicker } from "@/components/PayrollWindowPeriodPicker";
 import { MonthYearPicker } from "@/components/MonthYearPicker";
 import {
@@ -94,6 +95,8 @@ function InvoiceUnitsPage() {
   }, [search.dashboard, search.month, search.year, search.window, search.status]);
 
   const [filterResetKey, setFilterResetKey] = useState(0);
+  // Sites = one row per site (one invoice each); Bundles = saved sets of sites billed on one invoice.
+  const [view, setView] = useSessionState<"sites" | "bundles">("invoice:view", "sites");
 
   const { data, isLoading, error } = useQuery({
     queryKey: CHARTER_UNITS_QK,
@@ -197,6 +200,20 @@ function InvoiceUnitsPage() {
           </div>
         </div>
         <div data-period-controls className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
+          <div role="tablist" aria-label="Invoice view" className="inline-flex rounded-full bg-card p-1 text-[13px]">
+            {(["sites", "bundles"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => setView(v)}
+                className={view === v ? "rounded-full bg-foreground px-3 py-1 font-medium text-background" : "rounded-full px-3 py-1 text-muted-foreground hover:text-foreground"}
+              >
+                {v === "sites" ? "Sites" : "Bundles"}
+              </button>
+            ))}
+          </div>
           <PayrollWindowPeriodPicker
             options={periodSelection.options}
             selectedKey={selectedKey}
@@ -230,6 +247,22 @@ function InvoiceUnitsPage() {
         <div className="rounded-[22px] bg-card px-5 py-12 text-center text-sm text-destructive">
           {errorText(error, "Could not load invoice clients right now.")}
         </div>
+      ) : view === "bundles" ? (
+        <InvoiceBundlesView
+          units={windowUnits}
+          allUnits={units}
+          monthIdx={monthIdx}
+          year={year}
+          windowsByUnit={windowsByUnit}
+          onShowSites={(ids) => {
+            setQ("");
+            setOrgFilter([]);
+            setStatusFilter("all");
+            setUnitFilter(ids);
+            setFilterResetKey((key) => key + 1);
+            setView("sites");
+          }}
+        />
       ) : (
         <FinanceCharter
           mode="invoice"

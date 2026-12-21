@@ -1,0 +1,614 @@
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Boxes, CheckCircle2, Download, FileSpreadsheet, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { TaxInvoiceSheet, type TaxInvoiceData } from "@/components/TaxInvoiceSheet";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { useRegisterPeriods } from "@/lib/use-register-periods";
+import type { PayrollWindow } from "@/lib/payroll-period";
+import type { CharterUnitRow } from "@/lib/charter-units";
+import { FINAL_INVOICE_QK, generateFinalInvoice, unitPeriodKey, useFinalInvoicesForUnits } from "@/lib/final-invoice";
+import { computeDashboardUnitFinance, type DashboardUnitFinance } from "@/lib/dashboard-finance";
+import { loadPeriodGstOptions } from "@/lib/contract-gst";
+import { finalInvoiceGrandTotal, finalInvoiceTax, invoiceCompanyState, isIntraStateSupply, istDateISO, taxSplit } from "@/lib/gst-tax";
+import { loadGstBillingBranches, resolveGstBillingBranch } from "@/lib/gst-billing";
+import { useOrgSettings } from "@/lib/org-settings";
+import { fmtMoney } from "@/lib/contract-finance";
+import { logActivity } from "@/lib/activity-log";
+import { errorText } from "@/lib/form-copy";
+import { gstinStateCode, isValidGstin } from "@/lib/gstin";
+import { buildTallyVoucherRows, writeTallyBillingXlsx } from "@/lib/tally-billing";
+import { writeXlsx } from "@/lib/csv-export";
+import {
+  INVOICE_BUNDLES_QK, bundleAnnexureRows, bundleBlockers, bundleSiteStates, loadInvoiceBundles, summariseBundle,
+  type BundleLine, type BundleSite, type InvoiceBundle,
+} from "@/lib/invoice-bundles";
+import { cn } from "@/lib/utils";
+
+const db = supabase as unknown as { from: (t: string) => any };
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const dmy = (iso: string) => (iso ? iso.split("-").reverse().join("-") : "");
+
+type Props = {
+  /** Sites listed in the register for this month/window (contract covers the month). */
+  units: CharterUnitRow[];
+  /** Every client site (names for bundle members outside this window, adding sites). */
+  allUnits: CharterUnitRow[];
+  monthIdx: number;
+  year: number;
+  windowsByUnit: Map<string, PayrollWindow>;
+  /** Open the Sites view filtered to these sites. */
+  onShowSites: (unitIds: string[]) => void;
+};
+
+export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByUnit, onShowSites }: Props) {
+  const { can } = useCurrentPermissions();
+  const canEdit = can("invoice", "edit");
+  const bundlesQ = useQuery({ queryKey: INVOICE_BUNDLES_QK, queryFn: loadInvoiceBundles, staleTime: 30_000 });
+  const bundles = useMemo(() => (bundlesQ.data ?? []).filter((b) => b.active), [bundlesQ.data]);
+  const inMonth = useMemo(() => new Set(units.map((u) => u.id)), [units]);
+  const unitById = useMemo(() => new Map(allUnits.map((u) => [u.id, u])), [allUnits]);
+  const memberIds = useMemo(() => bundles.flatMap((b) => b.unitIds).filter((id) => inMonth.has(id)), [bundles, inMonth]);
+  const periods = useRegisterPeriods(memberIds, year, monthIdx, windowsByUnit);
+  const statuses = periods.statusesQ.data;
+  const finalsQ = useFinalInvoicesForUnits(memberIds);
+  const invoiceNoOf = (unitId: string) => {
+    const p = periods.periods.get(unitId);
+    return p ? finalsQ.data?.get(unitPeriodKey(unitId, p.start, p.end))?.invoice_no ?? null : null;
+  };
+  const [q, setQ] = useState("");
+  const [openGen, setOpenGen] = useState<{ bundle: InvoiceBundle; mode: "generate" | "issued"; invoiceNo?: string } | null>(null);
+  const [editing, setEditing] = useState<InvoiceBundle | "new" | null>(null);
+
+  const cards = useMemo(() => bundles
+    .filter((b) => !q.trim() || `${b.name} ${b.billing_state} ${b.client_gstin ?? ""} ${b.party_name}`.toLowerCase().includes(q.trim().toLowerCase()))
+    .map((b) => {
+      const sites = bundleSiteStates(b.unitIds, statuses, inMonth, invoiceNoOf);
+      return { bundle: b, sites, sum: summariseBundle(sites) };
+    }), [bundles, q, statuses, inMonth, finalsQ.data, periods.periods]);
+
+  const totals = cards.reduce((t, c) => ({ bundles: t.bundles + 1, done: t.done + (c.sum.stage === "done" ? 1 : 0), ready: t.ready + (c.sum.stage === "ready" ? 1 : 0) }), { bundles: 0, done: 0, ready: 0 });
+  const loading = bundlesQ.isLoading || (memberIds.length > 0 && (periods.isLoading || finalsQ.isLoading));
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 rounded-[22px] bg-card px-4 py-3">
+        <Layers className="h-5 w-5 text-[var(--page,theme(colors.blue.500))]" />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-semibold">Invoice bundles · {MONTHS[monthIdx]} {year}</div>
+          <div className="text-xs text-muted-foreground">
+            Sites billed together on one invoice. {totals.bundles} bundles · {totals.done} invoiced · {totals.ready} ready to generate. Sites not in a bundle keep their own invoice in Sites.
+          </div>
+        </div>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bundles" className="h-9 w-56 pl-8" />
+        </div>
+        {canEdit ? <Button size="sm" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" /> New bundle</Button> : null}
+      </div>
+
+      {loading ? (
+        <div className="flex items-center gap-2 rounded-[22px] bg-card px-5 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading bundles…</div>
+      ) : bundlesQ.error ? (
+        <div className="rounded-[22px] bg-card px-5 py-10 text-sm text-destructive">{errorText(bundlesQ.error, "Could not load bundles")}</div>
+      ) : cards.length === 0 ? (
+        <div className="rounded-[22px] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No bundles yet{canEdit ? " — press New bundle to club sites onto one invoice." : "."}</div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {cards.map(({ bundle, sites, sum }) => (
+            <BundleCard
+              key={bundle.id}
+              bundle={bundle}
+              sites={sites}
+              sum={sum}
+              canEdit={canEdit}
+              nameOf={(id) => unitById.get(id)?.name || unitById.get(id)?.code || id}
+              onShowSites={onShowSites}
+              onGenerate={() => setOpenGen({ bundle, mode: "generate" })}
+              onOpenIssued={(no) => setOpenGen({ bundle, mode: "issued", invoiceNo: no })}
+              onEdit={() => setEditing(bundle)}
+            />
+          ))}
+        </div>
+      )}
+
+      {openGen ? (
+        <BundleInvoiceDialog
+          bundle={openGen.bundle}
+          mode={openGen.mode}
+          invoiceNo={openGen.invoiceNo}
+          sites={cards.find((c) => c.bundle.id === openGen.bundle.id)?.sites ?? []}
+          periods={periods.periods}
+          issuedOn={openGen.invoiceNo ? [...(finalsQ.data?.values() ?? [])].find((f) => f.invoice_no === openGen.invoiceNo)?.invoice_date ?? null : null}
+          onClose={() => setOpenGen(null)}
+          onIssued={(no) => setOpenGen({ bundle: openGen.bundle, mode: "issued", invoiceNo: no })}
+        />
+      ) : null}
+      {editing ? (
+        <BundleEditorDialog
+          bundle={editing === "new" ? null : editing}
+          allUnits={allUnits}
+          bundles={bundlesQ.data ?? []}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenerate, onOpenIssued, onEdit }: {
+  bundle: InvoiceBundle; sites: BundleSite[]; sum: ReturnType<typeof summariseBundle>; canEdit: boolean;
+  nameOf: (id: string) => string; onShowSites: (ids: string[]) => void; onGenerate: () => void; onOpenIssued: (no: string) => void; onEdit: () => void;
+}) {
+  const live = sum.total - sum.notThisMonth;
+  const pct = (n: number) => (live ? `${(n / live) * 100}%` : "0%");
+  const pendingIds = sites.filter((s) => s.state === "pending").map((s) => s.unitId);
+  const readyIds = sites.filter((s) => s.state === "ready").map((s) => s.unitId);
+  const stageLabel = { empty: "No sites this month", pending: "Waiting on attendance", ready: "Ready to generate", partial: "Partly invoiced", done: "Invoiced" }[sum.stage];
+  return (
+    <div className="flex flex-col gap-3 rounded-[22px] bg-card p-4" data-bundle-card>
+      <div className="flex items-start gap-3">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--page,theme(colors.blue.500))]/15 text-[var(--page,theme(colors.blue.600))]"><Boxes className="h-5 w-5" /></div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-semibold" title={bundle.name}>{bundle.name}</div>
+          <div className="truncate text-xs text-muted-foreground">
+            {bundle.party_name || "Client"} · {bundle.billing_state}{bundle.client_gstin ? ` · GSTIN ${bundle.client_gstin}` : ""} · {sum.total} site{sum.total === 1 ? "" : "s"}
+          </div>
+        </div>
+        <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium",
+          sum.stage === "done" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+            : sum.stage === "ready" ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+            : sum.stage === "partial" ? "bg-violet-500/15 text-violet-700 dark:text-violet-300"
+            : "bg-amber-500/15 text-amber-800 dark:text-amber-300")}>{stageLabel}</span>
+      </div>
+      <div className="flex h-2 overflow-hidden rounded-full bg-muted" aria-label={`${sum.invoiced} invoiced, ${sum.ready} ready, ${sum.pending} pending`}>
+        <div className="bg-emerald-500" style={{ width: pct(sum.invoiced) }} />
+        <div className="bg-sky-500" style={{ width: pct(sum.ready) }} />
+        <div className="bg-amber-500" style={{ width: pct(sum.pending) }} />
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <span><b className="text-emerald-600">{sum.invoiced}</b> invoiced</span>
+        <button type="button" className="hover:underline" disabled={!readyIds.length} onClick={() => onShowSites(readyIds)}><b className="text-sky-600">{sum.ready}</b> ready</button>
+        <button type="button" className={cn(sum.pending ? "font-medium text-amber-700 hover:underline dark:text-amber-300" : "")} disabled={!sum.pending} onClick={() => onShowSites(pendingIds)} title={sum.pending ? sites.filter((s) => s.state === "pending").map((s) => `${nameOf(s.unitId)} — ${s.reason}`).join("\n") : undefined}>
+          <b>{sum.pending}</b> pending{sum.pending ? " → open them" : ""}
+        </button>
+        {sum.notThisMonth ? <span className="text-muted-foreground">{sum.notThisMonth} no contract this month</span> : null}
+      </div>
+      {sum.invoiceNos.length ? (
+        <div className="flex flex-wrap gap-1.5">
+          {sum.invoiceNos.map((no) => (
+            <button key={no} type="button" onClick={() => onOpenIssued(no)} className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-200">
+              {no} · print / annexure / Tally
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="mt-auto flex flex-wrap justify-end gap-2">
+        {canEdit ? <Button size="sm" variant="ghost" onClick={onEdit}><Pencil className="mr-1 h-3.5 w-3.5" /> Sites & details</Button> : null}
+        {canEdit && sum.ready > 0 ? (
+          <Button size="sm" onClick={onGenerate}><CheckCircle2 className="mr-1 h-4 w-4" /> Generate invoice ({sum.ready} site{sum.ready === 1 ? "" : "s"})</Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+type UnitDetail = {
+  id: string; code: string | null; name: string | null; customer_id: string | null; billing_state: string | null;
+  branch_sap_code: string | null; client_district: string | null; client_pincode: string | null; client_address: string | null;
+  billing_address1: string | null; billing_address2: string | null; billing_city: string | null; billing_pincode: string | null;
+};
+
+function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn, onClose, onIssued }: {
+  bundle: InvoiceBundle; mode: "generate" | "issued"; invoiceNo?: string; sites: BundleSite[]; issuedOn?: string | null;
+  periods: Map<string, { start: string; end: string }>; onClose: () => void; onIssued: (no: string) => void;
+}) {
+  const qc = useQueryClient();
+  const orgQ = useOrgSettings();
+  const ids = useMemo(
+    () => sites.filter((s) => (mode === "generate" ? s.state === "ready" : s.invoiceNo === invoiceNo)).map((s) => s.unitId),
+    [sites, mode, invoiceNo],
+  );
+  const pendingCount = sites.filter((s) => s.state === "pending").length;
+  const [invoiceDate, setInvoiceDate] = useState(() => istDateISO());
+  const [readyOnly, setReadyOnly] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const calcQ = useQuery({
+    queryKey: ["invoice-bundle-calc", bundle.id, mode, invoiceNo ?? "", ids.join(",")],
+    enabled: ids.length > 0,
+    staleTime: 0,
+    queryFn: async () => {
+      const { data: u, error } = await db.from("units")
+        .select("id, code, name, customer_id, billing_state, branch_sap_code, client_district, client_pincode, client_address, billing_address1, billing_address2, billing_city, billing_pincode")
+        .in("id", ids);
+      if (error) throw new Error(error.message);
+      const details = new Map(((u ?? []) as UnitDetail[]).map((x) => [x.id, x]));
+      const map = new Map(ids.filter((id) => periods.has(id)).map((id) => [id, { start: periods.get(id)!.start, end: periods.get(id)!.end }]));
+      const engine = new Map<string, DashboardUnitFinance>();
+      const batches = Array.from({ length: Math.ceil(map.size / 25) }, (_, i) => new Map([...map].slice(i * 25, i * 25 + 25)));
+      for (const b of batches) for (const [k, v] of await computeDashboardUnitFinance(b)) engine.set(k, v);
+      const gstOptions = await loadPeriodGstOptions([...map].map(([unitId, p]) => ({ unitId, periodStart: p.start, periodEnd: p.end })));
+      const { data: arr } = await db.from("contract_rate_arrears").select("unit_id, period_end, amount, deferrals").eq("status", "pending").in("unit_id", ids);
+      const branches = await loadGstBillingBranches();
+      return { details, engine, gstOptions, arrears: (arr ?? []) as { unit_id: string; period_end: string; amount: number; deferrals: { invoice_period_end: string }[] | null }[], branches };
+    },
+  });
+
+  const built = useMemo(() => {
+    const c = calcQ.data;
+    if (!c) return null;
+    const lines: BundleLine[] = [];
+    const extra: { unitId: string; name: string; reason: string }[] = [];
+    for (const id of ids) {
+      const d = c.details.get(id);
+      const f = c.engine.get(id);
+      const p = periods.get(id);
+      const name = d?.name || d?.code || id;
+      if (!d || !f || !p) { extra.push({ unitId: id, name, reason: "Could not be calculated" }); continue; }
+      if (mode === "generate") {
+        if (f.unbilled.length) extra.push({ unitId: id, name, reason: `Duties without a contract rate (would bill 0): ${f.unbilled.map((x) => `${x.name} · ${x.designation}`).join("; ")}` });
+        if (f.parts.filter((x) => x.taxable > 0).length > 1) extra.push({ unitId: id, name, reason: "This site's contract splits its invoice into parts — invoice it on its own page" });
+        if (!(f.invoice_amount > 0)) extra.push({ unitId: id, name, reason: "Nothing billable" });
+        const owed = c.arrears.filter((a) => a.unit_id === id && a.period_end < p.start && !(a.deferrals ?? []).some((x) => x.invoice_period_end === p.end));
+        if (owed.length) extra.push({ unitId: id, name, reason: `Pending arrears ${fmtMoney(owed.reduce((t, a) => t + Number(a.amount), 0))} — add or skip them on the site's invoice page` });
+      }
+      lines.push({
+        unitId: id, code: d.code ?? "", name, sapCode: d.branch_sap_code ?? "", district: d.client_district ?? "",
+        state: d.billing_state ?? bundle.billing_state, pincode: d.client_pincode ?? "", address: d.client_address ?? "",
+        strength: f.actual_strength || f.committed_strength || 0,
+        duties: Math.round(f.billed_duties * 10000) / 10000,
+        taxable: Math.round(f.invoice_amount * 100) / 100,
+        gstOption: c.gstOptions.get(id), periodStart: p.start, periodEnd: p.end,
+      });
+    }
+    lines.sort((a, b) => a.name.localeCompare(b.name));
+    const supplier = resolveGstBillingBranch(c.branches, bundle.billing_state, orgQ.data ?? null);
+    const intra = isIntraStateSupply(bundle.billing_state, invoiceCompanyState(supplier?.stateName, orgQ.data?.company_state));
+    const taxable = Math.round(lines.reduce((t, l) => t + l.taxable, 0) * 100) / 100;
+    const tax = finalInvoiceTax(lines.map((l) => ({ taxableValue: l.taxable, gstOption: l.gstOption })), intra);
+    const blockers = bundleBlockers(lines, extra);
+    return { lines, supplier, intra, taxable, tax, total: finalInvoiceGrandTotal(taxable, tax), blockers, details: c.details, engine: c.engine };
+  }, [calcQ.data, ids, mode, periods, bundle.billing_state, orgQ.data]);
+
+  const partyAddress = (): string[] => {
+    if (bundle.party_address.trim()) return bundle.party_address.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+    const first = built?.details.get(built.lines[0]?.unitId ?? "");
+    return [first?.billing_address1, first?.billing_address2, [first?.billing_city, first?.billing_pincode].filter(Boolean).join(" - ")].filter((x): x is string => !!x && !!x.trim());
+  };
+
+  const generate = async () => {
+    if (!built || built.blockers.length || !built.lines.length) return;
+    setBusy(true);
+    try {
+      const first = built.details.get(built.lines[0].unitId);
+      const res = await generateFinalInvoice({
+        unitIds: built.lines.map((l) => l.unitId),
+        periodStart: built.lines[0].periodStart,
+        periodEnd: built.lines[0].periodEnd,
+        invoiceDate,
+        billingState: bundle.billing_state,
+        clientToken: bundle.client_token,
+        customerId: bundle.customer_id ?? first?.customer_id ?? null,
+        partyName: bundle.party_name || bundle.name,
+        taxableValue: built.taxable,
+        taxTotal: built.tax,
+        totalValue: built.total,
+      });
+      void logActivity({ module: "Invoicing", action: "create", entityType: "final_invoice", entityId: res.final_invoice_id, entityLabel: res.invoice_no,
+        details: { bundle: bundle.name, sites: built.lines.length, period: `${built.lines[0].periodStart} to ${built.lines[0].periodEnd}`, invoice_date: invoiceDate } });
+      toast.success(`Invoice ${res.invoice_no} generated for ${built.lines.length} sites`);
+      await qc.invalidateQueries({ queryKey: [FINAL_INVOICE_QK] });
+      await qc.invalidateQueries({ queryKey: ["period-status-v1"] });
+      await qc.invalidateQueries({ queryKey: ["invoice-number-series"] });
+      onIssued(res.invoice_no);
+    } catch (e) {
+      toast.error(errorText(e, "Could not generate the invoice"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const issuedDate = mode === "issued" && issuedOn ? issuedOn : invoiceDate;
+  const sheet: TaxInvoiceData | null = built && mode === "issued" && orgQ.data ? (() => {
+    const org = orgQ.data!;
+    const s = built.supplier;
+    const split = built.lines.reduce((t, l) => { const x = taxSplit(l.taxable, built.intra, l.gstOption); return { cgst: t.cgst + x.cgst, sgst: t.sgst + x.sgst, igst: t.igst + x.igst }; }, { cgst: 0, sgst: 0, igst: 0 });
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    return {
+      invoiceNumber: invoiceNo ?? "", invoiceDate: dmy(issuedDate),
+      periodLabel: built.lines.length ? `${dmy(built.lines[0].periodStart)} To ${dmy(built.lines[0].periodEnd)}` : "",
+      company: {
+        name: org.company_name ?? "", registeredAddress: s?.registeredAddress ?? org.registered_address ?? "", corporateAddress: s?.corporateAddress ?? org.corporate_address ?? "",
+        gstin: s?.gstin ?? org.company_gstin ?? "", stateName: s?.stateName ?? org.company_state ?? "", stateCode: s?.stateCode ?? org.company_state_code ?? "",
+        cin: org.cin ?? "", pan: org.pan ?? "", email: org.email ?? "", phone: org.phone ?? "", bankName: org.bank_name ?? "", bankAccountNo: org.bank_account_no ?? "",
+        bankBranch: org.bank_branch ?? "", bankIfsc: org.bank_ifsc ?? "", supplierType: org.supplier_type ?? "", msmeUdyamNo: org.msme_udyam_no ?? "",
+        pfNumber: org.pf_number ?? "", esicNumber: org.esic_number ?? "", declaration: org.invoice_declaration ?? "", note: org.invoice_note ?? "",
+      },
+      party: { name: bundle.party_name || bundle.name, addressLines: partyAddress(), gstin: bundle.client_gstin ?? "", stateName: bundle.billing_state, stateCode: gstinStateCode(bundle.client_gstin ?? "") },
+      lines: built.lines.map((l) => ({
+        id: l.unitId,
+        description: `Security services — ${l.name}${l.sapCode ? ` (${l.sapCode})` : ""}`,
+        hsnSac: org.default_hsn_sac || "998525",
+        quantityLabel: `${l.duties} Duties`,
+        rate: l.duties ? Math.round((l.taxable / l.duties) * 100) / 100 : l.taxable,
+        per: "Duty",
+        amount: l.taxable,
+      })),
+      totalQuantityLabel: `${Math.round(built.lines.reduce((t, l) => t + l.duties, 0) * 10000) / 10000} Duties`,
+      taxableValue: built.taxable,
+      gstEnabled: built.lines.some((l) => l.gstOption !== "none"),
+      cgstRate: built.intra ? 9 : 0, sgstRate: built.intra ? 9 : 0, cgst: r2(split.cgst), sgst: r2(split.sgst),
+      igstRate: built.intra ? 0 : 18, igst: r2(split.igst),
+      roundingOff: r2(built.total - (built.taxable + built.tax)), grandTotal: built.total,
+      banner: `${built.lines.length} sites · site-wise annexure attached`,
+    } satisfies TaxInvoiceData;
+  })() : null;
+
+  const downloadAnnexure = async () => {
+    if (!built) return;
+    const rows = bundleAnnexureRows({ bundle, lines: built.lines, supplierGstin: built.supplier?.gstin ?? orgQ.data?.company_gstin ?? "", invoiceNo: invoiceNo ?? "", invoiceDate: dmy(issuedDate), intraState: built.intra });
+    const columns = Object.keys(rows[0] ?? {}).map((k) => ({ key: k, header: k }));
+    await writeXlsx({ filename: `Annexure_${invoiceNo ?? bundle.name}`, rows, columns });
+  };
+  const downloadTally = async () => {
+    if (!built) return;
+    const lines = built.lines.flatMap((l) => {
+      const part = built.engine.get(l.unitId)?.parts.find((x) => x.taxable > 0);
+      return part ? part.tallyLines : [];
+    });
+    const extraCharges = built.lines.flatMap((l) => built.engine.get(l.unitId)?.parts.find((x) => x.taxable > 0)?.extraCharges ?? []);
+    const addr = partyAddress();
+    const rows = buildTallyVoucherRows({
+      unit: { customer_name: bundle.party_name, name: "", gstin: bundle.client_gstin ?? "", billing_state: bundle.billing_state, billing_address1: addr[0] ?? "", billing_address2: addr[1] ?? "", billing_city: addr[2] ?? "" },
+      companyState: invoiceCompanyState(built.supplier?.stateName, orgQ.data?.company_state),
+      periodStart: built.lines[0].periodStart, periodEnd: built.lines[0].periodEnd,
+      serviceTypeName: "Security Guard", lines, extraCharges,
+      gstOption: built.lines.every((l) => l.gstOption === "none") ? "none" : null,
+      intraState: built.intra, grandTotal: built.total,
+      voucherNo: invoiceNo, partyName: bundle.party_name || bundle.name,
+    });
+    await writeTallyBillingXlsx(`Tally Billing_${invoiceNo ?? bundle.name}`, rows);
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{mode === "generate" ? `Generate one invoice — ${bundle.name}` : `Invoice ${invoiceNo} — ${bundle.name}`}</DialogTitle>
+          <DialogDescription>
+            {mode === "generate"
+              ? "Every ready site is recalculated now with the same engine as its own invoice page and billed on one invoice number."
+              : "Amounts are live (they follow any correction since issue). Print the invoice, download the site-wise annexure or the Tally file."}
+          </DialogDescription>
+        </DialogHeader>
+        {calcQ.isLoading || !built ? (
+          <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Calculating {ids.length} sites…</div>
+        ) : calcQ.error ? (
+          <div className="py-6 text-sm text-destructive">{errorText(calcQ.error, "Could not calculate")}</div>
+        ) : (
+          <div className="space-y-4">
+            {mode === "generate" ? (
+              <>
+                {built.blockers.length ? (
+                  <div className="space-y-1 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
+                    <div className="font-medium text-destructive">Fix these before generating:</div>
+                    <ul className="list-disc pl-5 text-xs">{built.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
+                  </div>
+                ) : null}
+                {pendingCount > 0 ? (
+                  <label className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                    <input type="checkbox" className="mt-0.5 h-4 w-4" checked={readyOnly} onChange={(e) => setReadyOnly(e.target.checked)} />
+                    <span>{pendingCount} site{pendingCount === 1 ? " is" : "s are"} still pending. Generate now for the {built.lines.length} ready site{built.lines.length === 1 ? "" : "s"} only — the pending ones will go on a second invoice of this bundle when they are ready.</span>
+                  </label>
+                ) : null}
+                <div className="flex flex-wrap items-end gap-3">
+                  <div><Label className="text-xs">Invoice date</Label><Input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} className="h-9 w-44" /></div>
+                  <div className="text-sm">Supplier GSTIN <b className="font-mono">{built.supplier?.gstin ?? "—"}</b> · {built.intra ? "CGST + SGST" : "IGST"}</div>
+                </div>
+              </>
+            ) : null}
+            <div className="overflow-x-auto rounded-xl border">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                  <tr><th className="px-3 py-2">Site</th><th className="px-3 py-2">Period</th><th className="px-3 py-2 text-right">Duties</th><th className="px-3 py-2 text-right">Amount</th></tr>
+                </thead>
+                <tbody>
+                  {built.lines.map((l) => (
+                    <tr key={l.unitId} className="border-t">
+                      <td className="px-3 py-1.5" data-label="Site">{l.code} · {l.name}</td>
+                      <td className="px-3 py-1.5 whitespace-nowrap" data-label="Period">{dmy(l.periodStart)} → {dmy(l.periodEnd)}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums" data-label="Duties">{l.duties}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums" data-label="Amount">{fmtMoney(l.taxable)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t bg-muted/20 text-sm">
+                  <tr><td className="px-3 py-1.5" colSpan={3}>Taxable value ({built.lines.length} sites)</td><td className="px-3 py-1.5 text-right font-medium tabular-nums">{fmtMoney(built.taxable)}</td></tr>
+                  <tr><td className="px-3 py-1.5" colSpan={3}>GST</td><td className="px-3 py-1.5 text-right tabular-nums">{fmtMoney(built.tax)}</td></tr>
+                  <tr><td className="px-3 py-1.5 font-semibold" colSpan={3}>Invoice total</td><td className="px-3 py-1.5 text-right font-semibold tabular-nums">{fmtMoney(built.total)}</td></tr>
+                </tfoot>
+              </table>
+            </div>
+            {mode === "issued" ? (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={() => void downloadAnnexure()}><FileSpreadsheet className="mr-1.5 h-4 w-4" /> Site-wise annexure (Excel)</Button>
+                  <Button variant="outline" size="sm" onClick={() => void downloadTally()}><Download className="mr-1.5 h-4 w-4" /> Tally file (one voucher)</Button>
+                </div>
+                {sheet ? <TaxInvoiceSheet data={sheet} /> : null}
+              </>
+            ) : null}
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Close</Button>
+          {mode === "generate" ? (
+            <Button disabled={busy || !built || !!built.blockers.length || !built.lines.length || (pendingCount > 0 && !readyOnly)} onClick={() => void generate()}>
+              {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />}
+              Generate one invoice{built ? ` · ${fmtMoney(built.total)}` : ""}
+            </Button>
+          ) : null}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function BundleEditorDialog({ bundle, allUnits, bundles, onClose }: {
+  bundle: InvoiceBundle | null; allUnits: CharterUnitRow[]; bundles: InvoiceBundle[]; onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const [form, setForm] = useState({
+    name: bundle?.name ?? "", party_name: bundle?.party_name ?? "", party_address: bundle?.party_address ?? "",
+    client_gstin: bundle?.client_gstin ?? "", billing_state: bundle?.billing_state ?? "", deployment: bundle?.deployment ?? "",
+    location_category: bundle?.location_category ?? "", notes: bundle?.notes ?? "",
+  });
+  const [members, setMembers] = useState<string[]>(bundle?.unitIds ?? []);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const unitById = useMemo(() => new Map(allUnits.map((u) => [u.id, u])), [allUnits]);
+  const ownerOf = useMemo(() => {
+    const m = new Map<string, InvoiceBundle>();
+    for (const b of bundles) if (b.id !== bundle?.id) for (const u of b.unitIds) m.set(u, b);
+    return m;
+  }, [bundles, bundle?.id]);
+  const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
+  const candidates = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    if (!term) return [];
+    return allUnits
+      .filter((u) => !members.includes(u.id) && norm(u.billing_state) === norm(form.billing_state))
+      .filter((u) => `${u.code} ${u.name} ${u.customer_name}`.toLowerCase().includes(term))
+      .slice(0, 30);
+  }, [q, allUnits, members, form.billing_state]);
+  const states = useMemo(() => Array.from(new Set(allUnits.map((u) => (u.billing_state ?? "").trim()).filter(Boolean))).sort(), [allUnits]);
+  const gstOk = !form.client_gstin.trim() || isValidGstin(form.client_gstin);
+  const valid = form.name.trim() && form.billing_state.trim() && gstOk;
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const row = {
+        name: form.name.trim(), party_name: form.party_name.trim(), party_address: form.party_address.trim(),
+        client_gstin: form.client_gstin.trim().toUpperCase() || null, billing_state: form.billing_state.trim(),
+        deployment: form.deployment || null, location_category: form.location_category.trim() || null, notes: form.notes.trim(),
+      };
+      let id = bundle?.id;
+      if (id) {
+        const { error } = await db.from("invoice_bundles").update(row).eq("id", id);
+        if (error) throw new Error(error.message);
+      } else {
+        const { data, error } = await db.from("invoice_bundles").insert(row).select("id").single();
+        if (error) throw new Error(error.message);
+        id = (data as { id: string }).id;
+      }
+      const before = new Set(bundle?.unitIds ?? []);
+      const removed = [...before].filter((u) => !members.includes(u));
+      const added = members.filter((u) => !before.has(u));
+      if (removed.length) {
+        const { error } = await db.from("invoice_bundle_units").delete().eq("bundle_id", id).in("unit_id", removed);
+        if (error) throw new Error(error.message);
+      }
+      if (added.length) {
+        // A site moved from another bundle leaves that one (one bundle per site).
+        const { error } = await db.from("invoice_bundle_units").upsert(added.map((unit_id) => ({ unit_id, bundle_id: id })), { onConflict: "unit_id" });
+        if (error) throw new Error(error.message);
+      }
+      toast.success(bundle ? "Bundle saved" : "Bundle created");
+      await qc.invalidateQueries({ queryKey: INVOICE_BUNDLES_QK });
+      onClose();
+    } catch (e) {
+      toast.error(errorText(e, "Could not save the bundle"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!bundle) return;
+    setBusy(true);
+    const { error } = await db.from("invoice_bundles").update({ active: false }).eq("id", bundle.id);
+    setBusy(false);
+    if (error) return toast.error(error.message);
+    await db.from("invoice_bundle_units").delete().eq("bundle_id", bundle.id);
+    toast.success("Bundle switched off — its sites go back to their own invoices");
+    await qc.invalidateQueries({ queryKey: INVOICE_BUNDLES_QK });
+    onClose();
+  };
+
+  const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{bundle ? `Bundle — ${bundle.name}` : "New invoice bundle"}</DialogTitle>
+          <DialogDescription>Sites in a bundle are billed on one invoice each month. A site can be in one bundle only, and only with sites of its own billing state.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2"><Label className="text-xs">Bundle name</Label><Input value={form.name} onChange={(e) => set("name")(e.target.value)} placeholder="e.g. BFL Maharashtra · Permanent · SGL" /></div>
+          <div><Label className="text-xs">Billing state</Label>
+            <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={form.billing_state} disabled={!!bundle && members.length > 0} onChange={(e) => set("billing_state")(e.target.value)}>
+              <option value="">Choose…</option>
+              {states.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+          <div><Label className="text-xs">Client GSTIN on the invoice</Label><Input value={form.client_gstin} onChange={(e) => set("client_gstin")(e.target.value.toUpperCase())} placeholder="27AABCB1518L1ZS" />{!gstOk ? <p className="text-xs text-destructive">Not a valid GSTIN</p> : null}</div>
+          <div><Label className="text-xs">Invoice party name</Label><Input value={form.party_name} onChange={(e) => set("party_name")(e.target.value)} placeholder="Bajaj Finance Limited" /></div>
+          <div className="grid grid-cols-2 gap-2">
+            <div><Label className="text-xs">Deployment</Label>
+              <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={form.deployment} onChange={(e) => set("deployment")(e.target.value)}>
+                <option value="">Any</option><option value="permanent">Permanent</option><option value="temporary">Temporary</option>
+              </select>
+            </div>
+            <div><Label className="text-xs">Location category</Label><Input value={form.location_category} onChange={(e) => set("location_category")(e.target.value)} placeholder="SGL / Non-GL" /></div>
+          </div>
+          <div className="sm:col-span-2"><Label className="text-xs">Invoice party address (blank = the first site's billing address)</Label><Textarea rows={2} value={form.party_address} onChange={(e) => set("party_address")(e.target.value)} /></div>
+          <div className="sm:col-span-2"><Label className="text-xs">Notes</Label><Input value={form.notes} onChange={(e) => set("notes")(e.target.value)} /></div>
+        </div>
+        <div className="space-y-2">
+          <div className="text-sm font-semibold">Sites ({members.length})</div>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={form.billing_state ? `Add a ${form.billing_state} site — search name or CLI code` : "Choose the billing state first"} disabled={!form.billing_state} className="pl-8" />
+          </div>
+          {candidates.length ? (
+            <div className="max-h-48 overflow-y-auto rounded-xl border">
+              {candidates.map((u) => {
+                const other = ownerOf.get(u.id);
+                return (
+                  <button key={u.id} type="button" className="flex w-full items-center gap-2 border-b px-3 py-1.5 text-left text-sm last:border-b-0 hover:bg-muted/40" onClick={() => setMembers((m) => [...m, u.id])}>
+                    <Plus className="h-3.5 w-3.5" /> <span className="min-w-0 flex-1 truncate">{u.code} · {u.name}</span>
+                    {other ? <span className="shrink-0 text-[11px] text-amber-700">moves from {other.name}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          <div className="max-h-72 overflow-y-auto rounded-xl border">
+            {members.length === 0 ? <div className="px-3 py-4 text-sm text-muted-foreground">No sites yet.</div> : members.map((id) => {
+              const u = unitById.get(id);
+              return (
+                <div key={id} className="flex items-center gap-2 border-b px-3 py-1.5 text-sm last:border-b-0">
+                  <span className="min-w-0 flex-1 truncate">{u ? `${u.code} · ${u.name}` : "Site not active"}</span>
+                  <button type="button" className="text-muted-foreground hover:text-destructive" onClick={() => setMembers((m) => m.filter((x) => x !== id))} aria-label="Remove site"><Trash2 className="h-4 w-4" /></button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <DialogFooter className="gap-2">
+          {bundle ? <Button variant="ghost" className="mr-auto text-destructive" disabled={busy} onClick={() => void remove()}>Switch off bundle</Button> : null}
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={busy || !valid} onClick={() => void save()}>{busy ? "Saving…" : "Save bundle"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
