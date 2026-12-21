@@ -73,7 +73,8 @@ export async function computeRateArrears(args: {
     const winTo = args.to < p.end ? args.to : p.end;
     const data = { ...unit.data, revisions: withNewRate(unit.data.revisions, args.resourceId, args.rate, winFrom, winTo) };
     const after = invoiceUnitTaxable(computeInvoiceUnit(data, globals), ctx, unit.extras).taxable;
-    out.push({ period_start: p.start, period_end: p.end, old_amount: r2(before), new_amount: r2(after), amount: r2(after - before) });
+    // Label the days the difference is for (e.g. 15–30 Sep), not the whole invoice period (22-Dec).
+    out.push({ period_start: winFrom, period_end: winTo, old_amount: r2(before), new_amount: r2(after), amount: r2(after - before) });
   }
   return out;
 }
@@ -218,7 +219,7 @@ export async function computePayArrears(args: {
     };
     const before = await run();
     const after = await run((revs) => withNewRate(revs, args.resourceId, args.rate, winFrom, winTo));
-    out.push(...payArrearsFromRows(before, after, p));
+    out.push(...payArrearsFromRows(before, after, { start: winFrom, end: winTo }));
   }
   return out;
 }

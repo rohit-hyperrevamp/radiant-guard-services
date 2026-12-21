@@ -112,7 +112,7 @@ export function ArrearsInvoiceDialog({ invoiceId, onClose }: { invoiceId: string
     },
     lines: inv.lines.map((l) => ({
       id: l.id,
-      description: `Arrears for ${day(l.period_start)} – ${day(l.period_end)}${l.role ? ` (${l.role})` : ""} — rate revision: billed ₹${Number(l.old_amount).toFixed(2)}, revised ₹${Number(l.new_amount).toFixed(2)}`,
+      description: `Arrears for ${day(l.period_start)} to ${day(l.period_end)}${l.role ? ` (${l.role})` : ""} — rate revision (that month's invoice ₹${Number(l.old_amount).toFixed(2)} → ₹${Number(l.new_amount).toFixed(2)})`,
       hsnSac: "998525", quantityLabel: "1", rate: Number(l.amount), per: "Lump sum", amount: Number(l.amount),
     })),
     totalQuantityLabel: "",
