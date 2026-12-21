@@ -260,6 +260,7 @@ function UnitManagerPage() {
     return rankBySearch(filtered, query, (u) => [
         u.code,
         u.name,
+        u.aliasName,
         u.location,
         u.branchLabel,
         u.customerLabel,
@@ -1350,8 +1351,11 @@ export function UnitFormDialog({
                   className="font-mono"
                 />
               </Field>
-              <Field label="Client name" required>
+              <Field label="Client name (real invoice name)" required>
                 <Input value={form.name} onChange={(e) => set("name", e.target.value)} />
+              </Field>
+              <Field label="Nickname (other name people use — searchable)">
+                <Input value={form.aliasName ?? ""} onChange={(e) => set("aliasName", e.target.value)} placeholder="e.g. Pune HO, Hinjewadi gate" />
               </Field>
               <Field label="Client location">
                 <Input value={form.location} onChange={(e) => set("location", e.target.value)} />

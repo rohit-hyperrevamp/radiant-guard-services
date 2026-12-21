@@ -37,6 +37,8 @@ export type CharterUnitRow = {
   id: string;
   code: string;
   name: string;
+  /** Nickname / earlier name (searchable). */
+  alias_name?: string | null;
   location: string;
   branch_id: string | null;
   customer_id: string;
@@ -276,6 +278,7 @@ export function useCharterActiveEmployees(
 
 type SearchableUnit = {
   name?: string | null;
+  alias_name?: string | null;
   code?: string | null;
   customer_name?: string | null;
   customer_code?: string | null;
@@ -293,6 +296,7 @@ function unitHay(u: SearchableUnit): SearchHay {
       u.customer_name,
       u.customer_code,
       u.name,
+      u.alias_name,
       u.code,
       u.location,
       ...(u.contract_codes ?? []),

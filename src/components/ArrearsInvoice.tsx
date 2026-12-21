@@ -1,6 +1,7 @@
 // Arrears invoice (rate revision for months already invoiced): its own number series ARR/<FY>/0001,
 // printed on the normal tax-invoice layout with a highlighted "Arrears — rate revision" banner and one
 // line per closed period, plus the client's payment proof (owner 22-Dec).
+import { unitPartyName } from "@/lib/unit-alias";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -30,7 +31,7 @@ export type ArrearsInvoice = {
 export const ARREARS_INVOICES_QK = "arrears-invoices";
 
 type Party = {
-  id: string; code: string | null; name: string | null; customer_name: string; billing_state: string | null; gstin: string;
+  id: string; code: string | null; name: string | null; real_name_source?: string | null; customer_name: string; billing_state: string | null; gstin: string;
   address: string[];
 };
 
@@ -41,7 +42,7 @@ export function useInvoiceParty(unitId: string | null | undefined) {
     enabled: !!unitId,
     queryFn: async (): Promise<Party | null> => {
       const { data } = await db.from("units")
-        .select("id, code, name, customer_id, gst_number, billing_address1, billing_address2, billing_city, billing_district, billing_state, billing_pincode")
+        .select("id, code, name, real_name_source, customer_id, gst_number, billing_address1, billing_address2, billing_city, billing_district, billing_state, billing_pincode")
         .eq("id", unitId).maybeSingle();
       if (!data) return null;
       const [{ data: cust }, { data: gsts }] = await Promise.all([
@@ -52,7 +53,7 @@ export function useInvoiceParty(unitId: string | null | undefined) {
       const gstin = list.find((g) => (g.state_name ?? "").toLowerCase() === (data.billing_state ?? "").toLowerCase())?.gstin ?? list[0]?.gstin ?? data.gst_number ?? "";
       const c = (cust ?? {}) as Record<string, string | null>;
       return {
-        id: data.id, code: data.code, name: data.name, customer_name: c.name ?? "", billing_state: data.billing_state ?? c.billing_state ?? null, gstin,
+        id: data.id, code: data.code, name: data.name, real_name_source: data.real_name_source ?? null, customer_name: c.name ?? "", billing_state: data.billing_state ?? c.billing_state ?? null, gstin,
         address: [
           data.billing_address1 ?? c.billing_address1 ?? "",
           data.billing_address2 ?? c.billing_address2 ?? "",
@@ -107,7 +108,7 @@ export function ArrearsInvoiceDialog({ invoiceId, onClose }: { invoiceId: string
       declaration: sup.org?.invoice_declaration ?? "", note: sup.org?.invoice_note ?? "",
     },
     party: {
-      name: [sup.party?.customer_name, sup.party?.name].filter(Boolean).join("_"), addressLines: sup.party?.address ?? [],
+      name: unitPartyName(sup.party), addressLines: sup.party?.address ?? [],
       gstin: sup.party?.gstin ?? "", stateName: sup.party?.billing_state ?? "", stateCode: gstinStateCode(sup.party?.gstin ?? "") || "",
     },
     lines: inv.lines.map((l) => ({

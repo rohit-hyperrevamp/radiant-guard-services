@@ -920,7 +920,7 @@ export function FinanceCharter({
       for (const chunkIds of chunkOf(ids, 100)) {
         const { data, error } = await supabase
           .from("units")
-          .select("id, code, name, customer_id, billing_state, billing_address1, billing_address2, billing_city, billing_district, billing_pincode, billing_country")
+          .select("id, code, name, real_name_source, customer_id, billing_state, billing_address1, billing_address2, billing_city, billing_district, billing_pincode, billing_country")
           .in("id", chunkIds);
         if (error) throw new Error(error.message);
         unitRows.push(...((data ?? []) as Record<string, any>[]));

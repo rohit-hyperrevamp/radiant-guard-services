@@ -1,4 +1,5 @@
 import { allocateInvoicePresent, invoiceCapPool, invoicePresentLimit, invoicePoolStrength } from "@/lib/invoice-present-cap";
+import { unitPartyName } from "@/lib/unit-alias";
 import { TempIdNotice } from "@/components/TempIdNotice";
 import { InvoiceAttendanceCard } from "@/components/AttendanceCardSection";
 import { resolveContractDesignation } from "@/lib/designation-match";
@@ -290,7 +291,7 @@ function PayrollUnitPage() {
       const { data: rawUnit } = await supabase
         .from("units")
         .select(
-          "id, code, name, customer_id, epf_cap_enabled, gst_number, zone, branch_sap_code, billing_address1, billing_address2, billing_city, billing_district, billing_state, billing_pincode, billing_country, pt_state" as never,
+          "id, code, name, real_name_source, customer_id, epf_cap_enabled, gst_number, zone, branch_sap_code, billing_address1, billing_address2, billing_city, billing_district, billing_state, billing_pincode, billing_country, pt_state" as never,
         )
         .eq("id", unitId)
         .maybeSingle();
@@ -720,7 +721,7 @@ function PayrollUnitPage() {
         note: orgSettings?.invoice_note ?? "",
       },
       party: {
-        name: [unit?.customer_name, unit?.name].filter(Boolean).join("_"),
+        name: unitPartyName(unit as never),
         addressLines: [
           unit?.billing_address1 ?? unit?.customer?.billing_address1 ?? "",
           unit?.billing_address2 ?? unit?.customer?.billing_address2 ?? "",

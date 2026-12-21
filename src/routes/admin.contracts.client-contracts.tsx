@@ -17,6 +17,7 @@ import {
 import { asFixedLine, asFormulaLine, PAYOUT_CYCLES, PAYOUT_LABEL, payoutOf, salaryLinesFromJson as salaryLinesFromJsonOf, salaryLinesToJson, type PayoutCycle } from "@/lib/salary-structure";
 import { applyCtcPass, refreshBillingAddOns, formulaReferencesBillingBase, isBillingAddOn, isMgmtFeeLine, isRelieverLine, liveAddOnAmount as libLiveAddOnAmount } from "@/lib/contract-billing-addons";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
+import { useUnitAliases } from "@/lib/unit-alias";
 import { applyBillingAddOnRule, applyLineRule, asContractManualAmount, type LineRule, type LineRuleMode } from "@/lib/contract-line-override";
 import { isHiddenAllowanceChoice, mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-names";
 import { unknownFormulaVariables, normalizeOtEsi, esiCeilingDecision, zeroEsiAboveCeiling, type OtEsiSetting } from "@/lib/payroll-calc";
@@ -3390,6 +3391,7 @@ function ClientContractsPage() {
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const unitById = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
+  const aliasesQ = useUnitAliases();
   const customerById = useMemo(
     () => new Map(customers.map((c) => [c.id, c])),
     [customers],
@@ -3494,12 +3496,13 @@ function ClientContractsPage() {
         dueFromAgreement: fromAgreement,
         noExpiry: !!ag?.no_expiry && !ag?.due_date,
         unitName: c.unitName ?? unit?.name ?? "—",
+        unitAlias: aliasesQ.data?.get(c.unitId) ?? "",
         unitCode: c.unitCode ?? unit?.code ?? "",
         orgName: c.orgName ?? org?.name ?? "—",
         orgId: c.orgId ?? org?.id ?? "",
       };
     });
-  }, [items, unitById, customerById, dueQ.data]);
+  }, [items, unitById, customerById, dueQ.data, aliasesQ.data]);
 
   // Renewal window: contracts whose next renewal / expiry date falls between
   // today and six months from today.
@@ -3605,7 +3608,7 @@ function ClientContractsPage() {
       return rankBySearch(
         rows,
         q,
-        (c) => [c.contractCode, c.unitCode, c.unitName, c.orgName, c.prospectCode, c.stateLabel, c.cityLabel, c.description],
+        (c) => [c.contractCode, c.unitCode, c.unitName, (c as { unitAlias?: string }).unitAlias, c.orgName, c.prospectCode, c.stateLabel, c.cityLabel, c.description],
         (c) => contractStatusRank(deriveStatus(c)),
       );
     // Active contracts first, expired last; original order kept within each group (stable sort).

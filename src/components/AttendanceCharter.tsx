@@ -85,6 +85,8 @@ const SCAN_POLL_IDLE_MS = 60_000;
 // ---------------------------------------------------------------------------
 
 export type CharterUnit = {
+  /** Nickname / earlier name (searchable). */
+  alias_name?: string | null;
   id: string;
   code: string;
   name: string;
@@ -477,7 +479,7 @@ export function AttendanceCharter({
   const exportList = useMemo(() => {
     const t = exportSearch.trim().toLowerCase();
     if (!t) return filteredUnits;
-    return rankBySearch(filteredUnits, t, (u) => [u.code, u.name, u.customer_name]);
+    return rankBySearch(filteredUnits, t, (u) => [u.code, u.name, u.alias_name, u.customer_name]);
   }, [filteredUnits, exportSearch]);
   const allChecked = exportList.length > 0 && exportList.every((u) => exportSel.has(u.id));
 

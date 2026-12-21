@@ -561,7 +561,10 @@ export type ReportingOfficer = {
 export type Unit = {
   id: string;
   code: string;
+  /** Main name = the client's real invoice name (their sales register). */
   name: string;
+  /** Nickname / earlier name — searchable, shown beside the main name. */
+  aliasName?: string;
   location: string;
   description: string;
   status: CustomerStatus;
@@ -775,6 +778,7 @@ export function rowToUnit(r: UnitRow): Unit {
     id: r.id,
     code: r.code,
     name: r.name ?? "",
+    aliasName: (r as { alias_name?: string | null }).alias_name ?? "",
     location: r.location ?? "",
     description: r.description ?? "",
     status: r.status,
@@ -866,6 +870,7 @@ export function unitToRow(data: Omit<Unit, "id">) {
   return {
     code,
     name: data.name.trim(),
+    ...(data.aliasName !== undefined ? { alias_name: data.aliasName.trim() || null } : {}),
     location: data.location.trim(),
     description: data.description.trim(),
     status: data.status,

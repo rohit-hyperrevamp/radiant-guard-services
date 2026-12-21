@@ -126,6 +126,7 @@ export function ClientRecordView({ unit: u, onEdit, onBack }: { unit: Unit; onEd
       <div className="grid gap-5 xl:grid-cols-2">
         <FactGroup title="Overview">
           <Fact label="Organization">{org?.name ?? ""}</Fact>
+          <Fact label="Nickname">{u.aliasName ?? ""}</Fact>
           <Fact label="Branch">{branch?.name ?? ""}</Fact>
           <Fact label="Status"><StatusPill active={active}>{active ? "Active" : "Inactive"}{u.isBillable === false ? " · Non-billable" : ""}</StatusPill></Fact>
           <Fact label="Onboarded on">{dateText(u.onboardingDate)}</Fact>

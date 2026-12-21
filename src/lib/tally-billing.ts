@@ -19,6 +19,8 @@ export const TALLY_BILLING_HEADERS = [
 export type TallyBillingParty = {
   code?: string | null;
   name?: string | null;
+  /** Set once the site carries the client's real invoice name: Tally then uses that name alone. */
+  real_name_source?: string | null;
   customer_name?: string | null;
   gstin?: string | null;
   billing_state?: string | null;
@@ -121,7 +123,7 @@ export function buildTallyVoucherRows(args: {
 
   const vchNo = args.voucherNo || tallyVoucherNo(unit.code ?? "", periodStart);
   const vchDate = periodEnd;
-  const partyName = args.partyName || `${unit.customer_name || ""}, ${unit.name || unit.code || ""}`.trim();
+  const partyName = args.partyName || (unit.real_name_source && unit.name ? unit.name : `${unit.customer_name || ""}, ${unit.name || unit.code || ""}`.trim());
 
   const addr1 = unit.billing_address1 || unit.customer?.billing_address1 || "";
   const addr2 = unit.billing_address2 || unit.customer?.billing_address2 || "";
