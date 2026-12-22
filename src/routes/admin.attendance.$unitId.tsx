@@ -2712,14 +2712,27 @@ function MusterRollPage() {
       if (error) throw error;
       return (data ?? []) as unknown as EntryRow[];
     });
-    const savedByKey = new Map(savedRows.map((row) => [attendanceEntryLineKey(row), row]));
+    const exactByKey = new Map(savedRows.map((row) => [attendanceEntryLineKey(row), row]));
+    // The database may settle a line's duty length (0 = default → the contract's
+    // hours), so a saved row is also found by person + role + reliever + date.
+    const looseKey = (r: { candidate_id: string; designation_id: string | null; is_reliever?: boolean | null; entry_date: string }) =>
+      `${r.candidate_id}|${r.designation_id ?? ""}|${r.is_reliever ? 1 : 0}|${r.entry_date}`;
+    const looseByKey = new Map<string, EntryRow>();
+    for (const row of savedRows) {
+      const k = looseKey(row as never);
+      looseByKey.set(k, looseByKey.has(k) ? (null as never) : row);
+    }
+    const savedByKey = {
+      get: (key: string, line?: Parameters<typeof looseKey>[0]) =>
+        exactByKey.get(key) ?? (line ? looseByKey.get(looseKey(line)) ?? undefined : undefined),
+    };
     // Imports collect exactly which line cells were written (with the saved
     // row ids), so replacement removes only stale lines on the dates the file
     // covered — never a just-written row the attendance rules re-classified.
     for (const w of live) {
       w.written?.push(
         ...w.payload.map((r) => ({
-          id: (savedByKey.get(attendanceEntryLineKey(r)) as { id?: string } | undefined)?.id,
+          id: (savedByKey.get(attendanceEntryLineKey(r), r as never) as { id?: string } | undefined)?.id,
           candidate_id: r.candidate_id,
           designation_id: r.designation_id,
           shift_hours: r.shift_hours,
@@ -2732,7 +2745,8 @@ function MusterRollPage() {
     for (const w of live) {
       const lineOf = w.payload[0]!;
       for (const row of w.capped) {
-        const saved = savedByKey.get(attendanceEntryLineKey({ ...lineOf, entry_date: row.entry_date }));
+        const line = { ...lineOf, entry_date: row.entry_date };
+        const saved = savedByKey.get(attendanceEntryLineKey(line), line as never);
         if (!saved || saved.code !== row.code || Number(saved.ot_hours ?? 0) !== row.ot_hours) mismatched += 1;
       }
     }
