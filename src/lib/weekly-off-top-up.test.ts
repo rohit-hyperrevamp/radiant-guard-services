@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { computeAttendanceTotals } from "./payroll-calc";
-import { applyWeeklyOffTopUp, dropAboveFixedDays, weeklyOffCredits, withWeeklyOffCredits, type TopUpEntry } from "./weekly-off-top-up";
+import { applyWeeklyOffTopUp, dropAboveFixedDays, topUpRoles, topUpWithRoles, weeklyOffCredits, withWeeklyOffCredits, type TopUpEntry } from "./weekly-off-top-up";
 
 const CODES = [
   { code: "P", counts_as_present: true, is_paid: true, day_value: 1 },
@@ -289,5 +289,86 @@ describe("Sunday credit is not used up by extra cover (owner 22-Dec, CLI4311)", 
     const credits = weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: roles() });
     expect(credits).toHaveLength(1);
     expect(totalsFor("reg", DEC, withWeeklyOffCredits(entries, credits)).pDays).toBe(26);
+  });
+});
+
+
+// Client MIS rule for "Days minus 4 — 5th Sunday as P" (owner 23-Dec, L&T December MIS).
+describe("Days minus 4 — posts filled first (client MIS rule)", () => {
+  const CODES_PH = [...CODES, { code: "PH", counts_as_present: false, is_paid: true, day_value: 1 }];
+  const fill = (posts = 1) => new Map([[ROLE, { base: 26, posts, fillPosts: true }]]);
+  const SUNDAYS = DEC.filter(sun);
+  const e = (cid: string, d: string, code: string, ot = 0, reliever = false): TopUpEntry => ({ candidate_id: cid, entry_date: d, code, ot_hours: ot, designation_id: ROLE, is_reliever: reliever });
+  const run = (entries: TopUpEntry[], posts = 1) => topUpWithRoles(entries, { periodDates: DEC, codes: CODES_PH, roles: fill(posts) });
+  const tot = (cid: string, entries: TopUpEntry[]) => {
+    const t = computeAttendanceTotals(cid, DEC, entries.filter((x) => x.candidate_id === cid) as never, CODES_PH as never);
+    return { p: t.pDays + t.phDays, ot: t.otDays };
+  };
+  const fullMonth = (cid: string, sundayCode = "WO") => [...DEC_WORK.map((d) => e(cid, d, "P")), ...SUNDAYS.map((d) => e(cid, d, sundayCode))];
+
+  it("whole-month guard, 25 P + 5 WO → 26 (the 5th Sunday)", () => {
+    const r = run(fullMonth("g1"));
+    expect(r.credits).toHaveLength(1);
+    expect(tot("g1", r.entries)).toEqual({ p: 26, ot: 0 });
+  });
+
+  it("a PH-marked Sunday is that Sunday — never a second credit (sheet says 26)", () => {
+    const entries = fullMonth("g1").map((x) => (x.entry_date === "2026-12-20" ? e("g1", x.entry_date, "PH") : x));
+    const r = run(entries);
+    expect(r.credits).toHaveLength(0);
+    expect(tot("g1", r.entries)).toEqual({ p: 26, ot: 0 });
+  });
+
+  it("no 5th Sunday for a guard not posted the whole month, or with an absence", () => {
+    const part = DEC_WORK.slice(0, 19).map((d) => e("g1", d, "P"));
+    expect(run(part).credits).toHaveLength(0);
+    const absent = fullMonth("g2").map((x) => (x.entry_date === DEC_WORK[4] ? e("g2", x.entry_date, "A") : x));
+    const r = run(absent);
+    expect(r.credits).toHaveLength(0);
+    expect(tot("g2", r.entries)).toEqual({ p: 24, ot: 0 });
+  });
+
+  it("25 P + 3 double shifts → 26 + 3 OT (the Sunday still counts)", () => {
+    const entries = fullMonth("g1").map((x, i) => (i < 3 ? e("g1", x.entry_date, "P", 1) : x));
+    expect(tot("g1", run(entries).entries)).toEqual({ p: 26, ot: 3 });
+  });
+
+  it("25 P + every Sunday worked as OT → 26 + 4 (one worked Sunday fills the post)", () => {
+    const r = run(fullMonth("g1").map((x) => (sun(x.entry_date) ? e("g1", x.entry_date, "WO", 1) : x)));
+    expect(r.credits).toHaveLength(0);
+    expect(tot("g1", r.entries)).toEqual({ p: 26, ot: 4 });
+  });
+
+  it("one post: the regular fills 26 first, everyone else's duty is OT", () => {
+    // Regular: 22 P + 4 double shifts; second guard: 13 days (6 P + 7 OT-only).
+    const reg = DEC_WORK.slice(0, 22).map((d, i) => e("g1", d, "P", i < 4 ? 1 : 0));
+    const other = DEC.slice(0, 13).map((d, i) => e("g2", d, i < 6 ? "P" : "", i < 6 ? 0 : 1));
+    const r = run([...reg, ...other]);
+    expect(tot("g1", r.entries)).toEqual({ p: 26, ot: 0 });
+    expect(tot("g2", r.entries)).toEqual({ p: 0, ot: 13 });
+    expect(r.notCounted.filter((x) => x.candidateId === "g2")).toHaveLength(6);
+    expect(r.asPresent.filter((x) => x.candidateId === "g1")).toHaveLength(4);
+  });
+
+  it("a reliever covering an absent regular's days fills the post as working days", () => {
+    const reg = DEC_WORK.slice(0, 19).map((d) => e("g1", d, "P"));
+    const rel = DEC_WORK.slice(19).map((d) => e("r1", d, "", 1, true));
+    const r = run([...reg, ...rel]);
+    expect(tot("g1", r.entries)).toEqual({ p: 19, ot: 0 });
+    expect(tot("r1", r.entries)).toEqual({ p: 6, ot: 0 });
+  });
+
+  it("several posts: each full-month guard gets his 26", () => {
+    const r = run([...fullMonth("g1"), ...fullMonth("g2")], 2);
+    expect(tot("g1", r.entries)).toEqual({ p: 26, ot: 0 });
+    expect(tot("g2", r.entries)).toEqual({ p: 26, ot: 0 });
+  });
+
+  it("topUpRoles marks Days-minus choices only; Fixed 26 keeps the old rule", () => {
+    const res = [{ designation_id: ROLE, quantity: 1, payroll_day_base_id: "m4" }, { designation_id: "other", quantity: 1, payroll_day_base_id: "f26" }];
+    const bases = [{ id: "m4", fixed_days: 4, weekly_off_top_up: true, method: "actual_minus_days" }, { id: "f26", fixed_days: 26, weekly_off_top_up: true, method: "fixed" }];
+    const m = topUpRoles(res, bases, "payroll_day_base_id", 30);
+    expect(m.get(ROLE)).toEqual({ base: 26, posts: 1, fillPosts: true });
+    expect(m.get("other")?.fillPosts).toBeUndefined();
   });
 });
