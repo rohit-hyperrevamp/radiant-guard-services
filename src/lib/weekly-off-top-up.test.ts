@@ -244,3 +244,50 @@ describe("Days minus 4 — 5th Sunday as P (owner 22-Dec, L&T)", () => {
     expect(t.otDays).toBe(5); // 4 Sundays above 26 + 1 marked OT
   });
 });
+
+describe("Sunday credit is not used up by extra cover (owner 22-Dec, CLI4311)", () => {
+  it("regular 25 + Sunday cover + same-day extra + reliever OT: the regular still gets 26", () => {
+    const sundays = DEC.filter(sun);
+    const entries = [
+      ...work("reg", DEC_WORK),
+      ...work("cover", [sundays[1]!]), // covers the regular's weekly off
+      ...work("extra", ["2026-11-30"]), // a second person on a working day
+      ...work("rel", ["2026-11-28", sundays[1]!], true), // reliever OT
+    ];
+    const credits = weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: roles() });
+    expect(credits).toHaveLength(1);
+    expect(credits[0]!.candidateId).toBe("reg");
+    expect(totalsFor("reg", DEC, withWeeklyOffCredits(entries, credits)).pDays).toBe(26);
+  });
+
+  it("an uncovered absence still reduces the credit", () => {
+    const entries = [...work("reg", DEC_WORK.slice(1)), ...work("cover", [DEC.filter(sun)[2]!])];
+    const credits = weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: roles() });
+    expect(totalsFor("reg", DEC, withWeeklyOffCredits(entries, credits)).pDays).toBe(25);
+  });
+
+  it("a guard who worked a Sunday himself has had his Sunday as P, even with absences", () => {
+    const sundays = DEC.filter(sun);
+    const entries = [...work("reg", [...DEC_WORK.slice(0, 15), sundays[0]!]), ...work("other", DEC_WORK.slice(15, 18))];
+    const credits = weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: roles() });
+    expect(credits.filter((c) => c.candidateId === "reg")).toHaveLength(0);
+  });
+
+  it("a worked weekly off (WO + OT) is overtime and does not use up the Sunday as P", () => {
+    const last = DEC.filter(sun).at(-1)!;
+    const entries: TopUpEntry[] = [...work("reg", DEC_WORK), { candidate_id: "reg", entry_date: last, code: "WO", ot_hours: 1, designation_id: ROLE, is_reliever: false }];
+    const credits = weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: roles() });
+    expect(credits).toHaveLength(1);
+    const t = totalsFor("reg", DEC, withWeeklyOffCredits(entries, credits));
+    expect(t.pDays).toBe(26);
+  });
+
+  it("rotating weekly off: Sundays worked, Saturdays off → the 5th weekly off counts as P", () => {
+    const sats = DEC.filter((d) => new Date(`${d}T00:00:00Z`).getUTCDay() === 6).slice(0, 5);
+    const worked = DEC.filter((d) => !sats.includes(d));
+    const entries: TopUpEntry[] = [...work("reg", worked), ...sats.map((d) => ({ candidate_id: "reg", entry_date: d, code: "WO", ot_hours: 0, designation_id: ROLE, is_reliever: false }))];
+    const credits = weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: roles() });
+    expect(credits).toHaveLength(1);
+    expect(totalsFor("reg", DEC, withWeeklyOffCredits(entries, credits)).pDays).toBe(26);
+  });
+});

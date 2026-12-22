@@ -5,7 +5,8 @@
  * the older "Fixed 26 — Sunday top-up" = 26. When the
  * period has fewer working days (period days − Sundays) than that, Sundays fill the gap:
  *
- *   credits = (base − working days) × posts, never pushing the role's worked duties past base × posts.
+ *   credits = (base − working days) × posts, never more than base × posts minus the days the posts
+ *   were covered (working days once per post, Sundays only when their own guard worked them).
  *
  * The credit covers the calendar only, never absences. Each Sunday belongs to the guard who covered
  * that week (most worked days Mon–Sat before it; if nobody worked then, the Mon–Sat after it); a tie
@@ -54,6 +55,9 @@ const addDays = (iso: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
+/** Saved marks that mean a weekly off. */
+const OFF_MARKS = new Set(["WO", "W", "W/O", "WOFF", "OFF"]);
+
 /** Duty a saved entry carries: present code value + Extra Duty. */
 function dutyOf(e: TopUpEntry, codes: Map<string, TopUpCode>): number {
   const c = codes.get(String(e.code ?? "").trim());
@@ -87,9 +91,8 @@ export function weeklyOffCredits(opts: {
     if (base <= 0 || perPost <= 0) continue;
 
     // Worked duty per guard per date on this role (regular and reliever lines together).
-    type Guard = { id: string; reliever: boolean; worked: number; byDate: Map<string, number> };
+    type Guard = { id: string; reliever: boolean; worked: number; byDate: Map<string, number>; presentByDate: Map<string, number>; offMarks: Set<string> };
     const guards = new Map<string, Guard>();
-    let roleWorked = 0;
     for (const e of opts.entries) {
       if (String(e.designation_id ?? "") !== designationId) continue;
       const date = String(e.entry_date).slice(0, 10);
@@ -97,20 +100,21 @@ export function weeklyOffCredits(opts: {
       const duty = dutyOf(e, codes);
       let g = guards.get(e.candidate_id);
       if (!g) {
-        g = { id: e.candidate_id, reliever: true, worked: 0, byDate: new Map() };
+        g = { id: e.candidate_id, reliever: true, worked: 0, byDate: new Map(), presentByDate: new Map(), offMarks: new Set() };
         guards.set(e.candidate_id, g);
       }
       if (duty > 0 && !e.is_reliever) g.reliever = false;
-      if (duty <= 0) continue;
+      if (duty <= 0) {
+        if (OFF_MARKS.has(String(e.code ?? "").trim().toUpperCase())) g.offMarks.add(date);
+        continue;
+      }
       g.worked += duty;
       g.byDate.set(date, (g.byDate.get(date) ?? 0) + duty);
-      roleWorked += duty;
+      const present = duty - (Number(e.ot_hours) || 0);
+      if (present > 0) g.presentByDate.set(date, (g.presentByDate.get(date) ?? 0) + present);
     }
     const workers = Array.from(guards.values()).filter((g) => g.worked > 0);
     if (!workers.length) continue;
-
-    let credits = Math.min(perPost * posts, Math.floor(base * posts - roleWorked + 1e-9));
-    if (credits <= 0) continue;
 
     // Better claim first: more Sundays/days, then regular over reliever, then more worked, then id.
     const better = (a: Guard, b: Guard, av: number, bv: number) =>
@@ -139,6 +143,8 @@ export function weeklyOffCredits(opts: {
     // Sundays each guard may be credited for: owned, and not already worked by them.
     const owned = new Map<string, string[]>();
     for (const s of sundays) {
+      // A Sunday on which every post was worked is not a weekly off to credit (owner 22-Dec).
+      if (workers.filter((w) => (w.byDate.get(s) ?? 0) > 0).length >= posts) continue;
       for (const g of ownersOf(s)) {
         if ((g.byDate.get(s) ?? 0) > 0) continue;
         const list = owned.get(g.id) ?? [];
@@ -146,6 +152,41 @@ export function weeklyOffCredits(opts: {
         owned.set(g.id, list);
       }
     }
+    // How much of the month the posts were covered (owner 22-Dec, CLI4311): each working day at
+    // most once per post, and a Sunday only when the guard whose weekly off it is worked it. A
+    // second person on the same day, someone covering a weekly off, or OT is extra duty — it
+    // never uses up the post's Sunday credit; an absence still does.
+    // A worked weekly off (WO + OT) is overtime, not the Sunday as P: only a Present mark counts
+    // (a reliever's work is all Extra Duty, so any duty counts for him).
+    const sundayWorked = (g: Guard, d: string) => ((g.reliever ? g.byDate : g.presentByDate).get(d) ?? 0) > 0;
+    let covered = 0;
+    for (const d of dates) {
+      if (isSunday(d)) {
+        let own = 0;
+        for (const g of ownersOf(d)) own += sundayWorked(g, d) ? 1 : 0;
+        covered += Math.min(posts, own);
+      } else {
+        let day = 0;
+        for (const g of workers) day += Math.min(1, g.byDate.get(d) ?? 0);
+        covered += Math.min(posts, day);
+      }
+    }
+    let credits = Math.min(perPost * posts, Math.floor(base * posts - covered + 1e-9));
+    if (credits <= 0) continue;
+
+    // A guard who worked a Sunday as P has had his Sunday as P (shown teal) — unless he took a
+    // weekly off on another day instead (rotating offs, e.g. Saturday off, Sunday worked); then
+    // that weekly off is the day credited.
+    const limit = new Map<string, number>();
+    for (const g of workers) {
+      let ownWorked = 0;
+      for (const sd of sundays) if (sundayWorked(g, sd)) ownWorked += 1;
+      const swaps = dates.filter((d) => !isSunday(d) && g.offMarks.has(d) && !(g.byDate.get(d) ?? 0));
+      limit.set(g.id, Math.max(0, perPost - Math.max(0, ownWorked - swaps.length)));
+      if (swaps.length) owned.set(g.id, [...(owned.get(g.id) ?? []), ...swaps]);
+    }
+    for (const [id, list] of owned) if (!limit.get(id)) owned.delete(id);
+
     // Each post earns its own credits: one guard never takes more than the per-post shortfall
     // while another guard on the role still has a covered Sunday.
     const given = new Map<string, number>();
@@ -155,7 +196,7 @@ export function weeklyOffCredits(opts: {
       const anyUnderShare = workers.some((g) => (owned.get(g.id)?.length ?? 0) > 0 && (given.get(g.id) ?? 0) < perPost);
       for (const g of workers) {
         const left = owned.get(g.id)?.length ?? 0;
-        if (!left) continue;
+        if (!left || (given.get(g.id) ?? 0) >= (limit.get(g.id) ?? 0)) continue;
         if (anyUnderShare && (given.get(g.id) ?? 0) >= perPost) continue;
         if (!pick || better(g, pick, left, owned.get(pick.id)!.length)) pick = g;
       }
