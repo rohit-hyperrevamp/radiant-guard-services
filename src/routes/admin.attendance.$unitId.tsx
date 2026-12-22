@@ -4,11 +4,18 @@ import { TempIdNotice } from "@/components/TempIdNotice";
 import { useUnitDesignations } from "@/lib/unit-designations";
 import { roundDutyDays } from "@/lib/duty-days";
 import { mergeAttendanceHourRows } from "@/lib/attendance-excel-rows";
-import { importRowIdentityConflict } from "@/lib/attendance-import-identity";
+import {
+  clearNameMismatch,
+  fetchNameMismatches,
+  nameMismatchQueryKey,
+  saveNameChecks,
+  type NameCheck,
+} from "@/lib/attendance-name-check";
 import { chunkByRowBudget, crossLaneDuplicates, runInLanes, sharedTokenLanes } from "@/lib/attendance-import-batch";
 import { mapPool } from "@/lib/supabase-batch";
 import { UnitDesignationSelect } from "@/components/UnitDesignationSelect";
 import { EmployeeSitesPopover } from "@/components/EmployeeSitesPopover";
+import { NameMismatchFlag } from "@/components/NameMismatchFlag";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -965,6 +972,37 @@ function MusterRollPage() {
     // cached copy from before the edit.
     refetchOnMount: "always",
   });
+  // Sheet rows whose written name / ID is not the employee the ID belongs to ("!" on the row).
+  const nameMismatchQK = nameMismatchQueryKey(unitId, periodStart, periodEnd);
+  const { data: nameMismatchRows = [] } = useQuery({
+    queryKey: nameMismatchQK,
+    queryFn: () => fetchNameMismatches(unitId, periodStart, periodEnd),
+    enabled: Boolean(unitId),
+  });
+  const nameMismatchByCandidate = useMemo(
+    () => new Map(nameMismatchRows.map((r) => [r.candidate_id, r])),
+    [nameMismatchRows],
+  );
+  const recordNameChecks = async (checks: NameCheck[]): Promise<NameCheck[]> => {
+    if (!checks.length) return [];
+    try {
+      const bad = await saveNameChecks({ unitId, periodStart, periodEnd, checks });
+      await queryClient.invalidateQueries({ queryKey: nameMismatchQK });
+      return bad;
+    } catch (e) {
+      toast.warning(`Name check could not be saved: ${errorText(e, "try again")}`);
+      return [];
+    }
+  };
+  const clearNameFlag = async (id: string) => {
+    try {
+      await clearNameMismatch(id);
+      await queryClient.invalidateQueries({ queryKey: nameMismatchQK });
+      toast.success("Marked as the same person");
+    } catch (e) {
+      toast.error(errorText(e, "Could not clear the mark"));
+    }
+  };
   // People added to this period by hand (slot mapping / add line item) before
   // any attendance exists for them. Cleared when the period or unit changes.
   const [manualRosterIds, setManualRosterIds] = useState<Set<string>>(() => new Set<string>());
@@ -3006,6 +3044,12 @@ function MusterRollPage() {
     setVerifyOpen(true);
   };
   const nameList = (names: string[]) => (names.length > 8 ? `${names.slice(0, 8).join(", ")} and ${names.length - 8} more` : names.join(", "));
+  const nameMismatchIssue = (list: NameCheck[]) => ({
+    title: `${list.length} name${list.length === 1 ? "" : "s"} on the sheet don't match the employee ID`,
+    detail: `Saved to the employee who owns the ID and marked "!" on the row — check each one: ${nameList(
+      list.map((c) => `${c.sheetCode ?? "no ID"} "${c.sheetName ?? ""}" → ${c.systemCode ?? ""} ${c.systemName ?? ""}`.trim()),
+    )}.`,
+  });
   const [uploadReadyToContinue, setUploadReadyToContinue] = useState(false);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   // Document-scan state: every photo is auto-cropped, straightened and cleaned
@@ -3335,7 +3379,7 @@ function MusterRollPage() {
   const importSheetPeopleWithoutRoster = async (
     sheetImage: string,
     onlyNames?: string[],
-  ): Promise<{ cells: number; created: number; mapped: number; people: number; unmatched: string[]; flagged: number }> => {
+  ): Promise<{ cells: number; created: number; mapped: number; people: number; unmatched: string[]; flagged: number; nameMismatches: NameCheck[] }> => {
     const canonicalCode = new Map<string, string>();
     for (const c of codes) canonicalCode.set(c.code.toUpperCase(), c.code);
     const validDates = new Set(periodCells.map((c) => c.date));
@@ -3514,6 +3558,19 @@ function MusterRollPage() {
     }
 
     await removeEntriesReplacedByImport({ unitId, periodStart, periodEnd, written, coveredDates });
+    // The sheet's ID decided who each row is; flag rows whose written name (or ID)
+    // is not that employee's, so a person checks them.
+    const nameMismatches = await recordNameChecks(
+      items
+        .filter((it) => it.resolved && it.resolved.matchedBy !== "created")
+        .map((it) => ({
+          candidateId: it.resolved!.candidateId,
+          sheetName: it.emp.name || null,
+          sheetCode: it.emp.employee_code || null,
+          systemName: it.resolved!.name,
+          systemCode: it.resolved!.employeeCode,
+        })),
+    );
     await queryClient.invalidateQueries({ queryKey: entriesQK });
     await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
     if (unclearKeys.size)
@@ -3523,7 +3580,7 @@ function MusterRollPage() {
         return next;
       });
     const flagged = new Set(Array.from(unclearKeys, (k) => k.split("|").slice(0, 2).join("|") + "|" + k.split("|").pop())).size;
-    return { cells, created, mapped, people, unmatched, flagged };
+    return { cells, created, mapped, people, unmatched, flagged, nameMismatches };
   };
 
   const processAttendanceImage = async (imageDataUrl?: string): Promise<string | null> => {
@@ -3597,12 +3654,13 @@ function MusterRollPage() {
         if (!auto.people) {
           throw new Error("No employee rows were detected on that sheet");
         }
-        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}`;
+        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}${auto.nameMismatches.length ? ` · ${auto.nameMismatches.length} name${auto.nameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}`;
         setOcrSummary(autoSummary);
         setUploadReadyToContinue(true);
         void keepScanAsCard({ quiet: true });
         toast.success(autoSummary);
         showVerify("photo", [
+          ...(auto.nameMismatches.length ? [nameMismatchIssue(auto.nameMismatches)] : []),
           ...(auto.created ? [{ title: `${auto.created} new employee${auto.created === 1 ? "" : "s"} created`, detail: "People on the sheet who were not in the system were added. Confirm the names and IDs." }] : []),
           ...(auto.unmatched.length ? [{ title: `${auto.unmatched.length} row${auto.unmatched.length === 1 ? "" : "s"} not saved`, detail: `These rows matched no single employee and were left unchanged: ${nameList(auto.unmatched)}.` }] : []),
           { title: "Nobody on the sheet matched this site's roster", detail: "Check that this sheet belongs to this client and site before submitting." },
@@ -3781,7 +3839,7 @@ function MusterRollPage() {
             "No employee rows could be read from that sheet. Retake the photo in better light and try again.",
           );
         }
-        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}`;
+        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}${auto.nameMismatches.length ? ` · ${auto.nameMismatches.length} name${auto.nameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}`;
         await queryClient.invalidateQueries({ queryKey: entriesQK });
         await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
         setOcrSummary(autoSummary);
@@ -3789,6 +3847,7 @@ function MusterRollPage() {
         void keepScanAsCard({ quiet: true });
         toast.success(autoSummary);
         showVerify("photo", [
+          ...(auto.nameMismatches.length ? [nameMismatchIssue(auto.nameMismatches)] : []),
           ...(auto.created ? [{ title: `${auto.created} new employee${auto.created === 1 ? "" : "s"} created`, detail: "People on the sheet who were not in the system were added. Confirm the names and IDs." }] : []),
           ...(auto.unmatched.length ? [{ title: `${auto.unmatched.length} row${auto.unmatched.length === 1 ? "" : "s"} not saved`, detail: `These rows matched no single employee and were left unchanged: ${nameList(auto.unmatched)}.` }] : []),
           { title: "Nobody on the sheet matched this site's roster", detail: "Check that this sheet belongs to this client and site before submitting." },
@@ -3877,7 +3936,24 @@ function MusterRollPage() {
       // Rows the reader could not match to anyone on the muster are resolved
       // from the sheet itself: match / create the person, map them to this unit
       // and save their attendance — never ask the user to map first.
-      let auto: { cells: number; created: number; mapped: number; people: number; unmatched: string[]; flagged: number } = {
+      // Name check: the sheet's ID decided each row — flag rows whose written
+      // name or ID is not that employee's.
+      const musterNameMismatches = await recordNameChecks(
+        (result.sheet_names ?? [])
+          .filter((n) => candidatesById.has(n.candidate_id))
+          .map((n) => {
+            const m = candidatesById.get(n.candidate_id)!;
+            return {
+              candidateId: n.candidate_id,
+              sheetName: n.name,
+              sheetCode: n.code,
+              systemName: m.emp.full_name ?? null,
+              systemCode: m.emp.employee_code ?? null,
+            };
+          }),
+      );
+      let auto: { cells: number; created: number; mapped: number; people: number; unmatched: string[]; flagged: number; nameMismatches: NameCheck[] } = {
+        nameMismatches: [],
         flagged: 0,
         cells: 0,
         created: 0,
@@ -3889,7 +3965,8 @@ function MusterRollPage() {
         auto = await importSheetPeopleWithoutRoster(sheetImage, result.unmatched_names);
       }
       const stillUnmatched = Math.max(0, result.unmatched_names.length - auto.people);
-      const summary = `${confidentCount + auto.cells} cell${confidentCount + auto.cells === 1 ? "" : "s"} auto-filled · ${uncertainCount + auto.flagged} flagged for review${totalsMismatchPairs.size ? ` · ${totalsMismatchPairs.size} row${totalsMismatchPairs.size === 1 ? "" : "s"} marked for totals review` : ""}${auto.mapped ? ` · mapped ${auto.mapped} employee${auto.mapped === 1 ? "" : "s"} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${stillUnmatched ? ` · ${stillUnmatched} unmatched row${stillUnmatched === 1 ? "" : "s"}` : ""}`;
+      const nameMismatchAll = [...musterNameMismatches, ...auto.nameMismatches];
+      const summary = `${confidentCount + auto.cells} cell${confidentCount + auto.cells === 1 ? "" : "s"} auto-filled · ${uncertainCount + auto.flagged} flagged for review${nameMismatchAll.length ? ` · ${nameMismatchAll.length} name${nameMismatchAll.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}${totalsMismatchPairs.size ? ` · ${totalsMismatchPairs.size} row${totalsMismatchPairs.size === 1 ? "" : "s"} marked for totals review` : ""}${auto.mapped ? ` · mapped ${auto.mapped} employee${auto.mapped === 1 ? "" : "s"} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${stillUnmatched ? ` · ${stillUnmatched} unmatched row${stillUnmatched === 1 ? "" : "s"}` : ""}`;
       setOcrSummary(summary);
       setUploadReadyToContinue(true);
       void keepScanAsCard({ quiet: true });
@@ -3901,6 +3978,7 @@ function MusterRollPage() {
           const names = Array.from(totalsMismatchPairs).map((pk) => pairByKey.get(pk)?.emp.full_name ?? "Unknown");
           issues.push({ title: `Totals don't match for ${totalsMismatchPairs.size} row${totalsMismatchPairs.size === 1 ? "" : "s"}`, detail: `The day totals written on the sheet differ from the marks read: ${nameList(names)}.` });
         }
+        if (nameMismatchAll.length) issues.push(nameMismatchIssue(nameMismatchAll));
         if (stillUnmatched) issues.push({ title: `${stillUnmatched} name${stillUnmatched === 1 ? "" : "s"} not matched`, detail: `Could not tie these sheet rows to an employee: ${nameList(result.unmatched_names)}.` });
         if (auto.unmatched.length) issues.push({ title: `${auto.unmatched.length} row${auto.unmatched.length === 1 ? "" : "s"} not saved`, detail: `These rows matched no single employee and were left unchanged: ${nameList(auto.unmatched)}.` });
         if (auto.created) issues.push({ title: `${auto.created} new employee${auto.created === 1 ? "" : "s"} created`, detail: "People on the sheet who were not in the system were added. Confirm they really work at this site." });
@@ -4181,6 +4259,7 @@ function MusterRollPage() {
         return shiftHoursFor(shiftMap, unitId, designation?.designationId ?? mr?.designationId ?? null, mr?.candidateId ?? null);
       });
 
+      const excelNameChecks: NameCheck[] = [];
       for (let r = headerRowIdx + 1; r < aoa.length; r++) {
         const row = aoa[r] || [];
         if (!row.some((v) => v != null && String(v).trim() !== "")) continue;
@@ -4188,22 +4267,33 @@ function MusterRollPage() {
         let mr: MusterRow | undefined;
         let ambiguous = false;
         let labelCell = "";
+        let sheetCode: string | null = null;
+        let sheetName: string | null = nameCol >= 0 ? String(row[nameCol] ?? "").trim() || null : null;
+        // The employee ID decides who the row is; the name is used only when no ID matches.
         for (let c = 0; c < Math.min(row.length, 6); c++) {
-          const v = row[c];
-          if (v == null) continue;
-          const s = String(v).trim();
+          const s = String(row[c] ?? "").trim();
           if (!s) continue;
           if (!labelCell) labelCell = s;
-          const n = norm(s);
-          if (!n) continue;
-          const hit = matchCell(n);
-          if (hit === "ambiguous") {
-            ambiguous = true;
-            break;
-          }
-          if (hit) {
-            mr = hit;
-            break;
+          if (!sheetCode && /\d{3,}/.test(s)) sheetCode = s;
+          if (!sheetName && /[a-z]{3,}/i.test(s) && !/\d/.test(s)) sheetName = s;
+          const hits = byCode.get(norm(s));
+          if (!hits?.length || mr || ambiguous) continue;
+          if (hits.length > 1) ambiguous = true;
+          else mr = hits[0];
+        }
+        if (!mr && !ambiguous) {
+          for (let c = 0; c < Math.min(row.length, 6); c++) {
+            const n = norm(String(row[c] ?? "").trim());
+            if (!n) continue;
+            const hit = matchCell(n);
+            if (hit === "ambiguous") {
+              ambiguous = true;
+              break;
+            }
+            if (hit) {
+              mr = hit;
+              break;
+            }
           }
         }
         if (ambiguous) {
@@ -4212,13 +4302,15 @@ function MusterRollPage() {
           continue;
         }
         if (mr) {
-          // A mistyped ID can match a different person than the name on the same
-          // row (e.g. 44370 keyed as 44340): never post one guard's days to another.
-          const conflict = importRowIdentityConflict(row, mr, matchCell, nameCol, norm);
-          if (conflict) {
-            unmatchedNames.push(`${labelCell} (${conflict})`);
-            continue;
-          }
+          // A written name that is not this ID's employee is saved to the ID's
+          // employee and flagged "!" on the row for a person to check.
+          excelNameChecks.push({
+            candidateId: mr.candidateId,
+            sheetName,
+            sheetCode,
+            systemName: mr.emp.full_name ?? null,
+            systemCode: mr.emp.employee_code ?? null,
+          });
         }
         if (!mr) {
           // Not on the muster yet — keep the row and resolve the person below.
@@ -4387,6 +4479,14 @@ function MusterRollPage() {
             if (resolved.created) autoCreated += 1;
             else if (resolved.mapped) autoMapped += 1;
             candidatesInSheet.add(resolved.candidateId);
+            if (resolved.matchedBy !== "created")
+              excelNameChecks.push({
+                candidateId: resolved.candidateId,
+                sheetName: person.tokens.find((t) => /[a-z]{3,}/i.test(t) && !/\d/.test(t)) ?? null,
+                sheetCode: person.tokens.find((t) => /\d{3,}/.test(t)) ?? null,
+                systemName: resolved.name,
+                systemCode: resolved.employeeCode,
+              });
             const existing = autoPairs.find(
               (p) =>
                 p.candidateId === resolved.candidateId &&
@@ -4496,7 +4596,8 @@ function MusterRollPage() {
         );
       }
 
-      const summary = `${filled} cell${filled === 1 ? "" : "s"} imported from ${uploadFile.name}${autoMapped ? ` · mapped ${autoMapped} employee${autoMapped === 1 ? "" : "s"} to this unit` : ""}${autoCreated ? ` · created ${autoCreated} new employee${autoCreated === 1 ? "" : "s"}` : ""}${clearedStale ? ` · cleared ${clearedStale} stale entr${clearedStale === 1 ? "y" : "ies"}` : ""}${secondaryDesigRowCount ? ` · ${secondaryDesigRowCount} row${secondaryDesigRowCount === 1 ? "" : "s"} on secondary designation` : ""}${unmatchedNames.length ? ` · ${unmatchedNames.length} unmatched row${unmatchedNames.length === 1 ? "" : "s"}` : ""}${designationsNotOnContract.size ? ` · ${designationsNotOnContract.size} designation${designationsNotOnContract.size === 1 ? "" : "s"} not on contract` : ""}`;
+      const excelNameMismatches = await recordNameChecks(excelNameChecks);
+      const summary = `${filled} cell${filled === 1 ? "" : "s"} imported from ${uploadFile.name}${excelNameMismatches.length ? ` · ${excelNameMismatches.length} name${excelNameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}${autoMapped ? ` · mapped ${autoMapped} employee${autoMapped === 1 ? "" : "s"} to this unit` : ""}${autoCreated ? ` · created ${autoCreated} new employee${autoCreated === 1 ? "" : "s"}` : ""}${clearedStale ? ` · cleared ${clearedStale} stale entr${clearedStale === 1 ? "y" : "ies"}` : ""}${secondaryDesigRowCount ? ` · ${secondaryDesigRowCount} row${secondaryDesigRowCount === 1 ? "" : "s"} on secondary designation` : ""}${unmatchedNames.length ? ` · ${unmatchedNames.length} unmatched row${unmatchedNames.length === 1 ? "" : "s"}` : ""}${designationsNotOnContract.size ? ` · ${designationsNotOnContract.size} designation${designationsNotOnContract.size === 1 ? "" : "s"} not on contract` : ""}`;
       setOcrSummary(summary);
       setUploadReadyToContinue(true);
       void keepScanAsCard({ quiet: true });
@@ -4514,6 +4615,7 @@ function MusterRollPage() {
         }
         const foreign = Array.from(found).filter((c) => !own.has(norm(c)));
         if (found.size && foreign.length === found.size) issues.push({ title: "Client / site ID mismatch", detail: `The sheet mentions ${foreign.join(", ")}, but this page is ${unit?.code ?? "another site"}${unit?.customer_name ? ` (${unit.customer_name})` : ""}. Make sure you uploaded the right file.` });
+        if (excelNameMismatches.length) issues.push(nameMismatchIssue(excelNameMismatches));
         if (unmatchedNames.length) issues.push({ title: `${unmatchedNames.length} name${unmatchedNames.length === 1 ? "" : "s"} not matched`, detail: `Could not tie these rows to an employee: ${nameList(unmatchedNames)}.` });
         if (autoCreated) issues.push({ title: `${autoCreated} new employee${autoCreated === 1 ? "" : "s"} created`, detail: "People in the file who were not in the system were added. Confirm they really work at this site." });
         if (designationsNotOnContract.size) issues.push({ title: "Designations not on contract", detail: `${Array.from(designationsNotOnContract).join(", ")} were saved under each person's primary designation.` });
@@ -5460,41 +5562,31 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 e.target.value = "";
               }}
             />
-            <input
-              id="attendance-pdf-input"
-              type="file"
-              multiple
-              accept="application/pdf,.pdf"
-              className="hidden"
-              onChange={(e) => {
-                onPickUploadFiles(Array.from(e.target.files ?? []));
-                e.target.value = "";
-              }}
-            />
             {!uploadFile ? (
               <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => uploadInputRef.current?.click()}
-                  className="flex w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border bg-muted/30 px-6 py-10 text-sm text-muted-foreground hover:border-primary hover:text-primary"
-                >
-                  <Upload className="h-6 w-6" />
-                  <span>Upload images, PDF or Excel</span>
-                  <span className="text-xs">
-                    Select several files at once · PNG, JPG, HEIC · PDF · XLSX, XLS, CSV
-                  </span>
-                </button>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    onClick={() => document.getElementById("attendance-pdf-input")?.click()}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    data-scan-option="upload"
+                    onClick={() => uploadInputRef.current?.click()}
+                    className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border bg-muted/30 px-4 py-8 text-sm text-muted-foreground transition hover:border-primary hover:text-primary"
                   >
-                    <Upload className="mr-1.5 h-4 w-4" /> Upload PDF
-                  </Button>
-                  <Button variant="outline" className="w-full" onClick={openCameraScan}>
-                    <Camera className="mr-1.5 h-4 w-4" /> Scan with camera
-                  </Button>
+                    <Upload className="h-7 w-7" />
+                    <span className="text-base font-semibold text-foreground">Upload file</span>
+                    <span className="text-center text-xs">
+                      Photos (JPG, PNG, HEIC — several at once), PDF, Excel (XLSX, XLS) or CSV
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    data-scan-option="camera"
+                    onClick={openCameraScan}
+                    className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border bg-muted/30 px-4 py-8 text-sm text-muted-foreground transition hover:border-primary hover:text-primary"
+                  >
+                    <Camera className="h-7 w-7" />
+                    <span className="text-base font-semibold text-foreground">Open camera</span>
+                    <span className="text-center text-xs">Photograph the sheet page by page</span>
+                  </button>
                 </div>
                 <p className="text-[11px] text-muted-foreground">
                   Every photo is automatically straightened, cropped to the sheet and sharpened
@@ -6343,6 +6435,13 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                       doj: mr.emp.doj || "",
                       otOnly: Boolean(mr.otOnly),
                       totalDays: computeTotalsForRow(mr.key, Boolean(mr.otOnly) || Boolean(mr.reliever) || phExcluded.has(String(mr.emp.id)), mr.emp.doj || null).tDays,
+                      nameFlag: nameMismatchByCandidate.has(mr.candidateId) ? (
+                        <NameMismatchFlag
+                          info={nameMismatchByCandidate.get(mr.candidateId)!}
+                          canClear={editable}
+                          onClear={clearNameFlag}
+                        />
+                      ) : undefined,
                     },
               )}
               codeAt={(key, date) => entryMap.get(`${key}|${date}`)?.code || ""}
@@ -6780,7 +6879,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     mr.emp.doj || null,
                   );
                   return [
-                    <tr key={mr.key + "-att"} className={cn(offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) ? "bg-red-50 dark:bg-red-500/10" : backOfficeBilledIds.has(mr.candidateId) && "bg-sky-50 dark:bg-sky-500/10")}>
+                    <tr key={mr.key + "-att"} className={cn(offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) ? "bg-red-50 dark:bg-red-500/10" : nameMismatchByCandidate.has(mr.candidateId) ? "bg-amber-50 dark:bg-amber-500/10" : backOfficeBilledIds.has(mr.candidateId) && "bg-sky-50 dark:bg-sky-500/10")}>
                       <td className={cn(cellBase, "p-1 font-medium", offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-100 dark:bg-red-500/20")} rowSpan={2}>
                         {idx + 1}
                       </td>
@@ -6812,6 +6911,13 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                             </button>
                           ) : (
                             <span className="inline-flex items-center gap-1">
+                              {nameMismatchByCandidate.has(mr.candidateId) ? (
+                                <NameMismatchFlag
+                                  info={nameMismatchByCandidate.get(mr.candidateId)!}
+                                  canClear={editable}
+                                  onClear={clearNameFlag}
+                                />
+                              ) : null}
                               <EmployeeSitesPopover
                                 candidateId={mr.candidateId}
                                 unitId={unitId}
@@ -7051,7 +7157,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         {totals.tDays}
                       </td>
                     </tr>,
-                    <tr key={mr.key + "-ot"}>
+                    <tr key={mr.key + "-ot"} className={cn(nameMismatchByCandidate.has(mr.candidateId) && !offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-amber-50 dark:bg-amber-500/10")}>
                       {periodCells.map((cell) => {
                         const date = cell.date;
                         const isFuture = date > todayStr;

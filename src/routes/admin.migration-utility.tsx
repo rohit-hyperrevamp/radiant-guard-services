@@ -10,6 +10,8 @@ import {
   Loader2,
   Search,
   Wand2,
+  Upload,
+  Camera,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/PageHeader";
@@ -679,28 +681,21 @@ function MigrationUtilityPage() {
             <div>
               <div className="font-display text-base font-bold">Attendance sheet</div>
               <p className="text-sm text-muted-foreground">
-                Choose photos (pick several pages at once), a PDF, or an Excel/CSV file — the sheet is read
+                Upload a file (photos — several pages at once —, PDF, Excel or CSV) or open the camera — the sheet is read
                 automatically. You can also paste rows below.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {[
                 {
-                  key: "images",
-                  label: "Upload photos",
-                  icon: ImageIcon,
-                  accept: "image/*",
-                  multiple: true,
-                },
-                { key: "pdf", label: "Upload PDF", icon: FileText, accept: ".pdf,application/pdf", multiple: true },
-                {
-                  key: "excel",
-                  label: "Upload Excel / CSV",
-                  icon: FileSpreadsheet,
+                  key: "file",
+                  label: "Upload file",
+                  icon: Upload,
                   accept:
-                    ".xlsx,.xlsm,.xlsb,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv",
-                  multiple: true,
+                    "image/*,.pdf,application/pdf,.xlsx,.xlsm,.xlsb,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv",
+                  capture: undefined as "environment" | undefined,
                 },
+                { key: "camera", label: "Open camera", icon: Camera, accept: "image/*", capture: "environment" as const },
               ].map((opt) => (
                 <label
                   key={opt.key}
@@ -712,8 +707,9 @@ function MigrationUtilityPage() {
                   {parsing ? "Reading sheet…" : opt.label}
                   <input
                     type="file"
-                    multiple={opt.multiple}
+                    multiple
                     accept={opt.accept}
+                    capture={opt.capture}
                     className="hidden"
                     disabled={parsing}
                     onChange={(e) => {

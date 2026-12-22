@@ -50,6 +50,8 @@ export type AttendanceOcrResult = {
   rows: AttendanceOcrRow[];
   row_summaries: AttendanceOcrRowSummary[];
   unmatched_names: string[];
+  /** Each matched row's name / ID exactly as written on the sheet (name check). */
+  sheet_names?: Array<{ candidate_id: string; name: string | null; code: string | null }>;
   notes: string;
 };
 

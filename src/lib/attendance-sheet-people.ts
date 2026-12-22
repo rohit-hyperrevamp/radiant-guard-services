@@ -34,6 +34,8 @@ export type ResolvedSheetPerson = {
   mapped: boolean;
   isPrimary: boolean;
   isReliever: boolean;
+  /** How the row found its employee: the sheet's ID wins over the name. */
+  matchedBy: "code" | "name" | "created";
 };
 
 export type AttendanceUnitMapping = {
@@ -298,7 +300,9 @@ export async function resolveSheetPersonForUnit(opts: {
   const codes = tokens.filter(looksLikeCode);
   const names = tokens.filter(looksLikeName).sort((a, b) => b.length - a.length);
 
+  // The employee ID on the sheet decides; the name is used only when no ID matches.
   let found = await findByCodes(codes);
+  const byCode = !!found && found !== "ambiguous";
   if (!found) found = await findByName(names);
   if (found === "ambiguous") {
     // Never pick one of several people, and never create a duplicate.
@@ -322,6 +326,7 @@ export async function resolveSheetPersonForUnit(opts: {
       name: found.full_name || names[0] || "Employee",
       employeeCode: found.employee_code ?? null,
       created: false,
+      matchedBy: byCode ? "code" : "name",
       ...mapping,
     };
   }
@@ -366,6 +371,7 @@ export async function resolveSheetPersonForUnit(opts: {
     name,
     employeeCode: (created as { employee_code: string | null }).employee_code ?? employeeCode,
     created: true,
+    matchedBy: "created",
     ...mapping,
   };
 }

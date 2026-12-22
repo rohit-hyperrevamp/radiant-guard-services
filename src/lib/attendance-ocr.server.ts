@@ -33,13 +33,13 @@ ABSOLUTE RULES:
 1. DAY COLUMN HEADERS FIRST — Read the day-number headers printed across the top of the grid (they often run e.g. 21,22,...,30 then 1,2,...,20 for a 21st-to-20th period). Map every cell you read to the correct date from the provided Dates list by matching that column's day number. Never shift a row left or right: count columns carefully, including blank ones.
 2. VISIBLE DAYS ONLY — Do not emit a cell for a day column that is not printed on the sheet.
 3. NEVER EXTRAPOLATE — Only emit a cell you can actually SEE filled in. Blank cell = no entry. Never pattern-fill or assume continuation. A row that ends early (struck through with a line) stops there.
-4. Identify each printed row by matching its name AND employee_code to the numbered employee list, and output that employee's NUMBER in "e". Never output names or UUIDs. Minor spelling/handwriting differences are fine when the person is clearly the same. If a printed row matches no employee, put its visible name in "u" and emit no cells for it.
+4. Identify each printed row by its PRINTED EMPLOYEE ID first: when the ID printed on the row equals an employee's employee_code, that is the employee — even if the printed name is different — and output that employee's NUMBER in "e". Only when the row has no ID, or its ID matches nobody, match by name (minor spelling/handwriting differences are fine when the person is clearly the same). Never output UUIDs. For every row also copy the name exactly as written into "w" and the ID exactly as written into "i" ("" when none) — a person compares them with the employee list. If a printed row matches no employee by ID or name, put its visible name in "u" and emit no cells for it.
 5. "code" MUST be one of the provided code strings. If a mark is visible but you cannot decide which code it is, output code "" with confident=false so a human corrects it — never guess.
 ${SHEET_MARK_RULES}8. SELF-CHECK BEFORE ANSWERING — For every row, count your own emitted present-type cells and compare with the handwritten totals on the RIGHT of that row (P Days, OT, T Days). If your count does not match P Days, re-read that row's columns and correct it before answering. Report those printed totals in "s" exactly as written.
 9. Confidence — set confident=true when the mark is legible and unambiguous, false when messy, faint or contradictory. Do not mark a cell confident just to finish.
 10. Return ONLY a single JSON object, no markdown fences, no prose, with exactly these keys:
-{"r":[{"e":1,"c":[["YYYY-MM-DD","P",0,"d",true]]}],"s":[{"e":1,"p":26,"o":"8","t":27,"k":true}],"u":[],"n":"visible_days=NN"}
-   - r = per-employee cells; c items are [entry_date, code, ot_amount, ot_unit ("d" duties or "h" hours), confident]. ot_amount 0 when there is no OT.
+{"r":[{"e":1,"w":"name as written","i":"ID as written","c":[["YYYY-MM-DD","P",0,"d",true]]}],"s":[{"e":1,"p":26,"o":"8","t":27,"k":true}],"u":[],"n":"visible_days=NN"}
+   - r = per-employee cells; w / i = the row's name and ID exactly as written; c items are [entry_date, code, ot_amount, ot_unit ("d" duties or "h" hours), confident]. ot_amount 0 when there is no OT.
    - s = printed right-side totals per employee: p=P Days, o=OT total exactly as written (text), t=T Days, k=true only when those totals are clearly legible. Use null for an unreadable total.
    - u = visible names that matched no employee. n = number of visible day columns.`;
 
@@ -411,6 +411,8 @@ async function runAttendanceOcrInternal(
   };
 
   const compactGroups = Array.isArray(output.r) ? output.r : [];
+  /** Each row's name / ID exactly as written, for the name check on the page. */
+  const sheetNames: Array<{ candidate_id: string; name: string | null; code: string | null }> = [];
   /** Lines whose OT the sheet writes in hours — their printed OT total is hours too. */
   const hoursRows = new Set<string>();
   const compactRows: Array<Record<string, unknown>> = [];
@@ -421,6 +423,13 @@ async function runAttendanceOcrInternal(
     const cells = Array.isArray(group) ? group[1] : (group as { c?: unknown } | null)?.c;
     const resolved = resolveNumber(numberValue);
     if (!resolved || !Array.isArray(cells)) continue;
+    if (!Array.isArray(group) && group && typeof group === "object") {
+      const g = group as { w?: unknown; i?: unknown };
+      const written = typeof g.w === "string" ? g.w.trim() : "";
+      const code = g.i == null ? "" : String(g.i).trim();
+      if ((written || code) && !sheetNames.some((x) => x.candidate_id === resolved.id))
+        sheetNames.push({ candidate_id: resolved.id, name: written || null, code: code || null });
+    }
     for (const cell of cells) {
       const isArr = Array.isArray(cell);
       const c = cell as { entry_date?: unknown; code?: unknown; ot?: unknown; confident?: unknown };
@@ -584,6 +593,7 @@ async function runAttendanceOcrInternal(
     rows: cleanedRows,
     row_summaries: summaries,
     unmatched_names: unmatched,
+    sheet_names: sheetNames,
     notes: [notesStr, ...reconcileNotes].filter(Boolean).join(" | "),
   };
 }

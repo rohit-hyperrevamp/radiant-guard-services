@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { CalendarDays, CheckCheck, ChevronLeft, ChevronRight, Clock3, MoreHorizontal, Plus, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,8 @@ export type DayViewRow = {
   /** Vacant contract slot — "Add person". */
   vacant?: boolean;
   totalDays: number;
+  /** "!" when the attendance sheet's name / ID is not this employee's (tap for details). */
+  nameFlag?: ReactNode;
 };
 
 const QUICK_ORDER = ["P", "A", "WO", "HD", "PH", "L", "CL", "SL"];
@@ -261,7 +263,7 @@ const DayCard = memo(function DayCard(p: {
   const otherCode = code && !p.quick.some((q) => q.code === code);
   const initials = (row.name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   return (
-    <li className="rounded-2xl border border-border/70 bg-card p-3 shadow-sm">
+    <li className={cn("rounded-2xl border bg-card p-3 shadow-sm", row.nameFlag ? "border-amber-400 bg-amber-50 dark:bg-amber-500/10" : "border-border/70")}>
       <div className="flex items-center gap-3">
         <span
           className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold"
@@ -271,7 +273,10 @@ const DayCard = memo(function DayCard(p: {
           {code || initials}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold">{row.name || "Unnamed"}</div>
+          <div className="flex min-w-0 items-center gap-1.5">
+            {row.nameFlag}
+            <div className="truncate text-sm font-semibold">{row.name || "Unnamed"}</div>
+          </div>
           <div className="truncate text-xs text-muted-foreground">
             {row.employeeCode || "No ID"} · {row.designation}
           </div>
