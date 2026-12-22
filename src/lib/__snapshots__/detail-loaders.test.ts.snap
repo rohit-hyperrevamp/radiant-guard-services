@@ -289,6 +289,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
         "isRegular": true,
         "joiningDate": "2026-01-01",
         "name": "Asha",
+        "notCounted": null,
         "payrollTotals": {
           "otDays": 0,
           "otHours": 0,
@@ -417,6 +418,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
         "isRegular": true,
         "joiningDate": "2026-01-01",
         "name": "Asha",
+        "notCounted": null,
         "payrollTotals": {
           "otDays": 1,
           "otHours": 1,
@@ -555,6 +557,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
         "isRegular": true,
         "joiningDate": "2026-01-01",
         "name": "Bala",
+        "notCounted": null,
         "payrollTotals": {
           "otDays": 0,
           "otHours": 0,
@@ -663,6 +666,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
         "isRegular": true,
         "joiningDate": "2026-01-01",
         "name": "Chet",
+        "notCounted": null,
         "payrollTotals": {
           "otDays": 0,
           "otHours": 0,
@@ -791,6 +795,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
         "isRegular": true,
         "joiningDate": "2026-01-01",
         "name": "Chet",
+        "notCounted": null,
         "payrollTotals": {
           "otDays": 0,
           "otHours": 0,
@@ -1208,6 +1213,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
     "isPrimary": true,
     "isReliever": false,
     "name": "Asha",
+    "notCounted": null,
     "panNumber": "",
     "pfNumber": "",
     "pt": null,
@@ -1392,6 +1398,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
     "isPrimary": true,
     "isReliever": false,
     "name": "Bala",
+    "notCounted": null,
     "panNumber": "",
     "pfNumber": "",
     "pt": null,
@@ -1529,6 +1536,7 @@ exports[`payroll detail loader > contract payroll rows are unchanged 1`] = `
     "isPrimary": true,
     "isReliever": false,
     "name": "Chet",
+    "notCounted": null,
     "panNumber": "",
     "pfNumber": "",
     "pt": null,
@@ -1703,6 +1711,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
     "isPrimary": true,
     "isReliever": false,
     "name": "Asha",
+    "notCounted": null,
     "panNumber": "",
     "pfNumber": "",
     "pt": {
@@ -1834,6 +1843,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
     "isPrimary": true,
     "isReliever": false,
     "name": "Bala",
+    "notCounted": null,
     "panNumber": "",
     "pfNumber": "",
     "pt": {
@@ -1934,6 +1944,7 @@ exports[`payroll detail loader > own-wage (non-billable) payroll rows are unchan
     "isPrimary": true,
     "isReliever": false,
     "name": "Chet",
+    "notCounted": null,
     "panNumber": "",
     "pfNumber": "",
     "pt": {

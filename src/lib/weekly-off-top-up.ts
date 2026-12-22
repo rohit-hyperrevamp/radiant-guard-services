@@ -245,7 +245,92 @@ export function topUpRoles(
   return roles;
 }
 
-/** One call for engines and pages: the site's entries with its Sunday credits added. */
+export type NotCountedDay = {
+  candidateId: string;
+  designationId: string | null;
+  date: string;
+  /** Duty left out (1 = a whole day; part of an Extra Duty when only part was over). */
+  days: number;
+  /** true = it was Extra Duty (reliever line or OT), false = a Present day. */
+  extraDuty: boolean;
+};
+
+const r4 = (n: number) => Math.round(n * 10000) / 10000;
+
+/**
+ * Duties above the fixed days are neither paid nor billed (owner 22-Dec: "if he works the 27th day,
+ * it only bills for 26 — neither we bill nor we pay"). Per role: each guard's Present days stop at
+ * `base`, and the role's duties (Present + reliever Extra Duty) stop at `base × posts`. The latest
+ * days go first, reliever days before a regular guard's. A regular guard's OT-row Extra Duty (a
+ * double shift on a day he also worked) is not a day and is left alone. Returns the entries with
+ * those duties taken out, and the list of what was left out so payroll / invoice / sheet can show it.
+ */
+export function dropAboveFixedDays<E extends TopUpEntry>(
+  entries: E[],
+  opts: { periodDates: string[]; codes: TopUpCode[]; roles: Map<string, TopUpRole> },
+): { entries: E[]; notCounted: NotCountedDay[] } {
+  const codes = new Map(opts.codes.map((c) => [String(c.code).trim(), c]));
+  const inPeriod = new Set(opts.periodDates);
+  const presentOf = (e: TopUpEntry) => {
+    const c = codes.get(String(e.code ?? "").trim());
+    return c && c.counts_as_present ? (c.day_value == null || Number.isNaN(Number(c.day_value)) ? 1 : Number(c.day_value)) : 0;
+  };
+  // Work on copies of the rows we may change.
+  const out = entries.map((e) => ({ ...e }));
+  const notCounted: NotCountedDay[] = [];
+  const takePresent = (e: E) => {
+    const v = presentOf(e);
+    notCounted.push({ candidateId: e.candidate_id, designationId: e.designation_id ?? null, date: e.entry_date, days: v, extraDuty: false });
+    (e as TopUpEntry).code = "";
+    return v;
+  };
+  const takeEd = (e: E, upTo: number) => {
+    const ot = Number(e.ot_hours) || 0;
+    const v = Math.min(ot, upTo);
+    if (v <= 0) return 0;
+    notCounted.push({ candidateId: e.candidate_id, designationId: e.designation_id ?? null, date: e.entry_date, days: r4(v), extraDuty: true });
+    (e as TopUpEntry).ot_hours = r4(ot - v);
+    return v;
+  };
+  const latestFirst = (a: E, b: E) => (a.entry_date < b.entry_date ? 1 : a.entry_date > b.entry_date ? -1 : 0);
+
+  for (const [did, role] of opts.roles) {
+    const mine = out.filter((e) => (e.designation_id ?? null) === did && inPeriod.has(e.entry_date));
+    if (!mine.length) continue;
+    // 1. Each guard's Present days stop at base.
+    const byGuard = new Map<string, E[]>();
+    for (const e of mine) if (presentOf(e) > 0) (byGuard.get(e.candidate_id) ?? byGuard.set(e.candidate_id, []).get(e.candidate_id)!).push(e);
+    for (const list of byGuard.values()) {
+      let present = list.reduce((a, e) => a + presentOf(e), 0);
+      for (const e of [...list].sort(latestFirst)) {
+        if (present - presentOf(e) < role.base - 1e-9) break;
+        present -= takePresent(e);
+      }
+    }
+    // 2. The role's duties stop at base × posts: reliever days first, then regular days, latest first.
+    const cap = role.base * Math.max(1, role.posts);
+    const relieverEd = mine.filter((e) => e.is_reliever);
+    let total = mine.reduce((a, e) => a + presentOf(e) + (e.is_reliever ? Number(e.ot_hours) || 0 : 0), 0);
+    if (total <= cap + 1e-9) continue;
+    for (const e of [...relieverEd].sort(latestFirst)) {
+      if (total <= cap + 1e-9) break;
+      if (presentOf(e) > 0 && total - presentOf(e) >= cap - 1e-9) total -= takePresent(e);
+      if (total > cap + 1e-9) total -= takeEd(e, total - cap);
+    }
+    for (const e of mine.filter((x) => !x.is_reliever && presentOf(x) > 0).sort(latestFirst)) {
+      if (total - presentOf(e) < cap - 1e-9) break;
+      total -= takePresent(e);
+    }
+  }
+  if (!notCounted.length) return { entries, notCounted };
+  // Rows left with no code and no Extra Duty are dropped entirely.
+  return {
+    entries: out.filter((e) => String(e.code ?? "").trim() !== "" || (Number(e.ot_hours) || 0) > 0) as E[],
+    notCounted,
+  };
+}
+
+/** One call for engines and pages: duties above the fixed days left out, then Sunday credits added. */
 export function applyWeeklyOffTopUp<E extends TopUpEntry>(
   entries: E[],
   opts: {
@@ -255,9 +340,28 @@ export function applyWeeklyOffTopUp<E extends TopUpEntry>(
     dayBases: DayBaseRow[];
     dayBaseColumn: "payroll_day_base_id" | "billing_day_base_id";
   },
-): { entries: E[]; credits: WeeklyOffCredit[] } {
+): { entries: E[]; credits: WeeklyOffCredit[]; notCounted: NotCountedDay[]; changed: boolean } {
   const roles = topUpRoles(opts.resources, opts.dayBases, opts.dayBaseColumn);
-  if (!roles.size) return { entries, credits: [] };
-  const credits = weeklyOffCredits({ entries, periodDates: opts.periodDates, codes: opts.codes, roles });
-  return { entries: withWeeklyOffCredits(entries, credits, presentCodeFor(opts.codes)), credits };
+  if (!roles.size) return { entries, credits: [], notCounted: [], changed: false };
+  const dropped = dropAboveFixedDays(entries, { periodDates: opts.periodDates, codes: opts.codes, roles });
+  const credits = weeklyOffCredits({ entries: dropped.entries, periodDates: opts.periodDates, codes: opts.codes, roles });
+  return {
+    entries: credits.length ? withWeeklyOffCredits(dropped.entries, credits, presentCodeFor(opts.codes)) : dropped.entries,
+    credits,
+    notCounted: dropped.notCounted,
+    changed: credits.length > 0 || dropped.notCounted.length > 0,
+  };
+}
+
+/** Not-counted duty per guard line (candidate|designation), for payroll / invoice rows. */
+export function notCountedByLine(list: NotCountedDay[]): Map<string, { days: number; dates: string[] }> {
+  const m = new Map<string, { days: number; dates: string[] }>();
+  for (const d of list) {
+    const k = `${d.candidateId}|${d.designationId ?? ""}`;
+    const cur = m.get(k) ?? { days: 0, dates: [] };
+    cur.days = r4(cur.days + d.days);
+    if (!cur.dates.includes(d.date)) cur.dates.push(d.date);
+    m.set(k, cur);
+  }
+  return m;
 }

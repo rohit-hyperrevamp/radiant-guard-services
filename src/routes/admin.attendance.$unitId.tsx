@@ -1,4 +1,4 @@
-import { weeklyOffCredits, type TopUpCode, type TopUpEntry } from "@/lib/weekly-off-top-up";
+import { dropAboveFixedDays, weeklyOffCredits, type TopUpCode, type TopUpEntry } from "@/lib/weekly-off-top-up";
 import { isDutyHours, normShift } from "@/lib/shift-resources";
 import { computeAttendanceTotals, type AttendanceCodeLike, type AttendanceEntryLike } from "@/lib/payroll-calc";
 import { TempIdNotice } from "@/components/TempIdNotice";
@@ -5002,24 +5002,35 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       const b = r.payrollDayBase;
       if (b?.weeklyOffTopUp && Number(b.fixedDays) > 0) roles.set(r.designationId, { base: Number(b.fixedDays), posts: Math.max(1, r.quantity) });
     }
-    const out = new Map<string, { days: number; dates: string[] }>();
+    const out = new Map<string, { days: number; dates: string[]; notCounted: number; notCountedDates: string[] }>();
     if (!roles.size) return out;
     const saved = entries as unknown as Array<TopUpEntry & { shift_hours?: number | null }>;
-    const credits = weeklyOffCredits({
-      entries: saved,
-      periodDates: periodCells.map((c) => c.date),
-      codes: Array.from(codeMap.values()) as TopUpCode[],
-      roles,
-    });
-    for (const c of credits) {
+    const periodDates = periodCells.map((c) => c.date);
+    const codeList = Array.from(codeMap.values()) as TopUpCode[];
+    // Same order as payroll / invoice: duty above the fixed days left out, then Sunday credits.
+    const dropped = dropAboveFixedDays(saved, { periodDates, codes: codeList, roles });
+    const credits = weeklyOffCredits({ entries: dropped.entries, periodDates, codes: codeList, roles });
+    const keyFor = (cid: string, did: string | null, reliever: boolean) => {
       const line =
-        saved.find((e) => e.candidate_id === c.candidateId && (e.designation_id ?? null) === c.designationId && Boolean(e.is_reliever) === c.extraDuty) ??
-        saved.find((e) => e.candidate_id === c.candidateId && (e.designation_id ?? null) === c.designationId);
-      const rk = rowKey(c.candidateId, c.designationId, lineVariant(line?.shift_hours ?? 0, c.extraDuty));
-      const cur = out.get(rk) ?? { days: 0, dates: [] };
+        saved.find((e) => e.candidate_id === cid && (e.designation_id ?? null) === did && Boolean(e.is_reliever) === reliever) ??
+        saved.find((e) => e.candidate_id === cid && (e.designation_id ?? null) === did);
+      return rowKey(cid, did, lineVariant(line?.shift_hours ?? 0, reliever));
+    };
+    const slot = (rk: string) => {
+      const cur = out.get(rk) ?? { days: 0, dates: [], notCounted: 0, notCountedDates: [] };
+      out.set(rk, cur);
+      return cur;
+    };
+    for (const c of credits) {
+      const cur = slot(keyFor(c.candidateId, c.designationId, c.extraDuty));
       cur.days += 1;
       cur.dates.push(c.date);
-      out.set(rk, cur);
+    }
+    for (const d of dropped.notCounted) {
+      const entry = saved.find((e) => e.candidate_id === d.candidateId && (e.designation_id ?? null) === d.designationId && e.entry_date === d.date);
+      const cur = slot(keyFor(d.candidateId, d.designationId, Boolean(entry?.is_reliever)));
+      cur.notCounted = roundDutyDays(cur.notCounted + d.days);
+      cur.notCountedDates.push(d.date);
     }
     return out;
   }, [contractDesignations, entries, periodCells, codeMap]);
@@ -5053,12 +5064,16 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     // The shared total counts paid weekly offs inside Present; the sheet shows them in their own WO column.
     const basePDays = woAsPresent ? Math.round((t.pDays - woDays) * 100) / 100 : t.pDays;
     // Sunday top-up: a regular line's credit is a Present day, a reliever line's is Extra Duty.
-    const credit = sundayCreditByRow.get(rk)?.days ?? 0;
+    // Duty above the fixed days is not counted (shown as "not counted"), same as payroll / invoice.
+    const topUp = sundayCreditByRow.get(rk);
+    const credit = topUp?.days ?? 0;
+    const notCounted = topUp?.notCounted ?? 0;
     const creditIsEd = parseVariant(rk.split("|")[2]).reliever;
-    const pDays = credit && !creditIsEd ? Math.round((basePDays + credit) * 100) / 100 : basePDays;
-    const otDays = credit && creditIsEd ? roundDutyDays(t.otDays + credit) : t.otDays;
-    const tDays = credit ? roundDutyDays(t.tDays + credit) : t.tDays;
-    return { pDays, woDays, otHours: otDays, otDays, phDays: t.phDays, tDays, sundayCredit: credit };
+    const edLine = creditIsEd || edOnlyLine;
+    const pDays = Math.max(0, Math.round((basePDays + (edLine ? 0 : credit - notCounted)) * 100) / 100);
+    const otDays = Math.max(0, roundDutyDays(t.otDays + (edLine ? credit - notCounted : 0)));
+    const tDays = Math.max(0, roundDutyDays(t.tDays + credit - notCounted));
+    return { pDays, woDays, otHours: otDays, otDays, phDays: t.phDays, tDays, sundayCredit: credit, notCounted };
   };
 
   const principalEmployer = unit
@@ -7192,13 +7207,21 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         {totals.phDays}
                       </td>
                       <td
-                        className={cn(cellBase, "p-1 font-semibold", totals.sundayCredit ? "bg-teal-50 dark:bg-teal-500/10" : "")}
+                        className={cn(cellBase, "p-1 font-semibold", totals.notCounted ? "bg-rose-50 dark:bg-rose-500/10" : totals.sundayCredit ? "bg-teal-50 dark:bg-teal-500/10" : "")}
                         rowSpan={2}
-                        title={totals.sundayCredit ? `Includes ${totals.sundayCredit} Sunday credit (Fixed 26 — Sunday top-up): ${(sundayCreditByRow.get(mr.key)?.dates ?? []).join(", ")}` : undefined}
+                        title={totals.sundayCredit && !totals.notCounted ? `Includes ${totals.sundayCredit} Sunday credit (Fixed 26 — Sunday top-up): ${(sundayCreditByRow.get(mr.key)?.dates ?? []).join(", ")}` : undefined}
                       >
                         {totals.tDays}
                         {totals.sundayCredit ? (
                           <span className="block text-[10px] font-medium text-teal-700 dark:text-teal-300">+{totals.sundayCredit} Sun</span>
+                        ) : null}
+                        {totals.notCounted ? (
+                          <span
+                            className="block text-[10px] font-medium text-rose-700 dark:text-rose-300"
+                            title={`Above the fixed days — not paid or billed: ${(sundayCreditByRow.get(mr.key)?.notCountedDates ?? []).join(", ")}`}
+                          >
+                            {totals.notCounted} not counted
+                          </span>
                         ) : null}
                       </td>
                     </tr>,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { computeAttendanceTotals } from "./payroll-calc";
-import { weeklyOffCredits, withWeeklyOffCredits, type TopUpEntry } from "./weekly-off-top-up";
+import { applyWeeklyOffTopUp, dropAboveFixedDays, weeklyOffCredits, withWeeklyOffCredits, type TopUpEntry } from "./weekly-off-top-up";
 
 const CODES = [
   { code: "P", counts_as_present: true, is_paid: true, day_value: 1 },
@@ -114,5 +114,64 @@ describe("Fixed 26 — Sunday top-up", () => {
   it("roles without the top-up are untouched", () => {
     const entries = work("g1", DEC_WORK);
     expect(weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: new Map() })).toHaveLength(0);
+  });
+});
+
+describe("Fixed 26 — days above 26 are not counted (owner 22-Dec)", () => {
+  // 31-day period with 4 Sundays: 27 working days.
+  const JAN = range("2026-12-21", "2027-01-20");
+  const JAN_WORK = JAN.filter((d) => !sun(d));
+
+  it("a guard who works 27 days is paid and billed 26; the latest day is not counted", () => {
+    expect(JAN_WORK.length).toBe(27);
+    const e = work("g", JAN_WORK);
+    const r = dropAboveFixedDays(e, { periodDates: JAN, codes: CODES, roles: roles() });
+    expect(r.notCounted).toEqual([{ candidateId: "g", designationId: ROLE, date: JAN_WORK[26], days: 1, extraDuty: false }]);
+    const t = totalsFor("g", JAN, r.entries);
+    expect(t.pDays).toBe(26);
+    expect(t.otDays).toBe(0);
+  });
+
+  it("worked Sundays too: everything above 26 is left out, and no credit is added", () => {
+    const e = work("g", JAN);
+    const r = applyWeeklyOffTopUp(e, {
+      periodDates: JAN,
+      codes: CODES,
+      resources: [{ designation_id: ROLE, quantity: 1, payroll_day_base_id: "b" }],
+      dayBases: [{ id: "b", fixed_days: 26, weekly_off_top_up: true }],
+      dayBaseColumn: "payroll_day_base_id",
+    });
+    expect(r.notCounted.reduce((a, d) => a + d.days, 0)).toBe(5);
+    expect(r.credits).toEqual([]);
+    expect(totalsFor("g", JAN, r.entries).tDays).toBe(26);
+  });
+
+  it("regular 26 + reliever 3: the reliever's days are left out first", () => {
+    const e = [...work("reg", JAN_WORK.slice(0, 26)), ...work("rel", JAN_WORK.slice(24, 27), true)];
+    const r = dropAboveFixedDays(e, { periodDates: JAN, codes: CODES, roles: roles() });
+    expect(r.notCounted.every((d) => d.candidateId === "rel")).toBe(true);
+    expect(r.notCounted.reduce((a, d) => a + d.days, 0)).toBe(3);
+    expect(totalsFor("reg", JAN, r.entries).tDays).toBe(26);
+  });
+
+  it("two posts: each guard stops at 26, the role at 52", () => {
+    const e = [...work("a", JAN_WORK), ...work("b", JAN_WORK.slice(0, 20))];
+    const r = dropAboveFixedDays(e, { periodDates: JAN, codes: CODES, roles: roles(26, 2) });
+    expect(totalsFor("a", JAN, r.entries).tDays).toBe(26);
+    expect(totalsFor("b", JAN, r.entries).tDays).toBe(20);
+  });
+
+  it("a short month with 25 working days still gets its Sunday credit after the check", () => {
+    const e = work("g", DEC_WORK);
+    const r = applyWeeklyOffTopUp(e, {
+      periodDates: DEC,
+      codes: CODES,
+      resources: [{ designation_id: ROLE, quantity: 1, billing_day_base_id: "b" }],
+      dayBases: [{ id: "b", fixed_days: 26, weekly_off_top_up: true }],
+      dayBaseColumn: "billing_day_base_id",
+    });
+    expect(r.notCounted).toEqual([]);
+    expect(r.credits.length).toBe(1);
+    expect(totalsFor("g", DEC, r.entries).tDays).toBe(26);
   });
 });

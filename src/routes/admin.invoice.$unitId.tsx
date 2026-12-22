@@ -1450,6 +1450,23 @@ function PayrollUnitPage() {
         </div>
 
         {!error && (<>
+        {(() => {
+          // Fixed 26 — Sunday top-up: duty worked above the fixed days is not billed (owner 22-Dec).
+          const over = rows.filter((r) => (r as { notCounted?: { days: number } | null }).notCounted?.days);
+          if (!over.length) return null;
+          const days = over.reduce((a, r) => a + ((r as { notCounted?: { days: number } | null }).notCounted?.days ?? 0), 0);
+          return (
+            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+              <span className="font-semibold">{formatDutyQty(days)} duty above the fixed days — not billed.</span>{" "}
+              {over
+                .map((r) => {
+                  const nc = (r as { notCounted?: { days: number; dates: string[] } | null }).notCounted!;
+                  return `${r.name} ${formatDutyQty(nc.days)} (${nc.dates.map((d) => d.slice(8, 10) + "-" + d.slice(5, 7)).join(", ")})`;
+                })
+                .join(" · ")}
+            </div>
+          );
+        })()}
         <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Days billed" value={formatDutyQty(totals.tDays)} />
           <Stat

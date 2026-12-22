@@ -1935,7 +1935,17 @@ function PayrollUnitPage() {
                   <td className="px-4 py-3 text-left tabular-nums">{formatDutyDays(r.totals.pDays)}</td>
                   {showExtraDutyDays && <td className="px-4 py-3 text-left tabular-nums">{formatDutyDays(r.totals.otDays)}</td>}
                   {showPhDays && <td className="px-4 py-3 text-left tabular-nums">{formatDutyDays(r.totals.phDays)}</td>}
-                  <td className="px-4 py-3 text-left tabular-nums font-medium">{r.totals.tDays}</td>
+                  <td className="px-4 py-3 text-left tabular-nums font-medium">
+                    {r.totals.tDays}
+                    {r.notCounted?.days ? (
+                      <span
+                        className="ml-1.5 rounded bg-rose-100 px-1 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
+                        title={`Worked above the fixed days — not paid (Fixed 26 — Sunday top-up): ${r.notCounted.dates.join(", ")}`}
+                      >
+                        +{r.notCounted.days} not counted
+                      </span>
+                    ) : null}
+                  </td>
                   {earningCols.map((n) => (
                     <td key={`${r.rowKey}-e-${n}`} className="px-4 py-3 text-left tabular-nums">
                       {r.wages ? fmtINR(lookupAmount(r.wages.components as NamedAmount[], n)) : "—"}

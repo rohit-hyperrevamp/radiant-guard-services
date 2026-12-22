@@ -245,7 +245,7 @@ export async function fetchLiveContractDeductions(args: {
     dayBases: (pdbs ?? []) as unknown as Record<string, unknown>[],
     dayBaseColumn: "payroll_day_base_id",
   });
-  if (topped.credits.length) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
+  if (topped.changed) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
 
   const rows: LiveDeductionRow[] = [];
   for (const c of roster) {

@@ -1,4 +1,4 @@
-import { applyWeeklyOffTopUp, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
+import { applyWeeklyOffTopUp, notCountedByLine, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { checkedQueryData } from "@/lib/finance-source";
 import { isPayrollReconciliationItem } from "@/lib/payroll-reconciliation";
 /**
@@ -319,6 +319,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
   }
 
   // "Fixed 26 — Sunday top-up" (billing days choice): same credits as payroll's calculation.
+  let notCountedLine = new Map<string, { days: number; dates: string[] }>();
   {
     const topped = applyWeeklyOffTopUp(entries as unknown as TopUpEntry[], {
       periodDates,
@@ -327,7 +328,8 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       dayBases: g.bdbs as Record<string, unknown>[],
       dayBaseColumn: "billing_day_base_id",
     });
-    if (topped.credits.length) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
+    if (topped.changed) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
+    notCountedLine = notCountedByLine(topped.notCounted);
   }
 
   const pdbMap = new Map<string, DayBase>(g.pdbs.map((p) => [String(p.id), toBase(p)]));
@@ -602,6 +604,8 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       invoicePresentCap: line.invoicePresentCap,
       contractDesignationId: line.contractDesignationId,
       totals,
+      /** Fixed 26 — Sunday top-up: duty above the fixed days, not billed (shown once per guard, last rate window). */
+      notCounted: !rateWindow || rateWindow.last ? notCountedLine.get(`${p.candidateId}|${p.designationId ?? ""}`) ?? null : null,
       /** Whole Extra Duty days on this line (contract switch invoice_whole_ed_day_rate). */
       wholeEdDays: wholeExtraDutyDays(lineEntries as ExtraDutyOrigin[]),
       /** Whole extra shifts on Present days (contract setting invoice_double_shift_2x). */

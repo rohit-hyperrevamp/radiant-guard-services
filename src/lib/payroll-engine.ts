@@ -1,4 +1,4 @@
-import { applyWeeklyOffTopUp, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
+import { applyWeeklyOffTopUp, notCountedByLine, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { checkedQueryData } from "@/lib/finance-source";
 import { applySavedPayrollMonthlyCaps, payrollLineSignature, type PayrollContractIssue } from "@/lib/payroll-contract-rules";
 import { isPayrollReconciliationItem } from "@/lib/payroll-reconciliation";
@@ -654,6 +654,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
 
   // "Fixed 26 — Sunday top-up" roles: Sundays fill a short calendar up to the fixed days, added as
   // virtual duties (regular = Present, reliever = Extra Duty) — same calculation as the invoice.
+  let notCountedLine = new Map<string, { days: number; dates: string[] }>();
   {
     const topped = applyWeeklyOffTopUp(entries as unknown as TopUpEntry[], {
       periodDates,
@@ -662,7 +663,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       dayBases: (pdbs ?? []) as Record<string, unknown>[],
       dayBaseColumn: "payroll_day_base_id",
     });
-    if (topped.credits.length) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
+    if (topped.changed) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
+    notCountedLine = notCountedByLine(topped.notCounted);
   }
 
   const issuesByShiftKey = new Map<string, PayrollContractIssue[]>();
@@ -1095,6 +1097,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       // Reliever badge mirrors attendance: only lines whose entries are marked reliever.
       isReliever: lineEntries.length > 0 && lineEntries.every((e) => !!(e as { is_reliever?: boolean | null }).is_reliever),
       totals,
+      /** Fixed 26 — Sunday top-up: duty above the fixed days, neither paid nor billed (shown, not counted). */
+      notCounted: notCountedLine.get(`${p.candidateId}|${p.designationId ?? ""}`) ?? null,
       wages,
       // Earned share of periodic salary lines: kept on the payslip snapshot, paid at cycle end.
       recoveries: [] as RecoveryRecord[],
