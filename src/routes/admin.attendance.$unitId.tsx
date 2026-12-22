@@ -2714,9 +2714,10 @@ function MusterRollPage() {
     });
     const exactByKey = new Map(savedRows.map((row) => [attendanceEntryLineKey(row), row]));
     // The database may settle a line's duty length (0 = default → the contract's
-    // hours), so a saved row is also found by person + role + reliever + date.
-    const looseKey = (r: { candidate_id: string; designation_id: string | null; is_reliever?: boolean | null; entry_date: string }) =>
-      `${r.candidate_id}|${r.designation_id ?? ""}|${r.is_reliever ? 1 : 0}|${r.entry_date}`;
+    // hours) and the attendance rules may move a guard's line to reliever, so a
+    // saved row is also found by person + role + date.
+    const looseKey = (r: { candidate_id: string; designation_id: string | null; entry_date: string }) =>
+      `${r.candidate_id}|${r.designation_id ?? ""}|${r.entry_date}`;
     const looseByKey = new Map<string, EntryRow>();
     for (const row of savedRows) {
       const k = looseKey(row as never);
@@ -2747,7 +2748,20 @@ function MusterRollPage() {
       for (const row of w.capped) {
         const line = { ...lineOf, entry_date: row.entry_date };
         const saved = savedByKey.get(attendanceEntryLineKey(line), line as never);
-        if (!saved || saved.code !== row.code || Number(saved.ot_hours ?? 0) !== row.ot_hours) mismatched += 1;
+        if (!saved) {
+          mismatched += 1;
+          continue;
+        }
+        if (saved.code === row.code && Number(saved.ot_hours ?? 0) === row.ot_hours) continue;
+        // The attendance rules may turn a Present day into Extra Duty (reliever rule,
+        // payroll-days limit): same duties, different split — that is a saved cell.
+        const duties = (code: string | null | undefined, ot: unknown) =>
+          (code === "P" || code === "PH" ? 1 : code === "HD" ? 0.5 : 0) + (Number(ot) || 0);
+        const reshaped =
+          (saved.code ?? "") !== row.code &&
+          Math.abs(duties(saved.code, saved.ot_hours) - duties(row.code, row.ot_hours)) < 1e-6 &&
+          duties(row.code, row.ot_hours) > 0;
+        if (!reshaped) mismatched += 1;
       }
     }
     if (mismatched > 0) {
