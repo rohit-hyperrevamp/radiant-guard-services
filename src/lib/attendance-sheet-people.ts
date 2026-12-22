@@ -282,6 +282,12 @@ async function syncGuardHomeUnit(candidateId: string, unitId: string) {
 }
 
 
+/** The database refused the write for permission reasons (row-level security / no grant). */
+export function isPermissionRefusal(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  return error.code === "42501" || /row-level security|permission denied/i.test(error.message ?? "");
+}
+
 export async function resolveSheetPersonForUnit(opts: {
   unitId: string;
   contractId: string | null;
@@ -354,7 +360,17 @@ export async function resolveSheetPersonForUnit(opts: {
     .insert(insertPayload as never)
     .select("id, employee_code")
     .single();
-  if (error) throw new Error(`Could not create ${name}: ${error.message}`);
+  if (error) {
+    // Not allowed to add employees: skip this row (listed as not saved) instead of stopping the
+    // whole sheet — the person may exist but be outside what this user can see.
+    if (isPermissionRefusal(error)) {
+      opts.onUnmatched?.(
+        `${name}${employeeCode ? ` (ID ${employeeCode})` : ""} — not found in the employees you can see, and you can't add new employees. Ask HR to post this person at this site, then scan again`,
+      );
+      return null;
+    }
+    throw new Error(`Could not create ${name}: ${error.message}`);
+  }
   const candidateId = (created as { id: string; employee_code: string | null }).id;
   const mapping = await ensureAttendanceUnitMapping(
     candidateId,
