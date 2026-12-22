@@ -1,4 +1,4 @@
-import { dropAboveFixedDays, weeklyOffCredits, type TopUpCode, type TopUpEntry } from "@/lib/weekly-off-top-up";
+import { dropAboveFixedDays, topUpBaseFor, weeklyOffCredits, type TopUpCode, type TopUpEntry } from "@/lib/weekly-off-top-up";
 import { isDutyHours, normShift } from "@/lib/shift-resources";
 import { computeAttendanceTotals, type AttendanceCodeLike, type AttendanceEntryLike } from "@/lib/payroll-calc";
 import { TempIdNotice } from "@/components/TempIdNotice";
@@ -823,7 +823,7 @@ function MusterRollPage() {
         .from("client_contracts")
         // The contract's lines come embedded in the same read (was a second,
         // sequential request), in the same sort order.
-        .select("id, payroll_window_id, start_date, end_date, status, record_type, contract_resources(designation_id, quantity, sort_order, payroll_day_base_id)" as "id, payroll_window_id, start_date, end_date, status, record_type")
+        .select("id, payroll_window_id, start_date, end_date, status, record_type, contract_resources(id, designation_id, quantity, sort_order, payroll_day_base_id)" as "id, payroll_window_id, start_date, end_date, status, record_type")
         .eq("unit_id", unitId)
         .eq("record_type", "client")
         .eq("status", "active")
@@ -863,10 +863,32 @@ function MusterRollPage() {
       if (contractId) {
         const r = (contracts?.[0] as { contract_resources?: Array<Record<string, unknown>> | null } | undefined)?.contract_resources;
         const rows = (r ?? []).filter((x) => x.designation_id) as Array<{
+          id?: string;
           designation_id: string;
           quantity: number | null;
           payroll_day_base_id: string | null;
         }>;
+        // Payroll days follow the rate in force for this period (a dated rate may carry its own days
+        // choice, e.g. L&T from 21-Nov-2026), same as payroll and the invoice.
+        const resIds = rows.map((x) => x.id).filter(Boolean) as string[];
+        if (resIds.length) {
+          const { data: revs } = await supabase
+            .from("contract_rate_revisions" as never)
+            .select("resource_id, effective_from, effective_to, payroll_day_base_id")
+            .in("resource_id", resIds)
+            .in("status", ["approved", "expired"])
+            .lte("effective_from", viewedMonthEnd);
+          const inForce = new Map<string, { effective_from: string; payroll_day_base_id: string | null }>();
+          for (const v of (revs ?? []) as Array<{ resource_id: string; effective_from: string; effective_to: string | null; payroll_day_base_id: string | null }>) {
+            if (v.effective_to && v.effective_to < viewedMonthEnd) continue;
+            const cur = inForce.get(v.resource_id);
+            if (!cur || v.effective_from > cur.effective_from) inForce.set(v.resource_id, v);
+          }
+          for (const x of rows) {
+            const v = x.id ? inForce.get(x.id) : undefined;
+            if (v?.payroll_day_base_id) x.payroll_day_base_id = v.payroll_day_base_id;
+          }
+        }
         const qtyById = new Map<string, number>();
         const pdbIdByDesig = new Map<string, string>();
         const orderedIds: string[] = [];
@@ -5000,7 +5022,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     const roles = new Map<string, { base: number; posts: number }>();
     for (const r of contractDesignations) {
       const b = r.payrollDayBase;
-      if (b?.weeklyOffTopUp && Number(b.fixedDays) > 0) roles.set(r.designationId, { base: Number(b.fixedDays), posts: Math.max(1, r.quantity) });
+      const base = b?.weeklyOffTopUp ? topUpBaseFor(b.method, b.fixedDays, periodCells.length) : 0;
+      if (base > 0) roles.set(r.designationId, { base, posts: Math.max(1, r.quantity) });
     }
     const out = new Map<string, { days: number; dates: string[]; notCounted: number; notCountedDates: string[] }>();
     if (!roles.size) return out;

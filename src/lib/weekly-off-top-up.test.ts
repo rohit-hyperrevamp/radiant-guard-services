@@ -189,3 +189,58 @@ describe("Fixed 26 — days above 26 count as Extra Duty / OT (owner 22-Dec)", (
     expect(totalsFor("g", DEC, r.entries).tDays).toBe(26);
   });
 });
+
+describe("Days minus 4 — 5th Sunday as P (owner 22-Dec, L&T)", () => {
+  const MINUS4 = { id: "m4", method: "actual_minus_days", fixed_days: 4, weekly_off_top_up: true };
+  const run = (period: string[], entries: TopUpEntry[]) =>
+    applyWeeklyOffTopUp(entries, {
+      periodDates: period,
+      codes: CODES,
+      resources: [{ designation_id: ROLE, quantity: 1, payroll_day_base_id: "m4" }],
+      dayBases: [MINUS4],
+      dayBaseColumn: "payroll_day_base_id",
+    });
+  const P30_4 = range("2026-09-21", "2026-10-20"); // 30 days, 4 Sundays
+  const P31_4 = range("2026-10-21", "2026-11-20"); // 31 days, 4 Sundays
+  const P30_5 = DEC; // 30 days, 5 Sundays
+  const P31_5 = range("2027-03-21", "2027-04-20"); // 31 days, 5 Sundays
+
+  it("30 days, 4 Sundays: 26 working days = 26 duties, no credit", () => {
+    const w = P30_4.filter((d) => !sun(d));
+    const r = run(P30_4, work("g", w));
+    expect(r.credits).toEqual([]);
+    expect(totalsFor("g", P30_4, r.entries)).toMatchObject({ pDays: 26, otDays: 0 });
+  });
+
+  it("31 days, 4 Sundays: 27 working days = 27 duties, all Present (no OT)", () => {
+    const w = P31_4.filter((d) => !sun(d));
+    expect(w.length).toBe(27);
+    const r = run(P31_4, work("g", w));
+    expect(r.credits).toEqual([]);
+    expect(r.notCounted).toEqual([]);
+    expect(totalsFor("g", P31_4, r.entries)).toMatchObject({ pDays: 27, otDays: 0 });
+  });
+
+  it("30 days, 5 Sundays: 25 worked + 1 Sunday as P = 26", () => {
+    const r = run(P30_5, work("g", DEC_WORK));
+    expect(r.credits.length).toBe(1);
+    expect(totalsFor("g", P30_5, r.entries)).toMatchObject({ pDays: 26, otDays: 0, tDays: 26 });
+  });
+
+  it("31 days, 5 Sundays: 26 worked + 1 Sunday as P = 27", () => {
+    const w = P31_5.filter((d) => !sun(d));
+    expect(w.length).toBe(26);
+    const r = run(P31_5, work("g", w));
+    expect(r.credits.length).toBe(1);
+    expect(totalsFor("g", P31_5, r.entries)).toMatchObject({ pDays: 27, otDays: 0, tDays: 27 });
+  });
+
+  it("OT stays OT: worked Sundays in a 30-day month = 26 P + the rest as OT; marked OT kept", () => {
+    const e = work("g", P30_4).map((x, i) => (i === 2 ? { ...x, ot_hours: 1 } : x));
+    const r = run(P30_4, e);
+    expect(r.credits).toEqual([]);
+    const t = totalsFor("g", P30_4, r.entries);
+    expect(t.pDays).toBe(26);
+    expect(t.otDays).toBe(5); // 4 Sundays above 26 + 1 marked OT
+  });
+});

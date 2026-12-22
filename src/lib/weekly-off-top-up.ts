@@ -1,6 +1,8 @@
 /**
- * "Fixed 26 — Sunday top-up" (owner 22-Dec, L&T first; any client by picking that Billing / Payroll
- * days choice on a role). A site role's month is worth `base` duties per post (26). When the
+ * Sunday top-up days choices (owner 22-Dec, L&T; any client by picking that Billing / Payroll days
+ * choice on a role). A site role's month is worth `base` duties per post: "Days minus 4 — 5th Sunday
+ * as P" = period days − 4 (30 → 26, 31 → 27), so a period with 5 Sundays gets one Sunday as P;
+ * the older "Fixed 26 — Sunday top-up" = 26. When the
  * period has fewer working days (period days − Sundays) than that, Sundays fill the gap:
  *
  *   credits = (base − working days) × posts, never pushing the role's worked duties past base × posts.
@@ -215,7 +217,18 @@ export function presentCodeFor(codes: TopUpCode[]): string {
   return full?.code ?? "P";
 }
 
-type DayBaseRow = { id?: unknown; fixed_days?: unknown; weekly_off_top_up?: unknown };
+type DayBaseRow = { id?: unknown; fixed_days?: unknown; weekly_off_top_up?: unknown; method?: unknown };
+
+/**
+ * Duties a post is worth in this period for a top-up days choice. "Days minus N" (method
+ * actual_minus_days, owner 22-Dec for L&T: 30 → 26, 31 → 27) uses the period's own length; a fixed
+ * choice uses its fixed days. A period with a 5th Sunday then has one Sunday short, credited as P.
+ */
+export function topUpBaseFor(method: unknown, fixedDays: unknown, periodDays: number): number {
+  const n = Number(fixedDays) || 0;
+  if (String(method ?? "") === "actual_minus_days") return periodDays > 0 ? Math.max(0, periodDays - n) : 0;
+  return n;
+}
 type ResourceRow = { designation_id?: unknown; quantity?: unknown } & Record<string, unknown>;
 
 /**
@@ -227,10 +240,13 @@ export function topUpRoles(
   resources: ResourceRow[],
   dayBases: DayBaseRow[],
   dayBaseColumn: "payroll_day_base_id" | "billing_day_base_id",
+  periodDays = 0,
 ): Map<string, TopUpRole> {
   const flagged = new Map<string, number>();
   for (const b of dayBases) {
-    if (b && b.weekly_off_top_up === true && Number(b.fixed_days) > 0) flagged.set(String(b.id), Number(b.fixed_days));
+    if (!b || b.weekly_off_top_up !== true) continue;
+    const base = topUpBaseFor(b.method, b.fixed_days, periodDays);
+    if (base > 0) flagged.set(String(b.id), base);
   }
   const roles = new Map<string, TopUpRole>();
   if (!flagged.size) return roles;
@@ -317,7 +333,7 @@ export function applyWeeklyOffTopUp<E extends TopUpEntry>(
     dayBaseColumn: "payroll_day_base_id" | "billing_day_base_id";
   },
 ): { entries: E[]; credits: WeeklyOffCredit[]; notCounted: NotCountedDay[]; changed: boolean } {
-  const roles = topUpRoles(opts.resources, opts.dayBases, opts.dayBaseColumn);
+  const roles = topUpRoles(opts.resources, opts.dayBases, opts.dayBaseColumn, opts.periodDates.length);
   if (!roles.size) return { entries, credits: [], notCounted: [], changed: false };
   const dropped = dropAboveFixedDays(entries, { periodDates: opts.periodDates, codes: opts.codes, roles });
   const credits = weeklyOffCredits({ entries: dropped.entries, periodDates: opts.periodDates, codes: opts.codes, roles });

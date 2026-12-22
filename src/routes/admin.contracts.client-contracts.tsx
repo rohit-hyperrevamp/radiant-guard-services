@@ -8232,7 +8232,9 @@ export function ResourceFormDialog({
 
   const dayBaseHint = (p: { method: string; fixedDays?: number | null; weeklyOffTopUp?: boolean }) =>
     p.weeklyOffTopUp
-      ? `Fixed ${p.fixedDays ?? 26} days; in a short month Sundays fill up to ${p.fixedDays ?? 26} (reliever's Sunday = Extra Duty)`
+      ? p.method === "actual_minus_days"
+        ? `Days minus ${p.fixedDays ?? 4} (30 → 26, 31 → 27); a month with 5 Sundays gets 1 Sunday as P; above that = OT`
+        : `Fixed ${p.fixedDays ?? 26} days; in a short month Sundays fill up to ${p.fixedDays ?? 26} (reliever's Sunday = Extra Duty)`
       : p.method === "fixed_days"
       ? `Fixed ${p.fixedDays ?? 26} days`
       : p.method === "fixed_annual_average"
@@ -8520,7 +8522,7 @@ export function ResourceFormDialog({
                     className="h-8 text-xs"
                     value={billingDayBaseId}
                     onChange={(value) => { setBillingDayBaseId(value); if (!value) setInvoicePresentCap(false); }}
-                    options={billingDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p), highlight: p.weeklyOffTopUp ? "Sunday top-up" : undefined }))}
+                    options={billingDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p), highlight: p.weeklyOffTopUp ? (p.method === "actual_minus_days" ? "5th Sunday as P" : "Sunday top-up") : undefined }))}
                     placeholder="Billing days: same as payroll"
                     searchPlaceholder="Search billing-days rule…"
                     emptyText="No billing-days rule found."
@@ -8563,7 +8565,7 @@ export function ResourceFormDialog({
                         className="h-8 max-w-sm text-xs"
                         value={payrollDayBaseId}
                         onChange={setPayrollDayBaseId}
-                        options={payrollDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p), highlight: p.weeklyOffTopUp ? "Sunday top-up" : undefined }))}
+                        options={payrollDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p), highlight: p.weeklyOffTopUp ? (p.method === "actual_minus_days" ? "5th Sunday as P" : "Sunday top-up") : undefined }))}
                         placeholder="Payroll days (required)"
                         searchPlaceholder="Search payroll-days rule…"
                         emptyText="No payroll-days rule found."
@@ -9007,7 +9009,7 @@ export function ResourceFormDialog({
                     className="h-8 text-xs"
                     value={payrollDayBaseId}
                     onChange={setPayrollDayBaseId}
-                    options={payrollDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p), highlight: p.weeklyOffTopUp ? "Sunday top-up" : undefined }))}
+                    options={payrollDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p), highlight: p.weeklyOffTopUp ? (p.method === "actual_minus_days" ? "5th Sunday as P" : "Sunday top-up") : undefined }))}
                     placeholder="Payroll days (required)"
                     searchPlaceholder="Search payroll-days rule…"
                     emptyText="No payroll-days rule found."
