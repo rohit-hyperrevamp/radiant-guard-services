@@ -43,6 +43,35 @@ ${SHEET_MARK_RULES}8. SELF-CHECK BEFORE ANSWERING — For every row, count your 
    - s = printed right-side totals per employee: p=P Days, o=OT total exactly as written (text), t=T Days, k=true only when those totals are clearly legible. Use null for an unreadable total.
    - u = visible names that matched no employee. n = number of visible day columns.`;
 
+const OFF_CODES = new Set(["WO", "W", "W/O", "OFF", "S", "SUN"]);
+/** Every cell of a raw reply as "e|date" -> "code|ot", weekly-off spellings folded together. */
+export function readCellMap(text: string): Map<string, string> | null {
+  let output: Record<string, unknown>;
+  try {
+    output = extractJsonObject(text);
+  } catch {
+    return null;
+  }
+  const map = new Map<string, string>();
+  for (const g of Array.isArray(output.r) ? output.r : []) {
+    const e = Math.round(toNumber(Array.isArray(g) ? g[0] : (g as { e?: unknown } | null)?.e));
+    const cells = Array.isArray(g) ? g[1] : (g as { c?: unknown } | null)?.c;
+    if (!Number.isFinite(e) || !Array.isArray(cells)) continue;
+    for (const cell of cells) {
+      const a = Array.isArray(cell) ? cell : null;
+      const o = cell as { entry_date?: unknown; code?: unknown; ot?: unknown; ot_unit?: unknown } | null;
+      const date = String(a ? a[0] : o?.entry_date ?? "");
+      let code = String(a ? a[1] : o?.code ?? "").trim().toUpperCase();
+      if (OFF_CODES.has(code)) code = "WO";
+      const unit = a ? (typeof a[3] === "string" ? a[3] : "d") : o?.ot_unit ?? "d";
+      const ot = otCellToDuties(a ? a[2] : o?.ot, unit, 8);
+      if (!code && !(ot > 0)) continue;
+      map.set(`${e}|${date}`, `${code}|${ot}`);
+    }
+  }
+  return map;
+}
+
 /**
  * Rows of a raw reply whose present-type cells disagree with the P Days the sheet
  * prints for them. gap = total distance, rowsRead = rows with any cells.
@@ -298,6 +327,13 @@ async function runAttendanceOcrInternal(
     models,
   );
 
+  // TWICE-REVIEW — a second, independent reading made column by column runs alongside the
+  // first. Cells the two readings agree on are saved; a cell they disagree on is returned
+  // as unclear (left blank, marked red for a person) instead of being saved wrong.
+  const crossRead = readOnce(
+    `${promptText}\n\nWork COLUMN BY COLUMN: take each printed day number in turn, go down that column and read the mark of every row in it before moving to the next day. Then assemble the same JSON.`,
+    modelIds,
+  ).catch(() => null);
   let { text } = await readOnce(promptText, modelIds);
   // A dim, tilted or soft photo sometimes gets "nothing visible" back in a second or two. Ask once
   // more (other model first) before telling the officer the sheet could not be read.
@@ -336,6 +372,22 @@ async function runAttendanceOcrInternal(
   }
 
   const output = extractJsonObject(text);
+  const crossText = (await crossRead)?.text ?? null;
+  const crossCells = crossText ? readCellMap(crossText) : null;
+  const mainCells = readCellMap(text);
+  /** A usable second reading: it read rows, and at least half its cells agree (else it misread the sheet as a whole). */
+  const crossUsable = (() => {
+    if (!crossCells || !mainCells || crossCells.size === 0) return false;
+    let same = 0;
+    for (const [k, v] of mainCells) if (crossCells.get(k) === v) same++;
+    return same >= Math.max(mainCells.size, crossCells.size) * 0.5;
+  })();
+  const disputed = new Set<string>();
+  if (crossUsable && crossCells && mainCells) {
+    for (const k of new Set([...mainCells.keys(), ...crossCells.keys()])) {
+      if (mainCells.get(k) !== crossCells.get(k)) disputed.add(k);
+    }
+  }
 
   const validIds = new Set(data.employees.map((e) => e.id));
   const validPairs = new Set(data.employees.map((e) => `${e.id}|${e.designation_id ?? ""}`));
@@ -381,15 +433,25 @@ async function runAttendanceOcrInternal(
       if (arr && withUnit && String(arr[3] ?? "").trim().toLowerCase().startsWith("h") && toNumber(arr[2]) > 0) {
         hoursRows.add(resolved.id);
       }
+      const entryDate = arr ? arr[0] : c?.entry_date;
+      const cellKey = `${Math.round(toNumber(numberValue))}|${String(entryDate ?? "")}`;
+      const agreed = !disputed.has(cellKey);
+      disputed.delete(cellKey);
       compactRows.push({
         candidate_id: resolved.id,
         designation_id: resolved.designation_id ?? "",
-        entry_date: arr ? arr[0] : c?.entry_date,
+        entry_date: entryDate,
         code: arr ? arr[1] : c?.code,
         ot_hours: otDuties,
-        confident: arr ? (withUnit ? arr[4] : arr[3]) : c?.confident,
+        confident: agreed && toBoolean(arr ? (withUnit ? arr[4] : arr[3]) : c?.confident),
+        disputed: !agreed,
       });
     }
+  }
+  for (const key of disputed) {
+    const [num, entry_date] = key.split("|");
+    const resolved = resolveNumber(num);
+    if (resolved) compactRows.push({ candidate_id: resolved.id, designation_id: resolved.designation_id ?? "", entry_date, code: "", ot_hours: 0, confident: false, disputed: true });
   }
   const rows = compactRows.length > 0 ? compactRows : Array.isArray(output.rows) ? output.rows : [];
   const cleanedRows: AttendanceOcrRow[] = [];
@@ -413,7 +475,8 @@ async function runAttendanceOcrInternal(
     const code = codeRaw === "" ? "" : (validCodeMap.get(codeRaw.toUpperCase()) ?? "");
     const codeValid = codeRaw === "" || code !== "";
     const ot_hours = Number.isFinite(ot) ? Math.max(0, Math.min(2, ot)) : 0;
-    if (!code && ot_hours <= 0) continue;
+    const isDisputed = (r as { disputed?: unknown }).disputed === true;
+    if (!code && ot_hours <= 0 && !isDisputed) continue;
     cleanedRows.push({
       candidate_id,
       designation_id,
@@ -421,7 +484,7 @@ async function runAttendanceOcrInternal(
       code,
       ot_hours,
       // A blank attendance cell with OT under it is a real extra-duty-only day, not an unread mark.
-      confident: confidentRaw && codeValid && (code !== "" || (codeRaw === "" && ot_hours > 0)),
+      confident: !isDisputed && confidentRaw && codeValid && (code !== "" || (codeRaw === "" && ot_hours > 0)),
     });
   }
 

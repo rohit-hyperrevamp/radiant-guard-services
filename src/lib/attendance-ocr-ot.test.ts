@@ -39,3 +39,14 @@ describe("attendance scan — second look for rows that miss their printed total
     expect(rowCountMismatches("not json").parsed).toBe(false);
   });
 });
+
+describe("attendance scan — twice-review cell map", () => {
+  it("folds weekly-off spellings and keeps OT in duties", async () => {
+    const { readCellMap } = await import("./attendance-ocr.server");
+    const m = readCellMap(JSON.stringify({ r: [{ e: 1, c: [["2026-11-22", "W", 0, "d", true], ["2026-11-23", "P", 2, "h", true], ["2026-11-24", "", 0, "d", true]] }] }))!;
+    expect(m.get("1|2026-11-22")).toBe("WO|0");
+    expect(m.get("1|2026-11-23")).toBe("P|0.25");
+    expect(m.has("1|2026-11-24")).toBe(false);
+    expect(readCellMap("nope")).toBeNull();
+  });
+});
