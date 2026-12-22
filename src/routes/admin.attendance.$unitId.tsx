@@ -7126,6 +7126,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         const isSelected = selectedCells.has(`${mr.key}|${date}`);
                         const isUncertain = !entry?.code && uncertainCells.has(`${mr.key}|${date}`);
                         const isBlocked = isFuture || beforeDoj || Boolean(mr.vacant) || edOnlyLine;
+                        // Weekly off that the Sunday top-up counts as a Present day: teal W, the total carries it.
+                        const sundayAsP = !isBlocked && Boolean(sundayCreditByRow.get(mr.key)?.dates.includes(date));
                         return (
                           <td
                             key={`a-${cell.date}`}
@@ -7138,18 +7140,23 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                               !isBlocked && "cursor-pointer",
                               isSelected && "ring-2 ring-primary ring-inset",
                               isUncertain && "ring-2 ring-rose-500 ring-inset bg-rose-50",
+                              sundayAsP && "ring-1 ring-teal-500 ring-inset",
                             )}
                             style={{
                               height: 22,
                               minWidth: 18,
                               backgroundColor: isBlocked
                                 ? undefined
-                                : codeMeta?.color
-                                  ? `${codeMeta.color}22`
-                                  : undefined,
+                                : sundayAsP
+                                  ? "#14b8a633"
+                                  : codeMeta?.color
+                                    ? `${codeMeta.color}22`
+                                    : undefined,
                             }}
                             title={
-                              edOnlyLine
+                              sundayAsP
+                                ? "Weekly off counted as P (Sunday rule) — included in the total"
+                                : edOnlyLine
                                 ? "Reliever line — extra duty only. Use the ED row below."
                                 : beforeDoj
                                   ? `Before joining date (${mr.emp.doj})`
@@ -7207,7 +7214,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                                 "h-full w-full px-0 text-[10px] font-semibold leading-none flex items-center justify-center",
                                 isImplicitAbsent && "opacity-60",
                               )}
-                              style={{ color: codeMeta?.color }}
+                              style={{ color: sundayAsP ? "#0f766e" : codeMeta?.color }}
                             >
                               {displayCode}
                             </div>
@@ -7230,14 +7237,11 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         {totals.phDays}
                       </td>
                       <td
-                        className={cn(cellBase, "p-1 font-semibold", totals.notCounted ? "bg-amber-50 dark:bg-amber-500/10" : totals.sundayCredit ? "bg-teal-50 dark:bg-teal-500/10" : "")}
+                        className={cn(cellBase, "p-1 font-semibold", totals.notCounted ? "bg-amber-50 dark:bg-amber-500/10" : "")}
                         rowSpan={2}
-                        title={totals.sundayCredit && !totals.notCounted ? `Includes ${totals.sundayCredit} Sunday credit (Fixed 26 — Sunday top-up): ${(sundayCreditByRow.get(mr.key)?.dates ?? []).join(", ")}` : undefined}
+                        title={totals.sundayCredit && !totals.notCounted ? `Includes the weekly off counted as P (teal W): ${(sundayCreditByRow.get(mr.key)?.dates ?? []).join(", ")}` : undefined}
                       >
                         {totals.tDays}
-                        {totals.sundayCredit ? (
-                          <span className="block text-[10px] font-medium text-teal-700 dark:text-teal-300">+{totals.sundayCredit} Sun</span>
-                        ) : null}
                         {totals.notCounted ? (
                           <span
                             className="block text-[10px] font-medium text-amber-700 dark:text-amber-300"
