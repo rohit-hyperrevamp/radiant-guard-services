@@ -9,6 +9,8 @@ import type {
 import { runVision } from "./ai-provider.server";
 import { otCellToDuties, SHEET_MARK_RULES } from "./attendance-ocr.server";
 
+const OFF_CODES = new Set(["WO", "W", "W/O", "OFF", "S", "SUN"]);
+
 /**
  * Migration Utility sheet reader.
  *
@@ -27,8 +29,37 @@ RULES:
 3. "code" must be one of the allowed codes, or "" for an extra-duty-only day.
 4. Each day carries "ot" (the overtime amount, 0 when none) and "ot_unit" ("d" duties or "h" hours), read by the rules below.
 ${SHEET_MARK_RULES}
-5. "designation_id" must be copied verbatim from one of the allowed designations, matched on the designation written on the sheet. If only one designation is allowed, use it. If you cannot tell, use "".
-6. Return ONLY one JSON object, no markdown fences, no prose.`;
+5. "p" is the row's PRINTED present-days total exactly as written on the sheet (the P / P Days / Total Present column), or null when the sheet has no such total.
+6. "designation_id" must be copied verbatim from one of the allowed designations, matched on the designation written on the sheet. If only one designation is allowed, use it. If you cannot tell, use "".
+7. Return ONLY one JSON object, no markdown fences, no prose.`;
+
+/**
+ * Printed-total check (same rule as the muster reader): when fewer present days are
+ * read than the row's printed P total, some worked days were read as weekly off.
+ * Those off cells are blanked (code "") and their dates returned as unclear, so they
+ * are never saved as WO. Mutates `days`.
+ */
+export function flagOffCellsAgainstPrintedTotal(
+  days: { entry_date: string; code: string }[],
+  printed: number | null,
+): string[] {
+  if (printed == null || !(printed > 0)) return [];
+  const counted = days.reduce((t, d) => {
+    const c = d.code.toUpperCase();
+    if (!c) return t;
+    if (c.startsWith("H")) return t + 0.5;
+    return c.startsWith("P") || c.startsWith("D") || c.startsWith("E") ? t + 1 : t;
+  }, 0);
+  if (counted >= printed - 0.01) return [];
+  const out: string[] = [];
+  for (const d of days) {
+    if (OFF_CODES.has(d.code.toUpperCase())) {
+      out.push(d.entry_date);
+      d.code = "";
+    }
+  }
+  return out;
+}
 
 function stripFences(text: string) {
   const t = text.trim();
@@ -67,7 +98,7 @@ export async function runMigrationSheetExtraction(
     `Allowed designations (use the id verbatim):\n${data.designations.map((d) => `- id=${d.id} | ${d.name}${d.shift_hours ? ` | duty=${d.shift_hours}h` : ""}`).join("\n") || "- (none)"}`,
     `Period dates: ${data.dates.join(", ")}`,
     `Return JSON exactly in this shape:`,
-    `{"employees":[{"name":"","employee_code":"","mobile":"","designation_id":"","days":[{"entry_date":"YYYY-MM-DD","code":"P","ot":0,"ot_unit":"d"}]}],"notes":"visible_days=NN"}`,
+    `{"employees":[{"name":"","employee_code":"","mobile":"","designation_id":"","p":null,"days":[{"entry_date":"YYYY-MM-DD","code":"P","ot":0,"ot_unit":"d"}]}],"notes":"visible_days=NN"}`,
   ].join("\n\n");
 
   const images = data.imageDataUrls?.length
@@ -137,13 +168,20 @@ export async function runMigrationSheetExtraction(
       if (!code && !(ot > 0)) continue;
       days.push({ entry_date, code, ot_hours: ot });
     }
+    // Printed-total check (same rule as the muster reader): fewer present days read
+    // than the sheet prints means some worked days were read as weekly off. Those
+    // off cells come back blank and listed as unclear, never saved as WO.
+    const printed = r.p == null || r.p === "" ? null : num(r.p);
+    const unclear_dates = flagOffCellsAgainstPrintedTotal(days, printed);
     employees.push({
       name,
       employee_code: String(r.employee_code ?? "").trim(),
       mobile: String(r.mobile ?? "").replace(/\D/g, "").slice(-10),
       designation_id,
       designation_name: designation_id ? desigById.get(designation_id) ?? "" : "",
-      days,
+      days: days.filter((d) => d.code || d.ot_hours > 0),
+      printed_p: printed,
+      unclear_dates,
     });
   }
 

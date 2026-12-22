@@ -3307,7 +3307,7 @@ function MusterRollPage() {
   const importSheetPeopleWithoutRoster = async (
     sheetImage: string,
     onlyNames?: string[],
-  ): Promise<{ cells: number; created: number; mapped: number; people: number; unmatched: string[] }> => {
+  ): Promise<{ cells: number; created: number; mapped: number; people: number; unmatched: string[]; flagged: number }> => {
     const canonicalCode = new Map<string, string>();
     for (const c of codes) canonicalCode.set(c.code.toUpperCase(), c.code);
     const validDates = new Set(periodCells.map((c) => c.date));
@@ -3334,6 +3334,7 @@ function MusterRollPage() {
     const unmatched: string[] = [];
     const written: ImportedCell[] = [];
     const coveredDates = new Map<string, Set<string>>();
+    const unclearKeys = new Set<string>();
 
     type SheetItem = {
       emp: (typeof result.employees)[number];
@@ -3359,11 +3360,12 @@ function MusterRollPage() {
           (d: MigrationSheetDay) =>
             validDates.has(d.entry_date) &&
             d.entry_date <= todayStr &&
-            canonicalCode.has(String(d.code).toUpperCase()),
+            // An extra-duty-only day (blank mark, OT under it) is kept as a blank code with OT.
+            (canonicalCode.has(String(d.code).toUpperCase()) || (!d.code && Number(d.ot_hours) > 0)),
         )
         .map((d: MigrationSheetDay) => ({
           entry_date: d.entry_date,
-          code: canonicalCode.get(String(d.code).toUpperCase())!,
+          code: d.code ? canonicalCode.get(String(d.code).toUpperCase())! : "",
           ot_hours: Number(d.ot_hours) || 0,
         }));
       if (!rows.length) continue;
@@ -3471,6 +3473,12 @@ function MusterRollPage() {
       if (resolved.created) created += 1;
       else if (resolved.mapped) mapped += 1;
       people += 1;
+      // Off cells the printed total contradicts stay blank and red for a person to check.
+      for (const date of it.emp.unclear_dates ?? []) {
+        if (!validDates.has(date) || date > todayStr) continue;
+        for (const rel of [false, true])
+          unclearKeys.add(`${rowKey(resolved.candidateId, resolved.designationId, lineVariant(0, rel))}|${date}`);
+      }
       // Sheet-authoritative only for the dates read for this person; stale
       // lines on those dates are removed after every write has succeeded.
       addCoveredDates(coveredDates, resolved.candidateId, it.rows.map((r) => r.entry_date));
@@ -3480,7 +3488,14 @@ function MusterRollPage() {
     await removeEntriesReplacedByImport({ unitId, periodStart, periodEnd, written, coveredDates });
     await queryClient.invalidateQueries({ queryKey: entriesQK });
     await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
-    return { cells, created, mapped, people, unmatched };
+    if (unclearKeys.size)
+      setUncertainCells((prev) => {
+        const next = new Set(prev);
+        for (const k of unclearKeys) next.add(k);
+        return next;
+      });
+    const flagged = new Set(Array.from(unclearKeys, (k) => k.split("|").slice(0, 2).join("|") + "|" + k.split("|").pop())).size;
+    return { cells, created, mapped, people, unmatched, flagged };
   };
 
   const processAttendanceImage = async (imageDataUrl?: string): Promise<string | null> => {
@@ -3554,7 +3569,7 @@ function MusterRollPage() {
         if (!auto.people) {
           throw new Error("No employee rows were detected on that sheet");
         }
-        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}`;
+        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}`;
         setOcrSummary(autoSummary);
         setUploadReadyToContinue(true);
         void keepScanAsCard({ quiet: true });
@@ -3738,7 +3753,7 @@ function MusterRollPage() {
             "No employee rows could be read from that sheet. Retake the photo in better light and try again.",
           );
         }
-        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}`;
+        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}`;
         await queryClient.invalidateQueries({ queryKey: entriesQK });
         await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
         setOcrSummary(autoSummary);
@@ -3834,7 +3849,8 @@ function MusterRollPage() {
       // Rows the reader could not match to anyone on the muster are resolved
       // from the sheet itself: match / create the person, map them to this unit
       // and save their attendance — never ask the user to map first.
-      let auto: { cells: number; created: number; mapped: number; people: number; unmatched: string[] } = {
+      let auto: { cells: number; created: number; mapped: number; people: number; unmatched: string[]; flagged: number } = {
+        flagged: 0,
         cells: 0,
         created: 0,
         mapped: 0,
@@ -3845,7 +3861,7 @@ function MusterRollPage() {
         auto = await importSheetPeopleWithoutRoster(sheetImage, result.unmatched_names);
       }
       const stillUnmatched = Math.max(0, result.unmatched_names.length - auto.people);
-      const summary = `${confidentCount + auto.cells} cell${confidentCount + auto.cells === 1 ? "" : "s"} auto-filled · ${uncertainCount} flagged for review${totalsMismatchPairs.size ? ` · ${totalsMismatchPairs.size} row${totalsMismatchPairs.size === 1 ? "" : "s"} marked for totals review` : ""}${auto.mapped ? ` · mapped ${auto.mapped} employee${auto.mapped === 1 ? "" : "s"} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${stillUnmatched ? ` · ${stillUnmatched} unmatched row${stillUnmatched === 1 ? "" : "s"}` : ""}`;
+      const summary = `${confidentCount + auto.cells} cell${confidentCount + auto.cells === 1 ? "" : "s"} auto-filled · ${uncertainCount + auto.flagged} flagged for review${totalsMismatchPairs.size ? ` · ${totalsMismatchPairs.size} row${totalsMismatchPairs.size === 1 ? "" : "s"} marked for totals review` : ""}${auto.mapped ? ` · mapped ${auto.mapped} employee${auto.mapped === 1 ? "" : "s"} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${stillUnmatched ? ` · ${stillUnmatched} unmatched row${stillUnmatched === 1 ? "" : "s"}` : ""}`;
       setOcrSummary(summary);
       setUploadReadyToContinue(true);
       void keepScanAsCard({ quiet: true });

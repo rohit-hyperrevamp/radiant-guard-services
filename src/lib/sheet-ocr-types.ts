@@ -77,6 +77,10 @@ export type MigrationSheetEmployee = {
   designation_id: string | null;
   designation_name: string;
   days: MigrationSheetDay[];
+  /** The row's printed present-days total, when the sheet has one. */
+  printed_p?: number | null;
+  /** Off cells returned blank because the printed total says more days were worked. */
+  unclear_dates?: string[];
 };
 
 export type MigrationSheetResult = {
