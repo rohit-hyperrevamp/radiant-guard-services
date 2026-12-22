@@ -9,16 +9,8 @@ import type {
 import { aiKeyConfigured, runVision } from "./ai-provider.server";
 import { roundDutyDays } from "./duty-days";
 
-const SYSTEM_PROMPT = `You are a meticulous OCR engine reading a hand-written or printed monthly attendance / muster-roll sheet from India. This data drives payroll and client invoicing: a single wrong cell causes a financial error, so accuracy matters far more than speed.
-You will be given a NUMBERED list of employees (each with a number, name, employee_code, designation) and the exact list of period dates.
-
-ABSOLUTE RULES:
-1. DAY COLUMN HEADERS FIRST — Read the day-number headers printed across the top of the grid (they often run e.g. 21,22,...,30 then 1,2,...,20 for a 21st-to-20th period). Map every cell you read to the correct date from the provided Dates list by matching that column's day number. Never shift a row left or right: count columns carefully, including blank ones.
-2. VISIBLE DAYS ONLY — Do not emit a cell for a day column that is not printed on the sheet.
-3. NEVER EXTRAPOLATE — Only emit a cell you can actually SEE filled in. Blank cell = no entry. Never pattern-fill or assume continuation. A row that ends early (struck through with a line) stops there.
-4. Identify each printed row by matching its name AND employee_code to the numbered employee list, and output that employee's NUMBER in "e". Never output names or UUIDs. Minor spelling/handwriting differences are fine when the person is clearly the same. If a printed row matches no employee, put its visible name in "u" and emit no cells for it.
-5. "code" MUST be one of the provided code strings. If a mark is visible but you cannot decide which code it is, output code "" with confident=false so a human corrects it — never guess.
-6. MARKS — read what is written in EACH cell; never assume a pattern.
+/** Mark and overtime rules shared by every sheet reader (muster and roster-less). */
+export const SHEET_MARK_RULES = `6. MARKS — read what is written in EACH cell; never assume a pattern.
    - Never assume Sundays (or any weekday) are off: a Sunday cell marked P is "P". Each date below carries its weekday only so you can check your column alignment — weekly offs usually repeat on one weekday.
    - Weekly-off marks: W/O, WO, W, S, SUN, SUNDAY, OFF, H on a weekly-off day, a regional word for Sunday/off, or a single dash that appears ONLY on the weekly-off days -> "WO" (or "W" when the sheet literally writes W and W is a provided code).
    - A dash, dot or a long line drawn through WORKING days means the person was not deployed -> emit NOTHING for those dates.
@@ -32,7 +24,18 @@ ABSOLUTE RULES:
    - P marks written in the OT line on dates where the attendance line is BLANK: if the printed P Days / T Days total counts them as present days, they are attendance -> emit code "P" with ot 0. Only when the totals count them as OT are they extra duty -> code "" with ot [1,"d"].
    - SPECIAL CASE — shorthand "D" or "ED" in the attendance cell (optionally with a number, e.g. "D ,1") means PRESENT plus that many extra duties: code "P", ot [number or 1, "d"]. Never emit code "D" or "ED".
    - EXTRA-DUTY-ONLY DAY — attendance cell BLANK but an OT amount under it: emit code "" with that ot and confident=true. Never turn a blank attendance cell into "P" just because OT sits under it.
-8. SELF-CHECK BEFORE ANSWERING — For every row, count your own emitted present-type cells and compare with the handwritten totals on the RIGHT of that row (P Days, OT, T Days). If your count does not match P Days, re-read that row's columns and correct it before answering. Report those printed totals in "s" exactly as written.
+`;
+
+const SYSTEM_PROMPT = `You are a meticulous OCR engine reading a hand-written or printed monthly attendance / muster-roll sheet from India. This data drives payroll and client invoicing: a single wrong cell causes a financial error, so accuracy matters far more than speed.
+You will be given a NUMBERED list of employees (each with a number, name, employee_code, designation) and the exact list of period dates.
+
+ABSOLUTE RULES:
+1. DAY COLUMN HEADERS FIRST — Read the day-number headers printed across the top of the grid (they often run e.g. 21,22,...,30 then 1,2,...,20 for a 21st-to-20th period). Map every cell you read to the correct date from the provided Dates list by matching that column's day number. Never shift a row left or right: count columns carefully, including blank ones.
+2. VISIBLE DAYS ONLY — Do not emit a cell for a day column that is not printed on the sheet.
+3. NEVER EXTRAPOLATE — Only emit a cell you can actually SEE filled in. Blank cell = no entry. Never pattern-fill or assume continuation. A row that ends early (struck through with a line) stops there.
+4. Identify each printed row by matching its name AND employee_code to the numbered employee list, and output that employee's NUMBER in "e". Never output names or UUIDs. Minor spelling/handwriting differences are fine when the person is clearly the same. If a printed row matches no employee, put its visible name in "u" and emit no cells for it.
+5. "code" MUST be one of the provided code strings. If a mark is visible but you cannot decide which code it is, output code "" with confident=false so a human corrects it — never guess.
+${SHEET_MARK_RULES}8. SELF-CHECK BEFORE ANSWERING — For every row, count your own emitted present-type cells and compare with the handwritten totals on the RIGHT of that row (P Days, OT, T Days). If your count does not match P Days, re-read that row's columns and correct it before answering. Report those printed totals in "s" exactly as written.
 9. Confidence — set confident=true when the mark is legible and unambiguous, false when messy, faint or contradictory. Do not mark a cell confident just to finish.
 10. Return ONLY a single JSON object, no markdown fences, no prose, with exactly these keys:
 {"r":[{"e":1,"c":[["YYYY-MM-DD","P",0,"d",true]]}],"s":[{"e":1,"p":26,"o":"8","t":27,"k":true}],"u":[],"n":"visible_days=NN"}

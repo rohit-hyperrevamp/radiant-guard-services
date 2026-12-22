@@ -7,6 +7,7 @@ import type {
   MigrationSheetResult,
 } from "./sheet-ocr-types";
 import { runVision } from "./ai-provider.server";
+import { otCellToDuties, SHEET_MARK_RULES } from "./attendance-ocr.server";
 
 /**
  * Migration Utility sheet reader.
@@ -17,14 +18,15 @@ import { runVision } from "./ai-provider.server";
  * sheet plus their day-wise attendance so the utility can create them.
  */
 
-const SYSTEM_PROMPT = `You read printed or hand-written monthly attendance / muster-roll sheets from an Indian security-services company.
+const SYSTEM_PROMPT = () => `You read printed or hand-written monthly attendance / muster-roll sheets from an Indian security-services company.
 You are given the exact period dates, the allowed attendance codes and the allowed designations for the unit.
 
 RULES:
 1. Emit one entry per EMPLOYEE ROW visible on the sheet. Read the printed name, employee code (if any) and mobile number (if any).
 2. VISIBLE DAYS ONLY — only emit a day cell you can actually see filled in. Never extrapolate or pattern-fill.
-3. "code" must be one of the allowed codes. Normalise handwritten shorthand: "D" or "ED" (optionally ", 1") means PRESENT plus that many EXTRA DUTY days — emit code "P" with ot_hours set to the trailing number (default 1).
-4. "ot_hours" is the number of EXTRA DUTY DAYS for that date (0, 0.5, 1, 1.5, 2). It is not clock hours. 0 when blank.
+3. "code" must be one of the allowed codes, or "" for an extra-duty-only day.
+4. Each day carries "ot" (the overtime amount, 0 when none) and "ot_unit" ("d" duties or "h" hours), read by the rules below.
+${SHEET_MARK_RULES}
 5. "designation_id" must be copied verbatim from one of the allowed designations, matched on the designation written on the sheet. If only one designation is allowed, use it. If you cannot tell, use "".
 6. Return ONLY one JSON object, no markdown fences, no prose.`;
 
@@ -62,10 +64,10 @@ export async function runMigrationSheetExtraction(
 
   const prompt = [
     `Allowed attendance codes: ${data.codes.map((c) => `${c.code} = ${c.label}`).join(", ")}`,
-    `Allowed designations (use the id verbatim):\n${data.designations.map((d) => `- id=${d.id} | ${d.name}`).join("\n") || "- (none)"}`,
+    `Allowed designations (use the id verbatim):\n${data.designations.map((d) => `- id=${d.id} | ${d.name}${d.shift_hours ? ` | duty=${d.shift_hours}h` : ""}`).join("\n") || "- (none)"}`,
     `Period dates: ${data.dates.join(", ")}`,
     `Return JSON exactly in this shape:`,
-    `{"employees":[{"name":"","employee_code":"","mobile":"","designation_id":"","days":[{"entry_date":"YYYY-MM-DD","code":"P","ot_hours":0}]}],"notes":"visible_days=NN"}`,
+    `{"employees":[{"name":"","employee_code":"","mobile":"","designation_id":"","days":[{"entry_date":"YYYY-MM-DD","code":"P","ot":0,"ot_unit":"d"}]}],"notes":"visible_days=NN"}`,
   ].join("\n\n");
 
   const images = data.imageDataUrls?.length
@@ -100,7 +102,7 @@ export async function runMigrationSheetExtraction(
   const { text } = await runVision((model) =>
     generateText({
       model,
-      system: SYSTEM_PROMPT,
+      system: SYSTEM_PROMPT(),
       temperature: 0,
       messages: [{ role: "user", content }],
     }),
@@ -112,6 +114,7 @@ export async function runMigrationSheetExtraction(
   const desigById = new Map(data.designations.map((d) => [d.id, d.name]));
   const onlyDesig = data.designations.length === 1 ? data.designations[0]! : null;
 
+  const shiftById = new Map(data.designations.map((d) => [d.id, d.shift_hours ?? 8] as const));
   const rawEmployees = Array.isArray(out.employees) ? out.employees : [];
   const employees: MigrationSheetEmployee[] = [];
   for (const raw of rawEmployees) {
@@ -127,8 +130,12 @@ export async function runMigrationSheetExtraction(
       const entry_date = String(dd.entry_date ?? "").trim();
       if (!validDates.has(entry_date)) continue;
       const code = codeMap.get(String(dd.code ?? "").trim().toUpperCase()) ?? "";
-      if (!code) continue;
-      days.push({ entry_date, code, ot_hours: num(dd.ot_hours) });
+      // Older replies carry ot_hours (already duties); new ones carry ot + ot_unit.
+      const ot = dd.ot !== undefined
+        ? otCellToDuties(dd.ot, dd.ot_unit, (designation_id && shiftById.get(designation_id)) || 8)
+        : num(dd.ot_hours);
+      if (!code && !(ot > 0)) continue;
+      days.push({ entry_date, code, ot_hours: ot });
     }
     employees.push({
       name,

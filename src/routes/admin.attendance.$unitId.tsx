@@ -3283,7 +3283,7 @@ function MusterRollPage() {
       for (let i = 0; i < pages.length; i++) {
         setScanStep({ index: i + 1, total: pages.length });
         let summary = await processAttendanceImage(pages[i]!.dataUrl);
-        if (pages[i]!.fallback && (!summary || /^0 cells\b/.test(summary))) {
+        if (pages[i]!.fallback && summary && /^0 cells\b/.test(summary)) {
           toast.info("Nothing read from the cleaned scan — reading the original photo");
           summary = await processAttendanceImage(pages[i]!.fallback);
         }
@@ -3321,6 +3321,7 @@ function MusterRollPage() {
       designations: contractDesignations.map((d) => ({
         id: d.designationId,
         name: d.designationName,
+        shift_hours: shiftHoursFor(shiftMap, unitId, d.designationId, null),
       })),
     });
 
