@@ -5018,6 +5018,16 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
   // payroll and invoices use, so the attendance sheet, payroll and the invoice can never count duties differently.
   // "Fixed 26 — Sunday top-up" (role's Payroll days): Sunday credits per muster line, the same
   // calculation payroll and the invoice use. Cells stay as saved; the totals carry the credit.
+  // Roles on the Sunday rule: a Sunday marked P there is shown teal like a credited weekly off.
+  const sundayRuleRoles = useMemo(() => {
+    const ids = new Set<string>();
+    for (const r of contractDesignations) {
+      const b = r.payrollDayBase;
+      if (b?.weeklyOffTopUp && topUpBaseFor(b.method, b.fixedDays, periodCells.length) > 0) ids.add(r.designationId);
+    }
+    return ids;
+  }, [contractDesignations, periodCells]);
+
   const sundayCreditByRow = useMemo(() => {
     const roles = new Map<string, { base: number; posts: number }>();
     for (const r of contractDesignations) {
@@ -7127,7 +7137,12 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         const isUncertain = !entry?.code && uncertainCells.has(`${mr.key}|${date}`);
                         const isBlocked = isFuture || beforeDoj || Boolean(mr.vacant) || edOnlyLine;
                         // Weekly off that the Sunday top-up counts as a Present day: teal W, the total carries it.
-                        const sundayAsP = !isBlocked && Boolean(sundayCreditByRow.get(mr.key)?.dates.includes(date));
+                        const sundayAsP =
+                          !isBlocked &&
+                          (Boolean(sundayCreditByRow.get(mr.key)?.dates.includes(date)) ||
+                            (new Date(`${date}T00:00:00Z`).getUTCDay() === 0 &&
+                              sundayRuleRoles.has(mr.designationId ?? "") &&
+                              String(entry?.code ?? "").trim().toUpperCase() === "P"));
                         return (
                           <td
                             key={`a-${cell.date}`}
@@ -7155,7 +7170,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                             }}
                             title={
                               sundayAsP
-                                ? "Weekly off counted as P (Sunday rule) — included in the total"
+                                ? "Sunday counted as P (Sunday rule) — included in the total"
                                 : edOnlyLine
                                 ? "Reliever line — extra duty only. Use the ED row below."
                                 : beforeDoj
