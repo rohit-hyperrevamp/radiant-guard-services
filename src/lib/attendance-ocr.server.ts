@@ -565,6 +565,14 @@ async function runAttendanceOcrInternal(
       if (code.startsWith("P") || code.startsWith("D") || code.startsWith("E")) return total + 1;
       return total;
     }, 0);
+    if (counted < summary.p_days - 0.01) {
+      // Fewer present days than the paper prints: the missing ones can only be among the
+      // cells read as weekly off (a worked Sunday read as "off" is the usual slip). Return
+      // those as unclear so a person checks them, rather than saving them as WO.
+      for (const cell of cells) {
+        if (OFF_CODES.has(cell.code.trim().toUpperCase())) cell.confident = false;
+      }
+    }
     if (Math.abs(counted - summary.p_days) > 0.01) {
       reconcileNotes.push(
         `row_check_failed candidate=${summary.candidate_id} read=${counted} printed=${summary.p_days}`,
