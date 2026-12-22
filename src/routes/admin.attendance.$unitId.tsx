@@ -1182,7 +1182,7 @@ function MusterRollPage() {
     invoice_status: string | null;
   };
   const payrollRunQK = ["attendance-payroll-run", unitId, periodStart, periodEnd];
-  const { data: payrollRun } = useQuery({
+  const { data: payrollRun, isFetched: payrollRunLoaded } = useQuery({
     queryKey: payrollRunQK,
     enabled: Boolean(unitId && periodStart && periodEnd),
     queryFn: async (): Promise<PayrollRunLite | null> => {
@@ -1587,11 +1587,14 @@ function MusterRollPage() {
   const autoHandoffRef = useRef<string | null>(null);
   const handoffKey = `${unitId}:${periodStart}:${periodEnd}`;
   useEffect(() => {
-    if (status !== "approved" || !canApprove || sentToPayroll) return;
-    if (sendToPayroll.isPending || autoHandoffRef.current === handoffKey) return;
+    // Wait for the payroll run to load: before it does, sentToPayroll reads false and every visit
+    // to an approved sheet re-sent it (and its notices) — racing a Reopen click (22-Dec).
+    if (status !== "approved" || !canApprove || !payrollRunLoaded || sentToPayroll) return;
+    if (sendToPayroll.isPending || reopenAfterHandoff.isPending || transitionSheet.isPending) return;
+    if (autoHandoffRef.current === handoffKey) return;
     autoHandoffRef.current = handoffKey;
     sendToPayroll.mutate();
-  }, [status, canApprove, sentToPayroll, handoffKey, sendToPayroll]);
+  }, [status, canApprove, payrollRunLoaded, sentToPayroll, handoffKey, sendToPayroll, reopenAfterHandoff.isPending, transitionSheet.isPending]);
 
   const { data: codes = [] } = useQuery({
     queryKey: ["attendance-codes-enabled"],
