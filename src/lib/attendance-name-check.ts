@@ -9,18 +9,53 @@ import { supabase } from "@/integrations/supabase/client";
  * Radiant employee and the row is flagged with a "!" until someone confirms it.
  */
 
+/** Honorifics written on sheets ("Anoop Bhai", "Shri Ramesh") are not part of the name. */
+const HONORIFICS = new Set([
+  "bhai",
+  "bhi",
+  "ben",
+  "behen",
+  "bai",
+  "shri",
+  "sri",
+  "smt",
+  "kumari",
+  "mr",
+  "mrs",
+  "miss",
+]);
+
 const parts = (s: string) =>
   s
     .toLowerCase()
     .replace(/[^a-z\s]/g, " ")
     .split(/\s+/)
-    .filter((t) => t.length >= 3);
+    .filter((t) => t.length >= 3 && !HONORIFICS.has(t));
 
-const partMatches = (a: string, b: string) =>
-  a === b ||
-  (a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4)) ||
-  a.startsWith(b) ||
-  b.startsWith(a);
+/** Letters to change, add or drop to turn one name part into the other. */
+function editDistance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, k) => k);
+  for (let x = 1; x <= a.length; x++) {
+    let prev = row[0]!;
+    row[0] = x;
+    for (let y = 1; y <= b.length; y++) {
+      const keep = row[y]!;
+      row[y] = Math.min(row[y]! + 1, row[y - 1]! + 1, prev + (a[x - 1] === b[y - 1] ? 0 : 1));
+      prev = keep;
+    }
+  }
+  return row[b.length]!;
+}
+
+/** Same name part: equal, shared first four letters, one starts the other, or a small spelling slip
+ * (one letter in names of 5+, two in names of 8+ — "Barot"/"Barat", "Durgappa"/"Duragappa"). */
+const partMatches = (a: string, b: string) => {
+  if (a === b || a.startsWith(b) || b.startsWith(a)) return true;
+  if (a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4)) return true;
+  const len = Math.min(a.length, b.length);
+  if (len < 5) return false;
+  return editDistance(a, b) <= (len >= 8 ? 2 : 1);
+};
 
 /**
  * True when the two names are clearly the same person: one contains the other, or
@@ -37,7 +72,11 @@ export function namesClearlySame(sheetName: string, systemName: string): boolean
   const pb = parts(systemName);
   if (!pa.length || !pb.length) return true;
   const [short, long] = pa.length <= pb.length ? [pa, pb] : [pb, pa];
-  return short.every((x) => long.some((y) => partMatches(x, y)));
+  const longFlat = pa.length <= pb.length ? b : a;
+  // A part may also sit inside a joined name ("Narpat Sinh" = "Narpatsinh").
+  return short.every(
+    (x) => long.some((y) => partMatches(x, y)) || (x.length >= 4 && longFlat.includes(x)),
+  );
 }
 
 const digits = (s: string | null | undefined) =>

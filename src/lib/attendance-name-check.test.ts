@@ -7,11 +7,21 @@ describe("namesClearlySame", () => {
     expect(namesClearlySame("Sodha", "Sodha Mahendrasinh")).toBe(true);
     expect(namesClearlySame("MAHADEO SURVASE", "Mahadev Shrirang Survase")).toBe(true);
     expect(namesClearlySame("A A Durgappa", "Durgappa")).toBe(true);
+    expect(namesClearlySame("Barat Parag Kumar", "BAROT PARAGKUMAR")).toBe(true);
+    expect(namesClearlySame("Dhaeraj Singh", "Dheeraj Singh")).toBe(true);
+    expect(namesClearlySame("Anoop Bhai", "Anoop Kumar")).toBe(true);
+    expect(namesClearlySame("Sodha Narpat Sinh C", "Narpatsinh Chamansinh Sodha")).toBe(true);
+    expect(namesClearlySame("M. Ganeshwar", "M Gnaneshwar")).toBe(true);
+    expect(namesClearlySame("Shivappa Durgappa Bhajantri", "Shivappa Duragappa Bhajantri")).toBe(
+      true,
+    );
   });
   it("flags a different person", () => {
     expect(namesClearlySame("Devendra Singh", "Devendra Kumar")).toBe(false);
     expect(namesClearlySame("Kora Srinath", "Kura Sinaiah")).toBe(false);
     expect(namesClearlySame("Madhavi Mahesh B", "Pavan Barade")).toBe(false);
+    expect(namesClearlySame("Vinay Kumar", "Vinay Yadav")).toBe(false);
+    expect(namesClearlySame("Ramsujan Yadav", "Ramnarayan Yadav")).toBe(false);
   });
 });
 
