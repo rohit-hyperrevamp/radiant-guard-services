@@ -533,6 +533,8 @@ export type PayrollDayBase = {
   includedWeekdays: number[] | null;
   enabled: boolean;
   sortOrder: number;
+  /** "Fixed 26 — Sunday top-up": Sundays fill a short month up to the fixed days. */
+  weeklyOffTopUp?: boolean;
 };
 
 export type CostComponentOption = {
@@ -1564,7 +1566,7 @@ export function useBillingDayBases() {
     queryFn: async (): Promise<PayrollDayBase[]> => {
       const { data, error } = await supabase
         .from("billing_day_bases" as never)
-        .select("id,name,code,method,fixed_days,weekly_off_day,included_weekdays,enabled,sort_order")
+        .select("id,name,code,method,fixed_days,weekly_off_day,included_weekdays,enabled,sort_order,weekly_off_top_up")
         .order("sort_order")
         .order("name");
       if (error) throw error;
@@ -1582,6 +1584,7 @@ export function useBillingDayBases() {
             : null,
           enabled: Boolean(r.enabled ?? true),
           sortOrder: Number(r.sort_order ?? 0),
+          weeklyOffTopUp: r.weekly_off_top_up === true,
         }));
     },
   });
@@ -1594,7 +1597,7 @@ export function usePayrollDayBases() {
     queryFn: async (): Promise<PayrollDayBase[]> => {
       const { data, error } = await supabase
         .from("payroll_day_bases" as never)
-        .select("id,name,code,method,fixed_days,weekly_off_day,included_weekdays,enabled,sort_order")
+        .select("id,name,code,method,fixed_days,weekly_off_day,included_weekdays,enabled,sort_order,weekly_off_top_up")
         .order("sort_order")
         .order("name");
       if (error) throw error;
@@ -1612,6 +1615,7 @@ export function usePayrollDayBases() {
             : null,
           enabled: Boolean(r.enabled ?? true),
           sortOrder: Number(r.sort_order ?? 0),
+          weeklyOffTopUp: r.weekly_off_top_up === true,
         }));
     },
   });
@@ -8226,8 +8230,10 @@ export function ResourceFormDialog({
       }),
     );
 
-  const dayBaseHint = (p: { method: string; fixedDays?: number | null }) =>
-    p.method === "fixed_days"
+  const dayBaseHint = (p: { method: string; fixedDays?: number | null; weeklyOffTopUp?: boolean }) =>
+    p.weeklyOffTopUp
+      ? `Fixed ${p.fixedDays ?? 26} days; in a short month Sundays fill up to ${p.fixedDays ?? 26} (reliever's Sunday = Extra Duty)`
+      : p.method === "fixed_days"
       ? `Fixed ${p.fixedDays ?? 26} days`
       : p.method === "fixed_annual_average"
         ? "Fixed 30.4166 days"
@@ -8514,7 +8520,7 @@ export function ResourceFormDialog({
                     className="h-8 text-xs"
                     value={billingDayBaseId}
                     onChange={(value) => { setBillingDayBaseId(value); if (!value) setInvoicePresentCap(false); }}
-                    options={billingDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p) }))}
+                    options={billingDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p), highlight: p.weeklyOffTopUp ? "Sunday top-up" : undefined }))}
                     placeholder="Billing days: same as payroll"
                     searchPlaceholder="Search billing-days rule…"
                     emptyText="No billing-days rule found."
@@ -8557,7 +8563,7 @@ export function ResourceFormDialog({
                         className="h-8 max-w-sm text-xs"
                         value={payrollDayBaseId}
                         onChange={setPayrollDayBaseId}
-                        options={payrollDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p) }))}
+                        options={payrollDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p), highlight: p.weeklyOffTopUp ? "Sunday top-up" : undefined }))}
                         placeholder="Payroll days (required)"
                         searchPlaceholder="Search payroll-days rule…"
                         emptyText="No payroll-days rule found."
@@ -9001,7 +9007,7 @@ export function ResourceFormDialog({
                     className="h-8 text-xs"
                     value={payrollDayBaseId}
                     onChange={setPayrollDayBaseId}
-                    options={payrollDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p) }))}
+                    options={payrollDayBases.map((p) => ({ value: p.id, label: p.name, hint: dayBaseHint(p), highlight: p.weeklyOffTopUp ? "Sunday top-up" : undefined }))}
                     placeholder="Payroll days (required)"
                     searchPlaceholder="Search payroll-days rule…"
                     emptyText="No payroll-days rule found."

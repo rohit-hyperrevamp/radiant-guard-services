@@ -19,6 +19,8 @@ export type SearchSelectOption = {
   value: string;
   label: string;
   hint?: string;
+  /** Draw this choice in its own colour with a small tag (e.g. a special rule), in the list and when picked. */
+  highlight?: string;
 };
 
 /**
@@ -75,6 +77,7 @@ export function SearchSelect({
           disabled={disabled}
           className={cn(
             "h-10 w-full justify-between rounded-md border-input bg-background px-3 font-normal",
+            selected?.highlight && "border-teal-500/60 bg-teal-50 text-teal-900 dark:bg-teal-500/15 dark:text-teal-100",
             className,
           )}
         >
@@ -108,8 +111,13 @@ export function SearchSelect({
                   }}
                 >
                   <Check className={cn("mr-2 h-4 w-4", value === o.value ? "opacity-100" : "opacity-0")} />
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <ScrollingText text={o.label} className="text-sm" />
+                  <div className={cn("flex min-w-0 flex-1 flex-col", o.highlight && "-my-1 rounded-md bg-teal-50 px-2 py-1 dark:bg-teal-500/15")}>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <ScrollingText text={o.label} className={cn("text-sm", o.highlight && "font-semibold text-teal-800 dark:text-teal-200")} />
+                      {o.highlight ? (
+                        <span className="shrink-0 rounded-full bg-teal-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">{o.highlight}</span>
+                      ) : null}
+                    </div>
                     {o.hint && <ScrollingText text={o.hint} className="text-[11px] text-muted-foreground" />}
                   </div>
                 </CommandItem>

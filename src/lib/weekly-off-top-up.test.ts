@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+
+import { computeAttendanceTotals } from "./payroll-calc";
+import { weeklyOffCredits, withWeeklyOffCredits, type TopUpEntry } from "./weekly-off-top-up";
+
+const CODES = [
+  { code: "P", counts_as_present: true, is_paid: true, day_value: 1 },
+  { code: "HD", counts_as_present: true, is_paid: true, day_value: 0.5 },
+  { code: "A", counts_as_present: false, is_paid: false, day_value: 0 },
+  { code: "WO", counts_as_present: false, is_paid: false, day_value: 0 },
+];
+const range = (from: string, to: string) => {
+  const out: string[] = [];
+  for (let d = new Date(`${from}T00:00:00Z`); d.toISOString().slice(0, 10) <= to; d.setUTCDate(d.getUTCDate() + 1))
+    out.push(d.toISOString().slice(0, 10));
+  return out;
+};
+const sun = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay() === 0;
+const ROLE = "guard-role";
+const roles = (base = 26, posts = 1) => new Map([[ROLE, { base, posts }]]);
+const work = (cid: string, dates: string[], reliever = false): TopUpEntry[] =>
+  dates.map((d) => ({ candidate_id: cid, entry_date: d, code: reliever ? "" : "P", ot_hours: reliever ? 1 : 0, designation_id: ROLE, is_reliever: reliever }));
+const totalsFor = (cid: string, period: string[], entries: TopUpEntry[]) =>
+  computeAttendanceTotals(cid, period, entries.filter((e) => e.candidate_id === cid) as never, CODES);
+
+// 21-Nov-2026 → 20-Dec-2026: 30 days, 5 Sundays → 25 working days.
+const DEC = range("2026-11-21", "2026-12-20");
+const DEC_WORK = DEC.filter((d) => !sun(d));
+
+describe("Fixed 26 — Sunday top-up", () => {
+  it("30-day period with 5 Sundays: a full-month guard gets one Sunday → 26", () => {
+    const entries = work("g1", DEC_WORK);
+    const credits = weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: roles() });
+    expect(credits).toHaveLength(1);
+    expect(credits[0]!.extraDuty).toBe(false);
+    expect(totalsFor("g1", DEC, withWeeklyOffCredits(entries, credits)).pDays).toBe(26);
+  });
+
+  it("covers the calendar, not absences: 24 worked + 1 credit = 25", () => {
+    const entries = work("g1", DEC_WORK.slice(1));
+    const credits = weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: roles() });
+    expect(totalsFor("g1", DEC, withWeeklyOffCredits(entries, credits)).pDays).toBe(25);
+  });
+
+  it("a WO saved on the credited Sunday is replaced, never counted twice", () => {
+    const entries = [...work("g1", DEC_WORK), ...DEC.filter(sun).map((d) => ({ candidate_id: "g1", entry_date: d, code: "WO", ot_hours: 0, designation_id: ROLE, is_reliever: false }))];
+    const credits = weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: roles() });
+    const next = withWeeklyOffCredits(entries, credits);
+    expect(next.filter((e) => e.entry_date === credits[0]!.date && e.candidate_id === "g1")).toHaveLength(1);
+    expect(totalsFor("g1", DEC, next).pDays).toBe(26);
+  });
+
+  it("4-Sunday 31-day and 5-Sunday 31-day periods need no credit", () => {
+    const p31a = range("2026-12-21", "2027-01-20"); // 31 days
+    const n = p31a.length - p31a.filter(sun).length;
+    expect(n).toBeGreaterThanOrEqual(26);
+    expect(weeklyOffCredits({ entries: work("g1", p31a.filter((d) => !sun(d))), periodDates: p31a, codes: CODES, roles: roles() })).toHaveLength(0);
+  });
+
+  it("24 working days (28-day period, 4 Sundays) → two credits", () => {
+    const feb = range("2027-02-01", "2027-02-28");
+    const entries = work("g1", feb.filter((d) => !sun(d)));
+    const credits = weeklyOffCredits({ entries, periodDates: feb, codes: CODES, roles: roles() });
+    expect(credits).toHaveLength(2);
+    expect(totalsFor("g1", feb, withWeeklyOffCredits(entries, credits)).pDays).toBe(26);
+  });
+
+  it("never pushes the site past 26: a guard who also worked a Sunday gets nothing", () => {
+    const entries = work("g1", [...DEC_WORK, DEC.find(sun)!]);
+    expect(weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: roles() })).toHaveLength(0);
+  });
+
+  it("regular 15 + reliever 10: the credit goes to whoever covered more Sundays", () => {
+    // Regular covers the first three weeks, reliever the last two.
+    const regDays = DEC_WORK.slice(0, 15);
+    const relDays = DEC_WORK.slice(15);
+    const entries = [...work("reg", regDays), ...work("rel", relDays, true)];
+    const credits = weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: roles() });
+    expect(credits).toHaveLength(1);
+    expect(credits[0]!.candidateId).toBe("reg");
+    const next = withWeeklyOffCredits(entries, credits);
+    expect(totalsFor("reg", DEC, next).pDays).toBe(16);
+    expect(totalsFor("rel", DEC, next).otDays).toBe(10);
+
+    // Swap: reliever covers more weeks → reliever's credit is Extra Duty.
+    const e2 = [...work("reg", DEC_WORK.slice(0, 7)), ...work("rel", DEC_WORK.slice(7, 25), true)];
+    const c2 = weeklyOffCredits({ entries: e2, periodDates: DEC, codes: CODES, roles: roles() });
+    expect(c2[0]!.candidateId).toBe("rel");
+    expect(c2[0]!.extraDuty).toBe(true);
+    expect(totalsFor("rel", DEC, withWeeklyOffCredits(e2, c2)).otDays).toBe(19);
+  });
+
+  it("a tie in Sundays goes to the regular guard", () => {
+    // Two guards alternate weeks so each covers the same number of Sundays.
+    const weeks: string[][] = [];
+    let cur: string[] = [];
+    for (const d of DEC) { if (sun(d)) { weeks.push(cur); cur = []; } else cur.push(d); }
+    weeks.push(cur);
+    const reg = weeks.filter((_, i) => i % 2 === 0).flat();
+    const rel = weeks.filter((_, i) => i % 2 === 1).flat();
+    const entries = [...work("reg", reg), ...work("rel", rel, true)];
+    const credits = weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: roles() });
+    expect(credits).toHaveLength(1);
+    expect(credits[0]!.candidateId).toBe("reg");
+  });
+
+  it("two posts: credits per post, still capped at 26 × posts", () => {
+    const entries = [...work("a", DEC_WORK), ...work("b", DEC_WORK)];
+    const credits = weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: roles(26, 2) });
+    expect(credits).toHaveLength(2);
+    expect(new Set(credits.map((c) => c.candidateId))).toEqual(new Set(["a", "b"]));
+  });
+
+  it("roles without the top-up are untouched", () => {
+    const entries = work("g1", DEC_WORK);
+    expect(weeklyOffCredits({ entries, periodDates: DEC, codes: CODES, roles: new Map() })).toHaveLength(0);
+  });
+});

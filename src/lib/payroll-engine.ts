@@ -1,3 +1,4 @@
+import { applyWeeklyOffTopUp, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { checkedQueryData } from "@/lib/finance-source";
 import { applySavedPayrollMonthlyCaps, payrollLineSignature, type PayrollContractIssue } from "@/lib/payroll-contract-rules";
 import { isPayrollReconciliationItem } from "@/lib/payroll-reconciliation";
@@ -158,7 +159,7 @@ function designationRowsFor(all: AnyRow[], ids: string[]): { id: string; name: s
 }
 
 const PAYROLL_RESOURCE_COLS =
-  "id, designation_id, components, benefits, deductions, employer_contributions, payroll_day_base_id, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_totals, sort_order, salary_structure";
+  "id, designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_totals, sort_order, salary_structure";
 const PAYROLL_CANDIDATE_COLS =
   "id, employee_code, full_name, designation_id, gender, is_disabled, bank_account_holder, bank_account_number, bank_ifsc, bank_name, bank_branch, approved_at, preferred_joining_date, application_date, pan_number, compliance";
 
@@ -259,7 +260,7 @@ export function prefetchPayrollUnit(unitId: string, start: string, end: string) 
     otherSitePt: quiet(rosterSuperset.then((ids) => fetchOtherSitePtTotals(ids, unitId, end))),
     designations: quiet(getReference<AnyRow>("designations")),
     codes: quiet(getReference<AnyRow>("attendanceCodes").then((rows) => rows.filter((r) => r.enabled === true).map(pickCols(["code", "counts_as_present", "is_paid", "day_value"])))),
-    pdbs: quiet(getReference<AnyRow>("payrollDayBases").then((rows) => rows.map(pickCols(["id", "method", "fixed_days", "weekly_off_day", "included_weekdays", "enabled"])))),
+    pdbs: quiet(getReference<AnyRow>("payrollDayBases").then((rows) => rows.map(pickCols(["id", "method", "fixed_days", "weekly_off_day", "included_weekdays", "enabled", "weekly_off_top_up"])))),
     addTypes: quiet(getReference<AnyRow>("additionTypes").then((rows) => rows.map(pickCols(["id", "code"])))),
     postingShifts: quiet(Promise.resolve(supabase
       .from("candidate_units")
@@ -650,6 +651,19 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       ? ((p as unknown as { included_weekdays: unknown[] }).included_weekdays.map((n) => Number(n)).filter((n) => n >= 0 && n <= 6))
       : null,
   }));
+
+  // "Fixed 26 — Sunday top-up" roles: Sundays fill a short calendar up to the fixed days, added as
+  // virtual duties (regular = Present, reliever = Extra Duty) — same calculation as the invoice.
+  {
+    const topped = applyWeeklyOffTopUp(entries as unknown as TopUpEntry[], {
+      periodDates,
+      codes: (codes ?? []) as TopUpCode[],
+      resources,
+      dayBases: (pdbs ?? []) as Record<string, unknown>[],
+      dayBaseColumn: "payroll_day_base_id",
+    });
+    if (topped.credits.length) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
+  }
 
   const issuesByShiftKey = new Map<string, PayrollContractIssue[]>();
   const resourceByDesignation = new Map<string, ContractResourceLike>();
@@ -1409,7 +1423,7 @@ export async function computePayrollUnitsTotals(
       : db.from("addition_types").select("id, code").then((r) => (checkedQueryData(r) ?? []) as AnyRow[]),
     shared
       ? ref("payrollDayBases", ["id", "method", "fixed_days", "weekly_off_day", "included_weekdays", "enabled"])
-      : db.from("payroll_day_bases").select("id, method, fixed_days, weekly_off_day, included_weekdays, enabled").then((r) => (checkedQueryData(r) ?? []) as AnyRow[]),
+      : db.from("payroll_day_bases").select("id, method, fixed_days, weekly_off_day, included_weekdays, enabled, weekly_off_top_up").then((r) => (checkedQueryData(r) ?? []) as AnyRow[]),
     shared
       ? ref("designations", ["id", "name"])
       : all<AnyRow>((a, b) => db.from("designations").select("id, name").order("id").range(a, b)),

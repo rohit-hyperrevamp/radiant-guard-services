@@ -1,3 +1,4 @@
+import { applyWeeklyOffTopUp, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { checkedQueryData } from "@/lib/finance-source";
 import { isPayrollReconciliationItem } from "@/lib/payroll-reconciliation";
 /**
@@ -315,6 +316,18 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       const primary = primaryDesigByCandidate.get(e.candidate_id) ?? null;
       if (primary) e.designation_id = primary;
     }
+  }
+
+  // "Fixed 26 — Sunday top-up" (billing days choice): same credits as payroll's calculation.
+  {
+    const topped = applyWeeklyOffTopUp(entries as unknown as TopUpEntry[], {
+      periodDates,
+      codes: codes as TopUpCode[],
+      resources: resources as Record<string, unknown>[],
+      dayBases: g.bdbs as Record<string, unknown>[],
+      dayBaseColumn: "billing_day_base_id",
+    });
+    if (topped.credits.length) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
   }
 
   const pdbMap = new Map<string, DayBase>(g.pdbs.map((p) => [String(p.id), toBase(p)]));
@@ -1022,11 +1035,11 @@ export async function loadInvoiceGlobals(resources: Row[] = [], revisions: RateR
       ? ref<AttendanceCodeLike>("attendanceCodes", ["code", "counts_as_present", "is_paid", "day_value"], (r) => r.enabled === true)
       : db.from("attendance_codes").select("code, counts_as_present, is_paid, day_value").eq("enabled", true).then((r) => (checkedQueryData(r) ?? []) as AttendanceCodeLike[]),
     shared
-      ? ref<Row>("payrollDayBases", ["id", "method", "fixed_days", "weekly_off_day", "included_weekdays", "enabled"])
-      : db.from("payroll_day_bases").select("id, method, fixed_days, weekly_off_day, included_weekdays, enabled").then((r) => (checkedQueryData(r) ?? []) as unknown as Row[]),
+      ? ref<Row>("payrollDayBases", ["id", "method", "fixed_days", "weekly_off_day", "included_weekdays", "enabled", "weekly_off_top_up"])
+      : db.from("payroll_day_bases").select("id, method, fixed_days, weekly_off_day, included_weekdays, enabled, weekly_off_top_up").then((r) => (checkedQueryData(r) ?? []) as unknown as Row[]),
     shared
-      ? ref<Row>("billingDayBases", ["id", "method", "fixed_days", "weekly_off_day", "included_weekdays", "enabled"])
-      : db.from("billing_day_bases" as never).select("id, method, fixed_days, weekly_off_day, included_weekdays, enabled").then((r) => (checkedQueryData(r) ?? []) as unknown as Row[]),
+      ? ref<Row>("billingDayBases", ["id", "method", "fixed_days", "weekly_off_day", "included_weekdays", "enabled", "weekly_off_top_up"])
+      : db.from("billing_day_bases" as never).select("id, method, fixed_days, weekly_off_day, included_weekdays, enabled, weekly_off_top_up").then((r) => (checkedQueryData(r) ?? []) as unknown as Row[]),
     shared
       ? ref<{ id: string; name: string | null }>("designations", ["id", "name"])
       : pages<{ id: string; name: string | null }>((a, b) => db.from("designations").select("id,name").order("id").range(a, b)),

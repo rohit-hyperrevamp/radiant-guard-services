@@ -1,3 +1,4 @@
+import { weeklyOffCredits, type TopUpCode, type TopUpEntry } from "@/lib/weekly-off-top-up";
 import { isDutyHours, normShift } from "@/lib/shift-resources";
 import { computeAttendanceTotals, type AttendanceCodeLike, type AttendanceEntryLike } from "@/lib/payroll-calc";
 import { TempIdNotice } from "@/components/TempIdNotice";
@@ -857,7 +858,7 @@ function MusterRollPage() {
         designationId: string;
         designationName: string;
         quantity: number;
-        payrollDayBase: PayrollDayBaseLike | null;
+        payrollDayBase: (PayrollDayBaseLike & { weeklyOffTopUp?: boolean }) | null;
       }> = [];
       if (contractId) {
         const r = (contracts?.[0] as { contract_resources?: Array<Record<string, unknown>> | null } | undefined)?.contract_resources;
@@ -879,7 +880,7 @@ function MusterRollPage() {
             pdbIdByDesig.set(row.designation_id, String(row.payroll_day_base_id));
           }
         }
-        const pdbById = new Map<string, PayrollDayBaseLike>();
+        const pdbById = new Map<string, PayrollDayBaseLike & { weeklyOffTopUp?: boolean }>();
         const pdbIds = Array.from(new Set(pdbIdByDesig.values()));
         if (pdbIds.length) {
           const wantPdb = new Set(pdbIds);
@@ -889,6 +890,7 @@ function MusterRollPage() {
               method: String(b.method) as PayrollDayBaseLike["method"] | "fixed_annual_average",
               fixedDays: b.fixed_days == null ? null : Number(b.fixed_days),
               capsPresent: b.caps_present !== false,
+              weeklyOffTopUp: b.weekly_off_top_up === true,
               weeklyOffDay: b.weekly_off_day == null ? null : Number(b.weekly_off_day),
               includedWeekdays: Array.isArray(b.included_weekdays)
                 ? (b.included_weekdays as unknown[])
@@ -4992,6 +4994,36 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
   // must not receive a second public-holiday credit for the same employee/unit.
   // One duty formula for the whole system: the sheet totals come from the same computeAttendanceTotals that
   // payroll and invoices use, so the attendance sheet, payroll and the invoice can never count duties differently.
+  // "Fixed 26 — Sunday top-up" (role's Payroll days): Sunday credits per muster line, the same
+  // calculation payroll and the invoice use. Cells stay as saved; the totals carry the credit.
+  const sundayCreditByRow = useMemo(() => {
+    const roles = new Map<string, { base: number; posts: number }>();
+    for (const r of contractDesignations) {
+      const b = r.payrollDayBase;
+      if (b?.weeklyOffTopUp && Number(b.fixedDays) > 0) roles.set(r.designationId, { base: Number(b.fixedDays), posts: Math.max(1, r.quantity) });
+    }
+    const out = new Map<string, { days: number; dates: string[] }>();
+    if (!roles.size) return out;
+    const saved = entries as unknown as Array<TopUpEntry & { shift_hours?: number | null }>;
+    const credits = weeklyOffCredits({
+      entries: saved,
+      periodDates: periodCells.map((c) => c.date),
+      codes: Array.from(codeMap.values()) as TopUpCode[],
+      roles,
+    });
+    for (const c of credits) {
+      const line =
+        saved.find((e) => e.candidate_id === c.candidateId && (e.designation_id ?? null) === c.designationId && Boolean(e.is_reliever) === c.extraDuty) ??
+        saved.find((e) => e.candidate_id === c.candidateId && (e.designation_id ?? null) === c.designationId);
+      const rk = rowKey(c.candidateId, c.designationId, lineVariant(line?.shift_hours ?? 0, c.extraDuty));
+      const cur = out.get(rk) ?? { days: 0, dates: [] };
+      cur.days += 1;
+      cur.dates.push(c.date);
+      out.set(rk, cur);
+    }
+    return out;
+  }, [contractDesignations, entries, periodCells, codeMap]);
+
   const computeTotalsForRow = (rk: string, edOnlyLine = false, joiningDate?: string | null) => {
     const candidateId = rk.split("|")[0];
     const lineEntries: AttendanceEntryLike[] = [];
@@ -5019,8 +5051,14 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       woAsPresent,
     );
     // The shared total counts paid weekly offs inside Present; the sheet shows them in their own WO column.
-    const pDays = woAsPresent ? Math.round((t.pDays - woDays) * 100) / 100 : t.pDays;
-    return { pDays, woDays, otHours: t.otHours, otDays: t.otDays, phDays: t.phDays, tDays: t.tDays };
+    const basePDays = woAsPresent ? Math.round((t.pDays - woDays) * 100) / 100 : t.pDays;
+    // Sunday top-up: a regular line's credit is a Present day, a reliever line's is Extra Duty.
+    const credit = sundayCreditByRow.get(rk)?.days ?? 0;
+    const creditIsEd = parseVariant(rk.split("|")[2]).reliever;
+    const pDays = credit && !creditIsEd ? Math.round((basePDays + credit) * 100) / 100 : basePDays;
+    const otDays = credit && creditIsEd ? roundDutyDays(t.otDays + credit) : t.otDays;
+    const tDays = credit ? roundDutyDays(t.tDays + credit) : t.tDays;
+    return { pDays, woDays, otHours: otDays, otDays, phDays: t.phDays, tDays, sundayCredit: credit };
   };
 
   const principalEmployer = unit
@@ -7153,8 +7191,15 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                       <td className={cn(cellBase, "p-1 font-semibold")} rowSpan={2}>
                         {totals.phDays}
                       </td>
-                      <td className={cn(cellBase, "p-1 font-semibold")} rowSpan={2}>
+                      <td
+                        className={cn(cellBase, "p-1 font-semibold", totals.sundayCredit ? "bg-teal-50 dark:bg-teal-500/10" : "")}
+                        rowSpan={2}
+                        title={totals.sundayCredit ? `Includes ${totals.sundayCredit} Sunday credit (Fixed 26 — Sunday top-up): ${(sundayCreditByRow.get(mr.key)?.dates ?? []).join(", ")}` : undefined}
+                      >
                         {totals.tDays}
+                        {totals.sundayCredit ? (
+                          <span className="block text-[10px] font-medium text-teal-700 dark:text-teal-300">+{totals.sundayCredit} Sun</span>
+                        ) : null}
                       </td>
                     </tr>,
                     <tr key={mr.key + "-ot"} className={cn(nameMismatchByCandidate.has(mr.candidateId) && !offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-amber-50 dark:bg-amber-500/10")}>

@@ -12,6 +12,7 @@
 // live alongside the manually-recorded / auto-generated (uniform, GPAIP,
 // recruitment fee) rows.
 
+import { applyWeeklyOffTopUp, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { supabase } from "@/integrations/supabase/client";
 import { toSalaryRow } from "@/lib/salary-structure";
 import { hydrateFormulasFromMaster } from "@/lib/contract-hydrate";
@@ -141,7 +142,7 @@ export async function fetchLiveContractDeductions(args: {
         .eq("status", "active")
         .order("start_date", { ascending: false })
         .limit(1),
-      supabase.from("payroll_day_bases").select("id, method, fixed_days, weekly_off_day, included_weekdays, enabled"),
+      supabase.from("payroll_day_bases").select("id, method, fixed_days, weekly_off_day, included_weekdays, enabled, weekly_off_top_up" as "id, method, fixed_days, weekly_off_day, included_weekdays, enabled"),
       supabase
         .from("professional_tax_slabs")
         .select("id, state, region_label, salary_min, salary_max, tax_per_month, gender"),
@@ -158,7 +159,7 @@ export async function fetchLiveContractDeductions(args: {
   const { data: savedResources } = await supabase
     .from("contract_resources")
     // salary_structure is newer than the generated types; the row shape is unchanged otherwise.
-    .select("designation_id, components, benefits, deductions, employer_contributions, payroll_day_base_id, salary_structure" as "designation_id, components, benefits, deductions, employer_contributions, payroll_day_base_id")
+    .select("designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, salary_structure" as "designation_id, components, benefits, deductions, employer_contributions, payroll_day_base_id")
     .eq("contract_id", contractId);
   // Salary structure (payroll copy of each line), as the payroll register uses.
   const rawResources = (savedResources ?? []).map((r) => toSalaryRow(r as Record<string, unknown>) as typeof r);
@@ -235,6 +236,16 @@ export async function fetchLiveContractDeductions(args: {
       lwfEmployer = Number(lwfRes.lwf.employer_contribution) || 0;
     }
   }
+
+  // "Fixed 26 — Sunday top-up": same Sunday credits as the payroll engine.
+  const topped = applyWeeklyOffTopUp(entries as unknown as TopUpEntry[], {
+    periodDates,
+    codes: (codes ?? []) as TopUpCode[],
+    resources: rawResources as unknown as Record<string, unknown>[],
+    dayBases: (pdbs ?? []) as unknown as Record<string, unknown>[],
+    dayBaseColumn: "payroll_day_base_id",
+  });
+  if (topped.credits.length) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
 
   const rows: LiveDeductionRow[] = [];
   for (const c of roster) {
