@@ -117,22 +117,23 @@ describe("Fixed 26 — Sunday top-up", () => {
   });
 });
 
-describe("Fixed 26 — days above 26 are not counted (owner 22-Dec)", () => {
+describe("Fixed 26 — days above 26 count as Extra Duty / OT (owner 22-Dec)", () => {
   // 31-day period with 4 Sundays: 27 working days.
   const JAN = range("2026-12-21", "2027-01-20");
   const JAN_WORK = JAN.filter((d) => !sun(d));
 
-  it("a guard who works 27 days is paid and billed 26; the latest day is not counted", () => {
+  it("a guard who works 27 days gets 26 Present + 1 Extra Duty (the latest day)", () => {
     expect(JAN_WORK.length).toBe(27);
     const e = work("g", JAN_WORK);
     const r = dropAboveFixedDays(e, { periodDates: JAN, codes: CODES, roles: roles() });
     expect(r.notCounted).toEqual([{ candidateId: "g", designationId: ROLE, date: JAN_WORK[26], days: 1, extraDuty: false }]);
     const t = totalsFor("g", JAN, r.entries);
     expect(t.pDays).toBe(26);
-    expect(t.otDays).toBe(0);
+    expect(t.otDays).toBe(1);
+    expect(t.tDays).toBe(27);
   });
 
-  it("worked Sundays too: everything above 26 is left out, and no credit is added", () => {
+  it("worked Sundays too: 26 Present, the other 5 days are OT, and no credit is added", () => {
     const e = work("g", JAN);
     const r = applyWeeklyOffTopUp(e, {
       periodDates: JAN,
@@ -143,21 +144,34 @@ describe("Fixed 26 — days above 26 are not counted (owner 22-Dec)", () => {
     });
     expect(r.notCounted.reduce((a, d) => a + d.days, 0)).toBe(5);
     expect(r.credits).toEqual([]);
-    expect(totalsFor("g", JAN, r.entries).tDays).toBe(26);
+    const t = totalsFor("g", JAN, r.entries);
+    expect(t.pDays).toBe(26);
+    expect(t.otDays).toBe(5);
+    expect(t.tDays).toBe(31);
   });
 
-  it("regular 26 + reliever 3: the reliever's days are left out first", () => {
+  it("OT already marked always counts: regular 26 + reliever 3 keeps the reliever's 3 Extra Duty", () => {
     const e = [...work("reg", JAN_WORK.slice(0, 26)), ...work("rel", JAN_WORK.slice(24, 27), true)];
     const r = dropAboveFixedDays(e, { periodDates: JAN, codes: CODES, roles: roles() });
-    expect(r.notCounted.every((d) => d.candidateId === "rel")).toBe(true);
-    expect(r.notCounted.reduce((a, d) => a + d.days, 0)).toBe(3);
+    expect(r.notCounted).toEqual([]);
     expect(totalsFor("reg", JAN, r.entries).tDays).toBe(26);
+    expect(totalsFor("rel", JAN, r.entries).otDays).toBe(3);
   });
 
-  it("two posts: each guard stops at 26, the role at 52", () => {
+  it("a guard's own OT row is kept on top of the 26 Present", () => {
+    const e = work("g", JAN_WORK.slice(0, 26)).map((x, i) => (i === 3 ? { ...x, ot_hours: 1 } : x));
+    const r = dropAboveFixedDays(e, { periodDates: JAN, codes: CODES, roles: roles() });
+    expect(r.notCounted).toEqual([]);
+    const t = totalsFor("g", JAN, r.entries);
+    expect(t.pDays).toBe(26);
+    expect(t.otDays).toBe(1);
+  });
+
+  it("two posts: each guard's Present stops at 26, the rest is OT", () => {
     const e = [...work("a", JAN_WORK), ...work("b", JAN_WORK.slice(0, 20))];
     const r = dropAboveFixedDays(e, { periodDates: JAN, codes: CODES, roles: roles(26, 2) });
-    expect(totalsFor("a", JAN, r.entries).tDays).toBe(26);
+    expect(totalsFor("a", JAN, r.entries).pDays).toBe(26);
+    expect(totalsFor("a", JAN, r.entries).otDays).toBe(1);
     expect(totalsFor("b", JAN, r.entries).tDays).toBe(20);
   });
 

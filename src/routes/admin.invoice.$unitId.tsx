@@ -1451,13 +1451,13 @@ function PayrollUnitPage() {
 
         {!error && (<>
         {(() => {
-          // Fixed 26 — Sunday top-up: duty worked above the fixed days is not billed (owner 22-Dec).
+          // Fixed 26 — Sunday top-up: Present days above the fixed days are billed as Extra Duty (owner 22-Dec).
           const over = rows.filter((r) => (r as { notCounted?: { days: number } | null }).notCounted?.days);
           if (!over.length) return null;
           const days = over.reduce((a, r) => a + ((r as { notCounted?: { days: number } | null }).notCounted?.days ?? 0), 0);
           return (
-            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-              <span className="font-semibold">{formatDutyQty(days)} duty above the fixed days — not billed.</span>{" "}
+            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+              <span className="font-semibold">{formatDutyQty(days)} duty above the fixed days — billed as Extra Duty (OT).</span>{" "}
               {over
                 .map((r) => {
                   const nc = (r as { notCounted?: { days: number; dates: string[] } | null }).notCounted!;

@@ -249,21 +249,22 @@ export type NotCountedDay = {
   candidateId: string;
   designationId: string | null;
   date: string;
-  /** Duty left out (1 = a whole day; part of an Extra Duty when only part was over). */
+  /** Present duty moved to Extra Duty (1 = a whole day, 0.5 = a half day). */
   days: number;
-  /** true = it was Extra Duty (reliever line or OT), false = a Present day. */
+  /** Always false now: the moved duty was a Present day (kept for callers that read it). */
   extraDuty: boolean;
 };
 
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
 
 /**
- * Duties above the fixed days are neither paid nor billed (owner 22-Dec: "if he works the 27th day,
- * it only bills for 26 — neither we bill nor we pay"). Per role: each guard's Present days stop at
- * `base`, and the role's duties (Present + reliever Extra Duty) stop at `base × posts`. The latest
- * days go first, reliever days before a regular guard's. A regular guard's OT-row Extra Duty (a
- * double shift on a day he also worked) is not a day and is left alone. Returns the entries with
- * those duties taken out, and the list of what was left out so payroll / invoice / sheet can show it.
+ * Duty above the fixed days is paid and billed as Extra Duty (OT) — owner 22-Dec (second rule,
+ * replacing "neither paid nor billed"): a guard's Present days on a role stop at `base` (26); each
+ * Present day above it becomes Extra Duty on the same line (latest days first), so payroll pays it at
+ * the role's ED rate and the invoice bills it at the ED rate. OT already marked (OT row, reliever
+ * Extra Duty, double shifts) is never touched and always counts. The saved muster is not changed —
+ * only what the engines count. Returns the entries with those days moved, and the list of moved days
+ * so payroll / invoice / sheet can show "N above 26 → OT".
  */
 export function dropAboveFixedDays<E extends TopUpEntry>(
   entries: E[],
@@ -277,19 +278,12 @@ export function dropAboveFixedDays<E extends TopUpEntry>(
   };
   // Work on copies of the rows we may change.
   const out = entries.map((e) => ({ ...e }));
-  const notCounted: NotCountedDay[] = [];
-  const takePresent = (e: E) => {
+  const moved: NotCountedDay[] = [];
+  const toExtraDuty = (e: E) => {
     const v = presentOf(e);
-    notCounted.push({ candidateId: e.candidate_id, designationId: e.designation_id ?? null, date: e.entry_date, days: v, extraDuty: false });
+    moved.push({ candidateId: e.candidate_id, designationId: e.designation_id ?? null, date: e.entry_date, days: v, extraDuty: false });
     (e as TopUpEntry).code = "";
-    return v;
-  };
-  const takeEd = (e: E, upTo: number) => {
-    const ot = Number(e.ot_hours) || 0;
-    const v = Math.min(ot, upTo);
-    if (v <= 0) return 0;
-    notCounted.push({ candidateId: e.candidate_id, designationId: e.designation_id ?? null, date: e.entry_date, days: r4(v), extraDuty: true });
-    (e as TopUpEntry).ot_hours = r4(ot - v);
+    (e as TopUpEntry).ot_hours = r4((Number(e.ot_hours) || 0) + v);
     return v;
   };
   const latestFirst = (a: E, b: E) => (a.entry_date < b.entry_date ? 1 : a.entry_date > b.entry_date ? -1 : 0);
@@ -297,40 +291,22 @@ export function dropAboveFixedDays<E extends TopUpEntry>(
   for (const [did, role] of opts.roles) {
     const mine = out.filter((e) => (e.designation_id ?? null) === did && inPeriod.has(e.entry_date));
     if (!mine.length) continue;
-    // 1. Each guard's Present days stop at base.
+    // Each guard's Present days stop at base; the days above become Extra Duty.
     const byGuard = new Map<string, E[]>();
     for (const e of mine) if (presentOf(e) > 0) (byGuard.get(e.candidate_id) ?? byGuard.set(e.candidate_id, []).get(e.candidate_id)!).push(e);
     for (const list of byGuard.values()) {
       let present = list.reduce((a, e) => a + presentOf(e), 0);
       for (const e of [...list].sort(latestFirst)) {
         if (present - presentOf(e) < role.base - 1e-9) break;
-        present -= takePresent(e);
+        present -= toExtraDuty(e);
       }
     }
-    // 2. The role's duties stop at base × posts: reliever days first, then regular days, latest first.
-    const cap = role.base * Math.max(1, role.posts);
-    const relieverEd = mine.filter((e) => e.is_reliever);
-    let total = mine.reduce((a, e) => a + presentOf(e) + (e.is_reliever ? Number(e.ot_hours) || 0 : 0), 0);
-    if (total <= cap + 1e-9) continue;
-    for (const e of [...relieverEd].sort(latestFirst)) {
-      if (total <= cap + 1e-9) break;
-      if (presentOf(e) > 0 && total - presentOf(e) >= cap - 1e-9) total -= takePresent(e);
-      if (total > cap + 1e-9) total -= takeEd(e, total - cap);
-    }
-    for (const e of mine.filter((x) => !x.is_reliever && presentOf(x) > 0).sort(latestFirst)) {
-      if (total - presentOf(e) < cap - 1e-9) break;
-      total -= takePresent(e);
-    }
   }
-  if (!notCounted.length) return { entries, notCounted };
-  // Rows left with no code and no Extra Duty are dropped entirely.
-  return {
-    entries: out.filter((e) => String(e.code ?? "").trim() !== "" || (Number(e.ot_hours) || 0) > 0) as E[],
-    notCounted,
-  };
+  if (!moved.length) return { entries, notCounted: moved };
+  return { entries: out as E[], notCounted: moved };
 }
 
-/** One call for engines and pages: duties above the fixed days left out, then Sunday credits added. */
+/** One call for engines and pages: Present days above the fixed days moved to Extra Duty, then Sunday credits added. */
 export function applyWeeklyOffTopUp<E extends TopUpEntry>(
   entries: E[],
   opts: {
@@ -353,7 +329,7 @@ export function applyWeeklyOffTopUp<E extends TopUpEntry>(
   };
 }
 
-/** Not-counted duty per guard line (candidate|designation), for payroll / invoice rows. */
+/** Duty moved to Extra Duty per guard line (candidate|designation), for payroll / invoice rows. */
 export function notCountedByLine(list: NotCountedDay[]): Map<string, { days: number; dates: string[] }> {
   const m = new Map<string, { days: number; dates: string[] }>();
   for (const d of list) {

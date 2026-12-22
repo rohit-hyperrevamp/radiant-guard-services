@@ -5007,7 +5007,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     const saved = entries as unknown as Array<TopUpEntry & { shift_hours?: number | null }>;
     const periodDates = periodCells.map((c) => c.date);
     const codeList = Array.from(codeMap.values()) as TopUpCode[];
-    // Same order as payroll / invoice: duty above the fixed days left out, then Sunday credits.
+    // Same order as payroll / invoice: Present above the fixed days moved to Extra Duty, then Sunday credits.
     const dropped = dropAboveFixedDays(saved, { periodDates, codes: codeList, roles });
     const credits = weeklyOffCredits({ entries: dropped.entries, periodDates, codes: codeList, roles });
     const keyFor = (cid: string, did: string | null, reliever: boolean) => {
@@ -5064,15 +5064,15 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     // The shared total counts paid weekly offs inside Present; the sheet shows them in their own WO column.
     const basePDays = woAsPresent ? Math.round((t.pDays - woDays) * 100) / 100 : t.pDays;
     // Sunday top-up: a regular line's credit is a Present day, a reliever line's is Extra Duty.
-    // Duty above the fixed days is not counted (shown as "not counted"), same as payroll / invoice.
+    // Present days above the fixed days count as Extra Duty (OT), same as payroll / invoice.
     const topUp = sundayCreditByRow.get(rk);
     const credit = topUp?.days ?? 0;
     const notCounted = topUp?.notCounted ?? 0;
     const creditIsEd = parseVariant(rk.split("|")[2]).reliever;
     const edLine = creditIsEd || edOnlyLine;
-    const pDays = Math.max(0, Math.round((basePDays + (edLine ? 0 : credit - notCounted)) * 100) / 100);
-    const otDays = Math.max(0, roundDutyDays(t.otDays + (edLine ? credit - notCounted : 0)));
-    const tDays = Math.max(0, roundDutyDays(t.tDays + credit - notCounted));
+    const pDays = Math.max(0, Math.round((basePDays + (edLine ? 0 : credit) - notCounted) * 100) / 100);
+    const otDays = Math.max(0, roundDutyDays(t.otDays + (edLine ? credit : 0) + notCounted));
+    const tDays = Math.max(0, roundDutyDays(t.tDays + credit));
     return { pDays, woDays, otHours: otDays, otDays, phDays: t.phDays, tDays, sundayCredit: credit, notCounted };
   };
 
@@ -7207,7 +7207,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         {totals.phDays}
                       </td>
                       <td
-                        className={cn(cellBase, "p-1 font-semibold", totals.notCounted ? "bg-rose-50 dark:bg-rose-500/10" : totals.sundayCredit ? "bg-teal-50 dark:bg-teal-500/10" : "")}
+                        className={cn(cellBase, "p-1 font-semibold", totals.notCounted ? "bg-amber-50 dark:bg-amber-500/10" : totals.sundayCredit ? "bg-teal-50 dark:bg-teal-500/10" : "")}
                         rowSpan={2}
                         title={totals.sundayCredit && !totals.notCounted ? `Includes ${totals.sundayCredit} Sunday credit (Fixed 26 — Sunday top-up): ${(sundayCreditByRow.get(mr.key)?.dates ?? []).join(", ")}` : undefined}
                       >
@@ -7217,10 +7217,10 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         ) : null}
                         {totals.notCounted ? (
                           <span
-                            className="block text-[10px] font-medium text-rose-700 dark:text-rose-300"
-                            title={`Above the fixed days — not paid or billed: ${(sundayCreditByRow.get(mr.key)?.notCountedDates ?? []).join(", ")}`}
+                            className="block text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                            title={`Above the fixed days — paid and billed as Extra Duty (OT): ${(sundayCreditByRow.get(mr.key)?.notCountedDates ?? []).join(", ")}`}
                           >
-                            {totals.notCounted} not counted
+                            {totals.notCounted} as OT
                           </span>
                         ) : null}
                       </td>

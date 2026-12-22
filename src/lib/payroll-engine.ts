@@ -1097,7 +1097,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       // Reliever badge mirrors attendance: only lines whose entries are marked reliever.
       isReliever: lineEntries.length > 0 && lineEntries.every((e) => !!(e as { is_reliever?: boolean | null }).is_reliever),
       totals,
-      /** Fixed 26 — Sunday top-up: duty above the fixed days, neither paid nor billed (shown, not counted). */
+      /** Fixed 26 — Sunday top-up: Present days above the fixed days, paid / billed as Extra Duty (OT). */
       notCounted: notCountedLine.get(`${p.candidateId}|${p.designationId ?? ""}`) ?? null,
       wages,
       // Earned share of periodic salary lines: kept on the payslip snapshot, paid at cycle end.

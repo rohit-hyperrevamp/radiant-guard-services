@@ -1939,10 +1939,10 @@ function PayrollUnitPage() {
                     {r.totals.tDays}
                     {r.notCounted?.days ? (
                       <span
-                        className="ml-1.5 rounded bg-rose-100 px-1 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
-                        title={`Worked above the fixed days — not paid (Fixed 26 — Sunday top-up): ${r.notCounted.dates.join(", ")}`}
+                        className="ml-1.5 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                        title={`Worked above the fixed days — paid as Extra Duty (OT) (Fixed 26 — Sunday top-up): ${r.notCounted.dates.join(", ")}`}
                       >
-                        +{r.notCounted.days} not counted
+                        {r.notCounted.days} as OT
                       </span>
                     ) : null}
                   </td>
