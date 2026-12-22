@@ -3263,10 +3263,13 @@ function MusterRollPage() {
 
   /** Read every selected photo one after another into this muster. */
   const processAttendanceImages = async () => {
-    const pages: Array<{ name: string; dataUrl: string }> = uploadImages.length
+    const pages: Array<{ name: string; dataUrl: string; fallback?: string }> = uploadImages.length
       ? uploadImages.map((p) => ({
           name: p.name,
           dataUrl: useCleaned ? p.dataUrl : p.originalDataUrl,
+          // The automatic crop can cut a tilted or glary photo down to a strip — if the
+          // cleaned page reads nothing, read the original photo before giving up.
+          fallback: useCleaned && p.originalDataUrl !== p.dataUrl ? p.originalDataUrl : undefined,
         }))
       : uploadPreview
         ? [{ name: uploadFile?.name ?? "sheet", dataUrl: uploadPreview }]
@@ -3279,7 +3282,11 @@ function MusterRollPage() {
     try {
       for (let i = 0; i < pages.length; i++) {
         setScanStep({ index: i + 1, total: pages.length });
-        const summary = await processAttendanceImage(pages[i]!.dataUrl);
+        let summary = await processAttendanceImage(pages[i]!.dataUrl);
+        if (pages[i]!.fallback && (!summary || /^0 cells\b/.test(summary))) {
+          toast.info("Nothing read from the cleaned scan — reading the original photo");
+          summary = await processAttendanceImage(pages[i]!.fallback);
+        }
         // A failed page is terminal. Continuing would repeat an account or
         // quota error for every remaining photo and could partially import a
         // multi-page muster.
@@ -3523,6 +3530,7 @@ function MusterRollPage() {
         employee_code: string | null;
         designation: string | null;
         designation_id: string;
+        shift_hours: number;
       }> = [];
       const seenPair = new Set<string>();
       for (const mr of namedRows) {
@@ -3535,6 +3543,7 @@ function MusterRollPage() {
           employee_code: mr.emp.employee_code ?? null,
           designation: mr.designationName ?? null,
           designation_id: mr.designationId ?? "",
+          shift_hours: shiftHoursFor(shiftMap, unitId, mr.designationId ?? null, mr.candidateId),
         });
       }
       if (!employeesPayload.length) {
@@ -3578,6 +3587,7 @@ function MusterRollPage() {
             employee_code: anyMr.emp.employee_code ?? null,
             designation: d.designationName,
             designation_id: d.designationId,
+            shift_hours: shiftHoursFor(shiftMap, unitId, d.designationId, candidateId),
           });
           // Virtual musterRow for resolution / upsert (mirrors structure of real rows).
           pairByKey.set(k, {

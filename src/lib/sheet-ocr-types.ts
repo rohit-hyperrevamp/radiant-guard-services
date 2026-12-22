@@ -17,6 +17,8 @@ export const AttendanceOcrInputSchema = z.object({
         employee_code: z.string().nullable().optional(),
         designation: z.string().nullable().optional(),
         designation_id: z.string().nullable().optional(),
+        /** Contract duty length for this line — written OT hours are divided by it. */
+        shift_hours: z.number().min(1).max(24).nullable().optional(),
       }),
     )
     .min(1)

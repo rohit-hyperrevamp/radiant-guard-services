@@ -7,6 +7,7 @@ import type {
   AttendanceOcrRowSummary,
 } from "./sheet-ocr-types";
 import { aiKeyConfigured, runVision } from "./ai-provider.server";
+import { roundDutyDays } from "./duty-days";
 
 const SYSTEM_PROMPT = `You are a meticulous OCR engine reading a hand-written or printed monthly attendance / muster-roll sheet from India. This data drives payroll and client invoicing: a single wrong cell causes a financial error, so accuracy matters far more than speed.
 You will be given a NUMBERED list of employees (each with a number, name, employee_code, designation) and the exact list of period dates.
@@ -17,16 +18,74 @@ ABSOLUTE RULES:
 3. NEVER EXTRAPOLATE — Only emit a cell you can actually SEE filled in. Blank cell = no entry. Never pattern-fill or assume continuation. A row that ends early (struck through with a line) stops there.
 4. Identify each printed row by matching its name AND employee_code to the numbered employee list, and output that employee's NUMBER in "e". Never output names or UUIDs. Minor spelling/handwriting differences are fine when the person is clearly the same. If a printed row matches no employee, put its visible name in "u" and emit no cells for it.
 5. "code" MUST be one of the provided code strings. If a mark is visible but you cannot decide which code it is, output code "" with confident=false so a human corrects it — never guess.
-6. "ot" is the OVERTIME-DAYS number written in the sub-row under that same day cell. 0.5 = half an OT day, 1 = one OT day. It is NOT hours: a written "8" in an OT sub-row means one 8-hour duty, i.e. 1 OT day. 0 when blank. Typical max is 2.
-   SPECIAL CASE — shorthand "D" or "ED" (optionally with a trailing number, e.g. "D ,1") means PRESENT that day plus that many OT days. Emit code "P" with ot = the number (default 1). Never emit code "D" or "ED".
-   EXTRA-DUTY-ONLY DAY — when the attendance cell itself is BLANK but the OT sub-row under it has a number, emit code "" (empty) with ot = that number and confident=true. Never turn a blank attendance cell into "P" because an OT number sits under it: a relieving guard often has OT on a site where he was not marked present.
-7. SELF-CHECK BEFORE ANSWERING — For every row, count your own emitted present-type cells and compare with the handwritten totals on the RIGHT of that row (P Days, OT, T Days). If your count does not match P Days, re-read that row's columns and correct it before answering. Report those printed totals in "s" exactly as written.
-8. Confidence — set confident=true when the mark is legible and unambiguous, false when messy, faint or contradictory. Do not mark a cell confident just to finish.
-9. Return ONLY a single JSON object, no markdown fences, no prose, with exactly these keys:
-{"r":[{"e":1,"c":[["YYYY-MM-DD","P",0,true]]}],"s":[{"e":1,"p":26,"o":8,"t":27,"k":true}],"u":[],"n":"visible_days=NN"}
-   - r = per-employee cells; c items are [entry_date, code, ot, confident].
-   - s = printed right-side totals per employee: p=P Days, o=OT total, t=T Days, k=true only when those totals are clearly legible. Use null for an unreadable total.
+6. MARKS — read what is written in EACH cell; never assume a pattern.
+   - Never assume Sundays (or any weekday) are off: a Sunday cell marked P is "P". Each date below carries its weekday only so you can check your column alignment — weekly offs usually repeat on one weekday.
+   - Weekly-off marks: W/O, WO, W, S, SUN, SUNDAY, OFF, H on a weekly-off day, a regional word for Sunday/off, or a single dash that appears ONLY on the weekly-off days -> "WO" (or "W" when the sheet literally writes W and W is a provided code).
+   - A dash, dot or a long line drawn through WORKING days means the person was not deployed -> emit NOTHING for those dates.
+   - W with P written over/under it (W/P, worked weekly off) -> "P". P with H written over/under it, P/H, PH -> "PH". A struck-out or overwritten mark: use the final (last written) mark; if you cannot tell, code "" with confident=false.
+   - A row whose whole line is struck through is not counted: emit no cells for it.
+7. OVERTIME — the sub-row under a person (often labelled OT, ED or Extra) holds overtime. Report each OT cell as [amount, unit]:
+   - unit "d" = duties: "P", "D", "1" meaning one extra duty -> 1 d; "1/2" or "½" meaning half a duty -> 0.5 d.
+   - unit "h" = hours: "2", "2HR", "2:00", "1:30", "1-30", "1.30", "30 min", "/30", "50:00" when it plainly means 50 minutes -> convert to decimal HOURS (1:30 -> 1.5, 30 min -> 0.5, 50 minutes -> 0.8333).
+   - Decide the unit with the OT total written at the right of the row: if it says hours/HRS/":mm" or is clearly a sum of hours, every OT cell of that row is hours (so "1/2" there means half an HOUR -> 0.5 h). If it counts duties (e.g. OT 06 with six P marks), the cells are duties.
+   - Shift letters (N, D, NT, "night", "day", "alt") and repeated weekly-off marks in the OT line are NOT overtime: emit nothing for them.
+   - P marks written in the OT line on dates where the attendance line is BLANK: if the printed P Days / T Days total counts them as present days, they are attendance -> emit code "P" with ot 0. Only when the totals count them as OT are they extra duty -> code "" with ot [1,"d"].
+   - SPECIAL CASE — shorthand "D" or "ED" in the attendance cell (optionally with a number, e.g. "D ,1") means PRESENT plus that many extra duties: code "P", ot [number or 1, "d"]. Never emit code "D" or "ED".
+   - EXTRA-DUTY-ONLY DAY — attendance cell BLANK but an OT amount under it: emit code "" with that ot and confident=true. Never turn a blank attendance cell into "P" just because OT sits under it.
+8. SELF-CHECK BEFORE ANSWERING — For every row, count your own emitted present-type cells and compare with the handwritten totals on the RIGHT of that row (P Days, OT, T Days). If your count does not match P Days, re-read that row's columns and correct it before answering. Report those printed totals in "s" exactly as written.
+9. Confidence — set confident=true when the mark is legible and unambiguous, false when messy, faint or contradictory. Do not mark a cell confident just to finish.
+10. Return ONLY a single JSON object, no markdown fences, no prose, with exactly these keys:
+{"r":[{"e":1,"c":[["YYYY-MM-DD","P",0,"d",true]]}],"s":[{"e":1,"p":26,"o":"8","t":27,"k":true}],"u":[],"n":"visible_days=NN"}
+   - r = per-employee cells; c items are [entry_date, code, ot_amount, ot_unit ("d" duties or "h" hours), confident]. ot_amount 0 when there is no OT.
+   - s = printed right-side totals per employee: p=P Days, o=OT total exactly as written (text), t=T Days, k=true only when those totals are clearly legible. Use null for an unreadable total.
    - u = visible names that matched no employee. n = number of visible day columns.`;
+
+/**
+ * Rows of a raw reply whose present-type cells disagree with the P Days the sheet
+ * prints for them. gap = total distance, rowsRead = rows with any cells.
+ */
+export function rowCountMismatches(text: string): {
+  parsed: boolean;
+  rowsRead: number;
+  gap: number;
+  rows: Array<{ e: number; read: number; printed: number }>;
+} {
+  let output: Record<string, unknown>;
+  try {
+    output = extractJsonObject(text);
+  } catch {
+    return { parsed: false, rowsRead: 0, gap: Infinity, rows: [] };
+  }
+  const groups = Array.isArray(output.r) ? output.r : [];
+  const readByE = new Map<number, number>();
+  for (const g of groups) {
+    const e = Math.round(toNumber(Array.isArray(g) ? g[0] : (g as { e?: unknown } | null)?.e));
+    const cells = Array.isArray(g) ? g[1] : (g as { c?: unknown } | null)?.c;
+    if (!Number.isFinite(e) || !Array.isArray(cells)) continue;
+    let n = readByE.get(e) ?? 0;
+    for (const cell of cells) {
+      const code = String(Array.isArray(cell) ? cell[1] : (cell as { code?: unknown } | null)?.code ?? "").trim().toUpperCase();
+      if (code === "HD") n += 0.5;
+      else if (code === "P" || code === "PH") n += 1;
+    }
+    readByE.set(e, n);
+  }
+  const rows: Array<{ e: number; read: number; printed: number }> = [];
+  let gap = 0;
+  for (const item of Array.isArray(output.s) ? output.s : []) {
+    const o = item as { e?: unknown; p?: unknown; k?: unknown } | unknown[];
+    const e = Math.round(toNumber(Array.isArray(o) ? o[0] : o?.e));
+    const printed = toDayNumber(Array.isArray(o) ? o[1] : o?.p);
+    const legible = toBoolean(Array.isArray(o) ? o[4] : o?.k);
+    if (!legible || printed == null || !readByE.has(e)) continue;
+    const read = readByE.get(e)!;
+    if (Math.abs(read - printed) > 0.01) {
+      rows.push({ e, read, printed });
+      gap += Math.abs(read - printed);
+    }
+  }
+  return { parsed: true, rowsRead: readByE.size, gap, rows };
+}
 
 function stripMarkdownFences(text: string) {
   const trimmed = text.trim();
@@ -102,6 +161,41 @@ function toNumber(value: unknown) {
   return Number(value ?? 0);
 }
 
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function weekdayOf(date: string) {
+  const d = new Date(`${date}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? "" : WEEKDAYS[d.getUTCDay()]!;
+}
+
+function shiftOf(value: unknown) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 1 && n <= 24 ? n : 8;
+}
+
+/**
+ * One OT cell as the sheet wrote it -> extra-duty DAYS. Hours are divided by the
+ * line's contract duty length (an 8-hour guard's "2:00" = 0.25 duty), duties stay
+ * as they are. Same 4-decimal rule as every other duty count.
+ */
+export function otCellToDuties(amount: unknown, unit: unknown, shiftHours: number): number {
+  const n = toNumber(amount);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  const u = String(unit ?? "").trim().toLowerCase();
+  const duties = u === "h" || u.startsWith("hour") || u === "hr" ? n / shiftOf(shiftHours) : n;
+  return roundDutyDays(Math.min(2, duties));
+}
+
+/** A printed OT total in hours ("57:10", "22 HRS", "7.30") -> duties for the line. */
+export function otTotalHoursToDuties(value: unknown, shiftHours: number): number | null {
+  if (value == null) return null;
+  const raw = String(value).trim().toLowerCase();
+  if (!raw) return null;
+  const hm = raw.match(/(\d+)\s*[:\-]\s*(\d{1,2})/);
+  const hours = hm ? Number(hm[1]) + Number(hm[2]) / 60 : Number(raw.replace(/[^\d.]/g, ""));
+  if (!Number.isFinite(hours)) return null;
+  return roundDutyDays(hours / shiftOf(shiftHours));
+}
+
 function toBoolean(value: unknown) {
   if (typeof value === "boolean") return value;
   if (typeof value === "string") {
@@ -153,21 +247,21 @@ async function runAttendanceOcrInternal(
 
   // One numbered entry per distinct person. The model outputs the NUMBER, never
   // an identifier, so no row can be lost to a mis-copied UUID.
-  const numberedEmployees: Array<{ id: string; designation_id: string | null }> = [];
+  const numberedEmployees: Array<{ id: string; designation_id: string | null; shift: number }> = [];
   const numberByCandidate = new Map<string, number>();
   const employeeLines: string[] = [];
   for (const e of data.employees) {
     if (numberByCandidate.has(e.id)) continue;
-    numberedEmployees.push({ id: e.id, designation_id: e.designation_id ?? null });
+    numberedEmployees.push({ id: e.id, designation_id: e.designation_id ?? null, shift: shiftOf(e.shift_hours) });
     const number = numberedEmployees.length;
     numberByCandidate.set(e.id, number);
     employeeLines.push(
-      `${number}. ${e.name}${e.employee_code ? ` | code=${e.employee_code}` : ""}${e.designation ? ` | designation=${e.designation}` : ""}`,
+      `${number}. ${e.name}${e.employee_code ? ` | code=${e.employee_code}` : ""}${e.designation ? ` | designation=${e.designation}` : ""} | duty=${shiftOf(e.shift_hours)}h`,
     );
   }
   const employeeList = employeeLines.join("\n");
   const codeList = data.codes.map((c) => `${c.code} = ${c.label}`).join(", ");
-  const dateList = data.dates.join(", ");
+  const dateList = data.dates.map((d) => `${d} (${weekdayOf(d)})`).join(", ");
 
   const promptText = `Codes: ${codeList}\nDates (in day-column order as printed): ${dateList}\nEmployees (use the leading number in "e"):\n${employeeList}\n\nRead every visible cell for the rows printed on this sheet, map columns to dates by their printed day number, self-check each row against its printed P Days / OT / T Days totals, then return the JSON object described in your instructions. JSON only.`;
 
@@ -222,6 +316,22 @@ async function runAttendanceOcrInternal(
     if (retry && !looksEmpty(retry.text)) text = retry.text;
   }
 
+  // SECOND LOOK — rows whose read present days disagree with the P Days printed on the
+  // sheet are almost always a shifted column or a missed mark. Ask once more for those
+  // rows only, keeping the corrected reply only when it agrees better with the paper.
+  const first = rowCountMismatches(text);
+  if (first.rows.length > 0) {
+    const lines = first.rows.map((m) => `e=${m.e}: you read ${m.read} present days, the sheet prints P Days ${m.printed}`).join("; ");
+    const recheck = await readOnce(
+      `${promptText}\n\nA first reading of this sheet is below. These rows do NOT add up to the P Days printed on the sheet: ${lines}.\nLook at the image again. For each listed row, go across the day columns one by one from the printed day-number header (use the weekday labels to keep the alignment), and fix any shifted, missed, extra or misread cell. Keep every other row as it was. Return the COMPLETE corrected JSON for the whole sheet in the same format.\nFirst reading: ${text.slice(0, 20000)}`,
+      modelIds,
+    ).catch(() => null);
+    if (recheck) {
+      const second = rowCountMismatches(recheck.text);
+      if (second.parsed && second.rowsRead >= first.rowsRead && second.gap < first.gap) text = recheck.text;
+    }
+  }
+
   const output = extractJsonObject(text);
 
   const validIds = new Set(data.employees.map((e) => e.id));
@@ -233,6 +343,7 @@ async function runAttendanceOcrInternal(
     }
   }
   const validDates = new Set(data.dates);
+  const shiftByCandidate = new Map(numberedEmployees.map((e) => [e.id, e.shift] as const));
   const validCodeMap = new Map(data.codes.map((c) => [c.code.trim().toUpperCase(), c.code]));
 
   const notesStr = String(output.n ?? output.notes ?? "");
@@ -245,6 +356,8 @@ async function runAttendanceOcrInternal(
   };
 
   const compactGroups = Array.isArray(output.r) ? output.r : [];
+  /** Lines whose OT the sheet writes in hours — their printed OT total is hours too. */
+  const hoursRows = new Set<string>();
   const compactRows: Array<Record<string, unknown>> = [];
   for (const group of compactGroups) {
     const numberValue = Array.isArray(group)
@@ -256,13 +369,22 @@ async function runAttendanceOcrInternal(
     for (const cell of cells) {
       const isArr = Array.isArray(cell);
       const c = cell as { entry_date?: unknown; code?: unknown; ot?: unknown; confident?: unknown };
+      const arr = isArr ? (cell as unknown[]) : null;
+      // New shape: [date, code, ot_amount, ot_unit, confident]; older replies: [date, code, ot_days, confident].
+      const withUnit = arr ? arr.length >= 5 || typeof arr[3] === "string" : false;
+      const otDuties = arr
+        ? otCellToDuties(arr[2], withUnit ? arr[3] : "d", resolved.shift)
+        : otCellToDuties(c?.ot, (c as { ot_unit?: unknown } | null)?.ot_unit ?? "d", resolved.shift);
+      if (arr && withUnit && String(arr[3] ?? "").trim().toLowerCase().startsWith("h") && toNumber(arr[2]) > 0) {
+        hoursRows.add(resolved.id);
+      }
       compactRows.push({
         candidate_id: resolved.id,
         designation_id: resolved.designation_id ?? "",
-        entry_date: isArr ? (cell as unknown[])[0] : c?.entry_date,
-        code: isArr ? (cell as unknown[])[1] : c?.code,
-        ot_hours: isArr ? (cell as unknown[])[2] : c?.ot,
-        confident: isArr ? (cell as unknown[])[3] : c?.confident,
+        entry_date: arr ? arr[0] : c?.entry_date,
+        code: arr ? arr[1] : c?.code,
+        ot_hours: otDuties,
+        confident: arr ? (withUnit ? arr[4] : arr[3]) : c?.confident,
       });
     }
   }
@@ -347,7 +469,9 @@ async function runAttendanceOcrInternal(
             candidate_id,
             designation_id,
             p_days: toDayNumber(summary.p_days),
-            ot_days: toDayNumber(summary.ot_days),
+            ot_days: hoursRows.has(candidate_id)
+              ? otTotalHoursToDuties(summary.ot_days, shiftByCandidate.get(candidate_id) ?? 8)
+              : toDayNumber(summary.ot_days),
             t_days: toDayNumber(summary.t_days),
             confident: toBoolean(summary.confident),
           } satisfies AttendanceOcrRowSummary;
