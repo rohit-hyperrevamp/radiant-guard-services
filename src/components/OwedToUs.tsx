@@ -41,7 +41,7 @@ import { cn } from "@/lib/utils";
 
 export const OWED_QK = "owed-to-us";
 
-/** Access Control switch Payroll › Owed to us: explicit row wins, else Payroll view. */
+/** Access Control switch Payroll › Penalties & recoveries: explicit row wins, else Payroll view. */
 export function useCanViewOwedToUs(): boolean {
   const { canSwitch } = useCurrentPermissions();
   return canSwitch("payroll", "owed_to_us");
@@ -204,7 +204,7 @@ export function OwedToUsRegister({
   return (
     <>
       <RegisterCard
-        title="Owed to us"
+        title="Penalties & recoveries"
         subtitle="What employees owe Radiant — uniform, advances, loans, fines, fees. Payroll recovers it from the payslip, in one go or in monthly parts; recovered and pending come from processed payslips."
         tabs={
           <RegisterTabs
@@ -446,7 +446,7 @@ export function OwedPersonDialog({
       <DialogContent className="max-w-3xl" data-record-view>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <HandCoins className="h-5 w-5" /> Owed to us · {person?.name}
+            <HandCoins className="h-5 w-5" /> Penalties & recoveries · {person?.name}
           </DialogTitle>
           <DialogDescription>
             Each item, its split and what payroll recovered month by month. Read only.
@@ -482,7 +482,7 @@ export function EmployeeOwedToUs({
     <section className={cn("rounded-xl border p-3", className)}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          <HandCoins className="h-3.5 w-3.5" /> Owed to us
+          <HandCoins className="h-3.5 w-3.5" /> Penalties & recoveries
         </h3>
         <Button
           variant="ghost"
@@ -502,7 +502,7 @@ export function EmployeeOwedToUs({
         <DialogContent className="max-w-3xl" data-record-view>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <HandCoins className="h-5 w-5" /> Owed to us
+              <HandCoins className="h-5 w-5" /> Penalties & recoveries
             </DialogTitle>
             <DialogDescription>
               Recovered from payslips; anything left is settled in full & final.

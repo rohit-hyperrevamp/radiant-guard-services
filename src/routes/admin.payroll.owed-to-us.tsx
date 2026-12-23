@@ -8,7 +8,7 @@ import { owedTotals } from "@/lib/employee-recoveries";
 export const Route = createFileRoute("/admin/payroll/owed-to-us")({
   head: () => ({
     meta: [
-      { title: "Owed to us — Radiant" },
+      { title: "Penalties & recoveries — Radiant" },
       { name: "description", content: "What employees owe Radiant and how payroll recovers it." },
     ],
   }),
@@ -24,10 +24,10 @@ function OwedToUsPage() {
   if (!can) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Owed to us" crumbs={crumbs} />
+        <PageHeader title="Penalties & recoveries" crumbs={crumbs} />
         <div className="flex items-center gap-2 rounded-xl border p-6 text-sm text-muted-foreground">
-          <Lock className="h-4 w-4" /> Owed to us is not switched on for you in Access Control
-          (Payroll › Owed to us).
+          <Lock className="h-4 w-4" /> Penalties & recoveries is not switched on for you in Access Control
+          (Payroll › Penalties & recoveries).
         </div>
       </div>
     );
@@ -36,7 +36,7 @@ function OwedToUsPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Owed to us"
+        title="Penalties & recoveries"
         description="What employees owe Radiant — uniform, advances, loans, fines and fees — and how much payroll has recovered."
         crumbs={crumbs}
         kpis={

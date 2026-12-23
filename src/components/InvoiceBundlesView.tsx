@@ -147,7 +147,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           <Button size="sm" variant="ghost" onClick={() => { setClient(null); setQ(""); }}><ArrowLeft className="mr-1 h-4 w-4" /> All clients</Button>
         ) : <Layers className="h-5 w-5 text-[var(--page,theme(colors.blue.500))]" />}
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold">{openClient ? `${openClient} · ${MONTHS[monthIdx]} ${year}` : `Bundled invoices · ${MONTHS[monthIdx]} ${year}`}</div>
+          <div className="text-sm font-semibold">{openClient ? `${openClient} · ${MONTHS[monthIdx]} ${year}` : `State-wise invoices · ${MONTHS[monthIdx]} ${year}`}</div>
           <div className="text-xs text-muted-foreground">
             {openClient ? "Each bundle is one invoice. Preview it, then generate when its sites are ready." : "Clients that take one invoice for many sites. Open a client to see its invoices."}
           </div>

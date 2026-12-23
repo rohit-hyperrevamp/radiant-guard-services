@@ -8,10 +8,10 @@ const tabs = [
   { to: "/admin/additions", label: "Additions", icon: TrendingUp },
   { to: "/admin/deductions", label: "Deductions", icon: TrendingDown },
   { to: "/admin/employer-contributions", label: "Employer Contributions", icon: Building2 },
-  // Leadership only by default (Access Control › Payroll › Held pay).
-  { to: "/admin/payroll/held-pay", label: "Held pay", icon: CalendarClock, sub: "held_pay" },
+  // Leadership only by default (Access Control › Payroll › Allowance payable).
+  { to: "/admin/payroll/held-pay", label: "Allowance payable", icon: CalendarClock, sub: "held_pay" },
   // What employees owe us (uniform, advances…): explicit row wins, else Payroll view.
-  { to: "/admin/payroll/owed-to-us", label: "Owed to us", icon: HandCoins, switch: "owed_to_us" },
+  { to: "/admin/payroll/owed-to-us", label: "Penalties & recoveries", icon: HandCoins, switch: "owed_to_us" },
 ];
 
 export function PayrollTabs() {

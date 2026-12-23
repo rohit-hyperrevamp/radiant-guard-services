@@ -211,7 +211,7 @@ function InvoiceUnitsPage() {
                 onClick={() => setView(v)}
                 className={view === v ? "rounded-full bg-foreground px-3 py-1 font-medium text-background" : "rounded-full px-3 py-1 text-muted-foreground hover:text-foreground"}
               >
-                {v === "sites" ? "Sites" : "Bundles"}
+                {v === "sites" ? "Sites" : "State-wise"}
               </button>
             ))}
           </div>

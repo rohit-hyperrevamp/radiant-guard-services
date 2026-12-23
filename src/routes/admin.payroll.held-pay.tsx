@@ -12,7 +12,7 @@ import { heldPayTotals } from "@/lib/held-pay";
 export const Route = createFileRoute("/admin/payroll/held-pay")({
   head: () => ({
     meta: [
-      { title: "Held pay — Radiant" },
+      { title: "Allowance payable — Radiant" },
       {
         name: "description",
         content: "Money owed to employees later: quarterly, half-yearly and yearly pay.",
@@ -31,7 +31,7 @@ function HeldPayPage() {
   if (!can) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Held pay" crumbs={crumbs} />
+        <PageHeader title="Allowance payable" crumbs={crumbs} />
         <HeldPayLocked />
       </div>
     );
@@ -40,7 +40,7 @@ function HeldPayPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Held pay"
+        title="Allowance payable"
         description="What we owe employees later — bonus and other quarterly, half-yearly or yearly pay built up from processed payslips."
         crumbs={crumbs}
         kpis={

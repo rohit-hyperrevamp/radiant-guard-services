@@ -59,7 +59,7 @@ const fmtMonth = (d: string) =>
     timeZone: "UTC",
   });
 
-/** Access Control switch Payroll › Held pay (explicit row; Leadership + Super Admin by default). */
+/** Access Control switch Payroll › Allowance payable (explicit row; Leadership + Super Admin by default). */
 export function useCanViewHeldPay(): boolean {
   const { canExplicit } = useCurrentPermissions();
   return canExplicit("payroll", "held_pay");
@@ -205,7 +205,7 @@ export function HeldPayRegister({
   return (
     <>
       <RegisterCard
-        title="Held pay"
+        title="Allowance payable"
         subtitle="Money we owe employees later — quarterly, half-yearly and yearly lines from processed payslips. Click a person for site and month detail."
         tabs={
           <RegisterTabs
@@ -369,7 +369,7 @@ export function HeldPayRegister({
                         ? error
                         : lines.length
                           ? "Nothing matches these filters."
-                          : "No held pay yet — it appears once payroll is processed for a role whose salary structure has a quarterly, half-yearly or yearly line."}
+                          : "No allowance payable yet — it appears once payroll is processed for a role whose salary structure has a quarterly, half-yearly or yearly line."}
                   </td>
                 </tr>
               )}
@@ -475,7 +475,7 @@ export function HeldPayPersonDialog({
       <DialogContent className="max-w-3xl" data-record-view>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Wallet className="h-5 w-5" /> Held pay · {person?.name}
+            <Wallet className="h-5 w-5" /> Allowance payable · {person?.name}
           </DialogTitle>
           <DialogDescription>
             Quarterly, half-yearly and yearly pay built up from processed payslips, by site and
@@ -494,7 +494,7 @@ export function HeldPayPersonDialog({
   );
 }
 
-/** Small section on the employee record (only with Payroll › Held pay). */
+/** Small section on the employee record (only with Payroll › Allowance payable). */
 export function EmployeeHeldPay({
   candidateId,
   className,
@@ -512,7 +512,7 @@ export function EmployeeHeldPay({
     <section className={cn("rounded-xl border p-3", className)}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          <CalendarClock className="h-3.5 w-3.5" /> Held pay
+          <CalendarClock className="h-3.5 w-3.5" /> Allowance payable
         </h3>
         <Button
           variant="ghost"
@@ -539,7 +539,7 @@ export function EmployeeHeldPay({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-3xl" data-record-view>
           <DialogHeader>
-            <DialogTitle>Held pay</DialogTitle>
+            <DialogTitle>Allowance payable</DialogTitle>
             <DialogDescription>By site, line and cycle. Read only.</DialogDescription>
           </DialogHeader>
           <HeldPayPersonDetail lines={q.data} />
@@ -554,9 +554,9 @@ export function HeldPayLocked() {
     <section className="flex min-w-0 items-start gap-3 rounded-[22px] bg-card p-5">
       <Lock className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
       <div className="min-w-0">
-        <h2 className="text-base font-medium">Held pay is for Leadership</h2>
+        <h2 className="text-base font-medium">Allowance payable is for Leadership</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Ask a Super Admin to switch on “Held pay” under Payroll in Access Control.
+          Ask a Super Admin to switch on “Allowance payable” under Payroll in Access Control.
         </p>
       </div>
     </section>
