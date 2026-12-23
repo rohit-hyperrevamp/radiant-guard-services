@@ -1,3 +1,4 @@
+import { TaxInvoiceSheet, type TaxInvoiceData } from "@/components/TaxInvoiceSheet";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -87,11 +88,14 @@ export function FinalInvoiceDialog({
   onOpenChange,
   targets,
   onDone,
+  preview,
 }: {
   open: boolean;
   onOpenChange: (next: boolean) => void;
   targets: FinalInvoiceTarget[];
   onDone?: () => void;
+  /** The document as it will print (owner 23-Dec: Generate shows the preview first, then issues it). */
+  preview?: TaxInvoiceData | null;
 }) {
   const qc = useQueryClient();
   // Default to today's date in India: the UTC date is yesterday before 05:30 IST.
@@ -278,7 +282,7 @@ export function FinalInvoiceDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl sm:max-w-2xl">
+      <DialogContent className={preview ? "max-h-[94vh] max-w-5xl overflow-y-auto sm:max-w-5xl" : "max-w-2xl sm:max-w-2xl"}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileCheck2 className="h-5 w-5 text-primary" /> Generate final invoice
@@ -290,6 +294,12 @@ export function FinalInvoiceDialog({
         </DialogHeader>
 
         <div className="space-y-4">
+          {preview ? (
+            <div className="rounded-xl border-2 border-dashed border-primary/40 p-2">
+              <div className="px-1 pb-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Preview — the document that will be issued (number given on Generate)</div>
+              <TaxInvoiceSheet data={{ ...preview, invoiceNumber: "DRAFT (number given on Generate)", banner: "DRAFT PREVIEW — not issued yet" }} />
+            </div>
+          ) : null}
           {mixedStates && (
             <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-[12px] font-medium text-destructive">
               The selected sites belong to more than one state. An invoice number is state-specific,

@@ -1607,6 +1607,7 @@ function PayrollUnitPage() {
         open={finalDialogOpen}
         onOpenChange={setFinalDialogOpen}
         targets={generateTargets}
+        preview={invoiceSheetData}
       />
       <ArrearsBeforeFinalDialog
         open={arrearsGateOpen}

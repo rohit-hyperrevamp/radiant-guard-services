@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Boxes, CheckCircle2, ChevronRight, Download, Eye, FileSpreadsheet, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Boxes, CheckCircle2, RotateCcw, ChevronRight, Download, Eye, FileSpreadsheet, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,8 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { useRegisterPeriods } from "@/lib/use-register-periods";
 import type { PayrollWindow } from "@/lib/payroll-period";
 import type { CharterUnitRow } from "@/lib/charter-units";
-import { FINAL_INVOICE_QK, generateFinalInvoice, unitPeriodKey, useFinalInvoicesForUnits } from "@/lib/final-invoice";
+import { FINAL_INVOICE_QK, generateFinalInvoice, reopenFinalInvoice, unitPeriodKey, useFinalInvoicesForUnits } from "@/lib/final-invoice";
+import { BundleDocuments } from "@/components/BundleDocuments";
 import { computeDashboardUnitFinance, type DashboardUnitFinance } from "@/lib/dashboard-finance";
 import { loadPeriodGstOptions } from "@/lib/contract-gst";
 import { finalInvoiceGrandTotal, finalInvoiceTax, invoiceCompanyState, isIntraStateSupply, istDateISO, taxSplit } from "@/lib/gst-tax";
@@ -55,7 +56,7 @@ type Props = {
 };
 
 export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByUnit, onShowSites }: Props) {
-  const { can } = useCurrentPermissions();
+  const { can, isSuperAdmin } = useCurrentPermissions();
   const canEdit = can("invoice", "edit");
   const bundlesQ = useQuery({ queryKey: INVOICE_BUNDLES_QK, queryFn: loadInvoiceBundles, staleTime: 30_000 });
   const bundles = useMemo(() => (bundlesQ.data ?? []).filter((b) => b.active), [bundlesQ.data]);
@@ -276,6 +277,9 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           sites={allCards.find((c) => c.bundle.id === openGen.bundle.id)?.sites ?? []}
           periods={periods.periods}
           issuedOn={openGen.invoiceNo ? [...(finalsQ.data?.values() ?? [])].find((f) => f.invoice_no === openGen.invoiceNo)?.invoice_date ?? null : null}
+          issuedId={openGen.invoiceNo ? [...(finalsQ.data?.values() ?? [])].find((f) => f.invoice_no === openGen.invoiceNo)?.id ?? null : null}
+          canEdit={canEdit}
+          canReopen={isSuperAdmin}
           onClose={() => setOpenGen(null)}
           onIssued={(no) => setOpenGen({ bundle: openGen.bundle, mode: "issued", invoiceNo: no })}
         />
@@ -378,7 +382,7 @@ function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenera
       ) : null}
       <div className="mt-auto flex flex-wrap justify-end gap-2">
         {canEdit ? <Button size="sm" variant="ghost" onClick={onEdit}><Pencil className="mr-1 h-3.5 w-3.5" /> Sites & details</Button> : null}
-        {live > 0 ? <Button size="sm" variant="outline" onClick={onPreview}><Eye className="mr-1 h-4 w-4" /> Preview invoice</Button> : null}
+        {live > 0 ? <Button size="sm" variant="outline" onClick={onPreview}><Eye className="mr-1 h-4 w-4" /> View</Button> : null}
         {canEdit && sum.ready > 0 ? (
           <Button size="sm" onClick={onGenerate}><CheckCircle2 className="mr-1 h-4 w-4" /> {isOt ? "Generate OT invoice" : "Generate invoice"} ({sum.ready} site{sum.ready === 1 ? "" : "s"})</Button>
         ) : null}
@@ -502,8 +506,10 @@ function bundleTallyRows({ bundle, built, org, invoiceNo }: { bundle: InvoiceBun
   });
 }
 
-function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn, onClose, onIssued, autoTally, otBillsSeparately }: {
+function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn, issuedId, canEdit, canReopen, onClose, onIssued, autoTally, otBillsSeparately }: {
   bundle: InvoiceBundle; mode: "generate" | "issued" | "preview"; invoiceNo?: string; sites: BundleSite[]; issuedOn?: string | null;
+  /** The issued final invoice (Reopen, Super Admin only — checked again in reopen_final_invoice). */
+  issuedId?: string | null; canEdit?: boolean; canReopen?: boolean;
   periods: Map<string, { start: string; end: string }>; onClose: () => void; onIssued: (no: string) => void;
   /** Download the Tally file as soon as the invoice is worked out (card's Tally button). */
   autoTally?: boolean;
@@ -522,6 +528,27 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
   const [invoiceDate, setInvoiceDate] = useState(() => istDateISO());
   const [readyOnly, setReadyOnly] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
+  // Documents of this card are kept per month: the latest period end among its sites.
+  const docPeriodEnd = useMemo(() => sites.map((s) => periods.get(s.unitId)?.end ?? "").filter(Boolean).sort().at(-1) ?? "", [sites, periods]);
+
+  const reopen = async () => {
+    if (!issuedId || !reopenReason.trim()) return;
+    setBusy(true);
+    try {
+      await reopenFinalInvoice(issuedId, reopenReason.trim());
+      void logActivity({ module: "Invoicing", action: "reopen", entityType: "final_invoice", entityId: issuedId, entityLabel: invoiceNo ?? "", details: { bundle: bundle.name, reason: reopenReason.trim() } });
+      toast.success(`Invoice ${invoiceNo} reopened — its number stays reserved for the re-issue`);
+      await qc.invalidateQueries({ queryKey: [FINAL_INVOICE_QK] });
+      await qc.invalidateQueries({ queryKey: ["period-status-v1"] });
+      onClose();
+    } catch (e) {
+      toast.error(errorText(e, "Could not reopen the invoice"));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const calcQ = useQuery({
     queryKey: ["invoice-bundle-calc", bundle.id, mode, invoiceNo ?? "", ids.join(",")],
@@ -572,13 +599,13 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
   };
 
   const issuedDate = mode === "issued" && issuedOn ? issuedOn : invoiceDate;
-  const sheet: TaxInvoiceData | null = built && mode !== "generate" && orgQ.data ? (() => {
+  const sheet: TaxInvoiceData | null = built && orgQ.data ? (() => {
     const org = orgQ.data!;
     const s = built.supplier;
     const split = built.lines.reduce((t, l) => { const x = taxSplit(l.taxable, built.intra, l.gstOption); return { cgst: t.cgst + x.cgst, sgst: t.sgst + x.sgst, igst: t.igst + x.igst }; }, { cgst: 0, sgst: 0, igst: 0 });
     const r2 = (n: number) => Math.round(n * 100) / 100;
     return {
-      invoiceNumber: mode === "preview" ? "DRAFT (number given on Generate)" : invoiceNo ?? "", invoiceDate: dmy(issuedDate),
+      invoiceNumber: mode !== "issued" ? "DRAFT (number given on Generate)" : invoiceNo ?? "", invoiceDate: dmy(issuedDate),
       periodLabel: built.lines.length ? `${dmy(built.lines[0].periodStart)} To ${dmy(built.lines[0].periodEnd)}` : "",
       company: {
         name: org.company_name ?? "", registeredAddress: s?.registeredAddress ?? org.registered_address ?? "", corporateAddress: s?.corporateAddress ?? org.corporate_address ?? "",
@@ -606,7 +633,7 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
       cgstRate: built.intra ? 9 : 0, sgstRate: built.intra ? 9 : 0, cgst: r2(split.cgst), sgst: r2(split.sgst),
       igstRate: built.intra ? 0 : 18, igst: r2(split.igst),
       roundingOff: r2(built.total - (built.taxable + built.tax)), grandTotal: built.total,
-      banner: mode === "preview" ? `DRAFT PREVIEW — not issued · ${built.lines.length} sites` : `${built.lines.length} sites · site-wise annexure attached`,
+      banner: mode !== "issued" ? `DRAFT PREVIEW — not issued · ${built.lines.length} sites` : `${built.lines.length} sites · site-wise annexure attached`,
     } satisfies TaxInvoiceData;
   })() : null;
 
@@ -632,15 +659,19 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{mode === "generate" ? `Generate one invoice — ${bundle.name}` : mode === "preview" ? `Invoice preview — ${bundle.name}` : `Invoice ${invoiceNo} — ${bundle.name}`}</DialogTitle>
+          <DialogTitle className="flex flex-wrap items-center gap-2">
+            {mode === "generate" ? `Generate invoice — ${bundle.name}` : mode === "preview" ? bundle.name : `Invoice ${invoiceNo} — ${bundle.name}`}
+            {mode === "issued" ? <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="mr-1 inline h-3.5 w-3.5" />Generated — complete</span> : null}
+          </DialogTitle>
           <DialogDescription>
             {mode === "preview"
-              ? "How this bundle's invoice will look: every site of the month on its own row, added up to one total. Nothing is issued and no invoice number is used."
+              ? "This month's attendance and invoice documents, then the invoice as it will look: every site on its own row, added up to one total. Nothing is issued and no invoice number is used."
               : mode === "generate"
-              ? "Every ready site is recalculated now with the same engine as its own invoice page and billed on one invoice number."
+              ? "Check the document below — this is exactly how the invoice will print. Generate issues it on one invoice number and completes it; after that only a Super Admin can reopen it."
               : "Amounts are live (they follow any correction since issue). Print the invoice, download the site-wise annexure or the Tally file."}
           </DialogDescription>
         </DialogHeader>
+        {mode !== "generate" && docPeriodEnd ? <BundleDocuments bundleId={bundle.id} bundleName={bundle.name} periodEnd={docPeriodEnd} canEdit={!!canEdit} /> : null}
         {calcQ.isLoading || !built ? (
           <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Calculating {ids.length} sites…</div>
         ) : calcQ.error ? (
@@ -707,11 +738,30 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
                 </div>
                 {sheet ? <TaxInvoiceSheet data={sheet} /> : null}
               </>
+            ) : sheet && !built.blockers.length && built.lines.length ? (
+              <div className="rounded-xl border-2 border-dashed border-primary/40 p-2">
+                <div className="px-1 pb-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Preview — the document that will be issued</div>
+                <TaxInvoiceSheet data={sheet} />
+              </div>
             ) : null}
           </div>
         )}
+        {mode === "issued" && canReopen && issuedId && reopenOpen ? (
+          <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+            <div className="font-medium">Reopen invoice {invoiceNo}?</div>
+            <div className="text-xs text-muted-foreground">Its sites unlock (attendance and payroll can change again) and the number stays reserved — generating again re-issues the same number.</div>
+            <Textarea value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} rows={2} placeholder="Reason (required)" />
+            <div className="flex gap-2">
+              <Button size="sm" variant="destructive" disabled={busy || !reopenReason.trim()} onClick={() => void reopen()}>{busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RotateCcw className="mr-1.5 h-4 w-4" />}Reopen invoice</Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setReopenOpen(false)}>Cancel</Button>
+            </div>
+          </div>
+        ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Close</Button>
+          {mode === "issued" && canReopen && issuedId && !reopenOpen ? (
+            <Button variant="outline" onClick={() => setReopenOpen(true)}><RotateCcw className="mr-1.5 h-4 w-4" /> Reopen invoice</Button>
+          ) : null}
           {mode === "generate" ? (
             <Button disabled={busy || !built || !!built.blockers.length || !built.lines.length || (pendingCount > 0 && !readyOnly)} onClick={() => void generate()}>
               {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />}
