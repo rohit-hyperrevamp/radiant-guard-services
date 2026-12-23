@@ -30,6 +30,16 @@ export type TopUpEntry = {
 
 export type TopUpCode = { code: string; counts_as_present: boolean; day_value?: number | null };
 
+/**
+ * The codes as the site counts them: a PH mark is worth the site's PH day value (0 when the client has
+ * paid holidays switched off), so the Sunday rules never treat an unpaid PH as a duty — the 5th Sunday
+ * then lands on that Sunday instead (owner 23-Dec, L&T PH on 20-Dec). Null = the PH code's own value.
+ */
+export function codesWithPhValue<C extends TopUpCode>(codes: C[], phDayValue: number | null | undefined): C[] {
+  if (phDayValue == null || Number.isNaN(Number(phDayValue))) return codes;
+  return codes.map((c) => (String(c.code).toUpperCase() === "PH" ? { ...c, day_value: Number(phDayValue) } : c));
+}
+
 export type TopUpRole = {
   /** Duties a post is worth in the month (the days choice's fixed days, 26). */
   base: number;

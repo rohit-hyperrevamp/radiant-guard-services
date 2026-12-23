@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { computeAttendanceTotals } from "./payroll-calc";
-import { applyWeeklyOffTopUp, dropAboveFixedDays, topUpRoles, topUpWithRoles, weeklyOffCredits, withWeeklyOffCredits, type TopUpEntry } from "./weekly-off-top-up";
+import { applyWeeklyOffTopUp, codesWithPhValue, dropAboveFixedDays, topUpRoles, topUpWithRoles, weeklyOffCredits, withWeeklyOffCredits, type TopUpEntry } from "./weekly-off-top-up";
 
 const CODES = [
   { code: "P", counts_as_present: true, is_paid: true, day_value: 1 },
@@ -320,6 +320,19 @@ describe("Days minus 4 — posts filled first (client MIS rule)", () => {
     const r = run(entries);
     expect(r.credits).toHaveLength(0);
     expect(tot("g1", r.entries)).toEqual({ p: 26, ot: 0 });
+  });
+
+  it("PH switched off at the site (L&T): a PH on the 5th Sunday is worth 0, so that Sunday is credited — still 26 (CLI4298)", () => {
+    const off = codesWithPhValue(CODES_PH, 0);
+    const entries = fullMonth("g1").map((x) => (x.entry_date === "2026-12-20" ? e("g1", x.entry_date, "PH") : x));
+    for (const shared of [true, false]) {
+      const r = topUpWithRoles(entries, { periodDates: DEC, codes: off, roles: fill(1, shared) });
+      expect(r.credits).toHaveLength(1);
+      const t = computeAttendanceTotals("g1", DEC, r.entries.filter((x) => x.candidate_id === "g1") as never, CODES_PH as never, null, null, 0);
+      expect({ p: t.pDays + t.phDays, ot: t.otDays }).toEqual({ p: 26, ot: 0 });
+    }
+    // PH paid at the site: the PH Sunday is the duty, no extra credit.
+    expect(topUpWithRoles(entries, { periodDates: DEC, codes: codesWithPhValue(CODES_PH, null), roles: fill(1) }).credits).toHaveLength(0);
   });
 
   it("no 5th Sunday for a guard not posted the whole month, or with an absence", () => {

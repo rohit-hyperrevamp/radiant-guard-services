@@ -1,4 +1,4 @@
-import { applyWeeklyOffTopUp, notCountedByLine, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
+import { applyWeeklyOffTopUp, codesWithPhValue, notCountedByLine, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { checkedQueryData } from "@/lib/finance-source";
 import { isPayrollReconciliationItem } from "@/lib/payroll-reconciliation";
 /**
@@ -323,7 +323,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
   {
     const topped = applyWeeklyOffTopUp(entries as unknown as TopUpEntry[], {
       periodDates,
-      codes: codes as TopUpCode[],
+      codes: codesWithPhValue(codes as TopUpCode[], unitPh ? unitPh.dayValue : null),
       resources: resources as Record<string, unknown>[],
       dayBases: g.bdbs as Record<string, unknown>[],
       dayBaseColumn: "billing_day_base_id",

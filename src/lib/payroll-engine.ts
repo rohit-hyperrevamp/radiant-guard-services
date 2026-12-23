@@ -1,4 +1,4 @@
-import { applyWeeklyOffTopUp, notCountedByLine, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
+import { applyWeeklyOffTopUp, codesWithPhValue, notCountedByLine, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { checkedQueryData } from "@/lib/finance-source";
 import { applySavedPayrollMonthlyCaps, payrollLineSignature, type PayrollContractIssue } from "@/lib/payroll-contract-rules";
 import { isPayrollReconciliationItem } from "@/lib/payroll-reconciliation";
@@ -658,7 +658,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
   {
     const topped = applyWeeklyOffTopUp(entries as unknown as TopUpEntry[], {
       periodDates,
-      codes: (codes ?? []) as TopUpCode[],
+      codes: codesWithPhValue((codes ?? []) as TopUpCode[], unitPh ? unitPh.dayValue : null),
       resources,
       dayBases: (pdbs ?? []) as Record<string, unknown>[],
       dayBaseColumn: "payroll_day_base_id",

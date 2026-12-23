@@ -1,4 +1,4 @@
-import { topUpBaseFor, topUpWithRoles, type TopUpCode, type TopUpEntry, type TopUpRole } from "@/lib/weekly-off-top-up";
+import { codesWithPhValue, topUpBaseFor, topUpWithRoles, type TopUpCode, type TopUpEntry, type TopUpRole } from "@/lib/weekly-off-top-up";
 import { isDutyHours, normShift } from "@/lib/shift-resources";
 import { computeAttendanceTotals, type AttendanceCodeLike, type AttendanceEntryLike } from "@/lib/payroll-calc";
 import { TempIdNotice } from "@/components/TempIdNotice";
@@ -5057,7 +5057,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     if (!roles.size) return out;
     const saved = entries as unknown as Array<TopUpEntry & { shift_hours?: number | null }>;
     const periodDates = periodCells.map((c) => c.date);
-    const codeList = Array.from(codeMap.values()) as TopUpCode[];
+    const codeList = codesWithPhValue(Array.from(codeMap.values()) as TopUpCode[], unitPhDayValue);
     // Same calculation as payroll / invoice (topUpWithRoles): days moved to OT / OT counted as P, then Sunday credits.
     const dropped = topUpWithRoles(saved, { periodDates, codes: codeList, roles });
     const credits = dropped.credits;
@@ -5112,7 +5112,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     }
     if (!payRoles.size && !billRoles.size) return out;
     const saved = entries as unknown as Array<TopUpEntry & { shift_hours?: number | null }>;
-    const codeList = Array.from(codeMap.values()) as TopUpCode[];
+    const codeList = codesWithPhValue(Array.from(codeMap.values()) as TopUpCode[], unitPhDayValue);
     const keyOf = (cid: string, did: string | null, date?: string) => {
       const line = (date ? saved.find((e) => e.candidate_id === cid && (e.designation_id ?? null) === did && e.entry_date === date) : undefined)
         ?? saved.find((e) => e.candidate_id === cid && (e.designation_id ?? null) === did && !e.is_reliever)
