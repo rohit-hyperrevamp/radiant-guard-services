@@ -84,7 +84,8 @@ export function PageHeader({
     const bar = document.querySelector("header[data-m3-appbar]")?.getBoundingClientRect().bottom ?? 64;
     const io = new IntersectionObserver(
       ([entry]) => chrome.setTitleCollapsed(owner, !entry.isIntersecting && entry.boundingClientRect.top < bar + 1),
-      { rootMargin: `-${Math.round(bar)}px 0px 0px 0px`, threshold: 0 },
+      // The bar can sit above the screen (negative): "--12px" is refused by the browser and crashed the page.
+      { rootMargin: `-${Math.max(0, Math.round(bar))}px 0px 0px 0px`, threshold: 0 },
     );
     io.observe(el);
     return () => io.disconnect();

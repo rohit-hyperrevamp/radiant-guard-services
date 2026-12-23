@@ -13,7 +13,9 @@ export function isStaleBuildError(error: unknown): boolean {
     message.includes("failed to fetch module script") ||
     message.includes("importing a module script failed") ||
     message.includes("unable to preload css") ||
-    message.includes("error loading dynamically")
+    message.includes("error loading dynamically") ||
+    // A page file from another release loads but no longer carries the page.
+    message.includes("(reading 'component')")
   );
 }
 
