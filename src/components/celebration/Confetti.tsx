@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 const COLOURS = ["#f43f5e", "#f59e0b", "#10b981", "#3b82f6", "#a855f7", "#facc15"];
 
 /** A short confetti burst (framer-motion, no library); skipped for reduced motion. */
-export function Confetti() {
+export function Confetti({ above = false }: { above?: boolean } = {}) {
   const reduce = useReducedMotion();
   const pieces = useMemo(
     () => Array.from({ length: 70 }, (_, i) => ({
@@ -18,7 +18,7 @@ export function Confetti() {
   );
   if (reduce || typeof document === "undefined") return null;
   return createPortal(
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-[170] overflow-hidden">
+    <div aria-hidden className={cn("pointer-events-none fixed inset-0 overflow-hidden", above ? "z-[2147483001]" : "z-[170]")}>
       {pieces.map((p) => (
         <motion.span
           key={p.i}

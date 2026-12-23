@@ -13,7 +13,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDirtyGuardOff, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 
@@ -352,6 +352,8 @@ export function AttendanceCompareDialog({
 
   return (
     <Dialog open={open} onOpenChange={reset}>
+      {/* Every edit here is saved at once — closing never loses anything, so no "Discard?" prompt. */}
+      <DialogDirtyGuardOff>
       <DialogContent className="attendance-compare-screen flex flex-col gap-2">
         <DialogHeader className="pr-12">
           <DialogTitle className="flex flex-wrap items-center gap-2 text-base">
@@ -673,6 +675,7 @@ export function AttendanceCompareDialog({
           </section>
         </div>
       </DialogContent>
+      </DialogDirtyGuardOff>
     </Dialog>
   );
 }

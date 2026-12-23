@@ -50,9 +50,9 @@ export function ApprovalCelebrationHost() {
       aria-live="polite"
       data-approval-celebration={d.kind}
       onClick={() => setD(null)}
-      className="fixed inset-0 z-[180] flex items-center justify-center bg-black/60 backdrop-blur-md"
+      className="fixed inset-0 z-[2147483000] flex items-center justify-center bg-black/60 backdrop-blur-md"
     >
-      <Confetti />
+      <Confetti above />
       {/* Party poppers from both bottom corners */}
       {!reduce &&
         (["left", "right"] as const).map((side) => (
