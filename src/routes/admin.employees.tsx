@@ -50,6 +50,7 @@ import {
   SalaryBreakdownTable,
 } from "./admin.contracts.client-contracts";
 
+import { assertRowSaved } from "@/lib/saved-row";
 import { notifyOnboardingApprovers, notifyUser, createNotification, notifyReportingManagers } from "@/lib/notifications";
 import { createContext, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -3150,11 +3151,13 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       candidate: CandidateListItem;
       roleKey: string;
     }) => {
-      const { error } = await supabase
+      const { data: saved, error } = await supabase
         .from("candidates" as never)
         .update({ role_key: roleKey } as unknown as never)
-        .eq("id", candidate.id);
+        .eq("id", candidate.id)
+        .select("id");
       if (error) throw error;
+      assertRowSaved(saved);
       await logActivity({
         module: "Employees",
         action: "assign_role",
@@ -3193,11 +3196,13 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         patch.offboarding_reason_id = null;
         patch.offboarded_at = null;
       }
-      const { error } = await supabase
+      const { data: saved, error } = await supabase
         .from("candidates" as never)
         .update(patch as unknown as never)
-        .eq("id", candidate.id);
+        .eq("id", candidate.id)
+        .select("id");
       if (error) throw error;
+      assertRowSaved(saved);
       await logActivity({
         module: "Employees",
         action: enabled ? "enable" : "disable",
@@ -3650,11 +3655,13 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       candidate: CandidateListItem;
       managerId: string | null;
     }) => {
-      const { error } = await supabase
+      const { data: saved, error } = await supabase
         .from("candidates" as never)
         .update({ reports_to: managerId } as unknown as never)
-        .eq("id", candidate.id);
+        .eq("id", candidate.id)
+        .select("id");
       if (error) throw error;
+      assertRowSaved(saved);
       await logActivity({
         module: "Employees",
         action: "assign_manager",
@@ -3694,11 +3701,13 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       candidate: CandidateListItem;
       designationId: string | null;
     }) => {
-      const { error } = await supabase
+      const { data: saved, error } = await supabase
         .from("candidates" as never)
         .update({ designation_id: designationId } as unknown as never)
-        .eq("id", candidate.id);
+        .eq("id", candidate.id)
+        .select("id");
       if (error) throw error;
+      assertRowSaved(saved);
       await logActivity({
         module: "Employees",
         action: "assign_designation",
@@ -3725,11 +3734,13 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       candidate: CandidateListItem;
       departmentId: string | null;
     }) => {
-      const { error } = await supabase
+      const { data: saved, error } = await supabase
         .from("candidates" as never)
         .update({ department_id: departmentId } as unknown as never)
-        .eq("id", candidate.id);
+        .eq("id", candidate.id)
+        .select("id");
       if (error) throw error;
+      assertRowSaved(saved);
       await logActivity({
         module: "Employees",
         action: "assign_department",
@@ -4038,19 +4049,23 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
               : Promise.resolve(),
           ];
 
+          // Every field officer of the site is told, not only the first reporting manager.
+          tasks.push(
+            notifyReportingManagers(
+              c.id,
+              {
+                type: "candidate_approved_for_fo",
+                title: "New team member approved",
+                message: deferForIssuance
+                  ? `${label}${empCode ? ` (${empCode})` : ""} joins your team${unitName ? ` at ${unitName}` : ""}. Uniform and kit to be handed over by ${foName || "the field officer"}.`
+                  : `${label}${empCode ? ` (${empCode})` : ""} is now active under you${unitName ? ` at ${unitName}` : ""}.`,
+                link: "/admin/field-dashboard",
+              },
+              [foCandidateId],
+            ),
+          );
+
           if (!deferForIssuance) {
-            if (foUserId) {
-              tasks.push(
-                notifyUser(foUserId, {
-                  type: "candidate_approved_for_fo",
-                  title: "New team member approved",
-                  message: `${label}${empCode ? ` (${empCode})` : ""} is now active under you${unitName ? ` at ${unitName}` : ""}.`,
-                  link: "/admin/field-dashboard",
-                  entityType: "candidate",
-                  entityId: c.id,
-                }),
-              );
-            }
             if (empUserId) {
               tasks.push(
                 createNotification({

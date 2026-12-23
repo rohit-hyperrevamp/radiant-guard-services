@@ -1,3 +1,4 @@
+import { assertRowSaved } from "@/lib/saved-row";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 
@@ -227,40 +228,6 @@ export async function reorderWorkflowSteps(orderedIds: string[]) {
 
 // --------------------------------- notifications ---------------------------
 
-async function userIdsForRole(roleKey: string): Promise<string[]> {
-  if (!roleKey) return [];
-  const { data, error } = await supabase.rpc("get_user_ids_by_role" as never, {
-    _role_key: roleKey,
-  } as never);
-  if (error) {
-    console.error("userIdsForRole error", error);
-    return [];
-  }
-  return ((data as unknown) as Array<{ user_id: string }>).map((r) => r.user_id);
-}
-
-async function notifyRole(
-  roleKey: string,
-  input: { type: string; title: string; message: string; entityId: string },
-) {
-  const ids = await userIdsForRole(roleKey);
-  if (ids.length === 0) return;
-  const { data: auth } = await supabase.auth.getUser();
-  const rows = ids.map((uid) => ({
-    id: crypto.randomUUID(),
-    user_id: uid,
-    actor_id: auth?.user?.id ?? null,
-    type: input.type,
-    title: input.title,
-    message: input.message,
-    link: rehireNotificationLink(input.entityId),
-    entity_type: "rehire_request",
-    entity_id: input.entityId,
-  }));
-  const { error } = await supabase.from("notifications" as never).insert(rows as never);
-  if (error) console.error("notifyRole insert error", error);
-}
-
 async function notifyUserIds(
   userIds: Array<string | null | undefined>,
   input: { type: string; title: string; message: string; entityId: string },
@@ -398,14 +365,7 @@ export async function createRehireRequest(input: {
     notes: input.notes ?? "",
   } as never);
 
-  if (approvalStep) {
-    await notifyRole(approvalStep.approver_role_key, {
-      type: "rehire_request_pending",
-      title: "Rehire approval pending",
-      message: `${input.fullName || "A former employee"} has been raised for rehire by ${actor.name || "a field officer"}. Review the resignation and ID card, then approve or reject.`,
-      entityId: request.id,
-    });
-  }
+  // The approvers of the step are told by the database (notify_rehire_current_approver).
 
   await logActivity({
     module: ACTIVITY_MODULE,
@@ -441,7 +401,7 @@ async function enableRehiredCandidate(
   // trigger set_employee_code fills an empty code when the row becomes active.
   const code = keepEmployeeCode && existingCode ? existingCode : "";
 
-  const { error } = await supabase
+  const { data: enabled, error } = await supabase
     .from("candidates")
     .update({
       status: "active",
@@ -455,8 +415,11 @@ async function enableRehiredCandidate(
       rejection_reason: "",
       approved_at: new Date().toISOString(),
     } as never)
-    .eq("id", candidateId);
+    .eq("id", candidateId)
+    .select("id");
   if (error) throw error;
+  // A row the database will not let this person change comes back empty, without an error.
+  assertRowSaved(enabled, "You don't have permission to enable this employee — nothing was changed.");
   let issuedCode = code;
   if (!issuedCode) {
     const { data: after } = await supabase.from("candidates").select("employee_code").eq("id", candidateId).maybeSingle();
@@ -622,15 +585,6 @@ export async function actOnRehireRequest(input: {
     action: isFinal ? "enabled" : "approved",
     notes: input.notes ?? "",
   } as never);
-
-  if (upcoming) {
-    await notifyRole(upcoming.approver_role_key, {
-      type: "rehire_request_pending",
-      title: `Rehire pending: ${upcoming.name}`,
-      message: `${input.request.full_name || "A rehire request"} cleared ${current.name}. Your action is required.`,
-      entityId: input.request.id,
-    });
-  }
 
   await notifyUserIds([input.request.requested_by], {
     type: isFinal ? "rehire_request_completed" : "rehire_request_progress",
