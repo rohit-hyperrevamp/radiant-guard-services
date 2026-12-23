@@ -141,7 +141,7 @@ import { fetchAllPages, uniqueRowsById } from "@/lib/supabase-batch";
 import { fetchActiveClientIds } from "@/lib/active-clients";
 import { payrollPeriodForMonth } from "@/lib/payroll-period";
 import { resolveBillingDivisor } from "@/lib/mis-billing";
-import { ContractOtBillingRate, contractOtRuleOf, useContractOtRule, type ContractOtRule } from "@/components/ContractOtBillingRate";
+import { ContractOtBillingRate, useContractOtRule } from "@/components/ContractOtBillingRate";
 import { contractBillingTotals, contractMonthlyBilling, contractDailyBilling } from "@/lib/contract-rate-display";
 import { periodDateList } from "@/lib/mis-billing";
 import { generateNextContractCode, generateNextProspectCode, isUniqueViolation } from "@/lib/contract-codes";
@@ -926,7 +926,6 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
     qc.invalidateQueries({ queryKey: QK_CONTRACT_DIRECTORY });
     void qc.invalidateQueries({ queryKey: ["invoice-compute"] });
     void qc.invalidateQueries({ queryKey: ["org-invoice-split"] });
-    void qc.invalidateQueries({ queryKey: ["contract-ot-rule"] });
     void qc.invalidateQueries({ queryKey: ["contract-gst-option"] });
   };
 
@@ -5684,7 +5683,6 @@ function ContractFormDialog({
         <ResourceFormDialog
           open={resourceDialog.open}
           initial={resourceDialog.initial}
-          otRuleFromForm={invoiceOtHourDivisor === undefined ? undefined : contractOtRuleOf(invoiceOtInvoiceFrom, invoiceOtHourDivisor)}
           onOpenChange={(o) =>
             setResourceDialog((s) => ({ ...s, open: o }))
           }
@@ -7045,12 +7043,9 @@ export function ResourceFormDialog({
   onChange,
   /** readOnly = view-only mode: all fields disabled, no Save button. */
   readOnly = false,
-  /** OT billing rule as typed on the open contract form (undefined = read the saved contract). */
-  otRuleFromForm,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  otRuleFromForm?: ContractOtRule | null;
   initial: ContractResource | null;
   onSubmit: (r: ContractResource) => void;
   /** proposal = built inside a sales proposal: nothing is saved until the proposal is saved. */
@@ -7508,8 +7503,7 @@ export function ResourceFormDialog({
     .reduce((s, c) => s + (Number(c.amount) || 0), 0);
 
   // OT billed from the contract's "day rate ÷ N" setting: shown with this role's own billing (30-day month).
-  const savedOtRule = useContractOtRule(isWages || isProposal || otRuleFromForm !== undefined ? null : initial?.id);
-  const otRule = otRuleFromForm !== undefined ? otRuleFromForm : savedOtRule;
+  const otRule = useContractOtRule(isWages || isProposal ? null : initial?.id);
   const otBillingDays = resolveBillingDivisor(
     { billingDayBase: billingDayBases.find((p) => p.id === billingDayBaseId) as never, payrollDayBase: payrollDayBases.find((p) => p.id === payrollDayBaseId) as never },
     Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, "0")}`),
