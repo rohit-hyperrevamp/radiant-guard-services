@@ -266,6 +266,7 @@ type ClientContract = {
   invoiceEdUnit?: InvoiceEdUnit | null;
   /** Invoice: bill every whole Extra Duty day at the contract day rate (part-day hours stay at the ED rate). */
   invoiceWholeEdDayRate?: boolean;
+  invoiceMainFillsPosts?: boolean;
   /** Rates by experience: attendance moves between each Regular/Increment role pair by the employee's service. */
   experienceRates?: boolean;
   /** Service up to this many months = Regular rate; beyond = Increment rate. */
@@ -689,6 +690,7 @@ function rowToContract(r: Record<string, unknown>): ClientContract {
     invoiceEdMode: normalizeInvoiceEdMode(r.invoice_ed_mode),
     invoiceEdUnit: normalizeInvoiceEdUnit(r.invoice_ed_unit),
     invoiceWholeEdDayRate: r.invoice_whole_ed_day_rate === true,
+    invoiceMainFillsPosts: r.invoice_main_fills_posts === true,
     experienceRates: r.experience_rates === true,
     experienceMonths: Number(r.experience_months) > 0 ? Number(r.experience_months) : 12,
     salaryFillFromBilling: r.salary_fill_from_billing === true,
@@ -857,7 +859,7 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
           fetchRegisterPagesParallel((from, to, withCount) =>
             supabase
               .from("client_contracts" as never)
-              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
+              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_main_fills_posts,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
               .order("created_at", { ascending: false })
               .order("id", { ascending: false })
               .range(from, to)
@@ -945,6 +947,7 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
       invoice_ed_mode: invoiceEdModeForSave(p.invoiceEdMode),
       invoice_ed_unit: normalizeInvoiceEdUnit(p.invoiceEdUnit),
       invoice_whole_ed_day_rate: p.invoiceWholeEdDayRate === true,
+      invoice_main_fills_posts: p.invoiceMainFillsPosts === true,
       experience_rates: p.experienceRates === true,
       experience_months: Number(p.experienceMonths) > 0 ? Math.round(Number(p.experienceMonths)) : 12,
       salary_fill_from_billing: p.salaryFillFromBilling === true,
@@ -4654,6 +4657,7 @@ function ContractFormDialog({
   const [gstOption, setGstOption] = useState<GstOption>("csgst");
   const [woAsPresent, setWoAsPresent] = useState(false);
   const [invoiceWholeEdDayRate, setInvoiceWholeEdDayRate] = useState(false);
+  const [invoiceMainFillsPosts, setInvoiceMainFillsPosts] = useState(false);
   const [experienceRates, setExperienceRates] = useState(false);
   const [experienceMonths, setExperienceMonths] = useState("12");
   const [salaryFillFromBilling, setSalaryFillFromBilling] = useState(true);
@@ -4737,6 +4741,7 @@ function ContractFormDialog({
       setGstOption(editing.gstOption);
       setWoAsPresent(Boolean(editing.woAsPresent));
       setInvoiceWholeEdDayRate(editing.invoiceWholeEdDayRate === true);
+      setInvoiceMainFillsPosts(editing.invoiceMainFillsPosts === true);
       setExperienceRates(editing.experienceRates === true);
       setExperienceMonths(String(editing.experienceMonths ?? 12));
       setSalaryFillFromBilling(editing.salaryFillFromBilling === true);
@@ -4764,7 +4769,7 @@ function ContractFormDialog({
       setBillingTypeId(""); setInvoiceEdMode("combined"); setInvoiceEdUnit(null);
       
       setGstOption("csgst"); setWoAsPresent(false);
-      setInvoiceWholeEdDayRate(false); setInvoiceHourlyEdAsDays(false); setInvoicePerDutyLabel(false);
+      setInvoiceWholeEdDayRate(false); setInvoiceMainFillsPosts(false); setInvoiceHourlyEdAsDays(false); setInvoicePerDutyLabel(false);
       setExperienceRates(false); setExperienceMonths("12"); setSalaryFillFromBilling(true);
       setInvoiceDoubleShift2x(false); setInvoiceDoubleShiftFrom(""); setInvoiceDoubleShiftUntil("");
       setApprovalValue(null);
@@ -4909,7 +4914,7 @@ function ContractFormDialog({
       startDate: submittedStartDate, endDate: submittedEndDate,
       expiryDate: submittedExpiryDate, originalStartDate: originalStartDate || submittedStartDate, renewalCount, description,
       serviceTypeId: serviceTypeId || null, payrollWindowId: payrollWindowId || null,
-      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, invoiceWholeEdDayRate, experienceRates, experienceMonths: Number(experienceMonths) > 0 ? Number(experienceMonths) : 12, salaryFillFromBilling, invoiceHourlyEdAsDays, invoicePerDutyLabel, invoiceDoubleShift2x, invoiceDoubleShiftFrom: invoiceDoubleShiftFrom || null, invoiceDoubleShiftUntil: invoiceDoubleShiftUntil || null, gstOption, woAsPresent, status: editing?.status ?? "inactive",
+      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, invoiceWholeEdDayRate, invoiceMainFillsPosts, experienceRates, experienceMonths: Number(experienceMonths) > 0 ? Number(experienceMonths) : 12, salaryFillFromBilling, invoiceHourlyEdAsDays, invoicePerDutyLabel, invoiceDoubleShift2x, invoiceDoubleShiftFrom: invoiceDoubleShiftFrom || null, invoiceDoubleShiftUntil: invoiceDoubleShiftUntil || null, gstOption, woAsPresent, status: editing?.status ?? "inactive",
       approvalStatus: editing?.approvalStatus ?? "pending", prospectStage: editing?.prospectStage ?? "new",
       rejectionReason: editing?.rejectionReason ?? "", createdBy: editing?.createdBy ?? null,
       promotedAt: editing?.promotedAt ?? null,
@@ -5394,6 +5399,11 @@ function ContractFormDialog({
                 <Field label="Invoice pricing rules (this contract only)">
                   <div className="grid gap-2">
                     {([
+                      {
+                        on: invoiceMainFillsPosts, set: setInvoiceMainFillsPosts,
+                        label: "Main invoice = days × deployment, rest OT",
+                        hint: "Roles on a \"Days minus 4 — 5th Sunday as P\" days choice: the main invoice bills each role's days (26 in a 30-day month) × the number of people deployed, filled from every duty worked there (relievers and marked OT included); only what is left over goes to OT. Invoice only — payroll unchanged.",
+                      },
                       {
                         on: invoiceWholeEdDayRate, set: setInvoiceWholeEdDayRate,
                         label: "Bill every whole Extra Duty day at the day rate",
@@ -9774,7 +9784,7 @@ export function ContractEditDialogById({ contractId, onClose, onSaved }: { contr
     queryKey: ["contract-edit-one", contractId],
     queryFn: async (): Promise<ClientContract> => {
       const { data, error } = await supabase.from("client_contracts" as never)
-        .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at")
+        .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_main_fills_posts,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at")
         .eq("id", contractId).single();
       if (error) throw error;
       const row = data as unknown as Record<string, unknown>;

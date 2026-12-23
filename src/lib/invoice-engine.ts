@@ -327,6 +327,8 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       resources: resources as Record<string, unknown>[],
       dayBases: g.bdbs as Record<string, unknown>[],
       dayBaseColumn: "billing_day_base_id",
+      // Contract switch "Main invoice = days × deployment, rest OT" (owner 23-Dec, L&T).
+      mainFillsPosts: periodContract?.invoice_main_fills_posts === true,
     });
     if (topped.changed) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
     notCountedLine = notCountedByLine(topped.notCounted);
@@ -901,7 +903,7 @@ export async function loadInvoiceUnitData(unitId: string, start: string, end: st
   const attendedP = quiet(fetchAttendedCandidateIds(unitId, start, end, undefined, { entries: entriesP }));
   // WO-as-Present / exact-day-rate are read from this period's contract (the
   // one that prices the invoice), not whichever contract is active today.
-  const periodContractP = quiet(fetchPeriodContract<Row>(unitId, start, end, "id, payroll_window_id, billing_type_id, gst_option, wo_as_present, exact_day_rate, invoice_whole_ed_day_rate"));
+  const periodContractP = quiet(fetchPeriodContract<Row>(unitId, start, end, "id, payroll_window_id, billing_type_id, gst_option, wo_as_present, exact_day_rate, invoice_whole_ed_day_rate, invoice_main_fills_posts"));
   const billingModeP = quiet(periodContractP.then(async (periodContract): Promise<InvoiceBillingMode> => {
     if (!periodContract?.billing_type_id) return "man_days";
     // billing_types is a master table: shared reference cache, matched by id.

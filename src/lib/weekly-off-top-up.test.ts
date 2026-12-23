@@ -430,3 +430,52 @@ describe("Days minus 4 — posts filled first (client MIS rule)", () => {
     expect(tot("g1", r.entries)).toEqual({ p: 26, ot: 4 });
   });
 });
+
+describe("Main invoice = days × deployment, rest OT (contract switch, owner 23-Dec, L&T)", () => {
+  const MINUS4 = { id: "m4", method: "actual_minus_days", fixed_days: 4, weekly_off_top_up: true };
+  const bill = (entries: TopUpEntry[], mainFillsPosts: boolean, quantity = 1) =>
+    applyWeeklyOffTopUp(entries, {
+      periodDates: DEC,
+      codes: CODES,
+      resources: [{ designation_id: ROLE, quantity, billing_day_base_id: "m4" }],
+      dayBases: [MINUS4],
+      dayBaseColumn: "billing_day_base_id",
+      mainFillsPosts,
+    }).entries;
+  const sum = (entries: TopUpEntry[], ids: string[]) =>
+    ids.reduce((a, id) => { const t = totalsFor(id, DEC, entries); return { main: a.main + t.pDays, ot: a.ot + t.otDays }; }, { main: 0, ot: 0 });
+  // Regular 17 P; a reliever covers 9 of his other working days (OT); a night guard does 19 OT on days he worked.
+  const regular = work("reg", DEC_WORK.slice(0, 17));
+  const reliever = work("rel", DEC_WORK.slice(17, 25), true).concat(work("rel", [DEC.find(sun)!], true));
+  const night = work("night", DEC_WORK.slice(0, 17), true).map((e, i) => (i < 2 ? { ...e, ot_hours: 2 } : e));
+  const all = [...regular, ...reliever, ...night];
+
+  it("switch on: the post bills 26, everything else is OT (Cambridge 17 + 31 OT → 26 + 22 OT)", () => {
+    const r = sum(bill(all, true), ["reg", "rel", "night"]);
+    expect(r.main).toBe(26);
+    expect(r.main + r.ot).toBe(17 + 9 + 19 + 1); // + the 5th Sunday: every working day was covered
+  });
+
+  it("switch off: only Present days fill the post (today's rule)", () => {
+    const r = sum(bill(all, false), ["reg", "rel", "night"]);
+    expect(r.main).toBe(17);
+  });
+
+  it("a reliever covering the one absent day: post fully covered → 26 with the 5th Sunday", () => {
+    const e = [...work("reg", DEC_WORK.slice(0, 24)), ...work("rel", [DEC_WORK[24]], true)];
+    const r = sum(bill(e, true), ["reg", "rel"]);
+    expect(r).toEqual({ main: 26, ot: 0 });
+  });
+
+  it("days nobody worked are never billed: 20 duties stay 20", () => {
+    const r = sum(bill(work("reg", DEC_WORK.slice(0, 20)), true), ["reg"]);
+    expect(r).toEqual({ main: 20, ot: 0 });
+  });
+
+  it("two people deployed: 52 on the main invoice, rest OT", () => {
+    const e = [...work("a", DEC), ...work("b", DEC), ...work("c", DEC_WORK.slice(0, 5), true)];
+    const r = sum(bill(e, true, 2), ["a", "b", "c"]);
+    expect(r.main).toBe(52);
+    expect(r.main + r.ot).toBe(65);
+  });
+});

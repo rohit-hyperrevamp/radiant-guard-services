@@ -56,7 +56,12 @@ export type TopUpRole = {
    * off (each guard on his own). Marked OT is never turned into a regular duty, in either.
    */
   sharedPosts?: boolean;
-  /** Old switch (OT counted as Present to fill the post) — owner 23-Dec: never. Kept for type only. */
+  /**
+   * Contract switch "Main invoice = days × deployment, rest OT" (`client_contracts.invoice_main_fills_posts`,
+   * owner 23-Dec, L&T): invoice only, with `sharedPosts`. The posts (base × quantity) are filled from every
+   * duty worked on the role — Present, PH, a reliever's or marked OT — regular guard first; only what is
+   * left over is billed as OT. The 5th Sunday goes to the post when all its working days were covered.
+   */
   otAsPresent?: boolean;
 };
 
@@ -305,6 +310,7 @@ export function topUpRoles(
   dayBases: DayBaseRow[],
   dayBaseColumn: "payroll_day_base_id" | "billing_day_base_id",
   periodDays = 0,
+  opts: { mainFillsPosts?: boolean } = {},
 ): Map<string, TopUpRole> {
   const flagged = new Map<string, number>();
   for (const b of dayBases) {
@@ -323,7 +329,7 @@ export function topUpRoles(
     const cur = roles.get(did);
     const fillPosts = Boolean(cur?.fillPosts) || fill.has(String(r[dayBaseColumn] ?? ""));
     // OT marked on the sheet is never counted as a regular duty — not in payroll, not on the invoice (owner 23-Dec).
-    roles.set(did, { base, posts: (cur?.posts ?? 0) + Math.max(0, Number(r.quantity) || 0), ...(fillPosts ? { fillPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts ? { sharedPosts: true } : {}) });
+    roles.set(did, { base, posts: (cur?.posts ?? 0) + Math.max(0, Number(r.quantity) || 0), ...(fillPosts ? { fillPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts ? { sharedPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts && opts.mainFillsPosts ? { otAsPresent: true } : {}) });
   }
   for (const [did, r] of roles) if (r.posts < 1) roles.set(did, { ...r, posts: 1 });
   return roles;
@@ -470,6 +476,16 @@ export function fillPostsFirst<E extends TopUpEntry>(
       });
     let capLeft = base * posts;
     let creditsLeft = perPost * posts;
+    const allDuty = role.otAsPresent === true && role.sharedPosts === true;
+    let postCovered = false;
+    if (allDuty) {
+      // The 5th Sunday belongs to the post when every working day had someone on duty (posts per day).
+      const onDuty = new Map<string, number>();
+      for (const g of guards.values()) for (const d of g.duty) onDuty.set(d, (onDuty.get(d) ?? 0) + 1);
+      // Days on duty per post (a Sunday worked in place of a weekday off counts) must reach the working days.
+      const postDays = dates.reduce((a, d) => a + Math.min(posts, onDuty.get(d) ?? 0), 0);
+      postCovered = postDays >= workingDays * posts - 1e-9;
+    }
     for (const g of ranked) {
       // Payroll / attendance sheet (owner 23-Dec): every guard is paid on his own — his Present days
       // stay Present up to the post's days, the rest is OT. Only the invoice fills the posts in turn.
@@ -478,16 +494,21 @@ export function fillPostsFirst<E extends TopUpEntry>(
       const wholePeriod = g.regular && dates.every((d) => isSunday(d) || g.duty.has(d) || g.off.has(d));
       let credit = 0;
       // The 5th Sunday tops up days on duty only: a PH or a worked weekly off fills it, a second shift does not.
-      if (wholePeriod && creditsLeft > 0) {
+      // With the contract switch the post earns it when all its working days were covered (checked above).
+      if ((wholePeriod || (allDuty && postCovered && (g.regular || ranked[0] === g))) && creditsLeft > 0) {
         // Only a Sunday (or swapped weekly off) he did not work can carry the credit.
         const worked = new Set(g.list.filter((e) => presentOf(e) + phOf(e) + otOf(e) > 0).map((e) => String(e.entry_date).slice(0, 10)));
         const free = sundays.filter((d) => !worked.has(d)).length + dates.filter((d) => !isSunday(d) && g.off.has(d) && !worked.has(d)).length;
-        credit = Math.min(perPost, creditsLeft, free, Math.max(0, Math.floor(base - g.days + 1e-9)));
+        // The Sunday tops up Present days (his own OT stays OT on top of it).
+        const room = allDuty ? Math.min(base, capLeft) - g.days : base - g.days;
+        credit = Math.min(perPost, creditsLeft, free, Math.max(0, Math.floor(room + 1e-9)));
       }
-      // Only Present / PH days (and the 5th Sunday) fill the post — marked OT never does (owner 23-Dec).
-      const work = Math.max(0, Math.min(g.present + g.ph + credit, base, capLeft));
+      // Only Present / PH days (and the 5th Sunday) fill the post — marked OT never does (owner 23-Dec),
+      // unless the contract bills the main invoice as days × deployment (then every duty fills it first).
+      const work = Math.max(0, Math.min(g.present + g.ph + credit + (allDuty ? g.ot : 0), base, capLeft));
       capLeft -= work;
-      const targetPresent = Math.max(0, work - g.ph - credit);
+      const targetPresent = Math.max(0, Math.min(g.present, work - g.ph - credit));
+      let toPresent = allDuty ? r4(Math.max(0, work - g.ph - credit - targetPresent)) : 0;
       let present = g.present;
       if (present > targetPresent + 1e-9) {
         for (const e of [...g.list].sort(latestFirst)) {
@@ -498,6 +519,34 @@ export function fillPostsFirst<E extends TopUpEntry>(
           (e as TopUpEntry).ot_hours = r4(otOf(e) + v);
           present = r4(present - v);
           if (present <= targetPresent + 1e-9) break;
+        }
+      }
+      if (toPresent > 0) {
+        // OT that fills the post becomes Present on copies only: an OT-only day takes the Present code;
+        // a second duty on a worked day is placed on one of his free days (weekly off / blank first).
+        const busy = new Set(g.list.filter((e) => presentOf(e) + phOf(e) > 0).map((e) => String(e.entry_date).slice(0, 10)));
+        // Plain free weekdays first — weekly offs and Sundays stay free for the 5th Sunday credit.
+        const freeDays = [...dates.filter((d) => !isSunday(d) && !g.off.has(d)), ...dates.filter((d) => !isSunday(d) && g.off.has(d)), ...sundays].filter((d) => !busy.has(d) && !g.duty.has(d));
+        for (const e of [...g.list].sort((a, b) => (a.entry_date < b.entry_date ? -1 : a.entry_date > b.entry_date ? 1 : 0))) {
+          if (toPresent < 1 - 1e-9) break;
+          const o = otOf(e);
+          if (o < 1 - 1e-9) continue;
+          const date = String(e.entry_date).slice(0, 10);
+          if (presentOf(e) + phOf(e) <= 0) {
+            (e as TopUpEntry).code = presentCode;
+            (e as TopUpEntry).ot_hours = r4(o - 1);
+            // A reliever's day that fills the post is a regular duty on the main invoice.
+            if (r4(o - 1) <= 0) (e as TopUpEntry).is_reliever = false;
+            busy.add(date);
+          } else {
+            const free = freeDays.find((d) => !busy.has(d));
+            if (!free) continue;
+            busy.add(free);
+            (e as TopUpEntry).ot_hours = r4(o - 1);
+            added.push({ ...e, id: `main_fill:${g.id}:${free}`, entry_date: free, code: presentCode, ot_hours: 0, is_reliever: false } as E);
+          }
+          asPresent.push({ candidateId: g.id, designationId: did, date: e.entry_date, days: 1, extraDuty: true });
+          toPresent = r4(toPresent - 1);
         }
       }
       if (credit > 0) {
@@ -552,9 +601,11 @@ export function applyWeeklyOffTopUp<E extends TopUpEntry>(
     resources: ResourceRow[];
     dayBases: DayBaseRow[];
     dayBaseColumn: "payroll_day_base_id" | "billing_day_base_id";
+    /** Contract switch invoice_main_fills_posts (billing only) — see TopUpRole.otAsPresent. */
+    mainFillsPosts?: boolean;
   },
 ): { entries: E[]; credits: WeeklyOffCredit[]; notCounted: NotCountedDay[]; asPresent: NotCountedDay[]; changed: boolean } {
-  const roles = topUpRoles(opts.resources, opts.dayBases, opts.dayBaseColumn, opts.periodDates.length);
+  const roles = topUpRoles(opts.resources, opts.dayBases, opts.dayBaseColumn, opts.periodDates.length, { mainFillsPosts: opts.mainFillsPosts });
   if (!roles.size) return { entries, credits: [], notCounted: [], asPresent: [], changed: false };
   const r = topUpWithRoles(entries, { periodDates: opts.periodDates, codes: opts.codes, roles });
   return { ...r, changed: r.credits.length > 0 || r.notCounted.length > 0 || r.asPresent.length > 0 || r.entries !== entries };
