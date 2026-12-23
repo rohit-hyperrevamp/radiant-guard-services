@@ -7,12 +7,6 @@ export function exactDayRateFor(monthly: number, billingDays: number): number | 
   return Number.isFinite(monthly) && monthly > 0 && billingDays > 0 ? monthly / billingDays : null;
 }
 
-/** Contract setting "OT per hour = day rate ÷ N": the unrounded OT billing rate per hour (null = cannot be worked out). */
-export function contractOtHourlyRate(monthly: number, billingDays: number, divisor: number | null | undefined): number | null {
-  const day = exactDayRateFor(monthly, billingDays);
-  return day != null && divisor && divisor > 0 ? day / divisor : null;
-}
-
 /**
  * Contract switch "Bill every whole Extra Duty day at the day rate" (client_contracts.invoice_whole_ed_day_rate):
  * a whole duty that was MARKED PRESENT and only stored as Extra Duty by the system (the Payroll Days limit,

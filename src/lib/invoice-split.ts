@@ -34,11 +34,6 @@ export type InvoiceSplit = {
    * reliever line moving to one part.
    */
   relieverByDuty?: boolean;
-  /**
-   * Contract setting "OT per hour = day rate ÷ N" (client_contracts.invoice_ot_hour_divisor, owner 24-Dec, L&T: 8):
-   * every OT hour bills at the role's day rate ÷ N, whatever the duty length. Follows the dated OT invoice.
-   */
-  otHourDivisor?: number;
 };
 
 /** Whether the contract's "Bill double shifts at 2x" setting covers an attendance period ending on `periodEnd`. */
@@ -152,11 +147,9 @@ export type InvoiceSplitContractRow = {
   invoice_double_shift_until?: unknown;
   /** Periods starting on/after this date bill all OT on a separate "OT" invoice (owner 23-Dec, L&T). */
   invoice_ot_invoice_from?: unknown;
-  /** With the OT invoice: OT per hour = day rate ÷ this number (invoice only, wages unchanged). */
-  invoice_ot_hour_divisor?: unknown;
 };
 export const INVOICE_SPLIT_CONTRACT_COLS =
-  "invoice_split, invoice_ed_mode, invoice_ed_unit, invoice_whole_ed_day_rate, invoice_hourly_ed_as_days, invoice_per_duty_label, invoice_double_shift_2x, invoice_double_shift_from, invoice_double_shift_until, invoice_ot_invoice_from, invoice_ot_hour_divisor";
+  "invoice_split, invoice_ed_mode, invoice_ed_unit, invoice_whole_ed_day_rate, invoice_hourly_ed_as_days, invoice_per_duty_label, invoice_double_shift_2x, invoice_double_shift_from, invoice_double_shift_until, invoice_ot_invoice_from";
 
 /** Pure form of loadOrgInvoiceSplit: the contract's own rule, else the organization's, then the contract ED mode. */
 /** Whether the contract's dated "OT on its own invoice" setting covers an attendance period starting on `periodStart`. */
@@ -181,8 +174,6 @@ export function resolveOrgInvoiceSplit(
   if (contract?.invoice_whole_ed_day_rate === true) out.wholeEdAtDayRate = true;
   if (contract?.invoice_hourly_ed_as_days === true) out.hourlyEdAsDays = true;
   if (contract?.invoice_per_duty_label === true) out.perDutyLabel = true;
-  const otDivisor = Number(contract?.invoice_ot_hour_divisor);
-  if (otDivisor > 0 && otInvoiceApplies(contract, periodStart)) out.otHourDivisor = otDivisor;
   if (contract?.invoice_double_shift_2x === true) {
     const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
     out.doubleShift2x = { from: day(contract.invoice_double_shift_from), until: day(contract.invoice_double_shift_until) };

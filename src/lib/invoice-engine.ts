@@ -35,7 +35,7 @@ import {
   roundGrossRupees,
 } from "@/lib/payroll-calc";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
-import { contractOtHourlyRate, exactDayRateFor, invoiceDayFormulaRate, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, type ExtraDutyOrigin, doubleShiftDays, DOUBLE_SHIFT_LINE_KIND, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
+import { exactDayRateFor, invoiceDayFormulaRate, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, type ExtraDutyOrigin, doubleShiftDays, DOUBLE_SHIFT_LINE_KIND, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { fetchAttendanceEntriesForPeriod, fetchExtraDutyOrigins, withExtraDutyOrigins, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
 import { normShift, shiftKey, isDutyHours } from "@/lib/shift-resources";
 import { applyRateRevisionsWith, fetchRevisions, rateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
@@ -754,10 +754,7 @@ function invoiceLineMathBase(r: InvoiceLineInput, ctx: InvoiceMathContext) {
     ? billingDays > 0 && shiftHours > 0 ? contracted / billingDays / shiftHours : 0
     : billingDays > 0 ? contracted / billingDays : 0;
   const rateComponents = (r.resource as { rawComponents?: { name?: unknown; amount?: unknown; includeInOt?: unknown }[] } | null)?.rawComponents ?? r.resource?.components ?? [];
-  // Contract "OT per hour = day rate ÷ N": the client pays each OT hour at the unrounded day rate ÷ N.
-  const contractOtHourly = contractOtHourlyRate(contracted, billingDays, invoiceSplit.otHourDivisor);
-  const contractOtRate = contractOtHourly != null ? contractOtHourly * shiftHours : null;
-  const extraDutyRate = contractOtRate ?? invoiceExtraDutyRate(rateComponents, {
+  const extraDutyRate = invoiceExtraDutyRate(rateComponents, {
     monthlyBilling: contracted,
     billingDays,
     edRateFormula: r.resource?.invoiceEdRateFormula ?? null,
@@ -770,7 +767,6 @@ function invoiceLineMathBase(r: InvoiceLineInput, ctx: InvoiceMathContext) {
   // A contract role with a genuine hourly ED rate (unless the contract shows it as days) or the role's
   // "Price Extra Duty per hour" switch prices ED per hour by default.
   const hourlyEdRole =
-    contractOtRate != null ||
     (r.resource?.invoiceEdPerHour === true && extraDutyRate != null) ||
     (r.resource?.otBasis === "hourly" && extraDutyRate != null && invoiceSplit.hourlyEdAsDays !== true);
   // The contract's "Extra Duty rate shown as" choice (per day / per hour) decides the line's unit; without a
