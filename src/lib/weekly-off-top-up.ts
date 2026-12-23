@@ -77,6 +77,8 @@ export type WeeklyOffCredit = {
   date: string;
   /** true = paid / billed as Extra Duty (reliever), false = a Present day (regular guard). */
   extraDuty: boolean;
+  /** Duty length of the post that earned it (role at several lengths) — the credit lands on that line. */
+  shiftHours?: number | null;
 };
 
 /** Marker on the virtual entries so pages can tell them from saved ones. */
@@ -260,15 +262,18 @@ export function withWeeklyOffCredits<E extends TopUpEntry>(
   // A template line (shift, reliever flag) per guard and role, taken from their saved entries.
   const lineOf = new Map<string, E>();
   for (const e of entries) {
-    const k = `${e.candidate_id}|${e.designation_id ?? ""}`;
-    const cur = lineOf.get(k);
-    if (!cur || (cur.is_reliever && !e.is_reliever)) lineOf.set(k, e);
+    for (const k of [`${e.candidate_id}|${e.designation_id ?? ""}`, `${e.candidate_id}|${e.designation_id ?? ""}|${Number(e.shift_hours) || ""}`]) {
+      const cur = lineOf.get(k);
+      if (!cur || (cur.is_reliever && !e.is_reliever)) lineOf.set(k, e);
+    }
   }
   const kept = entries.filter(
     (e) => !(regular.has(key(e.candidate_id, e.designation_id, String(e.entry_date).slice(0, 10))) && !e.is_reliever),
   );
   const added = credits.map((c) => {
-    const t = lineOf.get(`${c.candidateId}|${c.designationId ?? ""}`);
+    const t =
+      (c.shiftHours ? lineOf.get(`${c.candidateId}|${c.designationId ?? ""}|${c.shiftHours}`) : undefined) ??
+      lineOf.get(`${c.candidateId}|${c.designationId ?? ""}`);
     return {
       ...(t ?? {}),
       candidate_id: c.candidateId,
@@ -575,7 +580,7 @@ export function fillPostsFirst<E extends TopUpEntry>(
           if (presentOf(e) + phOf(e) + otOf(e) > 0) taken.add(String(e.entry_date).slice(0, 10));
         const days = [...sundays.filter((d) => !taken.has(d)), ...dates.filter((d) => !isSunday(d) && g.off.has(d) && !taken.has(d))];
         for (let i = 0; i < credit && i < days.length; i++) {
-          credits.push({ candidateId: g.id, designationId: did, date: days[i], extraDuty: false });
+          credits.push({ candidateId: g.id, designationId: did, date: days[i], extraDuty: false, ...(pool.shift != null ? { shiftHours: pool.shift } : {}) });
           creditsLeft -= 1;
         }
       }
