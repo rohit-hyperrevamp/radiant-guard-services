@@ -4,8 +4,7 @@ import {
   planPagesSync,
   type OurEmployee,
   type PagesEmployee,
-  type PagesExit,
-} from "./pages-employee-sync";
+  type PagesExit, pagesDesignation } from "./pages-employee-sync";
 
 const pe = (o: Partial<PagesEmployee>): PagesEmployee => ({
   pid: 1,
@@ -120,5 +119,13 @@ describe("pages employee sync plan", () => {
     const plan = planPagesSync(pages, [], ours);
     expect(plan.reactivate).toEqual([{ id: "a", pid: 1 }]);
     expect(plan.skipped.map((s) => s.code).sort()).toEqual(["2", "3"]);
+  });
+});
+
+describe("pagesDesignation", () => {
+  it("drops the employee ID Pages adds behind office posts", () => {
+    expect(pagesDesignation("Field Officer (50001)")).toBe("Field Officer");
+    expect(pagesDesignation("CC TV Operator (LT3)")).toBe("CC TV Operator (LT3)");
+    expect(pagesDesignation(null)).toBe("");
   });
 });

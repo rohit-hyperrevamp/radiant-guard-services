@@ -4,6 +4,7 @@ import { errorText } from "@/lib/form-copy";
 import {
   istDate,
   mobile10,
+  pagesDesignation,
   planPagesSync,
   type OurEmployee,
   type PagesEmployee,
@@ -404,7 +405,7 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
           for (const p of plan.create) {
             const unit = p.cli ? (unitId.get(p.cli) ?? null) : null;
             const designation = p.desig
-              ? (desigId.get(p.desig.trim().toLowerCase()) ?? null)
+              ? (desigId.get(pagesDesignation(p.desig).toLowerCase()) ?? null)
               : null;
             const doj = istDate(p.doj) || null;
             const g = String(p.gender ?? "").toLowerCase();

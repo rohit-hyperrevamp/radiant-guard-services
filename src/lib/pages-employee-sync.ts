@@ -63,6 +63,12 @@ export const mobile10 = (m: string | null | undefined) =>
     .replace(/\D/g, "")
     .slice(-10);
 
+/** Office posts come from Pages with the employee ID behind them: "Field Officer (50221)" → "Field Officer". */
+export const pagesDesignation = (d: string | null | undefined) =>
+  String(d ?? "")
+    .replace(/\s*\(\d+\)\s*$/, "")
+    .trim();
+
 /** Pages stores dates at 18:30 UTC (= the next day in India). */
 export function istDate(s: string | null | undefined): string {
   if (!s) return "";
