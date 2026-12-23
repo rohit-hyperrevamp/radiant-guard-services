@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { OrgSettings } from "@/lib/org-settings";
-import { normalizeState } from "./gst-tax";
+import { ALWAYS_IGST, normalizeState } from "./gst-tax";
 export { taxSplit, normalizeState } from "./gst-tax";
 
 export type GstBillingBranch = {
@@ -52,9 +52,11 @@ export function resolveGstBillingBranch(
   branches: GstBillingBranch[],
   clientState: string | null | undefined,
   fallback?: OrgSettings | null,
+  /** Contract GST choice: "Always IGST" is invoiced from the default registration. */
+  gstOption?: string | null,
 ): GstBillingBranch | null {
   const state = normalizeState(clientState);
-  const matched = branches.find((branch) => normalizeState(branch.stateName) === state);
+  const matched = gstOption === ALWAYS_IGST ? undefined : branches.find((branch) => normalizeState(branch.stateName) === state);
   if (matched) return matched;
   const configuredDefault = branches.find((branch) => branch.isDefault);
   if (configuredDefault) return configuredDefault;

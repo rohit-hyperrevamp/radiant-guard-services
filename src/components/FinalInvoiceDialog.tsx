@@ -39,6 +39,8 @@ import {
   invoiceCompanyState,
   istDateISO,
   isIntraStateSupply,
+  sharedGstOption,
+  ALWAYS_IGST,
 } from "@/lib/gst-tax";
 import {
   loadGstBillingBranches,
@@ -218,10 +220,15 @@ export function FinalInvoiceDialog({
           throw new Error(`No invoice number series set up for ${g.billingState ?? "this state"}`);
         const taxable = Math.round(g.taxableValue * 100) / 100;
         // Same supplier-state rule as the invoice detail page (branch, else org_settings.company_state).
-        const supplier = resolveGstBillingBranch(gstBranches, g.billingState, orgQ.data ?? null);
+        const choices = g.targets.map((t) => gstOptions.get(t.unitId));
+        const gstChoice = sharedGstOption(choices);
+        if (!gstChoice && choices.includes(ALWAYS_IGST))
+          throw new Error("Some of these sites are set to Always IGST and some are not. Make the GST choice the same on their contracts, or invoice them separately.");
+        const supplier = resolveGstBillingBranch(gstBranches, g.billingState, orgQ.data ?? null, gstChoice);
         const intraState = isIntraStateSupply(
           g.billingState,
           invoiceCompanyState(supplier?.stateName, orgQ.data?.company_state),
+          gstChoice,
         );
         const tax = finalInvoiceTax(
           g.targets.map((t) => ({

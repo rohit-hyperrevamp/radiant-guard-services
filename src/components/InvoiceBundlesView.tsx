@@ -20,7 +20,7 @@ import { FINAL_INVOICE_QK, generateFinalInvoice, reopenFinalInvoice, unitPeriodK
 import { BundleDocuments } from "@/components/BundleDocuments";
 import { computeDashboardUnitFinance, type DashboardUnitFinance } from "@/lib/dashboard-finance";
 import { loadPeriodGstOptions } from "@/lib/contract-gst";
-import { finalInvoiceGrandTotal, finalInvoiceTax, invoiceCompanyState, isIntraStateSupply, istDateISO, taxSplit } from "@/lib/gst-tax";
+import { finalInvoiceGrandTotal, finalInvoiceTax, invoiceCompanyState, isIntraStateSupply, istDateISO, sharedGstOption, taxSplit } from "@/lib/gst-tax";
 import { loadGstBillingBranches, resolveGstBillingBranch } from "@/lib/gst-billing";
 import { useOrgSettings } from "@/lib/org-settings";
 import { fmtMoney } from "@/lib/contract-finance";
@@ -501,8 +501,9 @@ function buildBundleInvoice({ bundle, ids, calc: c, periods, org, issued, otBill
     });
   }
   lines.sort((a, b) => a.name.localeCompare(b.name));
-  const supplier = resolveGstBillingBranch(c.branches, bundle.billing_state, org);
-  const intra = isIntraStateSupply(bundle.billing_state, invoiceCompanyState(supplier?.stateName, org?.company_state));
+  const gstChoice = sharedGstOption(lines.map((l) => l.gstOption));
+  const supplier = resolveGstBillingBranch(c.branches, bundle.billing_state, org, gstChoice);
+  const intra = isIntraStateSupply(bundle.billing_state, invoiceCompanyState(supplier?.stateName, org?.company_state), gstChoice);
   const taxable = Math.round(lines.reduce((t, l) => t + l.taxable, 0) * 100) / 100;
   const tax = finalInvoiceTax(lines.map((l) => ({ taxableValue: l.taxable, gstOption: l.gstOption })), intra);
   const blockers = bundleBlockers(lines, extra);

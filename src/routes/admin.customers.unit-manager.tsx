@@ -74,6 +74,7 @@ import { pickEsicBranchId } from "@/lib/esic-auto-map";
 import { MONTH_NAMES, resolveLwf, useLwfRows } from "@/lib/lwf-lookup";
 import { plainDbError, errorText } from "@/lib/form-copy";
 import { useGstBillingBranches, resolveGstBillingBranch } from "@/lib/gst-billing";
+import { useCurrentGstOption } from "@/lib/contract-gst";
 import { useOrgSettings } from "@/lib/org-settings";
 import { invoiceCompanyState, isIntraStateSupply } from "@/lib/gst-tax";
 import {
@@ -886,12 +887,13 @@ export function UnitFormDialog({
   // Invoice tax split preview: same supplier-state rule the invoice page uses.
   const { data: gstBranches = [] } = useGstBillingBranches();
   const { data: orgSettings } = useOrgSettings();
+  const { data: contractGst = null } = useCurrentGstOption(open ? editing?.id : null);
   const gstSupply = useMemo(() => {
     if (!form.gstPayable || !form.billingState.trim()) return null;
-    const branch = resolveGstBillingBranch(gstBranches, form.billingState, orgSettings ?? null);
+    const branch = resolveGstBillingBranch(gstBranches, form.billingState, orgSettings ?? null, contractGst);
     const companyState = invoiceCompanyState(branch?.stateName, orgSettings?.company_state);
-    return { intra: isIntraStateSupply(form.billingState, companyState), companyState };
-  }, [form.gstPayable, form.billingState, gstBranches, orgSettings]);
+    return { intra: isIntraStateSupply(form.billingState, companyState, contractGst), companyState };
+  }, [form.gstPayable, form.billingState, gstBranches, orgSettings, contractGst]);
 
   // The ESIC sub-code follows the site's location, so map it automatically
   // whenever the site has no branch yet. A manual choice is never overwritten.

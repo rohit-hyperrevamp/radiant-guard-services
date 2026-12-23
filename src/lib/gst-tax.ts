@@ -1,6 +1,19 @@
+/**
+ * Contract GST choice "Always IGST" (owner 24-Dec): the client is invoiced from Radiant's default GST registration
+ * with IGST, even where Radiant is registered in the client's own state. The older 'csgst' / 'igst' values are
+ * decided by state (imports saved 'igst' on contracts that must charge CGST + SGST).
+ */
+export const ALWAYS_IGST = "igst_always";
+
+/** GST choice of an invoice covering several sites: "Always IGST" only when every site has it. */
+export function sharedGstOption(options: (string | null | undefined)[]): string | null {
+  return options.length > 0 && options.every((o) => o === ALWAYS_IGST) ? ALWAYS_IGST : null;
+}
+
 /** Contract opt-out leaves the existing state-based GST split unchanged. */
 export function taxSplit(taxableValue: number, intraState: boolean, gstOption?: string | null) {
   const enabled = gstOption !== "none";
+  if (gstOption === ALWAYS_IGST) intraState = false;
   const round = (value: number) => Math.round(value * 100) / 100;
   const cgst = enabled && intraState ? round(taxableValue * 0.09) : 0;
   const sgst = enabled && intraState ? round(taxableValue * 0.09) : 0;
@@ -25,8 +38,9 @@ export function invoiceCompanyState(branchStateName: string | null | undefined, 
   return String(branchStateName || orgCompanyState || "Maharashtra").trim();
 }
 
-/** CGST+SGST when the site's billing state is the supplier state, else IGST. */
-export function isIntraStateSupply(billingState: string | null | undefined, companyState: string | null | undefined) {
+/** CGST+SGST when the site's billing state is the supplier state, else IGST; a contract on "Always IGST" is never CGST+SGST. */
+export function isIntraStateSupply(billingState: string | null | undefined, companyState: string | null | undefined, gstOption?: string | null) {
+  if (gstOption === ALWAYS_IGST) return false;
   return normalizeState(billingState) === normalizeState(companyState);
 }
 

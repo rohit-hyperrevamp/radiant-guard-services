@@ -1,3 +1,4 @@
+import { ALWAYS_IGST } from "./gst-tax";
 import { supabase } from "@/integrations/supabase/client";
 import type { PeriodStatus } from "@/lib/period-status";
 
@@ -138,6 +139,8 @@ export function bundleBlockers(lines: BundleLine[], extra: { unitId: string; nam
   if (periods.size > 1) out.push(`Sites have different attendance periods (${[...periods].map((p) => p.replace("|", " → ")).join(", ")}) — one invoice covers one period.`);
   const gst = new Set(lines.map((l) => (l.gstOption === "none" ? "none" : "gst")));
   if (gst.size > 1) out.push("Some sites charge GST and some do not — split them into separate bundles.");
+  if (lines.some((l) => l.gstOption === ALWAYS_IGST) && lines.some((l) => l.gstOption !== ALWAYS_IGST && l.gstOption !== "none"))
+    out.push("Some sites are set to Always IGST and some are not — make the GST choice the same on their contracts.");
   return out;
 }
 

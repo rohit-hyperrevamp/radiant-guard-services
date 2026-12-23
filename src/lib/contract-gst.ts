@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { istDateISO } from "./gst-tax";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages } from "./supabase-batch";
 
@@ -25,4 +27,17 @@ export async function loadPeriodGstOptions(periods: Period[]): Promise<Map<strin
     contracts.push(...rows);
   }
   return new Map(periods.map((p) => [p.unitId, periodGstOption(contracts, p)]));
+}
+
+/** GST choice of the contract running today at a site (arrears invoices, the client form's tax note). */
+export function useCurrentGstOption(unitId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["contract-gst-option", unitId],
+    enabled: !!unitId,
+    staleTime: 0,
+    queryFn: async () => {
+      const today = istDateISO();
+      return (await loadPeriodGstOptions([{ unitId: unitId as string, periodStart: today, periodEnd: today }])).get(unitId as string) ?? null;
+    },
+  });
 }

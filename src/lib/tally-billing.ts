@@ -109,7 +109,7 @@ export function buildTallyVoucherRows(args: {
   const billingState = unit.billing_state || unit.customer?.billing_state || "";
   // Same rule as the invoice detail page: the site's own billing_state, normalised
   // ("Tamil Nadu" = "TamilNadu"), against the supplier state.
-  const isIntraState = args.intraState ?? isIntraStateSupply(unit.billing_state, COMPANY_STATE);
+  const isIntraState = args.intraState ?? isIntraStateSupply(unit.billing_state, COMPANY_STATE, args.gstOption);
   const gstEnabled = args.gstOption !== "none";
   const gstRate = gstEnabled ? 18 : 0;
   const cgstRate = gstEnabled && isIntraState ? 9 : 0;

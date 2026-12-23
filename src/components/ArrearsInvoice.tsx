@@ -13,7 +13,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { TaxInvoiceSheet, type TaxInvoiceData } from "@/components/TaxInvoiceSheet";
 import { InvoicePaymentsCard } from "@/components/InvoicePayments";
 import { useOrgSettings } from "@/lib/org-settings";
-import { normalizeState, resolveGstBillingBranch, useGstBillingBranches } from "@/lib/gst-billing";
+import { resolveGstBillingBranch, useGstBillingBranches } from "@/lib/gst-billing";
+import { useCurrentGstOption } from "@/lib/contract-gst";
+import { isIntraStateSupply } from "@/lib/gst-tax";
 import { gstinStateCode } from "@/lib/gstin";
 import { useCurrentPermissions } from "@/lib/rbac";
 
@@ -69,10 +71,11 @@ export function useSupplyFor(unitId: string | null | undefined) {
   const party = useInvoiceParty(unitId);
   const { data: org } = useOrgSettings();
   const { data: branches = [] } = useGstBillingBranches();
-  const branch = resolveGstBillingBranch(branches, party.data?.billing_state, org);
+  const gst = useCurrentGstOption(unitId);
+  const branch = resolveGstBillingBranch(branches, party.data?.billing_state, org, gst.data);
   const companyState = (branch?.stateName ?? org?.company_state ?? "Maharashtra").trim();
-  const intraState = normalizeState(party.data?.billing_state) === normalizeState(companyState);
-  return { party: party.data ?? null, org: org ?? null, branch, companyState, intraState, ready: !!party.data && !!org };
+  const intraState = isIntraStateSupply(party.data?.billing_state, companyState, gst.data);
+  return { party: party.data ?? null, org: org ?? null, branch, companyState, intraState, ready: !!party.data && !!org && gst.isSuccess };
 }
 
 export function ArrearsInvoiceDialog({ invoiceId, onClose }: { invoiceId: string; onClose: () => void }) {

@@ -993,7 +993,7 @@ export function FinanceCharter({
         const customer = customerById.get(customerId) ?? null;
         const billingState = String(unitRow.billing_state || customer?.billing_state || "");
         // Supplier branch and GST type exactly as the invoice page: the site's own billing_state.
-        const supplierBranch = resolveGstBillingBranch(gstBranches, unitRow.billing_state ?? null, org as never);
+        const supplierBranch = resolveGstBillingBranch(gstBranches, unitRow.billing_state ?? null, org as never, gstOptions.get(unit.id));
         const serviceTypeId = serviceTypeIdByUnit.get(unit.id);
         const book = books.get(label) ?? { rows: [], count: 0 };
         books.set(label, book);
@@ -1122,8 +1122,8 @@ export function FinanceCharter({
         if (lines.length === 0) continue;
         const unitRow = unitById.get(u.id);
         if (!unitRow) continue;
-        const supplierBranch = resolveGstBillingBranch(gstBranches, unitRow.billing_state, org as never);
-        const intraState = isIntraStateSupply(unitRow.billing_state, invoiceCompanyState(supplierBranch?.stateName, (org as { company_state?: string | null } | null)?.company_state));
+        const supplierBranch = resolveGstBillingBranch(gstBranches, unitRow.billing_state, org as never, gstOptions.get(u.id));
+        const intraState = isIntraStateSupply(unitRow.billing_state, invoiceCompanyState(supplierBranch?.stateName, (org as { company_state?: string | null } | null)?.company_state), gstOptions.get(u.id));
         const period = allPeriodsByUnit.get(u.id) ?? payrollPeriodForMonth(year, monthIdx);
         const periodDays = period.totalDays || 1;
         const periodDates = periodDateList(period.start, period.end);

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
-import { finalInvoiceTax, taxSplit } from "./gst-tax";
+import { ALWAYS_IGST, finalInvoiceTax, sharedGstOption, taxSplit } from "./gst-tax";
+import { resolveGstBillingBranch } from "./gst-billing";
 import { misBillingLine } from "./mis-billing";
 import { buildTallyVoucherRows } from "./tally-billing";
 import { periodGstOption } from "./contract-gst";
@@ -57,5 +58,33 @@ describe("final invoice helpers (review I3/I4/I8)", () => {
     expect(istDateISO(new Date("2026-03-31T19:00:00Z"))).toBe("2026-04-01");
     expect(istDateISO(new Date("2026-04-01T18:29:00Z"))).toBe("2026-04-01");
     expect(istDateISO(new Date("2026-04-01T18:30:00Z"))).toBe("2026-04-02");
+  });
+});
+
+describe("contract set to Always IGST", () => {
+  const branch = (stateName: string, isDefault = false) => ({ id: stateName, code: stateName, name: stateName, gstin: stateName, registeredAddress: "", corporateAddress: "", stateName, stateCode: "", isDefault });
+  const branches = [branch("Maharashtra", true), branch("Telangana"), branch("Goa")];
+  it("invoices from the default registration with IGST, same total tax", () => {
+    const supplier = resolveGstBillingBranch(branches, "Telangana", null, ALWAYS_IGST);
+    expect(supplier?.stateName).toBe("Maharashtra");
+    expect(isIntraStateSupply("Telangana", supplier?.stateName, ALWAYS_IGST)).toBe(false);
+    expect(taxSplit(10000, true, ALWAYS_IGST)).toEqual({ cgst: 0, sgst: 0, igst: 1800, total: 1800 });
+  });
+  it("leaves every other contract decided by state, including the old igst value", () => {
+    for (const option of ["csgst", "igst", null]) {
+      expect(resolveGstBillingBranch(branches, "Telangana", null, option)?.stateName).toBe("Telangana");
+      expect(isIntraStateSupply("Telangana", "Telangana", option)).toBe(true);
+      expect(taxSplit(10000, true, option).cgst).toBe(900);
+    }
+  });
+  it("applies to a combined invoice only when every site has it", () => {
+    expect(sharedGstOption([ALWAYS_IGST, ALWAYS_IGST])).toBe(ALWAYS_IGST);
+    expect(sharedGstOption([ALWAYS_IGST, "csgst"])).toBeNull();
+    expect(sharedGstOption([])).toBeNull();
+  });
+  it("goes to Tally as an IGST sale of the default registration", () => {
+    const [row] = buildTallyVoucherRows({ unit: { billing_state: "Telangana" }, companyState: "Maharashtra", periodStart: "2026-11-21", periodEnd: "2026-12-20", serviceTypeName: "Security Guard", gstOption: ALWAYS_IGST, lines: [{ qty: 1, rate: 100, amount: 100, monthly: 100 }] } as never);
+    expect(row["GST Registration"]).toBe("Maharashtra Registration");
+    expect(String(row["Sales Ledger"])).toContain("IGST 18%");
   });
 });

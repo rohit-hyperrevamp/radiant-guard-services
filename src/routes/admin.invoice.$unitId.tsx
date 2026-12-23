@@ -50,7 +50,8 @@ import { hydrateFormulasFromMaster } from "@/lib/contract-hydrate";
 import { isPlacedAsOrdinaryLine, refreshBillingAddOns } from "@/lib/contract-billing-addons";
 import { resolvePayrollDayCount } from "@/lib/payroll-days";
 import { useOrgSettings } from "@/lib/org-settings";
-import { normalizeState, resolveGstBillingBranch, taxSplit, useGstBillingBranches } from "@/lib/gst-billing";
+import { isIntraStateSupply } from "@/lib/gst-tax";
+import { resolveGstBillingBranch, taxSplit, useGstBillingBranches } from "@/lib/gst-billing";
 import { logActivity } from "@/lib/activity-log";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { PERIOD_STATUS_QK } from "@/lib/period-status";
@@ -494,10 +495,10 @@ function PayrollUnitPage() {
 
   const { data: orgSettings } = useOrgSettings();
   const { data: gstBranches = [] } = useGstBillingBranches();
-  const supplierBranch = resolveGstBillingBranch(gstBranches, unitState, orgSettings);
+  const supplierBranch = resolveGstBillingBranch(gstBranches, unitState, orgSettings, gstOption);
   const COMPANY_STATE = (supplierBranch?.stateName ?? orgSettings?.company_state ?? "Maharashtra").trim();
   const COMPANY_STATE_SHORT = COMPANY_STATE.slice(0, 4);
-  const isIntraState = normalizeState(unitState) === normalizeState(COMPANY_STATE);
+  const isIntraState = isIntraStateSupply(unitState, COMPANY_STATE, gstOption);
 
   // ---------------------------------------------------------------------
   // SIMPLIFIED INVOICE MODEL

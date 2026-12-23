@@ -153,8 +153,8 @@ function BulkGeneratePage() {
           const parts = billable.length > 1
             ? billable.map((p) => ({ key: p.key, label: p.label, taxable: p.taxable }))
             : [{ key: null as string | null, label: null as string | null, taxable: f.invoice_amount }];
-          const supplier = resolveGstBillingBranch(gstBranches, unit.billing_state, orgQ.data ?? null);
-          const intra = isIntraStateSupply(unit.billing_state, invoiceCompanyState(supplier?.stateName, orgQ.data?.company_state));
+          const supplier = resolveGstBillingBranch(gstBranches, unit.billing_state, orgQ.data ?? null, gstOptions.get(r.unit_id));
+          const intra = isIntraStateSupply(unit.billing_state, invoiceCompanyState(supplier?.stateName, orgQ.data?.company_state), gstOptions.get(r.unit_id));
           const nos: string[] = [];
           for (const p of parts) {
             const taxable = Math.round(p.taxable * 100) / 100;

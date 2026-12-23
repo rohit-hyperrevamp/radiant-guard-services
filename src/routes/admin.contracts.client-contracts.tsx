@@ -175,7 +175,9 @@ export const Route = createFileRoute("/admin/contracts/client-contracts")({
 });
 
 
-type GstOption = "csgst" | "igst" | "none";
+type GstOption = "csgst" | "igst" | "none" | "igst_always";
+/** What the invoice really does with the saved choice ("csgst" / "igst" are both decided by state). */
+const gstOptionLabel = (o: string | null | undefined) => (o === "none" ? "No GST" : o === "igst_always" ? "Always IGST" : "By state (CGST + SGST or IGST)");
 type ContractStatus = "active" | "inactive" | "expired";
 type ApprovalStatus = "pending" | "approved" | "rejected";
 type RecordType = "prospect" | "client";
@@ -925,6 +927,7 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
     void qc.invalidateQueries({ queryKey: ["invoice-compute"] });
     void qc.invalidateQueries({ queryKey: ["org-invoice-split"] });
     void qc.invalidateQueries({ queryKey: ["contract-ot-rule"] });
+    void qc.invalidateQueries({ queryKey: ["contract-gst-option"] });
   };
 
   const syncUnitDates = async (unitId: string, startDate: string, endDate: string) => {
@@ -2937,7 +2940,7 @@ async function exportContractToXlsx(contract: ClientContract): Promise<void> {
   summaryRows.push(["Payroll Window", pwMap.get(contract.payrollWindowId ?? "") ?? ""]);
   summaryRows.push(["Billing Type", btMap.get(contract.billingTypeId ?? "") ?? ""]);
   
-  summaryRows.push(["GST Option", contract.gstOption]);
+  summaryRows.push(["GST Option", gstOptionLabel(contract.gstOption)]);
 
   let totalHeadcount = 0;
   let totalMonthlyCTC = 0;
@@ -3798,7 +3801,7 @@ function ClientContractsPage() {
                 start: csvDate(c.startDate),
                 end: csvDate(c.endDate),
                 description: c.description,
-                gst: c.gstOption.toUpperCase(),
+                gst: gstOptionLabel(c.gstOption),
                 status: STATUS_LABEL[deriveStatus(c)],
               })),
               [
@@ -4515,7 +4518,7 @@ function ContractViewDialog({
           <ViewRow label="End date" value={contract.endDate} />
           <ViewRow label="Original start" value={contract.originalStartDate} />
           <ViewRow label="Renewals so far" value={String(contract.renewalCount ?? 0)} />
-          <ViewRow label="GST option" value={contract.gstOption?.toUpperCase()} />
+          <ViewRow label="GST option" value={gstOptionLabel(contract.gstOption)} />
           <ViewRow label="Week Off as Present" value={contract.woAsPresent ? "Yes" : "No"} />
           <ViewRow
             label="Payroll window"
@@ -5575,15 +5578,15 @@ function ContractFormDialog({
             {gstOption !== "none" && <div className="grid gap-3 sm:grid-cols-2">
               {(
                 [
-                  { value: "csgst", label: "CGST + SGST" },
-                  { value: "igst", label: "IGST" },
-                ] as { value: GstOption; label: string }[]
+                  { value: "csgst", label: "By state", hint: "CGST + SGST where Radiant is GST-registered in the client's state, IGST elsewhere." },
+                  { value: "igst_always", label: "Always IGST", hint: "Invoiced from Radiant's main (default) GST number with IGST, whatever the client's state." },
+                ] as { value: GstOption; label: string; hint: string }[]
               ).map((opt) => (
                 <label
                   key={opt.value}
                   className={cn(
                     "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
-                    gstOption === opt.value
+                    (gstOption === "igst_always") === (opt.value === "igst_always")
                       ? "border-accent bg-accent/10 text-foreground"
                       : "border-border bg-card hover:bg-secondary/40",
                   )}
@@ -5592,11 +5595,14 @@ function ContractFormDialog({
                     type="radio"
                     name="gst-option"
                     value={opt.value}
-                    checked={gstOption === opt.value}
+                    checked={(gstOption === "igst_always") === (opt.value === "igst_always")}
                     onChange={() => setGstOption(opt.value)}
                     className="h-4 w-4 accent-accent"
                   />
-                  {opt.label}
+                  <span>
+                    <span className="block font-medium">{opt.label}</span>
+                    <span className="block text-[11px] text-muted-foreground">{opt.hint}</span>
+                  </span>
                 </label>
               ))}
             </div>}
@@ -5668,7 +5674,7 @@ function ContractFormDialog({
                 <div><dt className="text-xs text-muted-foreground">Period</dt><dd className="mt-1 font-medium">{startDate || "—"} to {endDate || "—"}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Resources</dt><dd className="mt-1 font-medium">{resources.length}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Payroll</dt><dd className="mt-1 font-medium">{selectedWindow?.label || "Not selected"}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">GST</dt><dd className="mt-1 font-medium">{gstOption === "csgst" ? "CGST + SGST" : gstOption === "igst" ? "IGST" : "No GST"}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">GST</dt><dd className="mt-1 font-medium">{gstOptionLabel(gstOption)}</dd></div>
               </dl>
             </Section>
           </div>
