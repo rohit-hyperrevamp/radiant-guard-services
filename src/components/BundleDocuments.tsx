@@ -31,7 +31,13 @@ export const bundleDocsQueryKey = (bundleId: string, periodEnd: string) => ["inv
  * and the Invoice section (real invoice, proof the client received it, any other file — each with a note).
  * Files live in private invoice-payments under bundles/<bundle>/<period end>/… (read Invoice view, write Invoice edit).
  */
-export function BundleDocuments({ bundleId, bundleName, periodEnd, canEdit }: { bundleId: string; bundleName: string; periodEnd: string; canEdit: boolean }) {
+export type BundleDocSite = { unitId: string; code: string; name: string; start: string; end: string };
+
+export function BundleDocuments({ bundleId, bundleName, periodEnd, canEdit, sites = [] }: {
+  bundleId: string; bundleName: string; periodEnd: string; canEdit: boolean;
+  /** The card's sites this month: their own attendance cards (attached on each sheet) are listed in Attendance. */
+  sites?: BundleDocSite[];
+}) {
   const q = useQuery({
     queryKey: bundleDocsQueryKey(bundleId, periodEnd),
     enabled: !!bundleId && !!periodEnd,
@@ -54,6 +60,7 @@ export function BundleDocuments({ bundleId, bundleName, periodEnd, canEdit }: { 
         empty="No attendance attached for this month."
         kinds={["attendance"]} docs={docs.filter((d) => d.kind === "attendance")}
         bundleId={bundleId} bundleName={bundleName} periodEnd={periodEnd} canEdit={canEdit} loading={q.isLoading}
+        before={sites.length ? <SiteAttendanceCards sites={sites} /> : null}
       />
       <DocSection
         title="Invoice" icon={<FileText className="h-4 w-4 text-primary" />}
@@ -65,8 +72,8 @@ export function BundleDocuments({ bundleId, bundleName, periodEnd, canEdit }: { 
   );
 }
 
-function DocSection({ title, icon, empty, kinds, docs, bundleId, bundleName, periodEnd, canEdit, loading }: {
-  title: string; icon: React.ReactNode; empty: string; kinds: BundleDocKind[]; docs: Doc[];
+function DocSection({ title, icon, empty, kinds, docs, bundleId, bundleName, periodEnd, canEdit, loading, before }: {
+  title: string; icon: React.ReactNode; empty: string; kinds: BundleDocKind[]; docs: Doc[]; before?: React.ReactNode;
   bundleId: string; bundleName: string; periodEnd: string; canEdit: boolean; loading: boolean;
 }) {
   const qc = useQueryClient();
@@ -136,8 +143,9 @@ function DocSection({ title, icon, empty, kinds, docs, bundleId, bundleName, per
           <Button size="sm" variant="outline" className="ml-auto h-8" onClick={() => setAdding(true)}><Upload className="mr-1.5 h-4 w-4" /> Attach</Button>
         ) : null}
       </div>
+      {before}
       {loading ? <div className="text-xs text-muted-foreground"><Loader2 className="mr-1 inline h-3 w-3 animate-spin" /> Loading…</div>
-        : !docs.length && !adding ? <div className="text-sm text-muted-foreground">{empty}</div> : null}
+        : !docs.length && !adding && !before ? <div className="text-sm text-muted-foreground">{empty}</div> : null}
       {docs.map((d) => (
         <div key={d.id} className="flex items-start gap-2 rounded-lg border px-2.5 py-2 text-sm">
           {d.storage_path ? <Paperclip className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> : <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />}
@@ -174,6 +182,90 @@ function DocSection({ title, icon, empty, kinds, docs, bundleId, bundleName, per
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+const CARD_BUCKET = "attendance-cards";
+const LEGACY_BUCKET = "attendance-uploads";
+type SiteFile = { id: string; bucket: string; path: string; name: string };
+
+function mimeFor(name: string) {
+  const ext = name.split(".").pop()?.toLowerCase();
+  if (ext === "png") return "image/png";
+  if (ext === "jpg" || ext === "jpeg" || ext === "jfif") return "image/jpeg";
+  if (ext === "webp") return "image/webp";
+  if (ext === "xlsx" || ext === "xlsm") return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  if (ext === "xls") return "application/vnd.ms-excel";
+  if (ext === "csv") return "text/csv";
+  return "application/pdf";
+}
+
+/**
+ * Each site's attendance card for its exact sheet period (attendance_card_copies — the same file the sheet and the
+ * site invoice page show), else its old attendance upload. Read-only here: cards are attached on the attendance sheet.
+ */
+function SiteAttendanceCards({ sites }: { sites: BundleDocSite[] }) {
+  const viewFile = useFileViewer();
+  const ids = sites.map((x) => x.unitId);
+  const q = useQuery({
+    queryKey: ["bundle-site-attendance-cards", ids.join(","), sites.map((x) => x.end).join(",")],
+    enabled: ids.length > 0,
+    queryFn: async (): Promise<Map<string, SiteFile[]>> => {
+      const want = new Map(sites.map((x) => [x.unitId, x]));
+      const out = new Map<string, SiteFile[]>();
+      for (let i = 0; i < ids.length; i += 80) {
+        const chunk = ids.slice(i, i + 80);
+        const { data, error } = await db.from("attendance_card_copies").select("id,unit_id,period_start,period_end,storage_path,file_name,created_at")
+          .in("unit_id", chunk).order("created_at", { ascending: false });
+        if (error) throw error;
+        for (const r of (data ?? []) as { id: string; unit_id: string; period_start: string; period_end: string; storage_path: string; file_name: string | null }[]) {
+          const w = want.get(r.unit_id);
+          if (!w || r.period_start !== w.start || r.period_end !== w.end) continue;
+          out.set(r.unit_id, [...(out.get(r.unit_id) ?? []), { id: r.id, bucket: CARD_BUCKET, path: r.storage_path, name: r.file_name || "Attendance card" }]);
+        }
+      }
+      const missing = ids.filter((id) => !out.has(id));
+      for (let i = 0; i < missing.length; i += 80) {
+        const chunk = missing.slice(i, i + 80);
+        const { data, error } = await db.from("attendance_uploads").select("id,unit_id,period_start,path,file_name").in("unit_id", chunk);
+        if (error) break;
+        for (const r of (data ?? []) as { id: string; unit_id: string; period_start: string; path: string; file_name: string | null }[]) {
+          if (want.get(r.unit_id)?.start !== r.period_start) continue;
+          out.set(r.unit_id, [...(out.get(r.unit_id) ?? []), { id: r.id, bucket: LEGACY_BUCKET, path: r.path, name: r.file_name || "Attendance" }]);
+        }
+      }
+      return out;
+    },
+  });
+  const open = async (f: SiteFile) => {
+    const { data, error } = await supabase.storage.from(f.bucket).createSignedUrl(f.path, 300);
+    if (error || !data?.signedUrl) return toast.error(errorText(error, "Could not open the attendance"));
+    viewFile({ url: data.signedUrl, name: f.name, mime: mimeFor(f.name || f.path) });
+  };
+  const files = q.data ?? new Map<string, SiteFile[]>();
+  const have = sites.filter((x) => files.has(x.unitId)).length;
+  return (
+    <div className="space-y-1.5">
+      <div className="text-xs text-muted-foreground">
+        {q.isLoading ? <><Loader2 className="mr-1 inline h-3 w-3 animate-spin" /> Loading site attendance…</>
+          : <>Site attendance cards: <b className={have === sites.length ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}>{have} of {sites.length}</b> attached</>}
+      </div>
+      <div className="max-h-64 space-y-1 overflow-y-auto pr-1" data-lenis-prevent="">
+        {sites.map((x) => {
+          const fs = files.get(x.unitId) ?? [];
+          return (
+            <div key={x.unitId} className="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm">
+              <span className="min-w-0 flex-1 truncate" title={`${x.code} · ${x.name}`}><span className="font-medium">{x.code}</span> <span className="text-muted-foreground">· {x.name}</span></span>
+              {fs.length ? fs.map((f, i) => (
+                <Button key={f.id} size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-primary" onClick={() => void open(f)}>
+                  <Eye className="mr-1 h-4 w-4" /> {fs.length > 1 ? `View ${i + 1}` : "View attendance"}
+                </Button>
+              )) : !q.isLoading ? <span className="shrink-0 text-xs text-muted-foreground">Not attached</span> : null}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

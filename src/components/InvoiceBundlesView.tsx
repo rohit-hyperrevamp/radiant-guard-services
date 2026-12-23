@@ -280,6 +280,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           issuedId={openGen.invoiceNo ? [...(finalsQ.data?.values() ?? [])].find((f) => f.invoice_no === openGen.invoiceNo)?.id ?? null : null}
           canEdit={canEdit}
           canReopen={isSuperAdmin}
+          siteInfo={(id) => { const u = unitById.get(id); return u ? { code: u.code ?? "", name: u.name ?? "" } : undefined; }}
           onClose={() => setOpenGen(null)}
           onIssued={(no) => setOpenGen({ bundle: openGen.bundle, mode: "issued", invoiceNo: no })}
         />
@@ -506,10 +507,11 @@ function bundleTallyRows({ bundle, built, org, invoiceNo }: { bundle: InvoiceBun
   });
 }
 
-function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn, issuedId, canEdit, canReopen, onClose, onIssued, autoTally, otBillsSeparately }: {
+function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn, issuedId, canEdit, canReopen, siteInfo, onClose, onIssued, autoTally, otBillsSeparately }: {
   bundle: InvoiceBundle; mode: "generate" | "issued" | "preview"; invoiceNo?: string; sites: BundleSite[]; issuedOn?: string | null;
   /** The issued final invoice (Reopen, Super Admin only — checked again in reopen_final_invoice). */
   issuedId?: string | null; canEdit?: boolean; canReopen?: boolean;
+  siteInfo?: (unitId: string) => { code: string; name: string } | undefined;
   periods: Map<string, { start: string; end: string }>; onClose: () => void; onIssued: (no: string) => void;
   /** Download the Tally file as soon as the invoice is worked out (card's Tally button). */
   autoTally?: boolean;
@@ -531,6 +533,11 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
   const [reopenOpen, setReopenOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState("");
   // Documents of this card are kept per month: the latest period end among its sites.
+  const docSites = useMemo(() => ids.flatMap((id) => {
+    const p = periods.get(id);
+    const u = siteInfo?.(id);
+    return p ? [{ unitId: id, code: u?.code ?? "", name: u?.name ?? id, start: p.start, end: p.end }] : [];
+  }).sort((a, b) => a.code.localeCompare(b.code)), [ids, periods, siteInfo]);
   const docPeriodEnd = useMemo(() => sites.map((s) => periods.get(s.unitId)?.end ?? "").filter(Boolean).sort().at(-1) ?? "", [sites, periods]);
 
   const reopen = async () => {
@@ -671,7 +678,7 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
               : "Amounts are live (they follow any correction since issue). Print the invoice, download the site-wise annexure or the Tally file."}
           </DialogDescription>
         </DialogHeader>
-        {mode !== "generate" && docPeriodEnd ? <BundleDocuments bundleId={bundle.id} bundleName={bundle.name} periodEnd={docPeriodEnd} canEdit={!!canEdit} /> : null}
+        {mode !== "generate" && docPeriodEnd ? <BundleDocuments bundleId={bundle.id} bundleName={bundle.name} periodEnd={docPeriodEnd} canEdit={!!canEdit} sites={docSites} /> : null}
         {calcQ.isLoading || !built ? (
           <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Calculating {ids.length} sites…</div>
         ) : calcQ.error ? (
