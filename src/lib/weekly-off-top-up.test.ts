@@ -467,6 +467,30 @@ describe("Main invoice = days × deployment, rest OT (contract switch, owner 23-
     expect(r).toEqual({ main: 26, ot: 0 });
   });
 
+  it("one role at two duty lengths is capped per length (Koramangala: 8h × 5 = 130, 12h × 1 = 26)", () => {
+    const at = (list: TopUpEntry[], h: number) => list.map((e) => ({ ...e, shift_hours: h }));
+    // 8h: six guards × 25 = 150 duties for 5 posts; 12h: one guard works 18.
+    const eight = ["a", "b", "c", "d", "e", "f"].flatMap((id) => at(work(id, DEC_WORK.slice(0, 25)), 8));
+    const twelve = at(work("n", DEC_WORK.slice(0, 18)), 12);
+    const out = applyWeeklyOffTopUp([...eight, ...twelve], {
+      periodDates: DEC,
+      codes: CODES,
+      resources: [
+        { designation_id: ROLE, quantity: 5, shift_hours: 8, billing_day_base_id: "m4" },
+        { designation_id: ROLE, quantity: 1, shift_hours: 12, billing_day_base_id: "m4" },
+      ],
+      dayBases: [MINUS4],
+      dayBaseColumn: "billing_day_base_id",
+      mainFillsPosts: true,
+    }).entries;
+    const line = (h: number, ids: string[]) =>
+      sum(out.filter((e) => Number(e.shift_hours) === h), ids);
+    const e8 = line(8, ["a", "b", "c", "d", "e", "f"]);
+    expect(e8.main).toBeLessThanOrEqual(130);
+    expect(e8.main + e8.ot).toBeGreaterThanOrEqual(150);
+    expect(line(12, ["n"]).main).toBe(18); // never borrows the 8h guards' days
+  });
+
   it("days nobody worked are never billed: 20 duties stay 20", () => {
     const r = sum(bill(work("reg", DEC_WORK.slice(0, 20)), true), ["reg"]);
     expect(r).toEqual({ main: 20, ot: 0 });

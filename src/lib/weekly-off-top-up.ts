@@ -46,6 +46,12 @@ export type TopUpRole = {
   /** Posts on the contract for this role (contract quantity), at least 1. */
   posts: number;
   /**
+   * Posts per duty length when the contract has this role at more than one length (owner 23-Dec,
+   * L&T Koramangala: Security Guard 8h × 5 + 12h × 1). Each length is filled and capped on its own
+   * (8h: 5 × 26, 12h: 1 × 26) — one length never borrows another's days.
+   */
+  postsByShift?: Record<string, number>;
+  /**
    * "Days minus N — 5th Sunday as P" (method actual_minus_days): the client's MIS rule (owner 23-Dec,
    * L&T December MIS) — see `fillPostsFirst`. Off = the older Fixed 26 rule.
    */
@@ -328,8 +334,11 @@ export function topUpRoles(
     if (!did || base == null) continue;
     const cur = roles.get(did);
     const fillPosts = Boolean(cur?.fillPosts) || fill.has(String(r[dayBaseColumn] ?? ""));
+    const sh = Number(r.shift_hours);
+    const byShift = { ...(cur?.postsByShift ?? {}) };
+    if (Number.isFinite(sh) && sh > 0) byShift[String(sh)] = (byShift[String(sh)] ?? 0) + Math.max(0, Number(r.quantity) || 0);
     // OT marked on the sheet is never counted as a regular duty — not in payroll, not on the invoice (owner 23-Dec).
-    roles.set(did, { base, posts: (cur?.posts ?? 0) + Math.max(0, Number(r.quantity) || 0), ...(fillPosts ? { fillPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts ? { sharedPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts && opts.mainFillsPosts ? { otAsPresent: true } : {}) });
+    roles.set(did, { base, posts: (cur?.posts ?? 0) + Math.max(0, Number(r.quantity) || 0), ...(Object.keys(byShift).length ? { postsByShift: byShift } : {}), ...(fillPosts ? { fillPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts ? { sharedPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts && opts.mainFillsPosts ? { otAsPresent: true } : {}) });
   }
   for (const [did, r] of roles) if (r.posts < 1) roles.set(did, { ...r, posts: 1 });
   return roles;
@@ -448,12 +457,23 @@ export function fillPostsFirst<E extends TopUpEntry>(
     if (!role.fillPosts) continue;
     const base = Number(role.base) || 0;
     if (base <= 0) continue;
-    const posts = Math.max(1, Math.round(Number(role.posts) || 1));
+    // One pool per duty length when the role has several (8h posts and 12h posts are capped apart).
+    const shiftPosts = Object.entries(role.postsByShift ?? {}).filter(([, n]) => n > 0);
+    const pools: { shift: number | null; posts: number }[] =
+      shiftPosts.length > 1 ? shiftPosts.map(([sh, n]) => ({ shift: Number(sh), posts: n })) : [{ shift: null, posts: Number(role.posts) || 1 }];
+    const mainShift = pools.reduce((a, b) => (b.posts > a.posts ? b : a)).shift;
+    const shiftOfEntry = (e: TopUpEntry) => {
+      const sh = Number(e.shift_hours);
+      return pools.some((p) => p.shift === sh) ? sh : mainShift;
+    };
+    for (const pool of pools) {
+    const belongs = (e: TopUpEntry) => (e.designation_id ?? null) === did && (pool.shift == null || shiftOfEntry(e) === pool.shift);
+    const posts = Math.max(1, Math.round(Number(pool.posts) || 1));
     const perPost = Math.max(0, base - workingDays);
     type G = { id: string; list: E[]; present: number; ph: number; ot: number; days: number; regular: boolean; duty: Set<string>; off: Set<string> };
     const guards = new Map<string, G>();
     for (const e of out) {
-      if ((e.designation_id ?? null) !== did) continue;
+      if (!belongs(e)) continue;
       const date = String(e.entry_date).slice(0, 10);
       if (!inPeriod.has(date)) continue;
       const g = guards.get(e.candidate_id) ?? { id: e.candidate_id, list: [], present: 0, ph: 0, ot: 0, days: 0, regular: false, duty: new Set<string>(), off: new Set<string>() };
@@ -551,7 +571,7 @@ export function fillPostsFirst<E extends TopUpEntry>(
       }
       if (credit > 0) {
         const taken = new Set<string>();
-        for (const e of [...g.list, ...added.filter((a) => a.candidate_id === g.id && (a.designation_id ?? null) === did)])
+        for (const e of [...g.list, ...added.filter((a) => a.candidate_id === g.id && belongs(a))])
           if (presentOf(e) + phOf(e) + otOf(e) > 0) taken.add(String(e.entry_date).slice(0, 10));
         const days = [...sundays.filter((d) => !taken.has(d)), ...dates.filter((d) => !isSunday(d) && g.off.has(d) && !taken.has(d))];
         for (let i = 0; i < credit && i < days.length; i++) {
@@ -559,6 +579,7 @@ export function fillPostsFirst<E extends TopUpEntry>(
           creditsLeft -= 1;
         }
       }
+    }
     }
   }
   return { entries: added.length ? [...out, ...added] : out, credits, notCounted, asPresent };
