@@ -29,8 +29,9 @@ import { errorText } from "@/lib/form-copy";
 import { gstinStateCode, isValidGstin } from "@/lib/gstin";
 import { buildTallyVoucherRows, writeTallyBillingXlsx } from "@/lib/tally-billing";
 import { writeXlsx } from "@/lib/csv-export";
+import { misBillingLine } from "@/lib/mis-billing";
 import {
-  INVOICE_BUNDLES_QK, bundleAnnexureRows, bundlePartKey, bundleBlockers, bundleSiteStates, loadInvoiceBundles, summariseBundle,
+  INVOICE_BUNDLES_QK, guardMisSections, guardMisTable, type GuardMisInput, type GuardMisSection, bundleAnnexureRows, bundlePartKey, bundleBlockers, bundleSiteStates, loadInvoiceBundles, summariseBundle,
   type BundleLine, type BundleSite, type InvoiceBundle,
 } from "@/lib/invoice-bundles";
 import { cn } from "@/lib/utils";
@@ -154,8 +155,8 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
   };
 
   /**
-   * One MIS file for the client (owner 23-Dec): the site-wise annexure of every chosen state card in one
-   * sheet, state by state, with the same amounts as the invoices (drafts are marked "DRAFT").
+   * One MIS file for the client (owner 23-Dec): one line per guard per branch, in L&T's own column order,
+   * state by state with a total per invoice and a Summary sheet. Amounts are the invoices' own (drafts = "DRAFT").
    */
   const [misOpen, setMisOpen] = useState(false);
   const [misPick, setMisPick] = useState<Set<string>>(new Set());
@@ -173,20 +174,23 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
       if (!allIds.length) { toast.info("No sites of this client this month"); return; }
       const calc = await loadBundleCalc(allIds, periods.periods);
       const finals = [...(finalsQ.data?.values() ?? [])];
-      const rows: Record<string, unknown>[] = [];
-      let invoices = 0, drafts = 0;
+      const inputs: GuardMisInput[] = [];
+      let invoices = 0, drafts = 0, billed = 0;
       for (const g of groups) {
         const built = buildBundleInvoice({ bundle: g.bundle, ids: g.ids, calc, periods: periods.periods, org: orgQ.data ?? null, issued: !!g.invoiceNo, otBillsSeparately: otSeparate(g.bundle) });
         if (!built.lines.length) continue;
         const issuedOn = g.invoiceNo ? finals.find((f) => f.invoice_no === g.invoiceNo)?.invoice_date ?? "" : "";
-        const part = bundleAnnexureRows({ bundle: g.bundle, lines: built.lines, supplierGstin: built.supplier?.gstin ?? orgQ.data?.company_gstin ?? "", invoiceNo: g.invoiceNo ?? "DRAFT", invoiceDate: issuedOn ? dmy(issuedOn) : "", intraState: built.intra });
-        for (const r of part) rows.push(misRow(r, g.bundle.name, built.intra, rows.length + 1));
-        invoices += 1; if (!g.invoiceNo) drafts += 1;
+        inputs.push(guardMisInput(g.bundle, built, g.invoiceNo ?? "DRAFT", issuedOn ? dmy(issuedOn) : ""));
+        invoices += 1; billed += built.taxable; if (!g.invoiceNo) drafts += 1;
       }
-      if (!rows.length) { toast.info("Nothing to export"); return; }
-      const columns = Object.keys(rows[0]).map((k) => ({ key: k, header: k }));
-      await writeXlsx({ filename: `MIS_${openClient}_${MONTHS[monthIdx]} ${year}`, rows, columns });
-      toast.success(`MIS exported: ${rows.length} site line${rows.length === 1 ? "" : "s"} on ${invoices} invoice${invoices === 1 ? "" : "s"}${drafts ? ` (${drafts} not generated yet — "DRAFT")` : ""}`);
+      const sections = guardMisSections(inputs);
+      if (!sections.length) { toast.info("Nothing to export"); return; }
+      const guards = sections.reduce((t, s) => t + s.lines.filter((l) => l.candidateId).length, 0);
+      const listed = sections.reduce((t, s) => t + s.lines.reduce((x, l) => x + l.amount + l.otAmount, 0), 0);
+      // The guard lines must add up to the invoices — never hand the client a sheet that does not.
+      if (Math.abs(listed - billed) > 1) throw new Error(`Guard lines add up to ${fmtMoney(listed)} but the invoices are ${fmtMoney(billed)} — MIS not exported`);
+      await writeGuardMisXlsx(`MIS_${openClient}_${MONTHS[monthIdx]} ${year}`, sections, String(orgQ.data?.company_name || "Radiant"));
+      toast.success(`MIS exported: ${guards} guard line${guards === 1 ? "" : "s"} on ${invoices} invoice${invoices === 1 ? "" : "s"}${drafts ? ` (${drafts} not generated yet — "DRAFT")` : ""}`);
     } catch (e) {
       toast.error(errorText(e, "Could not export the MIS file"));
     } finally {
@@ -221,7 +225,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
         ) : null}
         {openClient ? (
           <CardPicker
-            label="Export MIS" title="Choose the invoices to put in one MIS file (site-wise), state by state" heading="Include in the MIS file" icon="sheet"
+            label="Export MIS" title="Choose the invoices to put in one MIS file, one line per guard, state by state" heading="Include in the MIS file" icon="sheet"
             cards={tallyCards} open={misOpen} setOpen={setMisOpen} pick={misPick} setPick={setMisPick}
             busy={exporting} disabled={loading} onExport={(p) => void exportClientMis(p)}
           />
@@ -423,7 +427,7 @@ function statusChip(s: BundleSite | undefined) {
 
 type UnitDetail = {
   id: string; code: string | null; name: string | null; customer_id: string | null; billing_state: string | null; gst_number?: string | null;
-  branch_sap_code: string | null; client_district: string | null; client_pincode: string | null; client_address: string | null;
+  branch_sap_code: string | null; zone: string | null; client_district: string | null; client_pincode: string | null; client_address: string | null;
   billing_address1: string | null; billing_address2: string | null; billing_city: string | null; billing_pincode: string | null;
 };
 
@@ -433,7 +437,7 @@ type BuiltBundle = NonNullable<ReturnType<typeof buildBundleInvoice>>;
 /** Every site's live invoice for a bundle (same engine as the site's own invoice page). */
 async function loadBundleCalc(ids: string[], periods: Map<string, { start: string; end: string }>) {
   const { data: u, error } = await db.from("units")
-    .select("id, code, name, customer_id, billing_state, gst_number, branch_sap_code, client_district, client_pincode, client_address, billing_address1, billing_address2, billing_city, billing_pincode")
+    .select("id, code, name, customer_id, billing_state, gst_number, branch_sap_code, zone, client_district, client_pincode, client_address, billing_address1, billing_address2, billing_city, billing_pincode")
     .in("id", ids);
   if (error) throw new Error(error.message);
   const details = new Map(((u ?? []) as UnitDetail[]).map((x) => [x.id, x]));
@@ -507,14 +511,59 @@ function bundlePartyAddress(bundle: InvoiceBundle, built: BuiltBundle): string[]
   return [first?.billing_address1, first?.billing_address2, [first?.billing_city, first?.billing_pincode].filter(Boolean).join(" - ")].filter((x): x is string => !!x && !!x.trim());
 }
 
-/** One line of the client-wide MIS: the annexure row with its invoice (state card) first and one GST column for every state. */
-function misRow(r: Record<string, unknown>, bundleName: string, intra: boolean, srNo: number): Record<string, unknown> {
-  const out: Record<string, unknown> = { "Sr No": srNo, "Invoice (state-wise)": bundleName };
-  for (const [k, v] of Object.entries(r)) {
-    if (k === "Sr No") continue;
-    if (k.startsWith("GST@18%")) { out["GST Type"] = intra ? "CGST + SGST" : "IGST"; out["GST@18%"] = v; } else out[k] = v;
+/** A bundle invoice's guards for the client MIS, from the same calculation that prices the invoice. */
+function guardMisInput(bundle: InvoiceBundle, built: BuiltBundle, invoiceNo: string, invoiceDate: string): GuardMisInput {
+  return {
+    kind: bundlePartKey(bundle) !== "main" ? "ot" : "main", bundleName: bundle.name, invoiceNo, invoiceDate, intraState: built.intra,
+    sites: built.lines.map((l) => {
+      const f = built.engine.get(l.unitId);
+      const part = f ? bundlePartOf(bundle, f) : null;
+      return {
+        unitId: l.unitId, name: l.name, state: l.state, sapCode: l.sapCode, zone: built.details.get(l.unitId)?.zone ?? "", gstOption: l.gstOption,
+        extraCharges: part?.extraCharges ?? [],
+        guards: (part?.mis ?? []).map((m) => {
+          const x = misBillingLine({ perDay: m.perDay, billedDays: m.billedDays, otDays: m.otDays, total: m.actual, intraState: built.intra, gstOption: l.gstOption, maxWorkingDays: m.maxWorkingDays, extraDutyRate: m.extraDutyRate });
+          return {
+            candidateId: m.candidateId, employeeCode: m.employeeCode, name: m.name, joiningDate: m.joiningDate, isRegular: m.isRegular, designation: m.designation, shiftHours: m.shiftHours,
+            contracted: m.contracted, perDay: m.perDay, billingDays: m.perDay > 0 ? Math.round((m.contracted / m.perDay) * 100) / 100 : null,
+            workingDays: x.workingDays, edDays: x.otDays, edAmount: x.otAmount, duties: m.billedDays, amount: m.actual,
+          };
+        }),
+      };
+    }),
+  };
+}
+
+/** The guard-wise MIS workbook: the guard sheet (a bold total per invoice) and a Summary sheet. */
+async function writeGuardMisXlsx(filename: string, sections: GuardMisSection[], entity: string) {
+  const XLSX = await import("xlsx-js-style");
+  const t = guardMisTable(sections, entity);
+  const ws = XLSX.utils.aoa_to_sheet([t.header, ...t.rows]);
+  const money = new Set(t.header.map((h, i) => (/Rate|Amt|Amount|amount|GST|Total/.test(h) ? i : -1)).filter((i) => i >= 0));
+  const totals = new Set(t.totalRows.map((r) => r + 1));
+  for (let r = 0; r <= t.rows.length; r += 1) for (let c = 0; c < t.header.length; c += 1) {
+    const cell = ws[XLSX.utils.encode_cell({ r, c })];
+    if (!cell) continue;
+    if (cell.t === "n" && money.has(c)) cell.z = "#,##0.00";
+    if (r === 0) cell.s = { font: { bold: true }, fill: { fgColor: { rgb: "DCE6F1" } }, alignment: { wrapText: true, vertical: "center", horizontal: "center" } };
+    else if (totals.has(r)) cell.s = { font: { bold: true }, fill: { fgColor: { rgb: "FFF2CC" } } };
   }
-  return out;
+  ws["!cols"] = t.header.map((h) => ({ wch: h === "Location/Branch Name" ? 46 : h === "Employee Name" ? 26 : h === "Designation" ? 24 : h.includes("Invoice No") ? 22 : 13 }));
+  ws["!rows"] = [{ hpt: 42 }];
+  const head = ["Invoice (state-wise)", "Invoice No", "Guard lines", "Working days", "Amount", "Amount with GST", "OT duties", "OT amount", "OT amount with GST"];
+  const sum = ["Total", "", ...head.slice(2).map((_, i) => Math.round(t.summary.reduce((x, r) => x + Number(r[i + 2]), 0) * 100) / 100)];
+  const ss = XLSX.utils.aoa_to_sheet([head, ...t.summary, sum]);
+  for (let c = 0; c < head.length; c += 1) for (let r = 0; r <= t.summary.length + 1; r += 1) {
+    const cell = ss[XLSX.utils.encode_cell({ r, c })];
+    if (!cell) continue;
+    if (cell.t === "n" && /mount/.test(head[c])) cell.z = "#,##0.00";
+    if (r === 0 || r === t.summary.length + 1) cell.s = { font: { bold: true } };
+  }
+  ss["!cols"] = head.map((_, i) => ({ wch: i === 0 ? 40 : i === 1 ? 22 : 17 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Guard-wise MIS");
+  XLSX.utils.book_append_sheet(wb, ss, "Summary");
+  XLSX.writeFile(wb, `${filename}.xlsx`);
 }
 
 /** Header export button with a tick-list of the client's state cards (all ticked when opened). */
