@@ -49,6 +49,7 @@ import {
   Square,
   Lock,
   Info,
+  CircleAlert,
 } from "lucide-react";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { toast as sonnerToast } from "sonner";
@@ -823,7 +824,7 @@ function MusterRollPage() {
         .from("client_contracts")
         // The contract's lines come embedded in the same read (was a second,
         // sequential request), in the same sort order.
-        .select("id, payroll_window_id, start_date, end_date, status, record_type, contract_resources(id, designation_id, quantity, sort_order, payroll_day_base_id)" as "id, payroll_window_id, start_date, end_date, status, record_type")
+        .select("id, payroll_window_id, start_date, end_date, status, record_type, contract_resources(id, designation_id, quantity, sort_order, payroll_day_base_id, billing_day_base_id)" as "id, payroll_window_id, start_date, end_date, status, record_type")
         .eq("unit_id", unitId)
         .eq("record_type", "client")
         .eq("status", "active")
@@ -859,6 +860,8 @@ function MusterRollPage() {
         designationName: string;
         quantity: number;
         payrollDayBase: (PayrollDayBaseLike & { weeklyOffTopUp?: boolean }) | null;
+        /** Billing days choice (invoice) — only to explain on the sheet what the invoice does. */
+        billingDayBase?: { method: string; fixedDays: number | null; weeklyOffTopUp: boolean } | null;
       }> = [];
       if (contractId) {
         const r = (contracts?.[0] as { contract_resources?: Array<Record<string, unknown>> | null } | undefined)?.contract_resources;
@@ -867,6 +870,7 @@ function MusterRollPage() {
           designation_id: string;
           quantity: number | null;
           payroll_day_base_id: string | null;
+          billing_day_base_id?: string | null;
         }>;
         // Payroll days follow the rate in force for this period (a dated rate may carry its own days
         // choice, e.g. L&T from 21-Nov-2026), same as payroll and the invoice.
@@ -874,12 +878,12 @@ function MusterRollPage() {
         if (resIds.length) {
           const { data: revs } = await supabase
             .from("contract_rate_revisions" as never)
-            .select("resource_id, effective_from, effective_to, payroll_day_base_id")
+            .select("resource_id, effective_from, effective_to, payroll_day_base_id, billing_day_base_id")
             .in("resource_id", resIds)
             .in("status", ["approved", "expired"])
             .lte("effective_from", viewedMonthEnd);
-          const inForce = new Map<string, { effective_from: string; payroll_day_base_id: string | null }>();
-          for (const v of (revs ?? []) as Array<{ resource_id: string; effective_from: string; effective_to: string | null; payroll_day_base_id: string | null }>) {
+          const inForce = new Map<string, { effective_from: string; payroll_day_base_id: string | null; billing_day_base_id?: string | null }>();
+          for (const v of (revs ?? []) as Array<{ resource_id: string; effective_from: string; effective_to: string | null; payroll_day_base_id: string | null; billing_day_base_id?: string | null }>) {
             if (v.effective_to && v.effective_to < viewedMonthEnd) continue;
             const cur = inForce.get(v.resource_id);
             if (!cur || v.effective_from > cur.effective_from) inForce.set(v.resource_id, v);
@@ -887,10 +891,12 @@ function MusterRollPage() {
           for (const x of rows) {
             const v = x.id ? inForce.get(x.id) : undefined;
             if (v?.payroll_day_base_id) x.payroll_day_base_id = v.payroll_day_base_id;
+            if (v?.billing_day_base_id) x.billing_day_base_id = v.billing_day_base_id;
           }
         }
         const qtyById = new Map<string, number>();
         const pdbIdByDesig = new Map<string, string>();
+        const bdbIdByDesig = new Map<string, string>();
         const orderedIds: string[] = [];
         for (const row of rows) {
           if (!qtyById.has(row.designation_id)) orderedIds.push(row.designation_id);
@@ -901,6 +907,7 @@ function MusterRollPage() {
           if (row.payroll_day_base_id && !pdbIdByDesig.has(row.designation_id)) {
             pdbIdByDesig.set(row.designation_id, String(row.payroll_day_base_id));
           }
+          if (row.billing_day_base_id && !bdbIdByDesig.has(row.designation_id)) bdbIdByDesig.set(row.designation_id, String(row.billing_day_base_id));
         }
         const pdbById = new Map<string, PayrollDayBaseLike & { weeklyOffTopUp?: boolean }>();
         const pdbIds = Array.from(new Set(pdbIdByDesig.values()));
@@ -922,6 +929,13 @@ function MusterRollPage() {
             });
           }
         }
+        // Billing days choices (a money reference: people without it simply get no invoice note).
+        const bdbById = new Map<string, { method: string; fixedDays: number | null; weeklyOffTopUp: boolean }>();
+        if (bdbIdByDesig.size) {
+          const want = new Set(bdbIdByDesig.values());
+          const bases = await getReference<Record<string, unknown>>("billingDayBases").catch(() => [] as Record<string, unknown>[]);
+          for (const b of bases) if (want.has(String(b.id))) bdbById.set(String(b.id), { method: String(b.method ?? ""), fixedDays: b.fixed_days == null ? null : Number(b.fixed_days), weeklyOffTopUp: b.weekly_off_top_up === true });
+        }
         if (orderedIds.length) {
           const wantDesig = new Set(orderedIds);
           const ds = (await getReference<{ id: string; name: string | null }>("designations")).filter((d) => wantDesig.has(d.id));
@@ -931,6 +945,7 @@ function MusterRollPage() {
             designationName: nameById.get(id) ?? "—",
             quantity: qtyById.get(id) ?? 1,
             payrollDayBase: pdbById.get(pdbIdByDesig.get(id) ?? "") ?? null,
+            billingDayBase: bdbById.get(bdbIdByDesig.get(id) ?? "") ?? null,
           }));
         }
       }
@@ -5077,6 +5092,73 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     return out;
   }, [contractDesignations, entries, periodCells, codeMap]);
 
+  /**
+   * "!" on a row (owner 23-Dec): why the rules moved this guard's duties — the same calculations payroll
+   * (each guard on his own) and the invoice (posts filled in turn) run, read back per row. Display only.
+   */
+  const ruleNotesByRow = useMemo(() => {
+    const out = new Map<string, string[]>();
+    const periodDates = periodCells.map((c) => c.date);
+    const n = periodDates.length;
+    const payRoles = new Map<string, TopUpRole>();
+    const billRoles = new Map<string, TopUpRole>();
+    for (const r of contractDesignations) {
+      const pb = r.payrollDayBase;
+      const pBase = pb?.weeklyOffTopUp ? topUpBaseFor(pb.method, pb.fixedDays, n) : 0;
+      if (pBase > 0) payRoles.set(r.designationId, { base: pBase, posts: Math.max(1, r.quantity), ...(String(pb?.method ?? "") === "actual_minus_days" ? { fillPosts: true } : {}) });
+      const bb = r.billingDayBase;
+      const bBase = bb?.weeklyOffTopUp ? topUpBaseFor(bb.method, bb.fixedDays, n) : 0;
+      if (bBase > 0) billRoles.set(r.designationId, { base: bBase, posts: Math.max(1, r.quantity), ...(bb?.method === "actual_minus_days" ? { fillPosts: true, sharedPosts: true } : {}) });
+    }
+    if (!payRoles.size && !billRoles.size) return out;
+    const saved = entries as unknown as Array<TopUpEntry & { shift_hours?: number | null }>;
+    const codeList = Array.from(codeMap.values()) as TopUpCode[];
+    const keyOf = (cid: string, did: string | null, date?: string) => {
+      const line = (date ? saved.find((e) => e.candidate_id === cid && (e.designation_id ?? null) === did && e.entry_date === date) : undefined)
+        ?? saved.find((e) => e.candidate_id === cid && (e.designation_id ?? null) === did && !e.is_reliever)
+        ?? saved.find((e) => e.candidate_id === cid && (e.designation_id ?? null) === did);
+      return rowKey(cid, did, lineVariant(line?.shift_hours ?? 0, Boolean(line?.is_reliever)));
+    };
+    const fmt = (dates: string[]) => dates.sort().map((d) => d.slice(8, 10) + "-" + d.slice(5, 7)).join(", ");
+    const tally = (list: { candidateId: string; designationId: string | null; date: string; days?: number }[]) => {
+      const m = new Map<string, { days: number; dates: string[] }>();
+      for (const x of list) {
+        const k = keyOf(x.candidateId, x.designationId, x.date);
+        const cur = m.get(k) ?? { days: 0, dates: [] };
+        cur.days = roundDutyDays(cur.days + (x.days ?? 1)); cur.dates.push(x.date); m.set(k, cur);
+      }
+      return m;
+    };
+    const add = (k: string, line: string) => out.set(k, [...(out.get(k) ?? []), line]);
+    const pay = payRoles.size ? topUpWithRoles(saved, { periodDates, codes: codeList, roles: payRoles }) : null;
+    const bill = billRoles.size ? topUpWithRoles(saved, { periodDates, codes: codeList, roles: billRoles }) : null;
+    const baseOf = (roles: Map<string, TopUpRole>, did: string) => roles.get(did)?.base ?? 0;
+    const didOf = (k: string) => k.split("|")[1] || null;
+    const payOt = tally(pay?.notCounted ?? []);
+    const billOt = tally(bill?.notCounted ?? []);
+    for (const [k, v] of payOt) add(k, `Payroll: ${v.days} Present day${v.days === 1 ? "" : "s"} above the post's ${baseOf(payRoles, didOf(k) ?? "")} duties paid as OT (${fmt(v.dates)}).`);
+    for (const [k, v] of tally(pay?.credits ?? [])) add(k, `Payroll: ${v.days} weekly off counted as P (${fmt(v.dates)}) — ${payRoles.get(didOf(k) ?? "")?.fillPosts ? "5th Sunday: on duty the whole period with no absence" : "Sunday top-up"}.`);
+    for (const [k, v] of billOt) {
+      const did = didOf(k) ?? "";
+      const role = billRoles.get(did);
+      const own = payOt.get(k)?.days ?? 0;
+      const sameAsPay = role?.base === payRoles.get(did)?.base ? own : 0;
+      const extra = roundDutyDays(v.days - sameAsPay);
+      if (sameAsPay > 0) add(k, `Invoice: ${sameAsPay} Present day${sameAsPay === 1 ? "" : "s"} above the post's ${role?.base ?? 0} duties billed as OT.`);
+      if (extra > 0) add(k, `Invoice: ${extra} Present day${extra === 1 ? "" : "s"} billed as OT — the contract has ${role?.posts ?? 1} post${(role?.posts ?? 1) === 1 ? "" : "s"} × ${role?.base ?? 0} duties for this role, already filled by the guard(s) before him (regular guard first, then most duties).`);
+    }
+    for (const [k, v] of tally(bill?.credits ?? [])) add(k, `Invoice: ${v.days} weekly off counted as P (${fmt(v.dates)}) — ${billRoles.get(didOf(k) ?? "")?.fillPosts ? "5th Sunday" : "Sunday top-up"}.`);
+    // Rows with marked OT on a rule role: say plainly that it stays OT.
+    for (const e of saved) {
+      if ((Number(e.ot_hours) || 0) <= 0) continue;
+      const did = e.designation_id ?? null;
+      if (!did || !(payRoles.has(did) || billRoles.has(did))) continue;
+      const k = keyOf(e.candidate_id, did, e.entry_date);
+      if (!(out.get(k) ?? []).some((x) => x.startsWith("OT marked"))) add(k, "OT marked on the sheet stays OT — paid and billed as OT, never counted as a regular duty.");
+    }
+    return out;
+  }, [contractDesignations, entries, periodCells, codeMap]);
+
   const computeTotalsForRow = (rk: string, edOnlyLine = false, joiningDate?: string | null) => {
     const candidateId = rk.split("|")[0];
     const lineEntries: AttendanceEntryLike[] = [];
@@ -7266,6 +7348,16 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         title={totals.sundayCredit && !totals.notCounted ? `Includes the weekly off counted as P (teal W): ${(sundayCreditByRow.get(mr.key)?.dates ?? []).join(", ")}` : undefined}
                       >
                         {totals.tDays}
+                        {ruleNotesByRow.get(mr.key)?.some((x) => !x.startsWith("OT marked")) ? (
+                          <span
+                            data-rule-note
+                            className="ml-1 inline-flex cursor-help align-middle text-amber-600 dark:text-amber-300"
+                            title={(ruleNotesByRow.get(mr.key) ?? []).join("\n")}
+                            aria-label={(ruleNotesByRow.get(mr.key) ?? []).join(" ")}
+                          >
+                            <CircleAlert className="h-3.5 w-3.5" />
+                          </span>
+                        ) : null}
                         {totals.notCounted > 0 ? (
                           <span
                             className="block text-[10px] font-medium text-amber-700 dark:text-amber-300"
