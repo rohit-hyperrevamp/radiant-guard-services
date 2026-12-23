@@ -35,7 +35,7 @@ import {
   roundGrossRupees,
 } from "@/lib/payroll-calc";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
-import { exactDayRateFor, invoiceDayFormulaRate, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, type ExtraDutyOrigin, doubleShiftDays, DOUBLE_SHIFT_LINE_KIND, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
+import { contractOtHourlyRate, exactDayRateFor, invoiceDayFormulaRate, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, type ExtraDutyOrigin, doubleShiftDays, DOUBLE_SHIFT_LINE_KIND, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { fetchAttendanceEntriesForPeriod, fetchExtraDutyOrigins, withExtraDutyOrigins, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
 import { normShift, shiftKey, isDutyHours } from "@/lib/shift-resources";
 import { applyRateRevisionsWith, fetchRevisions, rateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
@@ -755,9 +755,8 @@ function invoiceLineMathBase(r: InvoiceLineInput, ctx: InvoiceMathContext) {
     : billingDays > 0 ? contracted / billingDays : 0;
   const rateComponents = (r.resource as { rawComponents?: { name?: unknown; amount?: unknown; includeInOt?: unknown }[] } | null)?.rawComponents ?? r.resource?.components ?? [];
   // Contract "OT per hour = day rate ÷ N": the client pays each OT hour at the unrounded day rate ÷ N.
-  const contractOtRate = invoiceSplit.otHourDivisor && billingDays > 0 && contracted > 0
-    ? (contracted / billingDays / invoiceSplit.otHourDivisor) * shiftHours
-    : null;
+  const contractOtHourly = contractOtHourlyRate(contracted, billingDays, invoiceSplit.otHourDivisor);
+  const contractOtRate = contractOtHourly != null ? contractOtHourly * shiftHours : null;
   const extraDutyRate = contractOtRate ?? invoiceExtraDutyRate(rateComponents, {
     monthlyBilling: contracted,
     billingDays,
