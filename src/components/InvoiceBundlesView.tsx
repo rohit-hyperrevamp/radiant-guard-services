@@ -153,6 +153,47 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
     }
   };
 
+  /**
+   * One MIS file for the client (owner 23-Dec): the site-wise annexure of every chosen state card in one
+   * sheet, state by state, with the same amounts as the invoices (drafts are marked "DRAFT").
+   */
+  const [misOpen, setMisOpen] = useState(false);
+  const [misPick, setMisPick] = useState<Set<string>>(new Set());
+  const exportClientMis = async (pick: Set<string>) => {
+    if (!openClient || !pick.size) return;
+    setExporting(true);
+    try {
+      const groups: { bundle: InvoiceBundle; ids: string[]; invoiceNo: string | null }[] = [];
+      for (const c of tallyCards.filter((x) => pick.has(x.bundle.id))) {
+        for (const no of c.sum.invoiceNos) groups.push({ bundle: c.bundle, ids: c.sites.filter((x) => x.invoiceNo === no).map((x) => x.unitId), invoiceNo: no });
+        const open = c.sites.filter((x) => x.state === "ready" || x.state === "pending").map((x) => x.unitId);
+        if (open.length) groups.push({ bundle: c.bundle, ids: open, invoiceNo: null });
+      }
+      const allIds = Array.from(new Set(groups.flatMap((g) => g.ids)));
+      if (!allIds.length) { toast.info("No sites of this client this month"); return; }
+      const calc = await loadBundleCalc(allIds, periods.periods);
+      const finals = [...(finalsQ.data?.values() ?? [])];
+      const rows: Record<string, unknown>[] = [];
+      let invoices = 0, drafts = 0;
+      for (const g of groups) {
+        const built = buildBundleInvoice({ bundle: g.bundle, ids: g.ids, calc, periods: periods.periods, org: orgQ.data ?? null, issued: !!g.invoiceNo, otBillsSeparately: otSeparate(g.bundle) });
+        if (!built.lines.length) continue;
+        const issuedOn = g.invoiceNo ? finals.find((f) => f.invoice_no === g.invoiceNo)?.invoice_date ?? "" : "";
+        const part = bundleAnnexureRows({ bundle: g.bundle, lines: built.lines, supplierGstin: built.supplier?.gstin ?? orgQ.data?.company_gstin ?? "", invoiceNo: g.invoiceNo ?? "DRAFT", invoiceDate: issuedOn ? dmy(issuedOn) : "", intraState: built.intra });
+        for (const r of part) rows.push(misRow(r, g.bundle.name, built.intra, rows.length + 1));
+        invoices += 1; if (!g.invoiceNo) drafts += 1;
+      }
+      if (!rows.length) { toast.info("Nothing to export"); return; }
+      const columns = Object.keys(rows[0]).map((k) => ({ key: k, header: k }));
+      await writeXlsx({ filename: `MIS_${openClient}_${MONTHS[monthIdx]} ${year}`, rows, columns });
+      toast.success(`MIS exported: ${rows.length} site line${rows.length === 1 ? "" : "s"} on ${invoices} invoice${invoices === 1 ? "" : "s"}${drafts ? ` (${drafts} not generated yet — "DRAFT")` : ""}`);
+    } catch (e) {
+      toast.error(errorText(e, "Could not export the MIS file"));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-[22px] bg-card px-4 py-3">
@@ -172,38 +213,18 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           </div>
         ) : null}
         {openClient ? (
-          <Popover open={tallyOpen} onOpenChange={(o) => { setTallyOpen(o); if (o) setTallyPick(new Set(tallyCards.map((c) => c.bundle.id))); }}>
-            <PopoverTrigger asChild>
-              <Button size="sm" variant="outline" disabled={exporting || loading} title="Choose the invoices to put in one Tally file, state by state">
-                {exporting ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Download className="mr-1 h-4 w-4" />} Export Tally
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-80 p-0">
-              <div className="flex items-center justify-between border-b px-3 py-2 text-xs">
-                <span className="font-semibold">Include in the Tally file</span>
-                <span className="flex gap-2">
-                  <button type="button" className="text-primary hover:underline" onClick={() => setTallyPick(new Set(tallyCards.map((c) => c.bundle.id)))}>All</button>
-                  <button type="button" className="text-primary hover:underline" onClick={() => setTallyPick(new Set())}>None</button>
-                </span>
-              </div>
-              <div className="max-h-80 overflow-y-auto py-1" data-lenis-prevent>
-                {tallyCards.map((c) => (
-                  <label key={c.bundle.id} className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted/50">
-                    <Checkbox
-                      checked={tallyPick.has(c.bundle.id)}
-                      onCheckedChange={(v) => setTallyPick((prev) => { const n = new Set(prev); if (v) n.add(c.bundle.id); else n.delete(c.bundle.id); return n; })}
-                    />
-                    <span className="min-w-0 flex-1 truncate">{c.bundle.name}</span>
-                    <span className="text-[11px] text-muted-foreground">{c.sites.length}</span>
-                  </label>
-                ))}
-              </div>
-              <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
-                <span className="text-[11px] text-muted-foreground">{tallyPick.size} of {tallyCards.length} selected · not generated yet = "DRAFT"</span>
-                <Button size="sm" disabled={!tallyPick.size || exporting} onClick={() => { setTallyOpen(false); void exportClientTally(tallyPick); }}>Export</Button>
-              </div>
-            </PopoverContent>
-          </Popover>
+          <CardPicker
+            label="Export Tally" title="Choose the invoices to put in one Tally file, state by state" heading="Include in the Tally file"
+            cards={tallyCards} open={tallyOpen} setOpen={setTallyOpen} pick={tallyPick} setPick={setTallyPick}
+            busy={exporting} disabled={loading} onExport={(p) => void exportClientTally(p)}
+          />
+        ) : null}
+        {openClient ? (
+          <CardPicker
+            label="Export MIS" title="Choose the invoices to put in one MIS file (site-wise), state by state" heading="Include in the MIS file" icon="sheet"
+            cards={tallyCards} open={misOpen} setOpen={setMisOpen} pick={misPick} setPick={setMisPick}
+            busy={exporting} disabled={loading} onExport={(p) => void exportClientMis(p)}
+          />
         ) : null}
         {canEdit ? <Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" /> New bundle</Button> : null}
       </div>
@@ -484,6 +505,60 @@ function bundlePartyAddress(bundle: InvoiceBundle, built: BuiltBundle): string[]
   if (bundle.party_address.trim()) return bundle.party_address.split(/\n+/).map((x) => x.trim()).filter(Boolean);
   const first = built.details.get(built.lines[0]?.unitId ?? "");
   return [first?.billing_address1, first?.billing_address2, [first?.billing_city, first?.billing_pincode].filter(Boolean).join(" - ")].filter((x): x is string => !!x && !!x.trim());
+}
+
+/** One line of the client-wide MIS: the annexure row with its invoice (state card) first and one GST column for every state. */
+function misRow(r: Record<string, unknown>, bundleName: string, intra: boolean, srNo: number): Record<string, unknown> {
+  const out: Record<string, unknown> = { "Sr No": srNo, "Invoice (state-wise)": bundleName };
+  for (const [k, v] of Object.entries(r)) {
+    if (k === "Sr No") continue;
+    if (k.startsWith("GST@18%")) { out["GST Type"] = intra ? "CGST + SGST" : "IGST"; out["GST@18%"] = v; } else out[k] = v;
+  }
+  return out;
+}
+
+/** Header export button with a tick-list of the client's state cards (all ticked when opened). */
+function CardPicker({ label, title, heading, icon, cards, open, setOpen, pick, setPick, busy, disabled, onExport }: {
+  label: string; title: string; heading: string; icon?: "sheet";
+  cards: { bundle: InvoiceBundle; sites: unknown[] }[];
+  open: boolean; setOpen: (o: boolean) => void; pick: Set<string>; setPick: (fn: Set<string> | ((prev: Set<string>) => Set<string>)) => void;
+  busy: boolean; disabled: boolean; onExport: (pick: Set<string>) => void;
+}) {
+  const Icon = icon === "sheet" ? FileSpreadsheet : Download;
+  return (
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setPick(new Set(cards.map((c) => c.bundle.id))); }}>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="outline" disabled={busy || disabled} title={title}>
+          {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Icon className="mr-1 h-4 w-4" />} {label}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 p-0">
+        <div className="flex items-center justify-between border-b px-3 py-2 text-xs">
+          <span className="font-semibold">{heading}</span>
+          <span className="flex gap-2">
+            <button type="button" className="text-primary hover:underline" onClick={() => setPick(new Set(cards.map((c) => c.bundle.id)))}>All</button>
+            <button type="button" className="text-primary hover:underline" onClick={() => setPick(new Set())}>None</button>
+          </span>
+        </div>
+        <div className="max-h-80 overflow-y-auto py-1" data-lenis-prevent>
+          {cards.map((c) => (
+            <label key={c.bundle.id} className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted/50">
+              <Checkbox
+                checked={pick.has(c.bundle.id)}
+                onCheckedChange={(v) => setPick((prev) => { const n = new Set(prev); if (v) n.add(c.bundle.id); else n.delete(c.bundle.id); return n; })}
+              />
+              <span className="min-w-0 flex-1 truncate">{c.bundle.name}</span>
+              <span className="text-[11px] text-muted-foreground">{c.sites.length}</span>
+            </label>
+          ))}
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
+          <span className="text-[11px] text-muted-foreground">{pick.size} of {cards.length} selected · not generated yet = "DRAFT"</span>
+          <Button size="sm" disabled={!pick.size || busy} onClick={() => { setOpen(false); onExport(pick); }}>Export</Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 /** One Tally voucher (rows) for a bundle invoice; an invoice not yet issued is voucher "DRAFT". */
