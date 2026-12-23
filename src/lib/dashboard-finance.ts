@@ -1,9 +1,10 @@
+import { shiftKey } from "@/lib/shift-resources";
 /**
  * Dashboard invoice / payroll / profit per site, computed with the invoice
  * engine (the same calculation as the single-site invoice page), each site
  * over its own invoice period.
  */
-import { computeInvoiceUnit, invoiceLineMath, invoicePartRows, invoiceUnitTaxable, loadInvoiceGlobals, unbilledInvoiceRows } from "@/lib/invoice-engine";
+import { computeInvoiceUnit, contractHeadCounts, invoiceLineMath, invoicePartRows, invoiceUnitTaxable, loadInvoiceGlobals, unbilledInvoiceRows } from "@/lib/invoice-engine";
 import { isSplit } from "@/lib/invoice-split";
 import { loadInvoiceUnitsBulk, type UnitPeriod } from "@/lib/invoice-engine-bulk";
 import { contractMonthlyBilling } from "@/lib/contract-rate-display";
@@ -65,7 +66,7 @@ export type DashboardInvoicePart = {
   /** Billed lines plus this part's extra charges. */
   taxable: number;
   /** Tally voucher lines, same as the invoice page's Tally export. */
-  tallyLines: { qty: number; rate: number; amount: number; monthly: number }[];
+  tallyLines: { qty: number; rate: number; amount: number; monthly: number; designation: string; shiftHours: number | null; headCount: number | null; kind?: string; unitLabel?: string }[];
   /** This part's enabled extra charges, as billed on the printed invoice. */
   extraCharges: { description: string; amount: number }[];
   mis: DashboardMisLine[];
@@ -102,6 +103,7 @@ export async function computeDashboardUnitFinance(
     const split = unit.invoiceSplit;
     const parts = isSplit(split) ? split.parts.map((p) => p.key) : [split.parts[0]?.key ?? "main"];
     const mathCtx = { unitId, unitCode: unit.data.unitCode, customerName: unit.customerName, billingMode: result.billingMode, invoiceSplit: split, periodDates: result.periodDates, shiftHoursByDesignation: result.shiftHoursByDesignation, billingDayBaseByDesignation: result.billingDayBaseByDesignation, exactDayRate: unit.data.exactDayRate };
+    const headCounts = contractHeadCounts(result.resources);
     const partOut: DashboardInvoicePart[] = [];
     if (!unit.isInternal) {
       for (const part of parts) {
@@ -112,8 +114,9 @@ export async function computeDashboardUnitFinance(
           const m = invoiceLineMath(row, mathCtx);
           invoiceByPerson.set(row.id, r2((invoiceByPerson.get(row.id) ?? 0) + m.actual));
           if (!row.resource) continue;
-          if (result.billingMode === "lumpsum") tallyLines.push({ qty: 1, rate: m.actual, amount: m.actual, monthly: m.contracted });
-          else for (const item of m.billingLines) tallyLines.push({ qty: item.quantity, rate: item.rate, amount: item.amount, monthly: m.contracted });
+          const role = { designation: String(row.designation ?? ""), shiftHours: m.shiftHours, headCount: headCounts.get(shiftKey(String(row.designationId ?? ""), m.shiftHours)) ?? null };
+          if (result.billingMode === "lumpsum") tallyLines.push({ qty: 1, rate: m.actual, amount: m.actual, monthly: m.contracted, ...role });
+          else for (const item of m.billingLines) tallyLines.push({ qty: item.quantity, rate: item.rate, amount: item.amount, monthly: m.contracted, ...role, kind: item.kind, unitLabel: item.unitLabel });
           mis.push({
             candidateId: row.id,
             employeeCode: String(row.employeeCode ?? ""),

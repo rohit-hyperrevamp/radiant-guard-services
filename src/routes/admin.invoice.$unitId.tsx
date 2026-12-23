@@ -43,7 +43,7 @@ import { misBillingLine } from "@/lib/mis-billing";
 import { DOUBLE_SHIFT_LINE_KIND, exactDayRateFor, invoiceDutyBillingLines, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { gstinStateCode } from "@/lib/gstin";
 import { fetchAttendanceEntriesForPeriod } from "@/lib/attendance-fetch";
-import { buildTallyVoucherRows, writeTallyBillingXlsx } from "@/lib/tally-billing";
+import { buildTallyVoucherRows, tallyBranchName, writeTallyBillingXlsx } from "@/lib/tally-billing";
 import { normShift, shiftKey } from "@/lib/shift-resources";
 import { applyRateRevisionsForPeriod, rateSegmentsForPeriod } from "@/lib/rate-revisions";
 import { hydrateFormulasFromMaster } from "@/lib/contract-hydrate";
@@ -76,7 +76,7 @@ import {
 import { contractMonthlyBilling, invoiceMonthlyRateLabel } from "@/lib/contract-rate-display";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
-import { computeInvoiceUnit, invoiceLineMath, invoicePartRows, invoiceUnitTaxable, unbilledInvoiceRows, loadFormulaMastersFor, loadInvoiceGlobals, loadInvoiceUnitData } from "@/lib/invoice-engine";
+import { computeInvoiceUnit, contractHeadCounts, invoiceLineMath, invoicePartRows, invoiceUnitTaxable, unbilledInvoiceRows, loadFormulaMastersFor, loadInvoiceGlobals, loadInvoiceUnitData } from "@/lib/invoice-engine";
 import { errorMessage, errorText } from "@/lib/form-copy";
 
 /** Dated rates store wages only; Extra Duty settings always come from the contract line. */
@@ -962,15 +962,20 @@ function PayrollUnitPage() {
       if (serviceType?.name) serviceTypeName = String(serviceType.name);
     }
 
+    const headCounts = contractHeadCounts(data.resources);
     const lines = rows
       .filter((row) => row.wages && row.resource)
       .flatMap((row) => {
         const math = invoiceMathFor(row);
+        const role = {
+          branch: tallyBranchName(unit.name ?? "", unit.customer_name ?? ""), designation: String(row.designation ?? ""), shiftHours: math.shiftHours,
+          headCount: headCounts.get(shiftKey(String(row.designationId ?? ""), math.shiftHours)) ?? null,
+        };
         if (billingMode === "lumpsum") {
-          return [{ qty: 1, rate: math.actual, amount: math.actual, monthly: math.contracted }];
+          return [{ qty: 1, rate: math.actual, amount: math.actual, monthly: math.contracted, ...role }];
         }
         return math.billingLines.map((item) => ({
-          qty: item.quantity, rate: item.rate, amount: item.amount, monthly: math.contracted,
+          qty: item.quantity, rate: item.rate, amount: item.amount, monthly: math.contracted, ...role, kind: item.kind, unitLabel: item.unitLabel,
         }));
       })
       .filter((line) => line.amount > 0);
@@ -988,6 +993,7 @@ function PayrollUnitPage() {
         periodStart: start,
         periodEnd: end,
         serviceTypeName,
+        ot: activePart === "ed",
         lines,
         gstOption,
         // Same GST type, extra charges and rounded total as the printed invoice.

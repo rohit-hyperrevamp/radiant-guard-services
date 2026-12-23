@@ -44,7 +44,7 @@ import { payrollPeriodForMonth, type PayrollWindow } from "@/lib/payroll-period"
 import { buildMisSheet, loadMisDisabledCustomerIds, loadSharedMisTemplate, type MisSourceRow } from "@/lib/mis-template";
 import { billingRatePerDay, misBillingLine, periodDateList, resolveBillingDivisor } from "@/lib/mis-billing";
 import { splitInvoiceDuties } from "@/lib/invoice-duty-rates";
-import { buildTallyVoucherRows, writeTallyBillingXlsx } from "@/lib/tally-billing";
+import { buildTallyVoucherRows, tallyBranchName, writeTallyBillingXlsx } from "@/lib/tally-billing";
 import { loadGstBillingBranches, normalizeState, resolveGstBillingBranch } from "@/lib/gst-billing";
 import { invoiceCompanyState, isIntraStateSupply } from "@/lib/gst-tax";
 import { roundDutyDays } from "@/lib/duty-days";
@@ -1008,7 +1008,8 @@ export function FinanceCharter({
           periodStart: period.start,
           periodEnd: period.end,
           serviceTypeName: (serviceTypeId && serviceTypeNameById.get(serviceTypeId)) || "Security Guard",
-          lines: voucherLines,
+          lines: voucherLines.map((l) => ({ ...l, branch: tallyBranchName(String(unitRow.name ?? unit.name ?? ""), unit.customer_name ?? "") })),
+          ot: part.key === "ed",
           gstOption: gstOptions.get(unit.id),
           // Same extra-charge lines and rupee round-off as the per-invoice export.
           extraCharges: part.extraCharges ?? [],

@@ -671,6 +671,11 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
 }
 
 export type InvoiceUnitResult = ReturnType<typeof computeInvoiceUnit>;
+
+/** People on the contract per role and duty length (key = shiftKey). */
+export function contractHeadCounts(resources: InvoiceUnitResult["resources"]): Map<string, number> {
+  return new Map(resources.map((r) => [shiftKey(String(r.designation_id ?? ""), r.shift_hours as number | null | undefined), Number(r.quantity) || 0]));
+}
 export type InvoiceRow = InvoiceUnitResult["rows"][number];
 
 export type InvoiceMathContext = {

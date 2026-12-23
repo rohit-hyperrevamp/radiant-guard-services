@@ -27,7 +27,7 @@ import { fmtMoney } from "@/lib/contract-finance";
 import { logActivity } from "@/lib/activity-log";
 import { errorText } from "@/lib/form-copy";
 import { gstinStateCode, isValidGstin } from "@/lib/gstin";
-import { buildTallyVoucherRows, writeTallyBillingXlsx } from "@/lib/tally-billing";
+import { buildTallyVoucherRows, tallyBranchName, writeTallyBillingXlsx } from "@/lib/tally-billing";
 import { writeXlsx } from "@/lib/csv-export";
 import { misBillingLine } from "@/lib/mis-billing";
 import { guardMisSections, guardMisWorkbook, type GuardMisInput } from "@/lib/guard-mis";
@@ -116,7 +116,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
   // The client's cards in Tally order: state by state, site cards then OT.
   const tallyCards = useMemo(() => allCards
     .filter((c) => clientOf(c.bundle) === openClient)
-    .sort((a, b) => a.bundle.billing_state.localeCompare(b.bundle.billing_state)
+    .sort((a, b) => a.bundle.sort_order - b.bundle.sort_order || a.bundle.billing_state.localeCompare(b.bundle.billing_state)
       || Number(a.bundle.kind === "ot") - Number(b.bundle.kind === "ot")
       || a.bundle.name.localeCompare(b.bundle.name)), [allCards, openClient]);
   const exportClientTally = async (pick: Set<string>) => {
@@ -125,7 +125,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
     try {
       const list = allCards
         .filter((c) => clientOf(c.bundle) === openClient && pick.has(c.bundle.id))
-        .sort((a, b) => a.bundle.billing_state.localeCompare(b.bundle.billing_state)
+        .sort((a, b) => a.bundle.sort_order - b.bundle.sort_order || a.bundle.billing_state.localeCompare(b.bundle.billing_state)
           || Number(a.bundle.kind === "ot") - Number(b.bundle.kind === "ot")
           || a.bundle.name.localeCompare(b.bundle.name));
       const groups: { bundle: InvoiceBundle; ids: string[]; invoiceNo: string | null }[] = [];
@@ -142,7 +142,9 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
       for (const g of groups) {
         const built = buildBundleInvoice({ bundle: g.bundle, ids: g.ids, calc, periods: periods.periods, org: orgQ.data ?? null, issued: !!g.invoiceNo, otBillsSeparately: otSeparate(g.bundle) });
         if (!built.lines.length) continue;
-        rows.push(...bundleTallyRows({ bundle: g.bundle, built, org: orgQ.data ?? null, invoiceNo: g.invoiceNo }));
+        const issuedOn = [...(finalsQ.data?.values() ?? [])].find((f) => g.invoiceNo && f.invoice_no === g.invoiceNo)?.invoice_date ?? null;
+        if (rows.length) rows.push({}); // blank line between invoices
+        rows.push(...bundleTallyRows({ bundle: g.bundle, built, org: orgQ.data ?? null, invoiceNo: g.invoiceNo, invoiceDate: issuedOn }));
         vouchers += 1; if (!g.invoiceNo) drafts += 1;
       }
       if (!rows.length) { toast.info("Nothing to export"); return; }
@@ -594,20 +596,22 @@ function CardPicker({ label, title, heading, icon, cards, open, setOpen, pick, s
 }
 
 /** One Tally voucher (rows) for a bundle invoice; an invoice not yet issued is voucher "DRAFT". */
-function bundleTallyRows({ bundle, built, org, invoiceNo }: { bundle: InvoiceBundle; built: BuiltBundle; org: ReturnType<typeof useOrgSettings>["data"] | null; invoiceNo: string | null }) {
+function bundleTallyRows({ bundle, built, org, invoiceNo, invoiceDate }: { bundle: InvoiceBundle; built: BuiltBundle; org: ReturnType<typeof useOrgSettings>["data"] | null; invoiceNo: string | null; invoiceDate?: string | null }) {
   const isOt = bundlePartKey(bundle) !== "main";
   const lines = built.lines.flatMap((l) => {
     const f = built.engine.get(l.unitId);
     const part = f ? bundlePartOf(bundle, f) : null;
-    return part ? part.tallyLines : [];
+    const branch = tallyBranchName(l.name, clientOf(bundle));
+    return part ? part.tallyLines.map((x) => ({ ...x, branch })) : [];
   });
   const extraCharges = built.lines.flatMap((l) => { const f = built.engine.get(l.unitId); return (f ? bundlePartOf(bundle, f)?.extraCharges : null) ?? []; });
   const addr = bundlePartyAddress(bundle, built);
   return buildTallyVoucherRows({
-    unit: { customer_name: bundle.party_name, name: "", gstin: bundle.client_gstin ?? "", billing_state: bundle.billing_state, billing_address1: addr[0] ?? "", billing_address2: addr[1] ?? "", billing_city: addr[2] ?? "" },
+    unit: { customer_name: bundle.party_name, name: "", gstin: bundle.client_gstin ?? "", billing_state: bundle.billing_state, billing_address1: addr[0] ?? "", billing_address2: addr[1] ?? "", billing_city: addr[2] ?? "", billing_pincode: /\b\d{6}\b/.exec([...addr].reverse().join(" "))?.[0] ?? "" },
     companyState: invoiceCompanyState(built.supplier?.stateName, org?.company_state),
     periodStart: built.lines[0].periodStart, periodEnd: built.lines[0].periodEnd,
-    serviceTypeName: isOt ? "Security Guard OT" : "Security Guard", lines, extraCharges,
+    serviceTypeName: "Security", ot: isOt, narrationPrefix: isOt ? "OT" : /additional/i.test(bundle.name) ? "Additional" : "Regular",
+    voucherDate: invoiceNo ? invoiceDate : null, lines, extraCharges,
     gstOption: built.lines.every((l) => l.gstOption === "none") ? "none" : null,
     intraState: built.intra, grandTotal: built.total,
     voucherNo: invoiceNo ?? "DRAFT", partyName: bundle.party_name || bundle.name,
@@ -759,7 +763,7 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
   };
   const downloadTally = async () => {
     if (!built || !built.lines.length) return;
-    const rows = bundleTallyRows({ bundle, built, org: orgQ.data ?? null, invoiceNo: invoiceNo ?? null });
+    const rows = bundleTallyRows({ bundle, built, org: orgQ.data ?? null, invoiceNo: invoiceNo ?? null, invoiceDate: issuedDate });
     await writeTallyBillingXlsx(`Tally Billing_${invoiceNo ?? `${bundle.name} DRAFT`}`, rows);
   };
   const tallied = useRef(false);
