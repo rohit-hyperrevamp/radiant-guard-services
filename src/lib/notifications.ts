@@ -181,12 +181,23 @@ export async function getApproverUserIds(moduleKey: string): Promise<string[]> {
   return ((data as unknown) as Array<{ user_id: string }>).map((r) => r.user_id);
 }
 
+/** Approvers assigned on this site (HR executive, payroll manager…); all approvers when it has none. */
+async function siteApproverUserIds(moduleKey: string, unitId: string): Promise<string[]> {
+  const { data, error } = await supabase.rpc(
+    "site_notice_user_ids" as never,
+    { _module: moduleKey, _unit_id: unitId } as never,
+  );
+  if (error) return getApproverUserIds(moduleKey);
+  return ((data as unknown) as Array<{ user_id: string }>).map((r) => r.user_id);
+}
+
 /**
- * Convenience: send the same notification to every approver of a module.
- * Self-notifications are skipped.
+ * Convenience: send the same notification to the approvers of a module — with `unitId`, only to
+ * the people assigned on that site. Self-notifications are skipped.
  */
 export async function notifyApprovers(input: {
   moduleKey: string;
+  unitId?: string;
   type: string;
   title: string;
   message: string;
@@ -196,7 +207,9 @@ export async function notifyApprovers(input: {
 }) {
   const [actor, ids] = await Promise.all([
     currentUserId(),
-    getApproverUserIds(input.moduleKey),
+    input.unitId
+      ? siteApproverUserIds(input.moduleKey, input.unitId)
+      : getApproverUserIds(input.moduleKey),
   ]);
   const recipients = ids.filter((id) => id !== actor);
   if (recipients.length === 0) return 0;

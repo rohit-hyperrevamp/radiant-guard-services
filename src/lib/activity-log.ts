@@ -127,6 +127,19 @@ const SILENT_ACTIONS = new Set([
   "draft", "save_draft",
 ]);
 
+/**
+ * Daily site work is in the activity log and already sends its own notice to the people who act on
+ * it, so admins are not messaged again for each one. Reopen, delete and clear still reach them.
+ */
+const ROUTINE_MODULES = new Set(["attendance", "payroll", "invoice"]);
+const ALWAYS_TELL_ADMINS = /reopen|delete|clear/;
+
+export function tellsAdmins(module: string, action: string): boolean {
+  const a = action.toLowerCase();
+  if (SILENT_ACTIONS.has(a)) return false;
+  return !ROUTINE_MODULES.has(module.toLowerCase()) || ALWAYS_TELL_ADMINS.test(a);
+}
+
 function titleCase(s: string) {
   return s.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
@@ -271,7 +284,7 @@ export async function logActivity(p: LogParams): Promise<void> {
     // Kick off IP resolution for next call if missing
     if (!cachedIp) void getClientIp();
     // Auto-broadcast a notification to admins for meaningful actions.
-    if ((p.status ?? "success") === "success" && !SILENT_ACTIONS.has(p.action.toLowerCase())) {
+    if ((p.status ?? "success") === "success" && tellsAdmins(p.module, p.action)) {
       const link = MODULE_LINKS[p.module] ?? ENTITY_LINKS[p.entityType ?? ""] ?? "";
       const label = p.entityLabel || p.entityType || "record";
       const actionTitle = titleCase(p.action);

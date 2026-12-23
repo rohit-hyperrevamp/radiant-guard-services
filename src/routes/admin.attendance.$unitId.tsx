@@ -1380,6 +1380,7 @@ function MusterRollPage() {
         }
         void notifyApprovers({
           moduleKey: "attendance",
+          unitId,
           type: "attendance_submitted",
           title: `Attendance approval needed — ${unitLabel}`,
           message: `${actorName} submitted attendance for ${unitLabel} (${periodLabel}). Tap to review.`,
@@ -1483,6 +1484,7 @@ function MusterRollPage() {
       await Promise.all([
         notifyApprovers({
           moduleKey: "payroll",
+          unitId,
           type: "payroll_pending",
           title: `Payroll ready to process — ${unitLabel}`,
           message: `${actorName} sent ${unitLabel} (${periodLabel}) for payroll. Tap to open.`,
@@ -1492,6 +1494,7 @@ function MusterRollPage() {
         }).catch(() => undefined),
         notifyApprovers({
           moduleKey: "invoice",
+          unitId,
           type: "invoice_pending",
           title: `Invoice ready to generate — ${unitLabel}`,
           message: `${actorName} sent ${unitLabel} (${periodLabel}) for invoicing. Tap to open.`,
