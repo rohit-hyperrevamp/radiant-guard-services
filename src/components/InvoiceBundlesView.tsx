@@ -412,7 +412,8 @@ function buildBundleInvoice({ bundle, ids, calc: c, periods, org, issued, otBill
     if (isOt && !(taxable > 0)) continue;
     if (mode !== "issued") {
       if (f.unbilled.length) extra.push({ unitId: id, name, reason: `Duties without a contract rate (would bill 0): ${f.unbilled.map((x) => `${x.name} · ${x.designation}`).join("; ")}` });
-      const billedHere = new Set([isOt ? partKey : (part?.key ?? "main"), ...(!isOt && otBillsSeparately ? ["ed"] : [])]);
+      // Main and OT are both billed by this client's state cards (site card = main, OT card = OT).
+      const billedHere = new Set(isOt ? [partKey, "main"] : [part?.key ?? "main", ...(otBillsSeparately ? ["ed"] : [])]);
       if (f.parts.some((x) => x.taxable > 0 && !billedHere.has(x.key))) extra.push({ unitId: id, name, reason: "This site's contract splits its invoice into parts — invoice it on its own page" });
       if (!isOt && !(taxable > 0)) extra.push({ unitId: id, name, reason: "Nothing billable" });
       const owed = c.arrears.filter((a) => a.unit_id === id && a.period_end < p.start && !(a.deferrals ?? []).some((x) => x.invoice_period_end === p.end));
