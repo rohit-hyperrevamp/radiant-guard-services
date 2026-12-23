@@ -67,6 +67,8 @@ import {
   INVOICE_ITEMS,
   isSplit,
   loadOrgInvoiceSplit,
+  OT_PART,
+  withoutEmptyOtPart,
   totalsForPart,
   type InvoiceEdUnit,
 } from "@/lib/invoice-split";
@@ -409,12 +411,18 @@ function PayrollUnitPage() {
   const contractId = data?.contractId ?? null;
   const gstOption = data?.gstOption;
   const gstEnabled = gstOption !== "none";
-  const { data: invoiceSplit = DEFAULT_SPLIT } = useQuery({
+  const { data: savedInvoiceSplit = DEFAULT_SPLIT } = useQuery({
     queryKey: ["org-invoice-split", unit?.customer_id ?? null, contractId, start],
     ...invoiceQueryFreshness,
     enabled: !!data && (!!contractId || !!unit?.customer_id),
     queryFn: () => loadOrgInvoiceSplit(unit?.customer_id ?? null, contractId, start),
   });
+  // No blank OT tab: the OT invoice shows only when this period has OT duties (or an OT invoice was issued).
+  const invoiceSplit = useMemo(() => {
+    const hasOt = invoicePartRows(data?.rows ?? [], savedInvoiceSplit, OT_PART, billingMode).length > 0
+      || !!finalInvoicesQ.data?.get(unitPeriodKey(unitId, start, end, OT_PART));
+    return withoutEmptyOtPart(savedInvoiceSplit, hasOt);
+  }, [savedInvoiceSplit, data, billingMode, finalInvoicesQ.data, unitId, start, end]);
   const splitActive = isSplit(invoiceSplit);
   // Quick switch: every duty line shown per day or per hour (amounts unchanged); saved on the period contract.
   const canEditContract = isSuperAdmin || canAction("contracts", "client_contracts", "edit");

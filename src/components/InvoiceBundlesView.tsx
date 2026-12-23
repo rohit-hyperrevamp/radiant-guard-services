@@ -81,6 +81,8 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
   const clients = useMemo(() => {
     const m = new Map<string, { name: string; bundles: number; done: number; sites: number; invoiced: number; ready: number; pending: number }>();
     for (const c of allCards) {
+      // OT cards appear only when there is OT; client tiles count the site invoices.
+      if (c.bundle.kind === "ot") continue;
       const key = clientOf(c.bundle);
       const t = m.get(key) ?? { name: key, bundles: 0, done: 0, sites: 0, invoiced: 0, ready: 0, pending: 0 };
       t.bundles += 1; t.done += c.sum.stage === "done" ? 1 : 0; t.sites += c.sum.total;
@@ -205,6 +207,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {cards.map(({ bundle, sites, sum }) => (
+            <OtGate key={bundle.id} bundle={bundle} sites={sites} sum={sum} periods={periods.periods}>
             <BundleCard
               key={bundle.id}
               bundle={bundle}
@@ -219,6 +222,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
               onTally={(no) => setOpenGen({ bundle, mode: "issued", invoiceNo: no, tally: true })}
               onEdit={() => setEditing(bundle)}
             />
+            </OtGate>
           ))}
         </div>
       )}
@@ -248,6 +252,30 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
       ) : null}
     </div>
   );
+}
+
+/**
+ * No blank OT card (owner 23-Dec): a state's OT card shows only when one of its sites has OT this month
+ * (worked out with the same engine as the invoice) or an OT invoice was already issued.
+ */
+function OtGate({ bundle, sites, sum, periods, children }: {
+  bundle: InvoiceBundle; sites: BundleSite[]; sum: ReturnType<typeof summariseBundle>;
+  periods: Map<string, { start: string; end: string }>; children: React.ReactNode;
+}) {
+  const isOt = bundle.kind === "ot";
+  const ids = useMemo(() => sites.filter((x) => x.state !== "not_this_month" && !x.invoiceNo).map((x) => x.unitId), [sites]);
+  const q = useQuery({
+    queryKey: ["ot-bundle-has-ot", bundle.id, ids.join(","), ids.map((id) => periods.get(id)?.end ?? "").join(",")],
+    enabled: isOt && ids.length > 0 && sum.invoiceNos.length === 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const calc = await loadBundleCalc(ids, periods);
+      return ids.filter((id) => (calc.engine.get(id)?.parts.find((p) => p.key === "ed")?.taxable ?? 0) > 0).length;
+    },
+  });
+  if (!isOt || sum.invoiceNos.length > 0) return <>{children}</>;
+  if (!q.data) return null;
+  return <>{children}</>;
 }
 
 function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenerate, onPreview, onOpenIssued, onTally, onEdit }: {

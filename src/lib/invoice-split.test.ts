@@ -71,3 +71,15 @@ describe("separate OT invoice", () => {
     expect(split.assign.extras).toBe("main");
   });
 });
+
+describe("no blank OT invoice", () => {
+  it("drops the OT part when the period has no OT", async () => {
+    const { resolveOrgInvoiceSplit, withoutEmptyOtPart, isSplit } = await import("./invoice-split");
+    const split = resolveOrgInvoiceSplit({ invoice_split: null, invoice_ed_mode: "separate_lines", invoice_ot_invoice_from: "2026-11-21" }, null, "2026-11-21");
+    expect(isSplit(split)).toBe(true);
+    const none = withoutEmptyOtPart(split, false);
+    expect(none.parts.map((p) => p.key)).toEqual(["main"]);
+    expect(isSplit(none)).toBe(false);
+    expect(withoutEmptyOtPart(split, true).parts.map((p) => p.key)).toEqual(["main", "ed"]);
+  });
+});

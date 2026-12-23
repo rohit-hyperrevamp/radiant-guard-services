@@ -219,3 +219,14 @@ export function totalsForPart<T extends TotalsLike>(totals: T, isPrimary: boolea
   const otDays = split.assign.ed === part ? totals.otDays : 0;
   return { ...totals, pDays, phDays, otDays, otHours: otDays, tDays: roundDutyDays(pDays + phDays + otDays) };
 }
+
+/**
+ * No blank OT invoice (owner 23-Dec): when the contract bills OT on its own invoice but this period has
+ * no OT (and no OT invoice was issued), the site has one invoice only — the OT part is dropped.
+ */
+export function withoutEmptyOtPart(split: InvoiceSplit, hasOt: boolean): InvoiceSplit {
+  if (!split.relieverByDuty || hasOt || !split.parts.some((p) => p.key === OT_PART)) return split;
+  const main = split.assign.regular;
+  const parts = split.parts.filter((p) => p.key !== OT_PART);
+  return { ...split, parts, assign: { ...split.assign, ed: main, reliever: main } };
+}
