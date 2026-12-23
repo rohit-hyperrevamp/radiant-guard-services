@@ -95,6 +95,50 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
     .filter((c) => !q.trim() || `${c.bundle.name} ${c.bundle.billing_state} ${c.bundle.client_gstin ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())),
   [allCards, openClient, q]);
   const loading = bundlesQ.isLoading || (memberIds.length > 0 && (periods.isLoading || finalsQ.isLoading));
+  const orgQ = useOrgSettings();
+  const [exporting, setExporting] = useState(false);
+  const sameState = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const otSeparate = (b: InvoiceBundle) => bundles.some((x) => x.kind === "ot" && clientOf(x) === clientOf(b) && sameState(x.billing_state, b.billing_state));
+  /**
+   * One Tally file for the whole client (owner 23-Dec): every bundle invoice of the month, state by state
+   * (all Gujarat together, then Maharashtra …; in each state the site bundles, then OT). Issued invoices
+   * carry their number; bundles not generated yet are added as voucher "DRAFT".
+   */
+  const exportClientTally = async () => {
+    if (!openClient) return;
+    setExporting(true);
+    try {
+      const list = allCards
+        .filter((c) => clientOf(c.bundle) === openClient)
+        .sort((a, b) => a.bundle.billing_state.localeCompare(b.bundle.billing_state)
+          || Number(a.bundle.kind === "ot") - Number(b.bundle.kind === "ot")
+          || a.bundle.name.localeCompare(b.bundle.name));
+      const groups: { bundle: InvoiceBundle; ids: string[]; invoiceNo: string | null }[] = [];
+      for (const c of list) {
+        for (const no of c.sum.invoiceNos) groups.push({ bundle: c.bundle, ids: c.sites.filter((x) => x.invoiceNo === no).map((x) => x.unitId), invoiceNo: no });
+        const open = c.sites.filter((x) => x.state === "ready" || x.state === "pending").map((x) => x.unitId);
+        if (open.length) groups.push({ bundle: c.bundle, ids: open, invoiceNo: null });
+      }
+      const allIds = Array.from(new Set(groups.flatMap((g) => g.ids)));
+      if (!allIds.length) { toast.info("No sites of this client this month"); return; }
+      const calc = await loadBundleCalc(allIds, periods.periods);
+      const rows: Record<string, unknown>[] = [];
+      let vouchers = 0, drafts = 0;
+      for (const g of groups) {
+        const built = buildBundleInvoice({ bundle: g.bundle, ids: g.ids, calc, periods: periods.periods, org: orgQ.data ?? null, issued: !!g.invoiceNo, otBillsSeparately: otSeparate(g.bundle) });
+        if (!built.lines.length) continue;
+        rows.push(...bundleTallyRows({ bundle: g.bundle, built, org: orgQ.data ?? null, invoiceNo: g.invoiceNo }));
+        vouchers += 1; if (!g.invoiceNo) drafts += 1;
+      }
+      if (!rows.length) { toast.info("Nothing to export"); return; }
+      await writeTallyBillingXlsx(`Tally Billing_${openClient}_${MONTHS[monthIdx]} ${year}`, rows);
+      toast.success(`${vouchers} invoice${vouchers === 1 ? "" : "s"} exported state by state${drafts ? ` (${drafts} not generated yet — voucher "DRAFT")` : ""}`);
+    } catch (e) {
+      toast.error(errorText(e, "Could not export the Tally file"));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <div className="space-y-3">
@@ -113,6 +157,11 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search state or ref" className="h-9 w-52 pl-8" />
           </div>
+        ) : null}
+        {openClient ? (
+          <Button size="sm" variant="outline" disabled={exporting || loading} onClick={() => void exportClientTally()} title="Every invoice of this client in one Tally file, state by state">
+            {exporting ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Download className="mr-1 h-4 w-4" />} Export in Tally format
+          </Button>
         ) : null}
         {canEdit ? <Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" /> New bundle</Button> : null}
       </div>
@@ -180,7 +229,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           mode={openGen.mode}
           invoiceNo={openGen.invoiceNo}
           autoTally={!!openGen.tally}
-          otBillsSeparately={bundles.some((b) => b.kind === "ot" && clientOf(b) === clientOf(openGen.bundle) && b.billing_state.trim().toLowerCase() === openGen.bundle.billing_state.trim().toLowerCase())}
+          otBillsSeparately={otSeparate(openGen.bundle)}
           sites={allCards.find((c) => c.bundle.id === openGen.bundle.id)?.sites ?? []}
           periods={periods.periods}
           issuedOn={openGen.invoiceNo ? [...(finalsQ.data?.values() ?? [])].find((f) => f.invoice_no === openGen.invoiceNo)?.invoice_date ?? null : null}
@@ -286,6 +335,106 @@ type UnitDetail = {
   billing_address1: string | null; billing_address2: string | null; billing_city: string | null; billing_pincode: string | null;
 };
 
+type BundleCalc = Awaited<ReturnType<typeof loadBundleCalc>>;
+type BuiltBundle = NonNullable<ReturnType<typeof buildBundleInvoice>>;
+
+/** Every site's live invoice for a bundle (same engine as the site's own invoice page). */
+async function loadBundleCalc(ids: string[], periods: Map<string, { start: string; end: string }>) {
+  const { data: u, error } = await db.from("units")
+    .select("id, code, name, customer_id, billing_state, gst_number, branch_sap_code, client_district, client_pincode, client_address, billing_address1, billing_address2, billing_city, billing_pincode")
+    .in("id", ids);
+  if (error) throw new Error(error.message);
+  const details = new Map(((u ?? []) as UnitDetail[]).map((x) => [x.id, x]));
+  const map = new Map(ids.filter((id) => periods.has(id)).map((id) => [id, { start: periods.get(id)!.start, end: periods.get(id)!.end }]));
+  const engine = new Map<string, DashboardUnitFinance>();
+  const batches = Array.from({ length: Math.ceil(map.size / 25) }, (_, i) => new Map([...map].slice(i * 25, i * 25 + 25)));
+  for (const b of batches) for (const [k, v] of await computeDashboardUnitFinance(b)) engine.set(k, v);
+  const gstOptions = await loadPeriodGstOptions([...map].map(([unitId, p]) => ({ unitId, periodStart: p.start, periodEnd: p.end })));
+  const { data: arr } = await db.from("contract_rate_arrears").select("unit_id, period_end, amount, deferrals").eq("status", "pending").in("unit_id", ids);
+  const branches = await loadGstBillingBranches();
+  return { details, engine, gstOptions, arrears: (arr ?? []) as { unit_id: string; period_end: string; amount: number; deferrals: { invoice_period_end: string }[] | null }[], branches };
+}
+
+/** The part of a site's invoice a bundle bills: OT part for an OT bundle, else the main invoice. */
+function bundlePartOf(bundle: InvoiceBundle, f: DashboardUnitFinance) {
+  const partKey = bundlePartKey(bundle);
+  return partKey !== "main" ? f.parts.find((x) => x.key === partKey) ?? null : f.parts.find((x) => x.key === "main") ?? f.parts[0] ?? null;
+}
+
+/** One bundle invoice from the live calculation: site lines, tax, total and what blocks generating it. */
+function buildBundleInvoice({ bundle, ids, calc: c, periods, org, issued, otBillsSeparately }: {
+  bundle: InvoiceBundle; ids: string[]; calc: BundleCalc; periods: Map<string, { start: string; end: string }>;
+  org: ReturnType<typeof useOrgSettings>["data"] | null; issued: boolean; otBillsSeparately?: boolean;
+}) {
+  const partKey = bundlePartKey(bundle);
+  const isOt = partKey !== "main";
+  const partOf = (f: DashboardUnitFinance) => bundlePartOf(bundle, f);
+  const mode = issued ? "issued" : "preview";
+  const lines: BundleLine[] = [];
+  const extra: { unitId: string; name: string; reason: string }[] = [];
+  for (const id of ids) {
+    const d = c.details.get(id);
+    const f = c.engine.get(id);
+    const p = periods.get(id);
+    const name = d?.name || d?.code || id;
+    if (!d || !f || !p) { extra.push({ unitId: id, name, reason: "Could not be calculated" }); continue; }
+    const part = partOf(f);
+    const taxable = part ? part.taxable : 0;
+    // An OT bundle lists only the sites that have OT this month.
+    if (isOt && !(taxable > 0)) continue;
+    if (mode !== "issued") {
+      if (f.unbilled.length) extra.push({ unitId: id, name, reason: `Duties without a contract rate (would bill 0): ${f.unbilled.map((x) => `${x.name} · ${x.designation}`).join("; ")}` });
+      const billedHere = new Set([isOt ? partKey : (part?.key ?? "main"), ...(!isOt && otBillsSeparately ? ["ed"] : [])]);
+      if (f.parts.some((x) => x.taxable > 0 && !billedHere.has(x.key))) extra.push({ unitId: id, name, reason: "This site's contract splits its invoice into parts — invoice it on its own page" });
+      if (!isOt && !(taxable > 0)) extra.push({ unitId: id, name, reason: "Nothing billable" });
+      const owed = c.arrears.filter((a) => a.unit_id === id && a.period_end < p.start && !(a.deferrals ?? []).some((x) => x.invoice_period_end === p.end));
+      if (owed.length) extra.push({ unitId: id, name, reason: `Pending arrears ${fmtMoney(owed.reduce((t, a) => t + Number(a.amount), 0))} — add or skip them on the site's invoice page` });
+    }
+    lines.push({
+      unitId: id, code: d.code ?? "", name, sapCode: d.branch_sap_code ?? "", district: d.client_district ?? "",
+      state: d.billing_state ?? bundle.billing_state, pincode: d.client_pincode ?? "", address: d.client_address ?? "",
+      strength: f.actual_strength || f.committed_strength || 0,
+      duties: Math.round((f.parts.length > 1 && part ? part.mis.reduce((t, m) => t + (m.billedDays || 0), 0) : f.billed_duties) * 10000) / 10000,
+      taxable: Math.round(taxable * 100) / 100,
+      gstOption: c.gstOptions.get(id), periodStart: p.start, periodEnd: p.end,
+    });
+  }
+  lines.sort((a, b) => a.name.localeCompare(b.name));
+  const supplier = resolveGstBillingBranch(c.branches, bundle.billing_state, org);
+  const intra = isIntraStateSupply(bundle.billing_state, invoiceCompanyState(supplier?.stateName, org?.company_state));
+  const taxable = Math.round(lines.reduce((t, l) => t + l.taxable, 0) * 100) / 100;
+  const tax = finalInvoiceTax(lines.map((l) => ({ taxableValue: l.taxable, gstOption: l.gstOption })), intra);
+  const blockers = bundleBlockers(lines, extra);
+  return { lines, supplier, intra, taxable, tax, total: finalInvoiceGrandTotal(taxable, tax), blockers, details: c.details, engine: c.engine };
+}
+
+function bundlePartyAddress(bundle: InvoiceBundle, built: BuiltBundle): string[] {
+  if (bundle.party_address.trim()) return bundle.party_address.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+  const first = built.details.get(built.lines[0]?.unitId ?? "");
+  return [first?.billing_address1, first?.billing_address2, [first?.billing_city, first?.billing_pincode].filter(Boolean).join(" - ")].filter((x): x is string => !!x && !!x.trim());
+}
+
+/** One Tally voucher (rows) for a bundle invoice; an invoice not yet issued is voucher "DRAFT". */
+function bundleTallyRows({ bundle, built, org, invoiceNo }: { bundle: InvoiceBundle; built: BuiltBundle; org: ReturnType<typeof useOrgSettings>["data"] | null; invoiceNo: string | null }) {
+  const isOt = bundlePartKey(bundle) !== "main";
+  const lines = built.lines.flatMap((l) => {
+    const f = built.engine.get(l.unitId);
+    const part = f ? bundlePartOf(bundle, f) : null;
+    return part ? part.tallyLines : [];
+  });
+  const extraCharges = built.lines.flatMap((l) => { const f = built.engine.get(l.unitId); return (f ? bundlePartOf(bundle, f)?.extraCharges : null) ?? []; });
+  const addr = bundlePartyAddress(bundle, built);
+  return buildTallyVoucherRows({
+    unit: { customer_name: bundle.party_name, name: "", gstin: bundle.client_gstin ?? "", billing_state: bundle.billing_state, billing_address1: addr[0] ?? "", billing_address2: addr[1] ?? "", billing_city: addr[2] ?? "" },
+    companyState: invoiceCompanyState(built.supplier?.stateName, org?.company_state),
+    periodStart: built.lines[0].periodStart, periodEnd: built.lines[0].periodEnd,
+    serviceTypeName: isOt ? "Security Guard OT" : "Security Guard", lines, extraCharges,
+    gstOption: built.lines.every((l) => l.gstOption === "none") ? "none" : null,
+    intraState: built.intra, grandTotal: built.total,
+    voucherNo: invoiceNo ?? "DRAFT", partyName: bundle.party_name || bundle.name,
+  });
+}
+
 function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn, onClose, onIssued, autoTally, otBillsSeparately }: {
   bundle: InvoiceBundle; mode: "generate" | "issued" | "preview"; invoiceNo?: string; sites: BundleSite[]; issuedOn?: string | null;
   periods: Map<string, { start: string; end: string }>; onClose: () => void; onIssued: (no: string) => void;
@@ -296,8 +445,6 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
 }) {
   const partKey = bundlePartKey(bundle);
   const isOt = partKey !== "main";
-  /** The part of a site's invoice this bundle bills (null = the site's invoice has no such part). */
-  const partOf = (f: DashboardUnitFinance) => (isOt ? f.parts.find((x) => x.key === partKey) ?? null : f.parts.find((x) => x.key === "main") ?? f.parts[0] ?? null);
   const qc = useQueryClient();
   const orgQ = useOrgSettings();
   const ids = useMemo(
@@ -313,69 +460,15 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
     queryKey: ["invoice-bundle-calc", bundle.id, mode, invoiceNo ?? "", ids.join(",")],
     enabled: ids.length > 0,
     staleTime: 0,
-    queryFn: async () => {
-      const { data: u, error } = await db.from("units")
-        .select("id, code, name, customer_id, billing_state, gst_number, branch_sap_code, client_district, client_pincode, client_address, billing_address1, billing_address2, billing_city, billing_pincode")
-        .in("id", ids);
-      if (error) throw new Error(error.message);
-      const details = new Map(((u ?? []) as UnitDetail[]).map((x) => [x.id, x]));
-      const map = new Map(ids.filter((id) => periods.has(id)).map((id) => [id, { start: periods.get(id)!.start, end: periods.get(id)!.end }]));
-      const engine = new Map<string, DashboardUnitFinance>();
-      const batches = Array.from({ length: Math.ceil(map.size / 25) }, (_, i) => new Map([...map].slice(i * 25, i * 25 + 25)));
-      for (const b of batches) for (const [k, v] of await computeDashboardUnitFinance(b)) engine.set(k, v);
-      const gstOptions = await loadPeriodGstOptions([...map].map(([unitId, p]) => ({ unitId, periodStart: p.start, periodEnd: p.end })));
-      const { data: arr } = await db.from("contract_rate_arrears").select("unit_id, period_end, amount, deferrals").eq("status", "pending").in("unit_id", ids);
-      const branches = await loadGstBillingBranches();
-      return { details, engine, gstOptions, arrears: (arr ?? []) as { unit_id: string; period_end: string; amount: number; deferrals: { invoice_period_end: string }[] | null }[], branches };
-    },
+    queryFn: () => loadBundleCalc(ids, periods),
   });
 
-  const built = useMemo(() => {
-    const c = calcQ.data;
-    if (!c) return null;
-    const lines: BundleLine[] = [];
-    const extra: { unitId: string; name: string; reason: string }[] = [];
-    for (const id of ids) {
-      const d = c.details.get(id);
-      const f = c.engine.get(id);
-      const p = periods.get(id);
-      const name = d?.name || d?.code || id;
-      if (!d || !f || !p) { extra.push({ unitId: id, name, reason: "Could not be calculated" }); continue; }
-      const part = partOf(f);
-      const taxable = part ? part.taxable : 0;
-      // An OT bundle lists only the sites that have OT this month.
-      if (isOt && !(taxable > 0)) continue;
-      if (mode !== "issued") {
-        if (f.unbilled.length) extra.push({ unitId: id, name, reason: `Duties without a contract rate (would bill 0): ${f.unbilled.map((x) => `${x.name} · ${x.designation}`).join("; ")}` });
-        const billedHere = new Set([isOt ? partKey : (part?.key ?? "main"), ...(!isOt && otBillsSeparately ? ["ed"] : [])]);
-        if (f.parts.some((x) => x.taxable > 0 && !billedHere.has(x.key))) extra.push({ unitId: id, name, reason: "This site's contract splits its invoice into parts — invoice it on its own page" });
-        if (!isOt && !(taxable > 0)) extra.push({ unitId: id, name, reason: "Nothing billable" });
-        const owed = c.arrears.filter((a) => a.unit_id === id && a.period_end < p.start && !(a.deferrals ?? []).some((x) => x.invoice_period_end === p.end));
-        if (owed.length) extra.push({ unitId: id, name, reason: `Pending arrears ${fmtMoney(owed.reduce((t, a) => t + Number(a.amount), 0))} — add or skip them on the site's invoice page` });
-      }
-      lines.push({
-        unitId: id, code: d.code ?? "", name, sapCode: d.branch_sap_code ?? "", district: d.client_district ?? "",
-        state: d.billing_state ?? bundle.billing_state, pincode: d.client_pincode ?? "", address: d.client_address ?? "",
-        strength: f.actual_strength || f.committed_strength || 0,
-        duties: Math.round((f.parts.length > 1 && part ? part.mis.reduce((t, m) => t + (m.billedDays || 0), 0) : f.billed_duties) * 10000) / 10000,
-        taxable: Math.round(taxable * 100) / 100,
-        gstOption: c.gstOptions.get(id), periodStart: p.start, periodEnd: p.end,
-      });
-    }
-    lines.sort((a, b) => a.name.localeCompare(b.name));
-    const supplier = resolveGstBillingBranch(c.branches, bundle.billing_state, orgQ.data ?? null);
-    const intra = isIntraStateSupply(bundle.billing_state, invoiceCompanyState(supplier?.stateName, orgQ.data?.company_state));
-    const taxable = Math.round(lines.reduce((t, l) => t + l.taxable, 0) * 100) / 100;
-    const tax = finalInvoiceTax(lines.map((l) => ({ taxableValue: l.taxable, gstOption: l.gstOption })), intra);
-    const blockers = bundleBlockers(lines, extra);
-    return { lines, supplier, intra, taxable, tax, total: finalInvoiceGrandTotal(taxable, tax), blockers, details: c.details, engine: c.engine };
-  }, [calcQ.data, ids, mode, periods, bundle.billing_state, orgQ.data]);
+  const built = useMemo(
+    () => (calcQ.data ? buildBundleInvoice({ bundle, ids, calc: calcQ.data, periods, org: orgQ.data ?? null, issued: mode === "issued", otBillsSeparately }) : null),
+    [calcQ.data, ids, mode, periods, bundle, orgQ.data, otBillsSeparately],
+  );
 
-  const partyAddress = (): string[] => {
-    if (bundle.party_address.trim()) return bundle.party_address.split(/\n+/).map((x) => x.trim()).filter(Boolean);
-    const first = built?.details.get(built.lines[0]?.unitId ?? "");
-    return [first?.billing_address1, first?.billing_address2, [first?.billing_city, first?.billing_pincode].filter(Boolean).join(" - ")].filter((x): x is string => !!x && !!x.trim());
-  };
+  const partyAddress = (): string[] => (built ? bundlePartyAddress(bundle, built) : []);
 
   const generate = async () => {
     if (!built || built.blockers.length || !built.lines.length) return;
@@ -457,23 +550,8 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
     await writeXlsx({ filename: `Annexure_${invoiceNo ?? bundle.name}`, rows, columns });
   };
   const downloadTally = async () => {
-    if (!built) return;
-    const lines = built.lines.flatMap((l) => {
-      const f = built.engine.get(l.unitId);
-      const part = f ? partOf(f) : null;
-      return part ? part.tallyLines : [];
-    });
-    const extraCharges = built.lines.flatMap((l) => { const f = built.engine.get(l.unitId); return (f ? partOf(f)?.extraCharges : null) ?? []; });
-    const addr = partyAddress();
-    const rows = buildTallyVoucherRows({
-      unit: { customer_name: bundle.party_name, name: "", gstin: bundle.client_gstin ?? "", billing_state: bundle.billing_state, billing_address1: addr[0] ?? "", billing_address2: addr[1] ?? "", billing_city: addr[2] ?? "" },
-      companyState: invoiceCompanyState(built.supplier?.stateName, orgQ.data?.company_state),
-      periodStart: built.lines[0].periodStart, periodEnd: built.lines[0].periodEnd,
-      serviceTypeName: isOt ? "Security Guard OT" : "Security Guard", lines, extraCharges,
-      gstOption: built.lines.every((l) => l.gstOption === "none") ? "none" : null,
-      intraState: built.intra, grandTotal: built.total,
-      voucherNo: invoiceNo ?? "DRAFT", partyName: bundle.party_name || bundle.name,
-    });
+    if (!built || !built.lines.length) return;
+    const rows = bundleTallyRows({ bundle, built, org: orgQ.data ?? null, invoiceNo: invoiceNo ?? null });
     await writeTallyBillingXlsx(`Tally Billing_${invoiceNo ?? `${bundle.name} DRAFT`}`, rows);
   };
   const tallied = useRef(false);

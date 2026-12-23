@@ -40,3 +40,17 @@ describe("invoice bundles", () => {
     expect(rows[1]["GST@18% (CGST+SGST)"]).toBe(0);
   });
 });
+
+import { bundlePartKey, withOtBundleSites, type InvoiceBundle } from "./invoice-bundles";
+describe("state OT bundles", () => {
+  const b = (id: string, state: string, units: string[], kind: "sites" | "ot" = "sites", group = "L&T Finance"): InvoiceBundle => ({
+    id, client_group: group, name: id, customer_id: null, party_name: "", party_address: "", client_gstin: null, billing_state: state,
+    deployment: null, location_category: null, client_token: null, notes: "", active: true, sort_order: 0, kind, unitIds: units,
+  });
+  it("an OT bundle bills the OT part of every site of the client's bundles in its state", () => {
+    const out = withOtBundleSites([b("gj1", "Gujarat", ["a", "b"]), b("gj2", "Gujarat", ["c"]), b("mh", "Maharashtra", ["d"]), b("gjot", "Gujarat", [], "ot"), b("bfl", "Gujarat", ["e"], "sites", "BFL")]);
+    expect(out.find((x) => x.id === "gjot")?.unitIds.sort()).toEqual(["a", "b", "c"]);
+    expect(bundlePartKey(out.find((x) => x.id === "gjot")!)).toBe("ed");
+    expect(bundlePartKey(out.find((x) => x.id === "gj1")!)).toBe("main");
+  });
+});
