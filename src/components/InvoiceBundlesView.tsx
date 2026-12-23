@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { TaxInvoiceSheet, type TaxInvoiceData } from "@/components/TaxInvoiceSheet";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -106,12 +108,20 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
    * (all Gujarat together, then Maharashtra …; in each state the site bundles, then OT). Issued invoices
    * carry their number; bundles not generated yet are added as voucher "DRAFT".
    */
-  const exportClientTally = async () => {
-    if (!openClient) return;
+  const [tallyOpen, setTallyOpen] = useState(false);
+  const [tallyPick, setTallyPick] = useState<Set<string>>(new Set());
+  // The client's cards in Tally order: state by state, site cards then OT.
+  const tallyCards = useMemo(() => allCards
+    .filter((c) => clientOf(c.bundle) === openClient)
+    .sort((a, b) => a.bundle.billing_state.localeCompare(b.bundle.billing_state)
+      || Number(a.bundle.kind === "ot") - Number(b.bundle.kind === "ot")
+      || a.bundle.name.localeCompare(b.bundle.name)), [allCards, openClient]);
+  const exportClientTally = async (pick: Set<string>) => {
+    if (!openClient || !pick.size) return;
     setExporting(true);
     try {
       const list = allCards
-        .filter((c) => clientOf(c.bundle) === openClient)
+        .filter((c) => clientOf(c.bundle) === openClient && pick.has(c.bundle.id))
         .sort((a, b) => a.bundle.billing_state.localeCompare(b.bundle.billing_state)
           || Number(a.bundle.kind === "ot") - Number(b.bundle.kind === "ot")
           || a.bundle.name.localeCompare(b.bundle.name));
@@ -161,9 +171,38 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           </div>
         ) : null}
         {openClient ? (
-          <Button size="sm" variant="outline" disabled={exporting || loading} onClick={() => void exportClientTally()} title="Every invoice of this client in one Tally file, state by state">
-            {exporting ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Download className="mr-1 h-4 w-4" />} Export in Tally format
-          </Button>
+          <Popover open={tallyOpen} onOpenChange={(o) => { setTallyOpen(o); if (o) setTallyPick(new Set(tallyCards.map((c) => c.bundle.id))); }}>
+            <PopoverTrigger asChild>
+              <Button size="sm" variant="outline" disabled={exporting || loading} title="Choose the invoices to put in one Tally file, state by state">
+                {exporting ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Download className="mr-1 h-4 w-4" />} Export Tally
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-80 p-0">
+              <div className="flex items-center justify-between border-b px-3 py-2 text-xs">
+                <span className="font-semibold">Include in the Tally file</span>
+                <span className="flex gap-2">
+                  <button type="button" className="text-primary hover:underline" onClick={() => setTallyPick(new Set(tallyCards.map((c) => c.bundle.id)))}>All</button>
+                  <button type="button" className="text-primary hover:underline" onClick={() => setTallyPick(new Set())}>None</button>
+                </span>
+              </div>
+              <div className="max-h-80 overflow-y-auto py-1" data-lenis-prevent>
+                {tallyCards.map((c) => (
+                  <label key={c.bundle.id} className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted/50">
+                    <Checkbox
+                      checked={tallyPick.has(c.bundle.id)}
+                      onCheckedChange={(v) => setTallyPick((prev) => { const n = new Set(prev); if (v) n.add(c.bundle.id); else n.delete(c.bundle.id); return n; })}
+                    />
+                    <span className="min-w-0 flex-1 truncate">{c.bundle.name}</span>
+                    <span className="text-[11px] text-muted-foreground">{c.sites.length}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
+                <span className="text-[11px] text-muted-foreground">{tallyPick.size} of {tallyCards.length} selected · not generated yet = "DRAFT"</span>
+                <Button size="sm" disabled={!tallyPick.size || exporting} onClick={() => { setTallyOpen(false); void exportClientTally(tallyPick); }}>Export</Button>
+              </div>
+            </PopoverContent>
+          </Popover>
         ) : null}
         {canEdit ? <Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" /> New bundle</Button> : null}
       </div>
@@ -333,7 +372,6 @@ function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenera
           {sum.invoiceNos.map((no) => (
             <span key={no} className="inline-flex overflow-hidden rounded-full border border-emerald-500/40 bg-emerald-500/10 font-mono text-[11px] text-emerald-800 dark:text-emerald-200">
               <button type="button" onClick={() => onOpenIssued(no)} className="px-2.5 py-1 hover:bg-emerald-500/20">{no} · print / annexure</button>
-              <button type="button" onClick={() => onTally(no)} className="inline-flex items-center gap-1 border-l border-emerald-500/40 px-2.5 py-1 font-sans hover:bg-emerald-500/20" title="Download the Tally file (one voucher)"><Download className="h-3 w-3" /> Tally</button>
             </span>
           ))}
         </div>
