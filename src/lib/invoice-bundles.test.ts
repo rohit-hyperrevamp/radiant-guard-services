@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bundleAnnexureRows, bundleBlockers, bundleSiteStates, guardMisSections, guardMisTable, summariseBundle, type BundleLine } from "./invoice-bundles";
+import { bundleAnnexureRows, bundleBlockers, bundleSiteStates, summariseBundle, type BundleLine } from "./invoice-bundles";
 
 const st = (attendance: string) => ({ unitId: "", attendance, handedOff: false, payroll: "open", invoice: "open", runId: null }) as never;
 
@@ -52,43 +52,5 @@ describe("state OT bundles", () => {
     expect(out.find((x) => x.id === "gjot")?.unitIds.sort()).toEqual(["a", "b", "c"]);
     expect(bundlePartKey(out.find((x) => x.id === "gjot")!)).toBe("ed");
     expect(bundlePartKey(out.find((x) => x.id === "gj1")!)).toBe("main");
-  });
-});
-
-describe("guard-wise MIS", () => {
-  const guard = (o: Record<string, unknown>) => ({ candidateId: "g1", employeeCode: "E001", name: "Guard One", joiningDate: "2026-01-01", isRegular: true, designation: "Security Guard", shiftHours: 12, contracted: 42208.45, perDay: 1623.4, billingDays: 26, workingDays: 26, edDays: 0, edAmount: 0, duties: 26, amount: 42208.4, ...o });
-  const site = (guards: unknown[], o: Record<string, unknown> = {}) => ({ unitId: "u1", name: "Branch A", state: "Maharashtra", sapCode: "S01", zone: "West", gstOption: null, extraCharges: [], guards, ...o });
-  const input = (kind: "main" | "ot", sites: unknown[], o: Record<string, unknown> = {}) => ({ kind, bundleName: kind === "ot" ? "MH · OT" : "MH · Regular", invoiceNo: kind === "ot" ? "OT-1" : "MH-1", invoiceDate: "23-12-2026", intraState: true, sites, ...o }) as never;
-
-  it("puts each guard on one line, with his OT invoice duties beside his regular duties", () => {
-    const main = input("main", [site([guard({ workingDays: 20, duties: 20, amount: 32468 }), guard({ candidateId: "g2", name: "Guard Two", isRegular: false, workingDays: 6, duties: 6, amount: 9740.4 })])]);
-    const ot = input("ot", [site([guard({ workingDays: 0, duties: 4, amount: 8299 }), guard({ candidateId: "g3", name: "Guard Three", workingDays: 0, duties: 2, amount: 4149.5 })])]);
-    // The order the cards are given in does not matter.
-    const [s, ...rest] = guardMisSections([ot, main]);
-    expect(rest).toEqual([]);
-    expect(s.lines.map((l) => [l.name, l.regular, l.workingDays, l.amount, l.otDuties, l.otAmount, l.otInvoiceNo])).toEqual([
-      ["Guard One", true, 20, 32468, 4, 8299, "OT-1"],
-      ["Guard Three", true, 0, 0, 2, 4149.5, "OT-1"],
-      ["Guard Two", false, 6, 9740.4, 0, 0, ""],
-    ]);
-    const t = guardMisTable([s], "Radiant");
-    const total = t.rows[t.totalRows[0]];
-    const at = (h: string) => total[t.header.indexOf(h)];
-    expect([at("Working days"), at("Total Billing Amt"), at("OT & Night Duties"), at("OT & Night Amount")]).toEqual([26, 42208.4, 6, 12448.5]);
-    expect(t.header).not.toContain("Extra Duty in invoice (days)");
-  });
-
-  it("joins a guard's two lines of the same rate, keeps a line per different rate, and lists extra charges", () => {
-    const [s] = guardMisSections([input("main", [site([guard({ workingDays: 10, duties: 10, amount: 16234 }), guard({ isRegular: false, workingDays: 2, duties: 2, amount: 3246.8 }), guard({ perDay: 1168.38, workingDays: 1, duties: 1, amount: 1168.38 })], { extraCharges: [{ description: "Uniform", amount: 500 }] })])]);
-    expect(s.lines.map((l) => [l.name, l.workingDays, l.amount])).toEqual([["Guard One", 12, 19480.8], ["Guard One", 1, 1168.38], ["Uniform", 0, 500]]);
-  });
-
-  it("lists OT guards on their own when only the OT card is chosen, and charges IGST or no GST as the invoice does", () => {
-    const [s] = guardMisSections([input("ot", [site([guard({ duties: 4, amount: 100 })])])]);
-    expect([s.kind, s.invoiceNo, s.lines[0].otInvoiceNo, s.lines[0].otDuties]).toEqual(["ot", "", "OT-1", 4]);
-    const tax = (o: Record<string, unknown>, gstOption: string | null) => { const t = guardMisTable(guardMisSections([input("main", [site([guard({ amount: 100 })], { gstOption })], o)]), "R"); return t.rows[0].slice(-4); };
-    expect(tax({}, null)).toEqual([9, 9, 0, 118]);
-    expect(tax({ intraState: false }, null)).toEqual([0, 0, 18, 118]);
-    expect(tax({}, "none")).toEqual([0, 0, 0, 100]);
   });
 });
