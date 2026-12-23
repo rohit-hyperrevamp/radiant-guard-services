@@ -91,7 +91,7 @@ import { getReference } from "@/lib/reference-data";
 import { logActivity } from "@/lib/activity-log";
 import { withNetworkRetry, networkErrorMessage } from "@/lib/net-retry";
 import { notifyApprovers, notifyUser } from "@/lib/notifications";
-import { extractAttendanceViaApi, extractMigrationSheetViaApi } from "@/lib/sheet-ocr-api";
+import { extractAttendanceViaApi, extractMigrationSheetViaApi, uprightSheetImage } from "@/lib/sheet-ocr-api";
 import type { MigrationSheetDay } from "@/lib/sheet-ocr-types";
 import { scanDocument, qualityTone, type ScanQuality, type ScanResult } from "@/lib/document-scan";
 import { DocumentScanCamera } from "@/components/DocumentScanCamera";
@@ -3432,10 +3432,11 @@ function MusterRollPage() {
     try {
       for (let i = 0; i < pages.length; i++) {
         setScanStep({ index: i + 1, total: pages.length });
-        let summary = await processAttendanceImage(pages[i]!.dataUrl);
-        if (pages[i]!.fallback && summary && /^0 cells\b/.test(summary)) {
+        const fallback = pages[i]!.fallback;
+        let summary = await processAttendanceImage(await uprightSheetImage(pages[i]!.dataUrl));
+        if (fallback && summary && /^0 cells\b/.test(summary)) {
           toast.info("Nothing read from the cleaned scan — reading the original photo");
-          summary = await processAttendanceImage(pages[i]!.fallback);
+          summary = await processAttendanceImage(await uprightSheetImage(fallback));
         }
         // A failed page is terminal. Continuing would repeat an account or
         // quota error for every remaining photo and could partially import a
@@ -3465,6 +3466,7 @@ function MusterRollPage() {
     const wanted = (onlyNames ?? []).map(normalize).filter(Boolean);
 
     const result = await extractMigrationSheetViaApi({
+      verify: true,
       imageDataUrl: sheetImage,
       dates: periodCells.map((c) => c.date),
       codes: codes.map((c) => ({ code: c.code, label: c.label })),
@@ -3518,7 +3520,11 @@ function MusterRollPage() {
           code: d.code ? canonicalCode.get(String(d.code).toUpperCase())! : "",
           ot_hours: Number(d.ot_hours) || 0,
         }));
-      if (!rows.length) continue;
+      if (!rows.length) {
+        // Someone whose every day is unclear must not disappear without a word.
+        if (emp.unclear_dates?.length) unmatched.push(`${emp.name} (marks unclear, fill by hand)`);
+        continue;
+      }
 
       const designationId =
         emp.designation_id ??
@@ -3732,7 +3738,7 @@ function MusterRollPage() {
         if (!auto.people) {
           throw new Error("No employee rows were detected on that sheet");
         }
-        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}${auto.nameMismatches.length ? ` · ${auto.nameMismatches.length} name${auto.nameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}`;
+        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (left blank and marked red)` : ""}${auto.nameMismatches.length ? ` · ${auto.nameMismatches.length} name${auto.nameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}`;
         setOcrSummary(autoSummary);
         setUploadReadyToContinue(true);
         void keepScanAsCard({ quiet: true });
@@ -3917,7 +3923,7 @@ function MusterRollPage() {
             "No employee rows could be read from that sheet. Retake the photo in better light and try again.",
           );
         }
-        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}${auto.nameMismatches.length ? ` · ${auto.nameMismatches.length} name${auto.nameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}`;
+        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (left blank and marked red)` : ""}${auto.nameMismatches.length ? ` · ${auto.nameMismatches.length} name${auto.nameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}`;
         await queryClient.invalidateQueries({ queryKey: entriesQK });
         await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
         setOcrSummary(autoSummary);

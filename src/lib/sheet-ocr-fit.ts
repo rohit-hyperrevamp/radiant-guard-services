@@ -76,3 +76,30 @@ export async function fitSheetOcrPayload<T extends { imageDataUrl?: string; imag
     out.imageDataUrls = await Promise.all(payload.imageDataUrls.map((u) => fitImageDataUrl(u, share)));
   return out;
 }
+
+export async function imageSize(dataUrl: string): Promise<{ width: number; height: number }> {
+  const img = await loadImage(dataUrl);
+  return { width: img.naturalWidth, height: img.naturalHeight };
+}
+
+/** Turn an image clockwise by quarter turns (and optionally shrink it). */
+export async function turnImageDataUrl(
+  dataUrl: string,
+  turn: 0 | 90 | 180 | 270,
+  maxDim = Infinity,
+  quality = 0.93,
+): Promise<string> {
+  const img = await loadImage(dataUrl);
+  const scale = Math.min(1, maxDim / (Math.max(img.naturalWidth, img.naturalHeight) || 1));
+  const w = Math.max(1, Math.round(img.naturalWidth * scale));
+  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = turn % 180 ? h : w;
+  canvas.height = turn % 180 ? w : h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return dataUrl;
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((turn * Math.PI) / 180);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  return canvas.toDataURL("image/jpeg", quality);
+}

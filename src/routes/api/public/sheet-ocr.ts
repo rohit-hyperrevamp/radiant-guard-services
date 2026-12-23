@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import type { Database } from "@/integrations/supabase/types";
-import { AttendanceOcrInputSchema, MigrationSheetInputSchema } from "@/lib/sheet-ocr-types";
+import { AttendanceOcrInputSchema, MigrationSheetInputSchema, SheetTurnInputSchema } from "@/lib/sheet-ocr-types";
 import { errorText } from "@/lib/form-copy";
 
 /**
@@ -23,6 +23,11 @@ const RequestSchema = z.discriminatedUnion("action", [
     action: z.literal("muster"),
     accessToken: z.string().min(20),
     payload: AttendanceOcrInputSchema,
+  }),
+  z.object({
+    action: z.literal("orient"),
+    accessToken: z.string().min(20),
+    payload: SheetTurnInputSchema,
   }),
 ]);
 
@@ -107,7 +112,10 @@ export const Route = createFileRoute("/api/public/sheet-ocr")({
             return jsonResponse(request, await runMigrationSheetExtraction(input.payload));
           }
 
-          const { runAttendanceOcr } = await import("@/lib/attendance-ocr.server");
+          const { readSheetTurn, runAttendanceOcr } = await import("@/lib/attendance-ocr.server");
+          if (input.action === "orient") {
+            return jsonResponse(request, await readSheetTurn(input.payload.imageDataUrl));
+          }
           return jsonResponse(request, await runAttendanceOcr(input.payload));
         } catch (error) {
           if (error instanceof Response) {

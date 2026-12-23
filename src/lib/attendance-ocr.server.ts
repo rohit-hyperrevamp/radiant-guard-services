@@ -8,6 +8,28 @@ import type {
 } from "./sheet-ocr-types";
 import { aiKeyConfigured, runVision } from "./ai-provider.server";
 import { roundDutyDays } from "./duty-days";
+import {
+  acceptRecheckedRow,
+  countRow,
+  dutyTotalWithoutOffs,
+  impossibleOtHours,
+  isOffCode,
+  presentGap,
+  printedOtInDuties,
+  readsShort,
+  turnForTopEdge,
+  type CheckCell,
+} from "./sheet-read-checks";
+
+/** Finding the right day column and the right row, shared by every sheet reader. */
+export const SHEET_GRID_RULES = `GRID — anchor every mark before reading it:
+   - The photo may lie sideways, tilted or be a photo of a screen. Find the printed day-number header and read along it, whichever way the sheet lies.
+   - A mark belongs to the day number printed at the head of ITS column. Follow the vertical grid lines, and re-anchor at every weekly off and at the change of month: the grid is often bent by a fold or by perspective, so never assign days by counting marks.
+   - A printed day that is not in the Dates list (a "31" column in a 30-day month) is a column to IGNORE. Skip it and keep the next column on its own number; never shift the row to fill it. The unlabelled column after the last day is not a day either.
+   - Each person has an attendance line and usually a second (OT) line. Names, IDs and marks written in the lower half still belong to that person. When a row has marks only in its second line and nothing in the first, use the printed totals to decide (rule 7).
+   - The P / OT / W/O / T totals are often written one column off or in the next box; tell them apart by their value and wording ("25 days", "1 hour"). A total covering several rows, a phone number, a signature number, a stamp or a page number is not a row total.
+   - Employee IDs: copy digit by digit; 1/7, 4/9, 0/6, 3/8 and 5/6 are easily confused. Do not "correct" a written ID to one you expect.
+`;
 
 /** Mark and overtime rules shared by every sheet reader (muster and roster-less). */
 export const SHEET_MARK_RULES = `6. MARKS — read what is written in EACH cell; never assume a pattern.
@@ -16,10 +38,24 @@ export const SHEET_MARK_RULES = `6. MARKS — read what is written in EACH cell;
    - A dash, dot or a long line drawn through WORKING days means the person was not deployed -> emit NOTHING for those dates.
    - WORKED WEEKLY OFF — a weekly-off mark together with a P (W/P, W/O with a P written over or under it in the same cell, or W/O in the attendance line with a P under it in the OT/second line) means the person worked their weekly off: that is OVERTIME, never a regular present day. Emit code "WO" (or "W") with ot [1,"d"] — keep the weekly off visible and count the worked day only as extra duty, even when the row's P Days total happens to include it. P with H written over/under it, P/H, PH -> "PH". A struck-out or overwritten mark: use the final (last written) mark; if you cannot tell, code "" with confident=false.
    - A row whose whole line is struck through is not counted: emit no cells for it.
+   - The letter H alone: if it repeats on one weekday, or the P total leaves those days out, it is the weekly off -> "WO". Only treat it as a half day when the total counts it as 0.5.
+   - LOOK-ALIKES (made-up examples; judge a mark by comparing it with the same writer's other marks):
+     · a P with a closed or low loop looks like D, O, 8 or 9 -> "P" when this writer's other P marks look the same. In an attendance line a lone "8" or "12" is the hours of a normal duty -> "P" with ot 0. "P/8" or "P/12" = P on an 8- or 12-hour duty, not overtime.
+     · one P crossed by its own slash or grid line ("P/") is one P; two separate letters "PP" in one cell are P plus one extra duty -> "P" with ot [1,"d"].
+     · A has a crossbar and two feet, 4 has an open top and one leg. Letters belong to the attendance line, digits to the OT line: "A" above "0" and "P" above "4" is absent / present with 4 hours.
+     · weekly off is written many ways: W over O, "W/" in red, "W" above a "3" or "O" (the second half of W/O, NOT 3 hours of overtime), "Sunday" running down the column through several rows (it belongs to every row it crosses only where that row has no mark of its own).
+     · ditto marks (", 〃, "do") or an arrow drawn across = the same mark as the cell before it, only for the cells it visibly covers; confident=false if its end is unclear.
+     · scribbled-out blot = cancelled: emit nothing for it unless a new mark is written beside, above or below it. A CIRCLED mark is not cancelled: read the mark inside.
+     · A in the attendance line with a P under it: the correction wins only if the P total counts that day; otherwise confident=false.
+     · "N" or "NT" in the attendance line with a P total that counts it = present on night duty -> "P". The word NIGHT / DAY written across cells is a note, not marks.
+     · an empty box, a speck or a fold is blank -> emit nothing. A short deliberate stroke is a dash (see above).
 7. OVERTIME — the sub-row under a person (often labelled OT, ED or Extra) holds overtime. Report each OT cell as [amount, unit]:
    - unit "d" = duties: "P", "D", "1" meaning one extra duty -> 1 d; "1/2" or "½" meaning half a duty -> 0.5 d.
    - unit "h" = hours: "2", "2HR", "2:00", "1:30", "1-30", "1.30", "30 min", "/30", "50:00" when it plainly means 50 minutes -> convert to decimal HOURS (1:30 -> 1.5, 30 min -> 0.5, 50 minutes -> 0.8333).
    - Decide the unit with the OT total written at the right of the row: if it says hours/HRS/":mm" or is clearly a sum of hours, every OT cell of that row is hours (so "1/2" there means half an HOUR -> 0.5 h). If it counts duties (e.g. OT 06 with six P marks), the cells are duties.
+   - CLOCK TIMES are not overtime: "18:00", "19:30", "6:45", "7:00" under almost every P, near the same hour each day, are log-out times -> ot 0. Overtime amounts are short, vary, and add up to the printed OT total.
+   - A total such as "2.4" or "12.4" beside cells of "4" means 2 duties 4 hours / 12 duties 4 hours: the cells are hours. Copy the total exactly as written.
+   - Notes or sentences in any language written across the grid, and times inside them, are not marks.
    - Shift letters (N, D, NT, "night", "day", "alt") and repeated weekly-off marks in the OT line are NOT overtime: emit nothing for them.
    - P marks written in the OT line on dates where the attendance line is BLANK (not a weekly-off mark — see WORKED WEEKLY OFF): if the printed P Days / T Days total counts them as present days, they are attendance -> emit code "P" with ot 0. Only when the totals count them as OT are they extra duty -> code "" with ot [1,"d"].
    - SPECIAL CASE — shorthand "D" or "ED" in the attendance cell (optionally with a number, e.g. "D ,1") means PRESENT plus that many extra duties: code "P", ot [number or 1, "d"]. Never emit code "D" or "ED".
@@ -31,19 +67,18 @@ You will be given a NUMBERED list of employees (each with a number, name, employ
 
 ABSOLUTE RULES:
 1. DAY COLUMN HEADERS FIRST — Read the day-number headers printed across the top of the grid (they often run e.g. 21,22,...,30 then 1,2,...,20 for a 21st-to-20th period). Map every cell you read to the correct date from the provided Dates list by matching that column's day number. Never shift a row left or right: count columns carefully, including blank ones.
-2. VISIBLE DAYS ONLY — Do not emit a cell for a day column that is not printed on the sheet.
+${SHEET_GRID_RULES}2. VISIBLE DAYS ONLY — Do not emit a cell for a day column that is not printed on the sheet.
 3. NEVER EXTRAPOLATE — Only emit a cell you can actually SEE filled in. Blank cell = no entry. Never pattern-fill or assume continuation. A row that ends early (struck through with a line) stops there.
 4. Identify each printed row by its PRINTED EMPLOYEE ID first: when the ID printed on the row equals an employee's employee_code, that is the employee — even if the printed name is different — and output that employee's NUMBER in "e". Only when the row has no ID, or its ID matches nobody, match by name (minor spelling/handwriting differences are fine when the person is clearly the same). Never output UUIDs. For every row also copy the name exactly as written into "w" and the ID exactly as written into "i" ("" when none) — a person compares them with the employee list. If a printed row matches no employee by ID or name, put its visible name in "u" and emit no cells for it.
 5. "code" MUST be one of the provided code strings. If a mark is visible but you cannot decide which code it is, output code "" with confident=false so a human corrects it — never guess.
-${SHEET_MARK_RULES}8. SELF-CHECK BEFORE ANSWERING — For every row, count your own emitted present-type cells and compare with the handwritten totals on the RIGHT of that row (P Days, OT, T Days). If your count does not match P Days, re-read that row's columns and correct it before answering. Report those printed totals in "s" exactly as written.
-9. Confidence — set confident=true when the mark is legible and unambiguous, false when messy, faint or contradictory. Do not mark a cell confident just to finish.
+${SHEET_MARK_RULES}8. SELF-CHECK BEFORE ANSWERING — For every row, count your own emitted present-type cells and compare with the handwritten totals on the RIGHT of that row (P Days, OT, T Days). If your count does not match P Days, look at that row again. Change a cell only when you can SEE you misread it: the total written on paper is itself sometimes wrong, so never add, drop or change a mark to make the numbers agree. A mismatch that stays is useful information. Report those printed totals in "s" exactly as written.
+9. Confidence — set confident=true when the mark is legible and unambiguous, false when messy, faint, overwritten or contradictory. A person checks every false cell in seconds; a wrong cell marked true becomes a wrong salary.
 10. Return ONLY a single JSON object, no markdown fences, no prose, with exactly these keys:
 {"r":[{"e":1,"w":"name as written","i":"ID as written","c":[["YYYY-MM-DD","P",0,"d",true]]}],"s":[{"e":1,"p":26,"o":"8","t":27,"k":true}],"u":[],"n":"visible_days=NN"}
    - r = per-employee cells; w / i = the row's name and ID exactly as written; c items are [entry_date, code, ot_amount, ot_unit ("d" duties or "h" hours), confident]. ot_amount 0 when there is no OT.
    - s = printed right-side totals per employee: p=P Days, o=OT total exactly as written (text), t=T Days, k=true only when those totals are clearly legible. Use null for an unreadable total.
    - u = visible names that matched no employee. n = number of visible day columns.`;
 
-const OFF_CODES = new Set(["WO", "W", "W/O", "OFF", "S", "SUN"]);
 /** Every cell of a raw reply as "e|date" -> "code|ot", weekly-off spellings folded together. */
 export function readCellMap(text: string): Map<string, string> | null {
   let output: Record<string, unknown>;
@@ -62,7 +97,7 @@ export function readCellMap(text: string): Map<string, string> | null {
       const o = cell as { entry_date?: unknown; code?: unknown; ot?: unknown; ot_unit?: unknown } | null;
       const date = String(a ? a[0] : o?.entry_date ?? "");
       let code = String(a ? a[1] : o?.code ?? "").trim().toUpperCase();
-      if (OFF_CODES.has(code)) code = "WO";
+      if (isOffCode(code)) code = "WO";
       const unit = a ? (typeof a[3] === "string" ? a[3] : "d") : o?.ot_unit ?? "d";
       const ot = otCellToDuties(a ? a[2] : o?.ot, unit, 8);
       if (!code && !(ot > 0)) continue;
@@ -72,9 +107,40 @@ export function readCellMap(text: string): Map<string, string> | null {
   return map;
 }
 
+type RawRow = { cells: Map<string, CheckCell>; printed: number | null; groups: number };
+
+/** One raw reply per employee number: the marks read and the P Days printed for them. */
+function rawRows(text: string): Map<number, RawRow> | null {
+  const map = readCellMap(text);
+  if (!map) return null;
+  const output = extractJsonObject(text);
+  const rows = new Map<number, RawRow>();
+  for (const g of Array.isArray(output.r) ? output.r : []) {
+    const e = Math.round(toNumber(Array.isArray(g) ? g[0] : (g as { e?: unknown } | null)?.e));
+    const cells = Array.isArray(g) ? g[1] : (g as { c?: unknown } | null)?.c;
+    if (!Number.isFinite(e) || !Array.isArray(cells)) continue;
+    const row = rows.get(e) ?? { cells: new Map(), printed: null, groups: 0 };
+    row.groups += 1;
+    rows.set(e, row);
+  }
+  for (const [key, value] of map) {
+    const [e, date] = key.split("|");
+    const [code, ot] = value.split("|");
+    rows.get(Number(e))?.cells.set(date!, { code: code!, ot: Number(ot) });
+  }
+  for (const item of Array.isArray(output.s) ? output.s : []) {
+    const o = item as { e?: unknown; p?: unknown; k?: unknown } | unknown[] | null;
+    const row = rows.get(Math.round(toNumber(Array.isArray(o) ? o[0] : o?.e)));
+    const printed = toDayNumber(Array.isArray(o) ? o[1] : o?.p);
+    if (row && printed != null && toBoolean(Array.isArray(o) ? o[4] : o?.k)) row.printed = printed;
+  }
+  return rows;
+}
+
 /**
  * Rows of a raw reply whose present-type cells disagree with the P Days the sheet
- * prints for them. gap = total distance, rowsRead = rows with any cells.
+ * prints for them. gap = total distance, rowsRead = rows with any cells. A person
+ * printed on two rows is skipped: one total cannot be tied to both.
  */
 export function rowCountMismatches(text: string): {
   parsed: boolean;
@@ -82,41 +148,55 @@ export function rowCountMismatches(text: string): {
   gap: number;
   rows: Array<{ e: number; read: number; printed: number }>;
 } {
-  let output: Record<string, unknown>;
-  try {
-    output = extractJsonObject(text);
-  } catch {
-    return { parsed: false, rowsRead: 0, gap: Infinity, rows: [] };
-  }
-  const groups = Array.isArray(output.r) ? output.r : [];
-  const readByE = new Map<number, number>();
-  for (const g of groups) {
-    const e = Math.round(toNumber(Array.isArray(g) ? g[0] : (g as { e?: unknown } | null)?.e));
-    const cells = Array.isArray(g) ? g[1] : (g as { c?: unknown } | null)?.c;
-    if (!Number.isFinite(e) || !Array.isArray(cells)) continue;
-    let n = readByE.get(e) ?? 0;
-    for (const cell of cells) {
-      const code = String(Array.isArray(cell) ? cell[1] : (cell as { code?: unknown } | null)?.code ?? "").trim().toUpperCase();
-      if (code === "HD") n += 0.5;
-      else if (code === "P" || code === "PH") n += 1;
-    }
-    readByE.set(e, n);
-  }
+  const all = rawRows(text);
+  if (!all) return { parsed: false, rowsRead: 0, gap: Infinity, rows: [] };
   const rows: Array<{ e: number; read: number; printed: number }> = [];
-  let gap = 0;
-  for (const item of Array.isArray(output.s) ? output.s : []) {
-    const o = item as { e?: unknown; p?: unknown; k?: unknown } | unknown[];
-    const e = Math.round(toNumber(Array.isArray(o) ? o[0] : o?.e));
-    const printed = toDayNumber(Array.isArray(o) ? o[1] : o?.p);
-    const legible = toBoolean(Array.isArray(o) ? o[4] : o?.k);
-    if (!legible || printed == null || !readByE.has(e)) continue;
-    const read = readByE.get(e)!;
-    if (Math.abs(read - printed) > 0.01) {
-      rows.push({ e, read, printed });
-      gap += Math.abs(read - printed);
-    }
+  let total = 0;
+  for (const [e, row] of all) {
+    if (row.printed == null || row.groups > 1) continue;
+    const gap = presentGap(row.cells.values(), row.printed);
+    if (gap <= 0.01) continue;
+    rows.push({ e, read: countRow(row.cells.values()).present, printed: row.printed });
+    total += gap;
   }
-  return { parsed: true, rowsRead: readByE.size, gap, rows };
+  return { parsed: true, rowsRead: all.size, gap: total, rows };
+}
+
+const entryNumber = (x: unknown) =>
+  Math.round(toNumber(Array.isArray(x) ? x[0] : (x as { e?: unknown } | null)?.e));
+
+/** The first reading's own JSON for the given employee numbers only. */
+export function rowsOnly(text: string, numbers: number[]): string {
+  const o = extractJsonObject(text);
+  const pick = (list: unknown) => (Array.isArray(list) ? list.filter((x) => numbers.includes(entryNumber(x))) : []);
+  return JSON.stringify({ r: pick(o.r), s: pick(o.s) });
+}
+
+/** Put accepted re-read rows into the first reading; every other row stays exactly as first read. */
+export function mergeRecheckedRows(firstText: string, recheckText: string, numbers: number[]): string {
+  const before = rawRows(firstText);
+  const after = rawRows(recheckText);
+  if (!before || !after) return firstText;
+  const accepted = numbers.filter((e) => {
+    const b = before.get(e);
+    const a = after.get(e);
+    return !!b && !!a && b.printed != null && b.groups === 1 && a.groups === 1 &&
+      acceptRecheckedRow({ cells: b.cells, printed: b.printed }, a);
+  });
+  if (!accepted.length) return firstText;
+  const base = extractJsonObject(firstText);
+  const redo = extractJsonObject(recheckText);
+  const swap = (key: "r" | "s") =>
+    (Array.isArray(base[key]) ? (base[key] as unknown[]) : []).map((x) => {
+      const e = entryNumber(x);
+      if (!accepted.includes(e)) return x;
+      const fresh = (Array.isArray(redo[key]) ? (redo[key] as unknown[]) : []).find((y) => entryNumber(y) === e);
+      // Name and ID always stay as first read; only marks and totals are replaced.
+      return fresh && key === "r" && !Array.isArray(x) && !Array.isArray(fresh)
+        ? { ...(x as object), c: (fresh as { c?: unknown }).c }
+        : fresh ?? x;
+    });
+  return JSON.stringify({ ...base, r: swap("r"), s: swap("s") });
 }
 
 function stripMarkdownFences(text: string) {
@@ -192,6 +272,9 @@ function toNumber(value: unknown) {
   }
   return Number(value ?? 0);
 }
+
+/** The period dates as every prompt lists them: each with its weekday, to check alignment. */
+export const datesForPrompt = (dates: string[]) => dates.map((d) => `${d} (${weekdayOf(d)})`).join(", ");
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function weekdayOf(date: string) {
@@ -293,9 +376,9 @@ async function runAttendanceOcrInternal(
   }
   const employeeList = employeeLines.join("\n");
   const codeList = data.codes.map((c) => `${c.code} = ${c.label}`).join(", ");
-  const dateList = data.dates.map((d) => `${d} (${weekdayOf(d)})`).join(", ");
+  const dateList = datesForPrompt(data.dates);
 
-  const promptText = `Codes: ${codeList}\nDates (in day-column order as printed): ${dateList}\nEmployees (use the leading number in "e"):\n${employeeList}\n\nRead every visible cell for the rows printed on this sheet, map columns to dates by their printed day number, self-check each row against its printed P Days / OT / T Days totals, then return the JSON object described in your instructions. JSON only.`;
+  const promptText = `Codes: ${codeList}\nDates (in day-column order as printed): ${dateList}\nEmployees (use the leading number in "e"):\n${employeeList}\n\nRead every visible cell for the rows printed on this sheet, map columns to dates by their printed day number, compare each row with its printed P Days / OT / T Days totals, then return the JSON object described in your instructions. JSON only.`;
 
 
   const readOnce = (prompt: string, models: readonly string[] | undefined) => runVision((model) =>
@@ -360,15 +443,13 @@ async function runAttendanceOcrInternal(
   // rows only, keeping the corrected reply only when it agrees better with the paper.
   const first = rowCountMismatches(text);
   if (first.rows.length > 0) {
-    const lines = first.rows.map((m) => `e=${m.e}: you read ${m.read} present days, the sheet prints P Days ${m.printed}`).join("; ");
+    const numbers = first.rows.map((m) => m.e);
+    const lines = first.rows.map((m) => `e=${m.e}: ${m.read} present days read, ${m.printed} printed`).join("; ");
     const recheck = await readOnce(
-      `${promptText}\n\nA first reading of this sheet is below. These rows do NOT add up to the P Days printed on the sheet: ${lines}.\nLook at the image again. For each listed row, go across the day columns one by one from the printed day-number header (use the weekday labels to keep the alignment), and fix any shifted, missed, extra or misread cell. Keep every other row as it was. Return the COMPLETE corrected JSON for the whole sheet in the same format.\nFirst reading: ${text.slice(0, 20000)}`,
+      `${promptText}\n\nONLY THESE ROWS need a second look; their marks do not add up to the P Days on the sheet: ${lines}.\nFor each, go across the day columns one by one from the printed day-number header and correct a shifted, missed, extra or misread cell that you can see. The paper's own total may be the mistake, or may have been misread: if the marks are right, return them unchanged and never invent a mark to reach the total. Return the same JSON format with ONLY these rows in "r" and "s".\nFirst reading of these rows: ${rowsOnly(text, numbers)}`,
       modelIds,
     ).catch(() => null);
-    if (recheck) {
-      const second = rowCountMismatches(recheck.text);
-      if (second.parsed && second.rowsRead >= first.rowsRead && second.gap < first.gap) text = recheck.text;
-    }
+    if (recheck) text = mergeRecheckedRows(text, recheck.text, numbers);
   }
 
   const output = extractJsonObject(text);
@@ -415,6 +496,8 @@ async function runAttendanceOcrInternal(
   const sheetNames: Array<{ candidate_id: string; name: string | null; code: string | null }> = [];
   /** Lines whose OT the sheet writes in hours — their printed OT total is hours too. */
   const hoursRows = new Set<string>();
+  /** Lines with an OT amount no one could work: the sheet wrote clock times there. */
+  const clockRows = new Set<string>();
   const compactRows: Array<Record<string, unknown>> = [];
   for (const group of compactGroups) {
     const numberValue = Array.isArray(group)
@@ -439,8 +522,10 @@ async function runAttendanceOcrInternal(
       const otDuties = arr
         ? otCellToDuties(arr[2], withUnit ? arr[3] : "d", resolved.shift)
         : otCellToDuties(c?.ot, (c as { ot_unit?: unknown } | null)?.ot_unit ?? "d", resolved.shift);
-      if (arr && withUnit && String(arr[3] ?? "").trim().toLowerCase().startsWith("h") && toNumber(arr[2]) > 0) {
+      const inHours = !!arr && withUnit && String(arr[3] ?? "").trim().toLowerCase().startsWith("h") && toNumber(arr[2]) > 0;
+      if (inHours) {
         hoursRows.add(resolved.id);
+        if (impossibleOtHours(toNumber(arr![2]), String(arr![1] ?? ""), resolved.shift)) clockRows.add(resolved.id);
       }
       const entryDate = arr ? arr[0] : c?.entry_date;
       const cellKey = `${Math.round(toNumber(numberValue))}|${String(entryDate ?? "")}`;
@@ -454,6 +539,7 @@ async function runAttendanceOcrInternal(
         ot_hours: otDuties,
         confident: agreed && toBoolean(arr ? (withUnit ? arr[4] : arr[3]) : c?.confident),
         disputed: !agreed,
+        in_hours: inHours,
       });
     }
   }
@@ -464,6 +550,7 @@ async function runAttendanceOcrInternal(
   }
   const rows = compactRows.length > 0 ? compactRows : Array.isArray(output.rows) ? output.rows : [];
   const cleanedRows: AttendanceOcrRow[] = [];
+  const seenCell = new Map<string, AttendanceOcrRow>();
   for (const r of rows) {
     const candidate_id = String((r as { candidate_id?: unknown }).candidate_id ?? "");
     const desigRaw = String((r as { designation_id?: unknown }).designation_id ?? "").trim();
@@ -484,9 +571,21 @@ async function runAttendanceOcrInternal(
     const code = codeRaw === "" ? "" : (validCodeMap.get(codeRaw.toUpperCase()) ?? "");
     const codeValid = codeRaw === "" || code !== "";
     const ot_hours = Number.isFinite(ot) ? Math.max(0, Math.min(2, ot)) : 0;
-    const isDisputed = (r as { disputed?: unknown }).disputed === true;
-    if (!code && ot_hours <= 0 && !isDisputed) continue;
-    cleanedRows.push({
+    const isDisputed =
+      (r as { disputed?: unknown }).disputed === true ||
+      ((r as { in_hours?: unknown }).in_hours === true && clockRows.has(candidate_id));
+    // A mark the reader saw but could not name comes back as "" + not confident (or as an unknown
+    // code): it must reach the person as an unclear cell. Only a truly empty cell is dropped.
+    if (!code && ot_hours <= 0 && !isDisputed && codeRaw === "" && confidentRaw) continue;
+    // The same person on two printed rows with a mark on the same day in both: one line can hold
+    // only one of them, so a person decides.
+    const cellKey = `${candidate_id}|${designation_id ?? ""}|${entry_date}`;
+    const twice = seenCell.get(cellKey);
+    if (twice) {
+      twice.confident = false;
+      continue;
+    }
+    const cleaned: AttendanceOcrRow = {
       candidate_id,
       designation_id,
       entry_date,
@@ -494,7 +593,9 @@ async function runAttendanceOcrInternal(
       ot_hours,
       // A blank attendance cell with OT under it is a real extra-duty-only day, not an unread mark.
       confident: !isDisputed && confidentRaw && codeValid && (code !== "" || (codeRaw === "" && ot_hours > 0)),
-    });
+    };
+    seenCell.set(cellKey, cleaned);
+    cleanedRows.push(cleaned);
   }
 
   const compactSummaries = Array.isArray(output.s)
@@ -518,6 +619,8 @@ async function runAttendanceOcrInternal(
   const summaryItems = compactSummaries.length > 0
     ? compactSummaries
     : Array.isArray(output.row_summaries) ? output.row_summaries : [];
+  const cellsOf = (candidate_id: string): CheckCell[] =>
+    cleanedRows.filter((c) => c.candidate_id === candidate_id).map((c) => ({ code: c.code, ot: c.ot_hours }));
   const summaries = summaryItems.length > 0
     ? summaryItems
         .map((item) => {
@@ -540,14 +643,20 @@ async function runAttendanceOcrInternal(
           } else {
             designation_id = primaryDesigByCand.get(candidate_id) ?? null;
           }
+          const cells = cellsOf(candidate_id);
+          const shift = shiftByCandidate.get(candidate_id) ?? 8;
+          const otRead = countRow(cells).ot;
+          const otHours = hoursRows.has(candidate_id) ? printedOtInDuties(summary.ot_days, shift, otRead) : null;
+          // "7.4" beside an OT total of "2.4" is 7 duties 4 hours as well.
+          const tDays = otHours?.dutiesDotHours
+            ? printedOtInDuties(summary.t_days, shift, countRow(cells).present + otRead)?.duties ?? null
+            : toDayNumber(summary.t_days);
           return {
             candidate_id,
             designation_id,
             p_days: toDayNumber(summary.p_days),
-            ot_days: hoursRows.has(candidate_id)
-              ? otTotalHoursToDuties(summary.ot_days, shiftByCandidate.get(candidate_id) ?? 8)
-              : toDayNumber(summary.ot_days),
-            t_days: toDayNumber(summary.t_days),
+            ot_days: hoursRows.has(candidate_id) ? otHours?.duties ?? null : toDayNumber(summary.ot_days),
+            t_days: tDays == null ? null : dutyTotalWithoutOffs(tDays, cells),
             confident: toBoolean(summary.confident),
           } satisfies AttendanceOcrRowSummary;
         })
@@ -567,27 +676,22 @@ async function runAttendanceOcrInternal(
     if (!summary.confident || summary.p_days == null) continue;
     const cells = cleanedRows.filter((r) => r.candidate_id === summary.candidate_id);
     if (cells.length === 0) continue;
-    const counted = cells.reduce((total, cell) => {
-      const code = cell.code.trim().toUpperCase();
-      if (!code) return total;
-      if (code.startsWith("H")) return total + 0.5;
-      if (code.startsWith("P") || code.startsWith("D") || code.startsWith("E")) return total + 1;
-      return total;
-    }, 0);
-    if (counted < summary.p_days - 0.01) {
+    const checked = cells.map((c) => ({ code: c.code, ot: c.ot_hours }));
+    if (readsShort(checked, summary.p_days)) {
       // Fewer present days than the paper prints: the missing ones can only be among the
       // cells read as weekly off (a worked Sunday read as "off" is the usual slip). Return
       // those as unclear so a person checks them, rather than saving them as WO.
       for (const cell of cells) {
-        if (OFF_CODES.has(cell.code.trim().toUpperCase())) cell.confident = false;
+        if (isOffCode(cell.code) && !(cell.ot_hours > 0)) cell.confident = false;
       }
     }
-    if (Math.abs(counted - summary.p_days) > 0.01) {
+    if (presentGap(checked, summary.p_days) > 0.01) {
       reconcileNotes.push(
-        `row_check_failed candidate=${summary.candidate_id} read=${counted} printed=${summary.p_days}`,
+        `row_check_failed candidate=${summary.candidate_id} read=${countRow(checked).present} printed=${summary.p_days}`,
       );
     }
   }
+  if (clockRows.size) reconcileNotes.push(`clock_times_in_ot_line=${clockRows.size}`);
 
   return {
     rows: cleanedRows,
@@ -596,4 +700,30 @@ async function runAttendanceOcrInternal(
     sheet_names: sheetNames,
     notes: [notesStr, ...reconcileNotes].filter(Boolean).join(" | "),
   };
+}
+
+/** Which way a sideways photo must be turned (clockwise degrees). Any failure = leave it as it is. */
+export async function readSheetTurn(imageDataUrl: string): Promise<{ turn: 0 | 90 | 180 | 270 }> {
+  const m = imageDataUrl.match(/^data:[^;]+;base64,(.+)$/);
+  if (!m || !aiKeyConfigured()) return { turn: 0 };
+  const { text } = await runVision((model) =>
+    generateText({
+      model,
+      temperature: 0,
+      maxRetries: 0,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text" as const,
+              text: "This photo shows a printed attendance sheet that may lie sideways. Which edge of the PHOTO does the TOP of the sheet (its printed title and day-number header) face? Go by the printed text, not the handwriting. Answer with one word: top, right, bottom or left.",
+            },
+            { type: "image" as const, image: Uint8Array.from(atob(m[1]!), (c) => c.charCodeAt(0)) },
+          ],
+        },
+      ],
+    }),
+  );
+  return { turn: turnForTopEdge(text) };
 }
