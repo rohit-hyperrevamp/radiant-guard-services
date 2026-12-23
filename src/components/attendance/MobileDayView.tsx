@@ -1,12 +1,13 @@
-import { memo, useEffect, useMemo, useRef, type ReactNode } from "react";
-import { CalendarDays, CheckCheck, ChevronLeft, ChevronRight, Clock3, MoreHorizontal, Plus, UserPlus } from "lucide-react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Clock3, ListChecks, MoreHorizontal, Plus, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /**
  * Phone attendance, one day at a time (owner 16-Dec): a date strip, then one card per person with big
  * one-tap codes. Every tap goes through the sheet's own `applyCodeToCells` (same caps, rules and save as the
- * desktop grid) — this file only lays it out for a thumb.
+ * desktop grid) — this file only lays it out for a thumb. "Select" picks several people and several days,
+ * then one code or Extra Duty goes to all of them, like dragging over cells on the desktop sheet.
  */
 
 export type DayViewCode = { code: string; label: string; color: string };
@@ -39,6 +40,22 @@ export function quickCodes(codes: DayViewCode[], max = 4): DayViewCode[] {
   return picked;
 }
 
+/**
+ * Cells ("rowKey|date") a multi-select marks: picked people × picked days, leaving out what the sheet never
+ * takes — future days, days before joining, and (for a day code) Extra-Duty-only lines.
+ */
+export function selectionCells(
+  rows: Pick<DayViewRow, "key" | "doj" | "otOnly" | "vacant">[],
+  picked: ReadonlySet<string>,
+  dates: Iterable<string>,
+  opts: { todayStr: string; extraDuty?: boolean },
+): string[] {
+  const days = [...new Set(dates)].filter((d) => d <= opts.todayStr).sort();
+  return rows
+    .filter((r) => picked.has(r.key) && !r.vacant && (opts.extraDuty || !r.otOnly))
+    .flatMap((r) => days.filter((d) => !r.doj || d >= r.doj).map((d) => `${r.key}|${d}`));
+}
+
 function dayParts(date: string) {
   const d = new Date(`${date}T12:00:00`);
   return {
@@ -64,6 +81,9 @@ export function MobileDayView(props: {
   onMarkRest: (rowKeys: string[]) => void;
   onMore: (rowKey: string) => void;
   onEd: (rowKey: string) => void;
+  /** Several people / days at once: one code ("" = clear), or the Extra Duty picker, for these cells. */
+  onApplyCode: (cells: string[], code: string) => Promise<void> | void;
+  onApplyEd: (cells: string[]) => void;
   onVacant: (rowKey: string) => void;
   loading?: boolean;
 }) {
@@ -71,6 +91,42 @@ export function MobileDayView(props: {
   const quick = useMemo(() => quickCodes(codes), [codes]);
   const codeMeta = useMemo(() => new Map(codes.map((c) => [c.code, c])), [codes]);
   const people = rows.filter((r) => !r.vacant);
+
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [pickedDates, setPickedDates] = useState<ReadonlySet<string>>(new Set());
+  const [applying, setApplying] = useState(false);
+  const selectOn = selecting && editable;
+  const codeCells = selectOn ? selectionCells(people, picked, pickedDates, { todayStr }) : [];
+  const edCells = selectOn ? selectionCells(people, picked, pickedDates, { todayStr, extraDuty: true }) : [];
+  // Counted from the people on screen, so a search never leaves someone picked but hidden.
+  const pickedPeople = people.filter((r) => picked.has(r.key)).length;
+  const startSelecting = () => {
+    setPicked(new Set());
+    setPickedDates(new Set([date]));
+    setSelecting(true);
+  };
+  const toggle = (set: ReadonlySet<string>, value: string) => {
+    const next = new Set(set);
+    if (!next.delete(value)) next.add(value);
+    return next;
+  };
+  const togglePerson = (key: string) => setPicked((cur) => toggle(cur, key));
+  const pickDay = (d: string) => {
+    if (!selectOn) return onDate(d);
+    if (!pickedDates.has(d)) onDate(d);
+    setPickedDates((cur) => (cur.has(d) && cur.size === 1 ? cur : toggle(cur, d)));
+  };
+  const apply = async (code: string) => {
+    if (!codeCells.length || applying) return;
+    setApplying(true);
+    try {
+      await props.onApplyCode(codeCells, code);
+      setPicked(new Set());
+    } finally {
+      setApplying(false);
+    }
+  };
 
   const canMark = (r: DayViewRow, d: string) => editable && !r.otOnly && d <= todayStr && (!r.doj || d >= r.doj);
 
@@ -127,7 +183,7 @@ export function MobileDayView(props: {
       {/* Date strip */}
       <div className="mobile-glass-surface sticky top-1 z-30 rounded-2xl border border-border/70 bg-card/95 p-2 shadow-sm">
         <div className="flex items-center gap-1">
-          <Button size="icon" variant="ghost" className="h-10 w-10 shrink-0 rounded-full" aria-label="Previous day" disabled={!prev} onClick={() => prev && onDate(prev)}>
+          <Button size="icon" variant="ghost" className="h-10 w-10 shrink-0 rounded-full" aria-label="Previous day" disabled={!prev || selectOn} onClick={() => prev && onDate(prev)}>
             <ChevronLeft className="h-5 w-5" />
           </Button>
           <div ref={stripRef} className="scrollbar-hide flex min-w-0 flex-1 snap-x gap-1.5 overflow-x-auto py-0.5">
@@ -137,21 +193,22 @@ export function MobileDayView(props: {
               const future = d > todayStr;
               const done = s && s.total > 0 && s.marked >= s.total;
               const some = s && s.marked > 0 && !done;
-              const on = d === date;
+              const on = selectOn ? pickedDates.has(d) : d === date;
               return (
                 <button
                   key={d}
                   type="button"
                   data-date={d}
                   disabled={future}
-                  onClick={() => onDate(d)}
+                  onClick={() => pickDay(d)}
                   className={cn(
                     "flex w-11 shrink-0 snap-center flex-col items-center rounded-xl py-1.5 text-center transition-colors",
                     on ? "bg-primary text-primary-foreground shadow" : "text-foreground",
                     future && "opacity-35",
                   )}
                   aria-label={`${p.long}${s ? ` · ${s.marked} of ${s.total} marked` : ""}`}
-                  aria-current={on ? "date" : undefined}
+                  aria-current={!selectOn && on ? "date" : undefined}
+                  aria-pressed={selectOn ? on : undefined}
                 >
                   <span className={cn("text-[10px] font-medium uppercase", on ? "text-primary-foreground/80" : "text-muted-foreground")}>{p.weekday.slice(0, 2)}</span>
                   <span className="text-base font-bold leading-tight tabular-nums">{p.day}</span>
@@ -163,10 +220,48 @@ export function MobileDayView(props: {
               );
             })}
           </div>
-          <Button size="icon" variant="ghost" className="h-10 w-10 shrink-0 rounded-full" aria-label="Next day" disabled={!next} onClick={() => next && onDate(next)}>
+          <Button size="icon" variant="ghost" className="h-10 w-10 shrink-0 rounded-full" aria-label="Next day" disabled={!next || selectOn} onClick={() => next && onDate(next)}>
             <ChevronRight className="h-5 w-5" />
           </Button>
         </div>
+
+        {/* Several people / days: stays in view with the strip while the list scrolls. */}
+        {selectOn && (
+          <div className="mt-2 space-y-2 border-t border-border/60 pt-2" data-multi-select>
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 text-xs text-muted-foreground" aria-live="polite">
+                {pickedPeople ? (
+                  <><span className="font-semibold text-foreground tabular-nums">{pickedPeople}</span> {pickedPeople === 1 ? "person" : "people"} · <span className="font-semibold text-foreground tabular-nums">{pickedDates.size}</span> {pickedDates.size === 1 ? "day" : "days"}</>
+                ) : (
+                  "Tap people below, and more days above"
+                )}
+              </span>
+              <Button size="sm" variant="outline" className="h-10 shrink-0 rounded-xl" onClick={() => setPicked(people.length > 0 && pickedPeople === people.length ? new Set() : new Set(people.map((r) => r.key)))}>
+                {people.length > 0 && pickedPeople === people.length ? "None" : "All"}
+              </Button>
+              <Button size="sm" variant="ghost" className="h-10 shrink-0 rounded-xl" onClick={() => setSelecting(false)}>Done</Button>
+            </div>
+            <div className="scrollbar-hide flex gap-1.5 overflow-x-auto">
+              {[...quick, ...codes.filter((c) => !quick.includes(c))].map((c) => (
+                <button
+                  key={c.code}
+                  type="button"
+                  disabled={!codeCells.length || applying}
+                  onClick={() => void apply(c.code)}
+                  aria-label={`Mark selected: ${c.label}`}
+                  className="h-12 min-w-12 shrink-0 rounded-xl px-2 text-sm font-bold transition-transform active:scale-95 disabled:opacity-40"
+                  style={{ background: `color-mix(in oklab, ${c.color} 10%, var(--card))`, color: c.color, boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${c.color} 30%, transparent)` }}
+                >
+                  {c.code}
+                </button>
+              ))}
+              <button type="button" disabled={!edCells.length || applying} onClick={() => props.onApplyEd(edCells)} aria-label="Extra duty for selected" className="inline-flex h-12 shrink-0 items-center rounded-xl bg-secondary px-3 text-sm font-bold text-secondary-foreground disabled:opacity-40">
+                <Plus className="h-4 w-4" />ED
+              </button>
+              <button type="button" disabled={!codeCells.length || applying} onClick={() => void apply("")} className="h-12 shrink-0 rounded-xl bg-muted px-3 text-xs font-semibold text-muted-foreground disabled:opacity-40">Clear</button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Day summary + mark the rest */}
@@ -190,8 +285,13 @@ export function MobileDayView(props: {
               )}
             </div>
           </div>
+          {editable && !selectOn && people.length > 0 && (
+            <Button size="sm" variant="outline" className="h-10 shrink-0 rounded-xl" onClick={startSelecting}>
+              <ListChecks className="h-4 w-4" /> Select
+            </Button>
+          )}
         </div>
-        {editable && unmarked.length > 0 && codeMeta.has("P") && (
+        {editable && !selectOn && unmarked.length > 0 && codeMeta.has("P") && (
           <Button className="mt-3 h-12 w-full rounded-xl text-sm font-semibold" onClick={() => props.onMarkRest(unmarked)}>
             <CheckCheck className="h-5 w-5" /> Mark the rest P ({unmarked.length})
           </Button>
@@ -233,6 +333,9 @@ export function MobileDayView(props: {
                 enabled={canMark(r, date)}
                 edEnabled={editable && date <= todayStr && (!r.doj || date >= r.doj)}
                 beforeJoin={Boolean(r.doj) && date < r.doj}
+                selecting={selectOn}
+                picked={picked.has(r.key)}
+                onToggle={togglePerson}
                 onSet={props.onSet}
                 onMore={props.onMore}
                 onEd={props.onEd}
@@ -254,6 +357,9 @@ const DayCard = memo(function DayCard(p: {
   enabled: boolean;
   edEnabled: boolean;
   beforeJoin: boolean;
+  selecting: boolean;
+  picked: boolean;
+  onToggle: (rowKey: string) => void;
   onSet: (rowKey: string, code: string) => void;
   onMore: (rowKey: string) => void;
   onEd: (rowKey: string) => void;
@@ -262,6 +368,31 @@ const DayCard = memo(function DayCard(p: {
   const meta = code ? p.codeMeta.get(code) : undefined;
   const otherCode = code && !p.quick.some((q) => q.code === code);
   const initials = (row.name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  if (p.selecting) {
+    return (
+      <li>
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={p.picked}
+          aria-label={`${row.name || "Unnamed"} · ${row.designation}`}
+          onClick={() => p.onToggle(row.key)}
+          className={cn("flex w-full items-center gap-3 rounded-2xl border bg-card p-3 text-left shadow-sm", p.picked ? "border-primary bg-primary/5" : "border-border/70")}
+        >
+          <span className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-full border-2", p.picked ? "border-primary bg-primary text-primary-foreground" : "border-border")} aria-hidden>
+            {p.picked && <Check className="h-4 w-4" />}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold">{row.name || "Unnamed"}</span>
+            <span className="block truncate text-xs text-muted-foreground">{row.employeeCode || "No ID"} · {row.designation}{row.otOnly ? " · extra duty only" : ""}</span>
+          </span>
+          <span className="shrink-0 text-right text-sm font-bold" style={{ color: meta?.color }}>
+            {code || "–"}{p.edHours > 0 ? <span className="ml-1 text-xs font-semibold text-muted-foreground">+{p.edHours}h</span> : null}
+          </span>
+        </button>
+      </li>
+    );
+  }
   return (
     <li className={cn("rounded-2xl border bg-card p-3 shadow-sm", row.nameFlag ? "border-amber-400 bg-amber-50 dark:bg-amber-500/10" : "border-border/70")}>
       <div className="flex items-center gap-3">

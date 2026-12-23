@@ -1426,7 +1426,7 @@ export async function computePayrollUnitsTotals(
       ? ref("additionTypes", ["id", "code"])
       : db.from("addition_types").select("id, code").then((r) => (checkedQueryData(r) ?? []) as AnyRow[]),
     shared
-      ? ref("payrollDayBases", ["id", "method", "fixed_days", "weekly_off_day", "included_weekdays", "enabled"])
+      ? ref("payrollDayBases", ["id", "method", "fixed_days", "weekly_off_day", "included_weekdays", "enabled", "weekly_off_top_up"])
       : db.from("payroll_day_bases").select("id, method, fixed_days, weekly_off_day, included_weekdays, enabled, weekly_off_top_up").then((r) => (checkedQueryData(r) ?? []) as AnyRow[]),
     shared
       ? ref("designations", ["id", "name"])

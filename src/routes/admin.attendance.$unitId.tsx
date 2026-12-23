@@ -6707,6 +6707,13 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               onMarkRest={(keys) => void applyCodeToCells(keys.map((k) => `${k}|${mobileDate}`), "P", true)}
               onMore={(key) => mobileRowHandlers.pickCode(key, mobileDate)}
               onEd={(key) => mobileRowHandlers.pickOt(key, mobileDate)}
+              onApplyCode={(cells, code) => applyCodeToCells(cells, code, true)}
+              onApplyEd={(cells) => {
+                setOtCustomHours("");
+                setOtCustomMinutes("");
+                setOtPickerCells(cells);
+                setOtPickerOpen(true);
+              }}
               onVacant={(key) => {
                 const mr = rowByKey.get(key);
                 if (!mr || !editable) return;
@@ -8012,7 +8019,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 const m = Math.max(0, Math.min(59, Math.floor(Number(otCustomMinutes) || 0)));
                 const total = h + m / 60;
                 if (total <= 0) return;
-                applyOtToSelection(Math.round(total * 100) / 100);
+                // Exact minutes (1h 20m = 1.3333 h): duty days round once, to 4 decimals, when saved.
+                applyOtToSelection(total);
                 setOtCustomHours("");
                 setOtCustomMinutes("");
               }}
