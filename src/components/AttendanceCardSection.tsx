@@ -36,7 +36,7 @@ type Row = {
   file_name: string;
   sources: Source[] | null;
   check_status: string | null;
-  check_summary: { people?: number; duties?: number; order?: string[] } | null;
+  check_summary: { people?: number; duties?: number; order?: string[]; sheet_total?: number | null } | null;
 };
 
 export const attendanceCardQueryKey = (unitId: string, periodStart: string, periodEnd: string) => [
@@ -57,6 +57,8 @@ export async function replaceAttendanceCard(params: {
   periodEnd: string;
   files: File[];
   label: string;
+  /** Sheet sequence (employee IDs) and the totals written on it, kept for Compare. */
+  checkSummary?: { order?: string[]; sheet_total?: number | null; people?: number } | null;
 }) {
   const { unitId, periodStart, periodEnd, label } = params;
   const files = params.files.filter((f) => f.size > 0 && f.size <= MAX_BYTES);
@@ -87,6 +89,7 @@ export async function replaceAttendanceCard(params: {
         storage_path: s.path,
         file_name: s.name,
         sources: [{ file: s.name, label }],
+        ...(params.checkSummary ? { check_summary: params.checkSummary } : {}),
       })),
     );
     if (ins.error) throw ins.error;
@@ -158,12 +161,17 @@ export function AttendanceCardSection({
   periodStart,
   periodEnd,
   compareSheet,
+  onSetCode,
+  onSetEd,
 }: {
   unitId: string;
   periodStart: string;
   periodEnd: string;
   /** The attendance as entered on this page; enables the side-by-side Compare view. */
   compareSheet?: CompareSheet | null;
+  /** Edit muster cells from the Compare view (omit when the sheet is not editable). */
+  onSetCode?: (rowKey: string, date: string, code: string) => Promise<void>;
+  onSetEd?: (rowKey: string, date: string, edDays: number) => Promise<void>;
 }) {
   const session = useHasSupabaseSession();
   const viewFile = useFileViewer();
@@ -303,6 +311,29 @@ export function AttendanceCardSection({
         sheet={compareSheet ?? null}
         title={compare?.name ?? ""}
         cardOrder={rows.find((x) => x.id === compare?.id)?.check_summary?.order ?? null}
+        onSetCode={onSetCode}
+        onSetEd={onSetEd}
+        sheetTotal={(() => {
+          const cs = rows.find((x) => x.id === compare?.id)?.check_summary;
+          return cs?.sheet_total ?? cs?.duties ?? null;
+        })()}
+        onSaveSheetTotal={
+          canUpload && compare && !compare.id.startsWith("legacy:")
+            ? async (total) => {
+                const cur = rows.find((x) => x.id === compare.id)?.check_summary ?? {};
+                const res = await db
+                  .from("attendance_card_copies")
+                  .update({ check_summary: { ...cur, sheet_total: total } })
+                  .eq("id", compare.id)
+                  .select("id");
+                if (res.error || !res.data?.length) {
+                  toast.error(res.error?.message ?? "You don't have permission to save the sheet total");
+                  return;
+                }
+                await qc.invalidateQueries({ queryKey: qk });
+              }
+            : undefined
+        }
         onSaveOrder={
           canUpload && compare && !compare.id.startsWith("legacy:")
             ? async (codes) => {

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchForIds, fetchInChunks } from "@/lib/supabase-batch";
 
@@ -155,6 +156,7 @@ export async function generateFinalInvoice(args: GenerateFinalInvoiceArgs): Prom
   if (error) throw error;
   const row = (Array.isArray(data) ? data[0] : data) as GeneratedFinalInvoice | undefined;
   if (!row?.invoice_no) throw new Error("Invoice number could not be allocated");
+  celebrateApproval("invoice", row.invoice_no);
   return row;
 }
 

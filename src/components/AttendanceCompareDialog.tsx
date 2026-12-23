@@ -24,6 +24,8 @@ export type CompareSheetRow = {
   name: string;
   designation: string;
   reliever: boolean;
+  /** Reliever / extra-role line: Extra Duty only, no regular codes. */
+  edOnly?: boolean;
   /** date -> code shown on the sheet ("" = blank) */
   codes: Record<string, string>;
   /** date -> extra-duty days on that date */
@@ -41,11 +43,22 @@ export type CompareSheet = {
 
 type CardFile = { url: string; name: string; kind: "image" | "pdf" | "other" };
 
+/** Codes offered when a muster cell is edited here (same codes the main sheet saves). */
+const EDIT_CODES = ["P", "A", "WO", "HD", "L", "PH"] as const;
+const KEY_CODES: Record<string, string> = { p: "P", a: "A", w: "WO", h: "HD", l: "L" };
+
+/** Score between the client's sheet total and ours (owner 23-Dec): match / ours higher / ours lower. */
+export function compareScore(sheetTotal: number | null | undefined, ours: number) {
+  if (sheetTotal == null || !Number.isFinite(sheetTotal)) return { state: "unknown" as const, diff: 0 };
+  const diff = Math.round((ours - sheetTotal) * 100) / 100;
+  return { state: Math.abs(diff) < 0.005 ? ("match" as const) : diff > 0 ? ("over" as const) : ("under" as const), diff };
+}
+
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
 const WORKED = new Set(["P", "HD"]);
 
 /** Rows in the card's own sequence (employee IDs as they appear on the card); unknown people go last. */
-function orderLikeCard(rows: CompareSheetRow[], order: string[] | null | undefined) {
+export function orderLikeCard(rows: CompareSheetRow[], order: string[] | null | undefined) {
   if (!order?.length) return { rows, ordered: false };
   const pos = new Map<string, number>();
   order.forEach((code, i) => {
@@ -62,7 +75,7 @@ function orderLikeCard(rows: CompareSheetRow[], order: string[] | null | undefin
 }
 
 /**
- * Full-screen side-by-side review: the client's attendance card on the left, the attendance entered in the
+ * Full-screen review (owner 23-Dec): the client's attendance card on top, the attendance entered in the
  * system on the right, with the system rows in the same sequence as the card. The card is shown as stored
  * (image with zoom/rotate, or PDF); the right side is read-only and uses the page's own totals. People with
  * Attendance upload rights can fix the sequence once and save it on the card for every later comparison.
@@ -75,6 +88,10 @@ export function AttendanceCompareDialog({
   title,
   cardOrder,
   onSaveOrder,
+  onSetCode,
+  onSetEd,
+  sheetTotal,
+  onSaveSheetTotal,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -85,20 +102,32 @@ export function AttendanceCompareDialog({
   cardOrder?: string[] | null;
   /** Save a corrected sequence on the card (omit when the viewer may not edit). */
   onSaveOrder?: (codes: string[]) => Promise<void>;
+  /** Edit a muster cell from here (omit = read-only, e.g. approved sheet or no Edit right). */
+  onSetCode?: (rowKey: string, date: string, code: string) => Promise<void>;
+  /** Set the Extra Duty days on a cell (0 clears). */
+  onSetEd?: (rowKey: string, date: string, edDays: number) => Promise<void>;
+  /** Total duties written on the client's sheet (from the scan, or typed here). */
+  sheetTotal?: number | null;
+  onSaveSheetTotal?: (total: number | null) => Promise<void>;
 }) {
   const [zoom, setZoom] = useState(1);
   const [turns, setTurns] = useState(0);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   // Phones (owner 16-Dec): always card on top, muster below — side by side is unreadable there.
   const phone = useMobileApp();
-  const [split, setSplit] = useState(phone ? 42 : 50);
-  const [stackedPref, setStacked] = useState(false);
+  const [split, setSplit] = useState(phone ? 42 : 46);
+  // Owner 23-Dec: the client's sheet on top (it is landscape), our muster below.
+  const [stackedPref, setStacked] = useState(true);
   const stacked = phone || stackedPref;
   const [filter, setFilter] = useState("");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [isFull, setIsFull] = useState(false);
+  const [cell, setCell] = useState<{ key: string; date: string } | null>(null);
+  const [busyCell, setBusyCell] = useState<string | null>(null);
+  const [totalDraft, setTotalDraft] = useState<string | null>(null);
+  const canEdit = Boolean(onSetCode);
   const leftRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [leftW, setLeftW] = useState(800);
@@ -150,6 +179,61 @@ export function AttendanceCompareDialog({
     { p: 0, ed: 0, ph: 0, t: 0 },
   );
 
+  const typedTotal = totalDraft != null && totalDraft.trim() !== "" ? Number(totalDraft) : null;
+  const shownSheetTotal = totalDraft != null ? (Number.isFinite(typedTotal) ? typedTotal : null) : (sheetTotal ?? null);
+  const score = compareScore(shownSheetTotal, grand.t);
+
+  const rowByKey = useMemo(() => new Map((sheet?.rows ?? []).map((r) => [r.key, r])), [sheet]);
+  const run = async (key: string, date: string, fn: () => Promise<void>) => {
+    const id = `${key}|${date}`;
+    setBusyCell(id);
+    try {
+      await fn();
+    } finally {
+      setBusyCell((b) => (b === id ? null : b));
+    }
+  };
+  const setCode = (key: string, date: string, code: string) => {
+    const r = rowByKey.get(key);
+    if (!onSetCode || !r || r.edOnly) return;
+    void run(key, date, () => onSetCode(key, date, code));
+  };
+  const setEd = (key: string, date: string, days: number) => {
+    if (!onSetEd) return;
+    void run(key, date, () => onSetEd(key, date, days));
+  };
+  // Keyboard like the main sheet: P / A / W(O) / H(D) / L set the code, Delete clears, + adds a whole
+  // Extra Duty, arrows move.
+  const onGridKey = (e: React.KeyboardEvent) => {
+    if (!cell || !canEdit) return;
+    const k = e.key.toLowerCase();
+    const dates = sheet?.dates ?? [];
+    const di = dates.findIndex((d) => d.date === cell.date);
+    const ri = rows.findIndex((r) => r.key === cell.key);
+    const go = (r: number, d: number) => {
+      const row = rows[Math.max(0, Math.min(rows.length - 1, r))];
+      const dt = dates[Math.max(0, Math.min(dates.length - 1, d))];
+      if (row && dt) setCell({ key: row.key, date: dt.date });
+    };
+    if (KEY_CODES[k]) setCode(cell.key, cell.date, KEY_CODES[k]);
+    else if (k === "delete" || k === "backspace") setCode(cell.key, cell.date, "");
+    else if (k === "+" || k === "=") setEd(cell.key, cell.date, (rowByKey.get(cell.key)?.ed[cell.date] || 0) + 1);
+    else if (k === "arrowright") go(ri, di + 1);
+    else if (k === "arrowleft") go(ri, di - 1);
+    else if (k === "arrowdown") go(ri + 1, di);
+    else if (k === "arrowup") go(ri - 1, di);
+    else if (k === "escape") setCell(null);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const saveTotal = async () => {
+    if (totalDraft == null || !onSaveSheetTotal) return;
+    const v = totalDraft.trim() === "" ? null : Number(totalDraft);
+    if (v != null && !Number.isFinite(v)) return;
+    await onSaveSheetTotal(v);
+  };
+
   const reset = (o: boolean) => {
     if (!o) {
       setZoom(1);
@@ -158,6 +242,8 @@ export function AttendanceCompareDialog({
       setFilter("");
       setEditing(false);
       setDraft(null);
+      setCell(null);
+      setTotalDraft(null);
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     }
     onOpenChange(o);
@@ -212,6 +298,52 @@ export function AttendanceCompareDialog({
       window.addEventListener("pointerup", onUp);
     },
     [stacked],
+  );
+
+  const tone =
+    score.state === "match"
+      ? "border-emerald-500/60 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-100"
+      : score.state === "unknown"
+        ? "border-border bg-muted/50 text-foreground"
+        : "border-amber-500/60 bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-100";
+  // Live score (owner 23-Dec): client's sheet total vs ours, recalculated after every edit.
+  const scoreStrip = () => (
+    <div
+      data-compare-score={score.state}
+      className={`mb-1 flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-lg border px-3 py-1.5 text-sm ${tone}`}
+    >
+      <label className="flex items-center gap-1.5">
+        <span className="text-xs uppercase tracking-wide opacity-75">Client sheet</span>
+        <input
+          aria-label="Total duties on the client's sheet"
+          inputMode="decimal"
+          value={totalDraft ?? (sheetTotal != null ? fmt(sheetTotal) : "")}
+          placeholder="type total"
+          onChange={(e) => setTotalDraft(e.target.value)}
+          onBlur={() => void saveTotal()}
+          onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
+          readOnly={!onSaveSheetTotal}
+          className="h-8 w-20 rounded-md border border-input bg-background px-2 text-center text-base font-bold tabular-nums"
+        />
+      </label>
+      <span className="text-lg font-light opacity-60">vs</span>
+      <span className="flex items-center gap-1.5">
+        <span className="text-xs uppercase tracking-wide opacity-75">Ours</span>
+        <span data-compare-ours className="text-xl font-bold tabular-nums">{fmt(grand.t)}</span>
+      </span>
+      <span className="rounded-full bg-background/70 px-2.5 py-0.5 text-xs font-semibold">
+        {score.state === "match"
+          ? "✓ Matching"
+          : score.state === "unknown"
+            ? "Type the sheet's total to compare"
+            : `${score.diff > 0 ? "+" : ""}${fmt(score.diff)} ${score.diff > 0 ? "more in ours" : "less in ours"}`}
+      </span>
+      {canEdit ? (
+        <span className="text-[11px] opacity-70 max-sm:hidden">
+          Tap a cell to change it · keys P A W H L, + for Extra Duty, Delete to clear
+        </span>
+      ) : null}
+    </div>
   );
 
   const sideways = turns % 2 === 1;
@@ -369,9 +501,11 @@ export function AttendanceCompareDialog({
             title="Drag to resize · double-click to reset"
             className={`shrink-0 touch-none rounded bg-border hover:bg-primary/60 ${stacked ? "my-1 h-1.5 w-full cursor-row-resize" : "mx-1 w-1.5 cursor-col-resize"}`}
           />
+          {stacked ? scoreStrip() : null}
 
           {/* Right / bottom: attendance entered in the system */}
           <section className="flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border border-border">
+            {!stacked ? <div className="px-1 pt-1">{scoreStrip()}</div> : null}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 py-1.5">
               <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Entered in system · {sheet?.rows.length ?? 0} lines · {fmt(grand.t)} total days
@@ -408,7 +542,7 @@ export function AttendanceCompareDialog({
                 ) : null}
               </span>
             </div>
-            <div className="min-h-0 flex-1 overflow-auto">
+            <div className="min-h-0 flex-1 overflow-auto outline-none" tabIndex={canEdit ? 0 : undefined} onKeyDown={onGridKey}>
               <table className="border-collapse text-[11px] leading-tight">
                 <thead className="sticky top-0 z-10 bg-card">
                   <tr>
@@ -486,12 +620,26 @@ export function AttendanceCompareDialog({
                               : c
                                 ? "text-muted-foreground"
                                 : "";
+                        const id = `${r.key}|${d.date}`;
+                        const picked = cell?.key === r.key && cell.date === d.date;
                         return (
                           <td
                             key={d.date}
-                            className={`border border-border px-0.5 py-1 text-center ${tone} ${ed ? "bg-sky-50 dark:bg-sky-950/40" : ""}`}
+                            data-cell={id}
+                            onClick={canEdit ? () => setCell(picked ? null : { key: r.key, date: d.date }) : undefined}
+                            className={`relative border border-border px-0.5 py-1 text-center ${tone} ${ed ? "bg-sky-50 dark:bg-sky-950/40" : ""} ${canEdit ? "cursor-pointer hover:bg-primary/10" : ""} ${picked ? "outline outline-2 -outline-offset-2 outline-primary" : ""} ${busyCell === id ? "animate-pulse opacity-60" : ""}`}
                           >
                             {label}
+                            {picked ? (
+                              <CellPicker
+                                edOnly={Boolean(r.edOnly)}
+                                ed={ed}
+                                code={c}
+                                onCode={(code) => setCode(r.key, d.date, code)}
+                                onEd={onSetEd ? (days) => setEd(r.key, d.date, days) : undefined}
+                                onClose={() => setCell(null)}
+                              />
+                            ) : null}
                           </td>
                         );
                       })}
@@ -526,5 +674,56 @@ export function AttendanceCompareDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Small menu under a picked cell: the sheet's codes and Extra Duty, saved straight away. */
+function CellPicker({
+  edOnly,
+  ed,
+  code,
+  onCode,
+  onEd,
+  onClose,
+}: {
+  edOnly: boolean;
+  ed: number;
+  code: string;
+  onCode: (code: string) => void;
+  onEd?: (days: number) => void;
+  onClose: () => void;
+}) {
+  const btn = "h-7 min-w-[2.25rem] rounded-md border border-border bg-background px-1.5 text-xs font-semibold hover:bg-muted";
+  return (
+    <div
+      role="menu"
+      onClick={(e) => e.stopPropagation()}
+      className="absolute left-1/2 top-full z-30 mt-1 flex w-max -translate-x-1/2 flex-col gap-1 rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-xl"
+    >
+      {!edOnly ? (
+        <div className="flex gap-1">
+          {EDIT_CODES.map((c) => (
+            <button key={c} type="button" role="menuitem" className={`${btn} ${code === c ? "bg-primary text-primary-foreground" : ""}`} onClick={() => { onCode(c); onClose(); }}>
+              {c}
+            </button>
+          ))}
+          <button type="button" role="menuitem" className={btn} onClick={() => { onCode(""); onClose(); }}>
+            Clear
+          </button>
+        </div>
+      ) : (
+        <div className="px-1 text-[11px] text-muted-foreground">Reliever line — Extra Duty only</div>
+      )}
+      {onEd ? (
+        <div className="flex items-center gap-1">
+          <span className="px-1 text-[11px] text-muted-foreground">Extra Duty</span>
+          {[0, 0.5, 1, 2].map((v) => (
+            <button key={v} type="button" role="menuitem" className={`${btn} ${Math.abs(ed - v) < 1e-6 ? "bg-sky-600 text-white" : ""}`} onClick={() => { onEd(v); onClose(); }}>
+              {v === 0 ? "None" : fmt(v)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

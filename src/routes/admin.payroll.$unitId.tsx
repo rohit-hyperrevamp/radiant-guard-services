@@ -1,4 +1,5 @@
 import { computePayrollUnitRows, prefetchPayrollUnit, takePayrollPrefetch, type PayrollPrefetchSlot } from "@/lib/payroll-engine";
+import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { isBillingAddOn, isPlacedAsOrdinaryLine } from "@/lib/contract-billing-addons";
 import { TempIdNotice } from "@/components/TempIdNotice";
 import { InvoiceAttendanceCard } from "@/components/AttendanceCardSection";
@@ -479,6 +480,7 @@ function PayrollUnitPage() {
     },
     onSuccess: (_d, vars) => {
       queryClient.invalidateQueries({ queryKey: runQK });
+      if (vars.status === "approved") celebrateApproval("payroll");
       toast.success(
         vars.status === "submitted" ? "Payroll submitted for approval" :
         vars.status === "approved" ? "Payroll approved" :

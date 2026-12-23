@@ -1,4 +1,5 @@
 import { codesWithPhValue, topUpBaseFor, topUpWithRoles, type TopUpCode, type TopUpEntry, type TopUpRole } from "@/lib/weekly-off-top-up";
+import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { isDutyHours, normShift } from "@/lib/shift-resources";
 import { computeAttendanceTotals, type AttendanceCodeLike, type AttendanceEntryLike } from "@/lib/payroll-calc";
 import { TempIdNotice } from "@/components/TempIdNotice";
@@ -1383,6 +1384,7 @@ function MusterRollPage() {
     onSuccess: (_d, vars) => {
       queryClient.invalidateQueries({ queryKey: sheetQK });
       queryClient.invalidateQueries({ queryKey: payrollRunQK });
+      if (vars.status === "approved") celebrateApproval("attendance", unit?.name ?? undefined);
       toast.success(
         vars.status === "submitted"
           ? "Submitted for approval"
@@ -3104,6 +3106,9 @@ function MusterRollPage() {
   const autoReadRef = useRef(false);
   /** Files behind the current scan, kept as the attendance card once the sheet is read. */
   const scanSourceRef = useRef<File[]>([]);
+  // Sheet sequence (employee IDs in printed order) and the totals printed on it, gathered page by
+  // page while a scan is read and kept on the attendance card for Compare (owner 23-Dec).
+  const scanCheckRef = useRef<{ order: string[]; total: number; counted: boolean }>({ order: [], total: 0, counted: false });
   const [useCleaned, setUseCleaned] = useState(true);
 
   // ---- Reading progress (keeps running after the dialog is closed) ----
@@ -3330,7 +3335,11 @@ function MusterRollPage() {
         );
       }
       if (!files.length) return false;
+      const check = scanCheckRef.current;
       await replaceAttendanceCard({
+        checkSummary: check.order.length
+          ? { order: check.order, people: check.order.length, sheet_total: check.counted ? roundDutyDays(check.total) : null }
+          : null,
         unitId,
         periodStart,
         periodEnd,
@@ -3393,6 +3402,7 @@ function MusterRollPage() {
       return;
     }
     const summaries: string[] = [];
+    scanCheckRef.current = { order: [], total: 0, counted: false };
     try {
       for (let i = 0; i < pages.length; i++) {
         setScanStep({ index: i + 1, total: pages.length });
@@ -4009,6 +4019,20 @@ function MusterRollPage() {
       const stillUnmatched = Math.max(0, result.unmatched_names.length - auto.people);
       const nameMismatchAll = [...musterNameMismatches, ...auto.nameMismatches];
       const summary = `${confidentCount + auto.cells} cell${confidentCount + auto.cells === 1 ? "" : "s"} auto-filled · ${uncertainCount + auto.flagged} flagged for review${nameMismatchAll.length ? ` · ${nameMismatchAll.length} name${nameMismatchAll.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}${totalsMismatchPairs.size ? ` · ${totalsMismatchPairs.size} row${totalsMismatchPairs.size === 1 ? "" : "s"} marked for totals review` : ""}${auto.mapped ? ` · mapped ${auto.mapped} employee${auto.mapped === 1 ? "" : "s"} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${stillUnmatched ? ` · ${stillUnmatched} unmatched row${stillUnmatched === 1 ? "" : "s"}` : ""}`;
+      {
+        const chk = scanCheckRef.current;
+        for (const n of result.sheet_names ?? []) {
+          const code = candidatesById.get(n.candidate_id)?.emp.employee_code ?? n.code ?? null;
+          if (code && !chk.order.includes(code)) chk.order.push(code);
+        }
+        for (const r of result.row_summaries ?? []) {
+          const t = r.t_days ?? (r.p_days != null ? r.p_days + (r.ot_days ?? 0) : null);
+          if (t != null && Number.isFinite(t)) {
+            chk.total += t;
+            chk.counted = true;
+          }
+        }
+      }
       setOcrSummary(summary);
       setUploadReadyToContinue(true);
       void keepScanAsCard({ quiet: true });
@@ -5266,6 +5290,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           name: mr.emp.full_name || "",
           designation: mr.designationName || "",
           reliever: Boolean(mr.reliever),
+          edOnly: edOnlyLine,
           codes,
           ed,
           present: t.pDays,
@@ -5277,6 +5302,32 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     return { dates, rows };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [musterRows, periodCells, entryMap, phExcluded]);
+
+  // Compare view edits (owner 23-Dec): the same saves as the main sheet, one cell at a time.
+  const compareEditable = editable && !invoiceLock;
+  const compareSetCode = async (rowKey: string, date: string, code: string) => {
+    await applyCodeToCells([`${rowKey}|${date}`], code, true);
+  };
+  const compareSetEd = async (rowKey: string, date: string, edDays: number) => {
+    const row = findRow(rowKey);
+    if (!row) return;
+    const touched = [row.candidateId];
+    try {
+      const write = prepareEntryWrite(
+        row.candidateId,
+        row.designationId,
+        [{ entry_date: date, code: entryMap.get(`${row.key}|${date}`)?.code ?? "", ot_hours: roundDutyDays(edDays) }],
+        { variant: row.variant },
+      );
+      if (!write) return;
+      const { saved } = await saveEntryWrites([write]);
+      await applySavedEntries(saved, touched);
+      toast.success(edDays > 0 ? `Extra Duty ${edDays} saved` : "Extra Duty cleared");
+    } catch (e) {
+      refreshEntriesForCandidates(touched);
+      toast.error(saveErrorMessage(e));
+    }
+  };
 
   const handleExportAttendance = () => {
     const rows: Array<Record<string, unknown>> = [];
@@ -6279,6 +6330,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           periodStart={periodStart}
           periodEnd={periodEnd}
           compareSheet={compareSheet}
+          onSetCode={compareEditable ? compareSetCode : undefined}
+          onSetEd={compareEditable ? compareSetEd : undefined}
         />
       ) : null}
 

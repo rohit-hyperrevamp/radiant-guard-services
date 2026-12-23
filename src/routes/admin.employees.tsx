@@ -1,4 +1,5 @@
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
+import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { normShift } from "@/lib/shift-resources";
 import { matchesSearch as matchesSearchText, buildSearchHay, compileSearch, type SearchHay, rankBySearch } from "@/lib/search-match";
 import { EmployeeRowActions } from "@/components/EmployeeRowActions";
@@ -4077,6 +4078,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         toast.success(`Approved — awaiting ${data.foName || "Field Officer"} to issue assets`);
       } else {
         toast.success(`Approved — ${data?.employee_code ?? "Employee code assigned"}`);
+        celebrateApproval("employee", data?.employee_code ? `Employee ID ${data.employee_code}` : undefined);
       }
       qc.invalidateQueries({ queryKey: QK });
     },
@@ -7149,6 +7151,7 @@ function CandidateWizard({
     if (cidForBranch && mode === "employee") await syncEmployeeWages(cidForBranch);
 
     toast.success(successMsg);
+    if (!editing && createdCandidateId) celebrateApproval("employee");
     const idForCache = editing?.id ?? createdCandidateId;
     if (idForCache) {
       const patch = { ...(payload as unknown as Record<string, unknown>), id: idForCache };
