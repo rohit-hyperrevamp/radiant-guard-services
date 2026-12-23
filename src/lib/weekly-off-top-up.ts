@@ -40,6 +40,11 @@ export type TopUpRole = {
    * L&T December MIS) — see `fillPostsFirst`. Off = the older Fixed 26 rule.
    */
   fillPosts?: boolean;
+  /**
+   * Invoice only (owner 23-Dec): OT that fits inside the post's days is billed as a regular duty.
+   * Payroll and the attendance sheet leave it off, so OT marked on the muster is always paid as OT.
+   */
+  otAsPresent?: boolean;
 };
 
 export type WeeklyOffCredit = {
@@ -304,7 +309,9 @@ export function topUpRoles(
     if (!did || base == null) continue;
     const cur = roles.get(did);
     const fillPosts = Boolean(cur?.fillPosts) || fill.has(String(r[dayBaseColumn] ?? ""));
-    roles.set(did, { base, posts: (cur?.posts ?? 0) + Math.max(0, Number(r.quantity) || 0), ...(fillPosts ? { fillPosts: true } : {}) });
+    // OT is counted as a regular duty only on the invoice (billing days), never in payroll.
+    const otAsPresent = fillPosts && dayBaseColumn === "billing_day_base_id";
+    roles.set(did, { base, posts: (cur?.posts ?? 0) + Math.max(0, Number(r.quantity) || 0), ...(fillPosts ? { fillPosts: true } : {}), ...(otAsPresent ? { otAsPresent: true } : {}) });
   }
   for (const [did, r] of roles) if (r.posts < 1) roles.set(did, { ...r, posts: 1 });
   return roles;
@@ -452,6 +459,9 @@ export function fillPostsFirst<E extends TopUpEntry>(
     let capLeft = base * posts;
     let creditsLeft = perPost * posts;
     for (const g of ranked) {
+      // Payroll / attendance sheet (owner 23-Dec): every guard is paid on his own — his Present days
+      // stay Present up to the post's days, the rest is OT. Only the invoice fills the posts in turn.
+      if (!role.otAsPresent) { capLeft = base; creditsLeft = perPost; }
       const duties = g.present + g.ph + g.ot;
       const wholePeriod = g.regular && dates.every((d) => isSunday(d) || g.duty.has(d) || g.off.has(d));
       let credit = 0;
@@ -476,7 +486,7 @@ export function fillPostsFirst<E extends TopUpEntry>(
           present = r4(present - v);
           if (present <= targetPresent + 1e-9) break;
         }
-      } else if (present < targetPresent - 1e-9) {
+      } else if (role.otAsPresent && present < targetPresent - 1e-9) {
         let need = r4(targetPresent - present);
         const earliest = [...g.list].sort((a, b) => -latestFirst(a, b));
         // An OT-only day (reliever day, worked weekly off) becomes a Present day.

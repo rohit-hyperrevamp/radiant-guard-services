@@ -296,10 +296,13 @@ describe("Sunday credit is not used up by extra cover (owner 22-Dec, CLI4311)", 
 // Client MIS rule for "Days minus 4 — 5th Sunday as P" (owner 23-Dec, L&T December MIS).
 describe("Days minus 4 — posts filled first (client MIS rule)", () => {
   const CODES_PH = [...CODES, { code: "PH", counts_as_present: false, is_paid: true, day_value: 1 }];
-  const fill = (posts = 1) => new Map([[ROLE, { base: 26, posts, fillPosts: true }]]);
+  // Invoice (billing days): OT inside the post's days is billed as a regular duty.
+  const fill = (posts = 1, otAsPresent = true) => new Map([[ROLE, { base: 26, posts, fillPosts: true, ...(otAsPresent ? { otAsPresent: true } : {}) }]]);
   const SUNDAYS = DEC.filter(sun);
   const e = (cid: string, d: string, code: string, ot = 0, reliever = false): TopUpEntry => ({ candidate_id: cid, entry_date: d, code, ot_hours: ot, designation_id: ROLE, is_reliever: reliever });
   const run = (entries: TopUpEntry[], posts = 1) => topUpWithRoles(entries, { periodDates: DEC, codes: CODES_PH, roles: fill(posts) });
+  /** Payroll / attendance sheet: OT is paid as marked. */
+  const runPayroll = (entries: TopUpEntry[], posts = 1) => topUpWithRoles(entries, { periodDates: DEC, codes: CODES_PH, roles: fill(posts, false) });
   const tot = (cid: string, entries: TopUpEntry[]) => {
     const t = computeAttendanceTotals(cid, DEC, entries.filter((x) => x.candidate_id === cid) as never, CODES_PH as never);
     return { p: t.pDays + t.phDays, ot: t.otDays };
@@ -370,5 +373,42 @@ describe("Days minus 4 — posts filled first (client MIS rule)", () => {
     const m = topUpRoles(res, bases, "payroll_day_base_id", 30);
     expect(m.get(ROLE)).toEqual({ base: 26, posts: 1, fillPosts: true });
     expect(m.get("other")?.fillPosts).toBeUndefined();
+    // The invoice (billing days) also counts OT inside the post's days as regular duty.
+    const b = topUpRoles([{ designation_id: ROLE, quantity: 1, billing_day_base_id: "m4" }], bases, "billing_day_base_id", 30);
+    expect(b.get(ROLE)).toEqual({ base: 26, posts: 1, fillPosts: true, otAsPresent: true });
+  });
+
+  // Owner 23-Dec (CLI4213 Kamrej): OT marked on the muster is paid as OT; only the invoice fills the post to 26.
+  it("CLI4213: payroll pays OT as marked, the invoice fills the post to 26 first", () => {
+    // Saved muster: 16 P, WO on 22-Nov, worked weekly offs (WO + OT) on 29-Nov, 6, 13, 20-Dec; reliever 9 OT on 3–12 Dec.
+    const P16 = ["2026-11-21", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"];
+    const reg = [...P16.map((d) => e("g1", d, "P")), e("g1", "2026-11-22", "WO"), ...["2026-11-29", "2026-12-06", "2026-12-13", "2026-12-20"].map((d) => e("g1", d, "WO", 1))];
+    const rel = DEC.filter((d) => d >= "2026-12-03" && d <= "2026-12-12" && !sun(d)).map((d) => e("r1", d, "", 1, true));
+    const entries = [...reg, ...rel];
+    expect(tot("g1", entries)).toEqual({ p: 16, ot: 4 });
+    expect(tot("r1", entries)).toEqual({ p: 0, ot: 9 });
+    const pay = runPayroll(entries);
+    expect(pay.asPresent).toHaveLength(0);
+    expect(tot("g1", pay.entries)).toEqual({ p: 16, ot: 4 });
+    expect(tot("r1", pay.entries)).toEqual({ p: 0, ot: 9 });
+    const inv = run(entries);
+    expect(tot("g1", inv.entries)).toEqual({ p: 20, ot: 0 });
+    expect(tot("r1", inv.entries)).toEqual({ p: 6, ot: 3 });
+  });
+
+  it("payroll: a second guard's own Present days stay Present (CLI4171: 29 P + 21 P on one post)", () => {
+    const a = DEC.filter((d) => d !== "2026-11-22").map((d) => e("g1", d, "P"));
+    const b = DEC_WORK.slice(0, 21).map((d) => e("g2", d, "P"));
+    const pay = runPayroll([...a, ...b]);
+    expect(tot("g1", pay.entries)).toEqual({ p: 26, ot: 3 });
+    expect(tot("g2", pay.entries)).toEqual({ p: 21, ot: 0 });
+    // The invoice fills the one post first: the second guard's days are billed as OT.
+    const inv = run([...a, ...b]);
+    expect(tot("g2", inv.entries)).toEqual({ p: 0, ot: 21 });
+  });
+
+  it("payroll: a guard above the post's days still has the extra Present paid as OT", () => {
+    const r = runPayroll([...fullMonth("g1", "P")]);
+    expect(tot("g1", r.entries)).toEqual({ p: 26, ot: 4 });
   });
 });
