@@ -1034,6 +1034,29 @@ function MusterRollPage() {
       return [];
     }
   };
+  // Owner 23-Dec: a scanned row saved to the wrong person moves, every day of it, to the right one.
+  const movePersonAttendance = async (fromId: string, toId: string) => {
+    try {
+      const { data, error } = await supabase.rpc("attendance_move_person" as never, {
+        _unit_id: unitId,
+        _period_start: periodStart,
+        _period_end: periodEnd,
+        _from: fromId,
+        _to: toId,
+      } as never);
+      if (error) throw error;
+      setManualRosterIds((prev) => new Set(prev).add(toId));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: entriesQK }),
+        queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] }),
+        queryClient.invalidateQueries({ queryKey: nameMismatchQK }),
+      ]);
+      toast.success(`Moved ${Number(data) || 0} day${Number(data) === 1 ? "" : "s"} to the chosen employee`);
+    } catch (e) {
+      toast.error(errorText(e, "Could not move the attendance").replace(/^MOVE_CLASH:\s*/, ""));
+      throw e;
+    }
+  };
   const clearNameFlag = async (id: string) => {
     try {
       await clearNameMismatch(id);
@@ -6670,6 +6693,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                           info={nameMismatchByCandidate.get(mr.candidateId)!}
                           canClear={editable}
                           onClear={clearNameFlag}
+                          onMove={editable && !invoiceLock ? (to) => movePersonAttendance(mr.candidateId, to) : undefined}
                         />
                       ) : undefined,
                     },
@@ -7146,6 +7170,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                                   info={nameMismatchByCandidate.get(mr.candidateId)!}
                                   canClear={editable}
                                   onClear={clearNameFlag}
+                                  onMove={editable && !invoiceLock ? (to) => movePersonAttendance(mr.candidateId, to) : undefined}
                                 />
                               ) : null}
                               <EmployeeSitesPopover

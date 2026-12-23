@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
+import { EmployeePicker } from "@/components/EmployeePicker";
 
 export type NameMismatchInfo = {
   id: string;
@@ -20,12 +21,17 @@ export function NameMismatchFlag({
   info,
   canClear,
   onClear,
+  onMove,
 }: {
   info: NameMismatchInfo;
   canClear: boolean;
   onClear: (id: string) => Promise<void>;
+  /** Move every day of this row to another employee (owner 23-Dec); omit when the sheet is locked. */
+  onMove?: (toCandidateId: string) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [target, setTarget] = useState("");
   const [open, setOpen] = useState(false);
   const idDiffers =
     !!info.sheet_code &&
@@ -74,11 +80,50 @@ export function NameMismatchFlag({
             ? "The name on the sheet matched this employee, but the sheet shows another ID. The days were saved here — check the sheet."
             : "The days were saved to the Radiant employee who owns this ID. Check the sheet: if it is the same person, clear the mark; if not, move the days to the right employee."}
         </p>
-        {canClear ? (
-          <div className="flex justify-end gap-2">
-            <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
-              Check later
-            </Button>
+        {canClear && onMove ? (
+          moving ? (
+            <div className="space-y-2 rounded-md border border-border p-2">
+              <div className="text-xs font-medium">
+                Move this row's attendance to{info.sheet_name ? ` (sheet says "${info.sheet_name}")` : ""}:
+              </div>
+              <EmployeePicker value={target} onChange={setTarget} placeholder="Search name or employee ID" activeOnly />
+              <div className="flex justify-end gap-2">
+                <Button size="sm" variant="outline" onClick={() => { setMoving(false); setTarget(""); }}>
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={!target || busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await onMove(target);
+                      setOpen(false);
+                      setMoving(false);
+                      setTarget("");
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  {busy ? "Moving…" : "Move attendance"}
+                </Button>
+              </div>
+            </div>
+          ) : null
+        ) : null}
+        {canClear && !moving ? (
+          <div className="flex flex-wrap justify-end gap-2">
+            {onMove ? (
+              <Button size="sm" variant="outline" onClick={() => setMoving(true)}>
+                Change employee
+              </Button>
+            ) : null}
+            {!onMove ? (
+              <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
+                Check later
+              </Button>
+            ) : null}
             <Button
               size="sm"
               disabled={busy}
