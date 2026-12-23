@@ -347,6 +347,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "w_payroll_coverage", label: "Payroll coverage", path: "", icon: LayoutDashboard },
       { key: "w_invoice_coverage", label: "Invoice coverage", path: "", icon: LayoutDashboard },
       { key: "w_profitability", label: "Profitability", path: "", icon: LayoutDashboard },
+      { key: "w_invoice_payments", label: "Invoice payments & real invoice pending (needs Invoice access)", path: "", icon: LayoutDashboard },
       { key: "w_duty_shortfall", label: "Sites short on duty (10% or more below agreement)", path: "", icon: LayoutDashboard },
       { key: "w_rate_revisions", label: "Rate revisions & arrears (in progress, arrears to settle)", path: "", icon: LayoutDashboard },
       { key: "w_commercial", label: "Invoice & profit figures on dashboards (Leadership only by default)", path: "", icon: LayoutDashboard },

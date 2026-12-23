@@ -5,6 +5,7 @@ import { DepartmentTeamCard } from '@/components/DepartmentTeamCard';
 import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
 import { readDashboardFinance } from "@/lib/finance-summary-read";
 import { DutyShortfallCard } from "@/components/DutyShortfallCard";
+import { InvoicePaymentBoard } from "@/components/InvoicePaymentBoard";
 import { RateRevisionBoard } from "@/components/RateRevisionBoard";
 import { TeamOverview, pfEsicDue } from "@/components/dashboard/TeamOverview";
 import { HrMonthCard, useClientPayDates } from "@/components/HrExecutiveDashboard";
@@ -444,7 +445,7 @@ function DashboardPage() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
-  const { can, canSub, canWidget, canExplicit, isLoading: permsLoading, roleKey, isSuperAdmin } = useCurrentPermissions();
+  const { can, canSub, canWidget, canExplicit, canAction, isLoading: permsLoading, roleKey, isSuperAdmin } = useCurrentPermissions();
   // Notification link "/admin/dashboard?arrears=<site>" opens that client's arrears screen.
   const arrearsParam = useRouterState({ select: (st) => {
     const v = (st.location.search as Record<string, unknown>).arrears;
@@ -1529,6 +1530,7 @@ function DashboardPage() {
           </div>
 
           {teamOverview && <TeamOverview team={teamOverview} stages={data ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} />}
+          {!opsFocus && can("invoice") && (canSeeCommercial || canAction("invoice", "finalise", "edit")) && canWidget("invoice_payments") && <LazyMount minHeight={260}><InvoicePaymentBoard /></LazyMount>}
           {!opsFocus && !teamOverview && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}

@@ -4,13 +4,15 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ThumbsUp } from "lucide-react";
 
 /** What was just completed (owner 23-Dec): attendance / payroll approved, invoice generated, employee created. */
-export type ApprovalCelebrationKind = "attendance" | "payroll" | "invoice" | "employee";
+export type ApprovalCelebrationKind = "attendance" | "payroll" | "invoice" | "employee" | "payment" | "request";
 
 const LABELS: Record<ApprovalCelebrationKind, string> = {
   attendance: "Approved",
   payroll: "Approved",
   invoice: "Generated",
   employee: "Created",
+  payment: "Paid",
+  request: "Approved",
 };
 
 type Detail = { kind: ApprovalCelebrationKind; sub?: string };

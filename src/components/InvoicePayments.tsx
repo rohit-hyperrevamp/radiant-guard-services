@@ -13,6 +13,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { openFileInViewer } from "@/components/FileViewer";
 import { INVOICE_PAYMENTS_QK, paymentStatus, useInvoicePayments, type InvoicePayment, type PaymentStatus } from "@/lib/invoice-payments";
 import { logActivity } from "@/lib/activity-log";
+import { notifyApprovers } from "@/lib/notifications";
+import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { cn } from "@/lib/utils";
 
 const BUCKET = "invoice-payments";
@@ -22,9 +24,15 @@ const todayIst = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as unknown as { rpc: (fn: string, args?: Record<string, unknown>) => any };
 
-/** Small pill for registers: Paid ✓ / Part paid / nothing when unpaid. */
+/** Small pill for registers: Paid ✓ / Part paid / Payment pending. */
 export function PaymentBadge({ status }: { status: PaymentStatus | null | undefined }) {
-  if (!status || status.state === "unpaid") return null;
+  if (!status) return null;
+  if (status.state === "unpaid")
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+        Payment pending
+      </span>
+    );
   return status.state === "paid" ? (
     <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">
       <CheckCircle2 className="h-3 w-3" /> Paid
@@ -133,6 +141,15 @@ function RecordPaymentDialog({ finalInvoiceId, arrearsInvoiceId, invoiceNo, due,
     setBusy(false);
     if (error) { void supabase.storage.from(BUCKET).remove([path]); return toast.error(error.message); }
     void logActivity({ module: "Invoice", action: "create", entityType: "invoice_payments", entityId: String(data ?? ""), entityLabel: `Payment received · ${invoiceNo}`, details: { amount: Number(amount), tds: Number(tds) || 0, on } });
+    if (covers || closeShort) {
+      celebrateApproval("payment");
+      // Finance and leadership (Invoice approvers) hear that the invoice is closed.
+      void notifyApprovers({
+        moduleKey: "invoice", type: "invoice_paid", title: `Paid — complete · ${invoiceNo}`,
+        message: `The client's payment for invoice ${invoiceNo} is complete.`, link: "/admin/invoice",
+        entityType: "invoice_payments", entityId: String(data ?? ""),
+      }).catch(() => undefined);
+    }
     toast.success(covers || closeShort ? "Payment saved — invoice complete" : "Payment saved");
     onSaved();
   }

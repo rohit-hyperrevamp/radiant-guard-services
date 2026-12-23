@@ -1,3 +1,4 @@
+import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 // Deal-page dialogs. Each one is a single step of the deal with one obvious button; every save is
 // one crm_* database call so nothing is left half done.
@@ -757,6 +758,7 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
     onSuccess: (res) => {
       // The deal page first (stage, contract card, next step), then everything else the approval switched on.
       void qc.invalidateQueries({ queryKey: ["crm"] }).then(() => qc.invalidateQueries());
+      if (res === "approved" || res === "next_step") celebrateApproval("request");
       toast.success(res === "approved" ? "Approved — the contract is live and recruitment has the openings" : res === "next_step" ? "Approved — sent to the next approver" : "Sent back to the rep");
       onClose();
     },

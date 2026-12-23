@@ -1,3 +1,4 @@
+import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { ContractOverview, approvalContractIds } from "@/components/sales/ContractOverview";
 import { RevisionApprovalSummary, RevisionAskSummary } from "@/components/sales/RevisionApprovalSummary";
@@ -272,6 +273,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
     setBusy(false);
     if (error) { toast.error(error.message); return; }
     void logActivity({ module: "Approvals", action: decision, entityType: "approval_request", entityId: r.id, entityLabel: r.title, details: { note: note.trim(), result: data } });
+    if (decision === "approve") celebrateApproval("request");
     toast.success(data === "next_step" ? "Approved — sent to the next approver" : `Request ${data}`);
     void qcDialog.invalidateQueries({ queryKey: PENDING_QK });
     onChanged(); onClose();
