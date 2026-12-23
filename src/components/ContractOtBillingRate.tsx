@@ -5,10 +5,19 @@ import { fmtDate } from "@/lib/crm";
 
 export type ContractOtRule = { from: string; divisor: number };
 
+/** The rule as typed on the contract form, before it is saved (null = no rule). */
+export function contractOtRuleOf(from: string | null | undefined, divisor: string | number | null | undefined): ContractOtRule | null {
+  const n = Number(divisor);
+  return from && n > 0 ? { from: String(from).slice(0, 10), divisor: n } : null;
+}
+
 /** The contract's "OT per hour = day rate ÷ N" setting behind a saved role (null = the role's own OT rate bills). */
 export function useContractOtRule(resourceId: string | null | undefined): ContractOtRule | null {
   const { data } = useQuery({
     queryKey: ["contract-ot-rule", resourceId],
+    // Always the contract as saved now, never a remembered copy.
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     enabled: !!resourceId && /^[0-9a-f-]{36}$/i.test(resourceId),
     queryFn: async () => {
       const { data: row, error } = await supabase
@@ -18,8 +27,7 @@ export function useContractOtRule(resourceId: string | null | undefined): Contra
         .maybeSingle();
       if (error) throw error;
       const c = (row as { client_contracts?: { invoice_ot_invoice_from?: string | null; invoice_ot_hour_divisor?: number | null } | null } | null)?.client_contracts;
-      const divisor = Number(c?.invoice_ot_hour_divisor);
-      return c?.invoice_ot_invoice_from && divisor > 0 ? { from: String(c.invoice_ot_invoice_from).slice(0, 10), divisor } : null;
+      return contractOtRuleOf(c?.invoice_ot_invoice_from, c?.invoice_ot_hour_divisor);
     },
   });
   return data ?? null;
