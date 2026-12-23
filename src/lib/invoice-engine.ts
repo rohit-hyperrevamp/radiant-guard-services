@@ -754,7 +754,11 @@ function invoiceLineMathBase(r: InvoiceLineInput, ctx: InvoiceMathContext) {
     ? billingDays > 0 && shiftHours > 0 ? contracted / billingDays / shiftHours : 0
     : billingDays > 0 ? contracted / billingDays : 0;
   const rateComponents = (r.resource as { rawComponents?: { name?: unknown; amount?: unknown; includeInOt?: unknown }[] } | null)?.rawComponents ?? r.resource?.components ?? [];
-  const extraDutyRate = invoiceExtraDutyRate(rateComponents, {
+  // Contract "OT per hour = day rate ÷ N": the client pays each OT hour at the unrounded day rate ÷ N.
+  const contractOtRate = invoiceSplit.otHourDivisor && billingDays > 0 && contracted > 0
+    ? (contracted / billingDays / invoiceSplit.otHourDivisor) * shiftHours
+    : null;
+  const extraDutyRate = contractOtRate ?? invoiceExtraDutyRate(rateComponents, {
     monthlyBilling: contracted,
     billingDays,
     edRateFormula: r.resource?.invoiceEdRateFormula ?? null,
@@ -767,6 +771,7 @@ function invoiceLineMathBase(r: InvoiceLineInput, ctx: InvoiceMathContext) {
   // A contract role with a genuine hourly ED rate (unless the contract shows it as days) or the role's
   // "Price Extra Duty per hour" switch prices ED per hour by default.
   const hourlyEdRole =
+    contractOtRate != null ||
     (r.resource?.invoiceEdPerHour === true && extraDutyRate != null) ||
     (r.resource?.otBasis === "hourly" && extraDutyRate != null && invoiceSplit.hourlyEdAsDays !== true);
   // The contract's "Extra Duty rate shown as" choice (per day / per hour) decides the line's unit; without a

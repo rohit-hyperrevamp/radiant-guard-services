@@ -45,7 +45,7 @@ export type GuardMisSection = { bundleName: string; bundleState: string; kind: "
  * card's invoice, and the duties of the separate OT invoice on the same guard's line when that card is chosen.
  * A guard with two different rates at one branch keeps a line per rate. Amounts are the invoice engine's.
  */
-export function guardMisSections(inputs: GuardMisInput[]): GuardMisSection[] {
+export function guardMisSections(inputs: GuardMisInput[], client = ""): GuardMisSection[] {
   const r4 = (n: number) => Math.round(n * 10000) / 10000;
   const sections: GuardMisSection[] = [];
   const sectionOfUnit = new Map<string, GuardMisSection>();
@@ -87,11 +87,12 @@ export function guardMisSections(inputs: GuardMisInput[]): GuardMisSection[] {
     if (own.lines.length) sections.push(own);
   }
   for (const s of sections) {
-    s.lines.sort((a, b) => a.branch.localeCompare(b.branch) || Number(!a.candidateId) - Number(!b.candidateId) || Number(b.regular) - Number(a.regular) || b.workingDays - a.workingDays || a.name.localeCompare(b.name));
+    s.lines.sort((a, b) => misBranchName(a.branch, client).localeCompare(misBranchName(b.branch, client)) || a.unitId.localeCompare(b.unitId) || Number(!a.candidateId) - Number(!b.candidateId) || Number(b.regular) - Number(a.regular) || b.workingDays - a.workingDays || a.name.localeCompare(b.name));
   }
-  // State by state, the PO (regular) branches before the additional ones, a stand-alone OT card last.
+  // State by state in the cards' own order; in a state the regular (PO) invoices together, then the additional ones, a stand-alone OT card last.
+  const states = [...new Set(inputs.map((g) => g.bundleState))];
   const rank = (s: GuardMisSection) => (s.kind === "ot" ? 2 : isAdditional(s.bundleName) ? 1 : 0);
-  return sections.sort((a, b) => a.bundleState.localeCompare(b.bundleState) || rank(a) - rank(b) || a.bundleName.localeCompare(b.bundleName));
+  return sections.sort((a, b) => states.indexOf(a.bundleState) - states.indexOf(b.bundleState) || rank(a) - rank(b) || a.bundleName.localeCompare(b.bundleName));
 }
 
 /**
@@ -163,7 +164,7 @@ const BOX = { left: thin, right: thin, top: thin, bottom: thin };
 
 export function guardMisWorkbook(XLSX: typeof import("xlsx-js-style"), args: { client: string; entity: string; inputs: GuardMisInput[] }): WorkBook {
   const { client, entity, inputs } = args;
-  const sections = guardMisSections(inputs);
+  const sections = guardMisSections(inputs, client);
   // Extra Duty billed inside the main invoice (no separate OT invoice) needs its own columns; otherwise the sheet is the client's 28 columns.
   const withEd = sections.some((s) => s.lines.some((l) => l.edDays > 0));
   const cols = COLS.filter((c) => withEd || !c.key.startsWith("ed"));
@@ -231,7 +232,7 @@ export function guardMisWorkbook(XLSX: typeof import("xlsx-js-style"), args: { c
   const ots = inputs.filter((g) => g.kind === "ot").map((g) => ({
     state: g.bundleState, no: g.invoiceNo,
     v: Math.round(g.sites.reduce((t, x) => t + (x.guards.reduce((a, p) => a + p.amount, 0) + x.extraCharges.reduce((a, c) => a + c.amount, 0)) * (x.gstOption === "none" ? 1 : 1.18), 0)),
-  })).filter((x) => x.v !== 0).sort((a, b) => a.state.localeCompare(b.state));
+  })).filter((x) => x.v !== 0);
   if (ots.length) groups.push({ title: "OT & Night", rows: ots });
 
   const sm: Record<string, CellObject | unknown> = {};

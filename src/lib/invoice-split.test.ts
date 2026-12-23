@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import { invoiceLineMath } from "./invoice-engine";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
-import { DEFAULT_SPLIT, resolveInvoiceSplit, totalsForPart, type InvoiceSplit } from "./invoice-split";
+import { DEFAULT_SPLIT, resolveInvoiceSplit, resolveOrgInvoiceSplit, totalsForPart, type InvoiceSplit } from "./invoice-split";
 import { computeAttendanceTotals } from "./payroll-calc";
 
 const split: InvoiceSplit = {
@@ -81,5 +82,27 @@ describe("no blank OT invoice", () => {
     expect(none.parts.map((p) => p.key)).toEqual(["main"]);
     expect(isSplit(none)).toBe(false);
     expect(withoutEmptyOtPart(split, true).parts.map((p) => p.key)).toEqual(["main", "ed"]);
+  });
+});
+
+// Owner 24-Dec (L&T): OT per hour = day rate ÷ 8 on the OT invoice, for 8h and 12h duties alike.
+describe("OT per hour from the day rate", () => {
+  const contract = { invoice_split: null, invoice_ed_mode: "separate_lines", invoice_ot_invoice_from: "2026-11-21", invoice_ot_hour_divisor: 8 };
+  it("applies only to periods the OT invoice covers, and prices every OT hour alike", () => {
+    expect(resolveOrgInvoiceSplit(contract, null, "2026-10-21").otHourDivisor).toBeUndefined();
+    const split = resolveOrgInvoiceSplit(contract, null, "2026-11-21");
+    expect(split.otHourDivisor).toBe(8);
+    const price = (shiftHours: number, invoiceSplit: unknown, hourly = false) => invoiceLineMath({
+      designationId: "d", shiftHours, isRegular: true, wages: { baseDays: 26 }, billingDayBase: { method: "fixed", days: 26 },
+      totals: { pDays: 0, phDays: 0, otDays: 2, otHours: 2, tDays: 2 },
+      resource: { components: [{ name: "Basic", amount: 26000 }], benefits: [], employerContributions: [], deductions: [], roundOffTotals: {}, ...(hourly ? { otBasis: "hourly", otHourlyRate: 100, otHourlyEsic: 5 } : {}) },
+    } as never, { billingMode: "man_days", invoiceSplit, periodDates: Array.from({ length: 30 }, (_, i) => `2026-11-${i + 1}`), exactDayRate: true, billingDayBaseByDesignation: new Map([["d", { method: "fixed", days: 26 }]]), shiftHoursByDesignation: new Map() } as never);
+    const a = price(12, split);
+    // ₹1,000 a day ÷ 8 = ₹125 an hour × 24 hours.
+    expect([a.contracted / a.billingDays * a.billingDays, Math.round(a.actual * a.billingDays)]).toEqual([26000, Math.round((26000 / 8) * 24)]);
+    expect(price(12, split, true).actual).toBe(a.actual);
+    expect(price(8, split).actual).toBeCloseTo((a.actual / 12) * 8, 1);
+    // Without the setting the role's own hourly OT rate stays.
+    expect(price(12, { ...split, otHourDivisor: undefined }, true).actual).toBe(2520);
   });
 });

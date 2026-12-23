@@ -54,4 +54,10 @@ describe("guard-wise MIS", () => {
     expect(misBranchName("ABC Finance", "ABC Finance")).toBe("ABC Finance");
     expect(misPeriodLabel("2026-12-21", "2027-01-20")).toBe("21 Dec 2026 To 20 Jan 2027");
   });
+
+  it("keeps each state together in card order: regular, then additional", () => {
+    const mk = (state: string, kind: string, u: string) => input("main", [site([guard({})], { unitId: u, state })], { bundleName: `${state} · ${kind}`, bundleState: state });
+    const s = guardMisSections([mk("Gujarat", "Additional", "a"), mk("Goa", "Additional", "b"), mk("Gujarat", "Regular", "c"), mk("Goa", "Regular", "d")]);
+    expect(s.map((x) => x.bundleName)).toEqual(["Gujarat · Regular", "Gujarat · Additional", "Goa · Regular", "Goa · Additional"]);
+  });
 });
