@@ -276,7 +276,7 @@ function StockPage() {
                   </tr>
                 ))}
                 {!lowFiltered.length && (
-                  <tr><td colSpan={4} className="px-5 py-8 text-center text-muted-foreground" data-label="">{lowQ.isLoading ? "Loading…" : "Nothing is low. Good."}</td></tr>
+                  <tr><td colSpan={4} className="px-5 py-8 text-center text-muted-foreground" data-label="">{lowQ.isLoading ? "Loading…" : lowQ.isError ? errorText(lowQ.error, "Could not load low stock") : "Nothing is low. Good."}</td></tr>
                 )}
               </tbody>
             </table>
@@ -308,7 +308,7 @@ function StockPage() {
                 ))}
                 {!holders.length && (
                   <tr><td colSpan={canCosts ? 5 : 4} className="px-5 py-8 text-center text-muted-foreground" data-label="">
-                    {balancesQ.isLoading ? "Loading…" : "No stock here."}
+                    {balancesQ.isLoading ? "Loading…" : balancesQ.isError ? errorText(balancesQ.error, "Could not load stock") : "No stock here."}
                   </td></tr>
                 )}
               </tbody>

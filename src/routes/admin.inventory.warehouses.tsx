@@ -158,7 +158,7 @@ function WarehousesPage() {
                     />
                   </td>
                   <td className="px-5 py-3 text-[13px]" data-label="Address">{[w.address1, w.city].filter(Boolean).join(", ") || "—"}</td>
-                  <td className="px-5 py-3" data-label="Enabled"><Switch checked={w.enabled} onCheckedChange={(v) => toggleMut.mutate({ id: w.id, enabled: v }, { onSuccess: () => toast.success(v ? "Enabled" : "Disabled") })} /></td>
+                  <td className="px-5 py-3" data-label="Enabled"><Switch checked={w.enabled} onCheckedChange={(v) => toggleMut.mutate({ id: w.id, enabled: v }, { onSuccess: () => toast.success(v ? "Enabled" : "Disabled"), onError: (e) => toast.error(errorText(e, "Could not update the warehouse")) })} /></td>
                   <td className="px-5 py-3 text-right" data-col="actions"><div className="inline-flex items-center gap-1"><RecordViewButton
                     record={w}
                     title="Warehouse details"

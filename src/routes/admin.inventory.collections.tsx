@@ -1,3 +1,4 @@
+import { collectionGuards, isExitWaitingFor } from "@/lib/collection-list";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -120,7 +121,8 @@ function CollectionsPanel({ me }: { me: Candidate }) {
       const { data, error } = await supabase
         .from("candidates" as never)
         .select("id,full_name,employee_code,mobile,role_key,unit_id,reports_to,offboarding_details")
-        .eq("reports_to", me.id)
+        // My guards, plus exits HR handed to me for a guard who reports to someone else.
+        .or(`reports_to.eq.${me.id},offboarding_details->>pending_collection_fo_id.eq.${me.id}`)
         .in("role_key", ["guard", "security_guard"])
         .eq("status", "active")
         .order("full_name");
@@ -231,8 +233,8 @@ function CollectionsPanel({ me }: { me: Candidate }) {
   }, [balances]);
 
   const recoverableGuards = useMemo(
-    () => guards.filter((guard) => (balByGuard.get(guard.id) ?? []).some((balance) => Number(balance.qty) > 0)),
-    [guards, balByGuard],
+    () => collectionGuards(guards, (id) => (balByGuard.get(id) ?? []).some((balance) => Number(balance.qty) > 0), me.id),
+    [guards, balByGuard, me.id],
   );
 
   // Group by unit — a guard appears in exactly ONE block (their primary unit),
@@ -267,14 +269,10 @@ function CollectionsPanel({ me }: { me: Candidate }) {
 
 
   const totalGuards = recoverableGuards.length;
-  const guardsWithStock = recoverableGuards.length;
+  const guardsWithStock = recoverableGuards.filter((g) => (balByGuard.get(g.id) ?? []).length > 0).length;
   const pendingOffboardCount = useMemo(
     () =>
-      recoverableGuards.filter(
-        (g) =>
-          g.offboarding_details?.collection_status === "pending" &&
-          g.offboarding_details?.pending_collection_fo_id === me.id,
-      ).length,
+      recoverableGuards.filter((g) => isExitWaitingFor(g, me.id)).length,
     [recoverableGuards, me.id],
   );
 
@@ -319,7 +317,7 @@ function CollectionsPanel({ me }: { me: Candidate }) {
           exit_documents: payload.docs,
           exit_asset_notes: payload.notes ?? [],
         };
-        const { error: upErr } = await supabase
+        const { data: closed, error: upErr } = await supabase
           .from("candidates" as never)
           .update({
             is_enabled: false,
@@ -327,8 +325,11 @@ function CollectionsPanel({ me }: { me: Candidate }) {
             offboarded_at: nowIso,
             offboarding_details: { ...nextDetails, collection_completed_at: nowIso, collection_completed_by: me.id },
           } as unknown as never)
-          .eq("id", payload.guard.id);
+          .eq("id", payload.guard.id)
+          .select("id");
         if (upErr) throw upErr;
+        // Access rules answer a refused change with zero rows, not an error.
+        if (!(closed as unknown as unknown[] | null)?.length) throw new Error("The exit could not be finished — you cannot change this employee. Ask HR to finish it.");
         finalisedOffboarding = true;
         await endSessions({ data: { candidateId: payload.guard.id } }).catch((e) =>
           console.warn("Could not end the offboarded person's sessions", e),
@@ -537,7 +538,7 @@ function UnitBlock({ unit, guards, balByGuard, itemMap, onCollect }: {
                   <div className="text-right text-[11px] text-muted-foreground">{totalQty} item{totalQty === 1 ? "" : "s"} held</div>
                   <Button
                     size="sm"
-                    disabled={bals.length === 0}
+                    disabled={bals.length === 0 && !isPendingOff}
                     onClick={() => onCollect(g)}
                     variant={isPendingOff ? "destructive" : "default"}
                     className="h-9 rounded-full"
@@ -778,7 +779,7 @@ function CollectDialog({ open, onOpenChange, guard, unit, balances, itemMap, onC
 
           <div className="space-y-2 rounded-xl border border-border/70 bg-background p-3">
             {balances.length === 0 ? (
-              <div className="py-8 text-center text-sm text-muted-foreground">Nothing assigned to this guard.</div>
+              <div className="py-8 text-center text-sm text-muted-foreground">{isOffboarding ? "They hold nothing now. Answer the exit documents and confirm to finish the exit." : "Nothing assigned to this guard."}</div>
             ) : balances.map((b) => {
               const key = `${b.item_id}|${b.size_value}`;
               const item = itemMap.get(b.item_id);

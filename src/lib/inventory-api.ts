@@ -299,6 +299,8 @@ export const REQUEST_EVENT_LABEL: Record<string, string> = {
   forwarded: "Sent up to",
   stock_sent: "Stock sent to",
   stock_arrived: "Stock arrived at",
+  stock_called_back: "Stock called back",
+  stock_not_received: "Nothing accepted",
   po_raised: "Ordered from vendor",
   fulfilled: "Done",
   rejected: "Not approved",

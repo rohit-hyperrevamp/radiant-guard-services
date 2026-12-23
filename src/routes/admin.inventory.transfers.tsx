@@ -180,7 +180,7 @@ function TransfersPage() {
   const [receiving, setReceiving] = useState<Transfer | null>(null);
   const [callingBack, setCallingBack] = useState<Transfer | null>(null);
 
-  const { data: transfers = [], isLoading } = useQuery({
+  const { data: transfers = [], isLoading, error: listError } = useQuery({
     queryKey: ["inv", "transfers", "list"],
     enabled: hasSession,
     queryFn: async () => {
@@ -312,7 +312,7 @@ function TransfersPage() {
             {!rows.length && (
               <tr>
                 <td colSpan={5} className="px-5 py-10 text-center text-sm text-muted-foreground" data-label="">
-                  {isLoading ? "Loading…" : tab === "way" ? "Nothing is on the way right now." : "No transfers here yet."}
+                  {isLoading ? "Loading…" : listError ? errText(listError) : tab === "way" ? "Nothing is on the way right now." : "No transfers here yet."}
                 </td>
               </tr>
             )}

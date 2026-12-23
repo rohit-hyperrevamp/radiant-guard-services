@@ -25,7 +25,7 @@ export function NotReturnedUniform({ candidateId }: { candidateId: string }) {
         <h3 className="flex items-center gap-2 text-sm font-semibold">
           <Shirt className="h-4 w-4" /> Uniform &amp; assets
         </h3>
-        {!q.isLoading && (
+        {!q.isLoading && !q.isError && (
           <span
             className={
               pieces > 0

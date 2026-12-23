@@ -270,7 +270,7 @@ function VendorsPage() {
                   <td className="font-mono text-[12px] uppercase text-foreground/80" data-label="GSTIN">{v.gstin || <span className="text-muted-foreground">—</span>}</td>
                   <td data-label="City">{v.city || <span className="text-muted-foreground">—</span>}</td>
                   <td data-label="Enabled">
-                    <Switch checked={v.enabled} onCheckedChange={(val) => toggleMut.mutate({ id: v.id, enabled: val }, { onSuccess: () => toast.success(val ? "Enabled" : "Disabled") })} />
+                    <Switch checked={v.enabled} onCheckedChange={(val) => toggleMut.mutate({ id: v.id, enabled: val }, { onSuccess: () => toast.success(val ? "Enabled" : "Disabled"), onError: (e) => toast.error(errorText(e, "Could not update the vendor")) })} />
                   </td>
                   <td data-col="actions" className="text-right">
                     <div className="inline-flex items-center gap-1">

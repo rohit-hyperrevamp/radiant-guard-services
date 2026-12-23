@@ -339,6 +339,8 @@ export function FieldOfficerInventoryDashboard() {
         <SectionTitle icon={Package} title="My stock" />
         {myStock.isLoading ? (
           <div className="h-16 animate-pulse rounded-xl bg-muted" />
+        ) : myStock.isError ? (
+          <p className="text-sm text-destructive">{(myStock.error as Error).message}</p>
         ) : (myStock.data ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">You have no stock.</p>
         ) : (

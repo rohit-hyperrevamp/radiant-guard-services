@@ -307,6 +307,16 @@ export function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([bytes], { type: mime });
 }
 
+/** Path already saved for a photo, so "Try again" re-sends the same proof and the database can spot the repeat. */
+const uploadedOnce = new WeakMap<Blob, string>();
+export async function uploadOwnProofOnce(file: Blob & { name?: string }, label: string): Promise<string> {
+  const known = uploadedOnce.get(file);
+  if (known) return known;
+  const path = await uploadTransportFile(file, label, { kind: "me" });
+  uploadedOnce.set(file, path);
+  return path;
+}
+
 /**
  * Uploads a proof to the private bucket and returns its PATH (never a URL).
  * scope "me": people/<my login id>/<date>/… (drivers); "vehicle": vehicles/<id>/<kind>/…

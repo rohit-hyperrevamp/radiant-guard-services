@@ -48,7 +48,7 @@ import {
   submitExpense,
   tripAction,
   tripPurposeLabel,
-  uploadTransportFile,
+  uploadOwnProofOnce,
   type DriverVehicle,
   type ExpenseStatus,
   type TripStatus,
@@ -627,8 +627,8 @@ function FuelDialog({
       if (!receipt) throw new Error("Take a photo of the receipt");
       const [gps, odoPath, receiptPath] = await Promise.all([
         getGps(),
-        uploadTransportFile(odoPhoto, "odometer", { kind: "me" }),
-        uploadTransportFile(receipt, "fuel-receipt", { kind: "me" }),
+        uploadOwnProofOnce(odoPhoto, "odometer"),
+        uploadOwnProofOnce(receipt, "fuel-receipt"),
       ]);
       const v = vehicles.find((x) => x.id === vehicleId);
       await submitExpense({
@@ -729,7 +729,7 @@ function OtherExpenseDialog({
       if (!(Number(amount) > 0)) throw new Error("Enter the amount paid");
       if (!mode) throw new Error("Choose how you paid");
       if (!photo) throw new Error("Take a photo of the bill");
-      const [gps, path] = await Promise.all([getGps(), uploadTransportFile(photo, `${type}-bill`, { kind: "me" })]);
+      const [gps, path] = await Promise.all([getGps(), uploadOwnProofOnce(photo, `${type}-bill`)]);
       await submitExpense({
         vehicle_id: vehicleId,
         expense_type: type,
@@ -857,7 +857,7 @@ function FastagDialog({
       if (!vehicleId) throw new Error("Choose the vehicle");
       if (!shot) throw new Error("Add the toll message screenshot");
       if (!(Number(amount) > 0)) throw new Error("Enter the toll amount");
-      const path = await uploadTransportFile(shot, "toll", { kind: "me" });
+      const path = await uploadOwnProofOnce(shot, "toll");
       await logFastagToll({
         vehicle_id: vehicleId,
         amount: Number(amount),
