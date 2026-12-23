@@ -382,7 +382,7 @@ export async function loadInvoiceUnitsBulk(periods: Map<string, UnitPeriod>, db 
       .sort((a, b) => ((a as never as { sortOrder: number }).sortOrder - (b as never as { sortOrder: number }).sortOrder) || String((a as never as { description: string }).description).localeCompare(String((b as never as { description: string }).description)));
     units.set(unitId, {
       data,
-      invoiceSplit: resolveOrgInvoiceSplit(contract as never, customer?.invoice_split),
+      invoiceSplit: resolveOrgInvoiceSplit(contract as never, customer?.invoice_split, p.start),
       extras,
       isInternal: contract.is_internal === true,
       unitName: (unit.name as string | null) ?? null,

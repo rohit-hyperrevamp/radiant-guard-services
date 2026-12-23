@@ -28,6 +28,12 @@ export type InvoiceSplit = {
    * rate, for attendance periods ending from `from` to `until` (null until = every month from then on).
    */
   doubleShift2x?: { from: string | null; until: string | null };
+  /**
+   * "Separate OT invoice" (owner 23-Dec, L&T): reliever lines split like the posted guard's — their
+   * regular duties stay on the main invoice, their OT goes to the OT invoice — instead of the whole
+   * reliever line moving to one part.
+   */
+  relieverByDuty?: boolean;
 };
 
 /** Whether the contract's "Bill double shifts at 2x" setting covers an attendance period ending on `periodEnd`. */
@@ -50,7 +56,7 @@ export function normalizeInvoiceEdUnit(raw: unknown): InvoiceEdUnit | null {
 }
 
 /** Contract setting for how Extra Duty appears on the invoice. */
-export type InvoiceEdMode = "combined" | "separate_lines" | "separate_invoice";
+export type InvoiceEdMode = "combined" | "separate_lines" | "separate_invoice" | "separate_ot_invoice";
 export const INVOICE_ED_MODES: { value: InvoiceEdMode; label: string; hint: string }[] = [
   { value: "combined", label: "Combined (P + ED as one total)", hint: "e.g. 27 P Days + 6 ED = 33 duties on one line" },
   { value: "separate_lines", label: "Separate lines, same invoice", hint: "P Days line and an Extra Duty hours line with the ED rate" },
@@ -68,6 +74,13 @@ export const invoiceEdModeForSave = (mode: InvoiceEdMode | null | undefined) => 
 export function applyInvoiceEdMode(base: InvoiceSplit, mode: InvoiceEdMode | null): InvoiceSplit {
   if (!mode) return base;
   const regularPart = base.assign.regular === EXCLUDE ? (base.parts[0]?.key ?? MAIN_PART) : base.assign.regular;
+  if (mode === "separate_ot_invoice") {
+    // Regular duties (and PH / extra charges) on the main invoice, every OT duty on the "OT" invoice.
+    const assign = { ...base.assign, regular: regularPart, ph: base.assign.ph === EXCLUDE ? EXCLUDE : regularPart, ed: OT_PART, reliever: OT_PART };
+    if (assign.extras !== EXCLUDE && assign.extras !== regularPart) assign.extras = regularPart;
+    const main = base.parts.find((p) => p.key === regularPart) ?? { key: regularPart, label: "Main invoice" };
+    return { parts: [main, { key: OT_PART, label: "OT" }], assign, edLines: true, relieverByDuty: true };
+  }
   if (mode === "separate_invoice") {
     if (base.assign.ed !== EXCLUDE && base.assign.ed !== regularPart) return { ...base, assign: { ...base.assign, reliever: base.assign.ed }, edLines: true };
     const parts = base.parts.some((p) => p.key === "ed") ? base.parts : [...base.parts, { key: "ed", label: "Extra Duty" }];
@@ -81,6 +94,8 @@ export function applyInvoiceEdMode(base: InvoiceSplit, mode: InvoiceEdMode | nul
 
 export const EXCLUDE = "exclude";
 export const MAIN_PART = "main";
+/** Invoice part that carries Extra Duty / OT when the contract bills it on its own invoice. */
+export const OT_PART = "ed";
 
 export const INVOICE_ITEMS: { key: InvoiceItemKey; label: string; hint: string }[] = [
   { key: "regular", label: "Regular duties", hint: "Present days of the posted guard" },
@@ -130,16 +145,26 @@ export type InvoiceSplitContractRow = {
   invoice_double_shift_2x?: unknown;
   invoice_double_shift_from?: unknown;
   invoice_double_shift_until?: unknown;
+  /** Periods starting on/after this date bill all OT on a separate "OT" invoice (owner 23-Dec, L&T). */
+  invoice_ot_invoice_from?: unknown;
 };
 export const INVOICE_SPLIT_CONTRACT_COLS =
-  "invoice_split, invoice_ed_mode, invoice_ed_unit, invoice_whole_ed_day_rate, invoice_hourly_ed_as_days, invoice_per_duty_label, invoice_double_shift_2x, invoice_double_shift_from, invoice_double_shift_until";
+  "invoice_split, invoice_ed_mode, invoice_ed_unit, invoice_whole_ed_day_rate, invoice_hourly_ed_as_days, invoice_per_duty_label, invoice_double_shift_2x, invoice_double_shift_from, invoice_double_shift_until, invoice_ot_invoice_from";
 
 /** Pure form of loadOrgInvoiceSplit: the contract's own rule, else the organization's, then the contract ED mode. */
+/** Whether the contract's dated "OT on its own invoice" setting covers an attendance period starting on `periodStart`. */
+export function otInvoiceApplies(contract: Pick<InvoiceSplitContractRow, "invoice_ot_invoice_from"> | null | undefined, periodStart: string | null | undefined): boolean {
+  const from = typeof contract?.invoice_ot_invoice_from === "string" ? contract.invoice_ot_invoice_from.slice(0, 10) : null;
+  return !!from && !!periodStart && periodStart.slice(0, 10) >= from;
+}
+
 export function resolveOrgInvoiceSplit(
   contract: InvoiceSplitContractRow | null | undefined,
   customerSplit: unknown,
+  /** Attendance period start: decides the dated OT-invoice setting (unknown = not applied). */
+  periodStart?: string | null,
 ): InvoiceSplit {
-  const edMode = normalizeInvoiceEdMode(contract?.invoice_ed_mode);
+  const edMode: InvoiceEdMode | null = otInvoiceApplies(contract, periodStart) ? "separate_ot_invoice" : normalizeInvoiceEdMode(contract?.invoice_ed_mode);
   const edUnit = normalizeInvoiceEdUnit(contract?.invoice_ed_unit);
   const split =
     contract?.invoice_split != null
@@ -156,7 +181,7 @@ export function resolveOrgInvoiceSplit(
   return out;
 }
 
-export async function loadOrgInvoiceSplit(customerId: string | null, contractId?: string | null): Promise<InvoiceSplit> {
+export async function loadOrgInvoiceSplit(customerId: string | null, contractId?: string | null, periodStart?: string | null): Promise<InvoiceSplit> {
   let contract: InvoiceSplitContractRow | null = null;
   if (contractId) {
     const { data, error } = await supabase
@@ -166,16 +191,16 @@ export async function loadOrgInvoiceSplit(customerId: string | null, contractId?
       .maybeSingle();
     if (error) throw error;
     contract = data as InvoiceSplitContractRow | null;
-    if (contract?.invoice_split != null) return resolveOrgInvoiceSplit(contract, null);
+    if (contract?.invoice_split != null) return resolveOrgInvoiceSplit(contract, null, periodStart);
   }
-  if (!customerId) return resolveOrgInvoiceSplit(contract, null);
+  if (!customerId) return resolveOrgInvoiceSplit(contract, null, periodStart);
   const { data, error } = await supabase
     .from("customers")
     .select("invoice_split" as never)
     .eq("id", customerId)
     .maybeSingle();
   if (error) throw error;
-  return resolveOrgInvoiceSplit(contract, (data as { invoice_split?: unknown } | null)?.invoice_split);
+  return resolveOrgInvoiceSplit(contract, (data as { invoice_split?: unknown } | null)?.invoice_split, periodStart);
 }
 
 type TotalsLike = { pDays: number; phDays: number; otDays: number; otHours: number; tDays: number };
@@ -185,7 +210,7 @@ type TotalsLike = { pDays: number; phDays: number; otDays: number; otHours: numb
  * wholly to the reliever part; primary lines split regular / PH / ED.
  */
 export function totalsForPart<T extends TotalsLike>(totals: T, isPrimary: boolean, split: InvoiceSplit, part: string): T {
-  if (!isPrimary) {
+  if (!isPrimary && !split.relieverByDuty) {
     const on = split.assign.reliever === part;
     return on ? totals : { ...totals, pDays: 0, phDays: 0, otDays: 0, otHours: 0, tDays: 0 };
   }

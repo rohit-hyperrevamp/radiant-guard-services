@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowLeft, Boxes, CheckCircle2, ChevronRight, Download, Eye, FileSpreadsheet, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -27,7 +27,7 @@ import { gstinStateCode, isValidGstin } from "@/lib/gstin";
 import { buildTallyVoucherRows, writeTallyBillingXlsx } from "@/lib/tally-billing";
 import { writeXlsx } from "@/lib/csv-export";
 import {
-  INVOICE_BUNDLES_QK, bundleAnnexureRows, bundleBlockers, bundleSiteStates, loadInvoiceBundles, summariseBundle,
+  INVOICE_BUNDLES_QK, bundleAnnexureRows, bundlePartKey, bundleBlockers, bundleSiteStates, loadInvoiceBundles, summariseBundle,
   type BundleLine, type BundleSite, type InvoiceBundle,
 } from "@/lib/invoice-bundles";
 import { cn } from "@/lib/utils";
@@ -63,18 +63,19 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
   const periods = useRegisterPeriods(memberIds, year, monthIdx, windowsByUnit);
   const statuses = periods.statusesQ.data;
   const finalsQ = useFinalInvoicesForUnits(memberIds);
-  const invoiceNoOf = (unitId: string) => {
+  const invoiceNoOf = (unitId: string, part = "main") => {
     const p = periods.periods.get(unitId);
-    return p ? finalsQ.data?.get(unitPeriodKey(unitId, p.start, p.end))?.invoice_no ?? null : null;
+    return p ? finalsQ.data?.get(unitPeriodKey(unitId, p.start, p.end, part))?.invoice_no ?? null : null;
   };
   const [q, setQ] = useState("");
-  const [openGen, setOpenGen] = useState<{ bundle: InvoiceBundle; mode: "generate" | "issued" | "preview"; invoiceNo?: string } | null>(null);
+  const [openGen, setOpenGen] = useState<{ bundle: InvoiceBundle; mode: "generate" | "issued" | "preview"; invoiceNo?: string; tally?: boolean } | null>(null);
   const [editing, setEditing] = useState<InvoiceBundle | "new" | null>(null);
   // Client first (owner 22-Dec): BFL, L&T Finance … then that client's bundles.
   const [client, setClient] = useSessionState<string | null>("invoice:bundle-client", null);
 
   const allCards = useMemo(() => bundles.map((b) => {
-    const sites = bundleSiteStates(b.unitIds, statuses, inMonth, invoiceNoOf);
+    const part = bundlePartKey(b);
+    const sites = bundleSiteStates(b.unitIds, statuses, inMonth, (u) => invoiceNoOf(u, part));
     return { bundle: b, sites, sum: summariseBundle(sites) };
   }), [bundles, statuses, inMonth, finalsQ.data, periods.periods]);
   const clients = useMemo(() => {
@@ -166,6 +167,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
               onGenerate={() => setOpenGen({ bundle, mode: "generate" })}
               onPreview={() => setOpenGen({ bundle, mode: "preview" })}
               onOpenIssued={(no) => setOpenGen({ bundle, mode: "issued", invoiceNo: no })}
+              onTally={(no) => setOpenGen({ bundle, mode: "issued", invoiceNo: no, tally: true })}
               onEdit={() => setEditing(bundle)}
             />
           ))}
@@ -177,6 +179,8 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           bundle={openGen.bundle}
           mode={openGen.mode}
           invoiceNo={openGen.invoiceNo}
+          autoTally={!!openGen.tally}
+          otBillsSeparately={bundles.some((b) => b.kind === "ot" && clientOf(b) === clientOf(openGen.bundle) && b.billing_state.trim().toLowerCase() === openGen.bundle.billing_state.trim().toLowerCase())}
           sites={allCards.find((c) => c.bundle.id === openGen.bundle.id)?.sites ?? []}
           periods={periods.periods}
           issuedOn={openGen.invoiceNo ? [...(finalsQ.data?.values() ?? [])].find((f) => f.invoice_no === openGen.invoiceNo)?.invoice_date ?? null : null}
@@ -197,10 +201,11 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
   );
 }
 
-function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenerate, onPreview, onOpenIssued, onEdit }: {
+function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenerate, onPreview, onOpenIssued, onTally, onEdit }: {
   bundle: InvoiceBundle; sites: BundleSite[]; sum: ReturnType<typeof summariseBundle>; canEdit: boolean;
-  nameOf: (id: string) => string; onShowSites: (ids: string[]) => void; onGenerate: () => void; onPreview: () => void; onOpenIssued: (no: string) => void; onEdit: () => void;
+  nameOf: (id: string) => string; onShowSites: (ids: string[]) => void; onGenerate: () => void; onPreview: () => void; onOpenIssued: (no: string) => void; onTally: (no: string) => void; onEdit: () => void;
 }) {
+  const isOt = bundle.kind === "ot";
   const live = sum.total - sum.notThisMonth;
   const pct = (n: number) => (live ? `${(n / live) * 100}%` : "0%");
   const pendingIds = sites.filter((s) => s.state === "pending").map((s) => s.unitId);
@@ -209,11 +214,11 @@ function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenera
   return (
     <div className="flex flex-col gap-3 rounded-[22px] bg-card p-4" data-bundle-card>
       <div className="flex items-start gap-3">
-        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--page,theme(colors.blue.500))]/15 text-[var(--page,theme(colors.blue.600))]"><Boxes className="h-5 w-5" /></div>
+        <div className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl", isOt ? "bg-orange-500/15 text-orange-600" : "bg-[var(--page,theme(colors.blue.500))]/15 text-[var(--page,theme(colors.blue.600))]")}><Boxes className="h-5 w-5" /></div>
         <div className="min-w-0 flex-1">
           <div className="truncate font-semibold" title={bundle.name}>{bundle.name}</div>
           <div className="truncate text-xs text-muted-foreground">
-            {bundle.party_name || "Client"} · {bundle.billing_state}{bundle.client_gstin ? ` · GSTIN ${bundle.client_gstin}` : ""} · {sum.total} site{sum.total === 1 ? "" : "s"}
+            {isOt ? "OT duties of every site in this state · " : ""}{bundle.party_name || "Client"} · {bundle.billing_state}{bundle.client_gstin ? ` · GSTIN ${bundle.client_gstin}` : ""} · {sum.total} site{sum.total === 1 ? "" : "s"}
           </div>
         </div>
         <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium",
@@ -249,9 +254,10 @@ function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenera
       ) : sum.invoiceNos.length ? (
         <div className="flex flex-wrap gap-1.5">
           {sum.invoiceNos.map((no) => (
-            <button key={no} type="button" onClick={() => onOpenIssued(no)} className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-200">
-              {no} · print / annexure / Tally
-            </button>
+            <span key={no} className="inline-flex overflow-hidden rounded-full border border-emerald-500/40 bg-emerald-500/10 font-mono text-[11px] text-emerald-800 dark:text-emerald-200">
+              <button type="button" onClick={() => onOpenIssued(no)} className="px-2.5 py-1 hover:bg-emerald-500/20">{no} · print / annexure</button>
+              <button type="button" onClick={() => onTally(no)} className="inline-flex items-center gap-1 border-l border-emerald-500/40 px-2.5 py-1 font-sans hover:bg-emerald-500/20" title="Download the Tally file (one voucher)"><Download className="h-3 w-3" /> Tally</button>
+            </span>
           ))}
         </div>
       ) : null}
@@ -259,7 +265,7 @@ function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenera
         {canEdit ? <Button size="sm" variant="ghost" onClick={onEdit}><Pencil className="mr-1 h-3.5 w-3.5" /> Sites & details</Button> : null}
         {live > 0 ? <Button size="sm" variant="outline" onClick={onPreview}><Eye className="mr-1 h-4 w-4" /> Preview invoice</Button> : null}
         {canEdit && sum.ready > 0 ? (
-          <Button size="sm" onClick={onGenerate}><CheckCircle2 className="mr-1 h-4 w-4" /> Generate invoice ({sum.ready} site{sum.ready === 1 ? "" : "s"})</Button>
+          <Button size="sm" onClick={onGenerate}><CheckCircle2 className="mr-1 h-4 w-4" /> {isOt ? "Generate OT invoice" : "Generate invoice"} ({sum.ready} site{sum.ready === 1 ? "" : "s"})</Button>
         ) : null}
       </div>
     </div>
@@ -280,10 +286,18 @@ type UnitDetail = {
   billing_address1: string | null; billing_address2: string | null; billing_city: string | null; billing_pincode: string | null;
 };
 
-function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn, onClose, onIssued }: {
+function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn, onClose, onIssued, autoTally, otBillsSeparately }: {
   bundle: InvoiceBundle; mode: "generate" | "issued" | "preview"; invoiceNo?: string; sites: BundleSite[]; issuedOn?: string | null;
   periods: Map<string, { start: string; end: string }>; onClose: () => void; onIssued: (no: string) => void;
+  /** Download the Tally file as soon as the invoice is worked out (card's Tally button). */
+  autoTally?: boolean;
+  /** This client/state has an OT bundle, so a site's OT part is billed there, not here. */
+  otBillsSeparately?: boolean;
 }) {
+  const partKey = bundlePartKey(bundle);
+  const isOt = partKey !== "main";
+  /** The part of a site's invoice this bundle bills (null = the site's invoice has no such part). */
+  const partOf = (f: DashboardUnitFinance) => (isOt ? f.parts.find((x) => x.key === partKey) ?? null : f.parts.find((x) => x.key === "main") ?? f.parts[0] ?? null);
   const qc = useQueryClient();
   const orgQ = useOrgSettings();
   const ids = useMemo(
@@ -327,10 +341,15 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
       const p = periods.get(id);
       const name = d?.name || d?.code || id;
       if (!d || !f || !p) { extra.push({ unitId: id, name, reason: "Could not be calculated" }); continue; }
+      const part = partOf(f);
+      const taxable = part ? part.taxable : 0;
+      // An OT bundle lists only the sites that have OT this month.
+      if (isOt && !(taxable > 0)) continue;
       if (mode !== "issued") {
         if (f.unbilled.length) extra.push({ unitId: id, name, reason: `Duties without a contract rate (would bill 0): ${f.unbilled.map((x) => `${x.name} · ${x.designation}`).join("; ")}` });
-        if (f.parts.filter((x) => x.taxable > 0).length > 1) extra.push({ unitId: id, name, reason: "This site's contract splits its invoice into parts — invoice it on its own page" });
-        if (!(f.invoice_amount > 0)) extra.push({ unitId: id, name, reason: "Nothing billable" });
+        const billedHere = new Set([isOt ? partKey : (part?.key ?? "main"), ...(!isOt && otBillsSeparately ? ["ed"] : [])]);
+        if (f.parts.some((x) => x.taxable > 0 && !billedHere.has(x.key))) extra.push({ unitId: id, name, reason: "This site's contract splits its invoice into parts — invoice it on its own page" });
+        if (!isOt && !(taxable > 0)) extra.push({ unitId: id, name, reason: "Nothing billable" });
         const owed = c.arrears.filter((a) => a.unit_id === id && a.period_end < p.start && !(a.deferrals ?? []).some((x) => x.invoice_period_end === p.end));
         if (owed.length) extra.push({ unitId: id, name, reason: `Pending arrears ${fmtMoney(owed.reduce((t, a) => t + Number(a.amount), 0))} — add or skip them on the site's invoice page` });
       }
@@ -338,8 +357,8 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
         unitId: id, code: d.code ?? "", name, sapCode: d.branch_sap_code ?? "", district: d.client_district ?? "",
         state: d.billing_state ?? bundle.billing_state, pincode: d.client_pincode ?? "", address: d.client_address ?? "",
         strength: f.actual_strength || f.committed_strength || 0,
-        duties: Math.round(f.billed_duties * 10000) / 10000,
-        taxable: Math.round(f.invoice_amount * 100) / 100,
+        duties: Math.round((f.parts.length > 1 && part ? part.mis.reduce((t, m) => t + (m.billedDays || 0), 0) : f.billed_duties) * 10000) / 10000,
+        taxable: Math.round(taxable * 100) / 100,
         gstOption: c.gstOptions.get(id), periodStart: p.start, periodEnd: p.end,
       });
     }
@@ -375,6 +394,8 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
         taxableValue: built.taxable,
         taxTotal: built.tax,
         totalValue: built.total,
+        partKey,
+        partLabel: isOt ? "OT" : null,
       });
       void logActivity({ module: "Invoicing", action: "create", entityType: "final_invoice", entityId: res.final_invoice_id, entityLabel: res.invoice_no,
         details: { bundle: bundle.name, sites: built.lines.length, period: `${built.lines[0].periodStart} to ${built.lines[0].periodEnd}`, invoice_date: invoiceDate } });
@@ -412,7 +433,7 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
       })(),
       lines: built.lines.map((l) => ({
         id: l.unitId,
-        description: `Security services — ${l.name}${l.sapCode ? ` (${l.sapCode})` : ""}`,
+        description: `Security services${isOt ? " — OT" : ""} — ${l.name}${l.sapCode ? ` (${l.sapCode})` : ""}`,
         hsnSac: org.default_hsn_sac || "998525",
         quantityLabel: `${l.duties} Duties`,
         rate: l.duties ? Math.round((l.taxable / l.duties) * 100) / 100 : l.taxable,
@@ -438,22 +459,29 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
   const downloadTally = async () => {
     if (!built) return;
     const lines = built.lines.flatMap((l) => {
-      const part = built.engine.get(l.unitId)?.parts.find((x) => x.taxable > 0);
+      const f = built.engine.get(l.unitId);
+      const part = f ? partOf(f) : null;
       return part ? part.tallyLines : [];
     });
-    const extraCharges = built.lines.flatMap((l) => built.engine.get(l.unitId)?.parts.find((x) => x.taxable > 0)?.extraCharges ?? []);
+    const extraCharges = built.lines.flatMap((l) => { const f = built.engine.get(l.unitId); return (f ? partOf(f)?.extraCharges : null) ?? []; });
     const addr = partyAddress();
     const rows = buildTallyVoucherRows({
       unit: { customer_name: bundle.party_name, name: "", gstin: bundle.client_gstin ?? "", billing_state: bundle.billing_state, billing_address1: addr[0] ?? "", billing_address2: addr[1] ?? "", billing_city: addr[2] ?? "" },
       companyState: invoiceCompanyState(built.supplier?.stateName, orgQ.data?.company_state),
       periodStart: built.lines[0].periodStart, periodEnd: built.lines[0].periodEnd,
-      serviceTypeName: "Security Guard", lines, extraCharges,
+      serviceTypeName: isOt ? "Security Guard OT" : "Security Guard", lines, extraCharges,
       gstOption: built.lines.every((l) => l.gstOption === "none") ? "none" : null,
       intraState: built.intra, grandTotal: built.total,
-      voucherNo: invoiceNo, partyName: bundle.party_name || bundle.name,
+      voucherNo: invoiceNo ?? "DRAFT", partyName: bundle.party_name || bundle.name,
     });
-    await writeTallyBillingXlsx(`Tally Billing_${invoiceNo ?? bundle.name}`, rows);
+    await writeTallyBillingXlsx(`Tally Billing_${invoiceNo ?? `${bundle.name} DRAFT`}`, rows);
   };
+  const tallied = useRef(false);
+  useEffect(() => {
+    if (!autoTally || tallied.current || !built || !built.lines.length) return;
+    tallied.current = true;
+    void downloadTally();
+  }, [autoTally, built]);
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -472,6 +500,8 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
           <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Calculating {ids.length} sites…</div>
         ) : calcQ.error ? (
           <div className="py-6 text-sm text-destructive">{errorText(calcQ.error, "Could not calculate")}</div>
+        ) : isOt && !built.lines.length ? (
+          <div className="py-6 text-sm text-muted-foreground">No OT duties at these sites this month — nothing to bill on the OT invoice.</div>
         ) : (
           <div className="space-y-4">
             {mode === "generate" ? (
@@ -528,7 +558,7 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
               <>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" size="sm" onClick={() => void downloadAnnexure()}><FileSpreadsheet className="mr-1.5 h-4 w-4" /> Site-wise annexure (Excel)</Button>
-                  {mode === "issued" ? <Button variant="outline" size="sm" onClick={() => void downloadTally()}><Download className="mr-1.5 h-4 w-4" /> Tally file (one voucher)</Button> : null}
+                  <Button variant="outline" size="sm" disabled={!built.lines.length} onClick={() => void downloadTally()}><Download className="mr-1.5 h-4 w-4" /> {mode === "issued" ? "Tally file (one voucher)" : "Tally file (draft, no number)"}</Button>
                 </div>
                 {sheet ? <TaxInvoiceSheet data={sheet} /> : null}
               </>
@@ -661,7 +691,9 @@ function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose 
           <div className="sm:col-span-2"><Label className="text-xs">Invoice party address (blank = the first site's billing address)</Label><Textarea rows={2} value={form.party_address} onChange={(e) => set("party_address")(e.target.value)} /></div>
           <div className="sm:col-span-2"><Label className="text-xs">Notes</Label><Input value={form.notes} onChange={(e) => set("notes")(e.target.value)} /></div>
         </div>
-        <div className="space-y-2">
+        {bundle?.kind === "ot" ? (
+          <div className="rounded-xl border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">OT invoice: it bills the OT duties of every site in this client's {bundle.billing_state} bundles — add or move sites in those bundles.</div>
+        ) : <div className="space-y-2">
           <div className="text-sm font-semibold">Sites ({members.length})</div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -691,7 +723,7 @@ function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose 
               );
             })}
           </div>
-        </div>
+        </div>}
         <DialogFooter className="gap-2">
           {bundle ? <Button variant="ghost" className="mr-auto text-destructive" disabled={busy} onClick={() => void remove()}>Switch off bundle</Button> : null}
           <Button variant="outline" onClick={onClose}>Cancel</Button>

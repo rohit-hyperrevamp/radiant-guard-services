@@ -49,3 +49,25 @@ describe("separate regular and Extra Duty invoices", () => {
     expect(totalsForPart(totals, false, split, "ed").tDays).toBe(4);
   });
 });
+// Owner 23-Dec (L&T): every OT duty on its own "OT" invoice; reliever lines split by duty too.
+describe("separate OT invoice", () => {
+  const LT_ORG = { parts: [{ key: "main", label: "Main invoice" }, { key: "part2", label: "OT+Reliever" }], assign: { ed: "part2", ph: "main", extras: "main", regular: "main", reliever: "part2" } };
+  it("main + OT parts, reliever regular days stay on main", async () => {
+    const { resolveOrgInvoiceSplit } = await import("./invoice-split");
+    const contract = { invoice_split: null, invoice_ed_mode: "separate_lines", invoice_ot_invoice_from: "2026-11-21" };
+    // Issued months before the date keep their layout (one invoice).
+    expect(resolveOrgInvoiceSplit(contract, LT_ORG, "2026-08-21").parts.map((p) => p.key)).toEqual(["main"]);
+    expect(resolveOrgInvoiceSplit(contract, LT_ORG).parts.map((p) => p.key)).toEqual(["main"]);
+    const split = resolveOrgInvoiceSplit(contract, LT_ORG, "2026-11-21");
+    expect(split.parts.map((p) => p.key)).toEqual(["main", "ed"]);
+    expect(split.parts[1].label).toBe("OT");
+    const rel = { pDays: 6, phDays: 0, otDays: 3, otHours: 3, tDays: 9 };
+    const main = totalsForPart(rel, false, split, "main");
+    const ot = totalsForPart(rel, false, split, "ed");
+    expect([main.pDays, main.otDays, main.tDays]).toEqual([6, 0, 6]);
+    expect([ot.pDays, ot.otDays, ot.tDays]).toEqual([0, 3, 3]);
+    const reg = totalsForPart({ pDays: 26, phDays: 0, otDays: 4, otHours: 4, tDays: 30 }, true, split, "ed");
+    expect(reg.tDays).toBe(4);
+    expect(split.assign.extras).toBe("main");
+  });
+});

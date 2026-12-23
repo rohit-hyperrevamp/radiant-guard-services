@@ -23,8 +23,30 @@ export type InvoiceBundle = {
   notes: string;
   active: boolean;
   sort_order: number;
+  /**
+   * "sites" = its own member sites (main invoice part). "ot" (owner 23-Dec, e.g. "Rajasthan · OT") =
+   * no members of its own: it bills the OT part of every site in this client's bundles of the same
+   * billing state, on one OT invoice.
+   */
+  kind?: "sites" | "ot";
   unitIds: string[];
 };
+
+/** Invoice part a bundle bills: the OT part for an OT bundle, else the main invoice. */
+export const bundlePartKey = (b: Pick<InvoiceBundle, "kind">) => (b.kind === "ot" ? "ed" : "main");
+
+const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
+
+/** An OT bundle's sites = every site of the same client's site bundles in its billing state. */
+export function withOtBundleSites(bundles: InvoiceBundle[]): InvoiceBundle[] {
+  return bundles.map((b) => {
+    if (b.kind !== "ot") return b;
+    const ids = bundles
+      .filter((x) => x.kind !== "ot" && x.active && norm(x.client_group) === norm(b.client_group) && norm(x.billing_state) === norm(b.billing_state))
+      .flatMap((x) => x.unitIds);
+    return { ...b, unitIds: Array.from(new Set(ids)) };
+  });
+}
 
 export const INVOICE_BUNDLES_QK = ["invoice-bundles"] as const;
 
@@ -38,7 +60,7 @@ export async function loadInvoiceBundles(): Promise<InvoiceBundle[]> {
   if (me) throw new Error(me.message);
   const members = new Map<string, string[]>();
   for (const r of (m ?? []) as { bundle_id: string; unit_id: string }[]) members.set(r.bundle_id, [...(members.get(r.bundle_id) ?? []), r.unit_id]);
-  return ((b ?? []) as Omit<InvoiceBundle, "unitIds">[]).map((x) => ({ ...x, unitIds: members.get(x.id) ?? [] }));
+  return withOtBundleSites(((b ?? []) as Omit<InvoiceBundle, "unitIds">[]).map((x) => ({ ...x, unitIds: members.get(x.id) ?? [] })));
 }
 
 export type BundleSiteState = "invoiced" | "ready" | "pending" | "not_this_month";

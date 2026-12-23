@@ -410,10 +410,10 @@ function PayrollUnitPage() {
   const gstOption = data?.gstOption;
   const gstEnabled = gstOption !== "none";
   const { data: invoiceSplit = DEFAULT_SPLIT } = useQuery({
-    queryKey: ["org-invoice-split", unit?.customer_id ?? null, contractId],
+    queryKey: ["org-invoice-split", unit?.customer_id ?? null, contractId, start],
     ...invoiceQueryFreshness,
     enabled: !!data && (!!contractId || !!unit?.customer_id),
-    queryFn: () => loadOrgInvoiceSplit(unit?.customer_id ?? null, contractId),
+    queryFn: () => loadOrgInvoiceSplit(unit?.customer_id ?? null, contractId, start),
   });
   const splitActive = isSplit(invoiceSplit);
   // Quick switch: every duty line shown per day or per hour (amounts unchanged); saved on the period contract.
