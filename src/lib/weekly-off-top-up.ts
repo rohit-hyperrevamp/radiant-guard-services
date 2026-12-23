@@ -41,9 +41,12 @@ export type TopUpRole = {
    */
   fillPosts?: boolean;
   /**
-   * Invoice only (owner 23-Dec): OT that fits inside the post's days is billed as a regular duty.
-   * Payroll and the attendance sheet leave it off, so OT marked on the muster is always paid as OT.
+   * Invoice only (owner 23-Dec): the post's days are filled by the guards in turn (regular first) —
+   * a second guard's Present days beyond the post's days are billed as OT. Payroll / the sheet leave it
+   * off (each guard on his own). Marked OT is never turned into a regular duty, in either.
    */
+  sharedPosts?: boolean;
+  /** Old switch (OT counted as Present to fill the post) — owner 23-Dec: never. Kept for type only. */
   otAsPresent?: boolean;
 };
 
@@ -309,9 +312,8 @@ export function topUpRoles(
     if (!did || base == null) continue;
     const cur = roles.get(did);
     const fillPosts = Boolean(cur?.fillPosts) || fill.has(String(r[dayBaseColumn] ?? ""));
-    // OT is counted as a regular duty only on the invoice (billing days), never in payroll.
-    const otAsPresent = fillPosts && dayBaseColumn === "billing_day_base_id";
-    roles.set(did, { base, posts: (cur?.posts ?? 0) + Math.max(0, Number(r.quantity) || 0), ...(fillPosts ? { fillPosts: true } : {}), ...(otAsPresent ? { otAsPresent: true } : {}) });
+    // OT marked on the sheet is never counted as a regular duty — not in payroll, not on the invoice (owner 23-Dec).
+    roles.set(did, { base, posts: (cur?.posts ?? 0) + Math.max(0, Number(r.quantity) || 0), ...(fillPosts ? { fillPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts ? { sharedPosts: true } : {}) });
   }
   for (const [did, r] of roles) if (r.posts < 1) roles.set(did, { ...r, posts: 1 });
   return roles;
@@ -461,7 +463,7 @@ export function fillPostsFirst<E extends TopUpEntry>(
     for (const g of ranked) {
       // Payroll / attendance sheet (owner 23-Dec): every guard is paid on his own — his Present days
       // stay Present up to the post's days, the rest is OT. Only the invoice fills the posts in turn.
-      if (!role.otAsPresent) { capLeft = base; creditsLeft = perPost; }
+      if (!role.sharedPosts) { capLeft = base; creditsLeft = perPost; }
       const duties = g.present + g.ph + g.ot;
       const wholePeriod = g.regular && dates.every((d) => isSunday(d) || g.duty.has(d) || g.off.has(d));
       let credit = 0;
@@ -472,7 +474,8 @@ export function fillPostsFirst<E extends TopUpEntry>(
         const free = sundays.filter((d) => !worked.has(d)).length + dates.filter((d) => !isSunday(d) && g.off.has(d) && !worked.has(d)).length;
         credit = Math.min(perPost, creditsLeft, free, Math.max(0, Math.floor(base - g.days + 1e-9)));
       }
-      const work = Math.max(0, Math.min(duties + credit, base, capLeft));
+      // Only Present / PH days (and the 5th Sunday) fill the post — marked OT never does (owner 23-Dec).
+      const work = Math.max(0, Math.min(g.present + g.ph + credit, base, capLeft));
       capLeft -= work;
       const targetPresent = Math.max(0, work - g.ph - credit);
       let present = g.present;
@@ -485,42 +488,6 @@ export function fillPostsFirst<E extends TopUpEntry>(
           (e as TopUpEntry).ot_hours = r4(otOf(e) + v);
           present = r4(present - v);
           if (present <= targetPresent + 1e-9) break;
-        }
-      } else if (role.otAsPresent && present < targetPresent - 1e-9) {
-        let need = r4(targetPresent - present);
-        const earliest = [...g.list].sort((a, b) => -latestFirst(a, b));
-        // An OT-only day (reliever day, worked weekly off) becomes a Present day.
-        for (const e of earliest) {
-          if (need < 1 - 1e-9) break;
-          if (presentOf(e) > 0 || phOf(e) > 0 || otOf(e) < 1 - 1e-9) continue;
-          (e as TopUpEntry).code = presentCode;
-          (e as TopUpEntry).ot_hours = r4(otOf(e) - 1);
-          asPresent.push({ candidateId: g.id, designationId: did, date: e.entry_date, days: 1, extraDuty: false });
-          g.duty.add(e.entry_date);
-          need = r4(need - 1);
-        }
-        // A second duty on a worked day: count it as Present on a free day of his (weekly off first).
-        if (need >= 1 - 1e-9) {
-          const taken = new Set<string>();
-          for (const e of g.list) if (presentOf(e) > 0 || phOf(e) > 0) taken.add(String(e.entry_date).slice(0, 10));
-          const free = [...dates.filter((d) => g.off.has(d) && !taken.has(d)), ...dates.filter((d) => !g.off.has(d) && !taken.has(d))];
-          const template = g.list.find((e) => !e.is_reliever) ?? g.list[0];
-          for (const e of earliest) {
-            while (need >= 1 - 1e-9 && otOf(e) >= 1 - 1e-9 && free.length) {
-              const day = free.shift()!;
-              (e as TopUpEntry).ot_hours = r4(otOf(e) - 1);
-              const onDay = g.list.find((x) => String(x.entry_date).slice(0, 10) === day && presentOf(x) <= 0 && phOf(x) <= 0);
-              if (onDay) {
-                (onDay as TopUpEntry).code = presentCode;
-              } else {
-                added.push({ ...template, entry_date: day, code: presentCode, ot_hours: 0, id: `${WEEKLY_OFF_CREDIT}:fill:${g.id}:${day}` } as unknown as E);
-              }
-              taken.add(day);
-              g.off.delete(day);
-              asPresent.push({ candidateId: g.id, designationId: did, date: day, days: 1, extraDuty: false });
-              need = r4(need - 1);
-            }
-          }
         }
       }
       if (credit > 0) {
