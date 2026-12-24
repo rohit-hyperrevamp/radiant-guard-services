@@ -2658,7 +2658,7 @@ table[data-smart-list] { display: table !important; width: 100% !important; min-
 [data-smart-list] :is(th, td)[data-col="actions"], [data-smart-list] :is(th, td)[data-col="employee-actions"] { width: var(--smart-action-width, 190px) !important; }
 [data-smart-list] tbody td :is(button, a)[data-icon-only="true"]:not([role="switch"]):not([role="checkbox"]):not([role="combobox"]),
 .list-row :is(button, a)[data-icon-only="true"]:not([role="switch"]):not([role="checkbox"]),
-[data-slot="button"][data-size="icon"]:not([role="switch"]):not([role="checkbox"]) {
+[data-slot="button"][data-size="icon"]:not([role="switch"]):not([role="checkbox"]):not([data-no-pill]) {
   background: var(--row-action, var(--action-view)) !important; color: var(--action-icon) !important;
   border: 1px solid transparent !important; border-radius: 9999px !important;
   width: 30px; height: 30px; min-width: 30px; min-height: 30px;
@@ -2767,8 +2767,8 @@ li[data-panel="true"], [data-panel="true"] [data-panel="true"] {
   padding: 0 !important;
   box-shadow: 0 1px 2px color-mix(in oklab, var(--row-action, var(--action-view)) 35%, transparent);
 }
-:is(td, .list-row, [data-col="actions"], [data-col="employee-actions"], .directory-actions, .row-actions) :is(button, a)[data-slot="button"][data-icon-only="true"]:not(.smart-details-button) svg,
-[data-slot="button"][data-size="icon"]:not([role="switch"]):not([role="checkbox"]) svg {
+:is(td, .list-row, [data-col="actions"], [data-col="employee-actions"], .directory-actions, .row-actions) :is(button, a)[data-slot="button"][data-icon-only="true"]:not(.smart-details-button):not([data-no-pill]) svg,
+[data-slot="button"][data-size="icon"]:not([role="switch"]):not([role="checkbox"]):not([data-no-pill]) svg {
   color: var(--action-icon) !important;
 }
 :is(td, .list-row, [data-col="actions"], .directory-actions) :is(button, a)[data-slot="button"][data-icon-only="true"]:hover { filter: brightness(0.9); }
@@ -2812,13 +2812,13 @@ li[data-panel="true"], [data-panel="true"] [data-panel="true"] {
 
 /* Final action style: filled signature-colour circles with a clear white symbol. */
 html body :is(td, .list-row, [data-col="actions"], [data-col="employee-actions"], .directory-actions, .row-actions, [data-smart-list]) :is(button, a)[data-icon-only="true"]:not([role="switch"]):not([role="checkbox"]):not([role="combobox"]):not(.smart-details-button):not([data-no-pill]),
-html body [data-slot="button"][data-size="icon"]:not([role="switch"]):not([role="checkbox"]):not(.smart-details-button) {
+html body [data-slot="button"][data-size="icon"]:not([role="switch"]):not([role="checkbox"]):not(.smart-details-button):not([data-no-pill]) {
   background: var(--row-action, var(--action-view)) !important;
   border-color: transparent !important;
   color: oklch(1 0 0) !important;
 }
-html body :is(td, .list-row, [data-col="actions"], [data-col="employee-actions"], .directory-actions, .row-actions, [data-smart-list]) :is(button, a)[data-icon-only="true"]:not(.smart-details-button) svg,
-html body [data-slot="button"][data-size="icon"]:not([role="switch"]):not([role="checkbox"]):not(.smart-details-button) svg {
+html body :is(td, .list-row, [data-col="actions"], [data-col="employee-actions"], .directory-actions, .row-actions, [data-smart-list]) :is(button, a)[data-icon-only="true"]:not(.smart-details-button):not([data-no-pill]) svg,
+html body [data-slot="button"][data-size="icon"]:not([role="switch"]):not([role="checkbox"]):not(.smart-details-button):not([data-no-pill]) svg {
   color: oklch(1 0 0) !important;
   stroke: oklch(1 0 0) !important;
   opacity: 1 !important;

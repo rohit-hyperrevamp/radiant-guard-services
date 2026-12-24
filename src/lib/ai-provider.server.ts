@@ -53,6 +53,14 @@ function isFreeTierQuota(error: unknown): boolean {
   return /free_tier_requests|FreeTier|free tier/i.test(message);
 }
 
+/** The Google account has no credit left: retrying cannot help, only a recharge does. */
+export function isOutOfCredit(error: unknown): boolean {
+  if ((error as { statusCode?: number } | null)?.statusCode === 402) return true;
+  return /payment required|credits? (are |is )?(depleted|exhausted)|billing account.*(closed|disabled)/i.test(
+    [error instanceof Error ? error.message : String(error ?? ""), String((error as { responseBody?: unknown } | null)?.responseBody ?? "")].join(" "),
+  );
+}
+
 /**
  * Run one attendance-sheet read against the company Gemini account, direct to
  * Google. Only retry when Google reports the model as overloaded/rate limited —
@@ -84,6 +92,11 @@ export async function runVision<T>(
         return await run(provider(modelId));
       } catch (error) {
         lastError = error;
+        if (isOutOfCredit(error)) {
+          throw new Error(
+            "Sheet reading is paused: the company's Google Gemini account has no credit left. Please ask the admin to recharge it. Until then, attach the sheet as a card and mark the attendance by hand.",
+          );
+        }
         if (isFreeTierQuota(error)) {
           throw new Error(
             "The saved Gemini key is attached to a Google project that is still returning Free Tier quota. Replace it with an API key created inside the paid Gemini project, then retry.",

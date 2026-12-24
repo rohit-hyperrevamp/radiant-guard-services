@@ -23,7 +23,7 @@ function InventoryDashboard() {
     <div className="space-y-6">
       <PageHeader
         title="Uniform Command Center"
-        description="End-to-end chain of custody from supplier → warehouse → branch → field officer → guard."
+        description="Order, send, hand over and take back uniforms."
         crumbs={[{ label: "Uniform Manager" }]}
       />
       <InventoryOwnerDashboard />
