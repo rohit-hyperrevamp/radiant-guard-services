@@ -4610,6 +4610,7 @@ function ContractFormDialog({
   editing,
   existingProspectCodes,
   onSubmit,
+  approvedEdit = false,
   canManageApproval,
   canSkipSteps = false,
 }: {
@@ -4621,6 +4622,8 @@ function ContractFormDialog({
     p: Omit<ClientContract, "id">,
     resources: ContractResource[],
   ) => Promise<string | null>;
+  /** Opened with leadership's approval to edit this one contract. */
+  approvedEdit?: boolean;
   canManageApproval: boolean;
   canSkipSteps?: boolean;
 }) {
@@ -5620,6 +5623,7 @@ function ContractFormDialog({
               setResources((prev) => prev.filter((_, i) => i !== idx));
               setHasStagedResourceChanges(true);
             }}
+            approvedEdit={approvedEdit}
             onPresentRateChanged={(resourceId) => {
               // Re-read the saved lines through the same query the editor opened with.
               // With nothing else staged, the hydrate effect swaps them in (and the
@@ -5785,7 +5789,10 @@ function ResourcesSection({
   onCopy,
   onDelete,
   onPresentRateChanged,
+  approvedEdit = false,
 }: {
+  /** Leadership allowed this person to edit this contract (contract_edit_access, 7 days): roles open without the module right. */
+  approvedEdit?: boolean;
   resources: ContractResource[];
   payrollWindow?: PayrollWindow;
   contractStartDate: string;
@@ -5800,7 +5807,7 @@ function ResourcesSection({
   const [viewIdx, setViewIdx] = useState<number | null>(null);
   const { canSub: canSubPerm, isSuperAdmin: isSuperPerm, canExplicit } = useCurrentPermissions();
   const canExportRates = canExplicit("contracts", "rate_export");
-  const canManageResources = isSuperPerm || canSubPerm("contracts", "resources", "edit");
+  const canManageResources = approvedEdit || isSuperPerm || canSubPerm("contracts", "resources", "edit");
   // Deleting saved resources is off unless Access Control explicitly grants it.
   const canDeleteSavedResources = canExplicit("contracts", "delete_resources");
   const designations = useDesignations();
@@ -5820,7 +5827,7 @@ function ResourcesSection({
     () => new Map(rolesList.map((r) => [r.key, r])),
     [rolesList],
   );
-  const { data: canEditRates = false } = useQuery({
+  const { data: editsRates = false } = useQuery({
     queryKey: ["can-edit-contract-rates"],
     staleTime: 5 * 60_000,
     queryFn: async () => {
@@ -5828,7 +5835,7 @@ function ResourcesSection({
       return data === true;
     },
   });
-  const { data: canEditExisting = false } = useQuery({
+  const { data: editsExisting = false } = useQuery({
     queryKey: ["can-edit-existing-contract-rates"],
     staleTime: 5 * 60_000,
     queryFn: async () => {
@@ -5836,6 +5843,10 @@ function ResourcesSection({
       return data === true;
     },
   });
+
+  // The database checks the same approval on every save (current_user_has_contract_edit_grant).
+  const canEditRates = editsRates || approvedEdit;
+  const canEditExisting = editsExisting || approvedEdit;
 
   /** Invoice-aligned monthly billing and contractual daily divisors. */
   const dayRates = useMemo(
@@ -6169,6 +6180,7 @@ function ResourcesSection({
                         resource={r}
                         label={dn?.name ?? "Resource"}
                         canEdit={canEditRates}
+                        approveViaWorkflow={approvedEdit && !editsRates}
                         canExportRates={canExportRates}
                         Editor={ResourceFormDialog}
                         contractStartDate={contractStartDate}
@@ -9812,6 +9824,7 @@ export function ContractEditDialogById({ contractId, onClose, onSaved }: { contr
       editing={q.data}
       existingProspectCodes={[]}
       canManageApproval={false}
+      approvedEdit
       onSubmit={async (p, resources) => {
         try {
           await updateMut.mutateAsync({ id: contractId, p, canApproveApproval: false });
