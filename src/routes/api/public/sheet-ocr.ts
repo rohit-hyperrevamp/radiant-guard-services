@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import type { Database } from "@/integrations/supabase/types";
-import { AttendanceOcrInputSchema, MigrationSheetInputSchema } from "@/lib/sheet-ocr-types";
+import { AttendanceOcrInputSchema, MigrationSheetInputSchema, SheetTurnInputSchema } from "@/lib/sheet-ocr-types";
 import { errorText } from "@/lib/form-copy";
 
 /**
@@ -17,12 +17,19 @@ const RequestSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("migration"),
     accessToken: z.string().min(20),
+    /** "new" = the reader on trial, side by side with the one staff use. Super Admin only. */
+    reader: z.literal("new").optional(),
     payload: MigrationSheetInputSchema,
   }),
   z.object({
     action: z.literal("muster"),
     accessToken: z.string().min(20),
     payload: AttendanceOcrInputSchema,
+  }),
+  z.object({
+    action: z.literal("orient"),
+    accessToken: z.string().min(20),
+    payload: SheetTurnInputSchema,
   }),
 ]);
 
@@ -89,7 +96,13 @@ async function authenticate(token: string) {
   if (error || !data?.claims?.sub) {
     throw new Response("Unauthorized", { status: 401 });
   }
-  return data.claims.sub;
+  return supabase;
+}
+
+/** The trial reader answers only the Super Admin, so nobody's attendance is filled by it. */
+async function onlySuperAdmin(client: Awaited<ReturnType<typeof authenticate>>) {
+  const { data, error } = await client.rpc("current_user_is_super_admin" as never);
+  if (error || data !== true) throw new Response("Not available", { status: 403 });
 }
 
 export const Route = createFileRoute("/api/public/sheet-ocr")({
@@ -100,7 +113,17 @@ export const Route = createFileRoute("/api/public/sheet-ocr")({
         try {
           const rawBody = await request.text();
           const input = RequestSchema.parse(JSON.parse(rawBody));
-          await authenticate(input.accessToken);
+          const client = await authenticate(input.accessToken);
+
+          if (input.action === "orient" || (input.action === "migration" && input.reader === "new")) {
+            await onlySuperAdmin(client);
+            if (input.action === "orient") {
+              const { readSheetTurn } = await import("@/lib/attendance-ocr-v2.server");
+              return jsonResponse(request, await readSheetTurn(input.payload.imageDataUrl));
+            }
+            const { runMigrationSheetExtraction } = await import("@/lib/migration-sheet-v2.server");
+            return jsonResponse(request, await runMigrationSheetExtraction(input.payload));
+          }
 
           if (input.action === "migration") {
             const { runMigrationSheetExtraction } = await import("@/lib/migration-sheet.server");

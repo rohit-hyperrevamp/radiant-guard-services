@@ -26,6 +26,11 @@ export const AttendanceOcrInputSchema = z.object({
   codes: z.array(z.object({ code: z.string(), label: z.string() })).min(1).max(40),
 });
 
+/** A small copy of one sheet photo, to find out which way up it is. */
+export const SheetTurnInputSchema = z.object({
+  imageDataUrl: z.string().min(20).max(1_500_000),
+});
+
 export type AttendanceOcrInput = z.infer<typeof AttendanceOcrInputSchema>;
 
 export type AttendanceOcrRow = {
@@ -57,6 +62,8 @@ export type AttendanceOcrResult = {
 
 export const MigrationSheetInputSchema = z
   .object({
+    /** Read the sheet twice and return days the two readings disagree on as unclear_dates. */
+    verify: z.boolean().optional(),
     imageDataUrl: z.string().min(20).max(20_000_000).optional(),
     imageDataUrls: z.array(z.string().min(20).max(20_000_000)).min(1).max(12).optional(),
     sheetText: z.string().min(5).max(400_000).optional(),
@@ -81,7 +88,8 @@ export type MigrationSheetEmployee = {
   days: MigrationSheetDay[];
   /** The row's printed present-days total, when the sheet has one. */
   printed_p?: number | null;
-  /** Off cells returned blank because the printed total says more days were worked. */
+  /** Days returned blank for a person to mark: off cells the printed total contradicts, days two
+   * readings disagree on (verify), and OT cells that are really clock times. */
   unclear_dates?: string[];
 };
 
