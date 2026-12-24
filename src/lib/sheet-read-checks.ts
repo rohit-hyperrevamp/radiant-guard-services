@@ -48,6 +48,23 @@ export function readsShort(cells: Iterable<CheckCell>, printed: number): boolean
 }
 
 /**
+ * W/O stacked in one narrow cell ("O" over "3") is easily read as Present + 3 hours. When a row
+ * reads MORE present days than it prints, and exactly that many cells are Present with the same
+ * odd part-duty of OT, those cells are the weekly offs. Returns their dates, else nothing.
+ */
+export function stackedOffDates(cells: Map<string, CheckCell>, printed: number): string[] {
+  const over = countRow(cells.values()).present - printed;
+  if (over < 1 - EPS || Math.abs(over - Math.round(over)) > EPS) return [];
+  const byOt = new Map<number, string[]>();
+  for (const [date, c] of cells) {
+    if (c.code.trim().toUpperCase() !== "P" || !(c.ot > 0) || c.ot >= 0.5) continue;
+    byOt.set(c.ot, [...(byOt.get(c.ot) ?? []), date]);
+  }
+  const fits = [...byOt.values()].filter((d) => d.length === Math.round(over));
+  return byOt.size === 1 && fits.length === 1 ? fits[0]!.sort() : [];
+}
+
+/**
  * OT hours nobody can work on top of the duty that day (18:30 beside an 8-hour P): the sheet
  * wrote a clock time (log-out time), not an amount of overtime.
  */

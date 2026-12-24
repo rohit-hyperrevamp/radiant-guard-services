@@ -16,6 +16,7 @@ import {
   isOffCode,
   presentGap,
   readsShort,
+  stackedOffDates,
   type CheckCell,
 } from "./sheet-read-checks";
 
@@ -32,7 +33,7 @@ const SYSTEM_PROMPT = `You read printed or hand-written monthly attendance / mus
 You are given the exact period dates, the allowed attendance codes and the allowed designations for the unit.
 
 RULES:
-1. Emit one entry per EMPLOYEE ROW visible on the sheet. Read the printed name, employee code (if any) and mobile number (if any).
+1. Emit one entry per PERSON on the sheet: first note every name and ID you can see, printed or hand-written, and return exactly one entry for each. Read the printed name, employee code (if any) and mobile number (if any).
 2. VISIBLE DAYS ONLY — only emit a day cell you can actually see filled in. Never extrapolate or pattern-fill.
 3. "code" must be one of the allowed codes, or "" for an extra-duty-only day.
 4. Each day carries "ot" (the overtime amount, 0 when none) and "ot_unit" ("d" duties or "h" hours), read by the rules below.
@@ -206,6 +207,14 @@ export function voteReadings(main: SheetPerson[], others: SheetPerson[][]): Shee
 const missesTotal = (p: SheetPerson) =>
   p.printed_p != null && p.printed_p > 0 && presentGap(cellsOf(p).values(), p.printed_p) > 0.01;
 
+/** Weekly offs written W-over-O that were read as Present + hours: put back as the sheet's own off code. */
+export function restoreStackedOffs(p: SheetPerson, offCode: string | undefined): SheetPerson {
+  if (!offCode || p.printed_p == null || !(p.printed_p > 0)) return p;
+  const offs = new Set(stackedOffDates(cellsOf(p), p.printed_p));
+  if (!offs.size) return p;
+  return { ...p, days: p.days.map((d) => (offs.has(d.entry_date) ? { ...d, code: offCode, ot_hours: 0 } : d)) };
+}
+
 /** Take the re-read marks of rows that missed their printed total, when they explain it honestly. */
 export function mergeRecheckedPeople(people: SheetPerson[], again: SheetPerson[]): SheetPerson[] {
   const wanted = people.filter(missesTotal);
@@ -320,6 +329,9 @@ export async function runMigrationSheetExtraction(
     people = voteReadings(people, others);
   }
 
+  const offCode = data.codes.find((c) => c.code === "WO")?.code ?? data.codes.find((c) => isOffCode(c.code))?.code;
+  if (verify) people = people.map((p) => restoreStackedOffs(p, offCode));
+
   const missed = verify ? people.filter(missesTotal) : [];
   if (missed.length) {
     const lines = missed.map(
@@ -328,7 +340,7 @@ export async function runMigrationSheetExtraction(
     const again = await read(
       `ONLY THESE ROWS need a second look; their marks do not add up to the printed total: ${lines.join("; ")}. Go across their day columns one by one from the printed day-number header and correct a shifted, missed, extra or misread cell that you can see. The paper's own total may be the mistake, or may have been misread: if the marks are right, return them unchanged and never invent a mark to reach the total. Return the same JSON with ONLY these rows.`,
     ).catch(() => null);
-    if (again) people = mergeRecheckedPeople(people, again.people);
+    if (again) people = mergeRecheckedPeople(people, again.people).map((p) => restoreStackedOffs(p, offCode));
   }
 
   const employees = people.map(({ unclear, ...p }): MigrationSheetEmployee => {
