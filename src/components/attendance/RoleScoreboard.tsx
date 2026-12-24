@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { roleScoreboard, type RoleScoreRow } from "@/lib/role-scoreboard";
@@ -36,8 +37,9 @@ export function RoleScoreboard({ rows }: { rows: readonly RoleScoreRow[] }) {
     setOpen(!open);
     try { localStorage.setItem(KEY, open ? "closed" : "open"); } catch { /* private mode */ }
   };
-  return (
-    <div className="pointer-events-none sticky bottom-4 z-30 flex justify-center print:hidden max-md:hidden">
+  // On the body: page wrappers scroll/clip, which stops "sticky" from working. Below pop-ups (z-50).
+  const board = (
+    <div className="pointer-events-none fixed inset-x-24 bottom-4 z-40 flex justify-center print:hidden max-md:hidden lg:left-72">
       <div data-role-scoreboard data-glass="pill" className="pointer-events-auto relative flex max-w-full items-stretch gap-1 rounded-[20px] p-1.5 shadow-lg">
         {open && (
           <div className="flex min-w-0 gap-1 overflow-x-auto">
@@ -68,5 +70,12 @@ export function RoleScoreboard({ rows }: { rows: readonly RoleScoreRow[] }) {
         </button>
       </div>
     </div>
+  );
+  return (
+    <>
+      {/* Room at the end of the page, so the board never hides the last rows. */}
+      <div aria-hidden className="h-16 print:hidden max-md:hidden" />
+      {typeof document === "undefined" ? null : createPortal(board, document.body)}
+    </>
   );
 }

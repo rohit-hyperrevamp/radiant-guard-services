@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/form-copy";
+import { inkBox } from "@/lib/ink-box";
 import { PDFJS_ASSETS, PDF_VIEW_LONG_SIDE } from "@/lib/pdfjs-assets";
 
 type FileItem = { url: string; name: string; mime?: string | null };
@@ -197,8 +198,34 @@ function Turnable({
 
 const MAX_PDF_PAGES = 40;
 
+/** The page without its empty white margins (nothing darker than near-white is ever cut); the page itself when there are none. */
+function withoutBlankMargins(page: HTMLCanvasElement): HTMLCanvasElement {
+  const k = 400 / Math.max(page.width, page.height);
+  const w = Math.max(1, Math.round(page.width * k));
+  const h = Math.max(1, Math.round(page.height * k));
+  const small = document.createElement("canvas");
+  small.width = w;
+  small.height = h;
+  const ctx = small.getContext("2d")!;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(page, 0, 0, w, h);
+  const box = inkBox(ctx.getImageData(0, 0, w, h).data, w, h);
+  if (!box) return page;
+  const pad = 8;
+  const x = Math.max(0, box.x0 - pad) / k;
+  const y = Math.max(0, box.y0 - pad) / k;
+  const cw = Math.min(page.width, (box.x1 + pad) / k) - x;
+  const ch = Math.min(page.height, (box.y1 + pad) / k) - y;
+  if (cw > page.width * 0.95 && ch > page.height * 0.95) return page;
+  const out = document.createElement("canvas");
+  out.width = Math.round(cw);
+  out.height = Math.round(ch);
+  out.getContext("2d")!.drawImage(page, x, y, cw, ch, 0, 0, out.width, out.height);
+  return out;
+}
+
 /** Draws every PDF page as an image so pages can be rotated and zoomed like photos. */
-function usePdfPages(url: string | null) {
+function usePdfPages(url: string | null, trim = false) {
   const [pages, setPages] = useState<string[] | null>(null);
   const [pageCount, setPageCount] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -232,7 +259,7 @@ function usePdfPages(url: string | null) {
           ctx.fillStyle = "#fff";
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-          out.push(canvas.toDataURL("image/jpeg", 0.92));
+          out.push((trim ? withoutBlankMargins(canvas) : canvas).toDataURL("image/jpeg", 0.92));
           if (alive) setPages([...out]);
         }
         if (alive && !out.length) setFailed(true);
@@ -243,7 +270,7 @@ function usePdfPages(url: string | null) {
     return () => {
       alive = false;
     };
-  }, [url]);
+  }, [url, trim]);
   return { pages, pageCount, failed };
 }
 
@@ -258,6 +285,7 @@ export function FilePreview({
   actions,
   className,
   areaClassName,
+  trimMargins,
 }: {
   file: FileItem;
   /** Text at the left of the button bar. */
@@ -266,6 +294,8 @@ export function FilePreview({
   actions?: ReactNode;
   className?: string;
   areaClassName?: string;
+  /** Leave out empty white page margins (scanned musters in Compare open at the table). */
+  trimMargins?: boolean;
 }) {
   const [zoom, setZoom] = useState(1);
   // Quarter turns — sideways photos, scans and sheets can be turned upright.
@@ -292,7 +322,7 @@ export function FilePreview({
     !pdf &&
     !sheet &&
     (isImageFile(file) || file.url.startsWith("data:image") || file.url.startsWith("blob:"));
-  const { pages, pageCount, failed } = usePdfPages(pdf ? file.url : null);
+  const { pages, pageCount, failed } = usePdfPages(pdf ? file.url : null, trimMargins);
   const adjustable = img || sheet || (pdf && !failed);
   const contentW = turns % 2 === 1 ? Math.round(areaW * 0.75) : areaW;
   const step = (by: number) =>

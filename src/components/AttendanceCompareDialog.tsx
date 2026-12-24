@@ -382,6 +382,7 @@ export function AttendanceCompareDialog({
           >
             {card ? (
               <FilePreview
+                trimMargins
                 className="flex-1"
                 file={{ url: card.url, name: card.name, mime: card.kind === "image" ? "image/*" : card.kind === "pdf" ? "application/pdf" : null }}
                 label={
