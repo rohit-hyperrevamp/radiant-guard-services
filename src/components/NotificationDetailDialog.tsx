@@ -11,6 +11,9 @@ import { Button } from "@/components/ui/button";
 import type { Notification } from "@/lib/notifications";
 import { noticeSummary } from "@/lib/notice-groups";
 
+/** "Tap to open." belongs to the phone push, not to a pop-up that has its own Open button. */
+const plain = (m: string) => m.replace(/\s*Tap to open\.?\s*$/i, "");
+
 type Props = {
   notification: Notification | null;
   /** Several notices of the same step (one per site): listed, each with its own Open. */
@@ -58,7 +61,7 @@ export function NotificationDetailDialog({
               <li key={x.id} className="flex items-center gap-3 p-3">
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium">{noticeSummary(x.title).subject || x.title}</div>
-                  {x.message ? <div className="mt-0.5 text-xs text-muted-foreground">{x.message}</div> : null}
+                  {x.message ? <div className="mt-0.5 text-xs text-muted-foreground">{plain(x.message)}</div> : null}
                 </div>
                 {x.link && onOpenLink ? (
                   <Button size="sm" variant="outline" className="shrink-0" onClick={() => { onOpenLink(x.link); onOpenChange(false); }}>
@@ -70,7 +73,7 @@ export function NotificationDetailDialog({
           </ul>
         ) : n?.message && (
           <div className="rounded-lg border border-border bg-secondary/40 p-3 text-sm text-foreground/90">
-            {n.message}
+            {plain(n.message)}
           </div>
         )}
 

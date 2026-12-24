@@ -109,7 +109,7 @@ function SlideCard({ n, count, onOpen, onClose }: { n: Notification; count: numb
       <div role="status" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
         data-paused={paused ? "true" : "false"} style={{ ["--notice-ms" as string]: `${SHOW_MS}ms` }}
         className={`notice-glass min-h-0 w-full overflow-hidden ${leaving ? "pointer-events-none" : "pointer-events-auto"}`}>
-        <button type="button" title="See the details" onClick={() => { onOpen(); setLeaving(true); }}
+        <button type="button" aria-label={`${head}${subject && count === 1 ? ` — ${subject}` : ""}: see the details`} onClick={() => { onOpen(); setLeaving(true); }}
           className="relative z-[1] flex w-full items-center gap-2.5 py-2.5 pl-2.5 pr-9 text-left">
           <span className="notice-glass__icon shrink-0">{count > 1 ? <span className="text-xs font-bold tabular-nums">{count}</span> : <Bell className="h-3.5 w-3.5" />}</span>
           <span className="min-w-0 flex-1">

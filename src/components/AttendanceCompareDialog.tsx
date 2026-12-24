@@ -532,7 +532,7 @@ export function AttendanceCompareDialog({
                   className="h-8 w-36 rounded-md border border-input bg-background px-2 text-xs max-sm:min-w-0 max-sm:flex-1"
                 />
                 {onAddEmployee && !editing ? (
-                  <Button size="sm" variant="outline" onClick={onAddEmployee}>
+                  <Button size="sm" variant="outline" data-no-confirm="true" onClick={onAddEmployee}>
                     <Plus className="mr-1 h-4 w-4" /> Add employee
                   </Button>
                 ) : null}
