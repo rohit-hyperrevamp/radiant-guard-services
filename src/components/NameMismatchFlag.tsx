@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
-import { EmployeePicker } from "@/components/EmployeePicker";
+import { MoveAttendanceBox } from "@/components/MoveAttendanceBox";
 
 export type NameMismatchInfo = {
   id: string;
@@ -31,7 +31,6 @@ export function NameMismatchFlag({
 }) {
   const [busy, setBusy] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [target, setTarget] = useState("");
   const [open, setOpen] = useState(false);
   const idDiffers =
     !!info.sheet_code &&
@@ -82,34 +81,15 @@ export function NameMismatchFlag({
         </p>
         {canClear && onMove ? (
           moving ? (
-            <div className="space-y-2 rounded-md border border-border p-2">
-              <div className="text-xs font-medium">
-                Move this row's attendance to{info.sheet_name ? ` (sheet says "${info.sheet_name}")` : ""}:
-              </div>
-              <EmployeePicker value={target} onChange={setTarget} placeholder="Search name or employee ID" activeOnly />
-              <div className="flex justify-end gap-2">
-                <Button size="sm" variant="outline" onClick={() => { setMoving(false); setTarget(""); }}>
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={!target || busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    try {
-                      await onMove(target);
-                      setOpen(false);
-                      setMoving(false);
-                      setTarget("");
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  {busy ? "Moving…" : "Move attendance"}
-                </Button>
-              </div>
-            </div>
+            <MoveAttendanceBox
+              label={`Move this row's attendance to${info.sheet_name ? ` (sheet says "${info.sheet_name}")` : ""}:`}
+              onMove={onMove}
+              onCancel={() => setMoving(false)}
+              onDone={() => {
+                setOpen(false);
+                setMoving(false);
+              }}
+            />
           ) : null
         ) : null}
         {canClear && !moving ? (

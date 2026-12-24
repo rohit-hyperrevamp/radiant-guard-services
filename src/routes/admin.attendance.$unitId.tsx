@@ -19,6 +19,7 @@ import { mapPool } from "@/lib/supabase-batch";
 import { UnitDesignationSelect } from "@/components/UnitDesignationSelect";
 import { EmployeeSitesPopover } from "@/components/EmployeeSitesPopover";
 import { nameCheckMessage, namesFromSheetRows, toCheck } from "@/lib/attendance-name-scan";
+import { MoveAttendanceBox } from "@/components/MoveAttendanceBox";
 import { NameMismatchFlag } from "@/components/NameMismatchFlag";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
@@ -1051,13 +1052,29 @@ function MusterRollPage() {
         _to: toId,
       } as never);
       if (error) throw error;
-      setManualRosterIds((prev) => new Set(prev).add(toId));
+      setManualRosterIds((prev) => {
+        const next = new Set(prev).add(toId);
+        next.delete(fromId);
+        return next;
+      });
+      setExtraRows((prev) => new Set(Array.from(prev).filter((k) => !k.startsWith(fromId))));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: entriesQK }),
         queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] }),
         queryClient.invalidateQueries({ queryKey: nameMismatchQK }),
       ]);
-      toast.success(`Moved ${Number(data) || 0} day${Number(data) === 1 ? "" : "s"} to the chosen employee`);
+      const moved = (queryClient.getQueryData(entriesQK) ?? []) as Array<{ candidate_id: string; is_reliever?: boolean | null }>;
+      const asOt = moved.some((e) => e.candidate_id === toId && e.is_reliever);
+      toast.success(
+        `Moved ${Number(data) || 0} day${Number(data) === 1 ? "" : "s"} to the chosen employee${asOt ? " — counted as OT here, because they are a reliever at this site" : ""}`,
+      );
+      logActivity({
+        module: "Attendance",
+        action: "update",
+        entityType: "muster_line",
+        entityId: toId,
+        entityLabel: `Changed employee: ${Number(data) || 0} days moved for ${periodStart} → ${periodEnd} @ ${unit?.name ?? unitId}`,
+      });
     } catch (e) {
       toast.error(errorText(e, "Could not move the attendance").replace(/^MOVE_CLASH:\s*/, ""));
       throw e;
@@ -1945,6 +1962,11 @@ function MusterRollPage() {
     designationId: string | null;
     variant: string;
   } | null>(null);
+  /** The pencil box is choosing another employee for this row's attendance (owner 24-Dec). */
+  const [changingPerson, setChangingPerson] = useState(false);
+  useEffect(() => {
+    if (!editLine) setChangingPerson(false);
+  }, [editLine]);
   useEffect(() => {
     if (mapSlot && !editLine) setMapDesig(mapSlot.designationId ?? null);
   }, [mapSlot, editLine]);
@@ -7784,7 +7806,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               {editLine ? `Edit line — ${editLine.fullName}` : "Add employee to this sheet"}
             </DialogTitle>
             <DialogDescription>
-              Search by employee ID or name
+              {editLine ? "Role" : "Search by employee ID or name"}
               {mapSlot?.designationId ? (
                 <>
                   {" "}for <span className="font-medium">{mapSlot?.designationName}</span>
@@ -7855,7 +7877,31 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             >
               {mapSaving ? "Saving…" : "Save changes"}
             </Button>
-          ) : (
+          ) : null}
+          {editLine && !invoiceLock ? (
+            changingPerson ? (
+              <MoveAttendanceBox
+                label={`Give all of ${editLine.fullName}'s attendance on this sheet to:`}
+                onMove={(to) => movePersonAttendance(editLine.candidateId, to)}
+                onCancel={() => setChangingPerson(false)}
+                onDone={() => {
+                  setMapSlot(null);
+                  setEditLine(null);
+                }}
+              />
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={mapSaving || !(entries ?? []).some((e) => e.candidate_id === editLine.candidateId)}
+                title="The attendance stays the same, only the person changes"
+                onClick={() => setChangingPerson(true)}
+              >
+                Change employee
+              </Button>
+            )
+          ) : null}
+          {editLine ? null : (
           <>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
