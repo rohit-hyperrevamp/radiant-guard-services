@@ -53,6 +53,7 @@ import {
   CircleAlert,
 } from "lucide-react";
 import { useConfirm } from "@/components/ConfirmProvider";
+import { ReopenRequest } from "@/components/ReopenRequest";
 import { toast as sonnerToast } from "sonner";
 import { resolveContractDesignation } from "@/lib/designation-match";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -1511,36 +1512,6 @@ function MusterRollPage() {
     onError: (e: unknown) => toast.error(errorText(e, "Failed to send")),
   });
 
-  // Reopen after handoff — clears the payroll_runs handoff back to draft
-  // and moves the attendance sheet back to draft in one click.
-  const reopenAfterHandoff = useMutation({
-    mutationFn: async () => {
-      if (payrollRun?.id) {
-        const { error } = await supabase
-          .from("payroll_runs" as never)
-          .update({
-            status: "draft",
-            submitted_at: null,
-            submitted_by: null,
-            rejection_reason: null,
-          } as never)
-          .eq("id", payrollRun.id);
-        if (error) throw error;
-      }
-      await new Promise<void>((resolve, reject) => {
-        transitionSheet.mutate(
-          { status: "draft" },
-          { onSuccess: () => resolve(), onError: (e) => reject(e) },
-        );
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: payrollRunQK });
-      queryClient.invalidateQueries({ queryKey: sheetQK });
-    },
-    onError: (e: unknown) => toast.error(errorText(e, "Failed to reopen")),
-  });
-
   // ---- Post-payroll amendment ------------------------------------------
   // Payroll is already processed, so the sheet is never "reopened". The paid
   // muster roll is frozen as a version and a new editable version is started.
@@ -1633,11 +1604,11 @@ function MusterRollPage() {
     // Wait for the payroll run to load: before it does, sentToPayroll reads false and every visit
     // to an approved sheet re-sent it (and its notices) — racing a Reopen click (22-Dec).
     if (status !== "approved" || !canApprove || !payrollRunLoaded || sentToPayroll) return;
-    if (sendToPayroll.isPending || reopenAfterHandoff.isPending || transitionSheet.isPending) return;
+    if (sendToPayroll.isPending || transitionSheet.isPending) return;
     if (autoHandoffRef.current === handoffKey) return;
     autoHandoffRef.current = handoffKey;
     sendToPayroll.mutate();
-  }, [status, canApprove, payrollRunLoaded, sentToPayroll, handoffKey, sendToPayroll, reopenAfterHandoff.isPending, transitionSheet.isPending]);
+  }, [status, canApprove, payrollRunLoaded, sentToPayroll, handoffKey, sendToPayroll, transitionSheet.isPending]);
 
   const { data: codes = [] } = useQuery({
     queryKey: ["attendance-codes-enabled"],
@@ -6153,55 +6124,22 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           {status === "submitted" && !canApprove && (
             <span className="text-xs text-muted-foreground">Awaiting approver action</span>
           )}
-          {status === "approved" && invoiceLock && !amendmentActive && (
-            <span
-              className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200"
-              title="Reopen the invoice first (Invoice page > Reopen invoice), then reopen this attendance."
-            >
-              <Lock className="h-3.5 w-3.5" /> Locked by invoice {invoiceLock}
-            </span>
+          {status === "approved" && !amendmentActive && (
+            <>
+              {invoiceLock ? (
+                <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
+                  <Lock className="h-3.5 w-3.5" /> Locked by invoice {invoiceLock}
+                </span>
+              ) : !payrollProcessed ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Approved — payroll &amp; invoice updated
+                </span>
+              ) : null}
+              {!payrollProcessed && (canReopen || canMark) ? (
+                <ReopenRequest target="attendance" unitId={unitId} start={periodStart} end={periodEnd} invoiceNo={invoiceLock} />
+              ) : null}
+            </>
           )}
-          {status === "approved" &&
-            canReopen &&
-            !invoiceLock &&
-            !payrollProcessed &&
-            !amendmentActive &&
-            !sentToPayroll && (
-              <>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Approved — payroll &amp; invoice updated
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => transitionSheet.mutate({ status: "draft" })}
-                  disabled={transitionSheet.isPending}
-                >
-                  <RotateCcw className="mr-1.5 h-4 w-4" /> Reopen
-                </Button>
-              </>
-            )}
-          {status === "approved" &&
-            canReopen &&
-            !invoiceLock &&
-            !payrollProcessed &&
-            !amendmentActive &&
-            sentToPayroll && (
-              <>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Approved — payroll &amp; invoice updated
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => reopenAfterHandoff.mutate()}
-                  disabled={reopenAfterHandoff.isPending || transitionSheet.isPending}
-                >
-                  <RotateCcw className="mr-1.5 h-4 w-4" /> Reopen
-                </Button>
-              </>
-            )}
-
           {/* Payroll already paid this period — amend instead of reopen. */}
           {status === "approved" && payrollProcessed && !amendmentActive && canAmend && !invoiceLock && (
             <Button size="sm" variant="outline" onClick={() => setAmendOpen(true)}>
@@ -6254,10 +6192,10 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             {status === "submitted"
               ? "Reject it to allow further edits."
               : invoiceLock
-                ? `Invoice ${invoiceLock} is finalised for this period — reopen the invoice first (Invoice page › Reopen invoice), then reopen this attendance.`
+                ? `Invoice ${invoiceLock} is generated for this period. Use Reopen above with a reason: once leadership approves, the invoice, payroll and attendance open together.`
               : payrollProcessed
                 ? "Payroll for this period is processed — start an amendment to correct it; the paid sheet is kept as a version."
-                : "Reopen it to make changes."}
+                : "To change it, use Reopen above and give a reason."}
           </span>
         </div>
       )}

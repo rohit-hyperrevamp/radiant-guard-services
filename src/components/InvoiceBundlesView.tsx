@@ -1,3 +1,4 @@
+import { ReopenRequest } from "@/components/ReopenRequest";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -310,7 +311,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           issuedOn={openGen.invoiceNo ? [...(finalsQ.data?.values() ?? [])].find((f) => f.invoice_no === openGen.invoiceNo)?.invoice_date ?? null : null}
           issuedId={openGen.invoiceNo ? [...(finalsQ.data?.values() ?? [])].find((f) => f.invoice_no === openGen.invoiceNo)?.id ?? null : null}
           canEdit={canEdit}
-          canReopen={isSuperAdmin}
+          canReopen={canEdit}
           siteInfo={(id) => { const u = unitById.get(id); return u ? { code: u.code ?? "", name: u.name ?? "" } : undefined; }}
           onClose={() => setOpenGen(null)}
           onIssued={(no) => setOpenGen({ bundle: openGen.bundle, mode: "issued", invoiceNo: no })}
@@ -641,8 +642,6 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
   const [invoiceDate, setInvoiceDate] = useState(() => istDateISO());
   const [readyOnly, setReadyOnly] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [reopenOpen, setReopenOpen] = useState(false);
-  const [reopenReason, setReopenReason] = useState("");
   // Documents of this card are kept per month: the latest period end among its sites.
   const docSites = useMemo(() => ids.flatMap((id) => {
     const p = periods.get(id);
@@ -650,23 +649,6 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
     return p ? [{ unitId: id, code: u?.code ?? "", name: u?.name ?? id, start: p.start, end: p.end }] : [];
   }).sort((a, b) => a.code.localeCompare(b.code)), [ids, periods, siteInfo]);
   const docPeriodEnd = useMemo(() => sites.map((s) => periods.get(s.unitId)?.end ?? "").filter(Boolean).sort().at(-1) ?? "", [sites, periods]);
-
-  const reopen = async () => {
-    if (!issuedId || !reopenReason.trim()) return;
-    setBusy(true);
-    try {
-      await reopenFinalInvoice(issuedId, reopenReason.trim());
-      void logActivity({ module: "Invoicing", action: "reopen", entityType: "final_invoice", entityId: issuedId, entityLabel: invoiceNo ?? "", details: { bundle: bundle.name, reason: reopenReason.trim() } });
-      toast.success(`Invoice ${invoiceNo} reopened — its number stays reserved for the re-issue`);
-      await qc.invalidateQueries({ queryKey: [FINAL_INVOICE_QK] });
-      await qc.invalidateQueries({ queryKey: ["period-status-v1"] });
-      onClose();
-    } catch (e) {
-      toast.error(errorText(e, "Could not reopen the invoice"));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const calcQ = useQuery({
     queryKey: ["invoice-bundle-calc", bundle.id, mode, invoiceNo ?? "", ids.join(",")],
@@ -864,21 +846,11 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
             ) : null}
           </div>
         )}
-        {mode === "issued" && canReopen && issuedId && reopenOpen ? (
-          <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-            <div className="font-medium">Reopen invoice {invoiceNo}?</div>
-            <div className="text-xs text-muted-foreground">Its sites unlock (attendance and payroll can change again) and the number stays reserved — generating again re-issues the same number.</div>
-            <Textarea value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} rows={2} placeholder="Reason (required)" />
-            <div className="flex gap-2">
-              <Button size="sm" variant="destructive" disabled={busy || !reopenReason.trim()} onClick={() => void reopen()}>{busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RotateCcw className="mr-1.5 h-4 w-4" />}Reopen invoice</Button>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setReopenOpen(false)}>Cancel</Button>
-            </div>
-          </div>
-        ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Close</Button>
-          {mode === "issued" && canReopen && issuedId && !reopenOpen ? (
-            <Button variant="outline" onClick={() => setReopenOpen(true)}><RotateCcw className="mr-1.5 h-4 w-4" /> Reopen invoice</Button>
+          {mode === "issued" && canReopen && issuedId && sites[0] && periods.get(sites[0].unitId) ? (
+            <ReopenRequest target="invoice" unitId={sites[0].unitId} start={periods.get(sites[0].unitId)!.start} end={periods.get(sites[0].unitId)!.end}
+              invoiceNo={invoiceNo} finalInvoiceId={issuedId} onDone={onClose} />
           ) : null}
           {mode === "generate" ? (
             <Button disabled={busy || !built || !!built.blockers.length || !built.lines.length || (pendingCount > 0 && !readyOnly)} onClick={() => void generate()}>

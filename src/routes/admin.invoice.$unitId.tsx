@@ -1,3 +1,4 @@
+import { ReopenRequest } from "@/components/ReopenRequest";
 import { allocateInvoicePresent, invoiceCapPool, invoicePresentLimit, invoicePoolStrength } from "@/lib/invoice-present-cap";
 import { unitPartyName } from "@/lib/unit-alias";
 import { TempIdNotice } from "@/components/TempIdNotice";
@@ -251,35 +252,6 @@ function PayrollUnitPage() {
   const [finalDialogOpen, setFinalDialogOpen] = useState(false);
   const [arrearsGateOpen, setArrearsGateOpen] = useState(false);
   const arrears = usePendingArrears(unitId, start, end);
-  // Reopening a finalised invoice is a Super-Admin-only action (also enforced in reopen_final_invoice).
-  const [reopenOpen, setReopenOpen] = useState(false);
-  const [reopenReason, setReopenReason] = useState("");
-  const [reopening, setReopening] = useState(false);
-  // One Reopen for the whole site + period: every finalised invoice part (e.g. P Days and Extra Duty) is reopened
-  // together, so a still-finalised second part can never keep the attendance/payroll locked.
-  const submitReopen = async () => {
-    if (!finalisedParts.length || reopening) return;
-    if (!reopenReason.trim()) { toast.error("Enter a reason for reopening this invoice"); return; }
-    setReopening(true);
-    const done: string[] = [];
-    try {
-      for (const fp of finalisedParts) done.push(await reopenFinalInvoice(fp.invoice.id, reopenReason.trim()));
-      setReopenOpen(false);
-      setReopenReason("");
-      toast.success(
-        done.length === 1
-          ? `Invoice ${done[0]} reopened. Generate it again when ready; it keeps number ${done[0]}.`
-          : `Invoices ${done.join(", ")} reopened. Generate again when ready; they keep the same numbers.`,
-      );
-    } catch (e) {
-      toast.error(`${done.length ? `Reopened ${done.join(", ")}, but ` : ""}${errorText(e, "could not reopen the invoice")}`);
-    } finally {
-      await queryClient.invalidateQueries({ queryKey: [FINAL_INVOICE_QK] });
-      await queryClient.invalidateQueries({ queryKey: [PERIOD_STATUS_QK] });
-      setReopening(false);
-    }
-  };
-
   const periodDates = useMemo(() => buildDates(start, end), [start, end]);
 
   // Public-holiday credit, unit PH settings, WO-as-Present / exact-day-rate,
@@ -1190,10 +1162,8 @@ function PayrollUnitPage() {
               {sheet?.tally_invoice_path ? "Replace uploaded invoice" : "Upload real invoice"}
             </Button>
           )}
-          {isSuperAdmin && finalisedParts.length > 0 && (
-            <Button variant="outline" size="sm" onClick={() => setReopenOpen(true)} title="Super Admin: unlock every finalised invoice of this site and period">
-              <RotateCcw className="mr-1.5 h-4 w-4" /> Reopen invoice
-            </Button>
+          {finalisedParts.length > 0 && can("invoice", "edit") && (
+            <ReopenRequest target="invoice" unitId={unitId} start={start} end={end} invoiceNo={finalisedParts.map((fp) => fp.invoice.invoice_no).join(" + ")} />
           )}
           {canFinaliseInvoice && pendingParts.length > 0 && (generateTargets.length > 0 || finalisedParts.length === 0) && (
             <Button
@@ -1389,9 +1359,7 @@ function PayrollUnitPage() {
           <div role="status" className="mt-3 rounded-2xl border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
             Updated since issue: {finalInvoice.invoice_no} was printed at {fmtINR(finalInvoice.taxable_value ?? 0)} (taxable); today's attendance and contract give {fmtINR(taxableValue)}
             ({invoiceSyncGap > 0 ? "+" : "−"}{fmtINR(Math.abs(invoiceSyncGap))}). Dashboard, margin and registers already use today's amount automatically.
-            {isSuperAdmin && (
-              <> Only if the printed document itself must change: <button type="button" className="font-semibold underline" onClick={() => setReopenOpen(true)}>reopen and regenerate</button> (same number).</>
-            )}
+            {" "}Reopen the invoice only if the printed document itself must change; it keeps its number.
           </div>
         )}
 
@@ -1575,40 +1543,6 @@ function PayrollUnitPage() {
       />
 
       {invoiceSheetData && !error && <TaxInvoiceSheet data={invoiceSheetData} />}
-
-      <Dialog open={reopenOpen} onOpenChange={(o) => { if (!reopening) setReopenOpen(o); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              Reopen invoice{finalisedParts.length > 1 ? "s" : ""} {finalisedParts.map((fp) => fp.invoice.invoice_no).join(" + ")}?
-            </DialogTitle>
-            <DialogDescription>
-              {finalisedParts.length > 1
-                ? `All ${finalisedParts.length} parts of this site's invoice (${finalisedParts.map((fp) => `${fp.label} ${fp.invoice.invoice_no}`).join(", ")}) are reopened together. `
-                : ""}
-              The invoice is unlocked and recalculates from current attendance and rates, and every site on it shows as not
-              finalised again. The number{finalisedParts.length > 1 ? "s stay" : " stays"} reserved: when you click Generate final
-              invoice again, {finalisedParts.length > 1 ? "each part is" : "it is"} re-issued with the same number.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-1.5">
-            <label htmlFor="reopen-reason" className="text-sm font-medium">Reason (required)</label>
-            <Textarea
-              id="reopen-reason"
-              value={reopenReason}
-              onChange={(e) => setReopenReason(e.target.value)}
-              placeholder="e.g. Attendance corrected after client review"
-              rows={3}
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" disabled={reopening} onClick={() => setReopenOpen(false)}>Cancel</Button>
-            <Button disabled={reopening || !reopenReason.trim()} onClick={() => void submitReopen()}>
-              {reopening && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Reopen invoice
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <FinalInvoiceDialog
         open={finalDialogOpen}

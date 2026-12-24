@@ -1,3 +1,4 @@
+import { reopenOpens, type ReopenTarget } from "@/lib/period-reopen";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { ContractOverview, approvalContractIds } from "@/components/sales/ContractOverview";
@@ -295,7 +296,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
               <div className="font-medium">{by?.full_name ?? "—"} {by?.employee_code ? `(${by.employee_code})` : ""}</div>
               <div className="text-xs text-muted-foreground">{[by?.designation, by?.department].filter(Boolean).join(" · ")}</div>
             </div>
-            {r.workflow_key !== "contract_rate_backdate" && !wide && <div className="rounded-xl bg-secondary/50 p-3">
+            {r.workflow_key !== "contract_rate_backdate" && r.workflow_key !== "period_reopen" && !wide && <div className="rounded-xl bg-secondary/50 p-3">
               <div className="text-xs text-muted-foreground">For employee</div>
               <div className="font-medium">{target?.full_name ?? r.payload?.employee_name ?? "—"} {target?.employee_code ? `(${target.employee_code})` : r.payload?.employee_code ? `(${r.payload.employee_code})` : ""}</div>
               <div className="text-xs text-muted-foreground">{[target?.designation, target?.department].filter(Boolean).join(" · ")}</div>
@@ -304,6 +305,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
           {r.workflow_key === "contract_rate_revision_access" ? <RevisionAskSummary payload={r.payload} reason={r.reason} />
             : r.workflow_key === "contract_rate_revision_approval" ? <RevisionApprovalSummary payload={r.payload} reason={r.reason} />
             : r.reason && <div><span className="text-muted-foreground">{r.workflow_key === "contract_rate_backdate" ? "Reason: " : "Note: "}</span>{r.reason}</div>}
+          {r.workflow_key === "period_reopen" && <ReopenSummary payload={r.payload as ReopenPayload} approved={r.status === "approved"} />}
           {r.workflow_key === "contract_rate_backdate" && <RateChangeSummary payload={r.payload} />}
           {r.workflow_key === "recruitment_onboarding" && <OfferSummary req={r} />}
           {r.workflow_key === "sales_deal_approval" && <DealSummary payload={r.payload} entityId={r.entity_id} />}
@@ -362,6 +364,31 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type ReopenPayload = { target?: ReopenTarget; unit_id?: string; unit_code?: string; unit_name?: string; period_start?: string; period_end?: string; invoice_no?: string; amount?: number; tds?: number; received_on?: string };
+
+/** Reopen request: which site and period, and exactly what one approval opens. */
+function ReopenSummary({ payload: p, approved }: { payload: ReopenPayload; approved: boolean }) {
+  const target = p.target ?? "invoice";
+  const to = target === "attendance" ? "/admin/attendance/$unitId" : target === "payroll" ? "/admin/payroll/$unitId" : "/admin/invoice/$unitId";
+  return (
+    <div className="space-y-3 rounded-xl border border-border/60 p-3">
+      <div>
+        <div className="font-medium">{p.unit_name ?? "—"} {p.unit_code ? <span className="text-muted-foreground">({p.unit_code})</span> : null}</div>
+        <div className="text-xs text-muted-foreground">
+          {target === "payment" ? `${inr(Number(p.amount) || 0)}${p.tds ? ` + TDS ${inr(Number(p.tds))}` : ""} received on ${p.received_on ?? "—"} · invoice ${p.invoice_no ?? "—"}` : `${p.period_start ?? ""} to ${p.period_end ?? ""}`}
+        </div>
+      </div>
+      <div>
+        <div className="mb-1 text-xs text-muted-foreground">{approved ? "Opened" : "If you approve, this opens"}</div>
+        <ol className="space-y-1">{reopenOpens(target, p.invoice_no).map((s, i) => <li key={s} className="flex gap-2"><span className="tabular-nums text-muted-foreground">{i + 1}.</span>{s}</li>)}</ol>
+      </div>
+      {p.unit_id && p.period_start ? (
+        <Link to={to} params={{ unitId: p.unit_id }} search={{ start: p.period_start, end: p.period_end } as never} className="text-sm font-medium text-accent hover:underline">Open the page →</Link>
+      ) : null}
+    </div>
   );
 }
 

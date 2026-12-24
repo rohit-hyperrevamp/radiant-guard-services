@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { openFileInViewer } from "@/components/FileViewer";
 import { INVOICE_PAYMENTS_QK, paymentStatus, useInvoicePayments, type InvoicePayment, type PaymentStatus } from "@/lib/invoice-payments";
 import { logActivity } from "@/lib/activity-log";
+import { ReopenRequest } from "@/components/ReopenRequest";
 import { notifyApprovers } from "@/lib/notifications";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { cn } from "@/lib/utils";
@@ -64,15 +65,6 @@ export function InvoicePaymentsCard({ finalInvoiceId, arrearsInvoiceId, invoiceN
     const name = p.proof_path.split("/").pop() ?? "payment proof";
     if (!openFileInViewer({ url: data.signedUrl, name })) window.open(data.signedUrl, "_blank", "noopener");
   }
-  async function remove(p: InvoicePayment) {
-    const { error } = await db.rpc("invoice_payment_delete", { _id: p.id });
-    if (error) return toast.error(error.message);
-    void supabase.storage.from(BUCKET).remove([p.proof_path]);
-    void logActivity({ module: "Invoice", action: "delete", entityType: "invoice_payments", entityId: p.id, entityLabel: `Payment removed · ${invoiceNo}`, details: { amount: p.amount } });
-    toast.success("Payment removed");
-    refresh();
-  }
-
   return (
     <section data-testid="invoice-payments" className={cn("rounded-2xl border p-4", st.state === "paid" ? "border-emerald-500/50 bg-emerald-500/10" : "border-border bg-card")}>
       <div className="flex flex-wrap items-center gap-2">
@@ -101,7 +93,8 @@ export function InvoicePaymentsCard({ finalInvoiceId, arrearsInvoiceId, invoiceN
               </div>
               <Button size="sm" variant="outline" className="h-7 rounded-full text-xs" onClick={() => void openProof(p)}><Paperclip className="mr-1 h-3.5 w-3.5" /> Proof</Button>
               {canEdit ? (
-                <Button size="sm" variant="ghost" className="h-7 rounded-full text-xs text-muted-foreground hover:text-destructive" onClick={() => void remove(p)} aria-label="Remove payment"><Trash2 className="h-3.5 w-3.5" /></Button>
+                <ReopenRequest target="payment" unitId={p.unit_id} paymentId={p.id} label={`${money(p.amount)} received on ${day(p.received_on)}, invoice ${invoiceNo}`}
+                  trigger={(open) => <Button size="sm" variant="ghost" className="h-7 rounded-full text-xs text-muted-foreground" onClick={open}>Undo</Button>} />
               ) : null}
             </li>
           ))}
