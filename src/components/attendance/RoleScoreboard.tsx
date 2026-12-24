@@ -44,7 +44,7 @@ export function RoleScoreboard({ rows }: { rows: readonly RoleScoreRow[] }) {
         {open && (
           <div className="flex min-w-0 gap-1 overflow-x-auto">
             {roles.map((r) => (
-              <div key={r.role} className="flex shrink-0 items-center gap-3 rounded-2xl bg-card/80 px-3.5 py-2">
+              <div key={r.role} className="flex shrink-0 items-center gap-3 rounded-2xl bg-card px-3.5 py-2">
                 <div>
                   <div className="text-xs font-medium text-foreground">{r.role}</div>
                   <div className="text-[11px] tabular-nums text-muted-foreground">
@@ -60,7 +60,7 @@ export function RoleScoreboard({ rows }: { rows: readonly RoleScoreRow[] }) {
           </div>
         )}
         <button type="button" data-no-pill data-panel="true" onClick={toggle} aria-expanded={open} aria-label={open ? "Hide duties by role" : "Show duties by role"}
-          className="flex shrink-0 items-center gap-2.5 rounded-2xl px-3 py-2 text-left text-foreground hover:bg-foreground/5">
+          className="flex shrink-0 items-center gap-2.5 rounded-2xl bg-card px-3 py-2 text-left text-foreground hover:bg-secondary">
           <Users className="h-4 w-4 text-muted-foreground" />
           <span>
             <span className="block text-xs font-medium">Total {fmt(total)} duties</span>
