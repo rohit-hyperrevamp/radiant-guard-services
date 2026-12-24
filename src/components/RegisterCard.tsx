@@ -229,10 +229,10 @@ export function RegisterNameCell({
           {initialsOf(source)}
         </span>
       )}
-      {/* One line: name, then the ID / second detail muted beside it — rows never grow taller. */}
-      <div className="flex min-w-0 items-baseline gap-2">
+      {/* Computers: one line, the ID / second detail muted beside the name. Phones: under it, so the full name shows. */}
+      <div className="flex min-w-0 items-baseline gap-2 max-md:flex-col max-md:items-stretch max-md:gap-0">
         <span className="min-w-0 truncate text-sm font-medium text-foreground" title={typeof name === "string" ? name : undefined}>{name}</span>
-        {secondary && <span className="min-w-0 max-w-[12rem] shrink truncate text-[12px] text-muted-foreground" title={typeof secondary === "string" ? secondary : undefined}>{secondary}</span>}
+        {secondary && <span className="min-w-0 max-w-[12rem] shrink truncate text-[12px] text-muted-foreground max-md:max-w-none" title={typeof secondary === "string" ? secondary : undefined}>{secondary}</span>}
       </div>
     </div>
   );

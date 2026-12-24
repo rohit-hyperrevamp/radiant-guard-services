@@ -159,7 +159,7 @@ function AttendanceRulesPage() {
           <p className="text-xs text-muted-foreground">Applies to everyone in the role unless a person rule is set below.</p>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-sm max-md:block max-md:[&_tbody]:block max-md:[&_thead]:hidden">
             <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-4 py-2">Role</th>
@@ -176,17 +176,17 @@ function AttendanceRulesPage() {
                 const p: Policy = policyMap[r.key] ?? { role_key: r.key, mode: "home_unit", radius_m: 300, capture_missing_coords: true, require_selfie: r.key === "field_officer" || r.key === "guard", radar_track: r.key === "field_officer" || r.key === "guard" };
                 const radarOn = p.radar_track ?? (r.key === "field_officer" || r.key === "guard");
                 return (
-                  <tr key={r.key} className="border-t border-border/50">
-                    <td className="px-4 py-2 font-medium text-foreground">{r.name}</td>
-                    <td className="px-4 py-2">
+                  <tr key={r.key} className="border-t border-border/50 max-md:block max-md:py-3">
+                    <td className="px-4 py-2 font-medium text-foreground max-md:block max-md:text-[15px]">{r.name}</td>
+                    <td data-label="Where they can mark" className="px-4 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
                       <Select value={p.mode} disabled={!canEdit} onValueChange={(v) => savePolicy.mutate({ ...p, mode: v as Mode })}>
-                        <SelectTrigger className="h-9 w-56" aria-label={`Where ${r.name} can mark attendance`}><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="h-9 w-56 max-md:w-44" aria-label={`Where ${r.name} can mark attendance`}><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </td>
-                    <td className="px-4 py-2">
+                    <td data-label="Allowed distance (m)" className="px-4 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
                       <Input
                         type="number"
                         min={25}
@@ -203,7 +203,7 @@ function AttendanceRulesPage() {
                         }}
                       />
                     </td>
-                    <td className="px-4 py-2">
+                    <td data-label="Save new site locations" className="px-4 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
                       <Switch
                         aria-label={`Save new site locations for ${r.name}`}
                         checked={p.capture_missing_coords}
@@ -211,7 +211,7 @@ function AttendanceRulesPage() {
                         onCheckedChange={(v) => savePolicy.mutate({ ...p, capture_missing_coords: v })}
                       />
                     </td>
-                    <td className="px-4 py-2">
+                    <td data-label="Face photo required" className="px-4 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
                       <Switch
                         aria-label={`Face photo required for ${r.name}`}
                         checked={p.require_selfie}
@@ -219,7 +219,7 @@ function AttendanceRulesPage() {
                         onCheckedChange={(v) => savePolicy.mutate({ ...p, require_selfie: v })}
                       />
                     </td>
-                    <td className="px-4 py-2">
+                    <td data-label="Show on Radar" className="px-4 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
                       <Switch
                         aria-label={`Show ${r.name} on Radar`}
                         checked={radarOn}
@@ -227,7 +227,7 @@ function AttendanceRulesPage() {
                         onCheckedChange={(v) => savePolicy.mutate({ ...p, radar_track: v })}
                       />
                     </td>
-                    <td className="px-4 py-2">
+                    <td data-label="Late after (IST)" className="px-4 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
                       {/* Log in after this time shows as Late on Staff Attendance; empty = not tracked. */}
                       <Input
                         type="time"
