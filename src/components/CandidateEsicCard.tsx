@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/dialog";
 import { SectionHeader } from "@/components/candidate-extra-sections";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
+import { runExport } from "@/lib/export-progress";
+import { saveFile } from "@/lib/save-file";
 import { logActivity } from "@/lib/activity-log";
 import { errorText } from "@/lib/form-copy";
 
@@ -144,21 +146,13 @@ export function CandidateEsicCard({
 
   async function download() {
     setBusy(true);
-    try {
-      const url = await signedUrl();
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `ESIC-Card-${employeeCode || "employee"}.${isPdf ? "pdf" : "jpg"}`;
-      a.target = "_blank";
-      a.rel = "noopener";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    } catch (e) {
-      toast.error(errorText(e, "Could not download the file"));
-    } finally {
-      setBusy(false);
-    }
+    await runExport({ title: "ESIC card" }, async (progress) => {
+      await progress.step("Downloading the card");
+      const response = await fetch(await signedUrl());
+      if (!response.ok) throw new Error("Could not download the file");
+      await saveFile(await response.blob(), `ESIC-Card-${employeeCode || "employee"}.${isPdf ? "pdf" : "jpg"}`);
+    });
+    setBusy(false);
   }
 
   return (

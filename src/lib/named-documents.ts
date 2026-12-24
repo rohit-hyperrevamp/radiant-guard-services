@@ -1,3 +1,6 @@
+import { runExport } from "@/lib/export-progress";
+import { saveFile } from "@/lib/save-file";
+
 export type PendingDocument = { id: string; file: File; title: string };
 
 export function documentPath(parentId: string, title: string, filename: string) {
@@ -22,13 +25,11 @@ export function documentNames(path: string) {
   return { title: filename, filename };
 }
 
-export async function downloadDocument(url: string, filename: string) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error("Could not download document. Please try again.");
-  const objectUrl = URL.createObjectURL(await response.blob());
-  const link = document.createElement("a");
-  link.href = objectUrl;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
-}
+/** Fetches a stored file and saves it, with the shared progress card (failures show there with Retry). */
+export const downloadDocument = (url: string, filename: string) =>
+  runExport({ title: filename }, async (progress) => {
+    await progress.step("Downloading the file");
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Could not download document. Please try again.");
+    await saveFile(await response.blob(), filename);
+  });

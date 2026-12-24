@@ -1,3 +1,5 @@
+import { runExport } from "@/lib/export-progress";
+import { saveFile } from "@/lib/save-file";
 import layouts from "./employment-letter-layouts.json";
 import { resignationLayout } from "./resignation-letter-layout";
 
@@ -109,8 +111,5 @@ export function downloadLetter(blob: Blob, filename: string): void {
   } else downloadFallback(blob, filename);
 }
 function downloadFallback(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a"); link.href = url; link.download = filename;
-  document.body.appendChild(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  void runExport({ title: filename }, () => saveFile(blob, filename));
 }
