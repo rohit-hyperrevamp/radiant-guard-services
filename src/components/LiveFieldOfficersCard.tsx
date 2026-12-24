@@ -77,7 +77,7 @@ export function LiveFieldOfficersCard() {
   const rows = q.data ?? [];
 
   return (
-    <section className="overflow-hidden rounded-[22px] bg-card">
+    <section className="overflow-hidden rounded-[var(--r-card)] bg-card">
       <header className="flex items-center justify-between gap-3 px-5 pb-2 pt-5">
         <div className="min-w-0">
           <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground/75">Live now</div>

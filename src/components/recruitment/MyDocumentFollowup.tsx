@@ -164,7 +164,7 @@ export function MyDocumentFollowup({ variant = "tile", className }: { variant?: 
     <>
       {variant === "feature" ? (
         <button type="button" onClick={() => setOpen(true)} aria-label="Open my documents and details"
-          className={cn("group relative flex h-full min-h-[280px] w-full min-w-0 flex-col overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 text-left transition-transform hover:-translate-y-0.5 sm:p-6", className)}>
+          className={cn("group relative flex h-full min-h-[280px] w-full min-w-0 flex-col overflow-hidden rounded-[var(--r-card)] bg-card p-4 text-left transition-transform hover:-translate-y-0.5 sm:p-6", className)}>
           <CardGeometry />
           <div className="relative flex items-start gap-3">
             {icon}
@@ -194,7 +194,7 @@ export function MyDocumentFollowup({ variant = "tile", className }: { variant?: 
         </button>
       ) : variant === "banner" ? (
         <button type="button" onClick={() => setOpen(true)} aria-label="Open my documents and details"
-          className="group flex w-full flex-col gap-3 rounded-[var(--r-card,22px)] bg-card p-4 text-left ring-1 ring-transparent transition-colors hover:ring-primary/30 sm:flex-row sm:items-center sm:p-5">
+          className="group flex w-full flex-col gap-3 rounded-[var(--r-card)] bg-card p-4 text-left ring-1 ring-transparent transition-colors hover:ring-primary/30 sm:flex-row sm:items-center sm:p-5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             {icon}
             <div className="min-w-0">
@@ -209,7 +209,7 @@ export function MyDocumentFollowup({ variant = "tile", className }: { variant?: 
         </button>
       ) : (
         <button type="button" onClick={() => setOpen(true)} aria-label="Open my documents and details"
-          className="group flex h-full min-h-0 w-full flex-col justify-between gap-3 sm:min-h-[140px] rounded-[var(--r-card,22px)] bg-card p-4 text-left ring-1 ring-transparent transition-colors hover:ring-primary/30 sm:p-5">
+          className="group flex h-full min-h-0 w-full flex-col justify-between gap-3 sm:min-h-[140px] rounded-[var(--r-card)] bg-card p-4 text-left ring-1 ring-transparent transition-colors hover:ring-primary/30 sm:p-5">
           <div className="flex items-start gap-3">
             {icon}
             <div className="min-w-0 flex-1">

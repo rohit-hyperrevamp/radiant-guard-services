@@ -40,7 +40,7 @@ export function InsightStrip({
   return (
     <div
       className={cn(
-        "grid gap-px overflow-hidden rounded-[var(--r-card,22px)] bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))]",
+        "grid gap-px overflow-hidden rounded-[var(--r-card)] bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))]",
         cols,
         className,
       )}

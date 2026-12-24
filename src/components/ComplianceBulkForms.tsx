@@ -207,7 +207,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
           <div className="flex items-center justify-between gap-2"><Label>Clients / sites <span className="text-muted-foreground">· {picked.size} chosen</span></Label>
             <div className="flex gap-1"><Button variant="ghost" size="sm" onClick={() => { reset(); setPicked(s => new Set([...s, ...shown.map(u => u.id)])); }}>Select all shown</Button><Button variant="ghost" size="sm" onClick={() => { reset(); setPicked(new Set()); }}>Clear</Button></div></div>
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search client name or code…" />
-          <div className="min-h-[200px] flex-1 overflow-y-auto rounded-[14px] border border-border/60">
+          <div className="min-h-[200px] flex-1 overflow-y-auto rounded-[var(--r-inner)] border border-border/60">
             {units.isLoading ? <p className="p-3 text-sm text-muted-foreground">Loading sites…</p> : units.isError ? <p role="alert" className="p-3 text-sm text-destructive">Sites could not be loaded.</p> :
               <ul className="divide-y divide-border/60">{shown.slice(0, 400).map(u => <li key={u.id}><label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm"><Checkbox checked={picked.has(u.id)} onCheckedChange={() => toggle(u.id)} /><span className="min-w-0 flex-1 truncate" title={u.name}>{u.name}</span><span className="text-xs text-muted-foreground">{u.code}</span></label></li>)}</ul>}
           </div>
@@ -220,7 +220,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
             {config.women && <p className="text-xs text-muted-foreground">Women-only form: {eligible.length} of {built.people.length} employees.</p>}
             {withoutPay > 0 && <p role="status" className="text-xs text-warning">{withoutPay} employee(s) have no processed payslip for this month — their pay lines print blank.</p>}
             {eligible.length > MAX_PEOPLE && <p role="alert" className="text-xs text-destructive">Only the first {MAX_PEOPLE} are generated at once — choose fewer sites for the rest.</p>}
-            <div className="min-h-[160px] flex-1 overflow-y-auto rounded-[14px] border border-border/60"><ul className="divide-y divide-border/60">{eligible.map(p => { const k = `${p.unit.id}:${p.record.id}`; return <li key={k}><label className="flex cursor-pointer items-center gap-3 px-3 py-1.5 text-sm"><Checkbox checked={!skip.has(k)} onCheckedChange={() => setSkip(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; })} /><span className="w-14 text-xs text-muted-foreground">{p.code}</span><span className="min-w-0 flex-1 truncate">{p.name}</span><span className="text-xs text-muted-foreground">{p.unit.code}</span></label></li>; })}</ul></div>
+            <div className="min-h-[160px] flex-1 overflow-y-auto rounded-[var(--r-inner)] border border-border/60"><ul className="divide-y divide-border/60">{eligible.map(p => { const k = `${p.unit.id}:${p.record.id}`; return <li key={k}><label className="flex cursor-pointer items-center gap-3 px-3 py-1.5 text-sm"><Checkbox checked={!skip.has(k)} onCheckedChange={() => setSkip(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; })} /><span className="w-14 text-xs text-muted-foreground">{p.code}</span><span className="min-w-0 flex-1 truncate">{p.name}</span><span className="text-xs text-muted-foreground">{p.unit.code}</span></label></li>; })}</ul></div>
           </>}
         </section>
       </div>

@@ -551,7 +551,7 @@ export function EmployeeHeldPay({
 
 export function HeldPayLocked() {
   return (
-    <section className="flex min-w-0 items-start gap-3 rounded-[22px] bg-card p-5">
+    <section className="flex min-w-0 items-start gap-3 rounded-[var(--r-card)] bg-card p-5">
       <Lock className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
       <div className="min-w-0">
         <h2 className="text-base font-medium">Allowance payable is for Leadership</h2>

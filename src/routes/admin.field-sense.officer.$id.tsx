@@ -256,7 +256,7 @@ function OfficerViewPage() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <section
-          className="min-w-0 space-y-3 rounded-[22px] bg-card p-4 sm:p-5"
+          className="min-w-0 space-y-3 rounded-[var(--r-card)] bg-card p-4 sm:p-5"
           aria-label="Day timeline"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">

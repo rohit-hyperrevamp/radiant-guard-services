@@ -744,7 +744,7 @@ function StatusSwitch({ active, label, onRequest }: { active: boolean; label: st
       className={cn(
         "group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full py-1 pl-1 pr-3 text-[11px] font-semibold uppercase tracking-wider transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-        active ? "bg-accent/15 text-accent hover:bg-accent/25" : "bg-rose-500/15 text-rose-700 hover:bg-rose-500/25",
+        active ? "bg-accent/15 text-accent hover:bg-accent/25" : "bg-rose-500/15 text-rose-700 dark:text-rose-300 hover:bg-rose-500/25",
       )}
     >
       <span className={cn("relative block h-4 w-7 min-w-7 shrink-0 rounded-full transition-colors", active ? "bg-accent" : "bg-rose-400/70")}>
@@ -760,7 +760,7 @@ function StatusBadge({ active }: { active: boolean }) {
     <span
       className={cn(
         "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider",
-        active ? "bg-accent/15 text-accent" : "bg-rose-500/15 text-rose-700",
+        active ? "bg-accent/15 text-accent" : "bg-rose-500/15 text-rose-700 dark:text-rose-300",
       )}
     >
       <span className={cn("h-1.5 w-1.5 rounded-full", active ? "bg-accent" : "bg-rose-500")} />
@@ -2326,7 +2326,7 @@ function UnitDeployment({
             <div className="flex items-center gap-2 text-sm">
               <span className="font-semibold">{fm.full_name}</span>
               <span className="font-mono text-[10px] text-muted-foreground">{fm.employee_code}</span>
-              {sources.map((s) => (<span key={s} className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] text-sky-700">via {SCOPE_TYPE_LABEL[s]}</span>))}
+              {sources.map((s) => (<span key={s} className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-700 dark:text-sky-300">via {SCOPE_TYPE_LABEL[s]}</span>))}
             </div>
             <div className="ml-3 mt-1 space-y-1 border-l-2 border-sky-200 pl-3">
               {(guardsByMgr.get(fm.id) ?? []).map((g) => (

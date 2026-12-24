@@ -119,7 +119,7 @@ export function IdCardEditor({
       <div className="space-y-3">
         <Section title="Logo">
           <div className="flex items-center gap-3">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-white">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-white dark:border-transparent">
               {spec.logoUrl ? (
                 <img src={absoluteAssetUrl(spec.logoUrl)} alt="ID card logo" className="max-h-full max-w-full object-contain" />
               ) : (

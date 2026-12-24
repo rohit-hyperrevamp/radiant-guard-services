@@ -646,7 +646,7 @@ function TotalsPanel({ summary, title, driverName, kindOf, vehicleName, dayRows,
     return [...m.values()].sort((a, b) => b.date.localeCompare(a.date));
   }, [dayRows]);
   return (
-    <section className="mb-4 rounded-[22px] bg-card p-4 sm:p-5" aria-label="Totals">
+    <section className="mb-4 rounded-[var(--r-card)] bg-card p-4 sm:p-5" aria-label="Totals">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-medium text-foreground">Totals · {title}</h2>
         <div className="flex flex-wrap items-center gap-2">

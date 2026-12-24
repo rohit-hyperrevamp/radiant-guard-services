@@ -205,7 +205,7 @@ export function AttendanceComplianceBox({
           onMouseEnter={warmList}
           onFocus={warmList}
           data-panel="true"
-          className={`dashboard-summary-tile group relative flex h-full min-h-[96px] w-full min-w-0 snap-start flex-col gap-3 overflow-hidden rounded-[var(--r-card,22px)] border border-border/40 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 sm:p-5 ${ACCENT_TILE_BG[count > 0 ? "rose" : "emerald"]}`}
+          className={`dashboard-summary-tile group relative flex h-full min-h-[96px] w-full min-w-0 snap-start flex-col gap-3 overflow-hidden rounded-[var(--r-card)] border border-border/40 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 sm:p-5 ${ACCENT_TILE_BG[count > 0 ? "rose" : "emerald"]}`}
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">

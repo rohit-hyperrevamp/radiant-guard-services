@@ -79,7 +79,7 @@ export function AdminVisitProgressCard() {
   })();
 
   return (
-    <section className="@container rounded-[var(--r-card,22px)] bg-card">
+    <section className="@container rounded-[var(--r-card)] bg-card">
       <header className="space-y-3 px-4 pt-4 sm:px-5">
         <div className="min-w-0">
           <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
@@ -197,7 +197,7 @@ function Column({
 }) {
   const dot = tone === "emerald" ? "bg-emerald-500" : "bg-amber-500";
   return (
-    <div className="rounded-[var(--r-inner,14px)] bg-secondary/60">
+    <div className="rounded-[var(--r-inner)] bg-secondary/60">
       <div className="flex items-center justify-between border-b border-border/50 px-3 py-2">
         <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-foreground">
           <span className={"h-1.5 w-1.5 rounded-full " + dot} />

@@ -237,7 +237,7 @@ export function GuardHandoverPanel({
   }
 
   return (
-    <section className={cn("min-w-0 rounded-[22px] bg-card p-4 sm:p-6", className)} data-handover-panel>
+    <section className={cn("min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-6", className)} data-handover-panel>
       {body}
     </section>
   );
@@ -278,7 +278,7 @@ function FindGuardStep({ hasSession, onPick }: { hasSession: boolean; onPick: (i
       ) : !hits.data?.length ? (
         <p className="text-sm text-muted-foreground">No guard found. Check the spelling, or he may not be in your area.</p>
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-[18px] border border-border">
+        <ul className="divide-y divide-border overflow-hidden rounded-[var(--r-card)] border border-border">
           {hits.data.map((g) => (
             <li key={g.id}>
               <button
@@ -437,11 +437,11 @@ function GuardStep({
 
       {/* Guard card */}
       {counter.isLoading ? (
-        <div className="h-28 animate-pulse rounded-[18px] bg-muted" />
+        <div className="h-28 animate-pulse rounded-[var(--r-card)] bg-muted" />
       ) : counter.isError ? (
-        <p className="rounded-[18px] bg-destructive/10 px-4 py-3 text-sm text-destructive">{(counter.error as Error).message}</p>
+        <p className="rounded-[var(--r-card)] bg-destructive/10 px-4 py-3 text-sm text-destructive">{(counter.error as Error).message}</p>
       ) : g ? (
-        <div className="rounded-[18px] border border-border p-4">
+        <div className="rounded-[var(--r-card)] border border-border p-4">
           <div className="flex items-start gap-3">
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-soft text-accent">
               <UserRound className="h-6 w-6" />
@@ -468,7 +468,7 @@ function GuardStep({
           </div>
 
           {counter.data!.pending.length > 0 && (
-            <div className="mt-3 flex flex-col gap-2 rounded-[14px] bg-[rgb(var(--tint-blue))] px-3 py-3 sm:flex-row sm:items-center">
+            <div className="mt-3 flex flex-col gap-2 rounded-[var(--r-inner)] bg-[rgb(var(--tint-blue))] px-3 py-3 sm:flex-row sm:items-center">
               <Clock className="h-5 w-5 shrink-0 text-accent" />
               <div className="min-w-0 flex-1 text-sm text-foreground">A hand-over is already waiting for his code.</div>
               <Button type="button" size="sm" className="rounded-full" onClick={() => onResume(counter.data!.pending[0])}>
@@ -546,7 +546,7 @@ function GuardStep({
           const have = stockMap.get(stockKey(r.item_id, r.size_value)) ?? 0;
           const sizeList = r.item_id ? sizesFor(r.item_id) : [];
           return (
-            <div key={r.key} className="space-y-2 rounded-[16px] border border-border p-3">
+            <div key={r.key} className="space-y-2 rounded-[var(--r-inner)] border border-border p-3">
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
                 <Select
                   value={r.item_id || undefined}
@@ -628,7 +628,7 @@ function GuardStep({
         {back.map((r, idx) => {
           const reason = RETURN_REASONS.find((x) => x.value === r.reason);
           return (
-            <div key={r.key} className="space-y-2 rounded-[16px] border border-border p-3">
+            <div key={r.key} className="space-y-2 rounded-[var(--r-inner)] border border-border p-3">
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,2fr)_auto]">
                 <Select
                   value={r.pick || undefined}
@@ -792,7 +792,7 @@ function WaitingStep({
     onError: (e: Error) => toast.error(e.message),
   });
 
-  if (!sample && batch.isLoading) return <div className="h-48 animate-pulse rounded-[18px] bg-muted" />;
+  if (!sample && batch.isLoading) return <div className="h-48 animate-pulse rounded-[var(--r-card)] bg-muted" />;
   if (batch.isError || !b) {
     return (
       <div className="space-y-3">
@@ -809,7 +809,7 @@ function WaitingStep({
   return (
     <div className="space-y-5">
       <StepTitle n={4} title="Get the code" />
-      <div className="rounded-[18px] bg-[rgb(var(--tint-blue))] p-4 text-center">
+      <div className="rounded-[var(--r-card)] bg-[rgb(var(--tint-blue))] p-4 text-center">
         <p className="text-base font-medium text-foreground">
           Ask {b.guard_name} to open <b>My Uniform</b> and tap <b>Show my code</b>.
         </p>
@@ -916,7 +916,7 @@ export function BatchLines({ lines, done, who = "He" }: { lines: BatchLine[] | n
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {give.length > 0 && (
-        <div className="rounded-[16px] border border-border p-3">
+        <div className="rounded-[var(--r-inner)] border border-border p-3">
           <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <PackagePlus className="h-4 w-4" /> {done ? "Given" : `${who} will get`}
           </div>
@@ -934,7 +934,7 @@ export function BatchLines({ lines, done, who = "He" }: { lines: BatchLine[] | n
         </div>
       )}
       {back.length > 0 && (
-        <div className="rounded-[16px] border border-border p-3">
+        <div className="rounded-[var(--r-inner)] border border-border p-3">
           <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <PackageMinus className="h-4 w-4" /> {done ? "Taken back" : `${who} will give back`}
           </div>
@@ -1098,7 +1098,7 @@ export function AskForStockDialog({
             const it = itemMap.get(r.item_id);
             const opts = sizes.data?.get(r.item_id);
             return (
-              <div key={r.key} className="space-y-2 rounded-[16px] border border-border p-3">
+              <div key={r.key} className="space-y-2 rounded-[var(--r-inner)] border border-border p-3">
                 <Select
                   value={r.item_id || undefined}
                   onValueChange={(v) => setRows((xs) => xs.map((x) => (x.key === r.key ? { ...x, item_id: v, size_value: "" } : x)))}

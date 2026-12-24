@@ -134,7 +134,7 @@ export function CardGeometry({ className, tone = "muted" }: { className?: string
     <span aria-hidden className={cn("pointer-events-none absolute -right-10 -top-10 h-40 w-40", className)}>
       <span className={cn("absolute inset-0 rounded-full border", c)} />
       <span className={cn("absolute inset-6 rounded-full border", c)} />
-      <span className={cn("absolute bottom-2 left-2 h-12 w-12 rotate-12 rounded-[14px] bg-gradient-to-br", f)} />
+      <span className={cn("absolute bottom-2 left-2 h-12 w-12 rotate-12 rounded-[var(--r-inner)] bg-gradient-to-br", f)} />
     </span>
   );
 }

@@ -97,9 +97,9 @@ function CollectionsPage() {
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
       />
       {meLoading ? (
-        <div className="rounded-[22px] bg-card px-5 py-6 text-center text-sm text-muted-foreground">Loading…</div>
+        <div className="rounded-[var(--r-card)] bg-card px-5 py-6 text-center text-sm text-muted-foreground">Loading…</div>
       ) : !isFieldOfficer || !me ? (
-        <div className="rounded-[22px] bg-card px-5 py-6 text-center text-sm text-muted-foreground">
+        <div className="rounded-[var(--r-card)] bg-card px-5 py-6 text-center text-sm text-muted-foreground">
           Collections are available to field officers only.
         </div>
       ) : (
@@ -397,12 +397,12 @@ function CollectionsPanel({ me }: { me: Candidate }) {
         />
       </div>
 
-      <section className="min-w-0 rounded-[22px] bg-card p-4 sm:p-6">
+      <section className="min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-6">
         <h2 className="text-lg font-medium leading-tight text-foreground">Recoveries by unit</h2>
         <p className="mt-1 text-[13px] text-muted-foreground">Collect stock back from guards reporting to you. New employee asset issue stays under Issuances with OTP acknowledgement.</p>
 
         {pendingOffboardCount > 0 && (
-          <div className="mt-4 flex items-start gap-3 rounded-[16px] bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="mt-4 flex items-start gap-3 rounded-[var(--r-inner)] bg-destructive/10 px-4 py-3 text-sm text-destructive">
             <PackageCheck className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="min-w-0 flex-1">
               <div className="font-medium">Offboarding collection pending</div>
@@ -421,9 +421,9 @@ function CollectionsPanel({ me }: { me: Candidate }) {
 
         <div className="mt-4">
           {guardsLoading || balancesLoading ? (
-            <div className="rounded-[20px] border border-border px-5 py-6 text-center text-sm text-muted-foreground">Loading…</div>
+            <div className="rounded-[var(--r-card)] border border-border px-5 py-6 text-center text-sm text-muted-foreground">Loading…</div>
           ) : grouped.length === 0 ? (
-            <div className="rounded-[20px] border border-border px-5 py-6 text-center text-sm text-muted-foreground">
+            <div className="rounded-[var(--r-card)] border border-border px-5 py-6 text-center text-sm text-muted-foreground">
               {q.trim() ? "No recoverable stock matches your search." : "No stock is currently due for recovery."}
             </div>
           ) : (
@@ -486,7 +486,7 @@ function UnitBlock({ unit, guards, balByGuard, itemMap, onCollect }: {
 }) {
   const [open, setOpen] = useState(true);
   return (
-    <div className="overflow-hidden rounded-[20px] border border-border">
+    <div className="overflow-hidden rounded-[var(--r-card)] border border-border">
       <button type="button" data-no-pill onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-secondary/70">
         <RegisterNameCell
           name={unit ? `${unit.code} · ${unit.name}` : "Unassigned guards"}

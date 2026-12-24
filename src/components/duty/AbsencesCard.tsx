@@ -35,7 +35,7 @@ export function AbsencesCard() {
   const rows = q.data ?? [];
   if (!rows.length) return null;
   return (
-    <div ref={ref} className="rounded-[22px] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
+    <div ref={ref} className="rounded-[var(--r-card)] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
       <h2 className="flex items-center gap-2 text-base font-semibold"><CalendarX2 className="h-4 w-4 text-red-500" /> Can't come today</h2>
       <ul className="mt-2 divide-y">
         {rows.map((r) => (

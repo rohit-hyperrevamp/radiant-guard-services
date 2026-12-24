@@ -286,7 +286,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
           </button>
         )}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[min(320px,calc(100vw-24px))] rounded-[20px] p-4">
+      <PopoverContent align="end" className="w-[min(320px,calc(100vw-24px))] rounded-[var(--r-card)] p-4">
         {state === "in" ? (
           <div className="space-y-3">
             <div>

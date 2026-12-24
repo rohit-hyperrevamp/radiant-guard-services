@@ -694,7 +694,7 @@ function CaseDesk() {
               )}
             </div>
             {moreOpen && (
-              <div className="grid gap-2 rounded-[18px] bg-secondary/50 p-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-2 rounded-[var(--r-card)] bg-secondary/50 p-3 sm:grid-cols-2 lg:grid-cols-3">
                 <SearchSelect
                   value={type}
                   onChange={setType}

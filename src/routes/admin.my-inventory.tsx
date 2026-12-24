@@ -44,11 +44,11 @@ function MyUniformPage() {
 
   if (!hasSession || uniform.isLoading) return <DashboardSkeleton />;
   if (uniform.isError) {
-    return <div className="rounded-[22px] bg-card p-6 text-sm text-destructive">{(uniform.error as Error).message}</div>;
+    return <div className="rounded-[var(--r-card)] bg-card p-6 text-sm text-destructive">{(uniform.error as Error).message}</div>;
   }
   const data = uniform.data;
   if (!data) {
-    return <div className="rounded-[22px] bg-card p-6 text-sm text-muted-foreground">No employee profile found for this account.</div>;
+    return <div className="rounded-[var(--r-card)] bg-card p-6 text-sm text-muted-foreground">No employee profile found for this account.</div>;
   }
 
   const pieces = data.holdings.reduce((t, h) => t + Number(h.qty || 0), 0);
@@ -73,7 +73,7 @@ function MyUniformPage() {
         <PendingCard key={b.batch_id} batch={b} />
       ))}
 
-      <section className="rounded-[22px] bg-card p-4 sm:p-6">
+      <section className="rounded-[var(--r-card)] bg-card p-4 sm:p-6">
         <div className="mb-3 flex items-center gap-2">
           <Package className="h-5 w-5 text-accent" />
           <h2 className="text-lg font-medium text-foreground">My uniform</h2>
@@ -98,7 +98,7 @@ function MyUniformPage() {
         </Button>
       </section>
 
-      <section className="rounded-[22px] bg-card p-4 sm:p-6">
+      <section className="rounded-[var(--r-card)] bg-card p-4 sm:p-6">
         <h2 className="mb-3 text-lg font-medium text-foreground">My requests</h2>
         {requests.isLoading ? (
           <div className="h-16 animate-pulse rounded-xl bg-muted" />
@@ -115,7 +115,7 @@ function MyUniformPage() {
         )}
       </section>
 
-      <section className="rounded-[22px] bg-card p-4 sm:p-6">
+      <section className="rounded-[var(--r-card)] bg-card p-4 sm:p-6">
         <h2 className="mb-3 text-lg font-medium text-foreground">History</h2>
         {data.history.length === 0 ? (
           <p className="py-2 text-sm text-muted-foreground">Nothing yet.</p>
@@ -178,7 +178,7 @@ function PendingCard({ batch }: { batch: HandoverBatch }) {
   const ss = String(left % 60).padStart(2, "0");
 
   return (
-    <section className="rounded-[22px] border-2 border-accent/40 bg-card p-4 sm:p-6">
+    <section className="rounded-[var(--r-card)] border-2 border-accent/40 bg-card p-4 sm:p-6">
       <div className="mb-3 flex items-center gap-2">
         <KeyRound className="h-5 w-5 text-accent" />
         <h2 className="text-lg font-medium text-foreground">{batch.holder_name || "Your officer"} needs your code</h2>
@@ -231,7 +231,7 @@ function RequestCard({ r }: { r: RequestRow }) {
   const reason = REQUEST_REASONS.find((x) => x.value === r.reason)?.label ?? r.reason;
   const closedBad = r.status === "rejected" || r.status === "cancelled";
   return (
-    <div className="rounded-[16px] border border-border p-3">
+    <div className="rounded-[var(--r-inner)] border border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="text-sm font-medium text-foreground">

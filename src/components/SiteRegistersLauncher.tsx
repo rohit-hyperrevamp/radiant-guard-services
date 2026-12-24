@@ -50,7 +50,7 @@ export function SiteRegistersLauncher({ ym }: { ym: string }) {
   const list = useMemo(() => (sites.data ?? []).filter((s) => matchesSearch(dq, [s.name, s.code])), [sites.data, dq]);
 
   return (
-    <section className="relative mb-4 min-w-0 overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 sm:p-6" aria-label="Monthly registers by site">
+    <section className="relative mb-4 min-w-0 overflow-hidden rounded-[var(--r-card)] bg-card p-4 sm:p-6" aria-label="Monthly registers by site">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1 ring-border">
@@ -64,7 +64,7 @@ export function SiteRegistersLauncher({ ym }: { ym: string }) {
         Muster roll, wages, wage slips, overtime, fines, deductions and advances — filled from the site's payroll and attendance. Processed payroll prints <b className="font-medium text-foreground">Final</b>, otherwise <b className="font-medium text-foreground">Draft</b>.
       </p>
       <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search site name or code…" className="mt-3 h-10 w-full rounded-full text-xs sm:w-80" />
-      <div className="mt-3 max-h-[320px] overflow-y-auto rounded-[var(--r-inner,14px)] bg-secondary/60">
+      <div className="mt-3 max-h-[320px] overflow-y-auto rounded-[var(--r-inner)] bg-secondary/60">
         {sites.isLoading ? (
           <p className="p-4 text-[12px] text-muted-foreground">Loading sites…</p>
         ) : sites.isError ? (

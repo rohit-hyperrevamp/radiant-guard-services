@@ -273,7 +273,7 @@ const DialogContent = React.forwardRef<
           ref={handleRef}
           data-pristine={pristine ? "true" : "false"}
           className={cn(
-            "dialog-content-centered fixed inset-x-0 bottom-0 z-[100] grid grid-cols-[minmax(0,1fr)] h-auto max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain gap-4 rounded-t-[28px] border-x-0 border-b-0 border-t border-border/60 bg-popover text-popover-foreground px-5 pt-7 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl data-[state=open]:animate-slide-in-from-bottom data-[state=closed]:animate-slide-out-to-bottom sm:left-[50%] sm:top-[50%] sm:bottom-auto sm:h-auto sm:w-[calc(100vw-2rem)] sm:max-w-lg sm:max-h-[calc(100dvh-3rem)] sm:gap-5 sm:rounded-[28px] sm:border sm:p-6 sm:shadow-[0_24px_60px_-15px_rgba(15,23,42,0.25)] sm:data-[state=open]:animate-dialog-in sm:data-[state=closed]:animate-dialog-out",
+            "dialog-content-centered fixed inset-x-0 bottom-0 z-[100] grid grid-cols-[minmax(0,1fr)] h-auto max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain gap-4 rounded-t-[var(--r-outer)] border-x-0 border-b-0 border-t border-border/60 bg-popover text-popover-foreground px-5 pt-7 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl data-[state=open]:animate-slide-in-from-bottom data-[state=closed]:animate-slide-out-to-bottom sm:left-[50%] sm:top-[50%] sm:bottom-auto sm:h-auto sm:w-[calc(100vw-2rem)] sm:max-w-lg sm:max-h-[calc(100dvh-3rem)] sm:gap-5 sm:rounded-[var(--r-outer)] sm:border sm:p-6 sm:shadow-[0_24px_60px_-15px_rgba(15,23,42,0.25)] sm:data-[state=open]:animate-dialog-in sm:data-[state=closed]:animate-dialog-out",
             responsive && "dialog-responsive",
             className,
           )}

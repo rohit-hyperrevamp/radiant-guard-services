@@ -52,7 +52,7 @@ function MoneyPage() {
     return (
       <div className="space-y-4">
         <PageHeader title="Money" crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]} />
-        <section className="flex min-w-0 items-start gap-3 rounded-[22px] bg-card p-5">
+        <section className="flex min-w-0 items-start gap-3 rounded-[var(--r-card)] bg-card p-5">
           <Lock className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
           <div className="min-w-0">
             <h2 className="text-base font-medium">You need the Money permission</h2>
@@ -160,7 +160,7 @@ function MoneyInner() {
       />
 
       {/* Period picker */}
-      <section className="flex min-w-0 flex-wrap items-end gap-2 rounded-[22px] bg-card p-4">
+      <section className="flex min-w-0 flex-wrap items-end gap-2 rounded-[var(--r-card)] bg-card p-4">
         <div className="scrollbar-hide flex min-w-0 gap-1 overflow-x-auto rounded-full bg-secondary p-1" role="tablist" aria-label="Period">
           {(Object.keys(PERIOD_LABEL) as Period[]).map((p) => (
             <button
@@ -199,7 +199,7 @@ function MoneyInner() {
 
       {/* Stock value by place (today, at purchase cost) */}
       {stockPlaces.length > 0 && (
-        <section className="min-w-0 rounded-[22px] bg-card p-4 sm:p-5">
+        <section className="min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
           <h2 className="text-base font-medium">Stock value today</h2>
           <p className="mt-0.5 text-[13px] text-muted-foreground">At purchase cost, by place.</p>
           <div className="mt-3 grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-5">
@@ -380,7 +380,7 @@ function AddCostForm({ branches, onSaved }: { branches: { id: string; name: stri
     onError: (e: unknown) => toast.error(errorText(e, "Could not add")),
   });
   return (
-    <section className="min-w-0 rounded-[22px] bg-card p-4 sm:p-5">
+    <section className="min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
       <h2 className="text-base font-medium">Add transport / other cost</h2>
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[150px_150px_140px_1fr_200px_auto] lg:items-end">
         <div className="grid gap-1">

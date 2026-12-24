@@ -35,7 +35,7 @@ function Shell({ children, confetti, onClose }: { children: React.ReactNode; con
       {confetti && <Confetti />}
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: "spring", stiffness: 260, damping: 26 }}
-        className="relative m-auto flex w-full max-w-md shrink-0 flex-col overflow-hidden rounded-[28px] bg-card text-card-foreground shadow-2xl ring-1 ring-border/60"
+        className="relative m-auto flex w-full max-w-md shrink-0 flex-col overflow-hidden rounded-[var(--r-outer)] bg-card text-card-foreground shadow-2xl ring-1 ring-border/60"
       >
         <button type="button" onClick={onClose} aria-label="Close" className="absolute right-3 top-3 z-10 rounded-full bg-white/10 p-2 text-white/80 hover:bg-white/20">
           <X className="h-4 w-4" />

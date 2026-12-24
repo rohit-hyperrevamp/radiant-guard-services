@@ -86,7 +86,7 @@ function InventoryWorkflowsPage() {
       />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {FLOWS.map((f) => (
-          <section key={f.title} className="min-w-0 rounded-[22px] bg-card p-4 sm:p-5">
+          <section key={f.title} className="min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
             <h2 className="text-base font-medium text-foreground">{f.title}</h2>
             {f.note && <p className="mt-1 text-[13px] text-muted-foreground">{f.note}</p>}
             <ol className="mt-3 space-y-2">

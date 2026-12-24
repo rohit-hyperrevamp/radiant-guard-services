@@ -433,7 +433,7 @@ export function PageStat({
       {...(onClick ? { type: "button", onClick } : {})}
       style={hero ? HERO_VARS : undefined}
       className={cn(
-        "dashboard-summary-tile group relative flex h-[112px] w-full min-w-0 flex-col overflow-hidden rounded-[22px] p-3 text-left transition-all duration-200 hover:-translate-y-0.5 sm:h-[128px] sm:p-5",
+        "dashboard-summary-tile group relative flex h-[112px] w-full min-w-0 flex-col overflow-hidden rounded-[var(--r-card)] p-3 text-left transition-all duration-200 hover:-translate-y-0.5 sm:h-[128px] sm:p-5",
         hero === "ink" ? "glass-ink" : hero === "brand" ? "glass-brand" : "tile",
         onClick && "cursor-pointer",
         active && (hero ? "ring-2 ring-inset ring-white/45" : "ring-2 ring-accent/40"),
@@ -442,7 +442,7 @@ export function PageStat({
       {hero && (
         <span aria-hidden className="pointer-events-none absolute inset-0">
           <span className="absolute -right-12 -top-14 h-44 w-44 rounded-full bg-gradient-to-br from-white/25 via-white/5 to-transparent" />
-          <span className="absolute right-10 top-12 h-24 w-24 rotate-12 rounded-[26px] bg-gradient-to-br from-white/20 to-white/[0.03]" />
+          <span className="absolute right-10 top-12 h-24 w-24 rotate-12 rounded-[var(--r-outer)] bg-gradient-to-br from-white/20 to-white/[0.03]" />
         </span>
       )}
       <div className="relative flex items-start justify-between gap-2">

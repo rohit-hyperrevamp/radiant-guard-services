@@ -304,7 +304,7 @@ export function OperationsOrgTree() {
   }, [data]);
 
   return (
-    <section className="rounded-[var(--r-card,22px)] bg-card">
+    <section className="rounded-[var(--r-card)] bg-card">
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/50 px-4 py-4 sm:flex sm:flex-wrap sm:justify-between sm:px-5">
         <div className="min-w-0">
           <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">

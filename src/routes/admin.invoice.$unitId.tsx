@@ -1118,7 +1118,7 @@ function PayrollUnitPage() {
             <ChevronLeft className="h-4 w-4" /> Back to invoice units
           </Link>
         </div>
-        <div className="rounded-3xl border border-amber-200 bg-amber-50 p-8 text-amber-900 shadow-sm">
+        <div className="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-8 text-amber-900 dark:text-amber-300 shadow-sm">
           <div className="text-xs font-semibold uppercase tracking-[0.16em]">Invoice locked</div>
           <h1 className="mt-1 text-2xl font-semibold">{unit?.name || unit?.code || "Client"}</h1>
           <p className="mt-3 text-sm">
@@ -1344,16 +1344,16 @@ function PayrollUnitPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {sheet?.status === "approved" && (
-              <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+              <span className="inline-flex rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
                 Attendance approved
               </span>
             )}
             {finalInvoice ? (
-              <span className="inline-flex rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold tabular-nums text-emerald-700">
+              <span className="inline-flex rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
                 Invoice {finalInvoice.invoice_no} · {finalInvoice.invoice_date}
               </span>
             ) : (
-              <span className="inline-flex rounded-full border border-dashed border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700">
+              <span className="inline-flex rounded-full border border-dashed border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
                 Not finalised — no invoice number yet
               </span>
             )}
@@ -1573,7 +1573,7 @@ function PayrollUnitPage() {
           const unmapped = unbilledRows;
           if (!unmapped.length) return null;
           return (
-            <div className="rounded-xl border border-red-300/70 bg-red-50 p-3 text-xs text-red-900">
+            <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-900 dark:text-red-300">
               <span className="font-semibold">Invoice can&apos;t be finalised yet.</span> {unmapped.length} attendance line(s) have duties but
               their designation has no rate on this site&apos;s contract, so they would bill 0:{" "}
               {unmapped

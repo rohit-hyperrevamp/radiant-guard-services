@@ -264,7 +264,7 @@ export function NotificationRow({
     <li
       data-panel="true"
       className={cn(
-        "group flex items-center gap-1 rounded-[14px] transition-colors hover:bg-secondary/60",
+        "group flex items-center gap-1 rounded-[var(--r-inner)] transition-colors hover:bg-secondary/60",
         unread && "bg-accent/[0.06]",
         n.important && "bg-destructive/[0.06]",
         className,
@@ -276,7 +276,7 @@ export function NotificationRow({
         data-no-pill
         onClick={() => onOpen(n)}
         aria-label={`Open: ${n.title}`}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-[14px] px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring [-webkit-tap-highlight-color:transparent]"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-[var(--r-inner)] px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring [-webkit-tap-highlight-color:transparent]"
       >
         <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl", tone)}>
           <Icon className="h-[18px] w-[18px]" />

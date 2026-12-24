@@ -66,7 +66,7 @@ export function MobileBottomNav({
       data-bottom-nav
       data-expanded={moreActive ? "true" : "false"}
       className={cn(
-        "fixed left-[max(0.5rem,env(safe-area-inset-left,0px))] right-[max(0.5rem,env(safe-area-inset-right,0px))] bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] z-[80] overflow-hidden rounded-[22px] border border-dock-foreground/15 bg-dock/95 text-dock-foreground shadow-2xl backdrop-blur-xl transition-[border-radius,box-shadow] duration-300",
+        "fixed left-[max(0.5rem,env(safe-area-inset-left,0px))] right-[max(0.5rem,env(safe-area-inset-right,0px))] bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] z-[80] overflow-hidden rounded-[var(--r-card)] border border-dock-foreground/15 bg-dock/95 text-dock-foreground shadow-2xl backdrop-blur-xl transition-[border-radius,box-shadow] duration-300",
         !nativeShell && "lg:hidden",
       )}
     >

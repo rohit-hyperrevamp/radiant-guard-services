@@ -526,10 +526,10 @@ export async function scanDocument(
 
 export function qualityTone(verdict: ScanQuality["verdict"]) {
   return verdict === "good"
-    ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
     : verdict === "fair"
-      ? "border-amber-300 bg-amber-50 text-amber-800"
-      : "border-red-300 bg-red-50 text-red-800";
+      ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+      : "border-red-500/30 bg-red-500/10 text-red-800 dark:text-red-300";
 }
 
 /**

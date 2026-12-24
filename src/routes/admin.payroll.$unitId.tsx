@@ -1389,7 +1389,7 @@ function PayrollUnitPage() {
             <ChevronLeft className="h-4 w-4" /> Back to payroll units
           </Link>
         </div>
-        <div className="rounded-3xl border border-amber-200 bg-amber-50 p-8 text-amber-900 shadow-sm">
+        <div className="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-8 text-amber-900 dark:text-amber-300 shadow-sm">
           <div className="text-xs font-semibold uppercase tracking-[0.16em]">Payroll locked</div>
           <h1 className="mt-1 text-2xl font-semibold">{unit?.name || unit?.code || "Client"}</h1>
           <p className="mt-3 text-sm">
@@ -1456,7 +1456,7 @@ function PayrollUnitPage() {
           </div>
           <div className="flex items-center gap-2">
             {sheet?.status === "approved" && (
-              <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+              <span className="inline-flex rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
                 Attendance approved
               </span>
             )}
@@ -1527,10 +1527,10 @@ function PayrollUnitPage() {
           <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Payroll status</span>
           <span className={cn(
             "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold",
-            runStatus === "draft" && "bg-slate-100 text-slate-700",
-            runStatus === "submitted" && "bg-amber-100 text-amber-800",
-            runStatus === "approved" && (isProcessed ? "bg-emerald-100 text-emerald-800" : "bg-sky-100 text-sky-800"),
-            runStatus === "rejected" && "bg-rose-100 text-rose-800",
+            runStatus === "draft" && "bg-slate-500/15 text-slate-700 dark:text-slate-300",
+            runStatus === "submitted" && "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+            runStatus === "approved" && (isProcessed ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300" : "bg-sky-500/15 text-sky-800 dark:text-sky-300"),
+            runStatus === "rejected" && "bg-rose-500/15 text-rose-800 dark:text-rose-300",
           )}>
             {runStatus === "draft" && "Draft"}
             {runStatus === "submitted" && "Submitted — awaiting approval"}
@@ -1569,7 +1569,7 @@ function PayrollUnitPage() {
           )}
           {runStatus !== "draft" && invoiceLock && (
             <span
-              className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900"
+              className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-900 dark:text-amber-300"
             >
               <Lock className="h-3.5 w-3.5" /> Locked by invoice {invoiceLock}
             </span>
@@ -1596,7 +1596,7 @@ function PayrollUnitPage() {
             </>
           )}
           {isProcessed && !amendmentPending && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
               <CheckCircle2 className="h-3.5 w-3.5" /> Payroll processed
               {lastSnapshotVersion > 1 ? ` · v${lastSnapshotVersion}` : ""}
               {run?.payroll_processed_at ? ` · ${new Date(run.payroll_processed_at).toLocaleDateString("en-IN")}` : ""}
@@ -1621,14 +1621,14 @@ function PayrollUnitPage() {
       </div>
 
       {amendmentPending && (
-        <div className="rounded-md border border-indigo-300/60 bg-indigo-50 px-3 py-2 text-xs text-indigo-900 print:hidden">
+        <div className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-900 dark:text-indigo-300 print:hidden">
           <b>Attendance amendment v{sheetVersion} approved.</b> Payroll v{lastSnapshotVersion} is already paid — processing
           the amendment posts only the difference for the {amendmentDeltas.length} affected employee
           {amendmentDeltas.length === 1 ? "" : "s"} as arrears or recovery. Nothing already paid is reversed.
         </div>
       )}
       {amendmentStatus === "open" || amendmentStatus === "submitted" ? (
-        <div className="rounded-md border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-900 print:hidden">
+        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-300 print:hidden">
           An attendance amendment (v{sheetVersion}) is {amendmentStatus === "open" ? "being edited" : "awaiting approval"}.
           Payroll figures below still reflect the paid version until it is approved.
         </div>
@@ -2693,7 +2693,7 @@ function PaySheetPanel({ r: row, versions = [], otherSitesFor }: { r: PaySheetRo
       </div>
 
       {versions.length > 1 && (
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-2.5">
+        <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-2.5">
           <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-800">
             Pay sheet versions
           </div>
@@ -2725,14 +2725,14 @@ function PaySheetPanel({ r: row, versions = [], otherSitesFor }: { r: PaySheetRo
                     </td>
                     <td className="px-2 py-1">
                       {i === 0 ? (
-                        <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800">
+                        <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-800 dark:text-emerald-300">
                           Paid this period · wage slip issued
                         </span>
                       ) : (
                         <span
                           className={cn(
                             "inline-flex items-center rounded-full px-2 py-0.5 font-medium",
-                            delta >= 0 ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800",
+                            delta >= 0 ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : "bg-rose-500/15 text-rose-800 dark:text-rose-300",
                           )}
                         >
                           {delta >= 0 ? "Arrear" : "Recovery"} · applied in next payroll

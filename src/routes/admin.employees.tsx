@@ -6020,7 +6020,7 @@ function ScopeAddDialog({
                   />
                   <span className="flex-1 truncate">{o.label}</span>
                   {already && (
-                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
                       Mapped
                     </span>
                   )}
@@ -6062,12 +6062,12 @@ function ScopeAddDialog({
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
-    draft: "bg-slate-500/15 text-slate-600",
-    approved: "bg-emerald-500/15 text-emerald-600",
-    active: "bg-emerald-500/15 text-emerald-600",
-    inactive: "bg-slate-500/15 text-slate-600",
-    pending: "bg-amber-500/15 text-amber-600",
-    rejected: "bg-rose-500/15 text-rose-600",
+    draft: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
+    approved: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+    active: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+    inactive: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
+    pending: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
+    rejected: "bg-rose-500/15 text-rose-600 dark:text-rose-300",
   };
   const dot: Record<string, string> = {
     draft: "bg-slate-500",
@@ -11363,7 +11363,7 @@ function MultiUnitPicker({
                                     <b>{u.code}</b> · {u.name}
                                   </span>
                                   {unitContractState && unitContractState[u.id] !== "active" ? (
-                                    <span className="rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                                    <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
                                       {unitContractState[u.id] === "expired"
                                         ? "Contract expired"
                                         : "No contract"}

@@ -209,7 +209,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-[22px] bg-card px-4 py-3">
+      <div className="flex flex-wrap items-center gap-2 rounded-[var(--r-card)] bg-card px-4 py-3">
         {openClient ? (
           <Button size="sm" variant="ghost" onClick={() => { setClient(null); setQ(""); }}><ArrowLeft className="mr-1 h-4 w-4" /> All clients</Button>
         ) : <Layers className="h-5 w-5 text-[var(--page,theme(colors.blue.500))]" />}
@@ -243,12 +243,12 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-2 rounded-[22px] bg-card px-5 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
+        <div className="flex items-center gap-2 rounded-[var(--r-card)] bg-card px-5 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
       ) : bundlesQ.error ? (
-        <div className="rounded-[22px] bg-card px-5 py-10 text-sm text-destructive">{errorText(bundlesQ.error, "Could not load bundles")}</div>
+        <div className="rounded-[var(--r-card)] bg-card px-5 py-10 text-sm text-destructive">{errorText(bundlesQ.error, "Could not load bundles")}</div>
       ) : !openClient ? (
         clients.length === 0 ? (
-          <div className="rounded-[22px] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No bundled clients yet{canEdit ? " — press New bundle to club sites onto one invoice." : "."}</div>
+          <div className="rounded-[var(--r-card)] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No bundled clients yet{canEdit ? " — press New bundle to club sites onto one invoice." : "."}</div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {clients.map((c) => {
@@ -256,7 +256,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
               const pct = (n: number) => (live ? `${(n / live) * 100}%` : "0%");
               return (
                 <button key={c.name} type="button" data-bundle-client onClick={() => { setClient(c.name); setQ(""); }}
-                  className="flex flex-col gap-3 rounded-[22px] bg-card p-5 text-left transition hover:ring-2 hover:ring-[var(--page,theme(colors.blue.500))]/40">
+                  className="flex flex-col gap-3 rounded-[var(--r-card)] bg-card p-5 text-left transition hover:ring-2 hover:ring-[var(--page,theme(colors.blue.500))]/40">
                   <div className="flex items-center gap-3">
                     <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[var(--page,theme(colors.blue.500))]/15 text-base font-bold text-[var(--page,theme(colors.blue.600))]">{c.name.slice(0, 1)}</div>
                     <div className="min-w-0 flex-1">
@@ -277,7 +277,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           </div>
         )
       ) : cards.length === 0 ? (
-        <div className="rounded-[22px] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No invoice matches this search.</div>
+        <div className="rounded-[var(--r-card)] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No invoice matches this search.</div>
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {cards.map(({ bundle, sites, sum }) => (
@@ -367,7 +367,7 @@ function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenera
   const readyIds = sites.filter((s) => s.state === "ready").map((s) => s.unitId);
   const stageLabel = { empty: "No sites this month", pending: "Waiting on attendance", ready: "Ready to generate", partial: "Partly invoiced", done: "Invoiced" }[sum.stage];
   return (
-    <div className="flex flex-col gap-3 rounded-[22px] bg-card p-4" data-bundle-card>
+    <div className="flex flex-col gap-3 rounded-[var(--r-card)] bg-card p-4" data-bundle-card>
       <div className="flex items-start gap-3">
         <div className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl", isOt ? "bg-orange-500/15 text-orange-600" : "bg-[var(--page,theme(colors.blue.500))]/15 text-[var(--page,theme(colors.blue.600))]")}><Boxes className="h-5 w-5" /></div>
         <div className="min-w-0 flex-1">

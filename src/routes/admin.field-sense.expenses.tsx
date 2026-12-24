@@ -548,9 +548,9 @@ function DayTrailModal({
   }, [ready, q.data, unitById]);
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="modal-scrim fixed inset-0 z-[100] flex items-center justify-center p-4" onClick={onClose}>
       <div
-        className="relative flex h-[85dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-card shadow-2xl"
+        className="relative flex h-[85dvh] w-full max-w-5xl flex-col overflow-hidden rounded-[var(--r-outer)] bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">

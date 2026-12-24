@@ -640,7 +640,7 @@ export function AttendanceCharter({
       </div>
 
       {/* Site list */}
-      <div className="rounded-[22px] bg-card p-5 sm:p-6">
+      <div className="rounded-[var(--r-card)] bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-medium leading-tight text-foreground">
@@ -713,7 +713,7 @@ export function AttendanceCharter({
           </span>
         </div>
 
-        <div className="pnl-table mt-4 overflow-hidden rounded-[20px] border border-border">
+        <div className="pnl-table mt-4 overflow-hidden rounded-[var(--r-card)] border border-border">
           <div className="hidden grid-cols-[minmax(0,1fr)_110px_64px_120px_170px_44px] items-center gap-4 border-b border-border px-5 py-3.5 text-[12px] font-medium text-muted-foreground sm:grid">
             <span>Site</span>
             <span>Contract</span>

@@ -111,7 +111,7 @@ export function StatutoryHeadTiles({ ym, scope = "all" }: { ym: string; scope?: 
   });
 
   return (
-    <section className="mb-4 min-w-0 rounded-[22px] bg-card p-4 sm:p-6">
+    <section className="mb-4 min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-6">
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h2 className="text-lg font-medium leading-tight text-foreground">Statutory registers</h2>
         <p className="text-[13px] text-muted-foreground">{monthLabel}</p>
@@ -129,7 +129,7 @@ export function StatutoryHeadTiles({ ym, scope = "all" }: { ym: string; scope?: 
                 h.key === "pt" || h.key === "lwf" ? { ym, scope } : { ym, scope, head: h.key }
               }
               className={cn(
-                "group relative flex min-h-[120px] flex-col overflow-hidden rounded-[20px] bg-muted p-3 text-foreground transition-all duration-200 hover:-translate-y-0.5 sm:p-4",
+                "group relative flex min-h-[120px] flex-col overflow-hidden rounded-[var(--r-card)] bg-muted p-3 text-foreground transition-all duration-200 hover:-translate-y-0.5 sm:p-4",
               )}
             >
               <div className="flex items-start justify-between gap-2">

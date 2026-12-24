@@ -40,7 +40,7 @@ export function RoleScoreboard({ rows }: { rows: readonly RoleScoreRow[] }) {
   // On the body: page wrappers scroll/clip, which stops "sticky" from working. Below pop-ups (z-50).
   const board = (
     <div className="pointer-events-none fixed inset-x-24 bottom-4 z-40 flex justify-center print:hidden max-md:hidden lg:left-72">
-      <div data-role-scoreboard data-glass="pill" className="pointer-events-auto relative flex max-w-full items-stretch gap-1 rounded-[20px] p-1.5 shadow-lg">
+      <div data-role-scoreboard data-glass="pill" className="pointer-events-auto relative flex max-w-full items-stretch gap-1 rounded-[var(--r-card)] p-1.5 shadow-lg">
         {open && (
           <div className="flex min-w-0 gap-1 overflow-x-auto">
             {roles.map((r) => (

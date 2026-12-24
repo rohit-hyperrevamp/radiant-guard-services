@@ -2084,10 +2084,10 @@ function Pill({
   label: string;
 }) {
   const toneCls = {
-    slate: "bg-slate-100 text-slate-700",
+    slate: "bg-slate-500/15 text-slate-700 dark:text-slate-300",
     amber: "bg-amber-500/15 dark:bg-amber-400/20 text-amber-700 dark:text-amber-300",
-    violet: "bg-violet-100 text-violet-700",
-    cyan: "bg-cyan-100 text-cyan-700",
+    violet: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+    cyan: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-300",
   }[tone];
   return (
     <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${toneCls}`}>

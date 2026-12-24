@@ -348,7 +348,7 @@ export function PillBars({
           <div key={`${s.label}-${i}`} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5" title={`${s.label}: ${s.value}`}>
             {!chipInside && chip}
             <div
-              className={cn("viz-grow relative w-full max-w-[56px] overflow-hidden rounded-[14px] transition-[height] duration-700", i % 2 === 1 && "stripes")}
+              className={cn("viz-grow relative w-full max-w-[56px] overflow-hidden rounded-[var(--r-inner)] transition-[height] duration-700", i % 2 === 1 && "stripes")}
               style={{
                 ...seq(i, n, 360),
                 height: `${pct}%`,
@@ -612,7 +612,7 @@ export function VizStat({
   className?: string;
 }) {
   return (
-    <div className={cn("flex h-full min-w-0 flex-col gap-2 rounded-[var(--r-inner,14px)] bg-secondary/60 p-3", className)}>
+    <div className={cn("flex h-full min-w-0 flex-col gap-2 rounded-[var(--r-inner)] bg-secondary/60 p-3", className)}>
       <div className={cn("flex min-w-0 items-center justify-between gap-3", !chartSide && "items-start")}>
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">

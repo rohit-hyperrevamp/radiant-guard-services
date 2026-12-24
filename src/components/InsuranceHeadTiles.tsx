@@ -108,7 +108,7 @@ export function InsuranceHeadTiles({ ym, scope = "posted", stacked = false }: { 
   });
 
   return (
-    <section className="relative mb-4 min-w-0 overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 sm:p-6">
+    <section className="relative mb-4 min-w-0 overflow-hidden rounded-[var(--r-card)] bg-card p-4 sm:p-6">
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h2 className="text-lg font-normal leading-tight text-foreground">Insurance registers</h2>
         <span className="rounded-full bg-secondary px-3.5 py-1.5 text-xs text-foreground">{monthLabel}</span>
@@ -123,7 +123,7 @@ export function InsuranceHeadTiles({ ym, scope = "posted", stacked = false }: { 
               to="/admin/compliance-insurance"
               search={{ ym, scope, head: h.key }}
               className={cn(
-                "group relative flex min-h-[120px] flex-col overflow-hidden rounded-[var(--r-inner,14px)] bg-secondary/60 p-3 text-foreground transition-all duration-200 hover:-translate-y-0.5 sm:p-4",
+                "group relative flex min-h-[120px] flex-col overflow-hidden rounded-[var(--r-inner)] bg-secondary/60 p-3 text-foreground transition-all duration-200 hover:-translate-y-0.5 sm:p-4",
               )}
             >
               <div className="flex items-start justify-between gap-2">

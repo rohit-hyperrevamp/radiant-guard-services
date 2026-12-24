@@ -302,7 +302,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
   const charged = rows.filter((r) => (r.battery_pct ?? 100) > 40).length;
 
   return (
-    <section className="@container rounded-[var(--r-card,22px)] bg-card">
+    <section className="@container rounded-[var(--r-card)] bg-card">
       <header className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-5">
         <div className="min-w-0">
           <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
@@ -360,7 +360,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
         <div className="relative isolate">
           <div
             ref={mapEl}
-            className={`${expanded ? "h-[min(62vh,620px)] min-h-[440px]" : "h-[340px]"} w-full overflow-hidden rounded-[var(--r-inner,14px)]`}
+            className={`${expanded ? "h-[min(62vh,620px)] min-h-[440px]" : "h-[340px]"} w-full overflow-hidden rounded-[var(--r-inner)]`}
           />
           <div className="pointer-events-none absolute bottom-3 left-3 z-[500] max-w-[calc(100%-1.5rem)]">
             <MapKindFilter

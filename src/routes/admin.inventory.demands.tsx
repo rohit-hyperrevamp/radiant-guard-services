@@ -693,7 +693,7 @@ function OlderDemands() {
     },
   });
   return (
-    <details className="rounded-[22px] bg-card px-4 py-3 sm:px-6" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details className="rounded-[var(--r-card)] bg-card px-4 py-3 sm:px-6" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary className="cursor-pointer text-sm text-muted-foreground">Older demands (before requests, read only)</summary>
       <div className="mt-3 divide-y divide-border text-sm">
         {isLoading && <p className="py-2 text-muted-foreground">Loading…</p>}

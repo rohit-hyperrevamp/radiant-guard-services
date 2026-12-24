@@ -792,7 +792,7 @@ function PostingOrderTemplatePreview({ body }: { body: string }) {
       </TabsContent>
       <TabsContent value="whatsapp">
         <div className="flex justify-center">
-          <div className="w-full max-w-[320px] rounded-[22px] border border-border bg-[#ece5dd] p-3 dark:bg-secondary/40">
+          <div className="w-full max-w-[320px] rounded-[var(--r-card)] border border-border bg-[#ece5dd] p-3 dark:bg-secondary/40">
             <div className="ml-auto max-h-[52vh] w-fit max-w-[92%] overflow-auto rounded-2xl rounded-tr-md bg-[#dcf8c6] px-3 py-2 shadow-sm dark:bg-emerald-900/40">
               <pre className="whitespace-pre-wrap break-words font-sans text-[12px] leading-snug text-foreground">
                 {renderTemplate(config.whatsappBody, textMap)}

@@ -65,7 +65,7 @@ export function MyDutiesCard() {
   const rows = (q.data ?? []).filter((d) => d.end_date >= today);
   if (!rows.length) return null;
   return (
-    <div className="rounded-[22px] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
+    <div className="rounded-[var(--r-card)] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
       <h2 className="flex items-center gap-2 text-base font-semibold"><ShieldCheck className="h-4 w-4 text-primary" /> My duties</h2>
       <ul className="mt-2 divide-y">
         {rows.map((d) => {
@@ -124,7 +124,7 @@ function DutyScreen({
       {celebrate && <Confetti />}
       <motion.div
         initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 24 }}
-        className="relative m-auto flex w-full max-w-md shrink-0 flex-col overflow-hidden rounded-[28px] bg-card text-card-foreground shadow-2xl ring-1 ring-border/60"
+        className="relative m-auto flex w-full max-w-md shrink-0 flex-col overflow-hidden rounded-[var(--r-outer)] bg-card text-card-foreground shadow-2xl ring-1 ring-border/60"
       >
         {/* Hero */}
         <div className="page-hero relative shrink-0 overflow-hidden rounded-none px-6 pb-6 pt-7 text-white" style={HERO_VARS}>

@@ -30,7 +30,7 @@ export type BentoFinance = {
   employer: number;
 };
 
-const card = "relative overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 sm:p-6";
+const card = "relative overflow-hidden rounded-[var(--r-card)] bg-card p-4 sm:p-6";
 
 function ArrowChip({ to, dark = false, label }: { to: string; dark?: boolean; label: string }) {
   return (
@@ -123,7 +123,7 @@ function BreakdownCard({
             return (
               <div
                 key={r.label}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--r-inner,14px)] bg-secondary/60 p-3 sm:grid-cols-[96px_minmax(0,1fr)_auto] sm:gap-4"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--r-inner)] bg-secondary/60 p-3 sm:grid-cols-[96px_minmax(0,1fr)_auto] sm:gap-4"
                 title={`${r.label}: ${r.done} done · ${r.waiting} waiting · ${r.open} open of ${r.total}`}
               >
                 <div className="min-w-0">
@@ -228,11 +228,11 @@ function BarsCard({
               showLabels={false}
             />
           ) : (
-            <div className="h-[130px] animate-pulse rounded-[var(--r-inner,14px)] bg-secondary" />
+            <div className="h-[130px] animate-pulse rounded-[var(--r-inner)] bg-secondary" />
           )}
           <div className={cn("grid gap-2", bars.length > 2 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2")}>
             {bars.map((b, i) => (
-              <div key={b.label} className="min-w-0 rounded-[var(--r-inner,14px)] bg-secondary/60 px-2.5 py-2" title={b.label}>
+              <div key={b.label} className="min-w-0 rounded-[var(--r-inner)] bg-secondary/60 px-2.5 py-2" title={b.label}>
                 <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colorOf(i) }} />
                   <span className="truncate">{b.short}</span>
@@ -447,7 +447,7 @@ export function DashboardBento({
 
   const runTotal = run ? run.processed + run.approved + run.pending + run.open : 0;
   const payrollCard = (
-    <Link to="/admin/payroll" className="glass-ink relative flex h-full min-h-[150px] flex-col overflow-hidden rounded-[var(--r-card,22px)] p-4 sm:p-5">
+    <Link to="/admin/payroll" className="glass-ink relative flex h-full min-h-[150px] flex-col overflow-hidden rounded-[var(--r-card)] p-4 sm:p-5">
       <CardGeometry tone="light" className="-bottom-12 -right-12 top-auto" />
       <div className="relative flex items-center gap-2">
         <span className="mr-auto grid h-9 w-9 place-items-center rounded-full text-white ring-1 ring-white/40">

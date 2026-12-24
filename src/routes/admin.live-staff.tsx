@@ -497,7 +497,7 @@ function PersonMonthBody({ person, initialMonth }: { person: StaffRow; initialMo
           </div>
         ))}
       </div>
-      <div className="register-list min-w-0 overflow-x-auto rounded-[20px] border border-border">
+      <div className="register-list min-w-0 overflow-x-auto rounded-[var(--r-card)] border border-border">
         <AttendanceDayTable days={q.data?.days ?? []} loading={q.isLoading} onOpen={setOpenDay} />
       </div>
       {q.error && (

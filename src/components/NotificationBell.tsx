@@ -231,7 +231,7 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
         donePane={paneList(done, "done")}
       />
       <div className="border-t border-border/60 px-3 pb-2 pt-2">
-        <Button asChild variant="secondary" size="sm" className="h-10 w-full justify-center rounded-[14px] text-xs font-medium" onClick={() => { setMobileOpen(false); setPopoverOpen(false); }}>
+        <Button asChild variant="secondary" size="sm" className="h-10 w-full justify-center rounded-[var(--r-inner)] text-xs font-medium" onClick={() => { setMobileOpen(false); setPopoverOpen(false); }}>
           <Link to="/admin/notifications">View all notifications</Link>
         </Button>
       </div>
@@ -250,7 +250,7 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
               className="modal-scrim absolute inset-0 animate-in fade-in-0 duration-200"
               onClick={() => setMobileOpen(false)}
             />
-            <div className="absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-[28px] border-t border-border/60 bg-card text-foreground pb-[env(safe-area-inset-bottom)] shadow-2xl animate-in slide-in-from-bottom duration-300 ease-out">
+            <div className="absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-[var(--r-outer)] border-t border-border/60 bg-card text-foreground pb-[env(safe-area-inset-bottom)] shadow-2xl animate-in slide-in-from-bottom duration-300 ease-out">
                <div className="flex items-center justify-between px-3 pb-1 pt-2.5">
                 <div className="w-8" aria-hidden="true" />
                 <span className="h-1 w-10 rounded-full bg-muted-foreground/30" />
@@ -300,7 +300,7 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
         className={cn(
           "p-0 shadow-2xl",
           // Desktop / tablet: compact popover next to the sidebar
-          "w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-[22px]",
+          "w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-[var(--r-card)]",
           "data-[state=open]:animate-in data-[state=open]:fade-in-0",
         )}
       >
