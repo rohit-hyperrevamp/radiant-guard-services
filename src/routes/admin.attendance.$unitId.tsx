@@ -6,7 +6,6 @@ import { computeAttendanceTotals, type AttendanceCodeLike, type AttendanceEntryL
 import { TempIdNotice } from "@/components/TempIdNotice";
 import { useUnitDesignations } from "@/lib/unit-designations";
 import { roundDutyDays } from "@/lib/duty-days";
-import { mergeAttendanceHourRows } from "@/lib/attendance-excel-rows";
 import {
   clearNameMismatch,
   fetchNameMismatches,
@@ -14,8 +13,6 @@ import {
   saveNameChecks,
   type NameCheck,
 } from "@/lib/attendance-name-check";
-import { chunkByRowBudget, crossLaneDuplicates, runInLanes, sharedTokenLanes } from "@/lib/attendance-import-batch";
-import { mapPool } from "@/lib/supabase-batch";
 import { UnitDesignationSelect } from "@/components/UnitDesignationSelect";
 import { EmployeeSitesPopover } from "@/components/EmployeeSitesPopover";
 import { nameCheckMessage, namesFromSheetRows, toCheck } from "@/lib/attendance-name-scan";
@@ -57,25 +54,17 @@ import {
 } from "lucide-react";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { ReopenRequest } from "@/components/ReopenRequest";
-import { toast as sonnerToast } from "sonner";
+import { OFF_CONTRACT_EVENT, toast } from "@/lib/attendance-toast";
+import { createEntryWriter, entryRowKey, lineVariant, NULL_DESIG, parseVariant, rowKey, type AttendanceCode, type EntryRow, type PreparedEntryWrite, type UnitLine } from "@/lib/attendance-entry-writes";
+import { attendanceSheetEditable, createAttendanceUploadTask, saveSheetAsCard, type AttendanceImportContext } from "@/lib/attendance-import";
+import { attendanceUploads, sheetKeyOf, useAttendanceUploads, useSheetUploadResult } from "@/lib/attendance-uploads";
+import { UploadProgress } from "@/components/attendance/AttendanceUploadTray";
 import { resolveContractDesignation } from "@/lib/designation-match";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { errorText } from "@/lib/form-copy";
 
 /** Keyboard shortcuts in the "Mark attendance" pop-up. */
 const MARK_KEYS: Record<string, string> = { p: "P", a: "A", w: "WO", h: "HD", l: "L" };
-// A save refused by the database because the role is not on the site's contract opens a pop-up instead of a small toast.
-const OFF_CONTRACT_EVENT = "radiant:off-contract-role";
-const toast = Object.assign((...args: Parameters<typeof sonnerToast>) => sonnerToast(...args), sonnerToast, {
-  error: (message: Parameters<typeof sonnerToast.error>[0], opts?: Parameters<typeof sonnerToast.error>[1]) => {
-    const text = typeof message === "string" ? message : "";
-    if (text.includes("OFF_CONTRACT_ROLE")) {
-      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(OFF_CONTRACT_EVENT, { detail: text.replace(/^.*OFF_CONTRACT_ROLE:\s*/, "") }));
-      return "";
-    }
-    return sonnerToast.error(message, opts);
-  },
-}) as typeof sonnerToast;
 import { istDateOf, MAX_OPEN_SHIFT_HOURS } from "@/lib/self-attendance";
 import { parseDurationWords } from "@/lib/voice-duration";
 
@@ -95,22 +84,12 @@ import { requestExport } from "@/lib/csv-export";
 import { supabase } from "@/integrations/supabase/client";
 import { getReference } from "@/lib/reference-data";
 import { logActivity } from "@/lib/activity-log";
-import { withNetworkRetry, networkErrorMessage } from "@/lib/net-retry";
+import { networkErrorMessage } from "@/lib/net-retry";
 import { notifyApprovers, notifyUser } from "@/lib/notifications";
-import { extractAttendanceViaApi, extractMigrationSheetViaApi } from "@/lib/sheet-ocr-api";
-import type { MigrationSheetDay } from "@/lib/sheet-ocr-types";
+import { extractAttendanceViaApi } from "@/lib/sheet-ocr-api";
 import { scanDocument, qualityTone, type ScanQuality, type ScanResult } from "@/lib/document-scan";
 import { DocumentScanCamera } from "@/components/DocumentScanCamera";
-import {
-  SCAN_JOBS_QK,
-  failScanJob,
-  finishScanJob,
-  formatRemaining,
-  heartbeatScanJob,
-  readScanEstimateSeconds,
-  recordScanDuration,
-  startScanJob,
-} from "@/lib/attendance-scan-jobs";
+import { SCAN_JOBS_QK } from "@/lib/attendance-scan-jobs";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
@@ -140,24 +119,12 @@ import {
   type AttendanceUnitContext,
 } from "@/lib/attendance";
 import {
-  ATTENDANCE_ENTRY_COLUMNS,
-  attendanceEntryLineKey,
   fetchAttendanceEntriesForPeriod,
   fetchCandidateEntriesForPeriod,
   patchAttendanceEntryRows,
   replaceCandidateEntryRows,
 } from "@/lib/attendance-fetch";
 import { dropDaysAfterLeaving, isCurrentEmployee, leavingDay, SHEET_STATUSES } from "@/lib/attendance-roster-eligibility";
-import {
-  ensureAttendanceUnitMapping,
-  forcePrimaryAttendanceMapping,
-  looksLikeRelieverText,
-  resolveSheetPersonForUnit,
-  addCoveredDates,
-  importMayChangePostings,
-  removeEntriesReplacedByImport,
-  type ImportedCell,
-} from "@/lib/attendance-sheet-people";
 import {
   fetchAttendanceVersions,
   startAttendanceAmendment,
@@ -184,9 +151,7 @@ import { useMobileApp } from "@/components/mobile/mobile-app";
 import { useCurrentPermissions } from "@/lib/rbac";
 import {
   AttendanceCardSection,
-  attendanceCardQueryKey,
   loadAttendanceProofFiles,
-  replaceAttendanceCard,
 } from "@/components/AttendanceCardSection";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 
@@ -228,59 +193,10 @@ export const Route = createFileRoute("/admin/attendance/$unitId")({
 
 function ActiveAttendancePage() {
   const { unitId } = Route.useParams();
-  return <ActiveClientBoundary unitId={unitId}><MusterRollPage /></ActiveClientBoundary>;
+  const { start, end, month, year } = Route.useSearch();
+  // A new page for every sheet: nothing picked, read or marked on one site or period may carry over to the next.
+  return <ActiveClientBoundary unitId={unitId}><MusterRollPage key={[unitId, start, end, month, year].join("|")} /></ActiveClientBoundary>;
 }
-
-type AttendanceCode = {
-  id: string;
-  code: string;
-  label: string;
-  color: string;
-  counts_as_present: boolean;
-  is_paid: boolean;
-  is_leave: boolean;
-  day_value: number | string | null;
-  sort_order: number;
-};
-
-type EntryRow = {
-  candidate_id: string;
-  designation_id: string | null;
-  entry_date: string;
-  code: string;
-  ot_hours: number;
-  shift_hours?: number | null;
-  is_reliever?: boolean | null;
-};
-
-/** One line's prepared save (see prepareEntryWrite). */
-type PreparedEntryWrite = {
-  payload: Array<{
-    unit_id: string;
-    candidate_id: string;
-    designation_id: string | null;
-    shift_hours: number | null;
-    is_reliever: boolean;
-    entry_date: string;
-    code: string;
-    ot_hours: number;
-    ed_from_cap: boolean;
-  }>;
-  /** The requested cells (after cap/de-dup) that must read back as written. */
-  capped: Array<{ entry_date: string; code: string; ot_hours: number }>;
-  convertedDays: number;
-  movedDays: number;
-  cap: number | null;
-  written?: ImportedCell[];
-};
-
-type OcrRowSummary = {
-  candidate_id: string;
-  p_days: number | null;
-  ot_days: number | null;
-  t_days: number | null;
-  confident: boolean;
-};
 
 const SERVICE_PROVIDER = {
   name: "Radiant Guard Services Pvt. Ltd.",
@@ -304,6 +220,7 @@ const MONTH_NAMES = [
 
 const ATTENDANCE_EMPLOYEE_STATUSES = ["active", "approved"] as const;
 const NO_ENTRIES: EntryRow[] = [];
+const NO_CELLS: ReadonlySet<string> = new Set();
 
 function daysInMonth(year: number, monthIdx0: number) {
   return new Date(year, monthIdx0 + 1, 0).getDate();
@@ -313,29 +230,6 @@ function ymd(year: number, monthIdx0: number, day: number) {
   const m = String(monthIdx0 + 1).padStart(2, "0");
   const d = String(day).padStart(2, "0");
   return `${year}-${m}-${d}`;
-}
-
-function roundHalf(value: number) {
-  return Math.round(value * 2) / 2;
-}
-
-function nearlyEqual(a: number | null, b: number | null, epsilon = 0.01) {
-  if (a == null || b == null) return false;
-  return Math.abs(a - b) <= epsilon;
-}
-
-function isSummaryClose(actual: OcrRowSummary, expected: OcrRowSummary) {
-  const pOk = expected.p_days == null || nearlyEqual(actual.p_days, roundHalf(expected.p_days), 1);
-  // Printed muster rolls commonly total Extra Duty in hours (8, 16, 32),
-  // while attendance_entries stores Extra Duty as days (1, 2, 4). Accept
-  // either representation so a correct row is never rejected on units alone.
-  const otOk =
-    expected.ot_days == null ||
-    nearlyEqual(actual.ot_days, roundHalf(expected.ot_days), 1) ||
-    nearlyEqual(actual.ot_days, roundHalf(expected.ot_days / 8), 0.25);
-  const tOk =
-    expected.t_days == null || nearlyEqual(actual.t_days, roundHalf(expected.t_days), 1.5);
-  return { pOk, otOk, tOk, ok: pOk && otOk && tOk };
 }
 
 async function downscaleImage(file: File, maxDim: number, quality: number): Promise<string> {
@@ -439,28 +333,6 @@ function buildExactPeriodCells(start: string, end: string) {
   }
   return cells;
 }
-
-const NULL_DESIG = "__none__"; // sentinel row-key segment when an employee has no designation
-
-/** Line variant: duty length (0 = default) + reliever flag, e.g. "0", "8", "12r". */
-const lineVariant = (shift: unknown, reliever: unknown) =>
-  `${isDutyHours(Number(Number(shift))) ? Number(shift) : 0}${reliever ? "r" : ""}`;
-const parseVariant = (v: string | undefined) => ({
-  shift: Number.parseInt(v ?? "0", 10) || 0,
-  reliever: (v ?? "").endsWith("r"),
-});
-const rowKey = (candidateId: string, designationId: string | null, variant = "0") =>
-  `${candidateId}|${designationId ?? NULL_DESIG}|${variant}`;
-const entryRowKey = (e: { candidate_id: string; designation_id: string | null; shift_hours?: number | null; is_reliever?: boolean | null }) =>
-  rowKey(e.candidate_id, e.designation_id, lineVariant(e.shift_hours, e.is_reliever));
-
-type UnitLine = {
-  id: string;
-  designation_id: string | null;
-  shift_hours: number | null;
-  is_reliever: boolean;
-  is_primary: boolean;
-};
 
 function MusterRollPage() {
   const verifyReportRef = useRef<{ issues: unknown[] } | null>(null);
@@ -1006,7 +878,8 @@ function MusterRollPage() {
   // uploaded — or added by hand — for that period IS the master roster for
   // that period. People appear only once they have attendance for these dates.
   const entriesQK = ["attendance-entries-v4", unitId, periodStart, periodEnd];
-  const { data: savedEntries = NO_ENTRIES } = useQuery({
+  const sheetKey = sheetKeyOf({ unitId, periodStart, periodEnd });
+  const { data: savedEntries = NO_ENTRIES, isSuccess: entriesLoaded } = useQuery({
     queryKey: entriesQK,
     queryFn: async () => {
       return fetchAttendanceEntriesForPeriod({
@@ -1051,6 +924,7 @@ function MusterRollPage() {
   // Owner 23-Dec: a scanned row saved to the wrong person moves, every day of it, to the right one.
   const movePersonAttendance = async (fromId: string, toId: string) => {
     try {
+      if (attendanceUploads.activeFor(sheetKey)) throw new Error("A sheet is being read into this attendance. Wait for it to finish.");
       const { data, error } = await supabase.rpc("attendance_move_person" as never, {
         _unit_id: unitId,
         _period_start: periodStart,
@@ -1362,11 +1236,7 @@ function MusterRollPage() {
   // FO/admin edit when draft or rejected. Approver may also edit inline while
   // the sheet is submitted (HR can fix in place instead of bouncing back).
   // An open amendment (v2+) is editable again even though the sheet is approved.
-  const editable =
-    (canMark && (status === "draft" || status === "rejected")) ||
-    (status === "submitted" && canApprove) ||
-    (canMark && amendmentOpen) ||
-    (amendmentSubmitted && canApprove);
+  const editable = attendanceSheetEditable({ status, amendment }, { canMark, canApprove });
 
   const [offContractMsg, setOffContractMsg] = useState<string | null>(null);
   useEffect(() => {
@@ -1385,6 +1255,7 @@ function MusterRollPage() {
   const offContractRef = useRef<{ name: string; designationName: string; days: number }[]>([]);
   const transitionSheet = useMutation({
     mutationFn: async (next: { status: SheetStatus; reason?: string; proofFile?: File | null }) => {
+      if (next.status !== "draft" && attendanceUploads.activeFor(sheetKey)) throw new Error("A sheet is being read into this attendance. Wait for it to finish.");
       if ((next.status === "submitted" || next.status === "approved") && offContractRef.current.length) {
         throw new Error(
           `OFF_CONTRACT_ROLE: This sheet can't be ${next.status === "submitted" ? "submitted" : "approved"} - ${offContractRef.current.length} line(s) are on a role this site's contract doesn't have (${offContractRef.current.map((l) => `${l.name}: ${l.designationName}, ${l.days} day(s)`).join("; ")}). First add the role to the contract, or switch these people to a contract role (red rows with the info icon).`,
@@ -1796,7 +1667,7 @@ function MusterRollPage() {
 
   // Contractual shift hours (8h / 12h) per designation for this unit — the
   // foundation for attendance codes and overtime.
-  const { data: shiftMap } = useQuery({
+  const { data: shiftMap, isFetched: shiftsLoaded } = useQuery({
     queryKey: ["shift-hours-map", unitId],
     queryFn: () => fetchShiftHoursMap([unitId]),
     enabled: Boolean(unitId),
@@ -2672,7 +2543,7 @@ function MusterRollPage() {
   );
   const moveOffContractLine = async (line: { key: string; candidateId: string; designationId: string }) => {
     const target = moveTarget[line.key];
-    if (!target) return;
+    if (!target || blockedByUpload()) return;
     setMovingKey(line.key);
     try {
       const { error } = await supabase
@@ -2711,279 +2582,15 @@ function MusterRollPage() {
   // this the UI collapsed every database rejection into a bare "Failed to save".
   const saveErrorMessage = (e: unknown): string => networkErrorMessage(e, "Failed to save");
 
-  /**
-   * Everything one line's save would write (Payroll-days cap, de-dup), without
-   * writing it — so several lines can go to the database in one upsert.
-   * Null = nothing to write.
-   */
-  const prepareEntryWrite = (
-    candidate_id: string,
-    designation_id: string | null,
-    rows: Array<{ entry_date: string; code: string; ot_hours: number }>,
-    line?: { variant?: string; reliever?: boolean; written?: ImportedCell[] },
-  ): PreparedEntryWrite | null => {
-    // Which line of this person the rows belong to. Without an explicit
-    // variant, use the person's matching posting at this unit.
-    let variant = line?.variant;
-    if (variant == null) {
-      const emp = (rosterEmployees ?? []).find((e) => e.id === candidate_id);
-      const lines = ((emp as { lines?: UnitLine[] } | undefined)?.lines ?? []) as UnitLine[];
-      const want = line?.reliever;
-      const match =
-        lines.find(
-          (l) =>
-            (l.designation_id ?? null) === (designation_id ?? null) &&
-            (want == null || l.is_reliever === want),
-        ) ?? lines.find((l) => want == null || l.is_reliever === want);
-      variant = lineVariant(match?.shift_hours ?? 0, want ?? match?.is_reliever ?? false);
-    }
-    const lineParts = parseVariant(variant);
-    // Reliever status belongs to a specific muster line, not the employee as
-    // a whole. A guard may have an ED-only reliever line and a normal primary
-    // line in the same unit; blanking by employee silently discarded valid P
-    // marks on the primary line. Callers block reliever lines and the database
-    // trigger remains the final invariant.
-    const filtered = rows.filter((r) => r.entry_date <= todayStr);
-    if (filtered.length === 0) {
-      toast.error("All selected dates are in the future — nothing marked");
-      return null;
-    }
-
-    // ---- Payroll-days cap: max present days = contract's Payroll Days base.
-    // Days beyond the cap are NOT discarded — they are converted to Extra Duty
-    // (code blanked, day value moved into ot_hours, which stores ED DAYS), the
-    // same conversion the database trigger performs as the final invariant.
-    const dayValueOf = (code: string) => {
-      const c = codeMap.get(code);
-      if (!c || !c.counts_as_present) return 0;
-      const v = c.day_value == null || Number.isNaN(Number(c.day_value)) ? 1 : Number(c.day_value);
-      return v;
-    };
-    const contractResource = designation_id
-      ? contractDesignations.find((resource) => resource.designationId === designation_id)
-      : undefined;
-    const usesActualCalendarDays = contractResource?.payrollDayBase?.method === "actual_days";
-    const desigCap = designation_id ? maxPDaysByDesignation.get(designation_id) : undefined;
-    // A known contract designation must use its own rule. The unit fallback is
-    // only for designations absent from the contract; otherwise an Accounts
-    // line configured as Actual Days could incorrectly inherit another line's
-    // Fixed 26 Days restriction.
-    const cap = usesActualCalendarDays
-      ? null
-      : contractResource
-        ? (desigCap ?? null)
-        : unitMaxPDays;
-    let capped = filtered;
-    let convertedDays = 0;
-    let movedDays = 0;
-    const extraRows: Array<{ entry_date: string; code: string; ot_hours: number }> = [];
-    const capConvertedDates = new Set<string>();
-    if (cap != null) {
-      const rk = rowKey(candidate_id, designation_id, variant);
-      const touched = new Set(filtered.map((r) => r.entry_date));
-      let used = 0;
-      for (const cell of periodCells) {
-        if (touched.has(cell.date)) continue;
-        const e = entryMap.get(`${rk}|${cell.date}`);
-        if (!e) continue;
-        used += dayValueOf(e.code);
-      }
-      // A converted duty must not stack on a date that already carries extra
-      // duty (that produced "24h" cells). It is parked on the next free date
-      // of the same period instead.
-      const overflow: Array<{ afterDate: string; days: number }> = [];
-      capped = [...filtered]
-        .sort((a, b) => a.entry_date.localeCompare(b.entry_date))
-        .map((r) => {
-          const dv = dayValueOf(r.code);
-          if (dv <= 0) return r;
-          if (used + dv <= cap) {
-            used += dv;
-            return r;
-          }
-          convertedDays += dv;
-          if ((Number(r.ot_hours) || 0) > 0) {
-            overflow.push({ afterDate: r.entry_date, days: dv });
-            return { ...r, code: "" };
-          }
-          capConvertedDates.add(r.entry_date);
-          return { ...r, code: "", ot_hours: dv };
-        });
-
-      if (overflow.length > 0) {
-        const taken = new Set(capped.map((r) => r.entry_date));
-        const isFree = (date: string) => {
-          if (taken.has(date) || date > todayStr) return false;
-          const e = entryMap.get(`${rk}|${date}`);
-          if (!e) return true;
-          return (e.code ?? "") === "" && (Number(e.ot_hours) || 0) === 0;
-        };
-        for (const o of overflow) {
-          const free = periodCells.find((cell) => cell.date > o.afterDate && isFree(cell.date));
-          if (free) {
-            taken.add(free.date);
-            extraRows.push({ entry_date: free.date, code: "", ot_hours: o.days });
-            capConvertedDates.add(free.date);
-            movedDays += o.days;
-          } else {
-            const target = capped.find((r) => r.entry_date === o.afterDate);
-            if (target) target.ot_hours = (Number(target.ot_hours) || 0) + o.days;
-            capConvertedDates.add(o.afterDate);
-          }
-        }
-      }
-    }
-
-    if (capped.length === 0 && extraRows.length === 0) return null;
-
-    // One row per date: a sheet can list the same person twice (duplicate
-    // names / repeated lines). Postgres rejects an upsert that touches the same
-    // row twice, which failed the whole import. Keep the mark that carries a
-    // code, and the larger Extra Duty.
-    const byDate = new Map<string, { entry_date: string; code: string; ot_hours: number }>();
-    for (const r of [...capped, ...extraRows]) {
-      const prev = byDate.get(r.entry_date);
-      if (!prev) {
-        byDate.set(r.entry_date, { ...r });
-        continue;
-      }
-      byDate.set(r.entry_date, {
-        entry_date: r.entry_date,
-        code: prev.code || r.code,
-        ot_hours: Math.max(Number(prev.ot_hours) || 0, Number(r.ot_hours) || 0),
-      });
-    }
-    capped = capped.filter((r) => byDate.has(r.entry_date)).map((r) => byDate.get(r.entry_date)!);
-    capped = Array.from(new Map(capped.map((r) => [r.entry_date, r])).values());
-    const payload = Array.from(byDate.values()).map((r) => ({
-      unit_id: unitId,
-      candidate_id,
-      designation_id,
-      shift_hours: lineParts.shift,
-      is_reliever: lineParts.reliever,
-      entry_date: r.entry_date,
-      code: r.code,
-      ot_hours: r.ot_hours,
-      // Extra Duty created only by the Payroll Days limit; turned back into
-      // Present automatically if the contract limit is later relaxed.
-      ed_from_cap: capConvertedDates.has(r.entry_date),
-    }));
-
-    return { payload, capped, convertedDays, movedDays, cap, written: line?.written };
-  };
-
-  /**
-   * Write prepared lines in ONE upsert (one statement, so the database
-   * attendance rules run once over the final state of every touched guard),
-   * then verify each line exactly as the single-line save did. Returns the
-   * saved rows (full entry columns) for patching the sheet cache.
-   */
-  const saveEntryWrites = async (writes: PreparedEntryWrite[]): Promise<{ count: number; saved: EntryRow[] }> => {
-    const live = writes.filter((w) => w.payload.length > 0);
-    if (!live.length) return { count: 0, saved: [] };
-    const payload = live.flatMap((w) => w.payload);
-    // Postgres refuses an upsert that touches the same cell twice; lines never
-    // overlap, but if they ever did, keep the per-line statements.
-    const keys = new Set(payload.map(attendanceEntryLineKey));
-    if (keys.size !== payload.length && live.length > 1) {
-      let count = 0;
-      const saved: EntryRow[] = [];
-      for (const w of live) {
-        const r = await saveEntryWrites([w]);
-        count += r.count;
-        saved.push(...r.saved);
-      }
-      return { count, saved };
-    }
-    // A dropped connection ("Failed to fetch") means the write never reached the
-    // database, so it is retried instead of being reported as a save failure.
-    const savedRows = await withNetworkRetry(async () => {
-      const { data, error } = await supabase
-        .from("attendance_entries")
-        .upsert(payload as never, {
-          onConflict: "unit_id,candidate_id,designation_id,shift_hours,is_reliever,entry_date",
-        })
-        .select(ATTENDANCE_ENTRY_COLUMNS);
-      if (error) throw error;
-      return (data ?? []) as unknown as EntryRow[];
-    });
-    const exactByKey = new Map(savedRows.map((row) => [attendanceEntryLineKey(row), row]));
-    // The database may settle a line's duty length (0 = default → the contract's
-    // hours) and the attendance rules may move a guard's line to reliever, so a
-    // saved row is also found by person + role + date.
-    const looseKey = (r: { candidate_id: string; designation_id: string | null; entry_date: string }) =>
-      `${r.candidate_id}|${r.designation_id ?? ""}|${r.entry_date}`;
-    const looseByKey = new Map<string, EntryRow>();
-    for (const row of savedRows) {
-      const k = looseKey(row as never);
-      looseByKey.set(k, looseByKey.has(k) ? (null as never) : row);
-    }
-    const savedByKey = {
-      get: (key: string, line?: Parameters<typeof looseKey>[0]) =>
-        exactByKey.get(key) ?? (line ? looseByKey.get(looseKey(line)) ?? undefined : undefined),
-    };
-    // Imports collect exactly which line cells were written (with the saved
-    // row ids), so replacement removes only stale lines on the dates the file
-    // covered — never a just-written row the attendance rules re-classified.
-    for (const w of live) {
-      w.written?.push(
-        ...w.payload.map((r) => ({
-          id: (savedByKey.get(attendanceEntryLineKey(r), r as never) as { id?: string } | undefined)?.id,
-          candidate_id: r.candidate_id,
-          designation_id: r.designation_id,
-          shift_hours: r.shift_hours,
-          is_reliever: r.is_reliever,
-          entry_date: r.entry_date,
-        })),
-      );
-    }
-    let mismatched = 0;
-    for (const w of live) {
-      const lineOf = w.payload[0]!;
-      for (const row of w.capped) {
-        const line = { ...lineOf, entry_date: row.entry_date };
-        const saved = savedByKey.get(attendanceEntryLineKey(line), line as never);
-        if (!saved) {
-          mismatched += 1;
-          continue;
-        }
-        if (saved.code === row.code && Number(saved.ot_hours ?? 0) === row.ot_hours) continue;
-        // The attendance rules may turn a Present day into Extra Duty (reliever rule,
-        // payroll-days limit): same duties, different split — that is a saved cell.
-        const duties = (code: string | null | undefined, ot: unknown) =>
-          (code === "P" || code === "PH" ? 1 : code === "HD" ? 0.5 : 0) + (Number(ot) || 0);
-        const reshaped =
-          (saved.code ?? "") !== row.code &&
-          Math.abs(duties(saved.code, saved.ot_hours) - duties(row.code, row.ot_hours)) < 1e-6 &&
-          duties(row.code, row.ot_hours) > 0;
-        if (!reshaped) mismatched += 1;
-      }
-    }
-    if (mismatched > 0) {
-      throw new Error(
-        `Attendance was not saved for ${mismatched} selected cell${mismatched === 1 ? "" : "s"}`,
-      );
-    }
-    for (const w of live) {
-      if (w.convertedDays > 0) {
-        toast.info(
-          `Payroll days limit (${w.cap}) reached — ${w.convertedDays} day${w.convertedDays === 1 ? "" : "s"} recorded as Extra Duty` +
-            (w.movedDays > 0 ? ` (${w.movedDays} moved to the next free date)` : ""),
-        );
-      }
-    }
-    return { count: live.reduce((s, w) => s + w.capped.length, 0), saved: savedRows };
-  };
-
-  const upsertEntries = async (
-    candidate_id: string,
-    designation_id: string | null,
-    rows: Array<{ entry_date: string; code: string; ot_hours: number }>,
-    line?: { variant?: string; reliever?: boolean; written?: ImportedCell[] },
-  ) => {
-    const write = prepareEntryWrite(candidate_id, designation_id, rows, line);
-    if (!write) return 0;
-    return (await saveEntryWrites([write])).count;
+  // The same writer as the background uploads (attendance-entry-writes.ts), bound to this page's sheet.
+  const entryWriter = createEntryWriter({
+    unitId, periodStart, periodEnd, todayStr, periodCells, codeMap, contractDesignations, maxPDaysByDesignation, unitMaxPDays, entryMap, rosterEmployees, toast,
+  });
+  const { prepareEntryWrite } = entryWriter;
+  const saveEntryWrites = (writes: PreparedEntryWrite[]) => {
+    // Told before the save starts: a sheet being read for this site then leaves these cells as marked here.
+    attendanceUploads.noteHandEdits({ unitId, periodStart, periodEnd }, writes.flatMap((w) => w.payload));
+    return entryWriter.saveEntryWrites(writes);
   };
 
   // ---- Sheet cache after a save -------------------------------------------
@@ -3024,27 +2631,11 @@ function MusterRollPage() {
     refreshEntriesForCandidates(candidateIds);
   };
 
-  // Importing a past month must never move a guard's current postings/home unit.
-  const importChangesPostings = importMayChangePostings(periodEnd, istDateOf());
-
-  const rowsForAttendanceRole = (
-    rows: Array<{ entry_date: string; code: string; ot_hours: number }>,
-    isReliever: boolean,
-  ) => {
-    if (!isReliever) return rows;
-    return rows.map((row) => {
-      const meta = codeMap.get(row.code);
-      const dutyDays = meta?.counts_as_present
-        ? meta.day_value == null || Number.isNaN(Number(meta.day_value))
-          ? 1
-          : Number(meta.day_value)
-        : 0;
-      return {
-        ...row,
-        code: dutyDays > 0 ? "" : row.code,
-        ot_hours: (Number(row.ot_hours) || 0) + dutyDays,
-      };
-    });
+  /** Lines cannot be deleted, moved or submitted under a sheet that is still being read into this muster. */
+  const blockedByUpload = () => {
+    if (!attendanceUploads.activeFor(sheetKey)) return false;
+    toast.error("A sheet is being read into this attendance. Wait for it to finish.");
+    return true;
   };
 
   const confirm = useConfirm();
@@ -3064,7 +2655,7 @@ function MusterRollPage() {
       confirmText: "Delete",
       destructive: true,
     } as never);
-    if (!ok) return;
+    if (!ok || blockedByUpload()) return;
     try {
       let q = supabase
         .from("attendance_entries")
@@ -3133,7 +2724,7 @@ function MusterRollPage() {
       confirmText: "Clear all",
       destructive: true,
     });
-    if (!ok) return;
+    if (!ok || blockedByUpload()) return;
     setClearingAll(true);
     try {
       const { error, count } = await supabase
@@ -3144,7 +2735,7 @@ function MusterRollPage() {
         .lte("entry_date", periodEnd);
       if (error) throw error;
       await queryClient.invalidateQueries({ queryKey: entriesQK });
-      setUncertainCells(new Set());
+      attendanceUploads.clearUnclear(sheetKey);
       const n = count ?? 0;
       toast.success(`Cleared ${n} entr${n === 1 ? "y" : "ies"}`);
       logActivity({
@@ -3187,27 +2778,27 @@ function MusterRollPage() {
   // Several photos of the same muster (page 1, page 2, …) are read one after
   // another so a multi-page sheet can be uploaded in one go.
   const [uploadImages, setUploadImages] = useState<UploadPage[]>([]);
-  const [scanStep, setScanStep] = useState<{ index: number; total: number } | null>(null);
-  const [processingOcr, setProcessingOcr] = useState(false);
-  const [uncertainCells, setUncertainCells] = useState<Set<string>>(new Set());
-  const [ocrSummary, setOcrSummary] = useState<string | null>(null);
+  // Reading itself lives in the app-wide upload list (attendance-uploads.ts), so it carries on when this page closes.
+  const uploadJobs = useAttendanceUploads();
+  const uploadResult = useSheetUploadResult(sheetKey);
+  /** The upload started (or reopened) in this dialog. */
+  const [dialogJobId, setDialogJobId] = useState<string | null>(null);
+  const activeJob = uploadJobs.find((j) => j.key === sheetKey && (j.status === "queued" || j.status === "running")) ?? null;
+  const dialogJob = activeJob ?? uploadJobs.find((j) => j.id === dialogJobId) ?? null;
+  const processingOcr = Boolean(activeJob);
+  const ocrSummary = dialogJobId && uploadResult?.jobId === dialogJobId ? uploadResult.summary : null;
+  const uploadReadyToContinue = Boolean(ocrSummary) && !processingOcr;
+  const uncertainCells: ReadonlySet<string> = uploadResult?.unclear ?? NO_CELLS;
   // Post-upload accuracy check: always asks the user to verify; lists every
   // spot where the read may not match the uploaded sheet.
-  const [verifyReport, setVerifyReport] = useState<{ source: string; issues: { title: string; detail: string }[] } | null>(null);
+  const verifyReport = uploadResult?.source ? uploadResult : null;
   const [verifyOpen, setVerifyOpen] = useState(false);
   verifyReportRef.current = verifyReport;
-  const showVerify = (source: string, issues: { title: string; detail: string }[]) => {
-    setVerifyReport({ source, issues });
-    setVerifyOpen(true);
-  };
-  const nameList = (names: string[]) => (names.length > 8 ? `${names.slice(0, 8).join(", ")} and ${names.length - 8} more` : names.join(", "));
-  const nameMismatchIssue = (list: NameCheck[]) => ({
-    title: `${list.length} name${list.length === 1 ? "" : "s"} on the sheet don't match the employee ID`,
-    detail: `Saved to the employee who owns the ID and marked "!" on the row — check each one: ${nameList(
-      list.map((c) => `${c.sheetCode ?? "no ID"} "${c.sheetName ?? ""}" → ${c.systemCode ?? ""} ${c.systemName ?? ""}`.trim()),
-    )}.`,
-  });
-  const [uploadReadyToContinue, setUploadReadyToContinue] = useState(false);
+  // The open sheet shows its own results; its finished upload leaves the tray.
+  useEffect(() => attendanceUploads.view(sheetKey), [sheetKey]);
+  useEffect(() => {
+    if (activeJob && uploadOpen) setDialogJobId(activeJob.id);
+  }, [activeJob, uploadOpen]);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   // Document-scan state: every photo is auto-cropped, straightened and cleaned
   // before it is read, and the person is told when a photo is too poor to use.
@@ -3219,75 +2810,9 @@ function MusterRollPage() {
   const autoReadRef = useRef(false);
   /** Files behind the current scan, kept as the attendance card once the sheet is read. */
   const scanSourceRef = useRef<File[]>([]);
-  // Sheet sequence (employee IDs in printed order) and the totals printed on it, gathered page by
-  // page while a scan is read and kept on the attendance card for Compare (owner 23-Dec).
-  const scanCheckRef = useRef<{ order: string[]; total: number; counted: boolean }>({ order: [], total: 0, counted: false });
+  /** Only the latest choice of files may fill the dialog; slow photo cleaning of an earlier one is ignored. */
+  const pickRef = useRef(0);
   const [useCleaned, setUseCleaned] = useState(true);
-
-  // ---- Reading progress (keeps running after the dialog is closed) ----
-  const [scanPct, setScanPct] = useState(0);
-  const [scanRemaining, setScanRemaining] = useState<number | null>(null);
-  const scanTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const scanJobIdRef = useRef<string | null>(null);
-
-  const beginScanProgress = async (kind: "image" | "excel") => {
-    const estimate = kind === "excel" ? 10 : readScanEstimateSeconds();
-    const startedAt = Date.now();
-    setScanPct(2);
-    setScanRemaining(estimate);
-    const jobId = await startScanJob({
-      unitId,
-      periodStart,
-      periodEnd,
-      kind,
-      estimateSeconds: estimate,
-    });
-    scanJobIdRef.current = jobId;
-    if (scanTimerRef.current) clearInterval(scanTimerRef.current);
-    let beats = 0;
-    scanTimerRef.current = setInterval(() => {
-      const elapsed = (Date.now() - startedAt) / 1000;
-      // Google does not expose token-level progress for image reads. Move only
-      // through the reading portion of the bar and switch to an honest
-      // "finishing" state if the learned estimate is exceeded; never claim
-      // 96% and leave it stuck there for minutes.
-      const pct = Math.min(90, 5 + (elapsed / estimate) * 80);
-      const remaining = elapsed < estimate ? estimate - elapsed : -1;
-      setScanPct(pct);
-      setScanRemaining(remaining);
-      beats += 1;
-      if (jobId && beats % 3 === 0) heartbeatScanJob(jobId, pct, remaining).catch(() => {});
-    }, 1000);
-    return { startedAt, estimate };
-  };
-
-  const endScanProgress = async (
-    outcome: { summary?: string; error?: string },
-    startedAt: number,
-  ) => {
-    if (scanTimerRef.current) {
-      clearInterval(scanTimerRef.current);
-      scanTimerRef.current = null;
-    }
-    const jobId = scanJobIdRef.current;
-    scanJobIdRef.current = null;
-    setScanPct(outcome.error ? 0 : 100);
-    setScanRemaining(0);
-    if (outcome.error) {
-      if (jobId) await failScanJob(jobId, outcome.error).catch(() => {});
-    } else {
-      recordScanDuration((Date.now() - startedAt) / 1000);
-      if (jobId) await finishScanJob(jobId, outcome.summary ?? "Sheet read").catch(() => {});
-    }
-    await queryClient.invalidateQueries({ queryKey: [SCAN_JOBS_QK] });
-  };
-
-  useEffect(
-    () => () => {
-      if (scanTimerRef.current) clearInterval(scanTimerRef.current);
-    },
-    [],
-  );
 
   const detectKind = (file: File): "image" | "excel" | null => {
     const name = file.name.toLowerCase();
@@ -3346,6 +2871,8 @@ function MusterRollPage() {
   const onPickUploadFiles = async (picked: File[]) => {
     // The original files (PDF / photos / Excel) become the attendance card once the sheet is read.
     scanSourceRef.current = picked;
+    const pick = (pickRef.current += 1);
+    setPreparingScan(false);
     let files = picked;
     if (picked.some((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name))) {
       setPreparingScan(true);
@@ -3357,6 +2884,7 @@ function MusterRollPage() {
             expanded.push(...(await pdfToImageFiles(f)));
           else expanded.push(f);
         }
+        if (pick !== pickRef.current) return;
         files = expanded;
         if (!files.length) {
           toast.error("The PDF has no pages to read.");
@@ -3364,6 +2892,7 @@ function MusterRollPage() {
           return;
         }
       } catch {
+        if (pick !== pickRef.current) return;
         toast.error("Could not open the PDF. Try another file.");
         setPreparingScan(false);
         return;
@@ -3374,8 +2903,7 @@ function MusterRollPage() {
     setUploadPreview(null);
     setUploadImages([]);
     setUploadKind(null);
-    setOcrSummary(null);
-    setUploadReadyToContinue(false);
+    setDialogJobId(null);
     if (!files.length) return;
 
     const kinds = files.map(detectKind);
@@ -3402,6 +2930,7 @@ function MusterRollPage() {
       setPreparingScan(true);
       void prepareScans(images)
         .then((list) => {
+          if (pick !== pickRef.current) return;
           setUploadImages(list);
           setUploadPreview(list[0]?.dataUrl ?? null);
           const poor = list.filter((p) => p.quality?.verdict === "poor");
@@ -3413,8 +2942,8 @@ function MusterRollPage() {
             );
           }
         })
-        .catch(() => toast.error("Could not read the selected photos."))
-        .finally(() => setPreparingScan(false));
+        .catch(() => pick === pickRef.current && toast.error("Could not read the selected photos."))
+        .finally(() => pick === pickRef.current && setPreparingScan(false));
     } else {
       setUploadKind("excel");
       setUploadPreview(files[0]!.name);
@@ -3423,51 +2952,38 @@ function MusterRollPage() {
 
   /** Hide the upload dialog (keeping its state) and open the camera scanner. */
   const openCameraScan = () => {
+    if (activeJob) {
+      setUploadOpen(true);
+      return;
+    }
     skipUploadResetRef.current = true;
     setUploadOpen(false);
     setCameraOpen(true);
   };
 
-  /**
-   * Keep what was scanned as this period's attendance card (replacing the old card), so
-   * "View attendance" always shows the sheet the muster was filled from. Picked files are kept as
-   * they are; camera captures are kept as the cleaned scan pages.
-   */
-  const keepScanAsCard = async (opts?: { quiet?: boolean }) => {
-    try {
-      let files = scanSourceRef.current;
-      if (!files.length && uploadImages.length) {
-        files = await Promise.all(
-          uploadImages.map(async (p, i) => {
-            const blob = await (await fetch(useCleaned ? p.dataUrl : p.originalDataUrl)).blob();
+  /** The files to keep as the card: picked files as they are, camera captures as the cleaned scan pages. */
+  const cardFilesOf = (picked: File[], pages: UploadPage[], cleaned: boolean, code: string) => async (): Promise<File[]> =>
+    picked.length
+      ? picked
+      : Promise.all(
+          pages.map(async (p, i) => {
+            const blob = await (await fetch(cleaned ? p.dataUrl : p.originalDataUrl)).blob();
             const ext = blob.type === "image/png" ? "png" : "jpg";
-            return new File([blob], `${unit?.code ?? "attendance"} scan ${i + 1}.${ext}`, {
-              type: blob.type || "image/jpeg",
-            });
+            return new File([blob], `${code} scan ${i + 1}.${ext}`, { type: blob.type || "image/jpeg" });
           }),
         );
-      }
+
+  /** "Attach as card only": keep the file as this period's attendance card without filling the muster. */
+  const keepScanAsCard = async () => {
+    if (blockedByUpload()) return false;
+    try {
+      const files = await cardFilesOf(scanSourceRef.current, uploadImages, useCleaned, unit?.code ?? "attendance")();
       if (!files.length) return false;
-      const check = scanCheckRef.current;
-      await replaceAttendanceCard({
-        checkSummary: check.order.length
-          ? { order: check.order, people: check.order.length, sheet_total: check.counted ? roundDutyDays(check.total) : null }
-          : null,
-        unitId,
-        periodStart,
-        periodEnd,
-        files,
-        label: `Scanned ${new Date().toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}`,
-      });
-      await queryClient.invalidateQueries({
-        queryKey: attendanceCardQueryKey(unitId, periodStart, periodEnd),
-      });
-      if (!opts?.quiet) toast.success("Sheet saved as the attendance card");
+      await saveSheetAsCard({ queryClient, unitId, periodStart, periodEnd }, files);
+      toast.success("Sheet saved as the attendance card");
       return true;
     } catch (e) {
-      toast.warning(
-        `The scanned sheet could not be saved as the attendance card: ${errorText(e, "try again")}`,
-      );
+      toast.warning(`The scanned sheet could not be saved as the attendance card: ${errorText(e, "try again")}`);
       return false;
     }
   };
@@ -3478,6 +2994,8 @@ function MusterRollPage() {
   ) => {
     if (!captured.length) return;
     scanSourceRef.current = [];
+    pickRef.current += 1;
+    setPreparingScan(false);
     const list: UploadPage[] = captured.map((c) => ({
       name: c.name,
       dataUrl: c.scan.dataUrl,
@@ -3490,1340 +3008,53 @@ function MusterRollPage() {
     setUploadImages(list);
     setUploadPreview(list[0]!.dataUrl);
     setUploadFile(new File([], list[0]!.name, { type: "image/jpeg" }));
-    setOcrSummary(null);
-    setUploadReadyToContinue(false);
+    setDialogJobId(null);
     setUploadOpen(true);
     // Start reading straight away — the person already confirmed the scan.
     autoReadRef.current = true;
   };
 
-  /** Read every selected photo one after another into this muster. */
-  const processAttendanceImages = async () => {
-    const pages: Array<{ name: string; dataUrl: string; fallback?: string }> = uploadImages.length
-      ? uploadImages.map((p) => ({
-          name: p.name,
-          dataUrl: useCleaned ? p.dataUrl : p.originalDataUrl,
-          // The automatic crop can cut a tilted or glary photo down to a strip — if the
-          // cleaned page reads nothing, read the original photo before giving up.
-          fallback: useCleaned && p.originalDataUrl !== p.dataUrl ? p.originalDataUrl : undefined,
-        }))
-      : uploadPreview
-        ? [{ name: uploadFile?.name ?? "sheet", dataUrl: uploadPreview }]
-        : [];
-    if (!pages.length) {
-      toast.error("Choose an image first");
-      return;
-    }
-    const summaries: string[] = [];
-    scanCheckRef.current = { order: [], total: 0, counted: false };
-    try {
-      for (let i = 0; i < pages.length; i++) {
-        setScanStep({ index: i + 1, total: pages.length });
-        let summary = await processAttendanceImage(pages[i]!.dataUrl);
-        if (pages[i]!.fallback && summary && /^0 cells\b/.test(summary)) {
-          toast.info("Nothing read from the cleaned scan — reading the original photo");
-          summary = await processAttendanceImage(pages[i]!.fallback);
-        }
-        // A failed page is terminal. Continuing would repeat an account or
-        // quota error for every remaining photo and could partially import a
-        // multi-page muster.
-        if (!summary) break;
-        summaries.push(pages.length > 1 ? `${pages[i]!.name}: ${summary}` : summary);
-      }
-    } finally {
-      setScanStep(null);
-    }
-    if (summaries.length > 1) setOcrSummary(summaries.join(" — "));
-  };
-
   /**
-   * Reads a sheet WITHOUT needing anyone mapped to the unit first. Names,
-   * employee IDs and designations are read straight off the sheet, each person
-   * is matched (or created) and mapped to this unit, then attendance is saved.
+   * Hand the chosen file to the background uploads. Everything the read needs — site, period, roster,
+   * codes, contract roles — is fixed here, now; from this point it never looks at the open page.
    */
-  const importSheetPeopleWithoutRoster = async (
-    sheetImage: string,
-    onlyNames?: string[],
-  ): Promise<{ cells: number; created: number; mapped: number; people: number; unmatched: string[]; flagged: number; nameMismatches: NameCheck[] }> => {
-    const canonicalCode = new Map<string, string>();
-    for (const c of codes) canonicalCode.set(c.code.toUpperCase(), c.code);
-    const validDates = new Set(periodCells.map((c) => c.date));
-    const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const wanted = (onlyNames ?? []).map(normalize).filter(Boolean);
-
-    const result = await extractMigrationSheetViaApi({
-      imageDataUrl: sheetImage,
-      dates: periodCells.map((c) => c.date),
-      codes: codes.map((c) => ({ code: c.code, label: c.label })),
-      designations: contractDesignations.map((d) => ({
-        id: d.designationId,
-        name: d.designationName,
-        shift_hours: shiftHoursFor(shiftMap, unitId, d.designationId, null),
-      })),
-    });
-
-    const { data: authUser } = await supabase.auth.getUser();
-    const createdBy = authUser.user?.id ?? null;
-    let cells = 0;
-    let created = 0;
-    let mapped = 0;
-    let people = 0;
-    const unmatched: string[] = [];
-    const written: ImportedCell[] = [];
-    const coveredDates = new Map<string, Set<string>>();
-    const unclearKeys = new Set<string>();
-
-    type SheetItem = {
-      emp: (typeof result.employees)[number];
-      rows: Array<{ entry_date: string; code: string; ot_hours: number }>;
-      designationId: string | null;
-      reasons: string[];
-      resolved?: Awaited<ReturnType<typeof resolveSheetPersonForUnit>>;
-      done?: boolean;
+  const startUpload = () => {
+    if (!editable || !canUpload) return void toast.error(canUpload ? "Sheet is locked" : "You do not have permission to upload attendance");
+    if (!codes.length) return void toast.error("No attendance codes configured");
+    if (!unit || !contractInfo || !rosterMapped || !shiftsLoaded || !entriesLoaded || !sheetLoaded)
+      return void toast.error("This sheet is still loading. Try again in a moment.");
+    const isExcel = uploadKind === "excel";
+    const pages = uploadImages.map((p) => ({
+      name: p.name,
+      dataUrl: useCleaned ? p.dataUrl : p.originalDataUrl,
+      // The automatic crop can cut a tilted or glary photo down to a strip — if the
+      // cleaned page reads nothing, read the original photo before giving up.
+      fallback: useCleaned && p.originalDataUrl !== p.dataUrl ? p.originalDataUrl : undefined,
+    }));
+    if (isExcel ? !uploadFile : !pages.length) return void toast.error(isExcel ? "Choose a file first" : "Choose an image first");
+    const context: AttendanceImportContext = {
+      queryClient, unitId, unit, periodStart, periodEnd, periodCells, codes, contractDesignations, shiftMap, musterRows,
+      rosterEmployees, entryMap, maxPDaysByDesignation, unitMaxPDays, unitPhDayValue, woAsPresent,
+      contractId: contractInfo.contractId ?? null,
+      rights: { canMark, canApprove },
     };
-    const items: SheetItem[] = [];
-    for (const emp of result.employees) {
-      if (wanted.length) {
-        // Exact (case/space-insensitive) name or code only — never substrings.
-        const n = normalize(emp.name || "");
-        const c = normalize(emp.employee_code || "");
-        const hit = wanted.some(
-          (t) => (n && t === n) || (c && (t === c || t === n + c || t === c + n)),
-        );
-        if (!hit) continue;
-      }
-      const rows = (emp.days ?? [])
-        .filter(
-          (d: MigrationSheetDay) =>
-            validDates.has(d.entry_date) &&
-            d.entry_date <= todayStr &&
-            // An extra-duty-only day (blank mark, OT under it) is kept as a blank code with OT.
-            (canonicalCode.has(String(d.code).toUpperCase()) || (!d.code && Number(d.ot_hours) > 0)),
-        )
-        .map((d: MigrationSheetDay) => ({
-          entry_date: d.entry_date,
-          code: d.code ? canonicalCode.get(String(d.code).toUpperCase())! : "",
-          ot_hours: Number(d.ot_hours) || 0,
-        }));
-      if (!rows.length) continue;
-
-      const designationId =
-        emp.designation_id ??
-        (contractDesignations.length === 1 ? contractDesignations[0].designationId : null);
-      items.push({ emp, rows, designationId, reasons: [] });
-    }
-
-    const resolveItem = (it: SheetItem) =>
-      resolveSheetPersonForUnit({
-        unitId,
-        contractId: contractInfo?.contractId ?? null,
-        ref: {
-          codeTokens: [it.emp.employee_code, it.emp.mobile].filter(Boolean) as string[],
-          nameTokens: [it.emp.name].filter(Boolean) as string[],
-          designationId: it.designationId,
-          designationName: it.emp.designation_name ?? null,
-          isReliever: looksLikeRelieverText(it.emp.name, it.emp.designation_name),
-        },
-        joiningDate: periodStart,
-        createdBy,
-        allowPostingChanges: importChangesPostings,
-        onUnmatched: (reason) => it.reasons.push(reason),
-      });
-    const rowsFor = (it: SheetItem) => {
-      const resolved = it.resolved!;
-      return rowsForAttendanceRole(it.rows, resolved.isReliever);
-    };
-    // The single-person path: write, and on a stale reliever link post the
-    // guard here and retry (the sheet is authoritative).
-    const writeItem = async (it: SheetItem) => {
-      const resolved = it.resolved!;
-      const writeRows = async () =>
-        upsertEntries(resolved.candidateId, resolved.designationId, rowsFor(it), {
-          reliever: resolved.isReliever,
-          written,
-        });
-      try {
-        await writeRows();
-      } catch (writeError) {
-        // A stale reliever link at this site makes the database reject normal
-        // attendance. The sheet is authoritative: post the guard here and retry.
-        const msg = networkErrorMessage(writeError, "");
-        if (!resolved.isReliever && importChangesPostings && /extra duty/i.test(msg)) {
-          await forcePrimaryAttendanceMapping(
-            resolved.candidateId,
-            unitId,
-            resolved.designationId,
-          );
-          await writeRows();
-        } else throw writeError;
-      }
-      it.done = true;
-    };
-
-    // Resolve people 4 at a time. Rows sharing a code/phone/name (the same
-    // person listed twice) stay in one lane and keep the original
-    // resolve-then-write order; everyone else is resolved first and written
-    // in large upserts below.
-    const lanes = sharedTokenLanes(items.map((it) => [it.emp.employee_code, it.emp.mobile, it.emp.name]));
-    await runInLanes(lanes, 4, async (i) => {
-      const it = items[i]!;
-      it.resolved = await resolveItem(it);
-      if (it.resolved && (lanes.find((l) => l.includes(i))?.length ?? 1) > 1) await writeItem(it);
-    });
-    // Two lanes that still reached the same employee are written one by one,
-    // in sheet order.
-    const dupes = new Set(Array.from(crossLaneDuplicates(lanes, (i) => items[i]!.resolved?.candidateId).values()).flat());
-    for (const i of Array.from(dupes).sort((a, b) => a - b)) {
-      const it = items[i]!;
-      if (it.resolved && !it.done) await writeItem(it);
-    }
-    const batch = items.filter((it) => it.resolved && !it.done);
-    const prepared = batch
-      .map((it) => {
-        const resolved = it.resolved!;
-        const write = prepareEntryWrite(resolved.candidateId, resolved.designationId, rowsFor(it), {
-          reliever: resolved.isReliever,
-          written,
-        });
-        return { it, write };
-      });
-    for (const p of prepared) if (!p.write) p.it.done = true;
-    for (const chunk of chunkByRowBudget(prepared.filter((p) => p.write), (p) => p.write!.payload.length, 500)) {
-      try {
-        await saveEntryWrites(chunk.map((p) => p.write!));
-        for (const p of chunk) p.it.done = true;
-      } catch {
-        // A rejected chunk changed nothing (one statement): fall back to the
-        // per-person path, which keeps the stale-reliever-link retry.
-        for (const p of chunk) await writeItem(p.it);
-      }
-    }
-
-    // Counters and messages in sheet order, exactly as the one-by-one loop.
-    for (const it of items) {
-      unmatched.push(...it.reasons);
-      const resolved = it.resolved;
-      if (!resolved) {
-        if (it.emp.name && !unmatched.some((u) => u.startsWith(it.emp.name))) unmatched.push(it.emp.name);
-        continue;
-      }
-      if (resolved.created) created += 1;
-      else if (resolved.mapped) mapped += 1;
-      people += 1;
-      // Off cells the printed total contradicts stay blank and red for a person to check.
-      for (const date of it.emp.unclear_dates ?? []) {
-        if (!validDates.has(date) || date > todayStr) continue;
-        for (const rel of [false, true])
-          unclearKeys.add(`${rowKey(resolved.candidateId, resolved.designationId, lineVariant(0, rel))}|${date}`);
-      }
-      // Sheet-authoritative only for the dates read for this person; stale
-      // lines on those dates are removed after every write has succeeded.
-      addCoveredDates(coveredDates, resolved.candidateId, it.rows.map((r) => r.entry_date));
-      cells += it.rows.length;
-    }
-
-    await removeEntriesReplacedByImport({ unitId, periodStart, periodEnd, written, coveredDates });
-    // The sheet's ID decided who each row is; flag rows whose written name (or ID)
-    // is not that employee's, so a person checks them.
-    const nameMismatches = await recordNameChecks(
-      items
-        .filter((it) => it.resolved && it.resolved.matchedBy !== "created")
-        .map((it) => ({
-          candidateId: it.resolved!.candidateId,
-          sheetName: it.emp.name || null,
-          sheetCode: it.emp.employee_code || null,
-          systemName: it.resolved!.name,
-          systemCode: it.resolved!.employeeCode,
-        })),
-    );
-    await queryClient.invalidateQueries({ queryKey: entriesQK });
-    await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
-    if (unclearKeys.size)
-      setUncertainCells((prev) => {
-        const next = new Set(prev);
-        for (const k of unclearKeys) next.add(k);
-        return next;
-      });
-    const flagged = new Set(Array.from(unclearKeys, (k) => k.split("|").slice(0, 2).join("|") + "|" + k.split("|").pop())).size;
-    return { cells, created, mapped, people, unmatched, flagged, nameMismatches };
-  };
-
-  const processAttendanceImage = async (imageDataUrl?: string): Promise<string | null> => {
-    const sheetImage = imageDataUrl ?? uploadPreview;
-    if (!sheetImage) {
-      toast.error("Choose an image first");
-      return null;
-    }
-    if (!editable) {
-      toast.error("Sheet is locked");
-      return null;
-    }
-    if (!codes.length) {
-      toast.error("No attendance codes configured");
-      return null;
-    }
-    setProcessingOcr(true);
-    setOcrSummary(null);
-    setUploadReadyToContinue(false);
-    const { startedAt } = await beginScanProgress("image");
+    const cardFiles = cardFilesOf(scanSourceRef.current, uploadImages, useCleaned, unit.code ?? "attendance");
     try {
-      // Build the set of allowed (candidate × designation) pairs. The roster
-      // sent to OCR includes EVERY designation on this unit's active contract
-      // for each candidate, not just the row blocks currently on the muster —
-      // so OCR can place a guard's OT under "Office Assistant" even if the FO
-      // never manually added that row block yet. New pairs picked up from the
-      // sheet are auto-created on apply. Out-of-contract designations are
-      // blocked with a warning toast.
-      const pairByKey = new Map<string, (typeof musterRows)[number]>();
-      const candidatePairs = new Map<string, Array<(typeof musterRows)[number]>>();
-      for (const mr of musterRows) {
-        pairByKey.set(`${mr.candidateId}|${mr.designationId ?? ""}`, mr);
-        const list = candidatePairs.get(mr.candidateId) ?? [];
-        list.push(mr);
-        candidatePairs.set(mr.candidateId, list);
-      }
-      // Synthetic pairs for contract designations not already on the muster.
-      // These are "virtual" musterRow stand-ins used purely for OCR resolution
-      // + upsert; the real row block appears after entries are saved and
-      // musterRows re-derives.
-      // Vacant (unmapped) slots carry no candidate id — they must never be sent
-      // to the reader, otherwise the payload fails uuid validation.
-      const namedRows = musterRows.filter((m) => !m.vacant && Boolean(m.candidateId));
-      const candidatesById = new Map(namedRows.map((m) => [m.candidateId, m]));
-      const employeesPayload: Array<{
-        id: string;
-        name: string;
-        employee_code: string | null;
-        designation: string | null;
-        designation_id: string;
-        shift_hours: number;
-      }> = [];
-      const seenPair = new Set<string>();
-      for (const mr of namedRows) {
-        const k = `${mr.candidateId}|${mr.designationId ?? ""}`;
-        if (seenPair.has(k)) continue;
-        seenPair.add(k);
-        employeesPayload.push({
-          id: mr.candidateId,
-          name: mr.emp.full_name,
-          employee_code: mr.emp.employee_code ?? null,
-          designation: mr.designationName ?? null,
-          designation_id: mr.designationId ?? "",
-          shift_hours: shiftHoursFor(shiftMap, unitId, mr.designationId ?? null, mr.candidateId),
-        });
-      }
-      if (!employeesPayload.length) {
-        // Nobody mapped yet — read the people straight off the sheet, map /
-        // create them, then save their attendance.
-        const auto = await importSheetPeopleWithoutRoster(sheetImage);
-        if (!auto.people) {
-          throw new Error("No employee rows were detected on that sheet");
-        }
-        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}${auto.nameMismatches.length ? ` · ${auto.nameMismatches.length} name${auto.nameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}`;
-        setOcrSummary(autoSummary);
-        setUploadReadyToContinue(true);
-        void keepScanAsCard({ quiet: true });
-        toast.success(autoSummary);
-        showVerify("photo", [
-          ...(auto.nameMismatches.length ? [nameMismatchIssue(auto.nameMismatches)] : []),
-          ...(auto.created ? [{ title: `${auto.created} new employee${auto.created === 1 ? "" : "s"} created`, detail: "People on the sheet who were not in the system were added. Confirm the names and IDs." }] : []),
-          ...(auto.unmatched.length ? [{ title: `${auto.unmatched.length} row${auto.unmatched.length === 1 ? "" : "s"} not saved`, detail: `These rows matched no single employee and were left unchanged: ${nameList(auto.unmatched)}.` }] : []),
-          { title: "Nobody on the sheet matched this site's roster", detail: "Check that this sheet belongs to this client and site before submitting." },
-        ]);
-        await endScanProgress({ summary: autoSummary }, startedAt);
-        logActivity({
-          module: "Attendance",
-          action: "Upload attendance image (OCR, auto-mapped)",
-          details: { ...auto, unit_id: unitId },
-        }).catch(() => {});
-        return autoSummary;
-      }
-      // Speed guard: on contracts with many designations the candidate ×
-      // designation cross-product makes the prompt enormous and the read very
-      // slow. Beyond a handful of designations we send only the real muster
-      // pairs; the reader still falls back to each person's primary row.
-      const synthDesignations = contractDesignations.length <= 8 ? contractDesignations : [];
-      for (const [candidateId, anyMr] of candidatesById) {
-        for (const d of synthDesignations) {
-          const k = `${candidateId}|${d.designationId}`;
-          if (seenPair.has(k)) continue;
-          seenPair.add(k);
-          employeesPayload.push({
-            id: candidateId,
-            name: anyMr.emp.full_name,
-            employee_code: anyMr.emp.employee_code ?? null,
-            designation: d.designationName,
-            designation_id: d.designationId,
-            shift_hours: shiftHoursFor(shiftMap, unitId, d.designationId, candidateId),
-          });
-          // Virtual musterRow for resolution / upsert (mirrors structure of real rows).
-          pairByKey.set(k, {
-            ...anyMr,
-            key: `${candidateId}|${d.designationId}`,
-            designationId: d.designationId,
-            designationName: d.designationName,
-            isPrimary: false,
-          });
-        }
-      }
-
-      const result = await extractAttendanceViaApi({
-        imageDataUrl: sheetImage,
-        dates: periodCells.map((c) => c.date),
-        employees: employeesPayload,
-        codes: codes.map((c) => ({ code: c.code, label: c.label })),
-      });
-
-      const validDates = new Set(periodCells.map((c) => c.date));
-      const pairKey = (cid: string, did: string | null) => `${cid}|${did ?? ""}`;
-      const blockedDesigNames = new Set<string>();
-      const resolvePairKey = (cid: string, did: string | null): string | null => {
-        const direct = pairKey(cid, did);
-        if (pairByKey.has(direct)) return direct;
-        // OCR returned a designation that isn't a resource on this client's
-        // contract — block per "Block with a warning" rule.
-        if (did) {
-          // Try to label it for the warning.
-          const dname =
-            contractDesignations.find((d) => d.designationId === did)?.designationName ?? did;
-          blockedDesigNames.add(dname);
-          return null;
-        }
-        // OCR couldn't place a designation at all — fall back to primary.
-        const list = candidatePairs.get(cid);
-        if (!list || list.length === 0) return null;
-        const primary = list.find((m) => m.isPrimary) ?? list[0];
-        return primary.key;
-      };
-      const byPair = new Map<string, typeof result.rows>();
-      const uncertainNext = new Set<string>();
-      const totalsMismatchPairs = new Set<string>();
-      let confidentCount = 0;
-      let uncertainCount = 0;
-
-      for (const r of result.rows) {
-        if (!validDates.has(r.entry_date)) continue;
-        if (r.entry_date > todayStr) continue;
-        const pk = resolvePairKey(r.candidate_id, r.designation_id);
-        if (!pk) continue;
-        const mr = pairByKey.get(pk)!;
-        const cellKey = `${mr.key}|${r.entry_date}`;
-        // A blank cell with OT under it is an extra-duty-only day (kept blank, OT applied).
-        if (r.confident && (r.code || Number(r.ot_hours) > 0)) {
-          const list = byPair.get(pk) ?? [];
-          list.push(r);
-          byPair.set(pk, list);
-          confidentCount += 1;
-        } else {
-          uncertainNext.add(cellKey);
-          uncertainCount += 1;
-        }
-      }
-
-      if (blockedDesigNames.size) {
-        toast.warning(
-          `Skipped rows for ${Array.from(blockedDesigNames).join(", ")} — not on this unit's active contract. Add the designation to the contract first, then re-import.`,
-          { duration: 8000 },
-        );
-      }
-
-      const computeImportedSummary = (
-        rows: Array<{ entry_date: string; code: string; ot_hours: number }>,
-      ): OcrRowSummary => {
-        let pDays = 0;
-        let otherPaidDays = 0;
-        let phCount = 0;
-        let otHours = 0;
-        for (const row of rows) {
-          otHours += Number(row.ot_hours) || 0;
-          const meta = codeMap.get(row.code);
-          if (!meta) continue;
-          if (row.code === "PH") {
-            phCount +=
-              unitPhDayValue != null
-                ? unitPhDayValue
-                : meta.day_value == null || Number.isNaN(Number(meta.day_value))
-                  ? 1
-                  : Number(meta.day_value);
-            continue;
-          }
-          if (row.code === "WO" || row.code === "W") {
-            if (woAsPresent) pDays += 1;
-            continue;
-          }
-          const dayValue =
-            meta.day_value == null || Number.isNaN(Number(meta.day_value))
-              ? 1
-              : Number(meta.day_value);
-          if (meta.counts_as_present) pDays += dayValue;
-          else if (meta.is_paid) otherPaidDays += dayValue;
-        }
-        const otDays = roundHalf(otHours);
-        // Paid days = P + PH (as configured) + ED only. Other paid codes never add days.
-        const tDays = roundHalf(pDays + phCount + otDays);
-
-        return {
-          candidate_id: "",
-          p_days: roundHalf(pDays),
-          ot_days: otDays,
-          t_days: tDays,
-          confident: true,
-        };
-      };
-
-      const summaryByPair = new Map(
-        (result.row_summaries ?? []).map((summary) => {
-          const pk =
-            resolvePairKey(summary.candidate_id, summary.designation_id) ??
-            pairKey(summary.candidate_id, summary.designation_id);
-          return [pk, summary as OcrRowSummary];
-        }),
-      );
-
-      for (const [pk, rows] of Array.from(byPair.entries())) {
-        const expected = summaryByPair.get(pk);
-        if (!expected?.confident) continue;
-        const actual = computeImportedSummary(rows);
-        const totalsCheck = isSummaryClose(actual, expected);
-        if (!totalsCheck.ok) {
-          totalsMismatchPairs.add(pk);
-        }
-      }
-
-      if (byPair.size === 0) {
-        // Nobody on the sheet matched this unit's roster (different guards, or
-        // the reader could not tie rows to mapped people). Resolve the people
-        // from the sheet itself — match or create them, map them to this unit,
-        // then save their attendance. Never ask the user to map first.
-        const auto = await importSheetPeopleWithoutRoster(
-          sheetImage,
-          result.unmatched_names.length ? result.unmatched_names : undefined,
-        );
-        if (!auto.people) {
-          throw new Error(
-            "No employee rows could be read from that sheet. Retake the photo in better light and try again.",
-          );
-        }
-        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}${auto.nameMismatches.length ? ` · ${auto.nameMismatches.length} name${auto.nameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}`;
-        await queryClient.invalidateQueries({ queryKey: entriesQK });
-        await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
-        setOcrSummary(autoSummary);
-        setUploadReadyToContinue(true);
-        void keepScanAsCard({ quiet: true });
-        toast.success(autoSummary);
-        showVerify("photo", [
-          ...(auto.nameMismatches.length ? [nameMismatchIssue(auto.nameMismatches)] : []),
-          ...(auto.created ? [{ title: `${auto.created} new employee${auto.created === 1 ? "" : "s"} created`, detail: "People on the sheet who were not in the system were added. Confirm the names and IDs." }] : []),
-          ...(auto.unmatched.length ? [{ title: `${auto.unmatched.length} row${auto.unmatched.length === 1 ? "" : "s"} not saved`, detail: `These rows matched no single employee and were left unchanged: ${nameList(auto.unmatched)}.` }] : []),
-          { title: "Nobody on the sheet matched this site's roster", detail: "Check that this sheet belongs to this client and site before submitting." },
-        ]);
-        await endScanProgress({ summary: autoSummary }, startedAt);
-        logActivity({
-          module: "Attendance",
-          action: "Upload attendance image (OCR, auto-mapped)",
-          details: { ...auto, unit_id: unitId },
-        }).catch(() => {});
-        return autoSummary;
-      }
-
-      const sheetPairKeys = new Set<string>([...byPair.keys()]);
-      const mappingByPair = new Map<
-        string,
-        Awaited<ReturnType<typeof ensureAttendanceUnitMapping>>
-      >();
-
-      // Sheet-authoritative for the dates read confidently for each person:
-      // write first, then remove other lines on exactly those dates (phantom
-      // designations). Unread / uncertain dates keep their saved marks.
-      const candidatesInSheet = new Set<string>();
-      for (const pk of sheetPairKeys) {
-        const mr = pairByKey.get(pk);
-        if (mr) candidatesInSheet.add(mr.candidateId);
-      }
-      if (candidatesInSheet.size) {
-        // Normalize every person found on the uploaded muster before writing.
-        // Existing reliever links accept only Extra Duty at DB level and would
-        // otherwise silently clear all normal attendance codes.
-        await Promise.all(
-          Array.from(sheetPairKeys).map(async (pk) => {
-            const mr = pairByKey.get(pk);
-            if (!mr) return;
-            // Reliever status is whatever the muster line already says — a
-            // normal deployed line stays mapped to this unit as primary.
-            const mapping = await ensureAttendanceUnitMapping(
-              mr.candidateId,
-              unitId,
-              mr.designationId,
-              mr.reliever === true,
-              importChangesPostings,
-            );
-            mappingByPair.set(pk, mapping);
-          }),
-        );
-      }
-
-      confidentCount = Array.from(byPair.values()).reduce((sum, rows) => sum + rows.length, 0);
-      uncertainCount = uncertainNext.size;
-
-      const ocrWritten: ImportedCell[] = [];
-      const ocrCovered = new Map<string, Set<string>>();
-      await Promise.all(
-        Array.from(byPair.entries()).map(async ([pk, rows]) => {
-          const mr = pairByKey.get(pk)!;
-          addCoveredDates(ocrCovered, mr.candidateId, rows.map((r) => r.entry_date));
-          await upsertEntries(
-            mr.candidateId,
-            mr.designationId,
-            rowsForAttendanceRole(
-              rows.map((r) => ({ entry_date: r.entry_date, code: r.code, ot_hours: r.ot_hours })),
-              mappingByPair.get(pk)?.isReliever ?? false,
-            ),
-            { reliever: mappingByPair.get(pk)?.isReliever ?? false, written: ocrWritten },
-          );
-        }),
-      );
-      await removeEntriesReplacedByImport({
+      const started = attendanceUploads.enqueue({
         unitId,
         periodStart,
         periodEnd,
-        written: ocrWritten,
-        coveredDates: ocrCovered,
+        siteName: unit.name || unit.code || "Site",
+        siteCode: unit.code,
+        kind: isExcel ? "excel" : "image",
+        pages: isExcel ? 1 : pages.length,
+        task: createAttendanceUploadTask(context, isExcel ? { kind: "excel", file: uploadFile!, cardFiles } : { kind: "image", pages, cardFiles }),
+        onListChanged: () => void queryClient.invalidateQueries({ queryKey: [SCAN_JOBS_QK] }),
       });
-      await queryClient.invalidateQueries({ queryKey: entriesQK });
-      await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
-
-      setUncertainCells((prev) => {
-        const next = new Set(prev);
-        for (const k of uncertainNext) next.add(k);
-        return next;
-      });
-
-      // Rows the reader could not match to anyone on the muster are resolved
-      // from the sheet itself: match / create the person, map them to this unit
-      // and save their attendance — never ask the user to map first.
-      // Name check: the sheet's ID decided each row — flag rows whose written
-      // name or ID is not that employee's.
-      const musterNameMismatches = await recordNameChecks(
-        (result.sheet_names ?? [])
-          .filter((n) => candidatesById.has(n.candidate_id))
-          .map((n) => {
-            const m = candidatesById.get(n.candidate_id)!;
-            return {
-              candidateId: n.candidate_id,
-              sheetName: n.name,
-              sheetCode: n.code,
-              systemName: m.emp.full_name ?? null,
-              systemCode: m.emp.employee_code ?? null,
-            };
-          }),
-      );
-      let auto: { cells: number; created: number; mapped: number; people: number; unmatched: string[]; flagged: number; nameMismatches: NameCheck[] } = {
-        nameMismatches: [],
-        flagged: 0,
-        cells: 0,
-        created: 0,
-        mapped: 0,
-        people: 0,
-        unmatched: [],
-      };
-      if (result.unmatched_names.length) {
-        auto = await importSheetPeopleWithoutRoster(sheetImage, result.unmatched_names);
-      }
-      const stillUnmatched = Math.max(0, result.unmatched_names.length - auto.people);
-      const nameMismatchAll = [...musterNameMismatches, ...auto.nameMismatches];
-      const summary = `${confidentCount + auto.cells} cell${confidentCount + auto.cells === 1 ? "" : "s"} auto-filled · ${uncertainCount + auto.flagged} flagged for review${nameMismatchAll.length ? ` · ${nameMismatchAll.length} name${nameMismatchAll.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}${totalsMismatchPairs.size ? ` · ${totalsMismatchPairs.size} row${totalsMismatchPairs.size === 1 ? "" : "s"} marked for totals review` : ""}${auto.mapped ? ` · mapped ${auto.mapped} employee${auto.mapped === 1 ? "" : "s"} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${stillUnmatched ? ` · ${stillUnmatched} unmatched row${stillUnmatched === 1 ? "" : "s"}` : ""}`;
-      {
-        const chk = scanCheckRef.current;
-        for (const n of result.sheet_names ?? []) {
-          const code = candidatesById.get(n.candidate_id)?.emp.employee_code ?? n.code ?? null;
-          if (code && !chk.order.includes(code)) chk.order.push(code);
-        }
-        for (const r of result.row_summaries ?? []) {
-          const t = r.t_days ?? (r.p_days != null ? r.p_days + (r.ot_days ?? 0) : null);
-          if (t != null && Number.isFinite(t)) {
-            chk.total += t;
-            chk.counted = true;
-          }
-        }
-      }
-      setOcrSummary(summary);
-      setUploadReadyToContinue(true);
-      void keepScanAsCard({ quiet: true });
-      toast.success(summary);
-      {
-        const issues: { title: string; detail: string }[] = [];
-        if (uncertainCount) issues.push({ title: `${uncertainCount} unclear cell${uncertainCount === 1 ? "" : "s"}`, detail: "These cells could not be read with confidence. They are highlighted on the muster — check each one against the sheet." });
-        if (totalsMismatchPairs.size) {
-          const names = Array.from(totalsMismatchPairs).map((pk) => pairByKey.get(pk)?.emp.full_name ?? "Unknown");
-          issues.push({ title: `Totals don't match for ${totalsMismatchPairs.size} row${totalsMismatchPairs.size === 1 ? "" : "s"}`, detail: `The day totals written on the sheet differ from the marks read: ${nameList(names)}.` });
-        }
-        if (nameMismatchAll.length) issues.push(nameMismatchIssue(nameMismatchAll));
-        if (stillUnmatched) issues.push({ title: `${stillUnmatched} name${stillUnmatched === 1 ? "" : "s"} not matched`, detail: `Could not tie these sheet rows to an employee: ${nameList(result.unmatched_names)}.` });
-        if (auto.unmatched.length) issues.push({ title: `${auto.unmatched.length} row${auto.unmatched.length === 1 ? "" : "s"} not saved`, detail: `These rows matched no single employee and were left unchanged: ${nameList(auto.unmatched)}.` });
-        if (auto.created) issues.push({ title: `${auto.created} new employee${auto.created === 1 ? "" : "s"} created`, detail: "People on the sheet who were not in the system were added. Confirm they really work at this site." });
-        if (blockedDesigNames.size) issues.push({ title: "Designations not on contract", detail: `Rows skipped for ${Array.from(blockedDesigNames).join(", ")}.` });
-        if (result.notes?.trim()) issues.push({ title: "Reader note", detail: result.notes.trim() });
-        showVerify("photo", issues);
-      }
-      await endScanProgress({ summary }, startedAt);
-      logActivity({
-        module: "Attendance",
-        action: "Upload attendance image (OCR)",
-        details: { confidentCount, uncertainCount, unit_id: unitId },
-      }).catch(() => {});
-      return summary;
+      if (started.ok) setDialogJobId(started.id);
+      else toast.error(started.reason);
     } catch (e) {
-      // Never swallow a database / trigger error behind a bare "OCR failed":
-      // those arrive as plain objects (PostgrestError), not Error instances.
-      const message = networkErrorMessage(e, "Could not read this sheet. Please try again.");
-      toast.error(message);
-      await endScanProgress({ error: message }, startedAt);
-      return null;
-    } finally {
-      setProcessingOcr(false);
-    }
-  };
-
-  const processAttendanceExcel = async () => {
-    if (!uploadFile) {
-      toast.error("Choose a file first");
-      return;
-    }
-    if (!editable) {
-      toast.error("Sheet is locked");
-      return;
-    }
-    if (!codes.length) {
-      toast.error("No attendance codes configured");
-      return;
-    }
-    setProcessingOcr(true);
-    setOcrSummary(null);
-    setUploadReadyToContinue(false);
-    const { startedAt } = await beginScanProgress("excel");
-    try {
-      const buf = await uploadFile.arrayBuffer();
-      const wb = XLSX.read(buf, { cellDates: true });
-      // Workbooks often carry old months as extra tabs; use the tab with the most attendance marks.
-      const tabCodes = new Set(codes.map((c: any) => String(c.code).trim().toUpperCase()));
-      tabCodes.add("P"); tabCodes.add("A"); tabCodes.add("WO");
-      let aoa: any[][] = [];
-      let bestScore = -1;
-      for (const name of wb.SheetNames) {
-        const m: any[][] = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null });
-        let score = 0;
-        for (const row of m) for (const v of row ?? []) {
-          if (typeof v === "string" && tabCodes.has(v.trim().toUpperCase())) score++;
-        }
-        if (score > bestScore) { bestScore = score; aoa = m; }
-      }
-
-      const validDateSet = new Set(periodCells.map((c) => c.date));
-      const dayToDate = new Map<number, string>();
-      for (const c of periodCells) dayToDate.set(Number(c.date.slice(8, 10)), c.date);
-
-      const toIsoDate = (v: any): string | null => {
-        if (v == null) return null;
-        if (v instanceof Date) {
-          const y = v.getFullYear();
-          const m = String(v.getMonth() + 1).padStart(2, "0");
-          const d = String(v.getDate()).padStart(2, "0");
-          const iso = `${y}-${m}-${d}`;
-          return validDateSet.has(iso) ? iso : null;
-        }
-        const s = String(v).trim();
-        if (!s) return null;
-        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return validDateSet.has(s) ? s : null;
-        const m1 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
-        if (m1) {
-          const dd = Number(m1[1]);
-          const mm = Number(m1[2]);
-          let yy = Number(m1[3]);
-          if (yy < 100) yy += 2000;
-          const iso = `${yy}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
-          return validDateSet.has(iso) ? iso : null;
-        }
-        if (/^\d{1,2}$/.test(s)) return dayToDate.get(Number(s)) ?? null;
-        return null;
-      };
-
-      let headerRowIdx = -1;
-      let headerDates: Array<{ col: number; date: string }> = [];
-      for (let r = 0; r < Math.min(aoa.length, 25); r++) {
-        const row = aoa[r] || [];
-        const hits: Array<{ col: number; date: string }> = [];
-        for (let c = 0; c < row.length; c++) {
-          const iso = toIsoDate(row[c]);
-          if (iso) hits.push({ col: c, date: iso });
-        }
-        if (hits.length > headerDates.length) {
-          headerDates = hits;
-          headerRowIdx = r;
-        }
-      }
-      if (headerRowIdx < 0 || headerDates.length === 0) {
-        throw new Error(
-          "Could not find date columns. Header row must contain dates or day numbers from this period.",
-        );
-      }
-
-      const primaryByCandidate = new Map<string, (typeof musterRows)[number]>();
-      for (const mr of musterRows) {
-        if (mr.isPrimary && !primaryByCandidate.has(mr.candidateId)) {
-          primaryByCandidate.set(mr.candidateId, mr);
-        }
-      }
-      const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-      // Exact (case/space/punctuation-insensitive) matching only. Two people with
-      // the same name or code are ambiguous — never collapse them or take the first.
-      type MusterRow = (typeof musterRows)[number];
-      const byName = new Map<string, MusterRow[]>();
-      const byCode = new Map<string, MusterRow[]>();
-      const addTo = (m: Map<string, MusterRow[]>, k: string, mr: MusterRow) => {
-        if (!k) return;
-        m.set(k, [...(m.get(k) ?? []), mr]);
-      };
-      for (const mr of primaryByCandidate.values()) {
-        addTo(byName, norm(mr.emp.full_name), mr);
-        if (mr.emp.employee_code) addTo(byCode, norm(String(mr.emp.employee_code)), mr);
-      }
-      /** The one muster row for a cell value, "ambiguous" for several, undefined for none. */
-      const matchCell = (n: string): MusterRow | "ambiguous" | undefined => {
-        const hits = byCode.get(n) ?? byName.get(n);
-        if (!hits?.length) return undefined;
-        return hits.length === 1 ? hits[0] : "ambiguous";
-      };
-
-      // Locate the Designation column on the header row so we can route each
-      // row to a (candidate, designation) pair instead of always the primary.
-      const headerRow = aoa[headerRowIdx] || [];
-      let designationCol = -1;
-      for (let c = 0; c < headerRow.length; c++) {
-        const h = norm(String(headerRow[c] ?? ""));
-        if (!h) continue;
-        if (
-          h.includes("designation") ||
-          h.includes("department") ||
-          h === "desig" ||
-          h === "desg" ||
-          h === "post" ||
-          h === "rank"
-        ) {
-          designationCol = c;
-          break;
-        }
-      }
-      // Employee-name column (header "Name", "Employee Name", "Name of Workman"…),
-      // used to cross-check the ID on each row.
-      let nameCol = -1;
-      for (let c = 0; c < headerRow.length; c++) {
-        const h = norm(String(headerRow[c] ?? ""));
-        if (h.includes("name") && !h.includes("father") && !h.includes("unit") && !h.includes("branch") && !h.includes("site") && !h.includes("client")) {
-          nameCol = c;
-          break;
-        }
-      }
-      const contractDesigByNorm = new Map(
-        contractDesignations.map((d) => [norm(d.designationName), d]),
-      );
-      // Letter-sorted key catches single-letter transpositions/typos like
-      // "OPREATOR" vs "OPERATOR" (same letters, different order) without
-      // doing broad fuzzy matching across unrelated designations.
-      const sortLetters = (s: string) => s.split("").sort().join("");
-      const contractDesigBySorted = new Map<string, (typeof contractDesignations)[number]>();
-      for (const d of contractDesignations) {
-        const key = sortLetters(norm(d.designationName));
-        if (!contractDesigBySorted.has(key)) contractDesigBySorted.set(key, d);
-      }
-      // Muster abbreviations: initials ("SG" = Security Guard, "SS" = Security
-      // Supervisor) and per-word abbreviations ("CMPTR OPR" = Computer Operator).
-      const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-      const isSubseq = (short: string, long: string) => {
-        let i = 0;
-        for (const ch of long) if (ch === short[i]) i++;
-        return i === short.length && short[0] === long[0];
-      };
-      const abbrevDesigMatch = (raw: string) => {
-        const w = words(raw);
-        if (!w.length) return undefined;
-        const hits = contractDesignations.filter((d) => {
-          const dw = words(d.designationName);
-          if (w.length === 1 && w[0].length <= 4 && dw.length > 1) {
-            return dw.map((x) => x[0]).join("") === w[0];
-          }
-          return w.length === dw.length && w.every((x, i) => isSubseq(x, dw[i]));
-        });
-        return hits.length === 1 ? hits[0] : undefined;
-      };
-      const fuzzyDesigMatch = (n: string, raw?: string) => {
-        const exact = contractDesigByNorm.get(n);
-        if (exact) return exact;
-        return contractDesigBySorted.get(sortLetters(n)) ?? (raw ? abbrevDesigMatch(raw) : undefined);
-      };
-
-      const codeSet = new Map<string, string>();
-      for (const c of codes) codeSet.set(c.code.toUpperCase(), c.code);
-
-      const byPair = new Map<
-        string,
-        {
-          mr: (typeof musterRows)[number];
-          rows: Array<{ entry_date: string; code: string; ot_hours: number }>;
-        }
-      >();
-      const unmatchedNames: string[] = [];
-      // Cells in an employee row that could not be read. Any of these stops the
-      // import before anything is written, and they are listed for the user.
-      const parseFailures: string[] = [];
-      const designationsNotOnContract = new Set<string>();
-      const candidatesInSheet = new Set<string>();
-      let secondaryDesigRowCount = 0;
-      let filled = 0;
-      // Rows whose person is not yet on this unit's muster. They are resolved
-      // (matched by employee code / name, created when missing, then mapped to
-      // this unit) after the sheet is read — uploading never asks the user to
-      // map a resource first.
-      const pendingPeople: Array<{
-        label: string;
-        tokens: string[];
-        designationId: string | null;
-        designationName: string | null;
-        isReliever: boolean;
-        rows: Array<{ entry_date: string; code: string; ot_hours: number }>;
-      }> = [];
-
-      const parseSheetRowCells = (row: Array<unknown>, unparsed: string[] = []) => {
-        const out: Array<{ entry_date: string; code: string; ot_hours: number }> = [];
-        for (const h of headerDates) {
-          if (h.date > todayStr) continue;
-          const raw = row[h.col];
-          if (raw == null || String(raw).trim() === "") continue;
-          // Accept "P", "D ,1", "P ,0.5", "ED ,1", "W ,1" etc.
-          const cell = String(raw).trim().toUpperCase();
-          // Common "nothing here" placeholders are treated as blank, as before —
-          // only genuinely unreadable values stop the import.
-          if (/^(?:[-–—.]+|N\/?A|NIL)$/.test(cell)) continue;
-          const m = cell.match(/^([A-Z]+|(?=,))(?:\s*,?\s*(\d+(?:\.\d+)?))?$/);
-          if (!m) {
-            unparsed.push(`${h.date.slice(8, 10)}: "${String(raw).trim()}"`);
-            continue;
-          }
-          // FPL muster shorthand: "D" / "ED" mean Duty / Extra-Duty — both are a
-          // PRESENT day, with the trailing number being OT days for that date.
-          // Re-map to canonical "P" so payroll counts them as present.
-          let codeKey = m[1];
-          if (codeKey === "D" || codeKey === "ED") codeKey = "P";
-          const canonical = codeKey ? codeSet.get(codeKey) : "";
-          if (canonical == null) {
-            unparsed.push(`${h.date.slice(8, 10)}: "${String(raw).trim()}"`);
-            continue;
-          }
-          const ot = m[2] ? Number(m[2]) : 0;
-          out.push({
-            entry_date: h.date,
-            code: canonical,
-            ot_hours: Number.isFinite(ot) ? ot : 0,
-          });
-        }
-        return out;
-      };
-
-      aoa = mergeAttendanceHourRows(aoa, headerRowIdx, headerDates, (row) => {
-        const mr = row.slice(0, 4).map((v) => norm(String(v ?? "")))
-          .map((key) => matchCell(key))
-          .find((match): match is MusterRow => match != null && match !== "ambiguous");
-        const designation = designationCol >= 0
-          ? fuzzyDesigMatch(norm(String(row[designationCol] ?? "")), String(row[designationCol] ?? ""))
-          : undefined;
-        return shiftHoursFor(shiftMap, unitId, designation?.designationId ?? mr?.designationId ?? null, mr?.candidateId ?? null);
-      });
-
-      const excelNameChecks: NameCheck[] = [];
-      for (let r = headerRowIdx + 1; r < aoa.length; r++) {
-        const row = aoa[r] || [];
-        if (!row.some((v) => v != null && String(v).trim() !== "")) continue;
-
-        let mr: MusterRow | undefined;
-        let ambiguous = false;
-        let labelCell = "";
-        let sheetCode: string | null = null;
-        let sheetName: string | null = nameCol >= 0 ? String(row[nameCol] ?? "").trim() || null : null;
-        // The employee ID decides who the row is; the name is used only when no ID matches.
-        for (let c = 0; c < Math.min(row.length, 6); c++) {
-          const s = String(row[c] ?? "").trim();
-          if (!s) continue;
-          if (!labelCell) labelCell = s;
-          if (!sheetCode && /\d{3,}/.test(s)) sheetCode = s;
-          if (!sheetName && /[a-z]{3,}/i.test(s) && !/\d/.test(s)) sheetName = s;
-          const hits = byCode.get(norm(s));
-          if (!hits?.length || mr || ambiguous) continue;
-          if (hits.length > 1) ambiguous = true;
-          else mr = hits[0];
-        }
-        if (!mr && !ambiguous) {
-          for (let c = 0; c < Math.min(row.length, 6); c++) {
-            const n = norm(String(row[c] ?? "").trim());
-            if (!n) continue;
-            const hit = matchCell(n);
-            if (hit === "ambiguous") {
-              ambiguous = true;
-              break;
-            }
-            if (hit) {
-              mr = hit;
-              break;
-            }
-          }
-        }
-        if (ambiguous) {
-          // Several people on this muster share that name / ID: never guess.
-          unmatchedNames.push(`${labelCell} (matches more than one employee)`);
-          continue;
-        }
-        if (mr) {
-          // A written name that is not this ID's employee is saved to the ID's
-          // employee and flagged "!" on the row for a person to check.
-          excelNameChecks.push({
-            candidateId: mr.candidateId,
-            sheetName,
-            sheetCode,
-            systemName: mr.emp.full_name ?? null,
-            systemCode: mr.emp.employee_code ?? null,
-          });
-        }
-        if (!mr) {
-          // Not on the muster yet — keep the row and resolve the person below.
-          const pendingUnparsed: string[] = [];
-          const sheetRows = parseSheetRowCells(row, pendingUnparsed);
-          if (sheetRows.length && pendingUnparsed.length) {
-            parseFailures.push(`${labelCell || `Row ${r + 1}`}: ${pendingUnparsed.join(", ")}`);
-          }
-          const tokens = row
-            .slice(0, 6)
-            .map((v) => (v == null ? "" : String(v).trim()))
-            .filter((s) => s.length > 0 && s.length <= 80);
-          let pendingDesigId: string | null = null;
-          let pendingDesigName: string | null = null;
-          if (designationCol >= 0) {
-            const desigCell = norm(String(row[designationCol] ?? ""));
-            const match = desigCell ? fuzzyDesigMatch(desigCell, String(row[designationCol] ?? "")) : null;
-            if (match) {
-              pendingDesigId = match.designationId;
-              pendingDesigName = match.designationName;
-            } else if (desigCell) {
-              designationsNotOnContract.add(String(row[designationCol]).trim());
-            }
-          }
-          if (!pendingDesigId && contractDesignations.length === 1) {
-            pendingDesigId = contractDesignations[0].designationId;
-            pendingDesigName = contractDesignations[0].designationName;
-          }
-          if (sheetRows.length && tokens.length) {
-            pendingPeople.push({
-              label: labelCell,
-              tokens,
-              designationId: pendingDesigId,
-              designationName: pendingDesigName,
-              // Only an explicit reliever marking on the sheet row makes this
-              // person a reliever; everyone else is mapped to this unit.
-              isReliever: looksLikeRelieverText(
-                ...tokens,
-                designationCol >= 0 ? String(row[designationCol] ?? "") : null,
-              ),
-              rows: sheetRows,
-            });
-          } else if (labelCell) {
-            unmatchedNames.push(labelCell);
-          }
-          continue;
-        }
-        candidatesInSheet.add(mr.candidateId);
-
-        // Designation routing: if the sheet has a designation column and the
-        // value matches a contract resource on this unit, save under that
-        // designation. The auto-create row block already kicks in when
-        // musterRows re-derives from the new entries.
-        let targetDesignationId: string | null = mr.designationId;
-        let targetDesignationName: string = mr.designationName;
-        let isSecondary = false;
-        if (designationCol >= 0) {
-          const desigCell = norm(String(row[designationCol] ?? ""));
-          if (desigCell) {
-            const match = fuzzyDesigMatch(desigCell, String(row[designationCol] ?? ""));
-            if (match) {
-              if (match.designationId !== mr.designationId) {
-                targetDesignationId = match.designationId;
-                targetDesignationName = match.designationName;
-                isSecondary = true;
-              }
-            } else {
-              designationsNotOnContract.add(String(row[designationCol]).trim());
-            }
-          }
-        }
-
-        const rowUnparsed: string[] = [];
-        const rows = parseSheetRowCells(row, rowUnparsed);
-        if (rowUnparsed.length) {
-          parseFailures.push(`${mr.emp.full_name}: ${rowUnparsed.join(", ")}`);
-        }
-        if (rows.length) {
-          const key = `${mr.candidateId}|${targetDesignationId ?? ""}`;
-          const bucket = byPair.get(key);
-          // Synthetic mr clone so upsert uses the routed designation, not the primary.
-          const routedMr = isSecondary
-            ? {
-                ...mr,
-                key,
-                designationId: targetDesignationId,
-                designationName: targetDesignationName,
-                isPrimary: false,
-              }
-            : mr;
-          if (bucket) {
-            bucket.rows.push(...rows);
-          } else {
-            byPair.set(key, { mr: routedMr, rows });
-          }
-          if (isSecondary) secondaryDesigRowCount += 1;
-          filled += rows.length;
-        }
-      }
-
-      // Auto-resolve everyone on the sheet who is not on the muster yet: match
-      // by employee code (or an unambiguous name), create the employee when
-      // there is no record, and map them to this unit.
-      const autoPairs: Array<{
-        candidateId: string;
-        designationId: string | null;
-        isReliever: boolean;
-        rows: Array<{ entry_date: string; code: string; ot_hours: number }>;
-      }> = [];
-      let autoCreated = 0;
-      let autoMapped = 0;
-      if (parseFailures.length) {
-        showVerify("file", [
-          {
-            title: `${parseFailures.length} row${parseFailures.length === 1 ? "" : "s"} with unreadable cells`,
-            detail: `Nothing was imported. Fix these cells (day: value) and upload again — ${parseFailures.slice(0, 20).join("; ")}${parseFailures.length > 20 ? `; and ${parseFailures.length - 20} more` : ""}.`,
-          },
-        ]);
-        throw new Error(
-          `${parseFailures.length} row${parseFailures.length === 1 ? " has" : "s have"} cells that could not be read. Existing attendance was not changed.`,
-        );
-      }
-      if (pendingPeople.length) {
-        const { data: authUser } = await supabase.auth.getUser();
-        const createdBy = authUser.user?.id ?? null;
-        // Resolve 4 at a time; rows sharing a code/name (the same person listed
-        // twice) stay in one lane, in sheet order. Results are applied below in
-        // sheet order exactly as the one-by-one loop did.
-        const outcomes: Array<{ reasons: string[]; resolved?: Awaited<ReturnType<typeof resolveSheetPersonForUnit>>; failed?: boolean }> =
-          pendingPeople.map(() => ({ reasons: [] }));
-        await runInLanes(sharedTokenLanes(pendingPeople.map((p) => p.tokens)), 4, async (i) => {
-          const person = pendingPeople[i]!;
-          const out = outcomes[i]!;
-          try {
-            out.resolved = await resolveSheetPersonForUnit({
-              unitId,
-              contractId: contractInfo?.contractId ?? null,
-              ref: {
-                codeTokens: person.tokens,
-                nameTokens: person.tokens,
-                designationId: person.designationId,
-                designationName: person.designationName,
-                isReliever: person.isReliever,
-              },
-              joiningDate: periodStart,
-              createdBy,
-              allowPostingChanges: importChangesPostings,
-              onUnmatched: (reason) => out.reasons.push(reason),
-            });
-          } catch {
-            out.failed = true;
-          }
-        });
-        for (const [i, person] of pendingPeople.entries()) {
-          const out = outcomes[i]!;
-          unmatchedNames.push(...out.reasons);
-          try {
-            if (out.failed) throw new Error("unresolved");
-            const resolved = out.resolved ?? null;
-            if (!resolved) {
-              if (person.label && !unmatchedNames.some((u) => u.startsWith(person.label))) {
-                unmatchedNames.push(person.label);
-              }
-              continue;
-            }
-            if (resolved.created) autoCreated += 1;
-            else if (resolved.mapped) autoMapped += 1;
-            candidatesInSheet.add(resolved.candidateId);
-            if (resolved.matchedBy !== "created")
-              excelNameChecks.push({
-                candidateId: resolved.candidateId,
-                sheetName: person.tokens.find((t) => /[a-z]{3,}/i.test(t) && !/\d/.test(t)) ?? null,
-                sheetCode: person.tokens.find((t) => /\d{3,}/.test(t)) ?? null,
-                systemName: resolved.name,
-                systemCode: resolved.employeeCode,
-              });
-            const existing = autoPairs.find(
-              (p) =>
-                p.candidateId === resolved.candidateId &&
-                (p.designationId ?? "") === (resolved.designationId ?? ""),
-            );
-            if (existing) existing.rows.push(...person.rows);
-            else
-              autoPairs.push({
-                candidateId: resolved.candidateId,
-                designationId: resolved.designationId,
-                isReliever: resolved.isReliever,
-                rows: person.rows,
-              });
-            filled += person.rows.length;
-          } catch {
-            if (person.label) unmatchedNames.push(person.label);
-          }
-        }
-      }
-
-      if (filled === 0 || (byPair.size === 0 && autoPairs.length === 0)) {
-        throw new Error("No valid employee attendance rows were read. Existing attendance was not replaced.");
-      }
-
-      // Sheet-authoritative only for the date columns this file contains, for
-      // each person in it. Write everything first; only then remove the other
-      // saved lines on those dates, so a failed write never loses attendance and
-      // days missing from a partial file are left alone.
-      const fileDates = headerDates.map((h) => h.date).filter((d) => d <= todayStr);
-      const xlsxCovered = new Map<string, Set<string>>();
-      for (const cid of candidatesInSheet) addCoveredDates(xlsxCovered, cid, fileDates);
-      const xlsxWritten: ImportedCell[] = [];
-
-      // Write units in the original order: muster pairs (mapping, then rows),
-      // then auto-resolved pairs. A person with several units keeps that exact
-      // one-by-one order; everyone else is mapped 4 at a time and saved in
-      // upserts of ~500 rows (a rejected chunk falls back to one-by-one).
-      type XlsxUnit = {
-        candidateId: string;
-        designationId: string | null;
-        rows: Array<{ entry_date: string; code: string; ot_hours: number }>;
-        /** Muster pair: the posting is ensured first (its reliever flag decides the rows). */
-        mapping?: { designationId: string | null; reliever: boolean };
-        isReliever?: boolean;
-      };
-      const units: XlsxUnit[] = [
-        ...Array.from(byPair.values()).map(({ mr, rows }) => ({
-          candidateId: mr.candidateId,
-          designationId: mr.designationId,
-          rows,
-          mapping: { designationId: mr.designationId, reliever: mr.reliever === true },
-        })),
-        ...autoPairs.map((pair) => ({
-          candidateId: pair.candidateId,
-          designationId: pair.designationId,
-          rows: pair.rows,
-          isReliever: pair.isReliever,
-        })),
-      ];
-      const ensureUnit = async (u: XlsxUnit) => {
-        if (!u.mapping) return;
-        const mapping = await ensureAttendanceUnitMapping(
-          u.candidateId,
-          unitId,
-          u.mapping.designationId,
-          u.mapping.reliever,
-          importChangesPostings,
-        );
-        u.isReliever = mapping.isReliever;
-      };
-      const unitArgs = (u: XlsxUnit) =>
-        [u.candidateId, u.designationId, rowsForAttendanceRole(u.rows, u.isReliever === true), { reliever: u.isReliever === true, written: xlsxWritten }] as const;
-      const unitsPerCandidate = new Map<string, number>();
-      for (const u of units) unitsPerCandidate.set(u.candidateId, (unitsPerCandidate.get(u.candidateId) ?? 0) + 1);
-      for (const u of units) {
-        if ((unitsPerCandidate.get(u.candidateId) ?? 0) < 2) continue;
-        await ensureUnit(u);
-        await upsertEntries(...unitArgs(u));
-      }
-      const single = units.filter((u) => (unitsPerCandidate.get(u.candidateId) ?? 0) < 2);
-      await mapPool(single, 4, ensureUnit);
-      const preparedUnits = single
-        .map((u) => ({ u, write: prepareEntryWrite(...unitArgs(u)) }))
-        .filter((p) => p.write);
-      for (const chunk of chunkByRowBudget(preparedUnits, (p) => p.write!.payload.length, 500)) {
-        try {
-          await saveEntryWrites(chunk.map((p) => p.write!));
-        } catch {
-          for (const p of chunk) await upsertEntries(...unitArgs(p.u));
-        }
-      }
-      const clearedStale = await removeEntriesReplacedByImport({
-        unitId,
-        periodStart,
-        periodEnd,
-        written: xlsxWritten,
-        coveredDates: xlsxCovered,
-      });
-      await queryClient.invalidateQueries({ queryKey: entriesQK });
-      // Mapping and designation changes must appear on the muster immediately.
-      await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
-
-      if (designationsNotOnContract.size) {
-        toast.warning(
-          `Skipped designation routing for ${Array.from(designationsNotOnContract).slice(0, 6).join(", ")} — not on this unit's active contract. Saved under each person's primary designation. Add to contract and re-import to split.`,
-          { duration: 8000 },
-        );
-      }
-
-      const excelNameMismatches = await recordNameChecks(excelNameChecks);
-      const summary = `${filled} cell${filled === 1 ? "" : "s"} imported from ${uploadFile.name}${excelNameMismatches.length ? ` · ${excelNameMismatches.length} name${excelNameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}${autoMapped ? ` · mapped ${autoMapped} employee${autoMapped === 1 ? "" : "s"} to this unit` : ""}${autoCreated ? ` · created ${autoCreated} new employee${autoCreated === 1 ? "" : "s"}` : ""}${clearedStale ? ` · cleared ${clearedStale} stale entr${clearedStale === 1 ? "y" : "ies"}` : ""}${secondaryDesigRowCount ? ` · ${secondaryDesigRowCount} row${secondaryDesigRowCount === 1 ? "" : "s"} on secondary designation` : ""}${unmatchedNames.length ? ` · ${unmatchedNames.length} unmatched row${unmatchedNames.length === 1 ? "" : "s"}` : ""}${designationsNotOnContract.size ? ` · ${designationsNotOnContract.size} designation${designationsNotOnContract.size === 1 ? "" : "s"} not on contract` : ""}`;
-      setOcrSummary(summary);
-      setUploadReadyToContinue(true);
-      void keepScanAsCard({ quiet: true });
-      toast.success(summary);
-      {
-        const issues: { title: string; detail: string }[] = [];
-        // Client / site check: codes printed in the sheet's header rows must
-        // belong to this site.
-        const norm = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
-        const own = new Set([unit?.code, (unit as { customer_code?: string } | null)?.customer_code].filter(Boolean).map((v) => norm(String(v))));
-        const found = new Set<string>();
-        for (const row of aoa.slice(0, 10)) for (const v of row ?? []) {
-          if (typeof v !== "string") continue;
-          for (const m of v.matchAll(/\b(?:CLI|UN|CON)[-\s]?[A-Z]*[-\s]?\d+\b/gi)) found.add(m[0]);
-        }
-        const foreign = Array.from(found).filter((c) => !own.has(norm(c)));
-        if (found.size && foreign.length === found.size) issues.push({ title: "Client / site ID mismatch", detail: `The sheet mentions ${foreign.join(", ")}, but this page is ${unit?.code ?? "another site"}${unit?.customer_name ? ` (${unit.customer_name})` : ""}. Make sure you uploaded the right file.` });
-        if (excelNameMismatches.length) issues.push(nameMismatchIssue(excelNameMismatches));
-        if (unmatchedNames.length) issues.push({ title: `${unmatchedNames.length} name${unmatchedNames.length === 1 ? "" : "s"} not matched`, detail: `Could not tie these rows to an employee: ${nameList(unmatchedNames)}.` });
-        if (autoCreated) issues.push({ title: `${autoCreated} new employee${autoCreated === 1 ? "" : "s"} created`, detail: "People in the file who were not in the system were added. Confirm they really work at this site." });
-        if (designationsNotOnContract.size) issues.push({ title: "Designations not on contract", detail: `${Array.from(designationsNotOnContract).join(", ")} were saved under each person's primary designation.` });
-        if (clearedStale) issues.push({ title: `${clearedStale} earlier entr${clearedStale === 1 ? "y" : "ies"} cleared`, detail: "Marks saved on dates in this file that the file leaves blank (or under another line) were removed. Dates not in the file were left as they were." });
-        if (filled === 0) issues.push({ title: "No attendance imported", detail: "No marks were read from the file. Check the file format and month." });
-        showVerify("file", issues);
-      }
-      await endScanProgress({ summary }, startedAt);
-      logActivity({
-        module: "Attendance",
-        action: "Upload attendance Excel",
-        details: {
-          filled,
-          clearedStale,
-          candidates: Array.from(candidatesInSheet),
-          unmatched: unmatchedNames.length,
-          secondaryDesigRowCount,
-          notOnContract: Array.from(designationsNotOnContract),
-          unit_id: unitId,
-          file: uploadFile.name,
-        },
-      }).catch(() => {});
-    } catch (e) {
-      // Database errors arrive as plain objects — show their real message.
-      const message = networkErrorMessage(e, "Excel import failed");
-      toast.error(message);
-      await endScanProgress({ error: message }, startedAt);
-    } finally {
-      setProcessingOcr(false);
+      toast.error(errorText(e, "Could not start the upload"));
     }
   };
 
@@ -4832,8 +3063,12 @@ function MusterRollPage() {
       setUploadOpen(false);
       return;
     }
-    if (uploadKind === "excel") return processAttendanceExcel();
-    return processAttendanceImages();
+    if (dialogJob?.status === "failed" && dialogJob.canRetry) {
+      const again = attendanceUploads.retry(dialogJob.id);
+      if (!again.ok) toast.error(again.reason);
+      return;
+    }
+    startUpload();
   };
 
   // Photos captured with the camera scanner start reading on their own, so the
@@ -4842,7 +3077,7 @@ function MusterRollPage() {
     if (!autoReadRef.current) return;
     if (!uploadOpen || processingOcr || preparingScan || !uploadImages.length) return;
     autoReadRef.current = false;
-    void processAttendanceImages();
+    startUpload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uploadOpen, uploadImages, processingOcr, preparingScan]);
 
@@ -5627,11 +3862,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     setUploadOpen(true);
   }, [search.scan, noContract, contractInfoLoading, sheetLoaded, invoiceLock, editable, canUpload]);
 
-  // Attendance requires an active contract for the viewed period. Without one
-  // there is nothing to bill or pay against, so the register stays hidden.
-  if (!contractInfoLoading && contractInfo && !contractInfo.contractId && (unit as { is_billable?: boolean | null } | null)?.is_billable !== false) {
-    return (
-      <div className="space-y-3 px-0 py-2 sm:space-y-4 sm:px-6 sm:py-6">
+  const verifyNotice = (
+    <div className="print:hidden empty:hidden">
             {verifyReport && (
               <button type="button" onClick={() => setVerifyOpen(true)} className={`w-full rounded-md border px-3 py-2 text-left text-xs font-medium ${verifyReport.issues.length ? "border-destructive/40 bg-destructive/10 text-destructive" : "border-primary/30 bg-primary/5 text-foreground"}`}>
                 {verifyReport.issues.length ? `⚠ ${verifyReport.issues.length} possible error${verifyReport.issues.length === 1 ? "" : "s"} — tap to review before submitting` : "Please verify the attendance against the sheet before submitting."}
@@ -5659,7 +3891,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 )}
                 <div className="flex justify-end gap-2 pt-2">
                   {!!verifyReport?.issues.length && (
-                    <Button variant="outline" onClick={() => { setVerifyReport({ ...verifyReport, issues: [] }); setVerifyOpen(false); toast.success("Marked as verified"); }}>
+                    <Button variant="outline" onClick={() => { attendanceUploads.markChecked(sheetKey); setVerifyOpen(false); toast.success("Marked as verified"); }}>
                       I've re-checked
                     </Button>
                   )}
@@ -5667,6 +3899,15 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 </div>
               </DialogContent>
             </Dialog>
+    </div>
+  );
+
+  // Attendance requires an active contract for the viewed period. Without one
+  // there is nothing to bill or pay against, so the register stays hidden.
+  if (!contractInfoLoading && contractInfo && !contractInfo.contractId && (unit as { is_billable?: boolean | null } | null)?.is_billable !== false) {
+    return (
+      <div className="space-y-3 px-0 py-2 sm:space-y-4 sm:px-6 sm:py-6">
+        {verifyNotice}
         <div className="mobile-glass-surface rounded-xl border border-border/60 bg-card/80 p-6 text-center shadow-sm sm:rounded-2xl sm:p-10">
           <p className="font-display text-base font-bold text-foreground sm:text-lg">No active contract</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
@@ -6545,6 +4786,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         </div>
       </div>
 
+      {verifyNotice}
+
       {/* Upload Attendance dialog */}
       <Dialog
         open={uploadOpen}
@@ -6560,9 +4803,9 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             setUploadPreview(null);
             setUploadImages([]);
             setUploadKind(null);
-            setOcrSummary(null);
-            setUploadReadyToContinue(false);
-            setScanStep(null);
+            setDialogJobId(null);
+            pickRef.current += 1;
+            setPreparingScan(false);
           }
         }}
       >
@@ -6586,7 +4829,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 e.target.value = "";
               }}
             />
-            {!uploadFile ? (
+            {!uploadFile && activeJob ? null : !uploadFile ? (
               <div className="space-y-2">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <button
@@ -6686,7 +4929,11 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     <input
                       type="checkbox"
                       checked={useCleaned}
-                      onChange={(e) => setUseCleaned(e.target.checked)}
+                      disabled={processingOcr}
+                      onChange={(e) => {
+                        setUseCleaned(e.target.checked);
+                        setDialogJobId(null);
+                      }}
                     />
                     Use the cleaned scan (uncheck to read the original photo)
                   </label>
@@ -6698,7 +4945,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                       ? `${uploadImages.length} photos selected`
                       : uploadFile.name}
                   </span>
-                  <span className="flex items-center gap-3">
+                  {!processingOcr && <span className="flex items-center gap-3">
                     <button
                       type="button"
                       className="text-primary hover:underline"
@@ -6713,7 +4960,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     >
                       Choose different files
                     </button>
-                  </span>
+                  </span>}
                 </div>
               </div>
             ) : (
@@ -6727,7 +4974,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center justify-end text-xs">
+                {!processingOcr && <div className="flex items-center justify-end text-xs">
                   <button
                     type="button"
                     className="text-primary hover:underline"
@@ -6735,37 +4982,30 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                   >
                     Choose a different file
                   </button>
-                </div>
+                </div>}
               </div>
             )}
-            {processingOcr && (
+            {activeJob && (
               <div className="space-y-1.5 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-                <div className="flex items-center justify-between text-xs font-medium">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    {scanStep && scanStep.total > 1
-                      ? `Reading photo ${scanStep.index} of ${scanStep.total} · ${Math.round(scanPct)}%`
-                      : `Reading ${Math.round(scanPct)}%`}
-                  </span>
-                  <span className="tabular-nums text-muted-foreground">
-                    {formatRemaining(scanRemaining)}
-                  </span>
-                </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-primary transition-[width] duration-700"
-                    style={{ width: `${Math.max(2, Math.min(100, scanPct))}%` }}
-                  />
-                </div>
+                <UploadProgress job={activeJob} />
                 <p className="text-[11px] text-muted-foreground">
-                  You can close this window — reading continues and the progress shows on the
-                  attendance list.
+                  You can minimise this and open another site. Reading continues, and the uploads box shows every site.
                 </p>
+              </div>
+            )}
+            {dialogJob?.status === "failed" && (
+              <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {dialogJob.error}
               </div>
             )}
             {ocrSummary && (
               <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
                 {ocrSummary}
+                {uploadResult?.issues.length ? (
+                  <button type="button" className="mt-1 block font-semibold underline underline-offset-2" onClick={() => { setUploadOpen(false); setVerifyOpen(true); }}>
+                    Review {uploadResult.issues.length} point{uploadResult.issues.length === 1 ? "" : "s"} to check
+                  </button>
+                ) : null}
               </div>
             )}
             <p className="text-[11px] text-muted-foreground">
@@ -6773,8 +5013,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             </p>
           </div>
           <div className="flex flex-wrap justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={() => setUploadOpen(false)}>
-              Close
+            <Button variant={processingOcr ? "default" : "ghost"} onClick={() => setUploadOpen(false)}>
+              {processingOcr ? "Minimise" : "Close"}
             </Button>
             {uploadFile && !uploadReadyToContinue && !processingOcr && !preparingScan ? (
               <Button
@@ -6791,23 +5031,19 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 Attach as card only
               </Button>
             ) : null}
-            <Button
+            {!processingOcr && <Button
               type="button"
               onClick={processUpload}
-              disabled={(!uploadFile && !uploadReadyToContinue) || processingOcr || preparingScan}
+              disabled={(!uploadFile && !uploadReadyToContinue && !dialogJob?.canRetry) || preparingScan}
               className={cn(
                 uploadReadyToContinue &&
-                  !processingOcr &&
                   "bg-primary text-primary-foreground opacity-100 hover:bg-primary/90",
               )}
             >
-              {processingOcr ? (
-                <>
-                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> {Math.round(scanPct)}% ·{" "}
-                  {formatRemaining(scanRemaining)}
-                </>
-              ) : uploadReadyToContinue ? (
+              {uploadReadyToContinue ? (
                 "Continue"
+              ) : dialogJob?.canRetry ? (
+                "Try again"
               ) : uploadKind === "excel" ? (
                 "Import"
               ) : uploadImages.length > 1 ? (
@@ -6815,7 +5051,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               ) : (
                 "Read sheet"
               )}
-            </Button>
+            </Button>}
           </div>
         </DialogContent>
       </Dialog>
