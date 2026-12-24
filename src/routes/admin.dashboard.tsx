@@ -89,7 +89,7 @@ import {
 import { AdminVisitProgressCard } from "@/components/AdminVisitProgressCard";
 import { useOperationsFocus, OPS_PEOPLE_ROLE_KEYS } from "@/lib/ops-scope";
 import { useManagerFieldOfficerScope, useOperationalUnitScope } from "@/lib/use-manager-scope";
-import { fetchDashboardMasterCounts } from "@/lib/dashboard-master-counts";
+import { fetchDashboardExtras, fetchDashboardMasterCounts, type DashboardExtras } from "@/lib/dashboard-master-counts";
 import { useRegisterPeriods } from "@/lib/use-register-periods";
 import { dashboardRegisterSearch, summarizeRegisterStatuses } from "@/lib/register-summary";
 import { TasksSummaryTile, useTaskSummary } from "@/components/TasksSummaryTile";
@@ -109,28 +109,6 @@ import { useLiveFieldOfficers } from "@/components/LiveFieldOfficersCard";
 import { useDashboardMoneyRealtime } from "@/lib/dashboard-realtime-hooks";
 import { hashIds, readSnapshot, writeSnapshot } from "@/lib/dashboard-snapshot";
 
-type ContractExpiringRow = {
-  id: string;
-  contract_code: string;
-  end_date: string;
-  unit_id: string;
-  status: string;
-};
-
-type DashboardCounts = {
-  orgs: number;
-  units: number;
-  employees: number;
-  contractsActive: number;
-  contractsExpiring: ContractExpiringRow[];
-  vehicles: number;
-  fuelTotal: number;
-  items: number;
-  sheetCounts: StatusCounts;
-  runCounts: StatusCounts;
-  invoiceCounts: StatusCounts;
-};
-
 type StatusCounts = {
   approved: number;
   pending: number;
@@ -139,27 +117,6 @@ type StatusCounts = {
   open: number;
   processed: number;
 };
-
-const DASHBOARD_COUNTS_SNAPSHOT = "radiant:dashboard-counts:v3";
-
-function readDashboardCountsSnapshot(key: string): DashboardCounts | undefined {
-  if (typeof window === "undefined") return undefined;
-  try {
-    const raw = window.localStorage.getItem(`${DASHBOARD_COUNTS_SNAPSHOT}:${key}`);
-    return raw ? (JSON.parse(raw) as DashboardCounts) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function writeDashboardCountsSnapshot(key: string, value: DashboardCounts) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(`${DASHBOARD_COUNTS_SNAPSHOT}:${key}`, JSON.stringify(value));
-  } catch {
-    // The snapshot is only a resilience aid; a full or blocked store is harmless.
-  }
-}
 
 import { EmployeeInsightsSection } from "@/components/EmployeeInsightsSection";
 import { PendingTracker } from "@/components/PendingTracker";
@@ -559,102 +516,26 @@ function DashboardPage() {
   // dashboard to the light counts so the app never runs out of memory.
   const lightMode = useIsMobile();
 
-  // Fast tile counts paint first; the heavy month P&L loads in a second,
-  // independent query so the dashboard is usable immediately.
-  const countsQuery = useQuery({
-    queryKey: ["dashboard-counts", user?.phone, year, month, periodSelection.selectedKey],
+  // Transport and inventory tiles only: vehicles, fuel spend, items. Never holds the page back.
+  const extrasSnapshotKey = `extras:${user?.phone ?? ""}:${monthStart}:${monthEnd}`;
+  const extrasQuery = useQuery({
+    queryKey: ["dashboard-extras-v1", user?.phone, monthStart, monthEnd],
     enabled:
       authReady && !!user && !permsLoading &&
       !showInventoryDashboard &&
       !showTransportDashboard &&
-      !showHrExecutiveDashboard,
+      !showHrExecutiveDashboard &&
+      !opsFocus &&
+      (can("vehicles") || can("inventory")),
     staleTime: 2 * 60_000,
     refetchOnWindowFocus: false,
-    placeholderData: keepPreviousData,
-    initialData: () =>
-      readDashboardCountsSnapshot(`${user?.phone}-${year}-${month}-${periodSelection.selectedKey}`),
-    initialDataUpdatedAt: 0,
     retry: 1,
-    retryDelay: (attempt) => Math.min(1_000 * 2 ** attempt, 8_000),
+    initialData: () => readSnapshot<DashboardExtras>(extrasSnapshotKey),
+    initialDataUpdatedAt: 0,
     queryFn: async () => {
       await supabaseSessionReady();
-      // India calendar day: a UTC "today" kept expired contracts active until 05:30 IST.
-      const todayStr = istDate();
-      const sixtyStr = istAddDays(todayStr, 60);
-
-      // Counts are essential; lifecycle totals are supplementary. Keep them
-      // independent so a slow Attendance/Payroll/Invoice aggregate can never
-      // take down the Leadership dashboard.
-      const { data, error } = await supabase.rpc(
-        "dashboard_counts" as never,
-        {
-          p_start: monthStart,
-          p_end: monthEnd,
-          p_today: todayStr,
-          p_horizon: sixtyStr,
-        } as never,
-      );
-      if (error) throw error;
-
-      const d = (data ?? {}) as {
-        orgs?: number;
-        units?: number;
-        employees?: number;
-        contractsActive?: number;
-        contractsExpiring?: Array<{
-          id: string;
-          contract_code: string;
-          end_date: string;
-          unit_id: string;
-          status: string;
-        }>;
-        vehicles?: number;
-        fuelTotal?: number | string;
-        items?: number;
-        sheetCounts?: { approved?: number; pending?: number; draft?: number; rejected?: number };
-        runCounts?: {
-          approved?: number;
-          pending?: number;
-          draft?: number;
-          rejected?: number;
-          open?: number;
-          processed?: number;
-        };
-      };
-      const buckets = (v?: {
-        approved?: number;
-        pending?: number;
-        draft?: number;
-        rejected?: number;
-        open?: number;
-        processed?: number;
-      }) => ({
-        approved: v?.approved ?? 0,
-        pending: v?.pending ?? 0,
-        draft: v?.draft ?? 0,
-        rejected: v?.rejected ?? 0,
-        open: v?.open ?? 0,
-        processed: v?.processed ?? 0,
-      });
-
-      const sheetCounts = buckets(d.sheetCounts);
-      const runCounts = buckets(d.runCounts);
-      const invoiceCounts = buckets(undefined);
-
-      const result: DashboardCounts = {
-        orgs: d.orgs ?? 0,
-        units: d.units ?? 0,
-        employees: d.employees ?? 0,
-        contractsActive: d.contractsActive ?? 0,
-        contractsExpiring: d.contractsExpiring ?? [],
-        vehicles: d.vehicles ?? 0,
-        fuelTotal: Number(d.fuelTotal ?? 0),
-        items: d.items ?? 0,
-        sheetCounts,
-        runCounts,
-        invoiceCounts,
-      };
-      writeDashboardCountsSnapshot(`${user?.phone}-${year}-${month}-${periodSelection.selectedKey}`, result);
+      const result = await fetchDashboardExtras(monthStart, monthEnd);
+      writeSnapshot(extrasSnapshotKey, result);
       return result;
     },
   });
@@ -747,12 +628,13 @@ function DashboardPage() {
     () => (managerScope.isScoped && !seesAllClients ? [...managerScope.unitIds].sort() : null),
     [managerScope.isScoped, managerScope.unitIds, seesAllClients],
   );
-  const mastersSnapshotKey = `masters:${user?.phone ?? ""}:${hashIds(scopedUnitIds)}`;
+  const mastersSnapshotKey = `masters-v2:${user?.phone ?? ""}:${hashIds(scopedUnitIds)}`;
   const scopedCountsQuery = useQuery({
     queryKey: ["dashboard-counts-masters-v1", user?.phone, scopedUnitIds],
-    enabled: authReady && !managerScope.isLoading && !showInventoryDashboard && !showTransportDashboard && !showHrExecutiveDashboard,
-    // One dashboard_master_counts RPC (browser paging fallback): keep it for
-    // 5 min and paint the last value seen on this device while it revalidates.
+    enabled: authReady && !!user && !permsLoading && !managerScope.isLoading && !showInventoryDashboard && !showTransportDashboard && !showHrExecutiveDashboard,
+    // One dashboard_master_counts RPC: keep it for 5 min and paint the last value seen on this
+    // device while it revalidates. If it fails, that value stays; without one the tiles show "—".
+    retry: 2,
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
@@ -766,21 +648,28 @@ function DashboardPage() {
     },
   });
 
-  // The top tiles wait only for the two count reads. Attendance / payroll /
+  // The top tiles wait only for the master counts. Attendance / payroll /
   // invoice tiles show "—" until the register lifecycle (charter units →
   // payroll windows → sheet periods) arrives, instead of holding every tile.
-  const isLoading = countsQuery.isLoading || scopedCountsQuery.isLoading;
+  const isLoading = scopedCountsQuery.isLoading;
 
   const data = useMemo(() => {
-    if (!countsQuery.data) return undefined;
+    const masters = scopedCountsQuery.data;
+    if (!masters && !scopedCountsQuery.isError) return undefined;
     return {
-      ...countsQuery.data,
+      orgs: masters?.orgs ?? null,
+      units: masters?.units ?? null,
+      employees: masters?.employees ?? null,
+      contractsActive: masters?.contractsActive ?? null,
+      contractsExpiring: masters?.contractsExpiring ?? null,
+      vehicles: extrasQuery.data?.vehicles ?? null,
+      fuelTotal: extrasQuery.data?.fuelTotal ?? null,
+      items: extrasQuery.data?.items ?? null,
       ...(lifecycleCounts ?? { sheetCounts: { approved: 0, pending: 0, open: 0, draft: 0, rejected: 0, processed: 0 }, runCounts: { approved: 0, pending: 0, open: 0, draft: 0, rejected: 0, processed: 0 }, invoiceCounts: { approved: 0, pending: 0, open: 0, draft: 0, rejected: 0, processed: 0 } }),
-      ...(scopedCountsQuery.data ?? {}),
       pnlRows: pnlQuery.data?.pnlRows ?? ([] as PnLRow[]),
       pnlTotals: pnlQuery.data?.pnlTotals ?? { contract: 0, invoice: 0, payroll: 0, employer: 0 },
     };
-  }, [countsQuery.data, lifecycleCounts, scopedCountsQuery.data, pnlQuery.data]);
+  }, [extrasQuery.data, lifecycleCounts, scopedCountsQuery.data, scopedCountsQuery.isError, pnlQuery.data]);
 
   const isCurrent = now.getFullYear() === year && now.getMonth() === month;
 
@@ -1018,7 +907,7 @@ function DashboardPage() {
               label="Transport"
               primary={data.vehicles}
               primaryLabel="Vehicles in use"
-              secondary={fmtINR(data.fuelTotal)}
+              secondary={data.fuelTotal == null ? "—" : fmtINR(data.fuelTotal)}
               secondaryLabel="Spend this month"
               accent="violet"
               to="/admin/vehicles/inventory"
@@ -1579,7 +1468,7 @@ function DashboardPage() {
               // for people who do not get that tile (no duplicate, no lonely stretched card).
               employees={can("employees") && canWidget("emp") ? null : (data?.employees ?? null)}
               contractsActive={data?.contractsActive ?? null}
-              renewals={data && can("contracts") && canWidget("renewals") ? data.contractsExpiring.length : null}
+              renewals={data && can("contracts") && canWidget("renewals") && data.contractsExpiring ? data.contractsExpiring.length : null}
               finance={bentoFinance}
               marginFinance={marginFinance}
               showInvoice={canSeeCommercial}
@@ -2285,14 +2174,16 @@ function DualTile({
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
-  primary: number;
+  /** null = still loading or unavailable. */
+  primary: number | null;
   primaryLabel: string;
   secondary: string;
   secondaryLabel: string;
   accent?: Accent;
   to: string;
 }) {
-  const display = useCountUp(primary);
+  const counted = useCountUp(primary ?? 0);
+  const display = primary == null ? "—" : counted;
   return (
     <Shell to={to} accent={accent}>
       <TileHeader accent={accent} label={label} sub={primaryLabel} />
@@ -2406,16 +2297,18 @@ function ContractsTile({
   expiring: expiringAll,
   showRenewals = true,
 }: {
-  active: number;
+  /** null = still loading or unavailable. */
+  active: number | null;
   /** dashboard::w_renewals — off for teams that do not renew contracts (no renewal count or wording). */
   showRenewals?: boolean;
-  expiring: Array<{ id: string; contract_code: string | null; end_date: string | null }>;
+  expiring: Array<{ id: string; contract_code: string | null; end_date: string | null }> | null;
 }) {
-  const expiring = showRenewals ? expiringAll : [];
+  const expiring = showRenewals ? (expiringAll ?? []) : [];
   const soonest = expiring[0];
-  const display = useCountUp(active);
+  const counted = useCountUp(active ?? 0);
+  const display = active == null ? "—" : counted;
   const hasExpiring = expiring.length > 0;
-  const alertText = !showRenewals
+  const alertText = !showRenewals || !expiringAll
     ? ""
     : hasExpiring
       ? `${expiring.length} agreement renewal${expiring.length === 1 ? "" : "s"} in 60d`
@@ -2432,7 +2325,7 @@ function ContractsTile({
           rows={2}
           series={[
             { label: "Agreement renewals due", value: expiring.length, color: "var(--warning, oklch(0.76 0.15 75))" },
-            { label: "Active", value: Math.max(0, active - expiring.length), color: PAGE },
+            { label: "Active", value: Math.max(0, (active ?? 0) - expiring.length), color: PAGE },
           ]}
         />
       </div>
