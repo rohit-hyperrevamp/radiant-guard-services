@@ -29,7 +29,13 @@ function ExportCard({ job }: { job: ExportJob }) {
   const percent = exportPercent(job.count);
   const running = job.status === "running";
   const failed = job.status === "failed";
-  const Icon = failed ? AlertTriangle : running ? (job.kind === "print" ? Printer : Download) : Check;
+  const Icon = failed
+    ? AlertTriangle
+    : running
+      ? job.kind === "print"
+        ? Printer
+        : Download
+      : Check;
   return (
     <div data-export-card data-status={job.status} role={failed ? "alert" : "status"}>
       <div className="flex min-w-0 items-center gap-3">
@@ -43,14 +49,19 @@ function ExportCard({ job }: { job: ExportJob }) {
           <div
             className={cn(
               "text-xs",
-              failed ? "line-clamp-3 text-destructive" : running ? "truncate text-muted-foreground" : "line-clamp-2 text-muted-foreground",
+              failed
+                ? "line-clamp-3 text-destructive"
+                : running
+                  ? "truncate text-muted-foreground"
+                  : "line-clamp-2 text-muted-foreground",
             )}
           >
             {job.text}
             {running && job.count ? (
               <span className="tabular-nums">
                 {" "}
-                {job.count.done.toLocaleString("en-IN")} of {job.count.total.toLocaleString("en-IN")}
+                {job.count.done.toLocaleString("en-IN")} of{" "}
+                {job.count.total.toLocaleString("en-IN")}
               </span>
             ) : null}
           </div>
@@ -69,7 +80,8 @@ function ExportCard({ job }: { job: ExportJob }) {
           <Button
             size="icon"
             variant="ghost"
-            className="h-8 w-8 shrink-0"
+            data-no-pill
+            className="h-8 w-8 shrink-0 rounded-full text-muted-foreground"
             aria-label="Close"
             onClick={() => dismissExport(job.id)}
           >

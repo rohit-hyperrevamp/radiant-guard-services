@@ -17,7 +17,8 @@ export async function writeToClipboard(text: string): Promise<boolean> {
     ta.style.position = "fixed";
     ta.style.opacity = "0";
     // An open pop-up keeps focus inside itself, so the helper box has to sit in it to be selectable.
-    const host = document.activeElement?.closest('[role="dialog"], [role="alertdialog"]') ?? document.body;
+    const host =
+      document.activeElement?.closest('[role="dialog"], [role="alertdialog"]') ?? document.body;
     host.appendChild(ta);
     ta.select();
     const ok = document.execCommand("copy");

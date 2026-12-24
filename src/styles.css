@@ -1470,7 +1470,7 @@
     }
     .ios-table:not([data-m3-list]) tbody td {
       display: grid;
-      grid-template-columns: minmax(72px, 30%) minmax(0, 1fr);
+      grid-template-columns: minmax(92px, 32%) minmax(0, 1fr); /* fits "DESIGNATION" on one line */
       align-items: start;
       gap: 10px;
       min-width: 0;
@@ -2639,6 +2639,10 @@ nav[aria-label="pagination"] :is(a, button),
 /* Pill-shaped inputs/dropdown triggers and smart, screen-fitting lists. */
 [data-slot="select-trigger"], [data-slot="popover-trigger"], button[role="combobox"] { border-radius: 9999px !important; }
 .ios-table tbody td { padding-top: 10px; padding-bottom: 10px; padding-left: 10px; padding-right: 10px; max-width: 13rem; }
+/* Phone cards: each line uses the whole card (the 13rem column cap cut names to "Sa…"). */
+@media (max-width: 720px) {
+  .ios-table:not([data-m3-list]) tbody td { max-width: none; }
+}
 .ios-table thead th { padding-left: 10px; padding-right: 10px; }
 .ios-table tbody td .scrolling-text, td .scrolling-text { max-width: 11rem; }
 

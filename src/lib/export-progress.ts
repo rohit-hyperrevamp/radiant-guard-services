@@ -103,7 +103,9 @@ export async function runExport(
       count: null,
       retry: null,
     };
-    set(jobs.some((j) => j.id === id) ? jobs.map((j) => (j.id === id ? base : j)) : [...jobs, base]);
+    set(
+      jobs.some((j) => j.id === id) ? jobs.map((j) => (j.id === id ? base : j)) : [...jobs, base],
+    );
     await nextPaint();
     try {
       const result = await run(progress);
