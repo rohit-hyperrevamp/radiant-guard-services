@@ -40,7 +40,7 @@ function today(): string {
 function guardLocation(p: WorkPerson) {
   const state = locationFreshness(p);
   return state === "check_in"
-    ? "Check-in GPS"
+    ? "Start duty GPS"
     : state === "recent"
       ? "Live device location"
       : state === "stale"
@@ -230,7 +230,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
             online,
             status: online ? "Online now" : "On duty",
             rows: [
-              ["Checked in", clockTime(r.check_in_at)],
+              ["Duty started", clockTime(r.check_in_at)],
               ["Last seen", timeAgo(r.last_seen_at)],
               ["Battery", r.battery_pct != null ? `${r.battery_pct}%` : null],
               ["Network", r.network_type],
@@ -251,11 +251,11 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
             name: st.full_name,
             code: st.employee_code,
             online,
-            status: online ? "Logged in" : st.check_out_at ? "Logged out" : "Present",
+            status: online ? "On duty" : st.check_out_at ? "Duty ended" : "Present",
             rows: [
               ["Office", st.unit_name],
-              ["Logged in", clockTime(st.check_in_at)],
-              ["Logged out", clockTime(st.check_out_at)],
+              ["Duty started", clockTime(st.check_in_at)],
+              ["Duty ended", clockTime(st.check_out_at)],
               ["Location", guardLocation(st)],
             ],
           }),
@@ -274,11 +274,11 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
             name: g.full_name,
             code: g.employee_code,
             online,
-            status: online ? "On duty" : g.check_out_at ? "Checked out" : "Present",
+            status: online ? "On duty" : g.check_out_at ? "Duty ended" : "Present",
             rows: [
               ["Site", g.unit_name],
-              ["Checked in", clockTime(g.check_in_at)],
-              ["Checked out", clockTime(g.check_out_at)],
+              ["Duty started", clockTime(g.check_in_at)],
+              ["Duty ended", clockTime(g.check_out_at)],
               ["Location", guardLocation(g)],
             ],
           }),
@@ -302,7 +302,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
   const charged = rows.filter((r) => (r.battery_pct ?? 100) > 40).length;
 
   return (
-    <section className="@container rounded-[var(--r-card,22px)] bg-card">
+    <section className="@container rounded-[var(--r-card)] bg-card">
       <header className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-5">
         <div className="min-w-0">
           <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
@@ -360,7 +360,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
         <div className="relative isolate">
           <div
             ref={mapEl}
-            className={`${expanded ? "h-[min(62vh,620px)] min-h-[440px]" : "h-[340px]"} w-full overflow-hidden rounded-[var(--r-inner,14px)]`}
+            className={`${expanded ? "h-[min(62vh,620px)] min-h-[440px]" : "h-[340px]"} w-full overflow-hidden rounded-[var(--r-inner)]`}
           />
           <div className="pointer-events-none absolute bottom-3 left-3 z-[500] max-w-[calc(100%-1.5rem)]">
             <MapKindFilter

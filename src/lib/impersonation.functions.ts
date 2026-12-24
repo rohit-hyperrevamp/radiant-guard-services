@@ -76,7 +76,7 @@ export const startImpersonation = createServerFn({ method: "POST" })
     }
     const eligible = await supabaseAdmin.rpc("can_phone_login", { _mobile: phone });
     if (eligible.error || eligible.data !== true) {
-      throw new Error("This employee's account is not enabled for sign-in.");
+      throw new Error("This employee's account is not allowed to log in to Radiant.");
     }
 
     const session = await mintPhoneSession(phone).catch(() => {

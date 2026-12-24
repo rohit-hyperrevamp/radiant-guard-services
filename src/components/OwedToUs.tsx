@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Download, HandCoins, Plus } from "lucide-react";
@@ -193,14 +193,15 @@ export function OwedToUsRegister({
     );
     return c;
   }, [filtered]);
+  const deferredQ = useDeferredValue(q);
   const shown = useMemo(
     () =>
       rankBySearch(
         filtered.filter((r) => inTab(r, tab)),
-        q,
+        deferredQ,
         (r) => [r.employeeCode, r.person, r.unitCode, r.unitName, r.name, r.kind],
       ),
-    [filtered, tab, q],
+    [filtered, tab, deferredQ],
   );
   const totals = owedTotals(shown);
   const over = filtered.filter((r) => r.overRecovered > 0);

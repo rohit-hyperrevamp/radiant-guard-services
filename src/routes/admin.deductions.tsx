@@ -2,7 +2,7 @@ import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { DataPagination, usePagination } from "@/components/DataPagination";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { Coins, Download, Edit2, Plus, Search, Trash2, ChevronLeft, ChevronsUpDown, Check, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -143,15 +143,15 @@ function EmployeeCombobox({
     return `${value.length} employees selected`;
   }, [value, employees, placeholder]);
 
+  const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(() => {
-    if (!search.trim()) return employees;
-    const q = search.toLowerCase();
+    if (!deferredSearch.trim()) return employees;
+    const q = deferredSearch.toLowerCase();
     return employees.filter(
       (e) =>
-        matchesSearch(q, [e.full_name, e.employee_code]) ||
-        (e.mobile && e.mobile.includes(q))
+        matchesSearch(q, [e.full_name, e.employee_code, e.mobile])
     );
-  }, [employees, search]);
+  }, [employees, deferredSearch]);
 
   const toggle = (id: string) => {
     const next = new Set(value);
@@ -480,8 +480,9 @@ function DeductionList() {
     [rows],
   );
 
+  const deferredQ = useDeferredValue(q);
   const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = deferredQ.trim().toLowerCase();
     return rows.filter((r) => {
       if (headFilter !== "all" && r.head !== headFilter) return false;
       if (!s) return true;
@@ -489,7 +490,7 @@ function DeductionList() {
         matchesSearch(s, [r.employee, r.employeeCode, r.head, r.designation])
       );
     });
-  }, [rows, q, headFilter]);
+  }, [rows, deferredQ, headFilter]);
 
   const byHead = useMemo(() => {
     const m = new Map<string, number>();
@@ -701,9 +702,9 @@ function DeductionList() {
                   </td>
                   <td className="px-5 py-3">
                     <span className={
-                      r.status === "active" ? "rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800"
-                      : r.status === "paused" ? "rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800"
-                      : r.status === "completed" ? "rounded-md bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800"
+                      r.status === "active" ? "rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300"
+                      : r.status === "paused" ? "rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300"
+                      : r.status === "completed" ? "rounded-md bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:text-sky-300"
                       : "rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground"
                     }>{r.status}</span>
                   </td>

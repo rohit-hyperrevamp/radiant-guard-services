@@ -62,7 +62,7 @@ export async function requireLocation(action: "in" | "out", allowWithout: boolea
     const help = locationHelp(state, deviceKind(ua, isNativePlatform()));
     const choice = await confirmChoice({
       title: help.title,
-      description: `${help.steps}${allowWithout ? "\n\nYou are on the office network, so you can also continue without location." : ` Location is needed to ${action === "in" ? "log in" : "log out"}.`}`,
+      description: `${help.steps}${allowWithout ? "\n\nYou are on the office network, so you can also continue without location." : ` Location is needed to ${action === "in" ? "start duty" : "end duty"}.`}`,
       confirmText: "Try again",
       extraText: allowWithout ? "Continue without location" : undefined,
       cancelText: "Cancel",

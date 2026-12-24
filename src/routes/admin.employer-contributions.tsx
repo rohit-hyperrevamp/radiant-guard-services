@@ -1,7 +1,7 @@
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { DataPagination, usePagination } from "@/components/DataPagination";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Download, Search } from "lucide-react";
 
@@ -139,8 +139,9 @@ function EmployerContributionsPage() {
 
   const frequencies = useMemo(() => Array.from(new Set(rows.map((r) => r.frequency))), [rows]);
 
+  const deferredQ = useDeferredValue(q);
   const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = deferredQ.trim().toLowerCase();
     return enriched.filter((r) => {
       if (freq !== "all" && r.frequency !== freq) return false;
       if (!s) return true;
@@ -148,7 +149,7 @@ function EmployerContributionsPage() {
         matchesSearch(s, [r.empName, r.empCode, r.unitName, r.contribution_name])
       );
     });
-  }, [enriched, q, freq]);
+  }, [enriched, deferredQ, freq]);
 
   const total = useMemo(() => filtered.reduce((s, r) => s + (Number(r.amount) || 0), 0), [filtered]);
 

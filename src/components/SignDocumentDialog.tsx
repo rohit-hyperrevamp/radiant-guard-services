@@ -9,6 +9,7 @@ import { SignaturePad } from "@/components/SignaturePad";
 import { DocumentPreview } from "@/components/DocumentPreview";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
+import { runExport } from "@/lib/export-progress";
 import {
   DOC_TYPE_LABELS,
   DOC_TYPE_SHORT,
@@ -108,18 +109,22 @@ export function SignDocumentDialog({
         entityLabel: `${DOC_TYPE_SHORT[docType]} — ${data.candidate.full_name}`,
         details: { candidate_id: candidateId, doc_type: docType, version: data.template.version },
       });
-      const blob = await generateDocumentPdf({
-        title: data.template.title,
-        body: rendered,
-        employeeSignatureDataUrl: signature,
-        companySignatureDataUrl: companySignature || undefined,
-        employeeName: data.candidate.full_name,
-        employeeCode: data.candidate.employee_code,
-        signedAt,
+      // The signature is saved above; a retry only makes the PDF again.
+      void runExport({ title: DOC_TYPE_SHORT[docType] }, async (progress) => {
+        await progress.step("Making the signed PDF");
+        const blob = await generateDocumentPdf({
+          title: data.template.title,
+          body: rendered,
+          employeeSignatureDataUrl: signature,
+          companySignatureDataUrl: companySignature || undefined,
+          employeeName: data.candidate.full_name,
+          employeeCode: data.candidate.employee_code,
+          signedAt,
+        });
+        const fname = `${DOC_TYPE_SHORT[docType].replace(/ /g, "_")}_${data.candidate.employee_code || data.candidate.candidate_code || data.candidate.id}.pdf`;
+        await downloadBlob(blob, fname);
       });
-      const fname = `${DOC_TYPE_SHORT[docType].replace(/ /g, "_")}_${data.candidate.employee_code || data.candidate.candidate_code || data.candidate.id}.pdf`;
-      await downloadBlob(blob, fname);
-      toast.success("Signed and downloaded");
+      toast.success("Signed");
       onOpenChange(false);
     } catch (e) {
       toast.error(errorText(e, "Failed to sign"));

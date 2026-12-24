@@ -1,5 +1,7 @@
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { normShift } from "@/lib/shift-resources";
+import { runExport } from "@/lib/export-progress";
+import { saveWorkbook } from "@/lib/save-file";
 import { normalizeBaseComponents, normalizeFormulaLineBases } from "@/lib/base-components";
 import { ClientView, ContractEditAccess } from "@/components/sales/ClientView";
 import { ClientRecordDialog } from "@/components/ClientRecordView";
@@ -2754,7 +2756,7 @@ async function persistResources(contractId: string, resources: ContractResource[
     const prior = capPools.get(key);
     if (prior && (prior.invoicePresentCap || resource.invoicePresentCap) &&
       (prior.invoicePresentCap !== resource.invoicePresentCap || prior.billingDayBaseId !== resource.billingDayBaseId)) {
-      throw new Error("Use the same invoice Present limit and Billing Days for duplicate lines of one role and duty length.");
+      throw new Error("Use the same invoice Present limit and Billing Days for duplicate lines of one designation and duty length.");
     }
     capPools.set(key, resource);
   }
@@ -2870,7 +2872,14 @@ const CONTRACT_FIELDS = [
   "status",
 ] as const;
 
-async function exportContractToXlsx(contract: ClientContract): Promise<void> {
+/** One contract as an Excel file, with the shared export progress card. */
+const exportContractToXlsx = (contract: ClientContract) =>
+  runExport({ title: `Contract · ${contract.contractCode || contract.prospectCode || "draft"}` }, async (progress) => {
+    await progress.step("Reading the rates");
+    await writeContractXlsx(contract);
+  });
+
+async function writeContractXlsx(contract: ClientContract): Promise<void> {
   const { data: resData, error } = await supabase
     .from("contract_resources" as never)
     .select(
@@ -3134,7 +3143,7 @@ async function exportContractToXlsx(contract: ClientContract): Promise<void> {
   });
   XLSX.utils.book_append_sheet(wb, wsRaw, "Resources_Raw");
 
-  XLSX.writeFile(wb, `${contract.contractCode || "contract"}.xlsx`);
+  await saveWorkbook(XLSX, wb, `${contract.contractCode || "contract"}.xlsx`);
 }
 
 type ImportedContract = {
@@ -3807,12 +3816,7 @@ function ClientContractsPage() {
             )
         }
         onExportOne={async (c) => {
-          try {
-            await exportContractToXlsx(c);
-            toast.success(`Exported ${c.contractCode || c.prospectCode}.xlsx`);
-          } catch (err) {
-            toast.error(errorText(err, "Export failed"));
-          }
+          await exportContractToXlsx(c);
         }}
       />
       {canEdit && (
@@ -4153,12 +4157,7 @@ function ClientContractsPage() {
                             icon: FileSpreadsheet,
                             hidden: !canExportContracts,
                             onClick: async () => {
-                              try {
-                                await exportContractToXlsx(c);
-                                toast.success(`Exported ${c.contractCode || c.prospectCode}.xlsx`);
-                              } catch (err) {
-                                toast.error(errorText(err, "Export failed"));
-                              }
+                              await exportContractToXlsx(c);
                             },
                           },
                           {
@@ -4871,7 +4870,7 @@ function ContractFormDialog({
     { key: "client", label: "Contract", caption: "Client, dates and approval" },
     { key: "payroll", label: "Payroll", caption: "Payroll window and billing type" },
     { key: "gst", label: "GST", caption: "Review statutory details and GST mode" },
-    { key: "resources", label: "Resources", caption: "Roles, wages and contract costing" },
+    { key: "resources", label: "Resources", caption: "Designations, wages and contract costing" },
     { key: "review", label: "Review", caption: "Check the contract before saving" },
   ];
   const validateStep = (key: string) => {
@@ -4940,7 +4939,7 @@ function ContractFormDialog({
     }
     if (formulaProblems.length) {
       const goOn = await confirmAction({
-        title: "Formula uses pay items this role doesn't have",
+        title: "Formula uses pay items this designation doesn't have",
         description: `These count as ₹0 in payroll: ${Array.from(new Set(formulaProblems)).slice(0, 6).join(" · ")}. Fix the formula, or save anyway if that is intended.`,
         confirmText: "Save anyway", cancelText: "Fix formula",
       });
@@ -5395,7 +5394,7 @@ function ContractFormDialog({
                     </div>
                     {!invoiceEdUnit ? (
                       <p className="mt-1 text-[11px] text-muted-foreground">
-                        Not chosen: per day (hourly-billed contracts and roles with a custom per-hour ED rate show per hour). The invoice page has the same switch.
+                        Not chosen: per day (hourly-billed contracts and designations with a custom per-hour ED rate show per hour). The invoice page has the same switch.
                       </p>
                     ) : null}
                   </Field>
@@ -5408,7 +5407,7 @@ function ContractFormDialog({
                       {
                         on: invoiceMainFillsPosts, set: setInvoiceMainFillsPosts,
                         label: "Main invoice = days × deployment, rest OT",
-                        hint: "Roles on a \"Days minus 4 — 5th Sunday as P\" days choice: the main invoice bills each role's days (26 in a 30-day month) × the number of people deployed, filled from every duty worked there (relievers and marked OT included); only what is left over goes to OT. Invoice only — payroll unchanged.",
+                        hint: "Designations on a \"Days minus 4 — 5th Sunday as P\" days choice: the main invoice bills each designation's days (26 in a 30-day month) × the number of people deployed, filled from every duty worked there (relievers and marked OT included); only what is left over goes to OT. Invoice only — payroll unchanged.",
                       },
                       {
                         on: invoiceWholeEdDayRate, set: setInvoiceWholeEdDayRate,
@@ -5418,7 +5417,7 @@ function ContractFormDialog({
                       {
                         on: invoiceHourlyEdAsDays, set: setInvoiceHourlyEdAsDays,
                         label: "Show a custom per-hour Extra Duty rate as days",
-                        hint: "Roles with a custom per-hour ED rate print ED as days at (hourly rate × shift hours). Same amount.",
+                        hint: "Designations with a custom per-hour ED rate print ED as days at (hourly rate × shift hours). Same amount.",
                       },
                       {
                         on: invoicePerDutyLabel, set: setInvoicePerDutyLabel,
@@ -5477,7 +5476,7 @@ function ContractFormDialog({
                     <span>
                       <span className="text-xs font-semibold">Add billing items missing from the salary to salary employer contributions</span>
                       <span className="block text-[11px] text-muted-foreground">
-                        Every time a role or rate is saved: a billing earning or contribution that is neither in the salary gross nor in its contributions (matched by item — bonus, gratuity, leave, uniform…, not exact name) is added to the salary's employer contributions with its formula. Reliever and management fee stay billing-only; ER ESIC / EPF are added only where the salary deducts the employee's share. On for every client by default.
+                        Every time a designation or rate is saved: a billing earning or contribution that is neither in the salary gross nor in its contributions (matched by item — bonus, gratuity, leave, uniform…, not exact name) is added to the salary's employer contributions with its formula. Reliever and management fee stay billing-only; ER ESIC / EPF are added only where the salary deducts the employee's share. On for every client by default.
                       </span>
                     </span>
                   </label>
@@ -5491,7 +5490,7 @@ function ContractFormDialog({
                       <span>
                         <span className="text-xs font-semibold">Pay and bill by the employee's experience</span>
                         <span className="block text-[11px] text-muted-foreground">
-                          Each post gets two roles: mark one "Regular" and one "Increment" in its role (Rate by experience) and pair them. Attendance then moves automatically to the right role for every day, from the employee's joining date — payroll, invoice and reports follow. Off = every role is paid as entered.
+                          Each post gets two designations: mark one "Regular" and one "Increment" in its editor (Rate by experience) and pair them. Attendance then moves automatically to the right designation for every day, from the employee's joining date — payroll, invoice and reports follow. Off = every designation is paid as entered.
                         </span>
                       </span>
                     </label>
@@ -6031,7 +6030,7 @@ function ResourcesSection({
           </div>
           <div className="overflow-hidden rounded-xl border border-border bg-card" data-resource-list>
             <div className="hidden grid-cols-[minmax(0,2.4fr)_4rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_9.5rem] items-center gap-3 border-b border-border bg-secondary/40 px-4 py-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground md:grid">
-              <span>Role</span>
+              <span>Designation</span>
               <span className="text-right">Qty</span>
               <span className="text-right">Gross</span>
               <span>Salary</span>
@@ -6039,7 +6038,7 @@ function ResourcesSection({
               <span className="text-right">Actions</span>
             </div>
             {resources.length === 0 ? (
-              <div className="px-4 py-8 text-center text-sm text-muted-foreground">No roles yet — add the first resource.</div>
+              <div className="px-4 py-8 text-center text-sm text-muted-foreground">No designations yet — add the first one.</div>
             ) : null}
           {resources.map((r, idx) => {
             const dn = dById.get(r.designationId);
@@ -6055,7 +6054,7 @@ function ResourcesSection({
                   onClick={openRole}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openRole(); } }}
                   className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 transition-colors hover:bg-muted/30 focus-visible:bg-muted/30 focus-visible:outline-none md:grid-cols-[minmax(0,2.4fr)_4rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_9.5rem]"
-                  title={r.id ? "Open the role (full screen)" : "Edit this role"}
+                  title={r.id ? "Open the designation" : "Edit this designation"}
                 >
                   <div className="min-w-0">
                     <div className="flex min-w-0 items-center gap-2">
@@ -6077,7 +6076,7 @@ function ResourcesSection({
                   <div className="hidden md:block">
                     {r.salaryStructure
                       ? <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">Salary structure</span>
-                      : <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300" title="Payroll is blocked for this role until a salary structure is built">No salary structure</span>}
+                      : <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300" title="Payroll is blocked for this designation until a salary structure is built">No salary structure</span>}
                   </div>
                   <div className="hidden text-right font-semibold tabular-nums text-foreground md:block">{fmtRate(dayRates[idx]?.monthly ?? 0)}</div>
                   <div className="flex flex-col items-end gap-1 md:block">
@@ -6123,8 +6122,8 @@ function ResourcesSection({
                               size="sm"
                               variant="ghost"
                               className="h-8 w-8 p-0 text-destructive hover:text-destructive"
-                              onClick={() => {
-                                if (window.confirm(`Delete the "${dn?.name ?? "resource"}" role from this contract? It is removed when you save the contract.`)) onDelete(idx);
+                              onClick={async () => {
+                                if (await confirmAction({ title: `Remove ${dn?.name ?? "this designation"}?`, description: "It is removed from this contract when you save the contract.", confirmText: "Remove", destructive: true })) onDelete(idx);
                               }}
                               aria-label="Delete resource"
                               title="Delete resource"
@@ -6442,7 +6441,7 @@ function LineRuleEditor({
           {canApply
             ? "Applies to this contract only — the amount updates now; payroll and invoices use it after you save the contract."
             : mode === "formula"
-            ? unknown.length ? `Unknown name${unknown.length > 1 ? "s" : ""}: ${unknown.join(", ")} — use a line of this role.` : "Formula is not complete yet."
+            ? unknown.length ? `Unknown name${unknown.length > 1 ? "s" : ""}: ${unknown.join(", ")} — use a line of this designation.` : "Formula is not complete yet."
             : mode === "percentage" ? "Enter a percentage and pick at least one component." : "Enter an amount."}
         </p>
       </div>
@@ -6951,7 +6950,7 @@ function SalaryStructureCard({
 
       {!lines ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-          <div className="text-sm font-semibold text-amber-700 dark:text-amber-300">No salary structure — payroll will not pay this role</div>
+          <div className="text-sm font-semibold text-amber-700 dark:text-amber-300">No salary structure — payroll will not pay this designation</div>
           <p className="max-w-sm text-xs text-muted-foreground">
             Payroll pays only the salary structure; it never uses the billing lines. Press <span className="font-semibold text-foreground">Copy billing to salary</span> to duplicate every billing line here
             (same formulas), then untick what salary should not have, move lines up/down, or press <Edit2 className="inline h-3 w-3" /> to give a line its own formula.
@@ -8460,7 +8459,7 @@ export function ResourceFormDialog({
                 </Select>
               </Field>
               {experienceBand ? (
-                <Field label={experienceBand === "regular" ? "Increment role of this post" : "Regular role of this post"}>
+                <Field label={experienceBand === "regular" ? "Increment designation of this post" : "Regular designation of this post"}>
                   <SearchSelect
                     value={experiencePairDesignationId}
                     onChange={setExperiencePairDesignationId}
@@ -8470,7 +8469,7 @@ export function ResourceFormDialog({
                     emptyText="No designation found."
                   />
                   <p className="mt-1 text-[11px] text-muted-foreground">
-                    Used only when the contract's "Rates by experience" switch is on: attendance moves to the paired role by each employee's joining date.
+                    Used only when the contract's "Rates by experience" switch is on: attendance moves to the paired designation by each employee's joining date.
                   </p>
                 </Field>
               ) : null}
@@ -8479,7 +8478,7 @@ export function ResourceFormDialog({
 
 
           {!isWages && (
-          <Field label="Role">
+          <Field label="Access role">
             <SearchSelect
               value={roleKey || "__none"}
               onChange={(v) => setRoleKey(v === "__none" ? "" : v)}
@@ -8487,7 +8486,7 @@ export function ResourceFormDialog({
                 { value: "__none", label: "— None —" },
                 ...rolesList.map((r) => ({ value: r.key, label: r.name })),
               ]}
-              placeholder="Map to a system role (optional)"
+              placeholder="Access role in Radiant (optional)"
               searchPlaceholder="Search role…"
               emptyText="No role found."
             />
@@ -9112,7 +9111,7 @@ export function ResourceFormDialog({
                   </div>
                 ) : components.every((c) => c.includeInOt === false) ? (
                   <div className="mb-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[11px] text-destructive">
-                    No component is ticked — Extra Duty will pay ₹0 for this role.
+                    No component is ticked — Extra Duty will pay ₹0 for this designation.
                   </div>
                 ) : null}
                 <div className={cn("grid gap-2 sm:grid-cols-3", otBasis !== "components" && "pointer-events-none opacity-40")}>
@@ -9291,7 +9290,7 @@ export function ResourceFormDialog({
                     </p>
                     <label className="flex cursor-pointer items-center gap-2 text-xs">
                       <input type="checkbox" checked={invoiceEdPerHour} onChange={(e) => setInvoiceEdPerHour(e.target.checked)} className="h-4 w-4 accent-accent" />
-                      Show this role's Extra Duty per hour on the invoice
+                      Show this designation's Extra Duty per hour on the invoice
                     </label>
                     <Input
                       className="h-8 text-xs"

@@ -1,3 +1,4 @@
+import { saveFile } from "@/lib/save-file";
 // Case Desk shared data: courts, parties, advocates, clients, states and legal notice templates.
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -313,7 +314,7 @@ export async function downloadNoticePdf(n: NoticeForPdf) {
   y += 5;
   doc.setFont("helvetica", "normal");
   doc.text(ascii(n.signatoryLine), M, y);
-  doc.save(`${n.notice_number}.pdf`);
+  await saveFile(doc.output("blob"), `${n.notice_number}.pdf`);
 }
 
 // ---------------- Shared lists (one cache for the tabs and the page tiles) ----------------

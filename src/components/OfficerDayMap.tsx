@@ -98,13 +98,13 @@ export function OfficerDayMap({ candidateId, date }: { candidateId: string; date
       }
       const img = (u: string | null) => (u ? `<br/><img src="${u}" style="width:160px;border-radius:8px;margin-top:6px"/>` : "");
       if (punch?.check_in_lat != null && punch.check_in_lng != null)
-        dot(punch.check_in_lat, punch.check_in_lng, "#16a34a", "IN", `<b>Logged in ${t(punch.check_in_at)}</b><br/>${punch.check_in_place ?? ""}${img(inUrl)}`);
+        dot(punch.check_in_lat, punch.check_in_lng, "#16a34a", "IN", `<b>Started duty ${t(punch.check_in_at)}</b><br/>${punch.check_in_place ?? ""}${img(inUrl)}`);
       visits.forEach((v, i) => {
         if (v.check_in_lat == null || v.check_in_lng == null) return;
         dot(v.check_in_lat, v.check_in_lng, "#7c3aed", String(v.visit_seq ?? i + 1), `<b>${unitName.get(v.unit_id) ?? "Site"}</b><br/>${t(v.check_in_at)} – ${t(v.check_out_at)}`);
       });
       if (punch?.check_out_lat != null && punch.check_out_lng != null)
-        dot(punch.check_out_lat, punch.check_out_lng, "#dc2626", "OUT", `<b>Logged out ${t(punch.check_out_at)}</b><br/>${punch.check_out_place ?? ""}${img(outUrl)}`);
+        dot(punch.check_out_lat, punch.check_out_lng, "#dc2626", "OUT", `<b>Ended duty ${t(punch.check_out_at)}</b><br/>${punch.check_out_place ?? ""}${img(outUrl)}`);
       if (punch?.last_lat != null && punch.last_lng != null && !punch.check_out_at)
         dot(punch.last_lat, punch.last_lng, "#0284c7", "●", `<b>Last seen ${t(punch.last_seen_at)}</b>`);
       if (pts.length === 1) mapRef.current.setView(pts[0], 16);
@@ -119,7 +119,7 @@ export function OfficerDayMap({ candidateId, date }: { candidateId: string; date
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
         <div className="text-[13px] font-semibold">Location & duties map</div>
         <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
-          <span>🟢 Log in</span><span>🟣 Visits</span><span>🔴 Log out</span><span>🔵 Trail / live</span>
+          <span>🟢 Start duty</span><span>🟣 Visits</span><span>🔴 End duty</span><span>🔵 Trail / live</span>
         </div>
       </div>
       <div className="relative">

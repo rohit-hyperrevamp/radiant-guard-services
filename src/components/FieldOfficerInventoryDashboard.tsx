@@ -163,7 +163,7 @@ export function FieldOfficerInventoryDashboard() {
     return (
       <div className="space-y-4">
         <PageHeader title="Uniform Manager" crumbs={[{ label: "Uniform Manager" }]} />
-        <div className="rounded-[22px] bg-card p-6 text-sm text-muted-foreground">Your employee profile was not found.</div>
+        <div className="rounded-[var(--r-card)] bg-card p-6 text-sm text-muted-foreground">Your employee profile was not found.</div>
       </div>
     );
   }
@@ -201,13 +201,13 @@ export function FieldOfficerInventoryDashboard() {
 
       {/* (a) Stock coming to you */}
       {(incoming.data?.length ?? 0) > 0 && (
-        <section className="rounded-[22px] border-2 border-accent/40 bg-card p-4 sm:p-6">
+        <section className="rounded-[var(--r-card)] border-2 border-accent/40 bg-card p-4 sm:p-6">
           <SectionTitle icon={Truck} title="Stock coming to you" hint="Count it when it arrives, then tap Receive." />
           <div className="space-y-3">
             {incoming.data!.map((t) => {
               const lines = [...(t.inv_transfer_lines ?? [])].sort((a, b) => a.sort_order - b.sort_order);
               return (
-                <div key={t.id} className="flex flex-col gap-3 rounded-[16px] border border-border p-3 sm:flex-row sm:items-center">
+                <div key={t.id} className="flex flex-col gap-3 rounded-[var(--r-inner)] border border-border p-3 sm:flex-row sm:items-center">
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium text-foreground">
                       From {placeName(t.source_type, t.source_id)} · {t.transfer_number}
@@ -244,7 +244,7 @@ export function FieldOfficerInventoryDashboard() {
       </div>
 
       {/* (c) Requests from your guards */}
-      <section className="rounded-[22px] bg-card p-4 sm:p-6">
+      <section className="rounded-[var(--r-card)] bg-card p-4 sm:p-6">
         <SectionTitle icon={Inbox} title="Requests from your guards" />
         {inbox.isLoading ? (
           <div className="h-16 animate-pulse rounded-xl bg-muted" />
@@ -259,7 +259,7 @@ export function FieldOfficerInventoryDashboard() {
               const isGuard = r.requester_type === "guard";
               const reason = REQUEST_REASONS.find((x) => x.value === r.reason)?.label ?? r.reason;
               return (
-                <div key={r.id} className="rounded-[16px] border border-border p-3">
+                <div key={r.id} className="rounded-[var(--r-inner)] border border-border p-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <div className="text-[15px] font-medium text-foreground">{r.requester_name}</div>
                     <div className="text-xs text-muted-foreground">
@@ -335,7 +335,7 @@ export function FieldOfficerInventoryDashboard() {
       </section>
 
       {/* (d) My stock */}
-      <section className="rounded-[22px] bg-card p-4 sm:p-6">
+      <section className="rounded-[var(--r-card)] bg-card p-4 sm:p-6">
         <SectionTitle icon={Package} title="My stock" />
         {myStock.isLoading ? (
           <div className="h-16 animate-pulse rounded-xl bg-muted" />
@@ -364,7 +364,7 @@ export function FieldOfficerInventoryDashboard() {
 
       <Link
         to="/admin/inventory/collections"
-        className="flex items-center justify-between gap-3 rounded-[22px] bg-card px-4 py-4 text-sm font-medium text-foreground hover:bg-secondary/60 sm:px-6"
+        className="flex items-center justify-between gap-3 rounded-[var(--r-card)] bg-card px-4 py-4 text-sm font-medium text-foreground hover:bg-secondary/60 sm:px-6"
       >
         Collect uniform from guards who are leaving
         <ArrowRight className="h-4 w-4 text-accent" />
@@ -482,7 +482,7 @@ function ReceiveDialog({
             const s = state[l.id] ?? { bad: 0, reason: "" };
             const target = s.reason ? transferRejectTarget(s.reason) : null;
             return (
-              <div key={l.id} className="space-y-2 rounded-[16px] border border-border p-3">
+              <div key={l.id} className="space-y-2 rounded-[var(--r-inner)] border border-border p-3">
                 <div className="flex justify-between gap-2 text-sm">
                   <span className="min-w-0 font-medium">{itemLabel(itemMap, l.item_id, l.size_value)}</span>
                   <span className="tabular-nums text-muted-foreground">sent {Number(l.dispatched_qty)}</span>
@@ -623,7 +623,7 @@ function SendBackDialog({
             {stock.map((s) => {
               const k = `${s.item_id}|${s.size_value}`;
               return (
-                <div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[14px] border border-border px-3 py-2">
+                <div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[var(--r-inner)] border border-border px-3 py-2">
                   <div className="min-w-0">
                     <div className="truncate text-sm font-medium">{itemLabel(itemMap, s.item_id, s.size_value)}</div>
                     <div className="text-xs text-muted-foreground">you have {s.qty}</div>

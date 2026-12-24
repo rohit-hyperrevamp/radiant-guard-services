@@ -123,7 +123,7 @@ export function plainDbError(raw: string | null | undefined, what = "record"): s
     return "The server took too long to respond. Please try again in a moment.";
   }
   if (/jwt|session|401/i.test(msg)) {
-    return "Your session has expired. Sign in again, then retry.";
+    return "Your session has expired. Log in to Radiant again, then retry.";
   }
   if (TECHNICAL_HINT.test(msg)) {
     return `Could not save this ${what} because of a system problem. Please try again, or contact support if it keeps happening.`;

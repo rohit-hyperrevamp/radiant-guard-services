@@ -318,7 +318,7 @@ export function MobileDayView(props: {
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"><UserPlus className="h-5 w-5" /></span>
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold">Vacant · {r.designation}</span>
-                    <span className="block text-xs text-muted-foreground">{editable ? "Tap to add the person working here" : "No one posted on this role"}</span>
+                    <span className="block text-xs text-muted-foreground">{editable ? "Tap to add the person working here" : "No one posted on this designation"}</span>
                   </span>
                 </button>
               </li>

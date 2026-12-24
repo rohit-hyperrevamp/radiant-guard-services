@@ -90,8 +90,8 @@ export function ContractHistoryPanel({ unitId, currentId }: { unitId: string; cu
               <th className="px-2 py-1.5 text-left">From</th>
               <th className="px-2 py-1.5 text-left">To</th>
               <th className="px-2 py-1.5 text-left">Status</th>
-              <th className="px-2 py-1.5 text-right">Roles</th>
-              <th className="px-2 py-1.5 text-right">Monthly gross (all roles)</th>
+              <th className="px-2 py-1.5 text-right">Designations</th>
+              <th className="px-2 py-1.5 text-right">Monthly gross (all designations)</th>
             </tr>
           </thead>
           <tbody>
@@ -122,7 +122,7 @@ export function ContractHistoryPanel({ unitId, currentId }: { unitId: string; cu
             <thead className="sticky top-0 bg-secondary text-muted-foreground">
               <tr>
                 <th className="px-2 py-1.5 text-left">Month</th>
-                <th className="px-2 py-1.5 text-left">Role</th>
+                <th className="px-2 py-1.5 text-left">Designation</th>
                 <th className="px-2 py-1.5 text-right">Payslips</th>
                 <th className="px-2 py-1.5 text-right">Duties</th>
                 <th className="px-2 py-1.5 text-right">Extra Duty</th>

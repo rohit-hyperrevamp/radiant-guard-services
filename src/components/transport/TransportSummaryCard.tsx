@@ -28,7 +28,7 @@ export function TransportSummaryCard() {
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 3);
   return (
-    <section aria-label={TRANSPORT.module} className="@container min-w-0 rounded-[var(--r-card,22px)] bg-card p-4 sm:p-5">
+    <section aria-label={TRANSPORT.module} className="@container min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
       <header className="mb-3 flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
           <Car className="h-4 w-4 text-muted-foreground" aria-hidden /> {TRANSPORT.module}

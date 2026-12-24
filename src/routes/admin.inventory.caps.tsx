@@ -51,7 +51,7 @@ function CapsPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Uniform Cap" crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]} icon={Gauge} />
-        <div className="rounded-[22px] bg-card px-5 py-6 text-sm text-muted-foreground">
+        <div className="rounded-[var(--r-card)] bg-card px-5 py-6 text-sm text-muted-foreground">
           You do not have permission to manage inventory caps.
         </div>
       </div>
@@ -365,7 +365,7 @@ function CapsInner({ canEdit }: { canEdit: boolean }) {
 
 function DefaultCard({ icon: Icon, label, cap, onEdit, canEdit }: { icon: React.ComponentType<{ className?: string }>; label: string; cap: Cap | null; onEdit: () => void; canEdit: boolean }) {
   return (
-    <div className="flex items-center gap-4 rounded-[22px] bg-card p-4 sm:p-5">
+    <div className="flex items-center gap-4 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
       <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-accent">
         <Icon className="h-5 w-5" />
       </div>

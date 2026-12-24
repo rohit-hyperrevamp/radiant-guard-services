@@ -2,7 +2,7 @@ import { StripedProgress, StripedSplitBar } from "@/components/charts/ReferenceB
 import { financeProfit, financeLossReason, financeSummaryAmount } from "@/lib/finance-totals";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { TileNumber } from "@/components/TileNumber";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -282,7 +282,7 @@ function CoverageCard({
   const toneTile = totals.tone === "ok" ? undefined : totals.tone;
 
   return (
-    <div className="flex h-full flex-col rounded-[22px] bg-card p-5 sm:p-6" title={eyebrow}>
+    <div className="flex h-full flex-col rounded-[var(--r-card)] bg-card p-5 sm:p-6" title={eyebrow}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-lg font-medium leading-tight text-foreground">{title}</h2>
@@ -419,11 +419,12 @@ function CharterDialog({
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return rows;
     return rankBySearch(rows, q, (r) => [r.unit_name, r.customer_name, r.unit_code]);
-  }, [query, rows]);
+  }, [deferredQuery, rows]);
 
   const paged = usePaged(filtered, `${query}|${rows.length}`);
 
@@ -786,8 +787,9 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
     };
   }, [scopedRows]);
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     const list = q
       ? rankBySearch(scopedRows, q, (r) => [r.unit_name, r.customer_name, r.unit_code])
       : scopedRows;
@@ -802,7 +804,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
       if (a.totals_pending) return 0;
       return dir * (val(a) - val(b)) || unitProfit(b) - unitProfit(a);
     });
-  }, [scopedRows, query, marginSort]);
+  }, [scopedRows, deferredQuery, marginSort]);
 
   const paged = usePaged(
     filtered,
@@ -837,7 +839,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
     );
 
   return (
-    <div className="rounded-[22px] bg-card p-5 sm:p-6">
+    <div className="rounded-[var(--r-card)] bg-card p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-medium leading-tight text-foreground">
@@ -856,7 +858,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
 
       {/* Overview: where the invoice goes (donut, margin in the centre) beside the four totals. */}
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <div className="flex flex-col items-center gap-5 rounded-[20px] bg-muted p-5 sm:flex-row xl:flex-col 2xl:flex-row">
+        <div className="flex flex-col items-center gap-5 rounded-[var(--r-card)] bg-muted p-5 sm:flex-row xl:flex-col 2xl:flex-row">
           <InvoiceDonut
             ready={totals.ready > 0}
             margin={totals.margin}
@@ -951,7 +953,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
           ].map((k) => (
             <div
               key={k.label}
-              className="flex min-w-0 flex-col rounded-[20px] p-4 ring-1 ring-border"
+              className="flex min-w-0 flex-col rounded-[var(--r-card)] p-4 ring-1 ring-border"
               title={summaryExact(k.value, totals.ready)}
             >
               <div className="flex items-center justify-between gap-2">
@@ -1014,7 +1016,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
 
       <div
         ref={tableRef}
-        className="pnl-table mt-4 scroll-mt-4 overflow-x-auto rounded-[20px] border border-border"
+        className="pnl-table mt-4 scroll-mt-4 overflow-x-auto rounded-[var(--r-card)] border border-border"
       >
         <table className="w-full min-w-[760px] text-sm">
           <thead>

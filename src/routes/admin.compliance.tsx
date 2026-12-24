@@ -1,5 +1,6 @@
+import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -182,15 +183,16 @@ function CompliancePage() {
     return map;
   }, [issues]);
 
+  const deferredQ = useDeferredValue(q);
   const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = deferredQ.trim().toLowerCase();
     return issues.filter((i) => {
       if (domain !== "all" && i.domain !== domain) return false;
       if (severity !== "all" && i.severity !== severity) return false;
       if (!needle) return true;
-      return `${i.subject} ${i.check} ${i.detail}`.toLowerCase().includes(needle);
+      return matchesSearch(needle, [i.subject, i.check, i.detail]);
     });
-  }, [issues, domain, severity, q]);
+  }, [issues, domain, severity, deferredQ]);
 
   const grouped = useMemo(() => {
     const map = new Map<DomainKey, ComplianceIssue[]>();
@@ -296,7 +298,7 @@ function CompliancePage() {
             data-panel="true"
             variant="outline"
             onClick={() => setShowExceptions(true)}
-            className="flex h-auto min-h-[88px] w-full items-center justify-start gap-4 whitespace-normal rounded-[var(--r-card,22px)] border-transparent bg-card p-4 text-left transition-all hover:-translate-y-0.5 hover:border-border sm:p-6"
+            className="flex h-auto min-h-[88px] w-full items-center justify-start gap-4 whitespace-normal rounded-[var(--r-card)] border-transparent bg-card p-4 text-left transition-all hover:-translate-y-0.5 hover:border-border sm:p-6"
           >
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-warning/12 text-warning ring-1 ring-inset ring-warning/25">
               <AlertTriangle className="h-5 w-5" />
@@ -506,7 +508,7 @@ function CompliancePage() {
 
           {/* Issue register */}
           {isLoading ? (
-            <div className="rounded-[22px] bg-card p-10 text-center text-xs text-muted-foreground">
+            <div className="rounded-[var(--r-card)] bg-card p-10 text-center text-xs text-muted-foreground">
               Running compliance sweep across all modules…
             </div>
           ) : noResult ? (
@@ -528,7 +530,7 @@ function CompliancePage() {
                 return (
                   <section
                     key={key}
-                    className="overflow-hidden rounded-[22px] bg-card"
+                    className="overflow-hidden rounded-[var(--r-card)] bg-card"
                   >
                     <header className="flex items-center gap-2 border-b border-border/60 bg-background/40 px-3 py-2 sm:px-4">
                       <Icon className="h-4 w-4 text-muted-foreground" />

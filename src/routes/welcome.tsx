@@ -51,7 +51,7 @@ function WelcomePage() {
           </div>
 
           <span className="mt-7 inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">
-            <Sparkles className="h-3 w-3" /> Signed in
+            <Sparkles className="h-3 w-3" /> Logged in
           </span>
 
           <h1 className="mt-5 font-display text-2xl font-bold tracking-tight text-foreground sm:text-2xl">
@@ -59,7 +59,7 @@ function WelcomePage() {
           </h1>
 
           <p className="mt-4 text-base text-muted-foreground sm:text-lg">
-            You're signed in as{" "}
+            You're logged in to Radiant as{" "}
             <span className="font-semibold text-foreground">
               {user ? maskPhone(user.phone) : "—"}
             </span>
@@ -73,7 +73,7 @@ function WelcomePage() {
               className="h-11 rounded-xl border-border bg-background px-6 font-semibold hover:bg-background hover:border-accent hover:text-accent"
             >
               <LogOut className="mr-2 h-4 w-4" />
-              Sign out
+              Log out of Radiant
             </Button>
           </div>
         </div>

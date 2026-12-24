@@ -89,7 +89,7 @@ export function RevisionApprovalSummary({ payload, reason }: { payload: unknown;
           </div>
           <table className="w-full text-sm">
             <thead className="text-xs text-muted-foreground">
-              <tr><th className="py-1 text-left">Role</th><th className="text-right">People</th><th className="text-right">Current / person</th><th className="text-right">Revised / person</th><th className="text-right">Difference</th></tr>
+              <tr><th className="py-1 text-left">Designation</th><th className="text-right">People</th><th className="text-right">Current / person</th><th className="text-right">Revised / person</th><th className="text-right">Difference</th></tr>
             </thead>
             <tbody>
               {roles.map((r) => (
@@ -133,7 +133,7 @@ export function RevisionApprovalSummary({ payload, reason }: { payload: unknown;
           </div>
           {(p.arrears_lines ?? []).length > 0 && (
             <table className="w-full text-xs">
-              <thead className="text-muted-foreground"><tr><th className="py-1 text-left">Client · role</th><th className="text-left">Days</th><th className="text-right">Arrears</th></tr></thead>
+              <thead className="text-muted-foreground"><tr><th className="py-1 text-left">Client · designation</th><th className="text-left">Days</th><th className="text-right">Arrears</th></tr></thead>
               <tbody>{(p.arrears_lines ?? []).map((a, i) => (
                 <tr key={`${a.period_start}-${i}`} className="border-t border-border"><td className="py-1">{a.role}</td><td>{day(a.period_start)} – {day(a.period_end)}</td><td className="text-right font-semibold tabular-nums">{rs(a.amount)}</td></tr>
               ))}</tbody>
@@ -143,7 +143,7 @@ export function RevisionApprovalSummary({ payload, reason }: { payload: unknown;
             <details className="rounded-lg bg-card p-2 text-xs">
               <summary className="cursor-pointer font-medium">Staff — each person's arrears ({(p.pay_arrears_lines ?? []).length})</summary>
               <table className="mt-1 w-full">
-                <thead className="text-muted-foreground"><tr><th className="py-1 text-left">Employee</th><th className="text-left">Role</th><th className="text-left">Days</th><th className="text-right">Gross</th><th className="text-right">Take-home</th></tr></thead>
+                <thead className="text-muted-foreground"><tr><th className="py-1 text-left">Employee</th><th className="text-left">Designation</th><th className="text-left">Days</th><th className="text-right">Gross</th><th className="text-right">Take-home</th></tr></thead>
                 <tbody>{(p.pay_arrears_lines ?? []).map((l, i) => (
                   <tr key={`${l.employee_code}-${i}`} className="border-t border-border"><td className="py-1">{l.employee_code ? `${l.employee_code} · ` : ""}{l.full_name}</td><td>{l.role}</td><td>{day(l.period_start)} – {day(l.period_end)}</td><td className="text-right tabular-nums">{rs(l.amount)}</td><td className="text-right font-semibold tabular-nums">{rs(l.net)}</td></tr>
                 ))}</tbody>

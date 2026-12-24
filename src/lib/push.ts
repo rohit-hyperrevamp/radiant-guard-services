@@ -79,7 +79,7 @@ async function saveTokenForSignedInUser(token: string): Promise<boolean> {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    lastError = "Sign in first, then register this iPhone for push notifications.";
+    lastError = "Log in to Radiant first, then register this iPhone for push notifications.";
     logNativeEvent("push", "token received before signed-in user", {
       tokenSuffix: token.slice(-8),
     });

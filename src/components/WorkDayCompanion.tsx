@@ -270,7 +270,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
           <button
             type="button"
             data-no-pill
-            aria-label="Log in for work"
+            aria-label="Start duty"
             data-topbar-login
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent font-medium text-accent-foreground outline-none transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring",
@@ -282,11 +282,11 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
             ) : (
               <LogIn className="h-4 w-4" />
             )}
-            Log in
+            Start duty
           </button>
         )}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[min(320px,calc(100vw-24px))] rounded-[20px] p-4">
+      <PopoverContent align="end" className="w-[min(320px,calc(100vw-24px))] rounded-[var(--r-card)] p-4">
         {state === "in" ? (
           <div className="space-y-3">
             <div>
@@ -304,7 +304,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
             </div>
             <dl className="grid grid-cols-2 gap-2 text-[12px]">
               <div className="rounded-xl bg-secondary/60 p-2">
-                <dt className="text-muted-foreground">Logged in</dt>
+                <dt className="text-muted-foreground">Duty started</dt>
                 <dd className="mt-0.5 font-medium tabular-nums text-foreground">
                   {punch?.check_in_at ? istTimeLabel(punch.check_in_at) : "—"}
                 </dd>
@@ -330,7 +330,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
               ) : (
                 <LogOut className="h-4 w-4" />
               )}
-              Log out
+              End duty
             </Button>
             <div className="flex items-center justify-between gap-2 text-[12px]">
               <Link
@@ -374,7 +374,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
           </div>
         ) : (
           <div className="space-y-3">
-            <p className="text-[14px] text-foreground">You have not logged in for work today.</p>
+            <p className="text-[14px] text-foreground">You have not started duty today.</p>
             <Button
               className="h-11 w-full rounded-full"
               disabled={sp.loggingIn}
@@ -385,7 +385,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
               ) : (
                 <LogIn className="h-4 w-4" />
               )}
-              Log in now
+              Start duty
             </Button>
           </div>
         )}
@@ -485,7 +485,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
               ) : (
                 <LogOut className="h-4 w-4" />
               )}
-              {officeEnd ? "End duty & log out" : "Log out now"}
+              {officeEnd ? "End duty" : "End duty now"}
             </Button>
           </div>
         </DialogContent>

@@ -1,5 +1,6 @@
+import { matchesSearch } from "@/lib/search-match";
 import { ReopenRequest } from "@/components/ReopenRequest";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowLeft, Boxes, CheckCircle2, RotateCcw, ChevronRight, Download, Eye, FileSpreadsheet, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -30,6 +31,8 @@ import { errorText } from "@/lib/form-copy";
 import { gstinStateCode, isValidGstin } from "@/lib/gstin";
 import { buildTallyVoucherRows, tallyBranchName, writeTallyBillingXlsx } from "@/lib/tally-billing";
 import { writeXlsx } from "@/lib/csv-export";
+import { runExport } from "@/lib/export-progress";
+import { saveWorkbook } from "@/lib/save-file";
 import { misBillingLine } from "@/lib/mis-billing";
 import { guardMisSections, guardMisWorkbook, type GuardMisInput } from "@/lib/guard-mis";
 import {
@@ -123,7 +126,8 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
   const exportClientTally = async (pick: Set<string>) => {
     if (!openClient || !pick.size) return;
     setExporting(true);
-    try {
+    await runExport({ title: `Tally file · ${openClient}` }, async (progress) => {
+      await progress.step("Working out the invoices");
       const list = allCards
         .filter((c) => clientOf(c.bundle) === openClient && pick.has(c.bundle.id))
         .sort((a, b) => a.bundle.sort_order - b.bundle.sort_order || a.bundle.billing_state.localeCompare(b.bundle.billing_state)
@@ -136,11 +140,12 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
         if (open.length) groups.push({ bundle: c.bundle, ids: open, invoiceNo: null });
       }
       const allIds = Array.from(new Set(groups.flatMap((g) => g.ids)));
-      if (!allIds.length) { toast.info("No sites of this client this month"); return; }
+      if (!allIds.length) { toast.info("No sites of this client this month"); return false; }
       const calc = await loadBundleCalc(allIds, periods.periods);
       const rows: Record<string, unknown>[] = [];
       let vouchers = 0, drafts = 0;
-      for (const g of groups) {
+      for (const [i, g] of groups.entries()) {
+        await progress.step("Adding invoices", { done: i, total: groups.length });
         const built = buildBundleInvoice({ bundle: g.bundle, ids: g.ids, calc, periods: periods.periods, org: orgQ.data ?? null, issued: !!g.invoiceNo, otBillsSeparately: otSeparate(g.bundle) });
         if (!built.lines.length) continue;
         const issuedOn = [...(finalsQ.data?.values() ?? [])].find((f) => g.invoiceNo && f.invoice_no === g.invoiceNo)?.invoice_date ?? null;
@@ -148,14 +153,12 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
         rows.push(...bundleTallyRows({ bundle: g.bundle, built, org: orgQ.data ?? null, invoiceNo: g.invoiceNo, invoiceDate: issuedOn }));
         vouchers += 1; if (!g.invoiceNo) drafts += 1;
       }
-      if (!rows.length) { toast.info("Nothing to export"); return; }
+      if (!rows.length) { toast.info("Nothing to export"); return false; }
+      await progress.step("Saving the file");
       await writeTallyBillingXlsx(`Tally Billing_${openClient}_${MONTHS[monthIdx]} ${year}`, rows);
-      toast.success(`${vouchers} invoice${vouchers === 1 ? "" : "s"} exported state by state${drafts ? ` (${drafts} not generated yet — voucher "DRAFT")` : ""}`);
-    } catch (e) {
-      toast.error(errorText(e, "Could not export the Tally file"));
-    } finally {
-      setExporting(false);
-    }
+      return `${vouchers} invoice${vouchers === 1 ? "" : "s"}, state by state${drafts ? ` (${drafts} not generated yet — voucher "DRAFT")` : ""}`;
+    });
+    setExporting(false);
   };
 
   /**
@@ -167,7 +170,8 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
   const exportClientMis = async (pick: Set<string>) => {
     if (!openClient || !pick.size) return;
     setExporting(true);
-    try {
+    await runExport({ title: `MIS · ${openClient}` }, async (progress) => {
+      await progress.step("Working out the invoices");
       const groups: { bundle: InvoiceBundle; ids: string[]; invoiceNo: string | null }[] = [];
       for (const c of tallyCards.filter((x) => pick.has(x.bundle.id))) {
         for (const no of c.sum.invoiceNos) groups.push({ bundle: c.bundle, ids: c.sites.filter((x) => x.invoiceNo === no).map((x) => x.unitId), invoiceNo: no });
@@ -175,12 +179,13 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
         if (open.length) groups.push({ bundle: c.bundle, ids: open, invoiceNo: null });
       }
       const allIds = Array.from(new Set(groups.flatMap((g) => g.ids)));
-      if (!allIds.length) { toast.info("No sites of this client this month"); return; }
+      if (!allIds.length) { toast.info("No sites of this client this month"); return false; }
       const calc = await loadBundleCalc(allIds, periods.periods);
       const finals = [...(finalsQ.data?.values() ?? [])];
       const inputs: GuardMisInput[] = [];
       let invoices = 0, drafts = 0, billed = 0;
-      for (const g of groups) {
+      for (const [i, g] of groups.entries()) {
+        await progress.step("Adding invoices", { done: i, total: groups.length });
         const built = buildBundleInvoice({ bundle: g.bundle, ids: g.ids, calc, periods: periods.periods, org: orgQ.data ?? null, issued: !!g.invoiceNo, otBillsSeparately: otSeparate(g.bundle) });
         if (!built.lines.length) continue;
         const issuedOn = g.invoiceNo ? finals.find((f) => f.invoice_no === g.invoiceNo)?.invoice_date ?? "" : "";
@@ -188,7 +193,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
         invoices += 1; billed += built.taxable; if (!g.invoiceNo) drafts += 1;
       }
       const sections = guardMisSections(inputs);
-      if (!sections.length) { toast.info("Nothing to export"); return; }
+      if (!sections.length) { toast.info("Nothing to export"); return false; }
       const guards = sections.reduce((t, s) => t + s.lines.filter((l) => l.candidateId).length, 0);
       const listed = sections.reduce((t, s) => t + s.lines.reduce((x, l) => x + l.amount + l.otAmount, 0), 0);
       // The guard lines must add up to the invoices — never hand the client a sheet that does not.
@@ -196,18 +201,16 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
       const XLSX = await import("xlsx-js-style");
       const brand = String(orgQ.data?.company_name || "Radiant").trim().split(/\s+/)[0];
       const wb = guardMisWorkbook(XLSX, { client: openClient, entity: brand[0].toUpperCase() + brand.slice(1).toLowerCase(), inputs });
-      XLSX.writeFile(wb, `MIS_${openClient}_${MONTHS[monthIdx]} ${year}.xlsx`);
-      toast.success(`MIS exported: ${guards} guard line${guards === 1 ? "" : "s"} on ${invoices} invoice${invoices === 1 ? "" : "s"}${drafts ? ` (${drafts} not generated yet — "DRAFT")` : ""}`);
-    } catch (e) {
-      toast.error(errorText(e, "Could not export the MIS file"));
-    } finally {
-      setExporting(false);
-    }
+      await progress.step("Saving the file");
+      await saveWorkbook(XLSX, wb, `MIS_${openClient}_${MONTHS[monthIdx]} ${year}.xlsx`);
+      return `${guards} guard line${guards === 1 ? "" : "s"} on ${invoices} invoice${invoices === 1 ? "" : "s"}${drafts ? ` (${drafts} not generated yet — "DRAFT")` : ""}`;
+    });
+    setExporting(false);
   };
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-[22px] bg-card px-4 py-3">
+      <div className="flex flex-wrap items-center gap-2 rounded-[var(--r-card)] bg-card px-4 py-3">
         {openClient ? (
           <Button size="sm" variant="ghost" onClick={() => { setClient(null); setQ(""); }}><ArrowLeft className="mr-1 h-4 w-4" /> All clients</Button>
         ) : <Layers className="h-5 w-5 text-[var(--page,theme(colors.blue.500))]" />}
@@ -241,12 +244,12 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-2 rounded-[22px] bg-card px-5 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
+        <div className="flex items-center gap-2 rounded-[var(--r-card)] bg-card px-5 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
       ) : bundlesQ.error ? (
-        <div className="rounded-[22px] bg-card px-5 py-10 text-sm text-destructive">{errorText(bundlesQ.error, "Could not load bundles")}</div>
+        <div className="rounded-[var(--r-card)] bg-card px-5 py-10 text-sm text-destructive">{errorText(bundlesQ.error, "Could not load bundles")}</div>
       ) : !openClient ? (
         clients.length === 0 ? (
-          <div className="rounded-[22px] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No bundled clients yet{canEdit ? " — press New bundle to club sites onto one invoice." : "."}</div>
+          <div className="rounded-[var(--r-card)] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No bundled clients yet{canEdit ? " — press New bundle to club sites onto one invoice." : "."}</div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {clients.map((c) => {
@@ -254,7 +257,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
               const pct = (n: number) => (live ? `${(n / live) * 100}%` : "0%");
               return (
                 <button key={c.name} type="button" data-bundle-client onClick={() => { setClient(c.name); setQ(""); }}
-                  className="flex flex-col gap-3 rounded-[22px] bg-card p-5 text-left transition hover:ring-2 hover:ring-[var(--page,theme(colors.blue.500))]/40">
+                  className="flex flex-col gap-3 rounded-[var(--r-card)] bg-card p-5 text-left transition hover:ring-2 hover:ring-[var(--page,theme(colors.blue.500))]/40">
                   <div className="flex items-center gap-3">
                     <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[var(--page,theme(colors.blue.500))]/15 text-base font-bold text-[var(--page,theme(colors.blue.600))]">{c.name.slice(0, 1)}</div>
                     <div className="min-w-0 flex-1">
@@ -275,7 +278,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           </div>
         )
       ) : cards.length === 0 ? (
-        <div className="rounded-[22px] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No invoice matches this search.</div>
+        <div className="rounded-[var(--r-card)] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No invoice matches this search.</div>
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {cards.map(({ bundle, sites, sum }) => (
@@ -365,7 +368,7 @@ function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenera
   const readyIds = sites.filter((s) => s.state === "ready").map((s) => s.unitId);
   const stageLabel = { empty: "No sites this month", pending: "Waiting on attendance", ready: "Ready to generate", partial: "Partly invoiced", done: "Invoiced" }[sum.stage];
   return (
-    <div className="flex flex-col gap-3 rounded-[22px] bg-card p-4" data-bundle-card>
+    <div className="flex flex-col gap-3 rounded-[var(--r-card)] bg-card p-4" data-bundle-card>
       <div className="flex items-start gap-3">
         <div className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl", isOt ? "bg-orange-500/15 text-orange-600" : "bg-[var(--page,theme(colors.blue.500))]/15 text-[var(--page,theme(colors.blue.600))]")}><Boxes className="h-5 w-5" /></div>
         <div className="min-w-0 flex-1">
@@ -739,14 +742,18 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
 
   const downloadAnnexure = async () => {
     if (!built) return;
-    const rows = bundleAnnexureRows({ bundle, lines: built.lines, supplierGstin: built.supplier?.gstin ?? orgQ.data?.company_gstin ?? "", invoiceNo: invoiceNo ?? "", invoiceDate: dmy(issuedDate), intraState: built.intra });
-    const columns = Object.keys(rows[0] ?? {}).map((k) => ({ key: k, header: k }));
-    await writeXlsx({ filename: `Annexure_${invoiceNo ?? bundle.name}`, rows, columns });
+    await runExport({ title: "Site-wise annexure" }, async (progress) => {
+      const rows = bundleAnnexureRows({ bundle, lines: built.lines, supplierGstin: built.supplier?.gstin ?? orgQ.data?.company_gstin ?? "", invoiceNo: invoiceNo ?? "", invoiceDate: dmy(issuedDate), intraState: built.intra });
+      const columns = Object.keys(rows[0] ?? {}).map((k) => ({ key: k, header: k }));
+      await writeXlsx({ filename: `Annexure_${invoiceNo ?? bundle.name}`, rows, columns }, progress);
+    });
   };
   const downloadTally = async () => {
     if (!built || !built.lines.length) return;
-    const rows = bundleTallyRows({ bundle, built, org: orgQ.data ?? null, invoiceNo: invoiceNo ?? null, invoiceDate: issuedDate });
-    await writeTallyBillingXlsx(`Tally Billing_${invoiceNo ?? `${bundle.name} DRAFT`}`, rows);
+    await runExport({ title: "Tally file" }, () => {
+      const rows = bundleTallyRows({ bundle, built, org: orgQ.data ?? null, invoiceNo: invoiceNo ?? null, invoiceDate: issuedDate });
+      return writeTallyBillingXlsx(`Tally Billing_${invoiceNo ?? `${bundle.name} DRAFT`}`, rows);
+    });
   };
   const tallied = useRef(false);
   useEffect(() => {
@@ -883,14 +890,15 @@ function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose 
     return m;
   }, [bundles, bundle?.id]);
   const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
+  const deferredQ = useDeferredValue(q);
   const candidates = useMemo(() => {
-    const term = q.trim().toLowerCase();
+    const term = deferredQ.trim().toLowerCase();
     if (!term) return [];
     return allUnits
       .filter((u) => !members.includes(u.id) && norm(u.billing_state) === norm(form.billing_state))
-      .filter((u) => `${u.code} ${u.name} ${u.customer_name}`.toLowerCase().includes(term))
+      .filter((u) => matchesSearch(term, [u.code, u.name, u.customer_name]))
       .slice(0, 30);
-  }, [q, allUnits, members, form.billing_state]);
+  }, [deferredQ, allUnits, members, form.billing_state]);
   const states = useMemo(() => Array.from(new Set(allUnits.map((u) => (u.billing_state ?? "").trim()).filter(Boolean))).sort(), [allUnits]);
   const gstOk = !form.client_gstin.trim() || isValidGstin(form.client_gstin);
   const valid = form.client_group.trim() && form.name.trim() && form.billing_state.trim() && gstOk;

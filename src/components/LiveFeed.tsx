@@ -56,7 +56,7 @@ export function LiveFeed({ className }: { className?: string }) {
     <aside
 
       className={cn(
-        "flex h-fit max-h-[520px] flex-col overflow-hidden rounded-[22px] bg-card",
+        "flex h-fit max-h-[520px] flex-col overflow-hidden rounded-[var(--r-card)] bg-card",
         className,
       )}
     >

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, Download, Lock, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -194,14 +194,15 @@ export function HeldPayRegister({
     );
     return c;
   }, [filtered]);
+  const deferredQ = useDeferredValue(q);
   const shown = useMemo(
     () =>
       rankBySearch(
         filtered.filter((l) => inTab(l, tab)),
-        q,
+        deferredQ,
         (l) => [l.employeeCode, l.name, l.unitCode, l.unitName, l.line, l.category],
       ),
-    [filtered, tab, q],
+    [filtered, tab, deferredQ],
   );
   const totals = heldPayTotals(shown);
   const over = filtered.filter((l) => l.overpaid > 0);
@@ -382,7 +383,7 @@ export function HeldPayRegister({
                         ? error
                         : lines.length
                           ? "Nothing matches these filters."
-                          : "No allowance payable yet — it appears once payroll is processed for a role whose salary structure has a quarterly, half-yearly or yearly line."}
+                          : "No allowance payable yet — it appears once payroll is processed for a designation whose salary structure has a quarterly, half-yearly or yearly line."}
                   </td>
                 </tr>
               )}
@@ -567,7 +568,7 @@ export function EmployeeHeldPay({
 
 export function HeldPayLocked() {
   return (
-    <section className="flex min-w-0 items-start gap-3 rounded-[22px] bg-card p-5">
+    <section className="flex min-w-0 items-start gap-3 rounded-[var(--r-card)] bg-card p-5">
       <Lock className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
       <div className="min-w-0">
         <h2 className="text-base font-medium">Allowance payable is for Leadership</h2>

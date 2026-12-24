@@ -1,7 +1,7 @@
 import { todayIST } from "@/lib/contract-renewals";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { CalendarClock, ChevronDown, Download, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
@@ -310,8 +310,9 @@ function CaseDesk() {
       return m;
     },
   });
+  const deferredQ = useDeferredValue(q);
   const rows = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = deferredQ.trim().toLowerCase();
     const PR: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
     const out = (casesQ.data ?? []).filter(
       (c) =>
@@ -358,7 +359,7 @@ function CaseDesk() {
     else if (sort === "created") out.sort((a, b) => b.created_at.localeCompare(a.created_at));
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [casesQ.data, status, prio, type, q, lk.data, upcoming, sort, stateF, courtF, partyF, refQ, attention, histQ.data]);
+  }, [casesQ.data, status, prio, type, deferredQ, lk.data, upcoming, sort, stateF, courtF, partyF, refQ, attention, histQ.data]);
   const uniq = (xs: (string | null | undefined)[]) =>
     Array.from(new Set(xs.filter(Boolean) as string[])).sort((a, b) => a.localeCompare(b));
   const stateCounts = useMemo(() => {
@@ -695,7 +696,7 @@ function CaseDesk() {
               )}
             </div>
             {moreOpen && (
-              <div className="grid gap-2 rounded-[18px] bg-secondary/50 p-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-2 rounded-[var(--r-card)] bg-secondary/50 p-3 sm:grid-cols-2 lg:grid-cols-3">
                 <SearchSelect
                   value={type}
                   onChange={setType}

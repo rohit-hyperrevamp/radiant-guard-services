@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Building2, ChevronLeft, ChevronRight, MapPinned, Search } from "lucide-react";
@@ -156,17 +156,18 @@ export function OperationsClientLocations({ data }: { data?: OperationsOverviewD
   const [page, setPage] = useState(0);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
+  const deferredSearch = useDeferredValue(search);
   const rows = useMemo(() => {
     const groups = new Map<string, number>();
     for (const item of data?.locations ?? []) {
       const key = mode === "city" ? item.city : item.state;
       groups.set(key, (groups.get(key) ?? 0) + 1);
     }
-    const tokens = search.trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const tokens = deferredSearch.trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
     return Array.from(groups, ([label, count]) => ({ label, count }))
       .filter((row) => tokens.length === 0 || tokens.every((t) => row.label.toLowerCase().includes(t)))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [data, mode, search]);
+  }, [data, mode, deferredSearch]);
 
   const groupClients = useMemo(() => {
     if (!openGroup) return [];
@@ -181,7 +182,7 @@ export function OperationsClientLocations({ data }: { data?: OperationsOverviewD
   const max = rows[0]?.count ?? 1;
 
   return (
-    <section className="rounded-[var(--r-card,22px)] bg-card">
+    <section className="rounded-[var(--r-card)] bg-card">
       <header className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-5">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">Client footprint</div>
@@ -282,7 +283,7 @@ export function VisitInsightTile({ kind, items }: { kind: "most" | "least"; item
     <Link
       to="/admin/field-sense"
       search={{ range: "this_month", highlight: kind }}
-      className={`group relative flex h-[124px] min-w-0 flex-col overflow-hidden rounded-2xl border border-border/40 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:h-[172px] sm:rounded-[26px] sm:p-5 ${most ? "bg-emerald-100/80 dark:bg-emerald-500/15" : "bg-amber-100/80 dark:bg-amber-500/15"}`}
+      className={`group relative flex h-[124px] min-w-0 flex-col overflow-hidden rounded-2xl border border-border/40 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:h-[172px] sm:rounded-[var(--r-outer)] sm:p-5 ${most ? "bg-emerald-100/80 dark:bg-emerald-500/15" : "bg-amber-100/80 dark:bg-amber-500/15"}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div>

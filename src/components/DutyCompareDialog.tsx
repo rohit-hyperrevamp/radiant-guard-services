@@ -182,7 +182,7 @@ export function DutyCompareDialog({
             </p>
           </header>
 
-          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Role">
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Designation">
             {[
               { key: "all", label: "All", count: total.people || total.actualPeople, off: false },
               ...rows.map((r) => ({
@@ -290,7 +290,7 @@ export function DutyCompareDialog({
             </p>
             {list.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border/60 px-3 py-4 text-center text-xs text-muted-foreground">
-                {loading ? "Loading…" : "No attendance for this role yet."}
+                {loading ? "Loading…" : "No attendance for this designation yet."}
               </p>
             ) : (
               <div className="overflow-x-auto rounded-xl border border-border/60">
@@ -298,7 +298,7 @@ export function DutyCompareDialog({
                   <thead>
                     <tr className="border-b border-border/60 text-[10px] uppercase tracking-wide text-muted-foreground">
                       <th className="px-3 py-2 text-left font-medium">Employee</th>
-                      {isAll && <th className="px-2 py-2 text-left font-medium">Role</th>}
+                      {isAll && <th className="px-2 py-2 text-left font-medium">Designation</th>}
                       <th className="px-2 py-2 text-right font-medium">Duties</th>
                       <th className="px-2 py-2 text-right font-medium">Standard</th>
                       <th className="px-2 py-2 text-right font-medium">Difference</th>
@@ -312,7 +312,7 @@ export function DutyCompareDialog({
                           {p.name}
                         </td>
                         {isAll && (
-                          <td data-label="Role" className="px-2 py-1.5 text-muted-foreground">
+                          <td data-label="Designation" className="px-2 py-1.5 text-muted-foreground">
                             {p.designationName}
                           </td>
                         )}
@@ -372,7 +372,7 @@ function BreakdownTable({
   if (!rows.length) {
     return (
       <p className="rounded-xl border border-dashed border-border/60 px-3 py-4 text-center text-xs text-muted-foreground">
-        This role has no billing lines on the contract.
+        This designation has no billing lines on the contract.
       </p>
     );
   }

@@ -211,11 +211,11 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
           {/* 3 · Role from the contract */}
           {person && site && !changingSite && (
             <section className="space-y-2">
-              <Label n={3} text="Work as (roles on this site's contract)" />
+              <Label n={3} text="Work as (designations on this site's contract)" />
               {rolesQ.isLoading ? (
                 <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Reading the contract…</p>
               ) : roles.length === 0 ? (
-                <p className="rounded-xl bg-warning/10 p-3 text-sm text-warning">This site has no active contract role you can assign to. Change the site.</p>
+                <p className="rounded-xl bg-warning/10 p-3 text-sm text-warning">This site has no active contract designation you can assign to. Change the site.</p>
               ) : (
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {roles.map((r) => (

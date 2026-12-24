@@ -2,7 +2,7 @@ import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
 import { evaluateExpression, validateExpression } from "@/lib/formula-engine";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { TrendingUp, Download, Edit2, Plus, Search, Trash2, ChevronLeft, ChevronsUpDown, Check } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -178,8 +178,9 @@ function AdditionList() {
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | Status>("active");
 
+  const deferredQ = useDeferredValue(q);
   const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = deferredQ.trim().toLowerCase();
     return items.filter((i) => {
       if (statusFilter !== "all" && i.status !== statusFilter) return false;
       if (!s) return true;
@@ -189,7 +190,7 @@ function AdditionList() {
         matchesSearch(s, [i.addition_name, emp?.full_name, emp?.employee_code, type?.name])
       );
     });
-  }, [items, q, statusFilter, empMap, typeMap]);
+  }, [items, deferredQ, statusFilter, empMap, typeMap]);
 
   const deleteMut = useMutation({
     mutationFn: async (id: string) => {
@@ -329,9 +330,9 @@ function AdditionList() {
                     <td className="px-5 py-3 text-right tabular-nums">{i.installments}</td>
                     <td className="px-5 py-3">
                       <span className={
-                        i.status === "active" ? "rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800"
-                        : i.status === "paused" ? "rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800"
-                        : i.status === "completed" ? "rounded-md bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800"
+                        i.status === "active" ? "rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300"
+                        : i.status === "paused" ? "rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300"
+                        : i.status === "completed" ? "rounded-md bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:text-sky-300"
                         : "rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground"
                       }>{i.status}</span>
                     </td>
@@ -397,18 +398,17 @@ function EmployeeMultiCombobox({
     }
     return `${value.length} employees selected`;
   }, [value, employees, placeholder]);
+  const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     const sel = employees.filter((e) => value.includes(e.id));
     if (!q) return [...sel, ...employees.filter((e) => !value.includes(e.id)).slice(0, 200)];
     const exact = employees.filter((e) => e.employee_code.toLowerCase() === q);
     const rest = employees.filter((e) =>
-      e.employee_code.toLowerCase() !== q && (
-      matchesSearch(q, [e.full_name, e.employee_code]) ||
-      (e.mobile && e.mobile.includes(q)))
+      e.employee_code.toLowerCase() !== q && matchesSearch(q, [e.full_name, e.employee_code, e.mobile])
     );
     return [...exact, ...rest].slice(0, 200);
-  }, [employees, search, value]);
+  }, [employees, deferredSearch, value]);
   const toggle = (id: string) => {
     const next = new Set(value);
     if (next.has(id)) next.delete(id); else next.add(id);

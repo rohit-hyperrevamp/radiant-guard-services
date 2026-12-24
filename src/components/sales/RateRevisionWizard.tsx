@@ -7,7 +7,8 @@
 //    → 4 Review & send. Sends from Radiant's company email when it is set up, else from the rep's own email
 //    (attachments downloaded, email app opened), then records it (crm_rate_revision_send) — the journey moves to
 //    "Did the client accept?".
-import { useMemo, useState } from "react";
+import { matchesSearch } from "@/lib/search-match";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   CheckCircle2,
@@ -49,6 +50,8 @@ import {
   type RoleCompare,
 } from "@/lib/rate-revision-compare";
 import { rateComparisonPdf } from "@/lib/rate-revision-pdf";
+import { runExport } from "@/lib/export-progress";
+import { saveFile } from "@/lib/save-file";
 import { sendRateRevisionEmail } from "@/lib/rate-revision-email.functions";
 import { errorText } from "@/lib/form-copy";
 import { inr } from "@/lib/crm";
@@ -104,17 +107,6 @@ const longDate = (iso: string) =>
         timeZone: "UTC",
       })
     : "";
-function downloadBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
 /** Step after leadership allows: revise each role (old rate already filled in), then go on to send. */
 export function ReviseRatesDialog({
   roles,
@@ -142,8 +134,8 @@ export function ReviseRatesDialog({
         <DialogHeader>
           <DialogTitle>Revise the rates · {clientName}</DialogTitle>
           <DialogDescription>
-            Pick a role — its present rate is copied in. Change what is being revised (billing and
-            salary) and save. Do this for every role that changes, then send it to the client.
+            Pick a designation — its present rate is copied in. Change what is being revised (billing and
+            salary) and save. Do this for every designation that changes, then send it to the client.
           </DialogDescription>
         </DialogHeader>
         <ul className="grid gap-2 sm:grid-cols-2">
@@ -198,7 +190,7 @@ export function ReviseRatesDialog({
         ) : null}
         <DialogFooter className="items-center gap-2 sm:justify-between">
           <span className="text-xs text-muted-foreground">
-            {drafted} of {roles.length} {roles.length === 1 ? "role" : "roles"} revised
+            {drafted} of {roles.length} {roles.length === 1 ? "designation" : "designations"} revised
           </span>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>
@@ -298,15 +290,14 @@ export function SendToClientWizard({
     else next.add(id);
     setPicked(next);
   };
+  const deferredPeopleQuery = useDeferredValue(peopleQuery);
   const shownPeople = useMemo(() => {
-    const q = peopleQuery.trim().toLowerCase();
+    const q = deferredPeopleQuery.trim().toLowerCase();
     const list = q
-      ? people.filter((p) =>
-          `${p.full_name} ${p.department} ${p.role_key}`.toLowerCase().includes(q),
-        )
+      ? people.filter((p) => matchesSearch(q, [p.full_name, p.department, p.role_key]))
       : people.filter((p) => p.default_pick || chosen.has(p.candidate_id));
     return list.slice(0, 80);
-  }, [people, peopleQuery, chosen]);
+  }, [people, deferredPeopleQuery, chosen]);
 
   const to = parseEmails(toText);
   const cc = parseEmails(ccText);
@@ -376,16 +367,11 @@ export function SendToClientWizard({
     if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
   };
   const comparisonFileName = `Rate comparison - ${safeName(client)} - from ${from || "date"}.pdf`;
-  const previewPdf = async () => {
-    try {
-      downloadBlob(
-        await rateComparisonPdf({ client, contractCode, effectiveFrom: from, roles }),
-        comparisonFileName,
-      );
-    } catch (e) {
-      toast.error(errorText(e, "Could not make the PDF"));
-    }
-  };
+  const previewPdf = () =>
+    runExport({ title: "Rate comparison" }, async (progress) => {
+      await progress.step("Making the PDF");
+      await saveFile(await rateComparisonPdf({ client, contractCode, effectiveFrom: from, roles }), comparisonFileName);
+    });
 
   const record = async (comparison: string, delivery: "radiant" | "own_mail", messageId = "") =>
     (await db.rpc("crm_rate_revision_send", {
@@ -480,7 +466,7 @@ export function SendToClientWizard({
               <Button
                 variant="outline"
                 className="w-full justify-start"
-                onClick={() => downloadBlob(ownMail.blob, ownMail.fileName)}
+                onClick={() => void saveFile(ownMail.blob, ownMail.fileName)}
               >
                 <Download className="mr-1.5 h-4 w-4" /> {ownMail.fileName}
               </Button>
@@ -899,7 +885,7 @@ export function SendToClientWizard({
                 <dt className="text-muted-foreground">Attachments</dt>
                 <dd>
                   <div>
-                    Rate comparison (PDF) — {roles.length} {roles.length === 1 ? "role" : "roles"},{" "}
+                    Rate comparison (PDF) — {roles.length} {roles.length === 1 ? "designation" : "designations"},{" "}
                     {inr(t.current)} → {inr(t.revised)} / month
                   </div>
                   {notices.map((n) => (

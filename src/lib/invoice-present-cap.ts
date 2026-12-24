@@ -62,7 +62,7 @@ export function allocateInvoicePresent(inputs: readonly InvoiceCapInput[]) {
     if (!Number.isFinite(input.cap) || input.cap < 0) throw new Error("Invalid invoice Present limit");
     const previous = remaining.get(input.pool);
     if (previous != null && previous !== roundDutyDays(input.cap)) {
-      throw new Error("Conflicting Billing Days in the same invoice role");
+      throw new Error("Conflicting Billing Days for the same invoice designation");
     }
     remaining.set(input.pool, roundDutyDays(input.cap));
   }

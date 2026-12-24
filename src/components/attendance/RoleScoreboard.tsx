@@ -40,7 +40,7 @@ export function RoleScoreboard({ rows }: { rows: readonly RoleScoreRow[] }) {
   // On the body: page wrappers scroll/clip, which stops "sticky" from working. Below pop-ups (z-50).
   const board = (
     <div className="pointer-events-none fixed inset-x-24 bottom-4 z-40 flex justify-center print:hidden max-md:hidden lg:left-72">
-      <div data-role-scoreboard data-glass="pill" className="pointer-events-auto relative flex max-w-full items-stretch gap-1 rounded-[20px] p-1.5 shadow-lg">
+      <div data-role-scoreboard data-glass="pill" className="pointer-events-auto relative flex max-w-full items-stretch gap-1 rounded-[var(--r-card)] p-1.5 shadow-lg">
         {open && (
           <div className="flex min-w-0 gap-1 overflow-x-auto">
             {roles.map((r) => (
@@ -59,12 +59,12 @@ export function RoleScoreboard({ rows }: { rows: readonly RoleScoreRow[] }) {
             ))}
           </div>
         )}
-        <button type="button" data-no-pill data-panel="true" onClick={toggle} aria-expanded={open} aria-label={open ? "Hide duties by role" : "Show duties by role"}
+        <button type="button" data-no-pill data-panel="true" onClick={toggle} aria-expanded={open} aria-label={open ? "Hide duties by designation" : "Show duties by designation"}
           className="flex shrink-0 items-center gap-2.5 rounded-2xl bg-card px-3 py-2 text-left text-foreground hover:bg-secondary">
           <Users className="h-4 w-4 text-muted-foreground" />
           <span>
             <span className="block text-xs font-medium">Total {fmt(total)} duties</span>
-            <span className="block text-[11px] tabular-nums text-muted-foreground">{people} people · {roles.length} roles</span>
+            <span className="block text-[11px] tabular-nums text-muted-foreground">{people} people · {roles.length} designations</span>
           </span>
           <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", !open && "rotate-180")} />
         </button>

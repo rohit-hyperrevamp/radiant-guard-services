@@ -108,7 +108,7 @@ export function RegisterCard({
   }
 
   return (
-    <section className={cn("min-w-0 rounded-[22px] bg-card p-4 sm:p-6", className)}>
+    <section className={cn("min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-6", className)}>
       {(title || subtitle || actions) && (
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -126,7 +126,7 @@ export function RegisterCard({
           {count != null && <span className="ml-auto text-[13px] tabular-nums text-muted-foreground">{count}</span>}
         </div>
       )}
-      <div className="register-list mt-4 min-w-0 overflow-x-auto rounded-[20px] border border-border bg-muted">{children}</div>
+      <div className="register-list mt-4 min-w-0 overflow-x-auto rounded-[var(--r-card)] border border-border bg-muted">{children}</div>
     </section>
   );
 }

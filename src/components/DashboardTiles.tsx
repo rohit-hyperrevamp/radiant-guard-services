@@ -49,7 +49,7 @@ export function DashTile({
     tone !== "glass" ? (
       <span aria-hidden className="pointer-events-none absolute inset-0">
         <span className="absolute -right-12 -top-14 h-44 w-44 rounded-full bg-gradient-to-br from-white/25 via-white/5 to-transparent" />
-        <span className="absolute right-10 top-12 h-24 w-24 rotate-12 rounded-[26px] bg-gradient-to-br from-white/20 to-white/[0.03]" />
+        <span className="absolute right-10 top-12 h-24 w-24 rotate-12 rounded-[var(--r-outer)] bg-gradient-to-br from-white/20 to-white/[0.03]" />
       </span>
     ) : null;
   if (to)

@@ -12,6 +12,7 @@ import { OffboardingDocuments } from "@/components/OffboardingDocuments";
 import { AssetsHeld } from "@/components/assets/AssetsHeld";
 import { EmployeeHeldPay } from "@/components/HeldPay";
 import { EmployeeOwedToUs } from "@/components/OwedToUs";
+import { saveFile } from "@/lib/save-file";
 import { employeeLetterFields } from "@/lib/employment-letters";
 import { DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
@@ -3024,15 +3025,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           const blob = new Blob([JSON.stringify(enriched, null, 2)], {
             type: "application/json;charset=utf-8;",
           });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
           const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-          a.href = url;
-          a.download = `${prefix}-full-${stamp}.json`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
+          await saveFile(blob, `${prefix}-full-${stamp}.json`);
         } else {
           // full-csv: union of all keys, flatten objects to JSON strings
           const keySet = new Set<string>();
@@ -3053,7 +3047,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         entityType: "candidate",
         entityLabel: `${sourceRows.length} ${prefix} (${kind})`,
       });
-      toast.success(`Exported ${sourceRows.length} ${prefix}`);
+      // CSV kinds only open the export chooser here; its progress card reports the result.
+      if (kind === "full-json") toast.success(`Exported ${sourceRows.length} ${prefix}`);
     } catch (e) {
       toast.error(errorText(e, "Export failed"));
     } finally {
@@ -3593,7 +3588,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         const who = candidate.full_name || candidate.employee_code || "An employee";
         const what = isDeferred
           ? `${who}'s exit has started (${reasonName}). Login stays open until the uniform/asset collection is confirmed.`
-          : `${who} has been offboarded (${reasonName}) and can no longer sign in.${noHire ? " Marked Do not rehire." : ""}`;
+          : `${who} has been offboarded (${reasonName}) and can no longer log in to Radiant.${noHire ? " Marked Do not rehire." : ""}`;
         const note = {
           type: isDeferred ? "employee_offboarding_started" : "employee_offboarded",
           title: isDeferred ? `Exit started · ${who}` : `Employee offboarded · ${who}`,
@@ -6026,7 +6021,7 @@ function ScopeAddDialog({
                   />
                   <span className="flex-1 truncate">{o.label}</span>
                   {already && (
-                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
                       Mapped
                     </span>
                   )}
@@ -6068,12 +6063,12 @@ function ScopeAddDialog({
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
-    draft: "bg-slate-500/15 text-slate-600",
-    approved: "bg-emerald-500/15 text-emerald-600",
-    active: "bg-emerald-500/15 text-emerald-600",
-    inactive: "bg-slate-500/15 text-slate-600",
-    pending: "bg-amber-500/15 text-amber-600",
-    rejected: "bg-rose-500/15 text-rose-600",
+    draft: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
+    approved: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+    active: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+    inactive: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
+    pending: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
+    rejected: "bg-rose-500/15 text-rose-600 dark:text-rose-300",
   };
   const dot: Record<string, string> = {
     draft: "bg-slate-500",
@@ -11369,7 +11364,7 @@ function MultiUnitPicker({
                                     <b>{u.code}</b> · {u.name}
                                   </span>
                                   {unitContractState && unitContractState[u.id] !== "active" ? (
-                                    <span className="rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                                    <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
                                       {unitContractState[u.id] === "expired"
                                         ? "Contract expired"
                                         : "No contract"}
@@ -11629,8 +11624,7 @@ function CandidateDesignationsEditor({
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Used by attendance to route days under different roles when this person works multiple
-        designations.
+        Used by attendance to keep days apart when this person works on more than one designation.
       </p>
     </div>
   );

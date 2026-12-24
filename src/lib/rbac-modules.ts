@@ -86,7 +86,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "rate_revision", label: "Revise Rates (Copy as revised rate)", path: "/admin/contracts/client-contracts#rate-revision", icon: FileText },
       { key: "edit_existing_rates", label: "Edit Existing Contract Rates", path: "/admin/contracts/client-contracts#edit-existing-rates", icon: FileText },
       { key: "rate_export", label: "Export Rate Structure & Comparison (View = can download; off unless granted)", path: "/admin/contracts/client-contracts#rate-export", icon: FileText },
-      { key: "salary_structure", label: "Salary structure (payroll column of a role — Edit = may pay differently from billing; no row = whoever edits the role)", path: "/admin/contracts/client-contracts#salary-structure", icon: FileText },
+      { key: "salary_structure", label: "Salary structure (payroll column of a contract designation — Edit = may pay differently from billing; no row = whoever edits the designation)", path: "/admin/contracts/client-contracts#salary-structure", icon: FileText },
     ],
   },
   {

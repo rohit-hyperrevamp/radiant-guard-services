@@ -34,7 +34,7 @@ function useComplianceClients(ym: string) {
     queryKey: ["compliance-clients", ym],
     staleTime: 60_000,
     queryFn: async (): Promise<ClientRow[]> => {
-      if (!(await supabaseSessionReady())) throw new Error("Sign in first");
+      if (!(await supabaseSessionReady())) throw new Error("Log in to Radiant first");
       const runs = await fetchAllPages<Run>((a, b) =>
         supabase.from("payroll_runs").select("id,unit_id,period_start,period_end,payroll_status").gte("period_end", `${ym}-01`).lte("period_end", monthEnd(ym)).order("id").range(a, b),
       );
@@ -129,7 +129,7 @@ export function ComplianceClients({ ym }: { ym: string }) {
   const open = all.find((c) => c.id === openId) ?? null;
 
   return (
-    <section className="relative mb-4 min-w-0 overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 sm:p-6" aria-label="Compliance by client">
+    <section className="relative mb-4 min-w-0 overflow-hidden rounded-[var(--r-card)] bg-card p-4 sm:p-6" aria-label="Compliance by client">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1 ring-border"><Building2 className="h-4 w-4" /></span>
@@ -153,7 +153,7 @@ export function ComplianceClients({ ym }: { ym: string }) {
           </label>
         )}
       </div>
-      <div className="mt-3 max-h-[420px] overflow-y-auto rounded-[var(--r-inner,14px)] bg-secondary/60">
+      <div className="mt-3 max-h-[420px] overflow-y-auto rounded-[var(--r-inner)] bg-secondary/60">
         {clients.isLoading ? (
           <p className="p-4 text-[12px] text-muted-foreground">Loading clients…</p>
         ) : clients.isError ? (

@@ -1,6 +1,6 @@
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { TileNumber } from "@/components/TileNumber";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ChevronDown,
@@ -437,11 +437,12 @@ function DeploymentCharterDialog({
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return rows;
     return rankBySearch(rows, q, (r) => [r.unitName, r.orgName, r.contractCode]);
-  }, [query, rows]);
+  }, [deferredQuery, rows]);
 
   const paged = usePaged(filtered, `${query}|${rows.length}`);
 
@@ -460,7 +461,7 @@ function DeploymentCharterDialog({
         Status: "Active",
         Organisation: r.orgName,
         Unit: r.unitName,
-        Role: l.role,
+        Designation: l.role,
         Committed: l.committed,
         Actual: l.actual,
         Variance: l.actual - l.committed,
@@ -574,7 +575,7 @@ function DeploymentCharterDialog({
                           <table className="w-full text-sm">
                             <thead>
                               <tr className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                                <th className="py-1 text-left font-medium">Role</th>
+                                <th className="py-1 text-left font-medium">Designation</th>
                                 <th className="py-1 text-right font-medium">Committed</th>
                                 <th className="py-1 text-right font-medium">Actual</th>
                                 <th className="py-1 text-right font-medium">Variance</th>

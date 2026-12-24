@@ -89,7 +89,7 @@ export async function captureAttendanceSelfie(opts: {
   /** null only for a punch accepted on the site's office network (device without location). */
   geo: Geo | null;
 }): Promise<{ path: string; place: string | null }> {
-  const label = opts.action === "in" ? "Log in" : opts.action === "out" ? "Log out" : "Presence check";
+  const label = opts.action === "in" ? "Start duty" : opts.action === "out" ? "End duty" : "Presence check";
   const [photo, place] = await Promise.all([
     capturePhoto({ front: true, title: `Face scan · ${label}`, cameraOnly: true }),
     opts.geo ? reversePlace(opts.geo.lat, opts.geo.lng) : Promise.resolve(null),

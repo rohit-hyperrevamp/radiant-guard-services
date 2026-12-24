@@ -12,6 +12,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { confirmAction } from "@/components/ConfirmProvider";
 import { autoIssuePostingOrder } from "@/lib/posting-order-auto";
 
 import {
@@ -1265,9 +1266,9 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
       ) : (
         <div className="mb-3 flex min-h-16 items-center justify-between gap-3 rounded-2xl border border-border/60 bg-muted/40 px-4 py-3 opacity-75">
           <div className="min-w-0">
-            <div className="text-sm font-bold text-foreground">Log in to start client visits</div>
+            <div className="text-sm font-bold text-foreground">Start duty to begin client visits</div>
             <div className="mt-0.5 text-xs text-muted-foreground">
-              My Client Visits unlocks after today’s attendance login.
+              My Client Visits opens once you start duty today.
             </div>
           </div>
           <RouteIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
@@ -1779,9 +1780,12 @@ function ManageGuardUnitsDialog({
   /** Completely unmaps the guard — removes every unit, including the primary. */
   const removeFromAllUnits = async () => {
     if (!guard) return;
-    const ok = window.confirm(
-      `Remove ${guard.full_name} from every client? They will no longer appear on any roster or attendance sheet until they are mapped again.`,
-    );
+    const ok = await confirmAction({
+      title: `Remove ${guard.full_name} from every client?`,
+      description: "They will no longer appear on any roster or attendance sheet until they are mapped again.",
+      confirmText: "Remove",
+      destructive: true,
+    });
     if (!ok) return;
     setSaving(true);
     try {
@@ -2080,10 +2084,10 @@ function Pill({
   label: string;
 }) {
   const toneCls = {
-    slate: "bg-slate-100 text-slate-700",
+    slate: "bg-slate-500/15 text-slate-700 dark:text-slate-300",
     amber: "bg-amber-500/15 dark:bg-amber-400/20 text-amber-700 dark:text-amber-300",
-    violet: "bg-violet-100 text-violet-700",
-    cyan: "bg-cyan-100 text-cyan-700",
+    violet: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+    cyan: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-300",
   }[tone];
   return (
     <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${toneCls}`}>

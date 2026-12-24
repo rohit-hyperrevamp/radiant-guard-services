@@ -79,6 +79,6 @@ export function earlyLeaveWarning(
   return {
     minutesLeft: left,
     title: "Your duty is not over yet",
-    description: `Office time ends at ${endLabel} (${span} left). If you log out now it is recorded as leaving early.`,
+    description: `Office time ends at ${endLabel} (${span} left). If you end duty now it is recorded as leaving early.`,
   };
 }

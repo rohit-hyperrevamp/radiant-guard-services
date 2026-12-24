@@ -3,7 +3,7 @@ import { ScrollingText } from "@/components/ScrollingText";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Calculator, Download, Edit2, Plus, Search, Trash2, Users } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { duplicateFormulaMessage, findSameFormula } from "@/lib/formula-duplicate";
@@ -460,17 +460,14 @@ function CostComponentManagerPage() {
     return Array.from(set);
   }, [allowances]);
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return items;
     return items.filter((i) => {
-      const desc = displayDescription(i).toLowerCase();
-      return (
-        matchesSearch(q, [i.name, i.state, PARTY_LABEL[i.party]]) ||
-        desc.includes(q)
-      );
+      return matchesSearch(q, [i.name, i.state, PARTY_LABEL[i.party], displayDescription(i)]);
     });
-  }, [items, query]);
+  }, [items, deferredQuery]);
 
   const pg = usePagination(filtered);
 

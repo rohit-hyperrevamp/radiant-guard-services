@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, PageInsights, PageStat } from "@/components/PageHeader";
 import { InsightStrip } from "@/components/viz/InsightStrip";
 import { RANGE_PRESETS, resolveRange, type RangePreset } from "@/lib/field-visits";
+import { runExport } from "@/lib/export-progress";
 import { FieldSenseRangeFilter } from "@/components/FieldSenseRangeFilter";
 import radiantLogo from "@/assets/radiant-logo-v2.png";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -179,7 +180,8 @@ function ReportsPage() {
 
   async function downloadPdf() {
     setDownloading(true);
-    try {
+    await runExport({ title: "Field visit report" }, async (progress) => {
+      await progress.step("Laying out the visits");
       const { generateReportPdf } = await import("@/lib/field-sense-report-pdf");
       await generateReportPdf({
         logoSrc: radiantLogo,
@@ -203,9 +205,8 @@ function ReportsPage() {
           notes: v.visit_notes,
         })),
       });
-    } finally {
-      setDownloading(false);
-    }
+    });
+    setDownloading(false);
   }
 
   return (

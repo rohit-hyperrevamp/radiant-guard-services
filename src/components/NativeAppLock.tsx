@@ -92,7 +92,7 @@ export function NativeAppLock() {
             sessionPhoneSuffix: lastFour(userDigits),
             savedPhoneSuffix: lastFour(savedDigits),
           });
-          toast.error("Face ID belongs to another saved phone. Please sign in again.");
+          toast.error("Face ID belongs to another saved phone. Please log in to Radiant again.");
           resetNativeAppSessionUnlock();
           logout();
           navigate({ to: "/login", replace: true });
@@ -246,7 +246,7 @@ export function NativeAppLock() {
             }}
           >
             <LogOut className="h-4 w-4" />
-            Sign out
+            Log out of Radiant
           </Button>
         </div>
       </div>

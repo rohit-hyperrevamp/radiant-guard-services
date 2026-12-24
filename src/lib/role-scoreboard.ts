@@ -10,7 +10,7 @@ export function roleScoreboard(rows: readonly RoleScoreRow[]): { roles: RoleScor
   const map = new Map<string, RoleScore & { ids: Set<string> }>();
   const everyone = new Set<string>();
   for (const r of rows) {
-    const role = r.designation.trim() || "No role";
+    const role = r.designation.trim() || "No designation";
     const g = map.get(role) ?? { role, people: 0, present: 0, ed: 0, total: 0, ids: new Set<string>() };
     map.set(role, g);
     g.present += r.present;

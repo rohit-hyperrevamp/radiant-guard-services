@@ -17,9 +17,9 @@ export const Route = createFileRoute("/admin/field-sense/team")({
   head: () => ({
     meta: [
       { title: "Radar — Day Patrol" },
-      { name: "description", content: "Field officer roster with punch-in status, current location and travel distance." },
+      { name: "description", content: "Field officer roster with duty status, current location and travel distance." },
       { property: "og:title", content: "Radar — Day Patrol" },
-      { property: "og:description", content: "Field officer roster with punch-in status, current location and travel distance." },
+      { property: "og:description", content: "Field officer roster with duty status, current location and travel distance." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -265,7 +265,7 @@ function MyTeamPage() {
     <div className="space-y-4">
       <PageHeader
         title="Day Patrol"
-        description="Live snapshot of field officers — punch-in, current location and travel today."
+        description="Live snapshot of field officers — duty start, current location and travel today."
         crumbs={[
           { label: "Admin", to: "/admin/dashboard" },
           { label: "Radar", to: "/admin/field-sense" },
@@ -276,16 +276,16 @@ function MyTeamPage() {
             <PageStat
               label="Field officers"
               value={dataQ.isLoading ? "…" : rows.length.toLocaleString("en-IN")}
-              sub={`${punchedIn} punched in now · ${stateFilter === "all" ? "all states" : stateFilter}`}
+              sub={`${punchedIn} on duty now · ${stateFilter === "all" ? "all states" : stateFilter}`}
             />
             <PageStat label="In meeting" value={inMeeting.toLocaleString("en-IN")} />
             {isPast ? (
-              <PageStat label="Checkout missing" value={checkoutMissing.toLocaleString("en-IN")} />
+              <PageStat label="Duty not ended" value={checkoutMissing.toLocaleString("en-IN")} />
             ) : (
               <PageStat label="In transit" value={inTransit.toLocaleString("en-IN")} />
             )}
             <PageStat label="Shift ended" value={rows.filter((r) => r.status === "punched_in").length.toLocaleString("en-IN")} />
-            <PageStat label="Not punched in" value={rows.filter((r) => r.status === "not_punched").length.toLocaleString("en-IN")} />
+            <PageStat label="Duty not started" value={rows.filter((r) => r.status === "not_punched").length.toLocaleString("en-IN")} />
           </>
         }
       />
@@ -331,8 +331,8 @@ function MyTeamPage() {
           <div>Name</div>
           <div>Location</div>
           <div>Status</div>
-          <div>Punched-in</div>
-          <div>Punched-out</div>
+          <div>Duty started</div>
+          <div>Duty ended</div>
           <div>Work</div>
           <div>Travel</div>
           <div />
@@ -359,8 +359,8 @@ function StatusPill({ row }: { row: Row }) {
     in_meeting: { label: row.in_meeting_unit ? `In Meeting · ${row.in_meeting_unit}` : "In Meeting", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300" },
     in_transit: { label: "In Transit", cls: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300" },
     punched_in: { label: "Ended shift", cls: "bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-500/10 dark:text-slate-300" },
-    not_punched: { label: "Not Punched In", cls: "bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300" },
-    checkout_missing: { label: "Checkout missing", cls: "bg-orange-50 text-orange-700 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-300" },
+    not_punched: { label: "Duty not started", cls: "bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300" },
+    checkout_missing: { label: "Duty not ended", cls: "bg-orange-50 text-orange-700 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-300" },
   };
   const it = map[row.status];
   return (
@@ -445,8 +445,8 @@ function TeamRow({ row }: { row: Row }) {
       </div>
       <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-1 md:hidden">
         <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-          In <SelfieThumb path={row.check_in_photo_path} name={`${row.full_name} · Log in`} /> {timeShort(row.punch_in)}
-          <span className="ml-1">· Out</span> <SelfieThumb path={row.check_out_photo_path} name={`${row.full_name} · Log out`} /> {timeShort(row.punch_out)}
+          In <SelfieThumb path={row.check_in_photo_path} name={`${row.full_name} · Start duty`} /> {timeShort(row.punch_in)}
+          <span className="ml-1">· Out</span> <SelfieThumb path={row.check_out_photo_path} name={`${row.full_name} · End duty`} /> {timeShort(row.punch_out)}
         </div>
         <div className="text-[11px] font-semibold text-foreground">{fmtDur(row.work_ms)}</div>
         <div className="text-[11px] font-semibold text-foreground">{row.km_today.toFixed(2)} km</div>
@@ -461,11 +461,11 @@ function TeamRow({ row }: { row: Row }) {
         <StatusPill row={row} />
       </div>
       <div className="hidden items-center gap-1.5 text-[12px] font-semibold text-foreground md:flex">
-        <SelfieThumb path={row.check_in_photo_path} name={`${row.full_name} · Log in`} />
+        <SelfieThumb path={row.check_in_photo_path} name={`${row.full_name} · Start duty`} />
         {timeShort(row.punch_in)}
       </div>
       <div className="hidden items-center gap-1.5 text-[12px] font-semibold text-foreground md:flex">
-        <SelfieThumb path={row.check_out_photo_path} name={`${row.full_name} · Log out`} />
+        <SelfieThumb path={row.check_out_photo_path} name={`${row.full_name} · End duty`} />
         {timeShort(row.punch_out)}
       </div>
       <div className="hidden text-[12px] font-semibold tabular-nums text-foreground md:block">{fmtDur(row.work_ms)}</div>

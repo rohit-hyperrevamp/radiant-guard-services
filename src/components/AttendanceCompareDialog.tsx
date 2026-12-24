@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { matchesSearch } from "@/lib/search-match";
+import { useDeferredValue, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -146,12 +147,13 @@ export function AttendanceCompareDialog({
     () => orderLikeCard(sheet?.rows ?? [], order),
     [sheet, order],
   );
+  const deferredFilter = useDeferredValue(filter);
   const rows = useMemo(() => {
-    const q = filter.trim().toLowerCase();
+    const q = deferredFilter.trim().toLowerCase();
     return q
-      ? orderedRows.filter((r) => `${r.empCode} ${r.name}`.toLowerCase().includes(q))
+      ? orderedRows.filter((r) => matchesSearch(q, [r.empCode, r.name]))
       : orderedRows;
-  }, [orderedRows, filter]);
+  }, [orderedRows, deferredFilter]);
 
   const dayTotals = useMemo(() => {
     const m = new Map<string, number>();

@@ -8,7 +8,7 @@ const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElemen
       ref={ref}
       className={cn(
         // Flat white card, 22px radius, no shadow (reference design).
-        "relative rounded-[22px] bg-card text-card-foreground",
+        "relative rounded-[var(--r-card)] bg-card text-card-foreground",
         className,
       )}
       {...props}

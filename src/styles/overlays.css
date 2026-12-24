@@ -217,3 +217,61 @@
     }
   }
 }
+
+/* ── Export progress card (ExportProgressHost) ─────────────────────────────
+   Computers: bottom right, above the help button. Phones: under the app bar, so it never
+   covers the dock or the floating button. Above every dialog, never printed. */
+[data-export-progress] {
+  position: fixed;
+  z-index: 320;
+  right: 1.5rem;
+  bottom: 5.75rem;
+  width: 22rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+[data-export-card] {
+  pointer-events: auto;
+  overflow: hidden;
+  border-radius: var(--r-card, 22px);
+  background: var(--card);
+  color: var(--card-foreground);
+  padding: 0.75rem 0.75rem 0.875rem;
+  box-shadow: 0 0 0 1px var(--border), var(--glass-shadow);
+  animation: export-card-in 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes export-card-in { from { opacity: 0; translate: 0 10px; } }
+[data-export-icon] { background: var(--brand-soft); color: var(--accent); }
+[data-status="done"] > div > [data-export-icon] { background: color-mix(in oklab, var(--success) 16%, var(--card)); color: var(--success); }
+[data-status="failed"] > div > [data-export-icon] { background: color-mix(in oklab, var(--destructive) 14%, var(--card)); color: var(--destructive); }
+[data-export-bar] {
+  margin-top: 0.625rem;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--r-chip, 9999px);
+  background: var(--secondary);
+}
+[data-export-bar] > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left center;
+}
+[data-export-bar][data-known="true"] > span { transition: transform 160ms linear; }
+/* Transform only: it keeps moving while the file is being built on the main thread. */
+[data-export-bar][data-known="false"] > span { width: 35%; animation: export-bar-run 1.2s ease-in-out infinite; }
+@keyframes export-bar-run { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (max-width: 767px) {
+  [data-export-progress] {
+    inset: calc(env(safe-area-inset-top, 0px) + 4.25rem) 0.75rem auto;
+    width: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-export-card] { animation: none; }
+  /* A still, full-width pale bar: "working", without pretending to know how far. */
+  [data-export-bar][data-known="false"] > span { width: 100%; animation: none; opacity: 0.35; }
+}

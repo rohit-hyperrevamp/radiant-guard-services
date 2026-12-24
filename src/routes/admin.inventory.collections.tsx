@@ -1,7 +1,7 @@
 import { collectionGuards, isExitWaitingFor } from "@/lib/collection-list";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Search, PackageCheck, ShieldCheck, ChevronDown, ChevronRight, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -97,9 +97,9 @@ function CollectionsPage() {
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
       />
       {meLoading ? (
-        <div className="rounded-[22px] bg-card px-5 py-6 text-center text-sm text-muted-foreground">Loading…</div>
+        <div className="rounded-[var(--r-card)] bg-card px-5 py-6 text-center text-sm text-muted-foreground">Loading…</div>
       ) : !isFieldOfficer || !me ? (
-        <div className="rounded-[22px] bg-card px-5 py-6 text-center text-sm text-muted-foreground">
+        <div className="rounded-[var(--r-card)] bg-card px-5 py-6 text-center text-sm text-muted-foreground">
           Collections are available to field officers only.
         </div>
       ) : (
@@ -239,13 +239,14 @@ function CollectionsPanel({ me }: { me: Candidate }) {
 
   // Group by unit — a guard appears in exactly ONE block (their primary unit),
   // never duplicated across unit groups.
+  const deferredQ = useDeferredValue(q);
   const grouped = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = deferredQ.trim().toLowerCase();
     // Dedupe guards by id first (defensive: multi-unit joins can return repeats)
     const uniqueGuards = Array.from(new Map(recoverableGuards.map((g) => [g.id, g])).values());
     const filteredGuards = uniqueGuards.filter((g) => {
       if (!s) return true;
-      return matchesSearch(s, [g.full_name, g.employee_code]) || (g.mobile ?? "").includes(s);
+      return matchesSearch(s, [g.full_name, g.employee_code, g.mobile]);
     });
     const m = new Map<string, Candidate[]>();
     const UNASSIGNED = "__unassigned__";
@@ -265,7 +266,7 @@ function CollectionsPanel({ me }: { me: Candidate }) {
     }
     out.sort((a, b) => (a.unit?.name ?? "zzz").localeCompare(b.unit?.name ?? "zzz"));
     return out;
-  }, [recoverableGuards, guardUnitMap, unitMap, q]);
+  }, [recoverableGuards, guardUnitMap, unitMap, deferredQ]);
 
 
   const totalGuards = recoverableGuards.length;
@@ -337,7 +338,7 @@ function CollectionsPanel({ me }: { me: Candidate }) {
         const note = {
           type: "employee_offboarded",
           title: `Employee offboarded · ${payload.guard.full_name}`,
-          message: `${payload.guard.full_name}'s items were collected and the exit is complete. They can no longer sign in.`,
+          message: `${payload.guard.full_name}'s items were collected and the exit is complete. They can no longer log in to Radiant.`,
           link: "/admin/employees",
           entityType: "candidate",
           entityId: payload.guard.id,
@@ -397,12 +398,12 @@ function CollectionsPanel({ me }: { me: Candidate }) {
         />
       </div>
 
-      <section className="min-w-0 rounded-[22px] bg-card p-4 sm:p-6">
+      <section className="min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-6">
         <h2 className="text-lg font-medium leading-tight text-foreground">Recoveries by unit</h2>
         <p className="mt-1 text-[13px] text-muted-foreground">Collect stock back from guards reporting to you. New employee asset issue stays under Issuances with OTP acknowledgement.</p>
 
         {pendingOffboardCount > 0 && (
-          <div className="mt-4 flex items-start gap-3 rounded-[16px] bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="mt-4 flex items-start gap-3 rounded-[var(--r-inner)] bg-destructive/10 px-4 py-3 text-sm text-destructive">
             <PackageCheck className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="min-w-0 flex-1">
               <div className="font-medium">Offboarding collection pending</div>
@@ -421,9 +422,9 @@ function CollectionsPanel({ me }: { me: Candidate }) {
 
         <div className="mt-4">
           {guardsLoading || balancesLoading ? (
-            <div className="rounded-[20px] border border-border px-5 py-6 text-center text-sm text-muted-foreground">Loading…</div>
+            <div className="rounded-[var(--r-card)] border border-border px-5 py-6 text-center text-sm text-muted-foreground">Loading…</div>
           ) : grouped.length === 0 ? (
-            <div className="rounded-[20px] border border-border px-5 py-6 text-center text-sm text-muted-foreground">
+            <div className="rounded-[var(--r-card)] border border-border px-5 py-6 text-center text-sm text-muted-foreground">
               {q.trim() ? "No recoverable stock matches your search." : "No stock is currently due for recovery."}
             </div>
           ) : (
@@ -486,7 +487,7 @@ function UnitBlock({ unit, guards, balByGuard, itemMap, onCollect }: {
 }) {
   const [open, setOpen] = useState(true);
   return (
-    <div className="overflow-hidden rounded-[20px] border border-border">
+    <div className="overflow-hidden rounded-[var(--r-card)] border border-border">
       <button type="button" data-no-pill onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-secondary/70">
         <RegisterNameCell
           name={unit ? `${unit.code} · ${unit.name}` : "Unassigned guards"}

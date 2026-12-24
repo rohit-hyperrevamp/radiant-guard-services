@@ -13,6 +13,7 @@ import { FormProvider } from '@/components/statutory/form-kit';
 import { Esic37Form } from '@/components/statutory/Esic37Form';
 import { Epf11Form } from '@/components/statutory/Epf11Form';
 import { Pf2Form } from '@/components/statutory/Pf2Form';
+import { runExport, type ExportProgress } from '@/lib/export-progress';
 import { printStatutorySheets } from '@/components/statutory/print-forms';
 import { supabase } from '@/integrations/supabase/client';
 import { recDb } from '@/lib/recruitment';
@@ -70,7 +71,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
     queryKey: ['compliance-bulk-units'],
     staleTime: 60_000,
     queryFn: async () => {
-      if (!(await supabaseSessionReady())) throw new Error('Sign in first');
+      if (!(await supabaseSessionReady())) throw new Error('Log in to Radiant first');
       return fetchAllPages<BulkUnit>((a, b) => supabase.from('units').select('id,name,code,shipping_address1,shipping_address2').eq('status', 'active').order('name').order('id').range(a, b));
     },
   });
@@ -151,8 +152,9 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
   const withoutPay = config.pay ? chosenPeople.filter(p => !p.hasPay).length : 0;
   const title = `${template?.title ?? 'Form'} — ${month}`;
 
-  async function printDigital() {
+  async function printDigital(progress: ExportProgress) {
     if (!template) return;
+    await progress.step("Loading the form");
     const response = await fetch(`/compliance-digital/${template.id}.json`);
     if (!response.ok) throw new Error('Form could not be loaded');
     const form = reviewedDigitalLayout(await response.json() as DigitalForm);
@@ -160,10 +162,12 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
     const ctx = document.createElement('canvas').getContext('2d');
     const measure = ctx ? (text: string, size: number) => { ctx.font = `${size}px ${ANSWER_FONT}`; return ctx.measureText(text).width; } : undefined;
     const svgs: string[] = []; const pages: DigitalPage[] = [];
-    for (const person of chosenPeople) {
+    for (const [n, person] of chosenPeople.entries()) {
+      await progress.step('Filling forms', { done: n, total: chosenPeople.length });
       const values = autoFillDigital(form, person.facts);
       form.pages.forEach((page, i) => { if (isBlankDigitalPage(page)) return; svgs.push(digitalSheetSvg(page, i, values, measure)); pages.push(page); });
     }
+    await progress.step('Opening the print window');
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true'); frame.className = 'digital-print-frame'; document.body.appendChild(frame);
     const doc = frame.contentDocument, win = frame.contentWindow;
@@ -181,7 +185,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
         if (!handRoot.current) throw new Error('Forms are still being prepared');
         const anyMissing = chosenPeople.some(p => missingStatutoryFields(handBuilt as FormId, handValues(p)).length > 0);
         await printStatutorySheets(handRoot.current, title, anyMissing);
-      } else await printDigital();
+      } else await runExport({ title, kind: 'print' }, printDigital);
     } catch (e) { toast.error(errorText(e, 'Forms could not be generated')); }
     finally { setPrinting(false); }
   }
@@ -203,7 +207,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
           <div className="flex items-center justify-between gap-2"><Label>Clients / sites <span className="text-muted-foreground">· {picked.size} chosen</span></Label>
             <div className="flex gap-1"><Button variant="ghost" size="sm" onClick={() => { reset(); setPicked(s => new Set([...s, ...shown.map(u => u.id)])); }}>Select all shown</Button><Button variant="ghost" size="sm" onClick={() => { reset(); setPicked(new Set()); }}>Clear</Button></div></div>
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search client name or code…" />
-          <div className="min-h-[200px] flex-1 overflow-y-auto rounded-[14px] border border-border/60">
+          <div className="min-h-[200px] flex-1 overflow-y-auto rounded-[var(--r-inner)] border border-border/60">
             {units.isLoading ? <p className="p-3 text-sm text-muted-foreground">Loading sites…</p> : units.isError ? <p role="alert" className="p-3 text-sm text-destructive">Sites could not be loaded.</p> :
               <ul className="divide-y divide-border/60">{shown.slice(0, 400).map(u => <li key={u.id}><label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm"><Checkbox checked={picked.has(u.id)} onCheckedChange={() => toggle(u.id)} /><span className="min-w-0 flex-1 truncate" title={u.name}>{u.name}</span><span className="text-xs text-muted-foreground">{u.code}</span></label></li>)}</ul>}
           </div>
@@ -216,7 +220,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
             {config.women && <p className="text-xs text-muted-foreground">Women-only form: {eligible.length} of {built.people.length} employees.</p>}
             {withoutPay > 0 && <p role="status" className="text-xs text-warning">{withoutPay} employee(s) have no processed payslip for this month — their pay lines print blank.</p>}
             {eligible.length > MAX_PEOPLE && <p role="alert" className="text-xs text-destructive">Only the first {MAX_PEOPLE} are generated at once — choose fewer sites for the rest.</p>}
-            <div className="min-h-[160px] flex-1 overflow-y-auto rounded-[14px] border border-border/60"><ul className="divide-y divide-border/60">{eligible.map(p => { const k = `${p.unit.id}:${p.record.id}`; return <li key={k}><label className="flex cursor-pointer items-center gap-3 px-3 py-1.5 text-sm"><Checkbox checked={!skip.has(k)} onCheckedChange={() => setSkip(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; })} /><span className="w-14 text-xs text-muted-foreground">{p.code}</span><span className="min-w-0 flex-1 truncate">{p.name}</span><span className="text-xs text-muted-foreground">{p.unit.code}</span></label></li>; })}</ul></div>
+            <div className="min-h-[160px] flex-1 overflow-y-auto rounded-[var(--r-inner)] border border-border/60"><ul className="divide-y divide-border/60">{eligible.map(p => { const k = `${p.unit.id}:${p.record.id}`; return <li key={k}><label className="flex cursor-pointer items-center gap-3 px-3 py-1.5 text-sm"><Checkbox checked={!skip.has(k)} onCheckedChange={() => setSkip(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; })} /><span className="w-14 text-xs text-muted-foreground">{p.code}</span><span className="min-w-0 flex-1 truncate">{p.name}</span><span className="text-xs text-muted-foreground">{p.unit.code}</span></label></li>; })}</ul></div>
           </>}
         </section>
       </div>

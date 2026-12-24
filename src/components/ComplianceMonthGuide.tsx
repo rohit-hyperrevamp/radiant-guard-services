@@ -40,7 +40,7 @@ function monthBounds(ym: string) {
   return { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, "0")}` };
 }
 /** Dashboard card language (DashboardBento): rounded card, round arrow chip. */
-const card = "relative overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 sm:p-6";
+const card = "relative overflow-hidden rounded-[var(--r-card)] bg-card p-4 sm:p-6";
 function ArrowChip({ to, search, label }: { to: string; search?: Record<string, string>; label: string }) {
   return (
     <Link to={to} search={search as never} aria-label={label} title={label} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-card text-foreground ring-1 ring-border transition-transform hover:-translate-y-0.5">
@@ -57,7 +57,7 @@ function usePayrollReadiness(ym: string) {
     queryKey: ["compliance-payroll-readiness", ym],
     staleTime: 60_000,
     queryFn: async () => {
-      if (!(await supabaseSessionReady())) throw new Error("Sign in first");
+      if (!(await supabaseSessionReady())) throw new Error("Log in to Radiant first");
       const { from, to } = monthBounds(ym);
       const runs = await fetchAllPages<{ id: string; payroll_status: string | null }>((a, b) =>
         supabase.from("payroll_runs").select("id,payroll_status").gte("period_end", from).lte("period_end", to).order("id").range(a, b),
@@ -242,7 +242,7 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
             </div>
           </div>
           <div className="relative mt-auto space-y-3 pt-5">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--r-inner,14px)] bg-secondary/60 p-3 sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:gap-4">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--r-inner)] bg-secondary/60 p-3 sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:gap-4">
               <div className="min-w-0">
                 <div className="text-sm text-foreground">Payroll processed</div>
                 <div className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
@@ -341,7 +341,7 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
             <h2 className="text-lg font-normal text-foreground">This month in 4 steps</h2>
             <ol className="mt-3 grid grid-cols-2 gap-2">
               {steps.map((s, i) => (
-                <li key={s.title} className="flex min-w-0 items-start gap-2.5 rounded-[var(--r-inner,14px)] bg-secondary/60 p-2.5">
+                <li key={s.title} className="flex min-w-0 items-start gap-2.5 rounded-[var(--r-inner)] bg-secondary/60 p-2.5">
                   <span className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-medium", s.done ? "bg-success text-white" : "bg-foreground text-background")}>
                     {s.done ? <CheckCircle2 className="h-3.5 w-3.5" /> : i + 1}
                   </span>

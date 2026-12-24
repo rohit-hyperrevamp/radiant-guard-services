@@ -1,6 +1,6 @@
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { TileNumber } from "@/components/TileNumber";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   CalendarCheck,
@@ -415,15 +415,16 @@ function AttendanceCharterDialog({
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [onlyGaps, setOnlyGaps] = useState(false);
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     const list = rows.filter((r) => !onlyGaps || r.absent > 0 || r.unmarked > 0);
     if (!q) return list;
     // Site matches ranked first (best match on top), then sites found only through a person's name.
     const bySite = rankBySearch(list, q, (r) => [r.contractCode, r.unitName, r.orgName]);
     const hit = new Set(bySite);
     return bySite.concat(list.filter((r) => !hit.has(r) && r.people.some((p) => matchesSearch(q, [p.name]))));
-  }, [rows, query, onlyGaps]);
+  }, [rows, deferredQuery, onlyGaps]);
 
   const paged = usePaged(filtered, `${query}|${onlyGaps}|${rows.length}`);
 

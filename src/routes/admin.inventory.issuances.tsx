@@ -285,7 +285,7 @@ function GiveToGuardPage() {
 
       <div ref={panelRef} className="scroll-mt-24">
         {role.isLoading ? (
-          <div className="h-48 animate-pulse rounded-[22px] bg-muted" />
+          <div className="h-48 animate-pulse rounded-[var(--r-card)] bg-muted" />
         ) : (
           <GuardHandoverPanel
             key={launch.n}

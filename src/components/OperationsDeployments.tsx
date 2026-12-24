@@ -207,7 +207,7 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
 
 
   return (
-    <section className="@container rounded-[var(--r-card,22px)] bg-card">
+    <section className="@container rounded-[var(--r-card)] bg-card">
       <header className="space-y-3 border-b border-border/50 px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
@@ -274,7 +274,7 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
             aria-pressed={onlyUnassigned}
             data-no-pill
             onClick={() => { setView("unit"); setOnlyUnassigned((v) => !v); setPage(0); }}
-            className={`block min-w-0 rounded-[var(--r-inner,14px)] text-left transition-shadow ${onlyUnassigned ? "ring-2 ring-rose-500/50" : ""}`}
+            className={`block min-w-0 rounded-[var(--r-inner)] text-left transition-shadow ${onlyUnassigned ? "ring-2 ring-rose-500/50" : ""}`}
           >
             <VizStat
               negative

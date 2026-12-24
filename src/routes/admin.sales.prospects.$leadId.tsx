@@ -5,6 +5,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, BellRing, CheckCircle2, ClipboardList, Download, FileText, Hourglass, PhoneCall, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { confirmAction } from "@/components/ConfirmProvider";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/PageHeader";
 import { RowActionsMenu } from "@/components/RegisterCard";
@@ -160,7 +161,7 @@ function DealPage() {
             <RowActionsMenu actions={[
               { label: "Mark as lost", icon: RotateCcw, onClick: () => setOpen("lost"), hidden: closed || pending },
               { label: "Delete prospect", icon: Trash2, destructive: true, hidden: !me.data?.can_delete || !!stage?.is_won,
-                onClick: () => { if (window.confirm(`Delete ${lead.company_name}? This cannot be undone.`)) del.mutate(); } },
+                onClick: async () => { if (await confirmAction({ title: `Delete ${lead.company_name}?`, description: "This cannot be undone.", confirmText: "Delete", destructive: true })) del.mutate(); } },
             ]} />
           </div>
         }
@@ -399,12 +400,12 @@ function RequirementsCard({ leadId, locked }: { leadId: string; locked: boolean 
   return (
     <section className="rounded-2xl border border-border bg-card p-4">
       <h2 className="mb-1 text-sm font-semibold">What the client needs</h2>
-      <p className="mb-3 text-xs text-muted-foreground">Roles, people and shift per site. The proposal starts from these lines.</p>
+      <p className="mb-3 text-xs text-muted-foreground">Designations, people and shift per site. The proposal starts from these lines.</p>
       <div className="space-y-2">
         {list.map((r) => (
           <div key={r.key} className="grid grid-cols-2 gap-2 rounded-xl border border-border p-2 sm:grid-cols-[1.4fr_1fr_70px_90px_auto]">
             <Select disabled={locked} value={r.designation_id || undefined} onValueChange={(v) => upd(r.key, { designation_id: v })}>
-              <SelectTrigger className="col-span-2 sm:col-span-1" aria-label="Role"><SelectValue placeholder="Role" /></SelectTrigger>
+              <SelectTrigger className="col-span-2 sm:col-span-1" aria-label="Designation"><SelectValue placeholder="Designation" /></SelectTrigger>
               <SelectContent className="max-h-72">{(desQ.data ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
             </Select>
             <Input disabled={locked} aria-label="Site" placeholder="Site" value={r.site_name} onChange={(e) => upd(r.key, { site_name: e.target.value })} />
@@ -421,7 +422,7 @@ function RequirementsCard({ leadId, locked }: { leadId: string; locked: boolean 
       </div>
       {!locked && (
         <div className="mt-3 flex flex-wrap justify-between gap-2">
-          <Button variant="outline" size="sm" data-no-confirm="true" onClick={() => setRows([...list, { key: reqKey++, designation_id: "", quantity: "1", shift_hours: "8", site_name: list.at(-1)?.site_name ?? "", notes: "" }])}><Plus className="mr-1 h-4 w-4" /> Add role</Button>
+          <Button variant="outline" size="sm" data-no-confirm="true" onClick={() => setRows([...list, { key: reqKey++, designation_id: "", quantity: "1", shift_hours: "8", site_name: list.at(-1)?.site_name ?? "", notes: "" }])}><Plus className="mr-1 h-4 w-4" /> Add designation</Button>
           {rows && <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending}>Save requirement</Button>}
         </div>
       )}

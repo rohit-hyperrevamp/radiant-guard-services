@@ -259,7 +259,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
         to: contract?.end_date ?? null, kind: "draft", row: withRev(res, draft) });
     }
     const current = periods.find((p) => p.kind !== "draft" && (p.from ?? "") <= now && now <= (p.to ?? "9999")) ?? periods.filter((p) => p.kind !== "draft").at(-1)!;
-    return { id: String(res.id), res, periods, current, draft, name: desig?.get(String(res.designation_id)) ?? "Role" };
+    return { id: String(res.id), res, periods, current, draft, name: desig?.get(String(res.designation_id)) ?? "Designation" };
   }), [resources, revisions, cStart, cEnd, desig, now, journey?.effective_from, contract?.start_date, contract?.end_date]);
 
   const [roleId, setRoleId] = useState<string | null>(null);
@@ -322,7 +322,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
 
       <div className={cn("space-y-5", onBack ? "px-5 pb-6 pt-4 sm:px-6" : "pt-1")}>
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <MetricTile loading={loadingFigures} icon={Users} tone="slate" label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "role" : "roles"}`} />
+        <MetricTile loading={loadingFigures} icon={Users} tone="slate" label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "designation" : "designations"}`} />
         <MetricTile loading={loadingFigures} icon={IndianRupee} tone="blue" label="Billing / month" value={inr(totalsNow.billing)} sub="what the client pays" />
         <MetricTile loading={loadingFigures} icon={Wallet} tone="emerald" label="Cost / month" value={inr(totalsNow.salary)} sub="salary + reliever charge" />
         <MetricTile loading={loadingFigures} icon={Sparkles} tone="violet" label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub="management fee" />
@@ -394,7 +394,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
 
         {view === "rates" ? (
           <div className="space-y-3 pt-4">
-            <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label="Roles">
+            <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label="Designations">
               {roles.map((r) => {
                 const on = role?.id === r.id;
                 return (
@@ -409,8 +409,8 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
                   </button>
                 );
               })}
-              {resQ.isLoading ? <span className="px-2 py-2 text-sm text-muted-foreground">Loading roles…</span> : null}
-              {!resQ.isLoading && roles.length === 0 ? <span className="px-2 py-2 text-sm text-muted-foreground">No roles on this contract.</span> : null}
+              {resQ.isLoading ? <span className="px-2 py-2 text-sm text-muted-foreground">Loading designations…</span> : null}
+              {!resQ.isLoading && roles.length === 0 ? <span className="px-2 py-2 text-sm text-muted-foreground">No designations on this contract.</span> : null}
             </div>
 
             {role && period && shown ? (
@@ -710,7 +710,7 @@ function RevisionJourney({ journey, drafts, onHistory, onAgain, onRevise, onSend
   const message =
     s === "asked" ? "Waiting for leadership to allow the revision."
     : s === "refused" ? "Leadership did not allow this revision."
-    : s === "drafting" ? (drafts ? `${drafts} role${drafts === 1 ? "" : "s"} revised. When ready, send the revised rates to the client.` : "Leadership allowed it — press “Revise rates” and change the rate of each role.")
+    : s === "drafting" ? (drafts ? `${drafts} designation${drafts === 1 ? "" : "s"} revised. When ready, send the revised rates to the client.` : "Leadership allowed it — press “Revise rates” and change the rate of each designation.")
     : s === "sent" ? `Emailed to ${journey.sent_to || "the client"}${journey.sent_at ? ` on ${fmtDate(journey.sent_at)}` : ""} (round ${journey.round}). Did the client accept the revised rates?`
     : s === "changes" ? (journey.round > 0 ? "The client asked for changes — revise the rates as agreed, then send to leadership (or send to the client again)." : "Changes asked — revise the rates and send again.")
     : s === "accepted" ? "The client accepted. Send it to leadership for the final approval."

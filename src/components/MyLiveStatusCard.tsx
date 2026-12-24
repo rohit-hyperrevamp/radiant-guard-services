@@ -95,7 +95,7 @@ export function MyLiveStatusCard() {
     : "—";
 
   return (
-    <section className="flex h-full min-h-[250px] flex-col overflow-hidden rounded-[22px] border border-border/60 bg-card shadow-sm">
+    <section className="flex h-full min-h-[250px] flex-col overflow-hidden rounded-[var(--r-card)] border border-border/60 bg-card shadow-sm">
       <header className="flex items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">

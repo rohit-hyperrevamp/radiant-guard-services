@@ -134,7 +134,7 @@ export function EmployeeInsightsSection({ showRecruitment = false, showHiring = 
   const [view, setView] = React.useState("employees");
 
   return (
-    <section className="w-full overflow-hidden rounded-[22px] bg-card p-4 sm:p-6">
+    <section className="w-full overflow-hidden rounded-[var(--r-card)] bg-card p-4 sm:p-6">
       <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-medium tracking-[-0.01em] text-foreground">People</h2>
@@ -169,7 +169,7 @@ export function EmployeeInsightsSection({ showRecruitment = false, showHiring = 
       </div>
 
       {showHiring && showRehire && (
-        <div className="mt-3 overflow-hidden rounded-[20px] border border-border/60 bg-card/80">
+        <div className="mt-3 overflow-hidden rounded-[var(--r-card)] border border-border/60 bg-card/80">
           <RehireList />
         </div>
       )}

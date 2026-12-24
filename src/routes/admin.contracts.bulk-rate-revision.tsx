@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/lib/search-match";
 import { normShift } from "@/lib/shift-resources";
 import { normalizeFormulaLineBases } from "@/lib/base-components";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -216,7 +217,7 @@ function BulkRateRevisionPage() {
 
   const ql = q.toLowerCase();
   const visibleGroups = groups.filter(
-    (g) => !ql || g.designation.toLowerCase().includes(ql) || g.lines.some((l) => `${l.unitName} ${l.unitCode} ${l.contractCode}`.toLowerCase().includes(ql)),
+    (g) => !ql || matchesSearch(ql, [g.designation]) || g.lines.some((l) => matchesSearch(ql, [l.unitName, l.unitCode, l.contractCode])),
   );
   const multi = visibleGroups.filter((g) => g.lines.length > 1);
   const single = visibleGroups.filter((g) => g.lines.length === 1);

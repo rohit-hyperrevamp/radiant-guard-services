@@ -154,7 +154,7 @@ async function ensureSupabaseSession(phone: string, tokens?: SessionTokens) {
   if (tokens) {
     const set = await withTimeout(
       supabase.auth.setSession({ access_token: tokens.accessToken, refresh_token: tokens.refreshToken }),
-      "Login is taking too long. Please try again.",
+      "Logging in is taking too long. Please try again.",
     );
     if (set.error || !set.data.session) {
       throw set.error ?? new Error("Could not establish a secure session.");
@@ -165,7 +165,7 @@ async function ensureSupabaseSession(phone: string, tokens?: SessionTokens) {
   const { data } = await supabase.auth.getSession();
   const email = data.session?.user?.email ?? "";
   if (!live || email.toLowerCase() !== phoneIdentityEmailFor(digits)) {
-    throw new Error("Your session has expired. Please sign in with the OTP sent to your phone.");
+    throw new Error("Your session has expired. Please log in to Radiant again.");
   }
 }
 

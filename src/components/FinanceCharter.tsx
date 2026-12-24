@@ -1,4 +1,5 @@
 import { useRegisterPeriods } from "@/lib/use-register-periods";
+import { runExport } from "@/lib/export-progress";
 import { summarizeRegisterStatuses } from "@/lib/register-summary";
 import { allocateInvoiceEntries } from "@/lib/invoice-present-cap";
 import { computeDashboardUnitFinance, type DashboardUnitFinance } from "@/lib/dashboard-finance";
@@ -898,7 +899,8 @@ export function FinanceCharter({
       return;
     }
     setTallyBusy(true);
-    try {
+    await runExport({ title: "Tally file · all invoices shown" }, async (progress) => {
+      await progress.step("Working out the invoices");
       const chunkOf = <T,>(items: T[], size: number) => {
         const chunks: T[][] = [];
         for (let index = 0; index < items.length; index += size) chunks.push(items.slice(index, index + size));
@@ -1019,22 +1021,20 @@ export function FinanceCharter({
       }
       if (books.size === 0) {
         toast.error("No billable attendance for the filtered invoices in this period.");
-        return;
+        return false;
       }
       const ym = `${year}-${String(monthIdx + 1).padStart(2, "0")}`;
       const multi = books.size > 1;
       for (const [label, book] of books) {
+        await progress.step("Saving the file");
         await writeTallyBillingXlsx(
           `Tally Billing_${ym}${multi ? `_${label.replace(/[^A-Za-z0-9]+/g, "-")}` : ""}_${book.count} invoices`,
           book.rows,
         );
       }
-      toast.success(multi ? `${books.size} files downloaded — one per invoice (no invoice numbers).` : "Tally format ready (no invoice numbers).");
-    } catch (error) {
-      toast.error(errorText(error, "Tally export failed"));
-    } finally {
-      setTallyBusy(false);
-    }
+      return multi ? `${books.size} files downloaded — one per invoice (no invoice numbers).` : "Tally format ready (no invoice numbers).";
+    });
+    setTallyBusy(false);
   };
 
   // Combined manpower MIS: one workbook for every filtered invoice, using the
@@ -1075,7 +1075,8 @@ export function FinanceCharter({
       return;
     }
     setMisBusy(true);
-    try {
+    await runExport({ title: `MIS · ${targets.length} site${targets.length === 1 ? "" : "s"}` }, async (progress) => {
+      await progress.step("Working out the invoices");
       const chunkOf = <T,>(arr: T[], size: number) => {
         const out: T[][] = [];
         for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
@@ -1227,20 +1228,17 @@ export function FinanceCharter({
 
       if (sourceRows.length === 0) {
         toast.error("No billable attendance for the filtered units in this period.");
-        return;
+        return false;
       }
       const sheet = buildMisSheet({ template, sourceRows, unitValues });
       await writeXlsx({
         filename: `MIS_${year}-${String(monthIdx + 1).padStart(2, "0")}_${targets.length}_units`,
         rows: sheet.rows,
         columns: sheet.columns,
-      });
-      toast.success(`MIS export ready — ${targets.length} site${targets.length === 1 ? "" : "s"} added, ${sourceRows.length} billable employee rows.`);
-    } catch (err) {
-      toast.error(errorText(err, "MIS export failed"));
-    } finally {
-      setMisBusy(false);
-    }
+      }, progress);
+      return `MIS export ready — ${targets.length} site${targets.length === 1 ? "" : "s"} added, ${sourceRows.length} billable employee rows.`;
+    });
+    setMisBusy(false);
   };
 
   // The table waits only for periods, statuses and contract codes — never for money.
@@ -1714,7 +1712,7 @@ export function FinanceCharter({
                         <span>
                           <span className="font-semibold">Actual vs standard duties</span>
                           <span className="ml-2 text-xs text-muted-foreground">
-                            {r.duty ? `${Math.round(r.duty.actual).toLocaleString("en-IN")} of ${Math.round(r.duty.expected).toLocaleString("en-IN")} duties` : "per role, with each person's duties"}
+                            {r.duty ? `${Math.round(r.duty.actual).toLocaleString("en-IN")} of ${Math.round(r.duty.expected).toLocaleString("en-IN")} duties` : "per designation, with each person's duties"}
                           </span>
                         </span>
                         <span className="text-xs font-medium text-primary">Open →</span>

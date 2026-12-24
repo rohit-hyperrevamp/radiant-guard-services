@@ -137,7 +137,7 @@ export function AttendanceDayTable({ days, loading, onOpen }: { days: Attendance
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm tabular-nums text-foreground">
-                  {d.check_in_at ? istTimeLabel(d.check_in_at) : "—"} → {d.check_out_at ? istTimeLabel(d.check_out_at) : d.missed_logout ? <span className="text-rose-700 dark:text-rose-300">No log out</span> : "—"}
+                  {d.check_in_at ? istTimeLabel(d.check_in_at) : "—"} → {d.check_out_at ? istTimeLabel(d.check_out_at) : d.missed_logout ? <span className="text-rose-700 dark:text-rose-300">Not ended</span> : "—"}
                 </span>
                 <span className="block text-xs tabular-nums text-muted-foreground">
                   {d.hours != null ? formatDecimalHours(d.hours) : "No hours"}
@@ -179,7 +179,7 @@ export function AttendanceDayTable({ days, loading, onOpen }: { days: Attendance
                 <span className="font-medium tabular-nums text-foreground">{l.day}</span> <span className="text-muted-foreground">{l.weekday}</span>
               </td>
               <td data-label="In" className="px-4 py-3 whitespace-nowrap tabular-nums">{d.check_in_at ? istTimeLabel(d.check_in_at) : "—"}</td>
-              <td data-label="Out" className="px-4 py-3 whitespace-nowrap tabular-nums">{d.check_out_at ? istTimeLabel(d.check_out_at) : d.missed_logout ? <span className="text-rose-700 dark:text-rose-300">No log out</span> : "—"}</td>
+              <td data-label="Out" className="px-4 py-3 whitespace-nowrap tabular-nums">{d.check_out_at ? istTimeLabel(d.check_out_at) : d.missed_logout ? <span className="text-rose-700 dark:text-rose-300">Not ended</span> : "—"}</td>
               <td data-label="Hours" className="px-4 py-3 whitespace-nowrap tabular-nums">
                 {d.hours != null ? formatDecimalHours(d.hours) : "—"}
                 {ot && <span className="ml-1 text-[12px] text-amber-700 dark:text-amber-300">+{ot} OT</span>}
@@ -277,19 +277,19 @@ export function AttendanceDayDialog({ day, onClose, personName }: { day: Attenda
             </dl>
             {day.check_in_at ? (
               <div className="grid grid-cols-2 gap-3">
-                <PunchSide label="Log in" at={day.check_in_at} place={day.check_in_place} lat={day.check_in_lat} lng={day.check_in_lng} accuracy={day.check_in_accuracy} photo={day.check_in_photo_path} face={day.check_in_face_verified} />
-                <PunchSide label="Log out" at={day.check_out_at} place={day.check_out_place} lat={day.check_out_lat} lng={day.check_out_lng} accuracy={day.check_out_accuracy} photo={day.check_out_photo_path} face={day.check_out_face_verified} />
+                <PunchSide label="Start duty" at={day.check_in_at} place={day.check_in_place} lat={day.check_in_lat} lng={day.check_in_lng} accuracy={day.check_in_accuracy} photo={day.check_in_photo_path} face={day.check_in_face_verified} />
+                <PunchSide label="End duty" at={day.check_out_at} place={day.check_out_place} lat={day.check_out_lat} lng={day.check_out_lng} accuracy={day.check_out_accuracy} photo={day.check_out_photo_path} face={day.check_out_face_verified} />
               </div>
             ) : (
-              <p className="rounded-xl bg-secondary/60 p-3 text-[13px] text-muted-foreground">No self log in this day.</p>
+              <p className="rounded-xl bg-secondary/60 p-3 text-[13px] text-muted-foreground">Duty was not started from the app this day.</p>
             )}
             {dist != null && (
               <div className={cn("flex items-center gap-2 rounded-xl px-3 py-2 text-[13px]", deviated ? "bg-[rgb(var(--tint-amber))] text-amber-800 dark:text-amber-300" : "bg-[rgb(var(--tint-emerald))] text-emerald-800 dark:text-emerald-300")}>
                 {deviated ? <AlertTriangle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
-                {deviated ? "Location deviation" : "Same location"} · log in → log out {formatDistance(dist)}
+                {deviated ? "Location deviation" : "Same location"} · start → end of duty {formatDistance(dist)}
               </div>
             )}
-            {day.missed_logout && <p className="text-[13px] text-rose-700 dark:text-rose-300">No log out was recorded, so this day counts as absent unless corrected on the attendance sheet.</p>}
+            {day.missed_logout && <p className="text-[13px] text-rose-700 dark:text-rose-300">Duty was not ended, so this day counts as absent unless corrected on the attendance sheet.</p>}
             {day.labels && <p className="text-[13px] text-muted-foreground">Attendance sheet: <span className="text-foreground">{day.labels}</span>{Number(day.ot_days) > 0 ? ` · ${day.ot_days} extra duty` : ""}</p>}
             {day.notes && <p className="text-[13px] text-muted-foreground">Note: {day.notes}</p>}
           </>

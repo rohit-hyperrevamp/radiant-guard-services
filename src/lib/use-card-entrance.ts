@@ -10,11 +10,11 @@ import { useEffect } from "react";
 export const CARD_SELECTOR = [
   ".page-hero",
   '[data-register-card]',
-  '[class*="rounded-[22px]"][class*="bg-card"]',
+  '[class*="rounded-[var(--r-card)]"][class*="bg-card"]',
   '[class*="rounded-[var(--r-card"][class*="bg-card"]',
-  '[class*="rounded-[20px]"][class*="bg-card"]',
-  '[class*="rounded-[26px]"][class*="bg-card"]',
-  '[class*="rounded-[28px]"][class*="bg-card"]',
+  '[class*="rounded-[var(--r-card)]"][class*="bg-card"]',
+  '[class*="rounded-[var(--r-outer)]"][class*="bg-card"]',
+  '[class*="rounded-[var(--r-outer)]"][class*="bg-card"]',
 ].join(",");
 
 const WINDOW_MS = 4000;

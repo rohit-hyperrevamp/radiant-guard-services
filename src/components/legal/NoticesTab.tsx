@@ -1,5 +1,6 @@
 import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
+import { runExport } from "@/lib/export-progress";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -140,7 +141,7 @@ export function NoticesTab({
       : { signatory: `For ${company}`, signatoryLine: "Authorised Signatory" };
   };
   const pdf = (n: Notice) =>
-    downloadNoticePdf({
+    runExport({ title: `Notice ${n.notice_number ?? "draft"}` }, () => downloadNoticePdf({
       notice_number: n.notice_number ?? "DRAFT",
       notice_date: n.notice_date,
       mode: n.mode,
@@ -151,7 +152,7 @@ export function NoticesTab({
       subject: n.subject,
       body: n.body,
       ...signer(n),
-    });
+    }));
   const count = (st: string) => all.filter((n) => n.status === st).length;
   return (
     <>
@@ -285,7 +286,7 @@ function NoticeEditor({
   canEdit: boolean;
   cases: { id: string; case_number: string; title: string }[];
   company: string;
-  onPdf: (n: Notice) => Promise<void>;
+  onPdf: (n: Notice) => Promise<unknown>;
   onClose: () => void;
   onSaved: () => void;
 }) {

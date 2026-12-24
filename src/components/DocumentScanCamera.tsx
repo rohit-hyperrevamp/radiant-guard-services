@@ -200,7 +200,7 @@ export function DocumentScanCamera({ open, onOpenChange, onCapture, title = "Sca
         </DialogHeader>
 
         {error ? (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</div>
+          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-800 dark:text-red-300">{error}</div>
         ) : null}
 
         {shot ? (
@@ -212,10 +212,10 @@ export function DocumentScanCamera({ open, onOpenChange, onCapture, title = "Sca
               className={cn(
                 "rounded-lg border px-3 py-2 text-xs",
                 shot.quality.verdict === "good"
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
                   : shot.quality.verdict === "fair"
-                    ? "border-amber-200 bg-amber-50 text-amber-900"
-                    : "border-red-200 bg-red-50 text-red-800",
+                    ? "border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-300"
+                    : "border-red-500/30 bg-red-500/10 text-red-800 dark:text-red-300",
               )}
             >
               {shot.cropped ? "Edges detected, straightened and cleaned. " : "Cleaned. Sheet edges were not detected. "}

@@ -55,7 +55,7 @@ export function PeopleInsightsCard(props: Variant & { isLoading?: boolean }) {
         : { title: "Employees 60+", subtitle: "Sorted by age", Icon: ShieldAlert, empty: "No employees aged 60 or above." };
 
   return (
-    <section className="overflow-hidden rounded-[22px] bg-card">
+    <section className="overflow-hidden rounded-[var(--r-card)] bg-card">
       <header className="flex items-center gap-3 px-5 pb-2 pt-5">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-foreground ring-1 ring-border">
           <meta.Icon className="h-3.5 w-3.5" />

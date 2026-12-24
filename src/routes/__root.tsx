@@ -22,6 +22,7 @@ import { ConfirmProvider } from "@/components/ConfirmProvider";
 import { Toaster } from "@/components/ui/sonner";
 import { FileViewerProvider } from "@/components/FileViewer";
 import { ExportChooser } from "@/components/ExportChooser";
+import { ExportProgressHost } from "@/components/ExportProgress";
 import { LanguageProvider } from "@/lib/i18n";
 import { initNative } from "@/lib/native";
 import { onSessionRecovered } from "@/lib/supabase-ready";
@@ -507,6 +508,7 @@ function RootComponent() {
           </FileViewerProvider>
           <NativeAppLock />
           <ExportChooser />
+          <ExportProgressHost />
           <Toaster richColors position="top-center" />
         </ConfirmProvider>
       </LanguageProvider>

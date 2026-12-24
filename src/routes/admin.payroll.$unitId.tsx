@@ -1,6 +1,8 @@
 import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { computePayrollUnitRows, prefetchPayrollUnit, takePayrollPrefetch, type PayrollPrefetchSlot } from "@/lib/payroll-engine";
+import { runExport, type ExportProgress } from "@/lib/export-progress";
+import { saveWorkbook } from "@/lib/save-file";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { isBillingAddOn, isPlacedAsOrdinaryLine } from "@/lib/contract-billing-addons";
 import { TempIdNotice } from "@/components/TempIdNotice";
@@ -14,7 +16,7 @@ import { fetchPeriodContract } from "@/lib/period-contract";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
 import { mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-names";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { SiteRegistersDialog } from "@/components/statutory/SiteRegisters";
 import type { RegisterPayRow } from "@/lib/site-registers";
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -584,7 +586,7 @@ function PayrollUnitPage() {
   // Bank file (NEFT upload) — available only once payroll is processed.
   // Uses the first paid snapshot's net pay exactly as posted; leaves out people
   // on hold, people with no posted snapshot, and no-bank / zero-salary rows.
-  const downloadBankFile = async () => {
+  const downloadBankFile = async (progress: ExportProgress) => {
     const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
     const MONTH = ["January","February","March","April","May","June","July","August","September","October","November","December"];
     const pd = run?.payroll_processed_at ? new Date(run.payroll_processed_at) : new Date();
@@ -604,7 +606,7 @@ function PayrollUnitPage() {
       if (!acc || !ifsc || net <= 0) { skipped++; continue; }
       aoa.push([BANK_FILE_DEBIT_ACCOUNT, acc, (r.bankAccountHolder || r.name || "").toUpperCase(), net, "N", payDate, ifsc, "", "", "", "", siteName, String(r.employeeCode ?? ""), "", "", "", "", "", "", "", `Salary ${monthLabel}`]);
     }
-    if (aoa.length === 1) { toast.error("No posted, unheld employees with bank details and salary to include."); return; }
+    if (aoa.length === 1) { toast.error("No posted, unheld employees with bank details and salary to include."); return false; }
     const XLSX = await import("xlsx-js-style");
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     for (let i = 1; i < aoa.length; i++) {
@@ -617,14 +619,16 @@ function PayrollUnitPage() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, `Bank Statement${MONTH[(em || 1) - 1]} - ${ey}`.slice(0, 31));
     const safe = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "");
-    XLSX.writeFile(wb, `RADGUSPL_RADGUSPLUPLD_${fileDate}_${unit?.code ?? ""}_${safe(siteName)}_${monthLabel.toUpperCase().replace(" ", "_")}.xlsx`);
+    await progress.step("Saving the file");
+    await saveWorkbook(XLSX, wb, `RADGUSPL_RADGUSPLUPLD_${fileDate}_${unit?.code ?? ""}_${safe(siteName)}_${monthLabel.toUpperCase().replace(" ", "_")}.xlsx`);
     void logActivity({ module: "Payroll", action: "export", entityType: "bank_file", entityLabel: String(unit?.code ?? unitId), details: { employees: aoa.length - 1, skipped, held: bank.held, unposted: bank.unposted } });
     const leftOut = [
       skipped ? `${skipped} with no bank details or zero salary` : "",
       bank.held ? `${bank.held} on hold` : "",
       bank.unposted ? `${bank.unposted} not yet posted` : "",
     ].filter(Boolean).join(", ");
-    toast.success(`Bank file downloaded — ${aoa.length - 1} employee(s)${leftOut ? `; left out: ${leftOut}` : ""}.`);
+    if (leftOut) toast.warning(`Left out of the bank file: ${leftOut}.`, { duration: 10_000 });
+    return `${aoa.length - 1} employee${aoa.length === 2 ? "" : "s"} in the file`;
   };
 
   const buildSlip = (r: (typeof rows)[number]): WageSlipData => {
@@ -681,29 +685,28 @@ function PayrollUnitPage() {
   const downloadSlip = async (r: (typeof rows)[number]) => {
     if (!r.wages) return;
     setSlipBusy(r.rowKey);
-    try {
+    await runExport({ title: `Wage slip · ${r.name}` }, async (progress) => {
+      await progress.step("Making the wage slip");
       await downloadWageSlipPdf(buildSlip(r));
-    } catch (e) {
-      toast.error(errorText(e, "Could not generate wage slip"));
-    } finally {
-      setSlipBusy(null);
-    }
+    });
+    setSlipBusy(null);
   };
 
   const downloadAllSlips = async () => {
     const list = rows.filter((r) => r.wages);
     if (list.length === 0) return;
     setSlipBusy("__all__");
-    try {
-      for (const r of list) {
-        await downloadWageSlipPdf(buildSlip(r));
+    // Retry goes on from the slip that failed: the ones before it are already downloaded.
+    let done = 0;
+    await runExport({ title: "Wage slips" }, async (progress) => {
+      while (done < list.length) {
+        await progress.step("Making wage slips", { done, total: list.length });
+        await downloadWageSlipPdf(buildSlip(list[done]));
+        done += 1;
       }
-      toast.success(`${list.length} wage slip(s) downloaded`);
-    } catch (e) {
-      toast.error(errorText(e, "Could not generate wage slips"));
-    } finally {
-      setSlipBusy(null);
-    }
+      return `${list.length} wage slip${list.length === 1 ? "" : "s"} ready`;
+    });
+    setSlipBusy(null);
   };
 
   // ---- Versioned processing --------------------------------------------
@@ -1386,7 +1389,7 @@ function PayrollUnitPage() {
             <ChevronLeft className="h-4 w-4" /> Back to payroll units
           </Link>
         </div>
-        <div className="rounded-3xl border border-amber-200 bg-amber-50 p-8 text-amber-900 shadow-sm">
+        <div className="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-8 text-amber-900 dark:text-amber-300 shadow-sm">
           <div className="text-xs font-semibold uppercase tracking-[0.16em]">Payroll locked</div>
           <h1 className="mt-1 text-2xl font-semibold">{unit?.name || unit?.code || "Client"}</h1>
           <p className="mt-3 text-sm">
@@ -1453,7 +1456,7 @@ function PayrollUnitPage() {
           </div>
           <div className="flex items-center gap-2">
             {sheet?.status === "approved" && (
-              <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+              <span className="inline-flex rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
                 Attendance approved
               </span>
             )}
@@ -1524,10 +1527,10 @@ function PayrollUnitPage() {
           <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Payroll status</span>
           <span className={cn(
             "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold",
-            runStatus === "draft" && "bg-slate-100 text-slate-700",
-            runStatus === "submitted" && "bg-amber-100 text-amber-800",
-            runStatus === "approved" && (isProcessed ? "bg-emerald-100 text-emerald-800" : "bg-sky-100 text-sky-800"),
-            runStatus === "rejected" && "bg-rose-100 text-rose-800",
+            runStatus === "draft" && "bg-slate-500/15 text-slate-700 dark:text-slate-300",
+            runStatus === "submitted" && "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+            runStatus === "approved" && (isProcessed ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300" : "bg-sky-500/15 text-sky-800 dark:text-sky-300"),
+            runStatus === "rejected" && "bg-rose-500/15 text-rose-800 dark:text-rose-300",
           )}>
             {runStatus === "draft" && "Draft"}
             {runStatus === "submitted" && "Submitted — awaiting approval"}
@@ -1566,7 +1569,7 @@ function PayrollUnitPage() {
           )}
           {runStatus !== "draft" && invoiceLock && (
             <span
-              className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900"
+              className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-900 dark:text-amber-300"
             >
               <Lock className="h-3.5 w-3.5" /> Locked by invoice {invoiceLock}
             </span>
@@ -1593,14 +1596,14 @@ function PayrollUnitPage() {
             </>
           )}
           {isProcessed && !amendmentPending && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
               <CheckCircle2 className="h-3.5 w-3.5" /> Payroll processed
               {lastSnapshotVersion > 1 ? ` · v${lastSnapshotVersion}` : ""}
               {run?.payroll_processed_at ? ` · ${new Date(run.payroll_processed_at).toLocaleDateString("en-IN")}` : ""}
             </span>
           )}
           {isProcessed && canProcess && (
-            <Button size="sm" variant="outline" onClick={() => void downloadBankFile()}>
+            <Button size="sm" variant="outline" onClick={() => void runExport({ title: "Bank file" }, downloadBankFile)}>
               <Download className="mr-1.5 h-4 w-4" /> Bank file
             </Button>
           )}
@@ -1618,14 +1621,14 @@ function PayrollUnitPage() {
       </div>
 
       {amendmentPending && (
-        <div className="rounded-md border border-indigo-300/60 bg-indigo-50 px-3 py-2 text-xs text-indigo-900 print:hidden">
+        <div className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-900 dark:text-indigo-300 print:hidden">
           <b>Attendance amendment v{sheetVersion} approved.</b> Payroll v{lastSnapshotVersion} is already paid — processing
           the amendment posts only the difference for the {amendmentDeltas.length} affected employee
           {amendmentDeltas.length === 1 ? "" : "s"} as arrears or recovery. Nothing already paid is reversed.
         </div>
       )}
       {amendmentStatus === "open" || amendmentStatus === "submitted" ? (
-        <div className="rounded-md border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-900 print:hidden">
+        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-300 print:hidden">
           An attendance amendment (v{sheetVersion}) is {amendmentStatus === "open" ? "being edited" : "awaiting approval"}.
           Payroll figures below still reflect the paid version until it is approved.
         </div>
@@ -2146,16 +2149,15 @@ function DeductionsSection({ rows }: { rows: DeductionSourceRow[] }) {
     );
   }, [rows]);
 
+  const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return people.filter((p) => {
       if (head !== "all" && !(p.buckets[head] > 0)) return false;
       if (!q) return true;
-      if (matchesSearch(q, [p.name, p.employeeCode])) return true;
-      if (Array.from(p.designations).some((d) => d.toLowerCase().includes(q))) return true;
-      return p.lines.some((l) => l.name.toLowerCase().includes(q));
+      return matchesSearch(q, [p.name, p.employeeCode, ...p.designations, ...p.lines.map((l) => l.name)]);
     });
-  }, [people, search, head]);
+  }, [people, deferredSearch, head]);
 
   const colTotals = useMemo(() => {
     const t: Record<string, number> = { other: 0, total: 0 };
@@ -2339,16 +2341,15 @@ function EmployerContribSection({ rows }: { rows: DeductionSourceRow[] }) {
     };
   }, [rows]);
 
+  const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return people.filter((p) => {
       if (head !== "all" && !(p.heads[head] > 0)) return false;
       if (!q) return true;
-      if (matchesSearch(q, [p.name, p.employeeCode])) return true;
-      if (Array.from(p.designations).some((d) => d.toLowerCase().includes(q))) return true;
-      return Object.keys(p.heads).some((h) => h.toLowerCase().includes(q));
+      return matchesSearch(q, [p.name, p.employeeCode, ...p.designations, ...Object.keys(p.heads)]);
     });
-  }, [people, search, head]);
+  }, [people, deferredSearch, head]);
 
   const colTotals = useMemo(() => {
     const t: Record<string, number> = { total: 0 };
@@ -2690,7 +2691,7 @@ function PaySheetPanel({ r: row, versions = [], otherSitesFor }: { r: PaySheetRo
       </div>
 
       {versions.length > 1 && (
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-2.5">
+        <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-2.5">
           <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-800">
             Pay sheet versions
           </div>
@@ -2722,14 +2723,14 @@ function PaySheetPanel({ r: row, versions = [], otherSitesFor }: { r: PaySheetRo
                     </td>
                     <td className="px-2 py-1">
                       {i === 0 ? (
-                        <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800">
+                        <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-800 dark:text-emerald-300">
                           Paid this period · wage slip issued
                         </span>
                       ) : (
                         <span
                           className={cn(
                             "inline-flex items-center rounded-full px-2 py-0.5 font-medium",
-                            delta >= 0 ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800",
+                            delta >= 0 ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : "bg-rose-500/15 text-rose-800 dark:text-rose-300",
                           )}
                         >
                           {delta >= 0 ? "Arrear" : "Recovery"} · applied in next payroll

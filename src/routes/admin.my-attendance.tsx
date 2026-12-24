@@ -40,7 +40,7 @@ function MyAttendancePage() {
     <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title="My Attendance"
-        description={person ? `${person.full_name}${person.employee_code ? ` · ${person.employee_code}` : ""}` : "Your log in, log out and monthly attendance"}
+        description={person ? `${person.full_name}${person.employee_code ? ` · ${person.employee_code}` : ""}` : "Your duty start, duty end and monthly attendance"}
         crumbs={[{ label: "Home", to: "/" }, { label: "My Attendance" }]}
         kpis={
           <>

@@ -55,7 +55,7 @@ export function DutiesSentCard() {
   const nextDuty = (r: DutyRow) => setDialog({ open: true, prefill: { person: personOf(r), from: addDay(r.end_date), replacesId: null } });
 
   return (
-    <div ref={ref} className="rounded-[22px] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
+    <div ref={ref} className="rounded-[var(--r-card)] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-base font-semibold"><ArrowRightLeft className="h-4 w-4 text-primary" /> Assign duty</h2>

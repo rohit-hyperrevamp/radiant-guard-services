@@ -82,7 +82,7 @@ export function ClientContractPortfolioCard() {
   const to = "/admin/contracts/client-contracts";
 
   return (
-    <div className="rounded-[22px] bg-card p-5 sm:p-6">
+    <div className="rounded-[var(--r-card)] bg-card p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-medium tracking-[-0.01em] text-foreground">Client Contracts</h2>

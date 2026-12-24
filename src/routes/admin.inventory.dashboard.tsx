@@ -1018,7 +1018,7 @@ export function InventoryOwnerDashboard() {
     <div data-mobile-dashboard className="space-y-3 sm:space-y-4">
       <ScopeBanner />
       {branchDashboardLoading ? (
-        <div className="flex min-h-[32vh] items-center justify-center rounded-[22px] bg-card text-sm text-muted-foreground">
+        <div className="flex min-h-[32vh] items-center justify-center rounded-[var(--r-card)] bg-card text-sm text-muted-foreground">
           <div className="h-5 w-5 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground/70" />
         </div>
       ) : (
@@ -1991,7 +1991,7 @@ function TodayStrip({ card, loading }: { card: NonNullable<Awaited<ReturnType<ty
   const visibleJobs = jobs.filter((j) => j.show);
   if (!card && !loading && !visibleJobs.length) return null;
   return (
-    <section className="min-w-0 space-y-3 rounded-[22px] bg-card p-4 sm:p-5">
+    <section className="min-w-0 space-y-3 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
       {visibleJobs.length > 0 && (
         <>
         {/* Phones: app-style action tiles, two per row. */}
@@ -2056,7 +2056,7 @@ function ScopeBanner() {
   const scope = useUserBranchScope();
   if (!scope.isScoped) return null;
   return (
-    <div className="flex min-w-0 items-center gap-2 rounded-[22px] bg-card px-4 py-3 text-[13px]">
+    <div className="flex min-w-0 items-center gap-2 rounded-[var(--r-card)] bg-card px-4 py-3 text-[13px]">
       <Building2 className="h-4 w-4 shrink-0 text-accent" />
       <span className="font-medium text-foreground">Branch view:</span>
       <span className="text-muted-foreground">

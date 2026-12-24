@@ -227,14 +227,14 @@ function InvoiceUnitsPage() {
             {Array.from({ length: 4 }).map((_, i) => (
               <div
                 key={i}
-                className="h-[124px] animate-pulse rounded-[22px] bg-card sm:h-[172px]"
+                className="h-[124px] animate-pulse rounded-[var(--r-card)] bg-card sm:h-[172px]"
               />
             ))}
           </div>
-          <div className="h-[420px] animate-pulse rounded-[22px] bg-card" />
+          <div className="h-[420px] animate-pulse rounded-[var(--r-card)] bg-card" />
         </div>
       ) : error ? (
-        <div className="rounded-[22px] bg-card px-5 py-12 text-center text-sm text-destructive">
+        <div className="rounded-[var(--r-card)] bg-card px-5 py-12 text-center text-sm text-destructive">
           {errorText(error, "Could not load invoice clients right now.")}
         </div>
       ) : view === "bundles" ? (

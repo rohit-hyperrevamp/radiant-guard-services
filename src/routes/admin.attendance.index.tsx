@@ -293,13 +293,13 @@ function AttendanceUnitsPage() {
         {isLoading ? (
           <div className="space-y-4" aria-busy="true" aria-label="Loading attendance">
             <div className="grid gap-4 lg:grid-cols-12">
-              <div className="h-[220px] animate-pulse rounded-[22px] bg-card lg:col-span-7" />
-              <div className="h-[220px] animate-pulse rounded-[22px] bg-card lg:col-span-5" />
+              <div className="h-[220px] animate-pulse rounded-[var(--r-card)] bg-card lg:col-span-7" />
+              <div className="h-[220px] animate-pulse rounded-[var(--r-card)] bg-card lg:col-span-5" />
             </div>
-            <div className="h-[420px] animate-pulse rounded-[22px] bg-card" />
+            <div className="h-[420px] animate-pulse rounded-[var(--r-card)] bg-card" />
           </div>
         ) : error ? (
-          <div className="rounded-[22px] bg-card px-5 py-12 text-center text-sm text-destructive">
+          <div className="rounded-[var(--r-card)] bg-card px-5 py-12 text-center text-sm text-destructive">
             {errorText(error, "Could not load attendance units right now.")}
           </div>
         ) : (

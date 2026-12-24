@@ -100,7 +100,7 @@ export function ReassignInterviewDialog({ interview, candidateName, onClose }: {
     setBusy(false);
     if (error) return toast.error(error.message);
     const reachable = (data as { new_interviewer_can_be_notified: boolean }[] | null)?.[0]?.new_interviewer_can_be_notified;
-    if (reachable === false) toast.warning("Reassigned — but this person has never signed in to Radiant, so they won't see the notice. Tell them directly.");
+    if (reachable === false) toast.warning("Reassigned — but this person has never logged in to Radiant, so they won't see the notice. Tell them directly.");
     else toast.success("Reassigned — both interviewers have been told");
     await qc.invalidateQueries({ queryKey: ["rec"] });
     onClose();

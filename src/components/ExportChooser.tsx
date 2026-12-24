@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FileSpreadsheet, FileText, BarChart3, Loader2, Printer, Paperclip } from "lucide-react";
+import { FileSpreadsheet, FileText, BarChart3, Printer, Paperclip } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -7,7 +7,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { toast } from "sonner";
 import { useRouterState } from "@tanstack/react-router";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { moduleForPath } from "@/lib/rbac-modules";
@@ -18,13 +17,12 @@ import {
   writeXlsx,
   type ExportRequestPayload,
 } from "@/lib/csv-export";
-import { errorText } from "@/lib/form-copy";
+import { bindExportProgress, runExport } from "@/lib/export-progress";
 
 type OptionKind = string;
 
 export function ExportChooser() {
   const [payload, setPayload] = useState<ExportRequestPayload | null>(null);
-  const [busy, setBusy] = useState<OptionKind | null>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { canExport, isLoading } = useCurrentPermissions();
   const moduleKey = moduleForPath(pathname);
@@ -51,37 +49,27 @@ export function ExportChooser() {
     };
   }, []);
 
-  const close = () => {
-    if (busy) return;
-    setPayload(null);
-  };
+  const close = () => setPayload(null);
 
-  const run = async (kind: OptionKind) => {
+  // The chooser closes at once and the progress card (ExportProgressHost) takes over.
+  const run = (kind: OptionKind, title: string) => {
     if (!payload) return;
-    setBusy(kind);
-    try {
-      if (kind === "xlsx") {
-        await writeXlsx(payload);
-      } else if (kind === "pdf") {
-        await writePdf(payload);
-      } else if (payload.extraOptions?.some((o) => o.key === kind)) {
-        await payload.extraOptions.find((o) => o.key === kind)!.run();
-      } else if (kind === "mis" && payload.mis) {
-        await writeXlsx({
-          filename: payload.mis.filename,
-          rows: payload.mis.rows,
-          columns: payload.mis.columns,
-        });
+    const chosen = payload;
+    const option = chosen.extraOptions?.find((o) => o.key === kind);
+    setPayload(null);
+    void runExport({ title, kind: option?.icon === "print" ? "print" : "download" }, async (progress) => {
+      if (kind === "xlsx") return writeXlsx(chosen, progress);
+      if (kind === "pdf") return writePdf(chosen, { progress });
+      if (option) {
+        bindExportProgress(chosen.rows, progress);
+        await progress.step("Collecting the pages");
+        return option.run(progress);
       }
-      setPayload(null);
-    } catch (err) {
-      console.error(err);
-      toast.error(errorText(err, "Export failed"));
-    } finally {
-      setBusy(null);
-    }
+      if (chosen.mis) return writeXlsx(chosen.mis, progress);
+    });
   };
 
+  const fileLabel = (payload?.filename ?? "").replace(/\.(csv|xlsx?|pdf)$/i, "").replace(/[_-]+/g, " ").trim();
   const rowCount = payload?.rows.length ?? 0;
   const hasMis = !!payload?.mis;
 
@@ -95,9 +83,9 @@ export function ExportChooser() {
         icon: o.icon === "print" ? Printer : Paperclip,
         iconWrap:
           o.icon === "print"
-            ? "bg-slate-50 text-slate-600 ring-1 ring-slate-200"
-            : "bg-rose-50 text-rose-600 ring-1 ring-rose-100",
-        hover: "hover:border-primary/40 hover:shadow-md",
+            ? "bg-secondary text-foreground ring-1 ring-border"
+            : "bg-rose-500/10 text-rose-600 ring-1 ring-rose-500/20 dark:text-rose-300",
+        hover: "hover:border-foreground/25",
       }));
   const options: {
     kind: OptionKind;
@@ -114,16 +102,16 @@ export function ExportChooser() {
           title: payload.labels?.xlsx?.title ?? "Download XLS",
           desc: payload.labels?.xlsx?.desc ?? "Excel-compatible spreadsheet",
           icon: FileSpreadsheet,
-          iconWrap: "bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100",
-          hover: "hover:border-emerald-300 hover:shadow-md hover:shadow-emerald-100/50",
+          iconWrap: "bg-emerald-500/10 text-emerald-600 ring-1 ring-emerald-500/20 dark:text-emerald-300",
+          hover: "hover:border-emerald-500/40",
         },
         {
           kind: "pdf",
           title: payload.labels?.pdf?.title ?? "Download PDF",
           desc: payload.labels?.pdf?.desc ?? "Printable, shareable document",
           icon: FileText,
-          iconWrap: "bg-red-50 text-red-600 ring-1 ring-red-100",
-          hover: "hover:border-red-300 hover:shadow-md hover:shadow-red-100/50",
+          iconWrap: "bg-red-500/10 text-red-600 ring-1 ring-red-500/20 dark:text-red-300",
+          hover: "hover:border-red-500/40",
         },
         ...(hasMis
           ? [
@@ -132,8 +120,8 @@ export function ExportChooser() {
                 title: payload.mis?.title ?? "Download MIS",
                 desc: payload.mis?.desc ?? "Management summary spreadsheet",
                 icon: BarChart3,
-                iconWrap: "bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100",
-                hover: "hover:border-indigo-300 hover:shadow-md hover:shadow-indigo-100/50",
+                iconWrap: "bg-indigo-500/10 text-indigo-600 ring-1 ring-indigo-500/20 dark:text-indigo-300",
+                hover: "hover:border-indigo-500/40",
               },
             ]
           : []),
@@ -156,23 +144,17 @@ export function ExportChooser() {
         >
           {options.map((opt) => {
             const Icon = opt.icon;
-            const isBusy = busy === opt.kind;
             return (
               <button
                 key={opt.kind}
                 type="button"
-                disabled={!!busy}
-                onClick={() => run(opt.kind)}
-                className={`group relative flex flex-col items-start gap-3 rounded-xl border bg-card p-4 text-left transition-all disabled:opacity-60 disabled:pointer-events-none ${opt.hover}`}
+                onClick={() => run(opt.kind, `${opt.title.replace(/^Download /, "")} · ${fileLabel}`)}
+                className={`group relative flex flex-col items-start gap-3 rounded-xl border bg-card p-4 text-left transition-all ${opt.hover}`}
               >
                 <div
                   className={`flex h-10 w-10 items-center justify-center rounded-lg ${opt.iconWrap}`}
                 >
-                  {isBusy ? (
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  ) : (
-                    <Icon className="h-5 w-5" />
-                  )}
+                  <Icon className="h-5 w-5" />
                 </div>
                 <div className="space-y-0.5">
                   <div className="text-sm font-semibold text-foreground">{opt.title}</div>

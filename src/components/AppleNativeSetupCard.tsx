@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell, CheckCircle2, Clipboard, Fingerprint, Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -170,7 +171,7 @@ export function AppleNativeSetupCard({
       } else {
         const phoneForBio = user?.phone || (phoneDigits ? `+91${phoneDigits}` : "");
         if (!phoneForBio) {
-          toast.error("Sign in with your phone number before enabling Face ID.");
+          toast.error("Log in to Radiant with your phone number before enabling Face ID.");
           return;
         }
         await enableBiometric(phoneForBio);
@@ -196,20 +197,7 @@ export function AppleNativeSetupCard({
       logs: getNativeDebugLog(),
     };
     const text = JSON.stringify(payload, null, 2);
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success("Native diagnostics copied");
-    } catch {
-      const textarea = document.createElement("textarea");
-      textarea.value = text;
-      textarea.style.position = "fixed";
-      textarea.style.left = "-9999px";
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textarea);
-      toast.success("Native diagnostics copied");
-    }
+    await copyText(text, "Native diagnostics");
   }
 
   function resetNativeDiagnostics() {
@@ -236,7 +224,7 @@ export function AppleNativeSetupCard({
             <h2 className="text-sm font-semibold">Mobile app setup</h2>
           </div>
           <p className={cn("mt-1 text-sm text-muted-foreground", compact && "text-xs")}>
-            Register this {deviceLabel} for push notifications and enable {biometricLabel} sign-in.
+            Register this {deviceLabel} for push notifications and use {biometricLabel} to log in.
           </p>
           <div className="mt-2 space-y-1 text-xs text-muted-foreground">
             <p>{pushStatus || (nativeSupported ? "Push status not checked yet." : "Open the installed mobile app to use push notifications.")}</p>

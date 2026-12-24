@@ -759,7 +759,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     }
     segmentsByShiftKey.set(key, unique);
     if (unique.some((s, i) => unique.some((t, j) => j < i && s.from <= t.to && t.from <= s.to))) {
-      issuesByShiftKey.set(key, [{ kind: "possible_duplicate", side: "contract", component: "Role / shift rate", detail: "Multiple saved resource lines cover the same role, shift and date. No rate was chosen by assumption.", blocking: true }]);
+      issuesByShiftKey.set(key, [{ kind: "possible_duplicate", side: "contract", component: "Designation / shift rate", detail: "Multiple saved resource lines cover the same designation, shift and date. No rate was chosen by assumption.", blocking: true }]);
     }
   }
 
@@ -966,11 +966,11 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     // Duty rows (no code, ot_hours only) on top of a coded day are a real second
     // duty — e.g. a 0.5 ED reliever line beside P — and are paid, not blocked.
     const codedDates = lineEntries.filter((e) => String(e.code ?? "").trim() !== "").map((e) => e.entry_date);
-    if (contractOnly && new Set(codedDates).size !== codedDates.length) calculationIssues.push({ kind: "possible_duplicate", side: "attendance", component: "Same-day duties", detail: "Attendance overlaps after resolving the saved role and shift. No duty was silently dropped or counted twice; review the source sheet.", blocking: true });
+    if (contractOnly && new Set(codedDates).size !== codedDates.length) calculationIssues.push({ kind: "possible_duplicate", side: "attendance", component: "Same-day duties", detail: "Attendance overlaps after resolving the saved designation and shift. No duty was silently dropped or counted twice; review the source sheet.", blocking: true });
     const applicableSegments = segmentsByShiftKey.get(shiftKey(did, resolvedShift)) ?? [];
-    if (contractOnly && resource && lineEntries.some((e) => (Boolean(e.code) || Number(e.ot_hours) > 0) && !applicableSegments.some((s) => e.entry_date >= s.from && e.entry_date <= s.to))) calculationIssues.push({ kind: "missing_setting", side: "contract", component: "Dated role / shift rate", detail: "An attended date has no saved rate for this role and shift. No duty was silently omitted from payroll.", blocking: true });
-    if (contractOnly && resource && lineEntries.some((e) => (Boolean(e.code) || Number(e.ot_hours) > 0) && applicableSegments.some((s) => s.resource.salaryMissing && e.entry_date >= s.from && e.entry_date <= s.to))) calculationIssues.push({ kind: "missing_setting", side: "contract", component: designationName, detail: "No salary structure for this role. Payroll pays only the salary structure — open the contract role and copy the billing lines into Salary (or build it).", blocking: true });
-    if (contractOnly && !resource) calculationIssues.push({ kind: "missing_setting", side: "contract", component: designationName, detail: "No saved contract rate for this attended role and shift.", blocking: true });
+    if (contractOnly && resource && lineEntries.some((e) => (Boolean(e.code) || Number(e.ot_hours) > 0) && !applicableSegments.some((s) => e.entry_date >= s.from && e.entry_date <= s.to))) calculationIssues.push({ kind: "missing_setting", side: "contract", component: "Dated designation / shift rate", detail: "An attended date has no saved rate for this designation and shift. No duty was silently omitted from payroll.", blocking: true });
+    if (contractOnly && resource && lineEntries.some((e) => (Boolean(e.code) || Number(e.ot_hours) > 0) && applicableSegments.some((s) => s.resource.salaryMissing && e.entry_date >= s.from && e.entry_date <= s.to))) calculationIssues.push({ kind: "missing_setting", side: "contract", component: designationName, detail: "No salary structure for this designation. Payroll pays only the salary structure — open the contract designation and copy the billing lines into Salary (or build it).", blocking: true });
+    if (contractOnly && !resource) calculationIssues.push({ kind: "missing_setting", side: "contract", component: designationName, detail: "No saved contract rate for this attended designation and shift.", blocking: true });
     const phOverride = isPrimaryForAdj ? phCashByCandidate.get(c.id) : undefined;
     let wages: ReturnType<typeof computeWages> | null = null;
     let rateBreakdown: PayrollRateBreakdown[] = [];

@@ -194,7 +194,7 @@ export async function loadPostingContext(preflight?: Promise<unknown>): Promise<
   if (pre.status === "rejected") throw pre.reason;
   if (session.status === "rejected") throw session.reason;
   const uid = session.value.data.session?.user?.id;
-  if (!uid) throw new Error("Sign in before saving payroll");
+  if (!uid) throw new Error("Log in to Radiant before saving payroll");
   if (types.status === "rejected") throw asError(types.reason, "Could not load payroll types");
   const [{ data: dTypes, error: dError }, { data: aTypes, error: aError }] = types.value;
   if (dError || aError) throw asError(dError || aError, "Could not load payroll types");

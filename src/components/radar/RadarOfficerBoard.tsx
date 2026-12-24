@@ -411,7 +411,7 @@ export function RadarManagerOverview({ moreTools }: { moreTools: React.ReactNode
                       : "—"}
                   </div>
                   <div className="text-[12px] text-muted-foreground">
-                    {r.checkInAt ? `Logged in ${clockIST(r.checkInAt)}` : "Not logged in"}
+                    {r.checkInAt ? `Started duty ${clockIST(r.checkInAt)}` : "Duty not started"}
                   </div>
                 </td>
                 <td className="px-5 py-3 text-right" data-col="actions" data-label="">

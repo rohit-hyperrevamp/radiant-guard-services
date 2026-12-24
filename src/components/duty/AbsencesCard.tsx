@@ -27,7 +27,7 @@ export function AbsencesCard() {
   const decide = useMutation({
     mutationFn: (a: { id: string; outcome: "working" | "leave" | "absent" }) => handleAbsence(a.id, a.outcome),
     onSuccess: (_v, a) => {
-      toast.success(a.outcome === "working" ? "They were asked to log in" : a.outcome === "leave" ? "Leave noted — mark it on the sheet" : "Absent noted — mark it on the sheet");
+      toast.success(a.outcome === "working" ? "They were asked to start duty" : a.outcome === "leave" ? "Leave noted — mark it on the sheet" : "Absent noted — mark it on the sheet");
       void qc.invalidateQueries({ queryKey: ABSENCES_KEY });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -35,7 +35,7 @@ export function AbsencesCard() {
   const rows = q.data ?? [];
   if (!rows.length) return null;
   return (
-    <div ref={ref} className="rounded-[22px] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
+    <div ref={ref} className="rounded-[var(--r-card)] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
       <h2 className="flex items-center gap-2 text-base font-semibold"><CalendarX2 className="h-4 w-4 text-red-500" /> Can't come today</h2>
       <ul className="mt-2 divide-y">
         {rows.map((r) => (

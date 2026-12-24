@@ -4,7 +4,7 @@
 // the one write on this page, "Send damaged stock back to vendor" →
 // inv_return_to_vendor (server checks permission, stock and idempotency).
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { FileText, PackageX, Plus, Trash2, Undo2 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -149,16 +149,17 @@ function DeliveriesPage() {
 
   const grns = grnsQ.data ?? [];
   const returns = returnsQ.data ?? [];
+  const deferredQuery = useDeferredValue(query);
   const filteredGrns = useMemo(() => grns.filter((g) => {
-    if (!query.trim()) return true;
+    if (!deferredQuery.trim()) return true;
     const v = g.vendor_id ? vendorMap.get(g.vendor_id) : undefined;
-    return matchesSearch(query, [g.grn_number, g.vendor_challan_number, v?.name, v?.state, g.po_id ? poMap.get(g.po_id)?.po_number : ""]);
-  }), [grns, query, vendorMap, poMap]);
+    return matchesSearch(deferredQuery, [g.grn_number, g.vendor_challan_number, v?.name, v?.state, g.po_id ? poMap.get(g.po_id)?.po_number : ""]);
+  }), [grns, deferredQuery, vendorMap, poMap]);
   const filteredReturns = useMemo(() => returns.filter((r) => {
-    if (!query.trim()) return true;
+    if (!deferredQuery.trim()) return true;
     const v = vendorMap.get(r.vendor_id);
-    return matchesSearch(query, [r.return_number, r.challan_number, r.reason, v?.name, r.po_id ? poMap.get(r.po_id)?.po_number : ""]);
-  }), [returns, query, vendorMap, poMap]);
+    return matchesSearch(deferredQuery, [r.return_number, r.challan_number, r.reason, v?.name, r.po_id ? poMap.get(r.po_id)?.po_number : ""]);
+  }), [returns, deferredQuery, vendorMap, poMap]);
   const pgGrn = usePagination(filteredGrns);
   const pgRet = usePagination(filteredReturns);
 

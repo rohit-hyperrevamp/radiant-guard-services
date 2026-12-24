@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { PostingOrderDialog } from "@/components/PostingOrderDialog";
 import { EmploymentLetters } from "@/components/EmploymentLetters";
 import { decodeLetter } from "@/lib/employment-letters";
+import { runExport } from "@/lib/export-progress";
 import {
   Dialog,
   DialogContent,
@@ -107,8 +108,9 @@ export function CandidateCompanyDocuments({
 
   async function download(row: SignedDocRow) {
     setDownloading(row.id);
-    try {
-      const label = DOC_TYPE_LABELS[row.doc_type as DocType] ?? row.doc_type;
+    const label = DOC_TYPE_LABELS[row.doc_type as DocType] ?? row.doc_type;
+    await runExport({ title: label }, async (progress) => {
+      await progress.step("Making the PDF");
       const blob = await generateDocumentPdf({
         title: label,
         body: row.rendered_body,
@@ -119,11 +121,8 @@ export function CandidateCompanyDocuments({
         signedAt: row.signed_at,
       });
       await downloadBlob(blob, `${label.replace(/\s+/g, "_")}-${employeeCode || "document"}.pdf`);
-    } catch (e) {
-      toast.error(errorText(e, "Could not generate PDF"));
-    } finally {
-      setDownloading(null);
-    }
+    });
+    setDownloading(null);
   }
 
   return (

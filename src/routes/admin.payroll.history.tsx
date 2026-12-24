@@ -98,7 +98,7 @@ function PayrollHistory() {
       <div className="overflow-x-auto rounded-md border">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left">
-            <tr>{["Client ID","Client","Emp code","Employee","Role","Duties","ED","Gross","Deductions","Net pay"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr>
+            <tr>{["Client ID","Client","Emp code","Employee","Designation","Duties","ED","Gross","Deductions","Net pay"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr>
           </thead>
           <tbody>
             {isLoading && <tr><td colSpan={10} className="p-4 text-center text-muted-foreground">Loading…</td></tr>}

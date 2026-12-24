@@ -644,7 +644,7 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
     <div className="space-y-4">
       {canRecord && !isOnDuty && !openVisit && (
         <div className="rounded-2xl border border-amber-300/60 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-          Log in for the day (mark attendance on your dashboard) first — then you can plan and check in to visits.
+          Start duty on your dashboard first — then you can plan and check in to visits.
         </div>
       )}
       {!canRecord && (
@@ -932,7 +932,7 @@ function SiteChooser({
   };
 
   return (
-    <section className="space-y-3 rounded-[22px] bg-card p-4 shadow-sm sm:p-5" aria-label="Choose a client to visit">
+    <section className="space-y-3 rounded-[var(--r-card)] bg-card p-4 shadow-sm sm:p-5" aria-label="Choose a client to visit">
       <div>
         <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Step 1 · Choose a client</div>
         <h2 className="mt-1 text-lg font-medium leading-tight text-foreground">Where are you going?</h2>
@@ -1078,7 +1078,7 @@ function PlanVisitDialog({
 
           {!canAct && (
             <div className="rounded-xl border border-amber-300/60 bg-amber-50 p-3 text-xs font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-              Log in for the day first (mark attendance on your dashboard) to plan or check in.
+              Start duty on your dashboard first to plan or check in.
             </div>
           )}
           {canAct && atSite && (
@@ -1130,7 +1130,7 @@ function TravelCard({
   const { geo, distance, atSite, blocked } = siteReach(unit, pos);
   const name = unit?.unit_name ?? "the site";
   return (
-    <section className="space-y-3 rounded-[22px] bg-card p-4 shadow-sm sm:p-5" aria-label={`Going to ${name}`}>
+    <section className="space-y-3 rounded-[var(--r-card)] bg-card p-4 shadow-sm sm:p-5" aria-label={`Going to ${name}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Step 2 · Go to the site</div>
@@ -1199,7 +1199,7 @@ function AtSiteCard({ visit, unit, onFinish }: { visit: FieldVisit; unit: FoUnit
     return () => window.clearInterval(t);
   }, []);
   return (
-    <section className="space-y-3 rounded-[22px] border border-emerald-500/30 bg-emerald-500/10 p-4 sm:p-5" aria-label="Current visit">
+    <section className="space-y-3 rounded-[var(--r-card)] border border-emerald-500/30 bg-emerald-500/10 p-4 sm:p-5" aria-label="Current visit">
       <div>
         <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">Checked in · finish with feedback</div>
         <h2 className="mt-1 text-lg font-medium leading-tight text-foreground">You are at {unit?.unit_name ?? "the site"}</h2>
@@ -1611,7 +1611,7 @@ function TimelineRow(props: {
         <div className="flex items-start justify-between gap-2">
           <div className="text-[12.5px] font-semibold text-foreground leading-snug">{title}</div>
           {chip && (
-            <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
+            <span className="rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
               {chip}
             </span>
           )}

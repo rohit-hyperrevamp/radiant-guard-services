@@ -5,7 +5,7 @@ import { deleteInventoryProduct, productDeleteFailure } from "@/lib/inventory-pr
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { ScrollingText } from "@/components/ScrollingText";
-import { useCallback, useMemo, useState } from "react";
+import { useDeferredValue, useCallback, useMemo, useState } from "react";
 import { Download, Edit2, Plus, Search, Trash2, PackageOpen, History, PackagePlus } from "lucide-react";
 import { adjustStock, itemCostList, productName, useCanViewCosts } from "@/lib/inventory-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -168,8 +168,9 @@ function ItemsPage() {
   const [stockFor, setStockFor] = useState<Item | null>(null);
 
   const [statusTab, setStatusTab] = useSessionState<"enabled" | "disabled" | "all">("admin.inventory.items:status", "enabled");
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     const list = items.filter((i) => {
       if (statusTab !== "all" && i.enabled !== (statusTab === "enabled")) return false;
       if (catFilter !== "all" && i.category_id !== catFilter) return false;
@@ -177,7 +178,7 @@ function ItemsPage() {
       return true;
     });
     return rankBySearch(list, q, (i) => [i.item_code, i.name, i.item_group, i.colour, i.hsn_code], (i) => (i.enabled ? 0 : 1));
-  }, [items, query, catFilter, vendorFilter, linkedVendorIds, costMap, statusTab]);
+  }, [items, deferredQuery, catFilter, vendorFilter, linkedVendorIds, costMap, statusTab]);
   const pg = usePagination(filtered);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: QK });

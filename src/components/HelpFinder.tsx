@@ -117,7 +117,7 @@ export function HelpFinder({ mobile = false, inMenu = false }: { mobile?: boolea
           aria-label="Help"
           data-testid="help-finder"
           className={cn(
-            "fixed z-[41] flex max-h-[70dvh] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[24px] border border-border/60 bg-card text-foreground shadow-2xl",
+            "fixed z-[41] flex max-h-[70dvh] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[var(--r-outer)] border border-border/60 bg-card text-foreground shadow-2xl",
             mobile ? "inset-x-3 w-auto" : "bottom-[84px] right-6",
           )}
           style={mobile ? { bottom: "calc(env(safe-area-inset-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 74px)" } : undefined}

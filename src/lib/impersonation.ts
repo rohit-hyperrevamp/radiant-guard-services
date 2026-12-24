@@ -49,7 +49,7 @@ export async function beginImpersonation(
 ) {
   const { data } = await supabase.auth.getSession();
   const s = data.session;
-  if (!s) throw new Error("Your session has expired. Please sign in again.");
+  if (!s) throw new Error("Your session has expired. Please log in to Radiant again.");
   // Switching from one person to another keeps the real admin as the way back.
   const prev = readImpersonation();
   const adminPhone =
@@ -97,7 +97,7 @@ export async function endImpersonation(opts: { reload?: boolean } = {}) {
   if (res.error || !res.data.session) {
     window.localStorage.removeItem(AUTH_KEY);
     hardReload("/login");
-    if (!reload) throw new Error("Please sign in again.");
+    if (!reload) throw new Error("Please log in to Radiant again.");
     return;
   }
   safeSet(AUTH_KEY, JSON.stringify({ phone: st.adminPhone, role: "super_admin" }));

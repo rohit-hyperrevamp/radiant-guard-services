@@ -853,7 +853,7 @@ function AdminLayout() {
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
-                    <LogOut className="mr-2 h-4 w-4" /> Sign out
+                    <LogOut className="mr-2 h-4 w-4" /> Log out of Radiant
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -990,13 +990,13 @@ function AdminLayout() {
 
 
       {/* Main */}
-      <main data-admin-scroll data-page-identity={pageIdentityFor(pathname).key} className={cn("relative z-10 min-h-0 min-w-0 flex-1 overflow-y-visible safe-x bg-background py-2 !pb-[calc(82px+env(safe-area-inset-bottom))] transition-[margin] duration-300 sm:px-6 sm:py-6 lg:min-h-[calc(100dvh-3.5rem)] lg:py-8 lg:pr-6 lg:!pb-8", !nativeShell && "lg:mb-5 lg:mr-5 lg:mt-[84px] lg:min-h-[calc(100dvh-104px)] lg:rounded-[32px] lg:px-7 lg:py-7 lg:!pb-7", mainOffset)}>
+      <main data-admin-scroll data-page-identity={pageIdentityFor(pathname).key} className={cn("relative z-10 min-h-0 min-w-0 flex-1 overflow-y-visible safe-x bg-background py-2 !pb-[calc(82px+env(safe-area-inset-bottom))] transition-[margin] duration-300 sm:px-6 sm:py-6 lg:min-h-[calc(100dvh-3.5rem)] lg:py-8 lg:pr-6 lg:!pb-8", !nativeShell && "lg:mb-5 lg:mr-5 lg:mt-[84px] lg:min-h-[calc(100dvh-104px)] lg:rounded-[var(--r-outer)] lg:px-7 lg:py-7 lg:!pb-7", mainOffset)}>
 
 
         <div className="mx-auto min-w-0 max-w-none">
           <div
             key={pathname}
-            className={cn(!pathname.startsWith("/admin/payroll/") && "page-enter")}
+            className={pathname.startsWith("/admin/payroll/") ? "page-fade" : "page-enter"}
           >
             {isReady && user && !permsLoading ? (
               <RoutePermissionGuard>

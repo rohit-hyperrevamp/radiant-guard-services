@@ -57,7 +57,7 @@ export function TeamOverview({ team, stages, monthLabel }: { team: "hr" | "finan
             key={t.key}
             to={t.to as never}
             className={cn(
-              "group flex min-h-[132px] min-w-0 flex-col rounded-[22px] p-4 transition-transform active:scale-[0.98]",
+              "group flex min-h-[132px] min-w-0 flex-col rounded-[var(--r-card)] p-4 transition-transform active:scale-[0.98]",
               i === 0 ? "bg-ink text-ink-foreground" : "bg-card text-foreground shadow-sm ring-1 ring-border/50",
             )}
           >
@@ -130,7 +130,7 @@ function StatusBoard({ team, stages, monthLabel }: { team: "hr" | "finance"; sta
   const shown = cols.filter(Boolean) as NonNullable<(typeof cols)[number]>[];
   if (!shown.length) return null;
   return (
-    <div className="rounded-[22px] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
+    <div className="rounded-[var(--r-card)] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h2 className="text-base font-semibold">Work status{monthLabel ? ` · ${monthLabel}` : ""}</h2>
         <span className="text-xs text-muted-foreground">Client sites by stage</span>

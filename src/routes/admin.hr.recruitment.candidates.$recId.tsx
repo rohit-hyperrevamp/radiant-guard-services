@@ -319,7 +319,7 @@ function ScheduleDialog({ candidate, roundNo, roundName, defaultInterviewer, onC
       void notifyEmployee(f.interviewer, "Interview assigned", `${candidate.full_name} — Round ${roundNo} (${f.name}) on ${fmtDateTime(scheduled_at)}. Please confirm.`, "/admin/hr/recruitment/interviews");
       await qc.invalidateQueries({ queryKey: ["rec"] });
       if (await interviewerCanBeNotified(f.interviewer)) toast.success("Interview scheduled — the interviewer has been asked to confirm");
-      else toast.warning("Interview scheduled — but this interviewer has never signed in to Radiant, so they won't see the notice. Tell them directly.");
+      else toast.warning("Interview scheduled — but this interviewer has never logged in to Radiant, so they won't see the notice. Tell them directly.");
       onClose();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   }

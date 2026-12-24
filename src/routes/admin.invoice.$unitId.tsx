@@ -1,6 +1,7 @@
 import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { allocateInvoicePresent, invoiceCapPool, invoicePresentLimit, invoicePoolStrength } from "@/lib/invoice-present-cap";
+import { runExport, type ExportProgress } from "@/lib/export-progress";
 import { unitPartyName } from "@/lib/unit-alias";
 import { TempIdNotice } from "@/components/TempIdNotice";
 import { InvoiceAttendanceCard } from "@/components/AttendanceCardSection";
@@ -15,6 +16,7 @@ import { ChevronLeft, Download, Eye, FileCheck2, FileText, Loader2, RotateCcw, U
 import { useFileViewer } from "@/components/FileViewer";
 import { z } from "zod";
 import { toast } from "sonner";
+import { confirmAction } from "@/components/ConfirmProvider";
 import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
@@ -775,10 +777,10 @@ function PayrollUnitPage() {
    * (Sr. No … Grand Total). Every value is pulled from the open client's own
    * roster, contract rate card and approved attendance for this period.
    */
-  const exportMisFormat = async () => {
+  const exportMisFormat = async (progress: ExportProgress) => {
     if (error || !data) {
       toast.error("The invoice could not be calculated. Retry before exporting.");
-      return;
+      return false;
     }
     const dmy = (iso: string | null | undefined) => {
       const s = String(iso ?? "").slice(0, 10);
@@ -911,14 +913,14 @@ function PayrollUnitPage() {
       filename: `MIS_${(unit?.code || unitId).toUpperCase()}_${start}_to_${end}${splitActive && activePartLabel ? `_${activePartLabel.replace(/[^A-Za-z0-9]+/g, "-")}` : ""}`,
       rows: sheet.rows,
       columns: sheet.columns,
-    });
+    }, progress);
   };
 
-  const exportTallyBilling = async () => {
-    if (!unit) return;
+  const exportTallyBilling = async (progress: ExportProgress) => {
+    if (!unit) return false;
     if (error || !data) {
       toast.error("The invoice could not be calculated. Retry before exporting.");
-      return;
+      return false;
     }
     // Service type of the contract that priced THIS period (not today's active one).
     const { data: periodContract } = contractId
@@ -955,9 +957,10 @@ function PayrollUnitPage() {
 
     if (lines.length === 0) {
       toast.error("No billable rows for this period yet.");
-      return;
+      return false;
     }
     const stateCode = gstinStateCode(unit.gstin ?? "") || "00";
+    await progress.step("Saving the file");
     await writeTallyBillingXlsx(
       `Billing File_${end}_${(unit.code || unitId).toUpperCase()}_${stateCode}${splitActive && activePartLabel ? `_${activePartLabel.replace(/[^A-Za-z0-9]+/g, "-")}` : ""}`,
       buildTallyVoucherRows({
@@ -1027,7 +1030,7 @@ function PayrollUnitPage() {
       toast.error("Upload a PDF, image, XLS, or XLSX file");
       return;
     }
-    if (!window.confirm(sheet.tally_invoice_path ? "Replace the uploaded invoice with this file?" : "Upload this file as the real invoice for this period?")) return;
+    if (!(await confirmAction({ title: sheet.tally_invoice_path ? "Replace the uploaded invoice?" : "Upload the real invoice?", description: `${file.name} will be kept as the real invoice for this period.`, confirmText: sheet.tally_invoice_path ? "Replace" : "Upload" }))) return;
 
     setUploadingTallyInvoice(true);
     const oldPath = sheet.tally_invoice_path;
@@ -1115,7 +1118,7 @@ function PayrollUnitPage() {
             <ChevronLeft className="h-4 w-4" /> Back to invoice units
           </Link>
         </div>
-        <div className="rounded-3xl border border-amber-200 bg-amber-50 p-8 text-amber-900 shadow-sm">
+        <div className="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-8 text-amber-900 dark:text-amber-300 shadow-sm">
           <div className="text-xs font-semibold uppercase tracking-[0.16em]">Invoice locked</div>
           <h1 className="mt-1 text-2xl font-semibold">{unit?.name || unit?.code || "Client"}</h1>
           <p className="mt-3 text-sm">
@@ -1177,11 +1180,11 @@ function PayrollUnitPage() {
               <FileCheck2 className="mr-1.5 h-4 w-4" /> Generate final invoice{generateTargets.length > 1 ? ` (${generateTargets.length} parts)` : ""}
             </Button>
           )}
-          <Button variant="outline" size="sm" disabled={!!error || !data} onClick={() => void exportTallyBilling()}>
+          <Button variant="outline" size="sm" disabled={!!error || !data} onClick={() => void runExport({ title: "Tally file" }, exportTallyBilling)}>
             <Download className="mr-1.5 h-4 w-4" /> Download Tally format
           </Button>
           {misApplicable && (
-            <Button variant="outline" size="sm" disabled={!!error || !data} onClick={() => void exportMisFormat()}>
+            <Button variant="outline" size="sm" disabled={!!error || !data} onClick={() => void runExport({ title: "MIS file" }, exportMisFormat)}>
               <Download className="mr-1.5 h-4 w-4" /> MIS format
             </Button>
           )}
@@ -1341,16 +1344,16 @@ function PayrollUnitPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {sheet?.status === "approved" && (
-              <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+              <span className="inline-flex rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
                 Attendance approved
               </span>
             )}
             {finalInvoice ? (
-              <span className="inline-flex rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold tabular-nums text-emerald-700">
+              <span className="inline-flex rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
                 Invoice {finalInvoice.invoice_no} · {finalInvoice.invoice_date}
               </span>
             ) : (
-              <span className="inline-flex rounded-full border border-dashed border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700">
+              <span className="inline-flex rounded-full border border-dashed border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
                 Not finalised — no invoice number yet
               </span>
             )}
@@ -1570,7 +1573,7 @@ function PayrollUnitPage() {
           const unmapped = unbilledRows;
           if (!unmapped.length) return null;
           return (
-            <div className="rounded-xl border border-red-300/70 bg-red-50 p-3 text-xs text-red-900">
+            <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-900 dark:text-red-300">
               <span className="font-semibold">Invoice can&apos;t be finalised yet.</span> {unmapped.length} attendance line(s) have duties but
               their designation has no rate on this site&apos;s contract, so they would bill 0:{" "}
               {unmapped

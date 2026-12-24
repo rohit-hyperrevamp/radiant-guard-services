@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useRef } from "react";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -106,7 +107,10 @@ export function TaxInvoiceSheet({ data }: { data: TaxInvoiceData }) {
     const html = sheetRef.current?.innerHTML;
     if (!html) return;
     const w = window.open("", "_blank", "width=1000,height=1300");
-    if (!w) return;
+    if (!w) {
+      toast.error("Allow pop-ups to print the invoice");
+      return;
+    }
     w.document.write(`<!doctype html><html><head><title>${data.invoiceNumber}</title>
       <style>
         *{box-sizing:border-box;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;}

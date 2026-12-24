@@ -180,9 +180,9 @@ export function MarkAttendanceCard({
   });
   useExplicitFab(
     state === "idle"
-      ? { label: "Log in", icon: LogIn, onClick: () => sp.logIn(), disabled: !candidateId || sp.loggingIn || locState === "unavailable" }
+      ? { label: "Start duty", icon: LogIn, onClick: () => sp.logIn(), disabled: !candidateId || sp.loggingIn || locState === "unavailable" }
       : state === "in"
-        ? { label: "Log out", icon: LogOut, onClick: () => sp.logOut(), disabled: sp.loggingOut || locState === "unavailable" }
+        ? { label: "End duty", icon: LogOut, onClick: () => sp.logOut(), disabled: sp.loggingOut || locState === "unavailable" }
         : undefined,
     mobileApp && !!candidateId,
   );
@@ -228,7 +228,7 @@ export function MarkAttendanceCard({
       <div className={cn("mt-3 grid gap-2 sm:mt-4 sm:gap-3", simple ? "grid-cols-3" : "grid-cols-2")}>
         <div className="rounded-xl border border-border/50 bg-background/40 p-2.5">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Log in{punch && punch.punch_date !== istDateOf() ? " · yesterday" : ""}
+            Duty started{punch && punch.punch_date !== istDateOf() ? " · yesterday" : ""}
           </div>
           <div className="mt-0.5 font-display text-base font-bold tabular-nums text-foreground sm:text-lg">
             {timeStr(punch?.check_in_at ?? null)}
@@ -240,7 +240,7 @@ export function MarkAttendanceCard({
           )}
         </div>
         <div className="rounded-xl border border-border/50 bg-background/40 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Log out</div>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Duty ended</div>
           <div className="mt-0.5 font-display text-base font-bold tabular-nums text-foreground sm:text-lg">
             {timeStr(punch?.check_out_at ?? null)}
           </div>
@@ -375,7 +375,7 @@ export function MarkAttendanceCard({
             onClick={() => sp.logIn()}
           >
             {sp.loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-            Log in now
+            Start duty
           </Button>
         )}
         {state === "in" && (
@@ -386,7 +386,7 @@ export function MarkAttendanceCard({
             onClick={() => sp.logOut()}
           >
             {sp.loggingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
-            Log out
+            End duty
           </Button>
         )}
         {state === "done" && (

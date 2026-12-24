@@ -1,6 +1,7 @@
 // GPAIP Register — cohort views (Staff / Director / Guard) sourced from Policy Manager.
+import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Download, Search, ShieldPlus } from "lucide-react";
 import { PageHeader, PageStat } from "@/components/PageHeader";
@@ -185,12 +186,13 @@ function GpaipRegisterPage() {
     return (data?.policies ?? []).find((p) => `${p.name ?? ""}`.toLowerCase().includes(match)) ?? null;
   }, [data, cohort]);
 
+  const deferredQ = useDeferredValue(q);
   const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = deferredQ.trim().toLowerCase();
     return members
       .filter((m) => m.cohort === cohort)
-      .filter((m) => (!needle ? true : `${m.name} ${m.code} ${m.designation}`.toLowerCase().includes(needle)));
-  }, [members, cohort, q]);
+      .filter((m) => (matchesSearch(needle, [m.name, m.code, m.designation])));
+  }, [members, cohort, deferredQ]);
 
   const counts = useMemo(() => {
     const c: Record<CohortKey, number> = { staff: 0, director: 0, guard: 0 };

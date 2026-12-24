@@ -1258,7 +1258,7 @@ function MusterRollPage() {
       if (next.status !== "draft" && attendanceUploads.activeFor(sheetKey)) throw new Error("A sheet is being read into this attendance. Wait for it to finish.");
       if ((next.status === "submitted" || next.status === "approved") && offContractRef.current.length) {
         throw new Error(
-          `OFF_CONTRACT_ROLE: This sheet can't be ${next.status === "submitted" ? "submitted" : "approved"} - ${offContractRef.current.length} line(s) are on a role this site's contract doesn't have (${offContractRef.current.map((l) => `${l.name}: ${l.designationName}, ${l.days} day(s)`).join("; ")}). First add the role to the contract, or switch these people to a contract role (red rows with the info icon).`,
+          `OFF_CONTRACT_ROLE: This sheet can't be ${next.status === "submitted" ? "submitted" : "approved"} - ${offContractRef.current.length} line(s) are on a designation this site's contract doesn't have (${offContractRef.current.map((l) => `${l.name}: ${l.designationName}, ${l.days} day(s)`).join("; ")}). First add the designation to the contract, or switch these people to a contract designation (red rows with the info icon).`,
         );
       }
       const { data: auth } = await supabase.auth.getUser();
@@ -2557,7 +2557,7 @@ function MusterRollPage() {
       if (error) throw error;
       await queryClient.invalidateQueries({ queryKey: entriesQK });
       await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
-      toast.success("Moved to the contract role");
+      toast.success("Moved to the contract designation");
     } catch (e) {
       toast.error(errorText(e, "Could not move this line"));
     } finally {
@@ -3518,7 +3518,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       const sameAsPay = role?.base === payRoles.get(did)?.base ? own : 0;
       const extra = roundDutyDays(v.days - sameAsPay);
       if (sameAsPay > 0) add(k, `Invoice: ${sameAsPay} Present day${sameAsPay === 1 ? "" : "s"} above the post's ${role?.base ?? 0} duties billed as OT.`);
-      if (extra > 0) add(k, `Invoice: ${extra} Present day${extra === 1 ? "" : "s"} billed as OT — the contract has ${role?.posts ?? 1} post${(role?.posts ?? 1) === 1 ? "" : "s"} × ${role?.base ?? 0} duties for this role, already filled by the guard(s) before him (regular guard first, then most duties).`);
+      if (extra > 0) add(k, `Invoice: ${extra} Present day${extra === 1 ? "" : "s"} billed as OT — the contract has ${role?.posts ?? 1} post${(role?.posts ?? 1) === 1 ? "" : "s"} × ${role?.base ?? 0} duties for this designation, already filled by the guard(s) before him (regular guard first, then most duties).`);
     }
     for (const [k, v] of tally(bill?.credits ?? [])) add(k, `Invoice: ${v.days} weekly off counted as P (${fmt(v.dates)}) — ${billRoles.get(didOf(k) ?? "")?.fillPosts ? "5th Sunday" : "Sunday top-up"}.`);
     // Rows with marked OT on a rule role: say plainly that it stays OT.
@@ -4139,7 +4139,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                               {!unitIsNonBillable && (backOfficeBilledIds.has(mr.candidateId) || isNonBillableRoleKey(mr.emp.role_key)) ? (
                                 <span
                                   className="rounded-full bg-sky-100 px-1.5 py-px text-[10px] font-semibold text-sky-800 print:hidden dark:bg-sky-500/20 dark:text-sky-200"
-                                  title={`Usually ${(mr.emp.role_key || "back-office").replace(/_/g, " ")} — covering as ${mr.designationName}: paid and billed like the others on this role`}
+                                  title={`Usually ${(mr.emp.role_key || "back-office").replace(/_/g, " ")} — covering as ${mr.designationName}: paid and billed like the others on this designation`}
                                 >
                                   Covering
                                 </span>
@@ -4215,11 +4215,11 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                           <button
                             type="button"
                             className="mr-1 inline-flex items-center rounded-full p-0.5 align-middle text-red-700 hover:bg-red-200"
-                            title={`"${mr.designationName}" is not on this site's contract (contract roles: ${contractDesignations.map((d) => d.designationName).join(", ")}). Add this role to the contract, or switch this person to a contract role. The sheet can't be submitted until then. Click for details.`}
-                            aria-label="Role not on contract - details"
+                            title={`"${mr.designationName}" is not on this site's contract (contract designations: ${contractDesignations.map((d) => d.designationName).join(", ")}). Add this designation to the contract, or switch this person to a contract designation. The sheet can't be submitted until then. Click for details.`}
+                            aria-label="Designation not on contract - details"
                             onClick={() =>
                               setOffContractMsg(
-                                `"${mr.designationName}" is not on this site's contract — the contract only has: ${contractDesignations.map((d) => d.designationName).join(", ")}. Attendance on this line would bill 0, so the sheet can't be submitted or approved. Either add "${mr.designationName}" with its rate to the contract first, or switch this person to one of the contract roles (use "Move" in the red box above the sheet).`,
+                                `"${mr.designationName}" is not on this site's contract — the contract only has: ${contractDesignations.map((d) => d.designationName).join(", ")}. Attendance on this line would bill 0, so the sheet can't be submitted or approved. Either add "${mr.designationName}" with its rate to the contract first, or switch this person to one of the contract designations (use "Move" in the red box above the sheet).`,
                               )
                             }
                           >
@@ -5259,10 +5259,10 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       <AlertDialog open={!!offContractMsg} onOpenChange={(o) => !o && setOffContractMsg(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>This role isn&apos;t on the contract</AlertDialogTitle>
+            <AlertDialogTitle>This designation isn&apos;t on the contract</AlertDialogTitle>
             <AlertDialogDescription>
-              {offContractMsg} Attendance on a role the contract doesn&apos;t have can&apos;t be billed, so it can&apos;t be saved.
-              Choose one of the contract roles for this person, or add the role with its rate to the contract first.
+              {offContractMsg} Attendance on a designation the contract doesn&apos;t have can&apos;t be billed, so it can&apos;t be saved.
+              Choose one of the contract designations for this person, or add the designation with its rate to the contract first.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -5313,7 +5313,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       {offContractLines.length > 0 ? (
         <div className="rounded-xl border border-red-300/70 bg-red-50 p-3 text-xs text-red-900 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200">
           <div className="font-semibold">
-            {offContractLines.length} line(s) are on a role this site&apos;s contract doesn&apos;t have, so they would bill 0. Move each to a contract role:
+            {offContractLines.length} line(s) are on a designation this site&apos;s contract doesn&apos;t have, so they would bill 0. Move each to a contract designation:
           </div>
           <div className="mt-2 space-y-1.5">
             {offContractLines.map((line) => (
@@ -5321,7 +5321,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 <span className="min-w-[220px]">{line.name} — <span className="font-semibold">{line.designationName}</span> ({line.days} day{line.days === 1 ? "" : "s"})</span>
                 <span>→</span>
                 <Select value={moveTarget[line.key] ?? ""} onValueChange={(v) => setMoveTarget((m) => ({ ...m, [line.key]: v }))} disabled={!editable}>
-                  <SelectTrigger className="h-7 w-[220px] bg-background text-xs"><SelectValue placeholder="Contract role" /></SelectTrigger>
+                  <SelectTrigger className="h-7 w-[220px] bg-background text-xs"><SelectValue placeholder="Contract designation" /></SelectTrigger>
                   <SelectContent>
                     {contractDesignations.map((d) => (
                       <SelectItem key={d.designationId} value={d.designationId}>{d.designationName}</SelectItem>
@@ -5584,7 +5584,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           )}
         </div>
         <div className="hidden rounded-md border border-dashed border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground sm:block">
-          Click or drag to mark attendance. Add another role below when needed.
+          Click or drag to mark attendance. Add another designation below when needed.
         </div>
       </div>
 
@@ -5644,7 +5644,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             onClick={handleAddLineItem}
             disabled={!editable || !addCand || !addDesig}
           >
-            <Plus className="mr-1.5 h-4 w-4" /> Add role
+            <Plus className="mr-1.5 h-4 w-4" /> Add designation
           </Button>
           <div className="ml-auto text-[11px] text-muted-foreground">
             {contractDesignations.length === 0
@@ -6064,7 +6064,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               {editLine ? `Edit line — ${editLine.fullName}` : "Add employee to this sheet"}
             </DialogTitle>
             <DialogDescription>
-              {editLine ? "Role" : "Search by employee ID or name"}
+              {editLine ? "Designation" : "Search by employee ID or name"}
               {mapSlot?.designationId ? (
                 <>
                   {" "}for <span className="font-medium">{mapSlot?.designationName}</span>
@@ -6193,7 +6193,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                       <span className="block truncate text-sm font-medium">{c.full_name}</span>
                       <span className="block truncate text-[11px] text-muted-foreground">
                         {c.employee_code} · {c.designation} · DOJ {c.doj || "—"}
-                        {c.backOfficeRole ? ` · usually ${c.backOfficeRole} — will cover as the role chosen above` : ""}
+                        {c.backOfficeRole ? ` · usually ${c.backOfficeRole} — will cover as the designation chosen above` : ""}
                       </span>
                     </span>
                     <span className="shrink-0 text-[11px] font-medium text-primary">

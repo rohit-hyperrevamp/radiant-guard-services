@@ -804,12 +804,12 @@ function DashboardPage() {
             node: (
               <MetricTile
                 icon={Users}
-                label="Team checked in"
+                label="Team started duty"
                 value={teamLive.checkedIn}
                 accent="sky"
                 to="/admin/live-staff"
                 sub={`of ${teamLive.total} teammates today`}
-                viz={<SlitStack segments={28} height={10} series={[{ label: "Checked in", value: teamLive.checkedIn, color: PAGE }, { label: "Not checked in", value: Math.max(0, teamLive.total - teamLive.checkedIn), color: "color-mix(in oklab, var(--foreground) 9%, transparent)" }]} />}
+                viz={<SlitStack segments={28} height={10} series={[{ label: "Started duty", value: teamLive.checkedIn, color: PAGE }, { label: "Not started", value: Math.max(0, teamLive.total - teamLive.checkedIn), color: "color-mix(in oklab, var(--foreground) 9%, transparent)" }]} />}
               />
             ),
           },
@@ -1496,11 +1496,11 @@ function DashboardPage() {
               <LivePeopleCard liveOfficers={liveOfficerCount} compact />
             )}
             {!canWidget("people_insights") || teamOverview ? null : opsFocus ? (
-              <div className="max-h-[420px] overflow-y-auto rounded-[var(--r-card,22px)]">
+              <div className="max-h-[420px] overflow-y-auto rounded-[var(--r-card)]">
                 <PeopleInsightsSection hideLive roleKeys={OPS_PEOPLE_ROLE_KEYS} />
               </div>
             ) : can("employees") ? (
-              <div className="max-h-[420px] overflow-y-auto rounded-[var(--r-card,22px)]">
+              <div className="max-h-[420px] overflow-y-auto rounded-[var(--r-card)]">
                 <PeopleInsightsSection compact hideLive={roleKey === "hr"} />
               </div>
             ) : null}
@@ -1661,7 +1661,7 @@ function StageHeroCard({
     <Link
       to={to}
       search={search as never}
-      className="relative grid min-w-0 items-center gap-4 overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 transition-transform hover:-translate-y-0.5 sm:grid-cols-[minmax(0,240px)_minmax(0,1fr)] sm:gap-6 sm:p-6"
+      className="relative grid min-w-0 items-center gap-4 overflow-hidden rounded-[var(--r-card)] bg-card p-4 transition-transform hover:-translate-y-0.5 sm:grid-cols-[minmax(0,240px)_minmax(0,1fr)] sm:gap-6 sm:p-6"
     >
       <CardGeometry />
       <div className="relative mx-auto w-full max-w-[240px]">
@@ -1804,7 +1804,7 @@ function ReadinessCard({
       to: "/admin/invoice",
     });
   return (
-    <section aria-label="Readiness" className="@container relative overflow-hidden rounded-[var(--r-card,22px)] bg-card p-4 sm:p-5">
+    <section aria-label="Readiness" className="@container relative overflow-hidden rounded-[var(--r-card)] bg-card p-4 sm:p-5">
       <CardGeometry />
       <h2 className="relative mb-3 text-lg font-normal text-foreground">Ready vs open — this period</h2>
       <div className={`relative grid gap-2 sm:gap-3 ${rows.length === 3 ? "grid-cols-3" : rows.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
@@ -1815,7 +1815,7 @@ function ReadinessCard({
             <Link
               key={r.label}
               to={r.to}
-              className="flex min-w-0 flex-col items-center gap-2 rounded-[var(--r-inner,14px)] bg-secondary/60 p-3 text-center transition-colors hover:bg-secondary @2xl:flex-row @2xl:gap-3 @2xl:text-left"
+              className="flex min-w-0 flex-col items-center gap-2 rounded-[var(--r-inner)] bg-secondary/60 p-3 text-center transition-colors hover:bg-secondary @2xl:flex-row @2xl:gap-3 @2xl:text-left"
             >
               <SlitRing
                 size={60}
@@ -1913,16 +1913,16 @@ function LivePeopleCard({
   const staffLive = staffIds.filter((id) => online.has(id)).length;
   const staffTotal = staffIds.length;
   const box = compact
-    ? "flex min-w-0 flex-col gap-1.5 rounded-[var(--r-inner,14px)] bg-secondary/60 p-2.5 text-[11px] transition-colors hover:bg-secondary"
-    : "flex min-w-0 flex-col gap-2 rounded-[var(--r-inner,14px)] bg-secondary/60 p-3 transition-colors hover:bg-secondary";
+    ? "flex min-w-0 flex-col gap-1.5 rounded-[var(--r-inner)] bg-secondary/60 p-2.5 text-[11px] transition-colors hover:bg-secondary"
+    : "flex min-w-0 flex-col gap-2 rounded-[var(--r-inner)] bg-secondary/60 p-3 transition-colors hover:bg-secondary";
   const figure = compact ? "display-num text-lg leading-none text-foreground" : "display-num text-2xl leading-none text-foreground";
   return (
     <section
       aria-label="Live now"
       className={
         compact
-          ? "grid grid-cols-2 gap-2 rounded-[var(--r-card,22px)] bg-card p-2.5"
-          : "grid gap-3 rounded-[var(--r-card,22px)] bg-card p-4 sm:grid-cols-2"
+          ? "grid grid-cols-2 gap-2 rounded-[var(--r-card)] bg-card p-2.5"
+          : "grid gap-3 rounded-[var(--r-card)] bg-card p-4 sm:grid-cols-2"
       }
     >
       <Link to="/admin/field-sense" className={box}>
@@ -1934,7 +1934,7 @@ function LivePeopleCard({
             <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: PAGE }} />
           </span>
         </div>
-        <div className="text-[11px] leading-snug text-muted-foreground">Checked in, not checked out</div>
+        <div className="text-[11px] leading-snug text-muted-foreground">On duty right now</div>
       </Link>
       <Link to="/admin/live-staff" search={{ status: "all" }} className={box}>
         <div className="text-xs text-muted-foreground">
@@ -2016,7 +2016,7 @@ function Shell({
         // Soft 3D shapes, as on the reference's dark and blue cards.
         <span aria-hidden className="pointer-events-none absolute inset-0">
           <span className="absolute -right-12 -top-14 h-44 w-44 rounded-full bg-gradient-to-br from-white/25 via-white/5 to-transparent" />
-          <span className="absolute right-10 top-12 h-24 w-24 rotate-12 rounded-[26px] bg-gradient-to-br from-white/20 to-white/[0.03]" />
+          <span className="absolute right-10 top-12 h-24 w-24 rotate-12 rounded-[var(--r-outer)] bg-gradient-to-br from-white/20 to-white/[0.03]" />
         </span>
       )}
       {children}

@@ -69,7 +69,7 @@ export function presenceSettingsError(s: PresenceCheckSettings): string | null {
   const within = (v: number, lo: number, hi: number) => Number.isInteger(v) && v >= lo && v <= hi;
   if (!within(s.checks_per_shift, 0, 3)) return "Checks per shift must be 0 to 3.";
   if (!within(s.min_gap_minutes, 0, 360))
-    return "Gap from log in / log out must be 0 to 360 minutes.";
+    return "Gap from start / end of duty must be 0 to 360 minutes.";
   if (!within(s.response_window_minutes, 5, 120)) return "Time to answer must be 5 to 120 minutes.";
   if (!within(s.reminder_interval_minutes, 5, 120))
     return "Reminder interval must be 5 to 120 minutes.";

@@ -54,7 +54,7 @@ export function PayArrearsPanel({ unitId, periodStart, canPay }: { unitId: strin
     const body = list.map((r) => {
       const byHead = new Map((r.heads ?? []).map((h) => [`${h.side === "employer" ? "ER" : "Deduction"}: ${h.name}`, h.amount]));
       const row: Record<string, unknown> = {
-        "Employee code": r.employee_code, Name: r.full_name, "Month from": r.period_start, "Month to": r.period_end, Role: r.role_label,
+        "Employee code": r.employee_code, Name: r.full_name, "Month from": r.period_start, "Month to": r.period_end, Designation: r.role_label,
         "Paid gross (old rate)": r.old_gross, "Gross with new rate": r.new_gross, "Arrears gross": r.amount,
       };
       for (const h of heads) row[h] = byHead.get(h) ?? 0;
