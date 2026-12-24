@@ -93,7 +93,7 @@ function HearingAlertsPage() {
   const options = Array.from(new Set([...PRESETS, ...days])).sort((a, b) => b - a);
 
   return (
-    <div className="space-y-5 p-1 sm:p-6">
+    <div className="space-y-5">
       <PageHeader
         title="Hearing Reminders"
         description="Pick how many days before a hearing people get reminded. Everyone with Case Desk access, plus the case owner and representative, gets it in notifications."

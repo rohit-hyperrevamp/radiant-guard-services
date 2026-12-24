@@ -135,6 +135,7 @@ import { Route as AdminPayrollUnitIdRouteImport } from './routes/admin.payroll.$
 import { Route as AdminPayrollHeldPayRouteImport } from './routes/admin.payroll.held-pay'
 import { Route as AdminPayrollHistoryRouteImport } from './routes/admin.payroll.history'
 import { Route as AdminPayrollOwedToUsRouteImport } from './routes/admin.payroll.owed-to-us'
+import { Route as AdminSalesIndexRouteImport } from './routes/admin.sales.index'
 import { Route as AdminSalesDashboardRouteImport } from './routes/admin.sales.dashboard'
 import { Route as AdminSalesQuotesRouteImport } from './routes/admin.sales.quotes'
 import { Route as AdminVehiclesDriversRouteImport } from './routes/admin.vehicles.drivers'
@@ -827,6 +828,11 @@ const AdminPayrollOwedToUsRoute = AdminPayrollOwedToUsRouteImport.update({
   path: '/owed-to-us',
   getParentRoute: () => AdminPayrollRoute,
 } as any)
+const AdminSalesIndexRoute = AdminSalesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminSalesRoute,
+} as any)
 const AdminSalesDashboardRoute = AdminSalesDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -1157,6 +1163,7 @@ export interface FileRoutesByFullPath {
   '/admin/field-sense/': typeof AdminFieldSenseIndexRoute
   '/admin/invoice/': typeof AdminInvoiceIndexRoute
   '/admin/payroll/': typeof AdminPayrollIndexRoute
+  '/admin/sales/': typeof AdminSalesIndexRoute
   '/admin/candidates/$id/details': typeof AdminCandidatesIdDetailsRoute
   '/admin/field-sense/officer/$id': typeof AdminFieldSenseOfficerIdRoute
   '/admin/hr/recruitment/dashboard': typeof AdminHrRecruitmentDashboardRoute
@@ -1247,7 +1254,6 @@ export interface FileRoutesByTo {
   '/admin/public-holiday-manager': typeof AdminPublicHolidayManagerRoute
   '/admin/rbac': typeof AdminRbacRoute
   '/admin/roles-manager': typeof AdminRolesManagerRoute
-  '/admin/sales': typeof AdminSalesRouteWithChildren
   '/admin/service-type-manager': typeof AdminServiceTypeManagerRoute
   '/admin/system-backups': typeof AdminSystemBackupsRoute
   '/admin/system-logs': typeof AdminSystemLogsRoute
@@ -1314,6 +1320,7 @@ export interface FileRoutesByTo {
   '/admin/field-sense': typeof AdminFieldSenseIndexRoute
   '/admin/invoice': typeof AdminInvoiceIndexRoute
   '/admin/payroll': typeof AdminPayrollIndexRoute
+  '/admin/sales': typeof AdminSalesIndexRoute
   '/admin/candidates/$id/details': typeof AdminCandidatesIdDetailsRoute
   '/admin/field-sense/officer/$id': typeof AdminFieldSenseOfficerIdRoute
   '/admin/hr/recruitment/dashboard': typeof AdminHrRecruitmentDashboardRoute
@@ -1477,6 +1484,7 @@ export interface FileRoutesById {
   '/admin/field-sense/': typeof AdminFieldSenseIndexRoute
   '/admin/invoice/': typeof AdminInvoiceIndexRoute
   '/admin/payroll/': typeof AdminPayrollIndexRoute
+  '/admin/sales/': typeof AdminSalesIndexRoute
   '/admin/candidates/$id/details': typeof AdminCandidatesIdDetailsRoute
   '/admin/field-sense/officer/$id': typeof AdminFieldSenseOfficerIdRoute
   '/admin/hr/recruitment/dashboard': typeof AdminHrRecruitmentDashboardRoute
@@ -1641,6 +1649,7 @@ export interface FileRouteTypes {
     | '/admin/field-sense/'
     | '/admin/invoice/'
     | '/admin/payroll/'
+    | '/admin/sales/'
     | '/admin/candidates/$id/details'
     | '/admin/field-sense/officer/$id'
     | '/admin/hr/recruitment/dashboard'
@@ -1731,7 +1740,6 @@ export interface FileRouteTypes {
     | '/admin/public-holiday-manager'
     | '/admin/rbac'
     | '/admin/roles-manager'
-    | '/admin/sales'
     | '/admin/service-type-manager'
     | '/admin/system-backups'
     | '/admin/system-logs'
@@ -1798,6 +1806,7 @@ export interface FileRouteTypes {
     | '/admin/field-sense'
     | '/admin/invoice'
     | '/admin/payroll'
+    | '/admin/sales'
     | '/admin/candidates/$id/details'
     | '/admin/field-sense/officer/$id'
     | '/admin/hr/recruitment/dashboard'
@@ -1960,6 +1969,7 @@ export interface FileRouteTypes {
     | '/admin/field-sense/'
     | '/admin/invoice/'
     | '/admin/payroll/'
+    | '/admin/sales/'
     | '/admin/candidates/$id/details'
     | '/admin/field-sense/officer/$id'
     | '/admin/hr/recruitment/dashboard'
@@ -2888,6 +2898,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPayrollOwedToUsRouteImport
       parentRoute: typeof AdminPayrollRoute
     }
+    '/admin/sales/': {
+      id: '/admin/sales/'
+      path: '/'
+      fullPath: '/admin/sales/'
+      preLoaderRoute: typeof AdminSalesIndexRouteImport
+      parentRoute: typeof AdminSalesRoute
+    }
     '/admin/sales/dashboard': {
       id: '/admin/sales/dashboard'
       path: '/dashboard'
@@ -3262,6 +3279,7 @@ const AdminPayrollRouteWithChildren = AdminPayrollRoute._addFileChildren(
 interface AdminSalesRouteChildren {
   AdminSalesDashboardRoute: typeof AdminSalesDashboardRoute
   AdminSalesQuotesRoute: typeof AdminSalesQuotesRoute
+  AdminSalesIndexRoute: typeof AdminSalesIndexRoute
   AdminSalesClientsUnitIdRoute: typeof AdminSalesClientsUnitIdRoute
   AdminSalesProspectsLeadIdRoute: typeof AdminSalesProspectsLeadIdRoute
   AdminSalesClientsIndexRoute: typeof AdminSalesClientsIndexRoute
@@ -3271,6 +3289,7 @@ interface AdminSalesRouteChildren {
 const AdminSalesRouteChildren: AdminSalesRouteChildren = {
   AdminSalesDashboardRoute: AdminSalesDashboardRoute,
   AdminSalesQuotesRoute: AdminSalesQuotesRoute,
+  AdminSalesIndexRoute: AdminSalesIndexRoute,
   AdminSalesClientsUnitIdRoute: AdminSalesClientsUnitIdRoute,
   AdminSalesProspectsLeadIdRoute: AdminSalesProspectsLeadIdRoute,
   AdminSalesClientsIndexRoute: AdminSalesClientsIndexRoute,

@@ -514,8 +514,8 @@ function DeductionList() {
 
   return (
     <div>
-      <PayrollTabs />
       <PageHeader
+        tabs={<PayrollTabs />}
         title="Deductions"
         description="Every deduction head — recorded, auto-generated and contract/statutory — as its own line item, per employee."
         crumbs={[{ label: "Payroll", to: "/admin/payroll" }, { label: "Deductions" }]}

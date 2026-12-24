@@ -1095,7 +1095,7 @@ function PayrollUnitPage() {
 
   if (sheetPending || sheetError) {
     return (
-      <div className="space-y-4 p-4 sm:p-6" role="status">
+      <div className="space-y-4 p-4 sm:p-0" role="status">
         <Link to="/admin/invoice" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
           <ChevronLeft className="h-4 w-4" /> Back to invoice units
         </Link>
@@ -1109,7 +1109,7 @@ function PayrollUnitPage() {
   if (!invoiceUnlocked) {
     const attStatus = sheet?.status ?? null;
     return (
-      <div className="space-y-4 p-4 sm:p-6">
+      <div className="space-y-4 p-4 sm:p-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link to="/admin/invoice" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
             <ChevronLeft className="h-4 w-4" /> Back to invoice units
@@ -1133,7 +1133,7 @@ function PayrollUnitPage() {
   }
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
+    <div className="space-y-4 p-4 sm:p-0">
       <PeriodStepBar unitId={unitId} start={start} end={end} current="invoice" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link

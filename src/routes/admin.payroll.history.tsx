@@ -67,7 +67,7 @@ function PayrollHistory() {
   const pages = Math.max(1, Math.ceil((data?.count ?? 0) / PAGE));
 
   return (
-    <div className="space-y-4 p-4">
+    <div className="space-y-4">
       <PageHeader
         title="Payroll History"
         description="Past payslips copied from Pages Payroll (Apr 2023 – Aug 2026). Read only."

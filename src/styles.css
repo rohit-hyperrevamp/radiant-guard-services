@@ -345,6 +345,12 @@
   }
 }
 
+/* One left and right edge for every page on computers: the page area already has its margin, so a page
+   root adds none (Dashboard, Attendance, Compliance … used to sit 14px further in than Employees). */
+@media (min-width: 768px) {
+  main[data-admin-scroll] .page-shell { padding: 0; }
+}
+
 /* Small-screen safety: any grid/flex row of cards keeps a
    single-column baseline until there's room. */
 @media (max-width: 480px) {

@@ -1,3 +1,4 @@
+import { PayrollTabs } from "@/components/PayrollTabs";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import {
@@ -31,7 +32,7 @@ function HeldPayPage() {
   if (!can) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Allowance payable" crumbs={crumbs} />
+        <PageHeader title="Allowance payable" crumbs={crumbs} tabs={<PayrollTabs />} />
         <HeldPayLocked />
       </div>
     );
@@ -40,6 +41,7 @@ function HeldPayPage() {
   return (
     <div className="space-y-4">
       <PageHeader
+        tabs={<PayrollTabs />}
         title="Allowance payable"
         description="What we owe employees later — bonus and other quarterly, half-yearly or yearly pay built up from processed payslips."
         crumbs={crumbs}
@@ -48,7 +50,7 @@ function HeldPayPage() {
             <PageStat
               label="Still owed"
               value={loading ? "…" : inr(t.owed)}
-              sub={`${t.people.toLocaleString("en-IN")} people`}
+              sub={`${t.people.toLocaleString("en-IN")} ${t.people === 1 ? "person" : "people"}`}
             />
             <PageStat
               label="Due now"

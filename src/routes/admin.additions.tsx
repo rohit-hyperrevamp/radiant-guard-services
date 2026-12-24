@@ -209,8 +209,8 @@ function AdditionList() {
 
   return (
     <div>
-      <PayrollTabs />
       <PageHeader
+        tabs={<PayrollTabs />}
         title="Additions"
         description="Record and track employee additions (bonus, incentives, allowances, reimbursements) applied to payroll."
         crumbs={[{ label: "Payroll", to: "/admin/payroll" }, { label: "Additions" }]}

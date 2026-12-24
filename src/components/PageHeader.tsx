@@ -50,6 +50,7 @@ export function PageHeader({
   icon: Icon,
   eyebrow,
   kpis,
+  tabs,
   crumbs,
   className,
 }: {
@@ -64,6 +65,8 @@ export function PageHeader({
   eyebrow?: string;
   /** Optional KPI/stat row rendered below the title inside the hero */
   kpis?: React.ReactNode;
+  /** Section tabs (e.g. the Payroll pages): always between the title and the figures, so they never move. */
+  tabs?: React.ReactNode;
   className?: string;
 }) {
   const mobile = useMobileApp();
@@ -109,6 +112,7 @@ export function PageHeader({
           {toggle && <div className="-mr-2 shrink-0">{toggle}</div>}
         </div>
         {tray}
+        {tabs && <div className="mt-3">{tabs}</div>}
         {kpis && <div data-m3-kpis className="mt-4"><InsightBand kpis={kpis} compact /></div>}
       </div>
     );
@@ -173,6 +177,7 @@ export function PageHeader({
           )}
         </div>
 
+        {tabs && <div className="mt-4">{tabs}</div>}
         {kpis && <InsightBand kpis={kpis} />}
       </div>
     </div>
@@ -317,7 +322,7 @@ function InsightBand({ kpis, compact = false }: { kpis: ReactNode; compact?: boo
   return (
     <div className="relative mt-3 grid grid-cols-1 gap-3 sm:mt-5 lg:grid-cols-12">
       {hero}
-      <div className={cn("grid min-w-0 grid-cols-2 gap-3 lg:col-span-7", cols, "[&>*]:min-w-0 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2")}>
+      <div className={cn("grid min-w-0 gap-3 lg:col-span-7", tiles === 1 ? "grid-cols-1" : cn("grid-cols-2", cols), "[&>*]:min-w-0 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2")}>
         {rest.map((s, i) => <BandStat key={`${s.label}-${i}`} s={s} max={leadIsTotal ? leadN : max} color={colorOf(s.label, i + 1)} of={leadIsTotal ? lead.label : undefined} />)}
         {others}
       </div>

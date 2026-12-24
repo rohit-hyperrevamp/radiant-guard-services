@@ -185,7 +185,7 @@ function InvoiceUnitsPage() {
     orgFilter.length > 0 || unitFilter.length > 0 || statusFilter !== "all" || q.trim().length > 0;
 
   return (
-    <div className="w-full min-w-0 space-y-4 px-0 py-1 sm:p-6">
+    <div className="w-full min-w-0 space-y-4 px-0 py-1 sm:py-0">
       {/* Page header (Attendance language: title on the canvas, pill period controls right) */}
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-0 sm:px-1">
         <div className="min-w-0 shrink-0">

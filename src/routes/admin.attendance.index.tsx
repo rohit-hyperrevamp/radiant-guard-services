@@ -250,7 +250,7 @@ function AttendanceUnitsPage() {
   ];
 
   return (
-    <div className="w-full min-w-0 space-y-4 px-0 py-1 sm:p-6">
+    <div className="w-full min-w-0 space-y-4 px-0 py-1 sm:py-0">
       {/* Page header (dashboard language: title on the canvas, pill controls right) */}
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-0 sm:px-1">
         <div className="min-w-0 shrink-0">

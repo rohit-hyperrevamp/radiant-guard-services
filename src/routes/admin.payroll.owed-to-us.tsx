@@ -36,6 +36,7 @@ function OwedToUsPage() {
   return (
     <div className="space-y-4">
       <PageHeader
+        tabs={<PayrollTabs />}
         title="Penalties & recoveries"
         description="What employees owe Radiant — uniform, advances, loans, fines and fees — and how much payroll has recovered."
         crumbs={crumbs}
@@ -44,7 +45,7 @@ function OwedToUsPage() {
             <PageStat
               label="Pending"
               value={loading ? "…" : inr(t.pending)}
-              sub={`${t.people.toLocaleString("en-IN")} people`}
+              sub={`${t.people.toLocaleString("en-IN")} ${t.people === 1 ? "person" : "people"}`}
             />
             <PageStat
               label="Recovered"
@@ -65,7 +66,6 @@ function OwedToUsPage() {
           </>
         }
       />
-      <PayrollTabs />
       <OwedToUsRegister
         rows={rows}
         loading={loading}

@@ -1210,7 +1210,7 @@ function DashboardPage() {
     // Lifecycle counts only — the zero placeholder must never paint as real 0s.
     const rc = lifecycleCounts?.runCounts;
     return (
-      <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
+      <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:py-0">
         <div className="space-y-4">
           <PageHeader
             title="Payroll"
@@ -1302,7 +1302,7 @@ function DashboardPage() {
   if (showDriverDashboard) {
     return (
       <DashboardShell>
-        <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
+        <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:py-0">
           <DriverHome />
           <MyPendingItems className="mt-3 sm:mt-4" />
         </div>
@@ -1312,7 +1312,7 @@ function DashboardPage() {
 
   if (showTransportDashboard) {
     return (
-      <div className="px-0 py-1 sm:p-6">
+      <div className="px-0 py-1 sm:py-0">
         <DashboardShell
           rightExtras={
             <>
@@ -1341,7 +1341,7 @@ function DashboardPage() {
 
   if (showInventoryDashboard) {
     return (
-      <div className="px-0 py-1 sm:p-6">
+      <div className="px-0 py-1 sm:py-0">
         <DashboardShell>
           <PageHeader
             title="Inventory Dashboard"
@@ -1360,7 +1360,7 @@ function DashboardPage() {
   if (roleKey === ROLE_KEYS.ACCOUNTS) {
     return (
       <DashboardShell>
-        <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
+        <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:py-0">
           <div className="space-y-4">
             <PageHeader
               title="Attendance tracker"
@@ -1380,7 +1380,7 @@ function DashboardPage() {
   if (isControlCenter) {
     return (
       <DashboardShell>
-        <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
+        <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:py-0">
           <div className="space-y-3 sm:space-y-4">
             <PageHeader
               title="Radar"
@@ -1530,7 +1530,7 @@ function DashboardPage() {
   );
 
   return (
-    <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
+    <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:py-0">
       <div className="mb-3 space-y-3 sm:mb-4 sm:space-y-4">
           {/* Overview header (reference: "Welcome back" title on the canvas, pill controls on the right) */}
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-0 sm:px-1">

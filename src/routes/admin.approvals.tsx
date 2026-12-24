@@ -164,7 +164,7 @@ function ApprovalsInner() {
   const current = all.find((r) => r.id === openId);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-4">
+    <div className="space-y-4">
       <PageHeader
         title="Approvals"
         description="Requests that need a decision. Who approves each step is set in Control Center → Workflow Manager."

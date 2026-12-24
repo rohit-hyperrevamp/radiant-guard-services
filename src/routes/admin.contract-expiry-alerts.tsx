@@ -93,7 +93,7 @@ function ContractExpiryAlertsPage() {
   const options = Array.from(new Set([...PRESETS, ...days])).sort((a, b) => b - a);
 
   return (
-    <div className="space-y-5 p-1 sm:p-6">
+    <div className="space-y-5">
       <PageHeader
         title="Agreement Expiry Alerts"
         description="Pick how long before a contract ends people get reminded. Everyone who can see the contract gets it in their live feed and notifications."

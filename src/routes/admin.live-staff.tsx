@@ -339,12 +339,17 @@ function StaffAttendance() {
                     />
                   </td>
                   <td data-label="Department / site" className="px-4 py-3">
-                    <span className="block truncate">{r.department ?? "—"}</span>
                     <span
-                      className="block truncate text-[12px] text-muted-foreground"
-                      title={r.check_in_unit ?? undefined}
+                      className="block truncate"
+                      title={[r.department, r.check_in_unit].filter(Boolean).join(" · ") || undefined}
                     >
-                      {r.check_in_unit ?? "—"}
+                      {r.department ?? (r.check_in_unit ? "" : "—")}
+                      {r.check_in_unit && (
+                        <span className="text-[12px] text-muted-foreground">
+                          {r.department ? " · " : ""}
+                          {r.check_in_unit}
+                        </span>
+                      )}
                     </span>
                   </td>
                   <td data-label="Status" className="px-4 py-3">
