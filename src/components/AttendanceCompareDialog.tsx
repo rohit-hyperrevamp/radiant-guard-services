@@ -7,15 +7,13 @@ import {
   ListOrdered,
   Minimize,
   Plus,
-  RotateCcw,
-  RotateCw,
   Rows2,
   Save,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDirtyGuardOff, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { FilePreview } from "@/components/FileViewer";
+import { RoleScoreChips } from "@/components/attendance/RoleScoreboard";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 
 /** One muster line as the attendance page shows it (codes per day + the page's own totals). */
@@ -118,9 +116,6 @@ export function AttendanceCompareDialog({
   /** Opens the sheet's "Add employee" pop-up. */
   onAddEmployee?: () => void;
 }) {
-  const [zoom, setZoom] = useState(1);
-  const [turns, setTurns] = useState(0);
-  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   // Phones (owner 16-Dec): always card on top, muster below — side by side is unreadable there.
   const phone = useMobileApp();
   const [split, setSplit] = useState(phone ? 42 : 46);
@@ -138,23 +133,7 @@ export function AttendanceCompareDialog({
   // Same two-row table as the sheet; the short list stays for arranging the order and for phones.
   const mainGrid = Boolean(renderGrid) && !phone && !editing;
   const canEdit = Boolean(onSetCode);
-  const leftRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const [leftW, setLeftW] = useState(800);
-
-  // Measure the card pane when it mounts (the dialog mounts after this component renders,
-  // so an effect on `open` ran too early and the card kept an 800px default — overflowing phones).
-  const roRef = useRef<ResizeObserver | null>(null);
-  const setLeftPane = useCallback((el: HTMLDivElement | null) => {
-    leftRef.current = el;
-    roRef.current?.disconnect();
-    roRef.current = null;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setLeftW(el.clientWidth));
-    ro.observe(el);
-    roRef.current = ro;
-    setLeftW(el.clientWidth);
-  }, []);
 
   useEffect(() => {
     const onFs = () => setIsFull(Boolean(document.fullscreenElement));
@@ -246,9 +225,6 @@ export function AttendanceCompareDialog({
 
   const reset = (o: boolean) => {
     if (!o) {
-      setZoom(1);
-      setTurns(0);
-      setBox(null);
       setFilter("");
       setEditing(false);
       setDraft(null);
@@ -328,12 +304,12 @@ export function AttendanceCompareDialog({
           aria-label="Total duties on the client's sheet"
           inputMode="decimal"
           value={totalDraft ?? (sheetTotal != null ? fmt(sheetTotal) : "")}
-          placeholder="type total"
+          placeholder="Total"
           onChange={(e) => setTotalDraft(e.target.value)}
           onBlur={() => void saveTotal()}
           onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
           readOnly={!onSaveSheetTotal}
-          className="h-8 w-20 rounded-md border border-input bg-background px-2 text-center text-base font-bold tabular-nums"
+          className="h-8 w-28 rounded-md border border-input bg-background px-2 text-center text-base font-bold tabular-nums placeholder:text-xs placeholder:font-normal"
         />
       </label>
       <span className="text-lg font-light opacity-60">vs</span>
@@ -345,7 +321,7 @@ export function AttendanceCompareDialog({
         {score.state === "match"
           ? "✓ Matching"
           : score.state === "unknown"
-            ? "Type the sheet's total to compare"
+            ? onSaveSheetTotal ? "Enter the total written on the client's sheet" : "Client sheet total not entered yet"
             : `${score.diff > 0 ? "+" : ""}${fmt(score.diff)} ${score.diff > 0 ? "more in ours" : "less in ours"}`}
       </span>
       {canEdit ? (
@@ -355,12 +331,9 @@ export function AttendanceCompareDialog({
             : "Tap a cell to change it · keys P A W H L, + for Extra Duty, Delete to clear"}
         </span>
       ) : null}
+      <RoleScoreChips rows={sheet?.rows ?? []} className="basis-full justify-center" />
     </div>
   );
-
-  const sideways = turns % 2 === 1;
-  const shownW = Math.max(200, leftW - 16) * zoom;
-  const shownH = box ? shownW * (sideways ? box.w / box.h : box.h / box.w) : 0;
 
   return (
     <Dialog open={open} onOpenChange={reset}>
@@ -407,103 +380,17 @@ export function AttendanceCompareDialog({
             className="flex min-h-0 min-w-0 flex-col rounded-lg border border-border"
             style={{ flexBasis: `${split}%` }}
           >
-            <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-border px-2 py-1.5">
-              <span className="truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Attendance card · {card?.name}
-              </span>
-              {card?.kind === "image" ? (
-                <div className="flex gap-1">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    aria-label="Rotate left"
-                    onClick={() => setTurns((t) => (t + 3) % 4)}
-                  >
-                    <RotateCcw className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    aria-label="Rotate right"
-                    onClick={() => setTurns((t) => (t + 1) % 4)}
-                  >
-                    <RotateCw className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    aria-label="Zoom out"
-                    onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
-                  >
-                    <ZoomOut className="h-4 w-4" />
-                  </Button>
-                  <span className="grid min-w-[3rem] place-items-center text-xs">
-                    {Math.round(zoom * 100)}%
+            {card ? (
+              <FilePreview
+                className="flex-1"
+                file={{ url: card.url, name: card.name, mime: card.kind === "image" ? "image/*" : card.kind === "pdf" ? "application/pdf" : null }}
+                label={
+                  <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Attendance card · {card.name}
                   </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    aria-label="Zoom in"
-                    onClick={() => setZoom((z) => Math.min(4, z + 0.25))}
-                  >
-                    <ZoomIn className="h-4 w-4" />
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-            <div ref={setLeftPane} className="min-h-0 flex-1 overflow-auto bg-muted/40 p-2">
-              {!card ? null : card.kind === "pdf" ? (
-                <iframe
-                  src={card.url}
-                  title={card.name}
-                  className="h-full w-full rounded bg-white"
-                />
-              ) : card.kind === "image" ? (
-                turns === 0 || !box ? (
-                  <img
-                    src={card.url}
-                    alt={card.name}
-                    onLoad={(e) =>
-                      setBox({
-                        w: e.currentTarget.naturalWidth || 1,
-                        h: e.currentTarget.naturalHeight || 1,
-                      })
-                    }
-                    style={{ width: shownW }}
-                    className="mx-auto block max-w-none"
-                  />
-                ) : (
-                  <div className="relative mx-auto" style={{ width: shownW, height: shownH }}>
-                    <img
-                      src={card.url}
-                      alt={card.name}
-                      style={{
-                        position: "absolute",
-                        top: "50%",
-                        left: "50%",
-                        width: sideways ? shownH : shownW,
-                        height: sideways ? shownW : shownH,
-                        maxWidth: "none",
-                        transform: `translate(-50%, -50%) rotate(${turns * 90}deg)`,
-                      }}
-                    />
-                  </div>
-                )
-              ) : (
-                <div className="p-6 text-center text-sm text-muted-foreground">
-                  This file type can't be shown here.{" "}
-                  <a
-                    className="text-primary underline"
-                    href={card.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open it in a new tab
-                  </a>
-                  .
-                </div>
-              )}
-            </div>
+                }
+              />
+            ) : null}
           </section>
 
           {/* Divider: drag to resize */}

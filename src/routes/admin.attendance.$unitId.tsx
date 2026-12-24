@@ -175,6 +175,7 @@ import { resolvePayrollDayCount, type PayrollDayBaseLike } from "@/lib/payroll-d
 
 import { cn } from "@/lib/utils";
 import { MobileDayView } from "@/components/attendance/MobileDayView";
+import { RoleScoreboard, RoleScoreChips } from "@/components/attendance/RoleScoreboard";
 import { useExplicitFab } from "@/components/mobile/MobileActions";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -7620,6 +7621,9 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           shift length) · Each (employee × designation) is a separate payroll line.
         </div>
       </div>
+      {/* Duties by role: floats over the muster on computers, plain chips on phones */}
+      {!isLoading && <RoleScoreboard rows={compareSheet.rows} />}
+      {!isLoading && <RoleScoreChips rows={compareSheet.rows} className="md:hidden print:hidden" />}
 
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
         <DialogContent

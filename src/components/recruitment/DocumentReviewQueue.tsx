@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Eye, FileCheck2, Loader2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { FilePreview } from "@/components/FileViewer";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { recDb } from "@/lib/recruitment";
@@ -114,9 +115,7 @@ export function DocumentReviewQueue() {
       <Dialog open={!!preview} onOpenChange={(o) => { if (!o && preview) { URL.revokeObjectURL(preview.url); setPreview(null); } }}>
         <DialogContent className="max-w-3xl sm:max-w-3xl">
           <DialogHeader><DialogTitle>{preview?.name}</DialogTitle></DialogHeader>
-          {preview && (preview.image
-            ? <img src={preview.url} alt={preview.name} className="max-h-[70vh] w-full rounded-lg object-contain" />
-            : <iframe src={preview.url} title={preview.name} className="h-[70vh] w-full rounded-lg border" />)}
+          {preview && <FilePreview file={{ url: preview.url, name: preview.name, mime: preview.image ? "image/*" : "application/pdf" }} areaClassName="h-[70vh] flex-none" />}
         </DialogContent>
       </Dialog>
     </section>

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { FilePreview } from "@/components/FileViewer";
 import {
   Dialog,
   DialogContent,
@@ -258,15 +259,10 @@ export function CandidateEsicCard({
             <DialogTitle>ESIC Card</DialogTitle>
           </DialogHeader>
           {previewUrl ? (
-            isPdf ? (
-              <iframe src={previewUrl} title="ESIC Card" className="h-[65vh] w-full rounded-md" />
-            ) : (
-              <img
-                src={previewUrl}
-                alt={`ESIC card of ${employeeName || "employee"}`}
-                className="mx-auto max-h-[65vh] w-auto rounded-md"
-              />
-            )
+            <FilePreview
+              file={{ url: previewUrl, name: `ESIC card of ${employeeName || "employee"}`, mime: isPdf ? "application/pdf" : "image/*" }}
+              areaClassName="h-[60vh] flex-none"
+            />
           ) : null}
         </DialogContent>
       </Dialog>

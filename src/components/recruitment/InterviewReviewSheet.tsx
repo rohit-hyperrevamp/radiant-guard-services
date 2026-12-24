@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { CheckCircle2, ExternalLink, FileText, Mail, MapPin, Phone, Star, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { FilePreview } from "@/components/FileViewer";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -109,7 +110,7 @@ export function InterviewReviewSheet({
             {!c?.resume_path ? <p className="text-sm text-muted-foreground">No resume uploaded.</p>
               : resumeQ.isLoading ? <p className="text-sm text-muted-foreground">Loading resume…</p>
               : resumeQ.error ? <p className="text-sm text-destructive">Could not load resume.</p>
-              : isPdf ? <iframe title="Resume" src={resumeQ.data} className="h-[60vh] w-full rounded-xl border border-border/60 bg-background" />
+              : isPdf ? <FilePreview file={{ url: resumeQ.data!, name: c.resume_name ?? "Resume", mime: "application/pdf" }} className="rounded-xl border border-border/60" areaClassName="h-[60vh] flex-none" />
               : <p className="text-sm text-muted-foreground">{c.resume_name} — preview not available, use "Open in new tab".</p>}
           </section>
 

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { FilePreview } from "@/components/FileViewer";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { TrainingDocument } from "@/lib/training-library";
 
@@ -22,7 +23,7 @@ export function TrainingPreview({ document, onClose }: { document: TrainingDocum
       </DialogHeader>
       {url.isPending ? <div className="grid place-items-center"><Loader2 className="h-6 w-6 animate-spin" /></div>
         : url.isError ? <div className="grid place-items-center"><div><p>Could not open this guide.</p><Button onClick={() => void url.refetch()}>Try again</Button></div></div>
-        : <iframe src={`${url.data}#toolbar=1&navpanes=0&view=FitH`} title={document?.title} className="h-full min-h-0 w-full rounded-lg border" />}
+        : <FilePreview file={{ url: url.data, name: document?.title ?? "Guide", mime: "application/pdf" }} className="h-full" />}
     </DialogContent>
   </Dialog>;
 }

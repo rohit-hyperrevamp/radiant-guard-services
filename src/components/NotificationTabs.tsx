@@ -31,7 +31,7 @@ export function notificationVisual(type: string) {
   if (value.startsWith("employee") || value.startsWith("candidate") || value.startsWith("rehire")) {
     return { Icon: UserRound, tone: "bg-chart-1/15 text-chart-1" };
   }
-  if (value.startsWith("contract")) return { Icon: FileSignature, tone: "bg-chart-5/15 text-chart-5" };
+  if (value.startsWith("contract") || value.startsWith("approval:contract") || value.startsWith("revised_rates")) return { Icon: FileSignature, tone: "bg-chart-5/15 text-chart-5" };
   if (value.startsWith("inventory")) return { Icon: Package, tone: "bg-chart-3/15 text-chart-3" };
   if (value.startsWith("client") || value.startsWith("organization") || value.startsWith("unit")) {
     return { Icon: Building2, tone: "bg-chart-1/15 text-chart-1" };
@@ -43,11 +43,11 @@ export function notificationVisual(type: string) {
   return { Icon: BellRing, tone: "bg-accent/12 text-accent" };
 }
 
-/** New = unread (still needs a look); Done = read. */
+/** New = unread, or still waiting for a decision (an opened approval stays on top until decided); Done = read. */
 export function splitNotifications(items: Notification[]) {
   const fresh: Notification[] = [];
   const done: Notification[] = [];
-  for (const n of items) (n.readAt ? done : fresh).push(n);
+  for (const n of items) (n.readAt && !n.important ? done : fresh).push(n);
   return { fresh, done };
 }
 
@@ -195,6 +195,57 @@ export function NotificationEmpty({ tab }: { tab: NotificationTab }) {
   );
 }
 
+/** Rows of a list with the important ones under their own heading on top. */
+export function NotificationRows({
+  rows,
+  onOpen,
+  actionsFor,
+  maxImportant = 6,
+  className,
+}: {
+  rows: Notification[];
+  onOpen: (n: Notification) => void;
+  actionsFor?: (n: Notification) => ReactNode;
+  maxImportant?: number;
+  className?: string;
+}) {
+  const important = rows.filter((n) => n.important);
+  const rest = rows.filter((n) => !n.important);
+  const list = (items: Notification[]) => (
+    <ul className="space-y-1">
+      {items.map((n) => <NotificationRow key={n.id} n={n} onOpen={onOpen} actions={actionsFor?.(n)} />)}
+    </ul>
+  );
+  if (important.length === 0) return <div className={className}>{list(rest)}</div>;
+  const more = important.length - maxImportant;
+  return (
+    <div className={className}>
+      <NotificationHeading label="Important" count={important.length} important />
+      {list(important.slice(0, maxImportant))}
+      {more > 0 && <div className="px-3 pt-1 text-[11px] text-muted-foreground">+{more} more under All notifications</div>}
+      {rest.length > 0 && <NotificationHeading label="Latest" className="mt-2" />}
+      {list(rest)}
+    </div>
+  );
+}
+
+export function NotificationHeading({ label, count, important, action, className }: {
+  label: string; count?: number; important?: boolean; action?: ReactNode; className?: string;
+}) {
+  return (
+    <div className={cn("flex items-center gap-2 px-3 pb-1 pt-1.5", className)}>
+      <span className={cn("text-xs font-semibold", important ? "text-destructive" : "text-foreground")}>{label}</span>
+      {count != null && count > 0 && (
+        <span className={cn("inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] tabular-nums",
+          important ? "bg-destructive/10 text-destructive" : "bg-secondary text-muted-foreground")}>
+          {count.toLocaleString("en-IN")}
+        </span>
+      )}
+      {action && <span className="ml-auto">{action}</span>}
+    </div>
+  );
+}
+
 /** One clean row: icon, title, one-line text, time. `actions` sits at the right edge (outside the open button). */
 export function NotificationRow({
   n,
@@ -215,6 +266,7 @@ export function NotificationRow({
       className={cn(
         "group flex items-center gap-1 rounded-[14px] transition-colors hover:bg-secondary/60",
         unread && "bg-accent/[0.06]",
+        n.important && "bg-destructive/[0.06]",
         className,
       )}
     >

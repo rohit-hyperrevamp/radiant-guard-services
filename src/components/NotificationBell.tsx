@@ -33,7 +33,7 @@ import {
   markReadInCache,
   NotificationEmpty,
   NotificationPanes,
-  NotificationRow,
+  NotificationRows,
   NotificationSegmented,
   splitNotifications,
   type NotificationTab,
@@ -63,7 +63,7 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
   const unread = items.filter((n) => !n.readAt).length;
   // Only the latest NOTIFICATIONS_LIMIT rows are loaded: a full page of unread
   // means there may be more, so say "20+" rather than a false exact count.
-  const unreadLabel = unread >= NOTIFICATIONS_LIMIT && raw.length >= NOTIFICATIONS_LIMIT ? `${NOTIFICATIONS_LIMIT}+` : String(unread);
+  const unreadLabel = unread >= NOTIFICATIONS_LIMIT ? `${unread}+` : String(unread);
 
   // Track seen notification IDs so we only chime on genuinely new arrivals.
   const seenRef = useRef<Set<string> | null>(null);
@@ -169,11 +169,7 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
     rows.length === 0 ? (
       <NotificationEmpty tab={which} />
     ) : (
-      <ul className="space-y-1 px-2 py-2">
-        {rows.map((n) => (
-          <NotificationRow key={n.id} n={n} onOpen={openAndMark} />
-        ))}
-      </ul>
+      <NotificationRows rows={rows} onOpen={openAndMark} className="px-2 py-2" />
     );
 
   const notificationList = (

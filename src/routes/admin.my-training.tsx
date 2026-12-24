@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, BookOpen, BriefcaseBusiness, Monitor, PlayCircle, Smartphone, CalendarCheck, ChevronLeft, Download, FileSignature, FileText, Footprints, Library, Loader2, Package, Radio, RefreshCw, Scale, Shield, Truck, UserPlus, Users, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { FilePreview } from "@/components/FileViewer";
 import { cn } from "@/lib/utils";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { topBreakdown } from "@/lib/insight-parts";
@@ -370,11 +371,10 @@ function MyTrainingPage() {
                   ) : signedUrl && (stepMode || isPhone()) ? (
                     <TrainingStepViewer key={signedUrl} url={signedUrl} title={inLang(selected, lang).title} />
                   ) : signedUrl ? (
-                    <iframe
+                    <FilePreview
                       key={signedUrl}
-                      src={`${signedUrl}#toolbar=1&navpanes=0&view=FitH`}
-                      title={inLang(selected, lang).title}
-                      className="h-full w-full border-0"
+                      file={{ url: signedUrl, name: inLang(selected, lang).title, mime: "application/pdf" }}
+                      className="h-full"
                     />
                   ) : null}
                 </div>

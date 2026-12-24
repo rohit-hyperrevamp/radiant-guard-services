@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { queueRecentNativePush } from "./native-push-api";
+import { importantFirst, type NotificationTypeRow } from "./notification-categories";
 
 export type Notification = {
   id: string;
@@ -13,6 +14,8 @@ export type Notification = {
   entityId: string;
   readAt: string | null;
   createdAt: string;
+  /** Waiting approval, answer on a revised rate or a date due within days: shown on top of every list. */
+  important?: boolean;
 };
 
 function rowToNotification(r: Record<string, unknown>): Notification {
@@ -58,12 +61,43 @@ export async function listMyNotifications(): Promise<Notification[]> {
   // getUser() called the auth server on every poll; the session is local.
   const uid = await sessionUserId();
   if (!uid) return [];
-  const { data, error } = await supabase
+  const [latest, important] = await Promise.all([
+    supabase
+      .from("notifications" as never)
+      .select("*")
+      .eq("user_id", uid)
+      .order("created_at", { ascending: false })
+      .limit(NOTIFICATIONS_LIMIT),
+    supabase.rpc("my_important_notifications" as never),
+  ]);
+  if (latest.error) throw latest.error;
+  const rows = (d: unknown) => ((d ?? []) as Record<string, unknown>[]).map(rowToNotification);
+  // The important list is an extra: if it fails, the latest notices still show.
+  return importantFirst(important.error ? [] : rows(important.data), rows(latest.data));
+}
+
+/** Per notice type (last 60 days): counts and the latest three new / done ones. */
+export async function listMyNotificationTypes(done: boolean): Promise<NotificationTypeRow<Notification>[]> {
+  const { data, error } = await supabase.rpc("my_notification_types" as never, { _done: done } as never);
+  if (error) throw error;
+  return ((data ?? []) as { type: string; total: number; unread: number; recent: Record<string, unknown>[] }[]).map((r) => ({
+    type: r.type, total: Number(r.total), unread: Number(r.unread), recent: (r.recent ?? []).map(rowToNotification),
+  }));
+}
+
+/** One category's notices, newest first (last 60 days). */
+export async function listMyNotificationsOfTypes(types: string[], done: boolean, limit: number): Promise<Notification[]> {
+  const uid = await sessionUserId();
+  if (!uid || types.length === 0) return [];
+  const q = supabase
     .from("notifications" as never)
     .select("*")
     .eq("user_id", uid)
+    .in("type", types)
+    .gte("created_at", new Date(Date.now() - 60 * 86_400_000).toISOString());
+  const { data, error } = await (done ? q.not("read_at", "is", null) : q.is("read_at", null))
     .order("created_at", { ascending: false })
-    .limit(NOTIFICATIONS_LIMIT);
+    .limit(limit);
   if (error) throw error;
   return ((data as unknown) as Record<string, unknown>[]).map(rowToNotification);
 }
@@ -153,14 +187,16 @@ export async function markNotificationRead(id: string) {
   if (error) throw error;
 }
 
-export async function markAllRead() {
+/** Mark everything read, or only the given notice types (one category). */
+export async function markAllRead(types?: string[]) {
   const uid = await currentUserId();
   if (!uid) return;
-  const { error } = await supabase
+  const q = supabase
     .from("notifications" as never)
     .update({ read_at: new Date().toISOString() } as never)
     .eq("user_id", uid)
     .is("read_at", null);
+  const { error } = await (types ? q.in("type", types) : q);
   if (error) throw error;
 }
 

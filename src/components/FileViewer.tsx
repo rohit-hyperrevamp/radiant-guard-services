@@ -11,6 +11,7 @@ import {
 import { Download, ExternalLink, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/form-copy";
 import { PDFJS_ASSETS, PDF_VIEW_LONG_SIDE } from "@/lib/pdfjs-assets";
 
@@ -194,14 +195,18 @@ function Turnable({
   );
 }
 
+const MAX_PDF_PAGES = 40;
+
 /** Draws every PDF page as an image so pages can be rotated and zoomed like photos. */
 function usePdfPages(url: string | null) {
   const [pages, setPages] = useState<string[] | null>(null);
+  const [pageCount, setPageCount] = useState(0);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!url) return;
     let alive = true;
     setPages(null);
+    setPageCount(0);
     setFailed(false);
     (async () => {
       try {
@@ -212,8 +217,9 @@ function usePdfPages(url: string | null) {
         if (!res.ok) throw new Error(String(res.status));
         const doc = await pdfjs.getDocument({ data: new Uint8Array(await res.arrayBuffer()), ...PDFJS_ASSETS })
           .promise;
+        if (alive) setPageCount(doc.numPages);
         const out: string[] = [];
-        for (let i = 1; i <= Math.min(doc.numPages, 40); i++) {
+        for (let i = 1; alive && i <= Math.min(doc.numPages, MAX_PDF_PAGES); i++) {
           const page = await doc.getPage(i);
           const v1 = page.getViewport({ scale: 1 });
           const viewport = page.getViewport({
@@ -238,42 +244,140 @@ function usePdfPages(url: string | null) {
       alive = false;
     };
   }, [url]);
-  return { pages, failed };
+  return { pages, pageCount, failed };
 }
 
-export function FileViewerProvider({ children }: { children: ReactNode }) {
-  const [file, setFile] = useState<FileItem | null>(null);
+/**
+ * The ONE file preview (owner 24-Dec): photo, PDF or spreadsheet with the same rotate left / right and zoom
+ * buttons everywhere — the pop-up viewer, Compare, document review, resumes. PDFs are drawn as pages, never in
+ * the browser's own PDF frame: its floating buttons sit above pop-ups and it cannot rotate.
+ */
+export function FilePreview({
+  file,
+  label,
+  actions,
+  className,
+  areaClassName,
+}: {
+  file: FileItem;
+  /** Text at the left of the button bar. */
+  label?: ReactNode;
+  /** Extra buttons at the right end of the bar. */
+  actions?: ReactNode;
+  className?: string;
+  areaClassName?: string;
+}) {
   const [zoom, setZoom] = useState(1);
   // Quarter turns — sideways photos, scans and sheets can be turned upright.
   const [turns, setTurns] = useState(0);
   const [areaW, setAreaW] = useState(800);
-  const areaRef = useRef<HTMLDivElement>(null);
-  const open = useCallback((f: FileItem) => {
+  const roRef = useRef<ResizeObserver | null>(null);
+  // Follows the pane's width (dialogs mount late, Compare's divider resizes it).
+  const setArea = useCallback((el: HTMLDivElement | null) => {
+    roRef.current?.disconnect();
+    roRef.current = null;
+    if (!el) return;
+    const measure = () => setAreaW(Math.max(200, el.clientWidth - 16));
+    measure();
+    roRef.current = new ResizeObserver(measure);
+    roRef.current.observe(el);
+  }, []);
+  useEffect(() => {
     setZoom(1);
     setTurns(0);
-    setFile(f);
-  }, []);
+  }, [file.url]);
+  const sheet = isSpreadsheetFile(file);
+  const pdf = !sheet && isPdfFile(file);
+  const img =
+    !pdf &&
+    !sheet &&
+    (isImageFile(file) || file.url.startsWith("data:image") || file.url.startsWith("blob:"));
+  const { pages, pageCount, failed } = usePdfPages(pdf ? file.url : null);
+  const adjustable = img || sheet || (pdf && !failed);
+  const contentW = turns % 2 === 1 ? Math.round(areaW * 0.75) : areaW;
+  const step = (by: number) =>
+    setZoom((z) => Math.min(4, Math.max(0.25, Math.round((z + by) * 100) / 100)));
+  const newTab = (
+    <a className="text-primary underline" href={file.url} target="_blank" rel="noreferrer">
+      Open it in a new tab
+    </a>
+  );
+  return (
+    <div data-file-preview className={cn("flex min-h-0 min-w-0 flex-col", className)}>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 px-2 py-1.5">
+        {label ? <div className="mr-auto min-w-0 truncate">{label}</div> : null}
+        {adjustable && (
+          <div className="flex items-center gap-1.5" role="group" aria-label="Rotate and zoom">
+            <Button size="sm" variant="outline" title="Rotate left" aria-label="Rotate left" onClick={() => setTurns((t) => (t + 3) % 4)}>
+              <RotateCcw className="h-4 w-4" />
+            </Button>
+            <Button size="sm" variant="outline" title="Rotate right" aria-label="Rotate right" onClick={() => setTurns((t) => (t + 1) % 4)}>
+              <RotateCw className="h-4 w-4" />
+            </Button>
+            <Button size="sm" variant="outline" title="Zoom out" aria-label="Zoom out" disabled={zoom <= 0.25} onClick={() => step(-0.25)}>
+              <ZoomOut className="h-4 w-4" />
+            </Button>
+            <span className="w-12 text-center text-xs tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
+            <Button size="sm" variant="outline" title="Zoom in" aria-label="Zoom in" disabled={zoom >= 4} onClick={() => step(0.25)}>
+              <ZoomIn className="h-4 w-4" />
+            </Button>
+          </div>
+        )}
+        {actions}
+      </div>
+      <div
+        ref={setArea}
+        data-lenis-prevent
+        className={cn("min-h-0 flex-1 overflow-auto rounded-lg bg-muted/40 p-2 [scrollbar-gutter:stable]", areaClassName)}
+      >
+        {sheet ? (
+          <Turnable key={`${file.url}-s`} turns={turns} zoom={zoom}>
+            <SpreadsheetPreview url={file.url} />
+          </Turnable>
+        ) : pdf ? (
+          failed ? (
+            <div className="p-10 text-center text-sm text-muted-foreground">This PDF can't be shown here. {newTab}.</div>
+          ) : !pages ? (
+            <div className="p-10 text-center text-sm text-muted-foreground">Loading PDF…</div>
+          ) : (
+            <>
+              <Turnable key={`${file.url}-p-${turns % 2}`} turns={turns} zoom={zoom} width={contentW}>
+                <div className="space-y-3">
+                  {pages.map((src, i) => (
+                    <img key={i} src={src} alt={`${file.name} page ${i + 1}`} className="block w-full bg-white shadow-sm" />
+                  ))}
+                </div>
+              </Turnable>
+              {pageCount > MAX_PDF_PAGES && pages.length >= MAX_PDF_PAGES ? (
+                <div className="p-4 text-center text-sm text-muted-foreground">
+                  First {MAX_PDF_PAGES} of {pageCount} pages. {newTab} for the rest.
+                </div>
+              ) : null}
+            </>
+          )
+        ) : img ? (
+          <Turnable key={`${file.url}-i-${turns % 2}`} turns={turns} zoom={zoom} width={contentW}>
+            <img src={file.url} alt={file.name} className="block w-full" />
+          </Turnable>
+        ) : (
+          <div className="p-10 text-center text-sm text-muted-foreground">
+            This file type can't be shown here. {newTab}.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function FileViewerProvider({ children }: { children: ReactNode }) {
+  const [file, setFile] = useState<FileItem | null>(null);
+  const open = useCallback((f: FileItem) => setFile(f), []);
   useEffect(() => {
     globalOpen = open;
     return () => {
       if (globalOpen === open) globalOpen = null;
     };
   }, [open]);
-  const sheet = file ? isSpreadsheetFile(file) : false;
-  const pdf = file ? !sheet && isPdfFile(file) : false;
-  const img = file
-    ? !pdf &&
-      !sheet &&
-      (isImageFile(file) || file.url.startsWith("data:image") || file.url.startsWith("blob:"))
-    : false;
-  const { pages, failed } = usePdfPages(pdf && file ? file.url : null);
-  useLayoutEffect(() => {
-    if (!file) return;
-    const el = areaRef.current;
-    if (el) setAreaW(Math.max(320, el.clientWidth - 16));
-  }, [file]);
-  const adjustable = img || sheet || (pdf && !failed);
-  const contentW = turns % 2 === 1 ? Math.round(areaW * 0.75) : areaW;
   return (
     <Ctx.Provider value={open}>
       {children}
@@ -283,115 +387,26 @@ export function FileViewerProvider({ children }: { children: ReactNode }) {
             <DialogTitle className="truncate pr-8">{file?.name}</DialogTitle>
           </DialogHeader>
           {file && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-end gap-1.5">
-                {adjustable && (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      title="Rotate left"
-                      aria-label="Rotate left"
-                      onClick={() => setTurns((t) => (t + 3) % 4)}
-                    >
-                      <RotateCcw className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      title="Rotate right"
-                      aria-label="Rotate right"
-                      onClick={() => setTurns((t) => (t + 1) % 4)}
-                    >
-                      <RotateCw className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      title="Zoom out"
-                      aria-label="Zoom out"
-                      onClick={() =>
-                        setZoom((z) => Math.max(0.25, Math.round((z - 0.25) * 100) / 100))
-                      }
-                    >
-                      <ZoomOut className="h-4 w-4" />
-                    </Button>
-                    <span className="w-12 text-center text-xs tabular-nums text-muted-foreground">
-                      {Math.round(zoom * 100)}%
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      title="Zoom in"
-                      aria-label="Zoom in"
-                      onClick={() =>
-                        setZoom((z) => Math.min(4, Math.round((z + 0.25) * 100) / 100))
-                      }
-                    >
-                      <ZoomIn className="h-4 w-4" />
-                    </Button>
-                  </>
-                )}
-                <Button size="sm" variant="outline" asChild>
-                  <a href={file.url} target="_blank" rel="noreferrer">
-                    <ExternalLink className="mr-1 h-4 w-4" />
-                    New tab
-                  </a>
-                </Button>
-                <Button size="sm" variant="outline" asChild>
-                  <a href={file.url} download={file.name}>
-                    <Download className="mr-1 h-4 w-4" />
-                    Download
-                  </a>
-                </Button>
-              </div>
-              <div ref={areaRef} className="h-[75vh] overflow-auto rounded-lg bg-muted/40 p-2">
-                {sheet ? (
-                  <Turnable key={`${file.url}-s`} turns={turns} zoom={zoom}>
-                    <SpreadsheetPreview url={file.url} />
-                  </Turnable>
-                ) : pdf ? (
-                  failed ? (
-                    <iframe src={file.url} title={file.name} className="h-full w-full" />
-                  ) : !pages ? (
-                    <div className="p-10 text-center text-sm text-muted-foreground">
-                      Loading PDF…
-                    </div>
-                  ) : (
-                    <Turnable
-                      key={`${file.url}-p-${turns % 2}`}
-                      turns={turns}
-                      zoom={zoom}
-                      width={contentW}
-                    >
-                      <div className="space-y-3">
-                        {pages.map((src, i) => (
-                          <img
-                            key={i}
-                            src={src}
-                            alt={`${file.name} page ${i + 1}`}
-                            className="block w-full bg-white shadow-sm"
-                          />
-                        ))}
-                      </div>
-                    </Turnable>
-                  )
-                ) : img ? (
-                  <Turnable
-                    key={`${file.url}-i-${turns % 2}`}
-                    turns={turns}
-                    zoom={zoom}
-                    width={contentW}
-                  >
-                    <img src={file.url} alt={file.name} className="block w-full" />
-                  </Turnable>
-                ) : (
-                  <div className="p-10 text-center text-sm text-muted-foreground">
-                    This file type can't be previewed here. Use Download or New tab.
-                  </div>
-                )}
-              </div>
-            </div>
+            <FilePreview
+              file={file}
+              areaClassName="h-[75vh] flex-none"
+              actions={
+                <>
+                  <Button size="sm" variant="outline" asChild>
+                    <a href={file.url} target="_blank" rel="noreferrer">
+                      <ExternalLink className="mr-1 h-4 w-4" />
+                      New tab
+                    </a>
+                  </Button>
+                  <Button size="sm" variant="outline" asChild>
+                    <a href={file.url} download={file.name}>
+                      <Download className="mr-1 h-4 w-4" />
+                      Download
+                    </a>
+                  </Button>
+                </>
+              }
+            />
           )}
         </DialogContent>
       </Dialog>
