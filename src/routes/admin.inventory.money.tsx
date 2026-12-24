@@ -3,6 +3,7 @@ import { useDeferredValue, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Lock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { confirmAction } from "@/components/ConfirmProvider";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
@@ -331,7 +332,7 @@ function MoneyInner() {
                         aria-label="Remove cost"
                         title="Remove"
                         disabled={del.isPending}
-                        onClick={() => { if (window.confirm(`Remove ${inr(e.amount)} ${e.kind} cost?`)) del.mutate(e.id); }}
+                        onClick={async () => { if (await confirmAction({ title: "Remove this cost?", description: `${inr(e.amount)} ${e.kind} cost will be removed.`, confirmText: "Remove", destructive: true })) del.mutate(e.id); }}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>

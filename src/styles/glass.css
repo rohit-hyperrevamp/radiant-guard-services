@@ -193,6 +193,10 @@ html[data-mobile-app][data-has-fab] main[data-admin-scroll] {
 /* Satisfying, quiet press feedback                                   */
 /* ---------------------------------------------------------------- */
 [data-slot="button"]:not(:disabled):active { transform: scale(0.96); transition-duration: 0.08s; }
+/* Hand-built buttons (chips, tiles, list rows, menu lines) answer a press too: a dim, never a move. */
+:where(button, [role="button"], [role="menuitem"], [role="tab"]):not([data-slot="button"]):not(:disabled):not([aria-disabled="true"]):active {
+  opacity: 0.72;
+}
 [data-panel]:active, .dashboard-summary-tile:active { transform: scale(0.985); }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Copy, Loader2, Mail, Send } from "lucide-react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -231,10 +232,7 @@ export function PostingOrderDialog({
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(rendered.wa);
-                        toast.success("WhatsApp message copied");
-                      }}
+                      onClick={() => void copyText(rendered.wa, "WhatsApp message")}
                     >
                       <Copy className="mr-1.5 h-3.5 w-3.5" /> Copy message
                     </Button>

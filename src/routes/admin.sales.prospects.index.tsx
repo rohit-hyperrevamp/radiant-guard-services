@@ -4,6 +4,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, Download, ExternalLink, PhoneCall, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { SalesViewToggle } from "@/components/sales/SalesViewToggle";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
@@ -240,7 +241,7 @@ function LeadsPage() {
                           { label: "Open", icon: ExternalLink, onClick: () => navigate({ to: "/admin/sales/prospects/$leadId", params: { leadId: l.id } }) },
                           { label: "Alert the rep", icon: BellRing, hidden: !viewAll || closed || !l.owner_id || l.owner_id === me.data?.candidate_id, onClick: () => alert.mutate(e) },
                           { label: "Delete", icon: Trash2, destructive: true, hidden: !me.data?.can_delete || !!e.stage?.is_won,
-                            onClick: () => { if (window.confirm(`Delete ${l.company_name}?`)) del.mutate(l); } },
+                            onClick: async () => { if (await confirmAction({ title: `Delete ${l.company_name}?`, description: "This cannot be undone.", confirmText: "Delete", destructive: true })) del.mutate(l); } },
                         ]} />
                       </div>
                     </td>

@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Lock, Plus, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
+import { confirmAction } from "@/components/ConfirmProvider";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
@@ -246,7 +247,7 @@ function PriceListView({ vendors, items, cards, sizeOptions, loading, linkedVend
           <SearchSelect
             ariaLabel="Vendor"
             value={vendorId}
-            onChange={(v) => { if (isDirty && !window.confirm("Leave without saving the price changes?")) return; setVendorId(v); setRows(null); }}
+            onChange={async (v) => { if (isDirty && !(await confirmAction({ title: "Leave without saving?", description: "The price changes for this vendor are not saved yet.", confirmText: "Leave", cancelText: "Keep editing", destructive: true }))) return; setVendorId(v); setRows(null); }}
             options={vendors.map((v) => ({ value: v.id, label: v.name, hint: v.state || undefined }))}
             placeholder="Pick vendor"
             searchPlaceholder="Search vendor or state"

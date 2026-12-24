@@ -5,6 +5,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, BellRing, CheckCircle2, ClipboardList, Download, FileText, Hourglass, PhoneCall, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { confirmAction } from "@/components/ConfirmProvider";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/PageHeader";
 import { RowActionsMenu } from "@/components/RegisterCard";
@@ -160,7 +161,7 @@ function DealPage() {
             <RowActionsMenu actions={[
               { label: "Mark as lost", icon: RotateCcw, onClick: () => setOpen("lost"), hidden: closed || pending },
               { label: "Delete prospect", icon: Trash2, destructive: true, hidden: !me.data?.can_delete || !!stage?.is_won,
-                onClick: () => { if (window.confirm(`Delete ${lead.company_name}? This cannot be undone.`)) del.mutate(); } },
+                onClick: async () => { if (await confirmAction({ title: `Delete ${lead.company_name}?`, description: "This cannot be undone.", confirmText: "Delete", destructive: true })) del.mutate(); } },
             ]} />
           </div>
         }

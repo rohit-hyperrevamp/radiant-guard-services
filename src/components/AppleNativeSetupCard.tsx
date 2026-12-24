@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell, CheckCircle2, Clipboard, Fingerprint, Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -196,20 +197,7 @@ export function AppleNativeSetupCard({
       logs: getNativeDebugLog(),
     };
     const text = JSON.stringify(payload, null, 2);
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success("Native diagnostics copied");
-    } catch {
-      const textarea = document.createElement("textarea");
-      textarea.value = text;
-      textarea.style.position = "fixed";
-      textarea.style.left = "-9999px";
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textarea);
-      toast.success("Native diagnostics copied");
-    }
+    await copyText(text, "Native diagnostics");
   }
 
   function resetNativeDiagnostics() {

@@ -6122,8 +6122,8 @@ function ResourcesSection({
                               size="sm"
                               variant="ghost"
                               className="h-8 w-8 p-0 text-destructive hover:text-destructive"
-                              onClick={() => {
-                                if (window.confirm(`Delete the "${dn?.name ?? "resource"}" role from this contract? It is removed when you save the contract.`)) onDelete(idx);
+                              onClick={async () => {
+                                if (await confirmAction({ title: `Remove ${dn?.name ?? "this designation"}?`, description: "It is removed from this contract when you save the contract.", confirmText: "Remove", destructive: true })) onDelete(idx);
                               }}
                               aria-label="Delete resource"
                               title="Delete resource"

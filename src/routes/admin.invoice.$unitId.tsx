@@ -16,6 +16,7 @@ import { ChevronLeft, Download, Eye, FileCheck2, FileText, Loader2, RotateCcw, U
 import { useFileViewer } from "@/components/FileViewer";
 import { z } from "zod";
 import { toast } from "sonner";
+import { confirmAction } from "@/components/ConfirmProvider";
 import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
@@ -1029,7 +1030,7 @@ function PayrollUnitPage() {
       toast.error("Upload a PDF, image, XLS, or XLSX file");
       return;
     }
-    if (!window.confirm(sheet.tally_invoice_path ? "Replace the uploaded invoice with this file?" : "Upload this file as the real invoice for this period?")) return;
+    if (!(await confirmAction({ title: sheet.tally_invoice_path ? "Replace the uploaded invoice?" : "Upload the real invoice?", description: `${file.name} will be kept as the real invoice for this period.`, confirmText: sheet.tally_invoice_path ? "Replace" : "Upload" }))) return;
 
     setUploadingTallyInvoice(true);
     const oldPath = sheet.tally_invoice_path;

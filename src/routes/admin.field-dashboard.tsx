@@ -12,6 +12,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { confirmAction } from "@/components/ConfirmProvider";
 import { autoIssuePostingOrder } from "@/lib/posting-order-auto";
 
 import {
@@ -1779,9 +1780,12 @@ function ManageGuardUnitsDialog({
   /** Completely unmaps the guard — removes every unit, including the primary. */
   const removeFromAllUnits = async () => {
     if (!guard) return;
-    const ok = window.confirm(
-      `Remove ${guard.full_name} from every client? They will no longer appear on any roster or attendance sheet until they are mapped again.`,
-    );
+    const ok = await confirmAction({
+      title: `Remove ${guard.full_name} from every client?`,
+      description: "They will no longer appear on any roster or attendance sheet until they are mapped again.",
+      confirmText: "Remove",
+      destructive: true,
+    });
     if (!ok) return;
     setSaving(true);
     try {
