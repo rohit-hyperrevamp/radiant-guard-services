@@ -163,6 +163,7 @@ function EmployerContributionsPage() {
   return (
     <div className="page-shell">
       <PageHeader
+        tabs={<PayrollTabs />}
         title="Employer Contributions"
         description="Employer-side contributions parked at payroll processing — monthly, half-yearly or annual."
         icon={Building2}
@@ -192,8 +193,6 @@ function EmployerContributionsPage() {
           </Button>
         }
       />
-
-      <PayrollTabs />
 
       {/* Insight band: employer outgo split by its largest heads (payroll waves), then counts. */}
       <div className="mb-4 space-y-3">

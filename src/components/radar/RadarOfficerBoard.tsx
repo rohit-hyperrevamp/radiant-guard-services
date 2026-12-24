@@ -444,7 +444,7 @@ export function RadarManagerOverview({ moreTools }: { moreTools: React.ReactNode
                       ? `Radar could not load: ${error.message}`
                       : rows.length
                         ? "No officers match this filter."
-                        : "No field officers are visible to you."}
+                        : "Nobody has started duty on this date yet. Officers appear here as they start."}
                 </td>
               </tr>
             )}
