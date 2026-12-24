@@ -113,6 +113,9 @@ const SEVERITY_STYLE: Record<Severity, { chip: string; dot: string; label: strin
     },
   };
 
+/** Exceptions listed per module at first, and added by each "Show more". */
+const LIST_STEP = 100;
+
 function scoreVerdict(score: number) {
   return score >= 90 ? "Healthy" : score >= 75 ? "Watchlist" : score >= 55 ? "At risk" : "Critical";
 }
@@ -139,6 +142,7 @@ function CompliancePage() {
     data: issues = [] as ComplianceIssue[],
     isLoading,
     isFetching,
+    error,
     refetch,
   } = useQuery({
     queryKey: [
@@ -151,6 +155,11 @@ function CompliancePage() {
     staleTime: 60_000,
     enabled: showExceptions,
   });
+
+  // A failed sweep has no result: never a perfect score.
+  const noResult = isLoading || (!!error && issues.length === 0);
+  /** Rows listed per module; the counts and the export always cover all of them. */
+  const [listed, setListed] = useState<Partial<Record<DomainKey, number>>>({});
 
   const score = useMemo(() => complianceScore(issues), [issues]);
 
@@ -307,20 +316,20 @@ function CompliancePage() {
             <div className="relative grid grid-cols-1 items-center gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-6">
               <div className="flex min-w-0 flex-col items-center">
                 <SlitDial
-                  value={isLoading ? 0 : score}
+                  value={noResult ? 0 : score}
                   max={100}
                   label="Health score"
-                  color={!isLoading && score < 50 ? NEGATIVE : undefined}
+                  color={!noResult && score < 50 ? NEGATIVE : undefined}
                   className="max-w-[260px]"
                 >
                   <div className="font-display text-[36px] font-medium leading-none tabular-nums text-foreground">
-                    {isLoading ? "—" : score}
+                    {noResult ? "—" : score}
                   </div>
                 </SlitDial>
                 <div className="mt-2.5 text-center">
                   <div className="text-[13px] font-medium text-foreground">Health score</div>
                   <div className="mt-0.5 text-[12px] text-muted-foreground">
-                    {isLoading ? "Sweeping…" : scoreVerdict(score)}
+                    {isLoading ? "Sweeping…" : noResult ? "Not checked" : scoreVerdict(score)}
                   </div>
                 </div>
               </div>
@@ -328,6 +337,8 @@ function CompliancePage() {
                 <p className="text-[13px] text-muted-foreground">
                   {isLoading
                     ? "Sweeping every module for exceptions…"
+                    : noResult
+                      ? "The health check could not be completed. Press Refresh to try again."
                     : issues.length === 0
                       ? "No open exceptions anywhere. The operation is fully compliant."
                       : `${issues.length} open exceptions across ${
@@ -362,7 +373,7 @@ function CompliancePage() {
                           </span>
                         </span>
                         <span className="mt-0.5 block font-display text-2xl font-medium whitespace-nowrap tabular-nums text-foreground">
-                          {isLoading ? "—" : bySeverity[s]}
+                          {noResult ? "—" : bySeverity[s]}
                         </span>
                       </Button>
                     );
@@ -498,6 +509,10 @@ function CompliancePage() {
             <div className="rounded-[22px] bg-card p-10 text-center text-xs text-muted-foreground">
               Running compliance sweep across all modules…
             </div>
+          ) : noResult ? (
+            <div className="rounded-[22px] bg-card p-10 text-center text-xs text-muted-foreground">
+              The health check could not be completed. Press Refresh to try again.
+            </div>
           ) : rows.length === 0 ? (
             <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-10 text-center">
               <ShieldCheck className="mx-auto h-7 w-7 text-emerald-600" />
@@ -529,7 +544,7 @@ function CompliancePage() {
                       </Link>
                     </header>
                     <ul className="divide-y divide-border/60">
-                      {list.map((i) => {
+                      {list.slice(0, listed[key] ?? LIST_STEP).map((i) => {
                         const style = SEVERITY_STYLE[i.severity];
                         return (
                           <li key={i.id} className="flex items-start gap-3 px-3 py-2.5 sm:px-4">
@@ -578,6 +593,15 @@ function CompliancePage() {
                         );
                       })}
                     </ul>
+                    {list.length > (listed[key] ?? LIST_STEP) && (
+                      <button
+                        type="button"
+                        className="w-full border-t border-border/60 px-4 py-2.5 text-[12px] font-semibold text-accent hover:bg-secondary/40"
+                        onClick={() => setListed((v) => ({ ...v, [key]: (v[key] ?? LIST_STEP) + LIST_STEP }))}
+                      >
+                        Show more ({(list.length - (listed[key] ?? LIST_STEP)).toLocaleString("en-IN")} left)
+                      </button>
+                    )}
                   </section>
                 );
               })}

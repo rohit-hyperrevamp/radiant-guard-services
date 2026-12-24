@@ -56,6 +56,8 @@ export type HeldPayLine = {
   paid: number;
   /** Still owed: accrued − paid (never below 0). */
   owed: number;
+  /** Paid above what was built up (0 = none). A hand-recorded pay-out with no processed month is not counted. */
+  overpaid: number;
   /** Latest month's share — what each remaining month is expected to add. */
   lastMonth: number;
   /** Months of the cycle after the latest processed month. */
@@ -127,6 +129,7 @@ export function buildHeldPay(entries: HeldPayEntry[], today: string): HeldPayLin
     accrued: 0,
     paid: 0,
     owed: 0,
+    overpaid: 0,
     lastMonth: 0,
     monthsLeft: 0,
     expectedTotal: 0,
@@ -150,6 +153,7 @@ export function buildHeldPay(entries: HeldPayEntry[], today: string): HeldPayLin
     out.set(k, row);
   }
 
+  const paidInPayroll = new Set<string>();
   for (const e of entries) {
     if (e.kind === "accrual" || !e.cycle_start) continue;
     const k = keyOf(e.candidate_id, e.unit_id, e.line_name, e.cycle_start);
@@ -160,6 +164,7 @@ export function buildHeldPay(entries: HeldPayEntry[], today: string): HeldPayLin
       row = base(e, c);
       out.set(k, row);
     }
+    if (e.kind === "payroll_paid") paidInPayroll.add(k);
     row.paid = r2(row.paid + (Number(e.amount) || 0));
     if (!row.paidOn || (e.paid_on && e.paid_on > row.paidOn)) {
       row.paidOn = e.paid_on;
@@ -176,6 +181,7 @@ export function buildHeldPay(entries: HeldPayEntry[], today: string): HeldPayLin
     const lastIdx = last ? monthIndex(last.periodEnd) : monthIndex(row.cycleStart) - 1;
     row.monthsLeft = Math.max(0, endIdx - lastIdx);
     row.owed = r2(Math.max(0, row.accrued - row.paid));
+    if (row.months.length || paidInPayroll.has(row.key)) row.overpaid = r2(Math.max(0, row.paid - row.accrued));
     row.expectedTotal = r2(row.accrued + (row.paid > 0 ? 0 : row.lastMonth * row.monthsLeft));
     const ended = row.cycleEnd < today;
     if (row.paid > 0 && row.owed <= 0.5) row.status = "paid";

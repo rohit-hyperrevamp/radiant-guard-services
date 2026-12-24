@@ -138,6 +138,14 @@ describe("register search", () => {
     expect(filterCharterUnitsBySearch(units, "BETA plant").map((u) => u.id)).toEqual(["2"]);
     expect(filterCharterUnitsBySearch(units, "  ").length).toBe(2);
   });
+  it("puts sites found only through a guard's name last, the others in the list's own order", () => {
+    const list = [
+      { id: "guard", name: "Alpha", code: "CLI7", customer_name: "X", contract_codes: [], security_guards: [{ name: "Metro Singh" }] },
+      { id: "client", name: "Beta", code: "CLI8", customer_name: "Old Metro", contract_codes: [], security_guards: [] },
+      { id: "site", name: "Metro Mall", code: "CLI9", customer_name: "Y", contract_codes: [], security_guards: [] },
+    ];
+    expect(filterCharterUnitsBySearch(list, "metro").map((u) => u.id)).toEqual(["client", "site", "guard"]);
+  });
 });
 
 describe("helpers", () => {

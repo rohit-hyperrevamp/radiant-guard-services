@@ -12,7 +12,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 import { computeDashboardUnitFinance } from "./dashboard-finance";
 import { computePayrollUnitsTotals } from "./payroll-engine";
-import { additionsForPeriod, deductionsForPeriod } from "./invoice-engine-bulk";
+import { additionsForPeriod, deductionsForPeriod, fetchAllRevisions, fetchBatchRevisions } from "./invoice-engine-bulk";
 import {
   contextAdditions,
   contextDeductions,
@@ -258,6 +258,56 @@ describe("register shared finance context", () => {
     const ctx = await loadFinanceSharedContext({ minStart: "2026-08-26", maxEnd: "2026-09-30" }, db as never);
     expect(ctx.holidays.map((h) => h.id)).toEqual(["h1", "h2"]);
     expect(ctx.invoiceGlobals.publicHolidays.map((h) => h.id)).toEqual(["h1", "h2"]);
+  });
+});
+
+describe("finance worker: a batch reads only its own contracts' rate revisions", () => {
+  const rev = (id: string, resource: string, contract: string, from: string | null, to: string | null, basic: number, status = "approved") =>
+    withSalaryCopyOfBilling({ ...res(resource, contract, "d1", basic), id, resource_id: resource, contract_id: contract, status, effective_from: from, effective_to: to });
+  // In id order, as the database returns them; ids deliberately do not follow the contracts.
+  const REVISIONS = [
+    rev("a1", "r3", "k2", "2026-09-10", null, 15500),
+    rev("a2", "r1", "k1", "2026-09-03", null, 16500),             // starts inside u1's month
+    rev("a3", "zz", "k9", "2026-09-01", null, 99999),             // another site's contract
+    rev("a4", "r1", "k1", "2026-01-01", "2026-09-02", 15200, "expired"),
+    rev("a5", "r3", "k2", "2026-09-10", null, 15900),             // same start date: the first by id prices it
+    rev("a6", "r2", "k1", null, null, 19000),
+    rev("a7", "r1", "k1", "2026-09-01", null, 88888, "new_rate"), // draft: never read
+  ];
+  const both = async (b: (typeof batches)[number], db: unknown, ctx?: Awaited<ReturnType<typeof loadFinanceSharedContext>>) =>
+    stable({ inv: await computeDashboardUnitFinance(b, db as never, ctx), pay: await computePayrollUnitsTotals(b, db as never, ctx) });
+
+  it("gives exactly the invoice and payroll money of the full read", async () => {
+    const saved = DB.contract_rate_revisions;
+    const withoutRates = await both(batches[0], fakeDb().db);
+    DB.contract_rate_revisions = REVISIONS;
+    try {
+      const twoSites = new Map([...batches[0], ...batches[1]]);
+      for (const b of [...batches, twoSites]) {
+        const full = fakeDb();
+        const ctx = await loadFinanceSharedContext({ minStart: "2026-08-26", maxEnd: "2026-09-30" }, full.db as never); // whole table
+        expect(ctx.revisions).toHaveLength(6);
+        expect(await both(b, fakeDb().db)).toEqual(await both(b, full.db, ctx));
+      }
+      expect(await both(batches[0], fakeDb().db)).not.toEqual(withoutRates); // the revisions do price this month
+    } finally {
+      DB.contract_rate_revisions = saved;
+    }
+  });
+
+  it("returns the same rows in the same order, and only this batch's", async () => {
+    const saved = DB.contract_rate_revisions;
+    DB.contract_rate_revisions = REVISIONS;
+    try {
+      const { db } = fakeDb();
+      const all = (await fetchAllRevisions(db as never))!;
+      const own = (await fetchBatchRevisions(Promise.resolve({ contracts: [{ id: "k2" }, { id: "k1" }] }), db as never))!;
+      expect(own).toEqual(all.filter((r) => r.contract_id !== "k9"));
+      expect((await fetchBatchRevisions(Promise.resolve({ contracts: [{ id: "k2" }] }), db as never))!.map((r) => r.id)).toEqual(["a1", "a5"]);
+      expect(await fetchBatchRevisions(Promise.resolve({ contracts: [] }), db as never)).toEqual([]);
+    } finally {
+      DB.contract_rate_revisions = saved;
+    }
   });
 });
 

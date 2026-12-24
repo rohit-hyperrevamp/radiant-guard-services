@@ -276,6 +276,8 @@ export type OwedRow = {
   perInstalment: number;
   recovered: number;
   pending: number;
+  /** Taken from payslips above the total (0 = none). */
+  overRecovered: number;
   partsPaid: number;
   lastRecoveredIn: string | null;
   status: OwedStatus;
@@ -330,12 +332,9 @@ export function buildOwedRegister(
     const hist = [...byMonth.entries()]
       .map(([periodEnd, amount]) => ({ periodEnd, amount }))
       .sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
-    const recovered = round2(
-      Math.min(
-        total,
-        hist.reduce((s, h) => s + h.amount, 0),
-      ),
-    );
+    const taken = round2(hist.reduce((s, h) => s + h.amount, 0));
+    const recovered = Math.min(total, taken);
+    const overRecovered = round2(Math.max(0, taken - total));
     const pending = round2(Math.max(0, total - recovered));
     const leftSite = first.left_site ?? null;
     const status: OwedStatus =
@@ -366,6 +365,7 @@ export function buildOwedRegister(
       perInstalment: per,
       recovered,
       pending,
+      overRecovered,
       partsPaid: Math.min(instalments, Math.floor(recovered / (per || 1) + 1e-6)),
       lastRecoveredIn: hist.length ? hist[hist.length - 1]!.periodEnd : null,
       status,

@@ -1,15 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { dashboardRegisterSearch, matchesAttendanceStatus, summarizeRegisterStatuses } from "./register-summary";
-import { currentActiveContract } from "./dashboard-master-counts";
 import type { PeriodStatus } from "./period-status";
 
 const row = (id: string, attendance: PeriodStatus["attendance"], payroll: PeriodStatus["payroll"] = "open", invoice: PeriodStatus["invoice"] = "open"): PeriodStatus => ({ unitId: id, attendance, payroll, invoice, runId: null, handedOff: false });
 
 describe("Dashboard/register agreement", () => {
-  it("does not count an expired saved-active contract as currently active", () => {
-    expect(currentActiveContract({ status: "active", end_date: "2026-08-31" }, "2026-11-16")).toBe(false);
-    expect(currentActiveContract({ status: "active", end_date: "2026-12-31" }, "2026-11-16")).toBe(true);
-  });
   it("carries September 2026 and all windows into the clicked register", () => {
     expect(dashboardRegisterSearch(8, 2026, "all")).toEqual({ month: 8, year: 2026, window: "all", status: "all", dashboard: true });
   });

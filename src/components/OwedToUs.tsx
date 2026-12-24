@@ -37,6 +37,7 @@ import {
   type OwedStatus,
   type RecoveryHistoryRow,
 } from "@/lib/employee-recoveries";
+import { OverAmountNotice, OverAmountTag } from "@/components/OverAmountNotice";
 import { cn } from "@/lib/utils";
 
 export const OWED_QK = "owed-to-us";
@@ -134,6 +135,7 @@ function exportRows(rows: OwedRow[], label: string) {
       "Parts recovered": r.partsPaid,
       Recovered: r.recovered,
       Pending: r.pending,
+      "Recovered above total": r.overRecovered,
       "Last recovered (payroll month ending)": r.lastRecoveredIn ?? "",
       Status: OWED_STATUS_LABEL[r.status],
       Note: r.description,
@@ -141,7 +143,7 @@ function exportRows(rows: OwedRow[], label: string) {
   );
 }
 
-type Tab = "open" | OwedStatus | "all";
+type Tab = "open" | OwedStatus | "over" | "all";
 const TAB_LABEL: Record<Tab, string> = {
   open: "Pending",
   recovering: "Recovering",
@@ -149,6 +151,7 @@ const TAB_LABEL: Record<Tab, string> = {
   waiting: "Waiting",
   settle: "Left — F&F",
   recovered: "Recovered",
+  over: "Recovered extra",
   all: "All",
 };
 
@@ -182,7 +185,7 @@ export function OwedToUsRegister({
     [rows, kind, site],
   );
   const inTab = (r: OwedRow, t: Tab) =>
-    t === "all" ? true : t === "open" ? r.pending > 0 : r.status === t;
+    t === "all" ? true : t === "open" ? r.pending > 0 : t === "over" ? r.overRecovered > 0 : r.status === t;
   const counts = useMemo(() => {
     const c = {} as Record<Tab, number>;
     (Object.keys(TAB_LABEL) as Tab[]).forEach(
@@ -200,16 +203,23 @@ export function OwedToUsRegister({
     [filtered, tab, q],
   );
   const totals = owedTotals(shown);
+  const over = filtered.filter((r) => r.overRecovered > 0);
 
   return (
     <>
+      <OverAmountNotice
+        count={over.length}
+        amount={over.reduce((s, r) => s + r.overRecovered, 0)}
+        word="recovered"
+        onShow={() => { setQ(""); setTab("over"); }}
+      />
       <RegisterCard
         title="Penalties & recoveries"
         subtitle="What employees owe Radiant — uniform, advances, loans, fines, fees. Payroll recovers it from the payslip, in one go or in monthly parts; recovered and pending come from processed payslips."
         tabs={
           <RegisterTabs
             label="Status"
-            items={(Object.keys(TAB_LABEL) as Tab[]).map((t) => ({
+            items={(Object.keys(TAB_LABEL) as Tab[]).filter((t) => t !== "over" || counts.over > 0 || tab === "over").map((t) => ({
               value: t,
               label: TAB_LABEL[t],
               count: counts[t],
@@ -333,7 +343,10 @@ export function OwedToUsRegister({
                     {inr(r.pending)}
                   </td>
                   <td className="whitespace-nowrap px-5 py-3" data-label="Status">
-                    <OwedStatusBadge status={r.status} />
+                    <span className="inline-flex items-center gap-1.5">
+                      <OwedStatusBadge status={r.status} />
+                      <OverAmountTag amount={r.overRecovered} word="recovered" />
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -384,7 +397,10 @@ export function OwedPersonDetail({ rows }: { rows: OwedRow[] }) {
                 {r.unitCode ? ` · recovered at ${r.unitCode} · ${r.unitName}` : ""}
               </div>
             </div>
-            <OwedStatusBadge status={r.status} />
+            <span className="flex flex-wrap items-center gap-1.5">
+              <OwedStatusBadge status={r.status} />
+              <OverAmountTag amount={r.overRecovered} word="recovered" />
+            </span>
           </div>
           <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
             <Fact label="Total" value={inr(r.total)} />

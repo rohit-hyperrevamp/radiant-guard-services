@@ -41,7 +41,7 @@ export function TeamOverview({ team, stages, monthLabel }: { team: "hr" | "finan
 
   type Tile = { key: string; label: string; icon: typeof Users; to: string; value: string; sub: string; dial: number; max: number };
   const tiles: Tile[] = [
-    { key: "orgs", label: "Organizations", icon: Building2, to: "/admin/customers/customer-manager", value: fmt(c?.orgs), sub: "Companies we bill", dial: 1, max: 1 },
+    { key: "orgs", label: "Organizations", icon: Building2, to: "/admin/customers/customer-manager", value: fmt(c?.orgs), sub: "Active organisations", dial: 1, max: 1 },
     { key: "clients", label: "Clients", icon: MapPin, to: "/admin/contracts/client-contracts", value: fmt(c?.units), sub: "Active client sites", dial: 1, max: 1 },
     { key: "contracts", label: "Contracts", icon: FileSignature, to: "/admin/contracts/client-contracts", value: fmt(c?.contractsActive), sub: c ? `${pct(c.contractsActive, c.units)}% of clients covered` : "Active", dial: c?.contractsActive ?? 0, max: Math.max(1, c?.units ?? 1) },
     team === "hr" && (isSuperAdmin || can("employees"))
@@ -92,12 +92,13 @@ type Part = { label: string; n: number; tone: keyof typeof TONE };
 
 /** One card: per stage, sites by status (not started → waiting → done), with a stacked bar. */
 function StatusBoard({ team, stages, monthLabel }: { team: "hr" | "finance"; stages?: TeamStages; monthLabel?: string }) {
+  // `sheet.open` includes the sheets sent back, so "Not submitted" leaves them out.
   const cols: Array<{ key: string; title: string; to: string; parts: Part[]; done: number } | null> = [
     stages?.sheet
       ? {
           key: "att", title: "Attendance", to: "/admin/attendance", done: stages.sheet.approved + stages.sheet.processed,
           parts: [
-            { label: "Not submitted", n: stages.sheet.open + stages.sheet.draft, tone: "idle" },
+            { label: "Not submitted", n: Math.max(0, stages.sheet.open + stages.sheet.draft - stages.sheet.rejected), tone: "idle" },
             { label: "Sent back", n: stages.sheet.rejected, tone: "back" },
             { label: "Submitted · to approve", n: stages.sheet.pending, tone: "wait" },
             { label: "Approved", n: stages.sheet.approved + stages.sheet.processed, tone: "done" },

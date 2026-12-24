@@ -8,7 +8,7 @@ import { financeSummaryAmount, invoiceSyncGap, registerMoney } from "@/lib/finan
 import { getFinanceSharedContext, type FinanceSharedContext } from "@/lib/finance-shared-context";
 import { createPool } from "@/lib/supabase-batch";
 import { getReference } from "@/lib/reference-data";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useSessionState } from "@/lib/use-session-state";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -39,7 +39,7 @@ import {
 import { MoneyStatusBadge } from "@/components/PeriodStatusBadge";
 import { InvoiceStageBadges } from "@/components/InvoiceStageBadges";
 import { useCurrentPermissions } from "@/lib/rbac";
-import type { CharterUnitRow } from "@/lib/charter-units";
+import { filterCharterUnitsBySearch, type CharterUnitRow } from "@/lib/charter-units";
 import { payrollPeriodForMonth, type PayrollWindow } from "@/lib/payroll-period";
 import { buildMisSheet, loadMisDisabledCustomerIds, loadSharedMisTemplate, type MisSourceRow } from "@/lib/mis-template";
 import { billingRatePerDay, misBillingLine, periodDateList, resolveBillingDivisor } from "@/lib/mis-billing";
@@ -370,20 +370,19 @@ export function FinanceCharter({
   // Search, then paginate, then load money for the visible page only. Contract
   // rates, attendance entries and period statuses are all fetched for these 25
   // units — never for the whole charter.
+  const deferredQuery = useDeferredValue(query);
   const searchedUnits = useMemo(() => {
-    const term = query.trim().toLowerCase();
     const stateSet = new Set(stateFilter.map((s) => s.toLowerCase()));
     const citySet = new Set(cityFilter.map((s) => s.toLowerCase()));
     const list = units.filter((u) => {
       if (stateSet.size && !stateSet.has((u.client_state || u.billing_state || "").trim().toLowerCase())) return false;
       if (citySet.size && !citySet.has((u.client_city || u.billing_city || "").trim().toLowerCase())) return false;
-      if (!term) return true;
-      return [u.name, u.alias_name, u.code, u.customer_name, ...u.contract_codes]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(term));
+      return true;
     });
-    return list.sort((a, b) => (a.name || a.code).localeCompare(b.name || b.code));
-  }, [units, query, stateFilter, cityFilter]);
+    list.sort((a, b) => (a.name || a.code).localeCompare(b.name || b.code));
+    // A–Z without a search; with one, the best match comes first and A–Z breaks ties.
+    return filterCharterUnitsBySearch(list, deferredQuery);
+  }, [units, deferredQuery, stateFilter, cityFilter]);
 
   const [page, setPage] = useSessionState(`${mode}:page`, 0);
   // The stage tile reflects the whole charter, not just the visible page, so
