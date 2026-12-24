@@ -1,3 +1,5 @@
+import type { ExportProgress } from "@/lib/export-progress";
+import { saveFile } from "@/lib/save-file";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { DetailedVisit } from './visit-coverage';
@@ -233,15 +235,16 @@ export async function generateReportPdf(input: ReportInput): Promise<void> {
 
   const safeCust = input.customerName.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
   const stamp = input.rangeStart === input.rangeEnd ? input.rangeStart : `${input.rangeStart}_to_${input.rangeEnd}`;
-  doc.save(`radiant-field-report_${safeCust}_${stamp}.pdf`);
+  await saveFile(doc.output("blob"), `radiant-field-report_${safeCust}_${stamp}.pdf`);
 }
 
 /** Complete saved forms, with their original client photo and signature, one visit per section. */
-export async function buildEmployeeVisitPdf(name: string, code: string | null, start: string, end: string, visits: DetailedVisit[]): Promise<jsPDF> {
+export async function buildEmployeeVisitPdf(name: string, code: string | null, start: string, end: string, visits: DetailedVisit[], progress?: ExportProgress): Promise<jsPDF> {
   if (!visits.length) throw new Error('No saved visit forms in this period');
   const doc = new jsPDF({unit:'pt',format:'a4'});
   for (let i=0; i<visits.length; i++) {
     const v=visits[i]; if (!v) continue;
+    await progress?.step('Adding visit forms',{done:i,total:visits.length});
     if (i) doc.addPage();
     doc.setFontSize(15); doc.text('Radiant — Field Visit Form',32,36);
     autoTable(doc,{startY:50,margin:32,theme:'grid',styles:{fontSize:10,overflow:'linebreak'},body:[
@@ -260,8 +263,8 @@ export async function buildEmployeeVisitPdf(name: string, code: string | null, s
   }
   return doc;
 }
-export async function generateEmployeeVisitPdf(name: string, code: string | null, start: string, end: string, visits: DetailedVisit[]): Promise<void> {
-  const doc=await buildEmployeeVisitPdf(name,code,start,end,visits);
+export async function generateEmployeeVisitPdf(name: string, code: string | null, start: string, end: string, visits: DetailedVisit[], progress?: ExportProgress): Promise<void> {
+  const doc=await buildEmployeeVisitPdf(name,code,start,end,visits,progress);
   const safeName=name.replace(/[^a-z0-9]+/gi,'-');
-  doc.save(`radiant-visits-${safeName}-${start}-${end}.pdf`);
+  await saveFile(doc.output('blob'),`radiant-visits-${safeName}-${start}-${end}.pdf`);
 }

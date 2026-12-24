@@ -1,8 +1,16 @@
+import { runExport } from "@/lib/export-progress";
+
 /**
  * Prints the on-screen digital form (vector text, exact layout) through a private iframe,
  * so the browser's "Save as PDF" produces the same pages the user edited.
  */
-export async function printStatutorySheets(root: HTMLElement, title: string, draft: boolean) {
+export const printStatutorySheets = (root: HTMLElement, title: string, draft: boolean) =>
+  runExport({ title, kind: "print" }, async (progress) => {
+    await progress.step("Preparing the pages");
+    await printSheets(root, title, draft);
+  });
+
+async function printSheets(root: HTMLElement, title: string, draft: boolean) {
   const sheets = Array.from(root.querySelectorAll<HTMLElement>(".stat-sheet"));
   if (!sheets.length) throw new Error("Nothing to print");
   const size = sheets[0].dataset.size ?? "210mm 297mm";

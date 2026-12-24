@@ -4,6 +4,8 @@ import logo from "@/assets/radiant-logo-v2.png";
 import { transportFileUrl } from "@/lib/transport";
 import { historyTotals, type HistoryDay } from "@/lib/spend-history";
 import type { ExportExtraOption, ExportRequestPayload } from "@/lib/csv-export";
+import type { ExportProgress } from "@/lib/export-progress";
+import { saveFile } from "@/lib/save-file";
 
 export type HistoryPdfPerson = {
   name: string;
@@ -114,7 +116,7 @@ async function startDoc(title: string, subtitle: string, section: string, orient
 export type ProofRef = { caption: string; value: string };
 
 /** "Proof photos" pages: two photos per row, each with its caption; non-photos are listed by name. */
-async function appendProofPages(ctx: DocCtx, proofs: ProofRef[], onProgress?: (msg: string) => void) {
+async function appendProofPages(ctx: DocCtx, proofs: ProofRef[], progress?: ExportProgress) {
   if (!proofs.length) return;
   const { doc, W, H, M } = ctx;
   let y = ctx.newPage();
@@ -130,7 +132,7 @@ async function appendProofPages(ctx: DocCtx, proofs: ProofRef[], onProgress?: (m
   let col = 0;
   const take = proofs.slice(0, MAX_PROOF_PHOTOS);
   for (let i = 0; i < take.length; i++) {
-    onProgress?.(`Adding proof photos ${i + 1} of ${take.length}…`);
+    await progress?.step("Adding proof photos", { done: i, total: take.length });
     const url = await transportFileUrl(take[i].value).catch(() => null);
     const img = url ? await shrinkImage(url, 900) : null;
     if (!img) { notPhotos.push(take[i].caption); continue; }
@@ -168,7 +170,7 @@ export async function downloadProofRegisterPdf(opts: {
   head: string[];
   rows: { cells: (string | number)[]; caption: string; proofs: { label: string; value: string }[] }[];
   includeProofs: boolean;
-  onProgress?: (msg: string) => void;
+  progress?: ExportProgress;
 }): Promise<void> {
   const ctx = await startDoc(opts.title, opts.subtitle, opts.title, "landscape");
   const proofs: ProofRef[] = [];
@@ -183,22 +185,11 @@ export async function downloadProofRegisterPdf(opts: {
   });
   if (opts.includeProofs) {
     for (const r of opts.rows) for (const p of r.proofs) proofs.push({ caption: `${r.caption} · ${p.label}`, value: p.value });
-    await appendProofPages(ctx, proofs, opts.onProgress);
+    await appendProofPages(ctx, proofs, opts.progress);
   }
   ctx.footer();
-  ctx.doc.save(opts.fileName);
-}
-
-/** Runs a PDF export with a progress toast. */
-export async function withPdfToast(run: (progress: (msg: string) => void) => Promise<void>) {
-  const { toast } = await import("sonner");
-  const id = toast.loading("Preparing the PDF…");
-  try {
-    await run((msg) => toast.loading(msg, { id }));
-    toast.success("PDF downloaded", { id });
-  } catch (e) {
-    toast.error(e instanceof Error && e.message ? e.message : "Could not make the PDF", { id });
-  }
+  await opts.progress?.step("Saving the file");
+  await saveFile(ctx.doc.output("blob"), opts.fileName);
 }
 
 export async function downloadTransportHistoryPdf(opts: {
@@ -209,7 +200,7 @@ export async function downloadTransportHistoryPdf(opts: {
   people: HistoryPdfPerson[];
   includeProofs: boolean;
   fileName: string;
-  onProgress?: (msg: string) => void;
+  progress?: ExportProgress;
 }): Promise<void> {
   const ctx = await startDoc(opts.title, `${opts.periodLabel} · ${dateLabel(opts.from)} to ${dateLabel(opts.to)}`, "Expense & travel history");
   const { doc, W, H, M, header } = ctx;
@@ -257,7 +248,8 @@ export async function downloadTransportHistoryPdf(opts: {
 
   const proofs: { caption: string; value: string }[] = [];
 
-  for (const { p, t } of all) {
+  for (const [personIdx, { p, t }] of all.entries()) {
+    await opts.progress?.step("Writing people", { done: personIdx, total: all.length });
     if (y > H - 140) y = newPage();
     doc.setFillColor(...BLUE);
     doc.roundedRect(M, y, W - 2 * M, 30, 6, 6, "F");
@@ -337,10 +329,11 @@ export async function downloadTransportHistoryPdf(opts: {
     }
   }
 
-  if (opts.includeProofs) await appendProofPages(ctx, proofs, opts.onProgress);
+  if (opts.includeProofs) await appendProofPages(ctx, proofs, opts.progress);
 
   ctx.footer();
-  doc.save(opts.fileName);
+  await opts.progress?.step("Saving the file");
+  await saveFile(doc.output("blob"), opts.fileName);
 }
 
 /**
@@ -359,10 +352,10 @@ export function proofExportChoice(opts: {
     title: "PDF with proof photos",
     desc: "The list followed by every attached photo",
     icon: "pdf",
-    run: () => withPdfToast((progress) => downloadProofRegisterPdf({
+    run: (progress) => downloadProofRegisterPdf({
       title: opts.title, subtitle: opts.subtitle, fileName: `${opts.fileBase}-with-proofs.pdf`,
-      head: opts.head, rows: opts.rows(), includeProofs: true, onProgress: progress,
-    })),
+      head: opts.head, rows: opts.rows(), includeProofs: true, progress,
+    }),
   };
   return {
     labels: { pdf: { title: "PDF without proofs", desc: "Just the list, printable" } },

@@ -1,6 +1,7 @@
 // Client proposal document: one printable A4 page (browser print → "Save as PDF", vector text,
 // like the app's other document exports) and a prefilled email. There is no mail server, so the
 // rep downloads the PDF, the email opens in their own mail app, and the app records "sent".
+import { runExport } from "@/lib/export-progress";
 import { COMPANY_LOGO_URL } from "@/lib/company-documents";
 
 export const COMPANY_NAME = "Radiant Guard Services Pvt. Ltd.";
@@ -93,7 +94,13 @@ ${doc.notes ? `<div class="notes"><b>Notes:</b> ${esc(doc.notes)}</div>` : ""}
 }
 
 /** Prints the proposal through a hidden frame; the browser's "Save as PDF" makes the file. */
-export async function printProposal(doc: ProposalDoc): Promise<void> {
+export const printProposal = (doc: ProposalDoc) =>
+  runExport({ title: "Proposal", kind: "print" }, async (progress) => {
+    await progress.step("Preparing the pages");
+    await printProposalPages(doc);
+  });
+
+async function printProposalPages(doc: ProposalDoc): Promise<void> {
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";

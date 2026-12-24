@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { saveFile } from "@/lib/save-file";
 
 export type DocType =
   | "nda"
@@ -803,37 +804,7 @@ export async function generateDocumentPdf(opts: {
   return doc.output("blob");
 }
 
-export async function downloadBlob(blob: Blob, filename: string) {
-  const isNative = typeof window !== "undefined" && Boolean((window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
-  if (isNative) {
-    const [{ Filesystem, Directory }, { Share }] = await Promise.all([
-      import("@capacitor/filesystem"),
-      import("@capacitor/share"),
-    ]);
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    let binary = "";
-    const chunkSize = 0x8000;
-    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-      binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
-    }
-    const result = await Filesystem.writeFile({
-      path: filename,
-      data: btoa(binary),
-      directory: Directory.Cache,
-      recursive: true,
-    });
-    await Share.share({ title: filename, url: result.uri, dialogTitle: "Save or share PDF" });
-    return;
-  }
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+export { saveFile as downloadBlob } from "@/lib/save-file";
 
 /* ------------------------------------------------------------------ */
 /* HTML (statutory form) documents                                     */
@@ -1778,14 +1749,10 @@ export async function getWageSlipTemplateBody(): Promise<string> {
 export async function downloadWageSlipPdf(d: WageSlipData, fileName?: string): Promise<void> {
   const body = renderTemplate(await getWageSlipTemplateBody(), buildWageSlipPlaceholderMap(d));
   const blob = await generateHtmlDocumentPdf({ body });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName || `Wage-Slip-${d.employeeCode || d.employeeName}-${d.period}.pdf`.replace(/\s+/g, "-");
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  await saveFile(
+    blob,
+    fileName || `Wage-Slip-${d.employeeCode || d.employeeName}-${d.period}.pdf`.replace(/\s+/g, "-"),
+  );
 }
 
 // Registered after declaration to avoid a temporal-dead-zone read at module init.

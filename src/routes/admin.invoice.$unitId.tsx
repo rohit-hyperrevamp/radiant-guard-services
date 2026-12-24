@@ -1,6 +1,7 @@
 import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { allocateInvoicePresent, invoiceCapPool, invoicePresentLimit, invoicePoolStrength } from "@/lib/invoice-present-cap";
+import { runExport, type ExportProgress } from "@/lib/export-progress";
 import { unitPartyName } from "@/lib/unit-alias";
 import { TempIdNotice } from "@/components/TempIdNotice";
 import { InvoiceAttendanceCard } from "@/components/AttendanceCardSection";
@@ -775,10 +776,10 @@ function PayrollUnitPage() {
    * (Sr. No … Grand Total). Every value is pulled from the open client's own
    * roster, contract rate card and approved attendance for this period.
    */
-  const exportMisFormat = async () => {
+  const exportMisFormat = async (progress: ExportProgress) => {
     if (error || !data) {
       toast.error("The invoice could not be calculated. Retry before exporting.");
-      return;
+      return false;
     }
     const dmy = (iso: string | null | undefined) => {
       const s = String(iso ?? "").slice(0, 10);
@@ -911,14 +912,14 @@ function PayrollUnitPage() {
       filename: `MIS_${(unit?.code || unitId).toUpperCase()}_${start}_to_${end}${splitActive && activePartLabel ? `_${activePartLabel.replace(/[^A-Za-z0-9]+/g, "-")}` : ""}`,
       rows: sheet.rows,
       columns: sheet.columns,
-    });
+    }, progress);
   };
 
-  const exportTallyBilling = async () => {
-    if (!unit) return;
+  const exportTallyBilling = async (progress: ExportProgress) => {
+    if (!unit) return false;
     if (error || !data) {
       toast.error("The invoice could not be calculated. Retry before exporting.");
-      return;
+      return false;
     }
     // Service type of the contract that priced THIS period (not today's active one).
     const { data: periodContract } = contractId
@@ -955,9 +956,10 @@ function PayrollUnitPage() {
 
     if (lines.length === 0) {
       toast.error("No billable rows for this period yet.");
-      return;
+      return false;
     }
     const stateCode = gstinStateCode(unit.gstin ?? "") || "00";
+    await progress.step("Saving the file");
     await writeTallyBillingXlsx(
       `Billing File_${end}_${(unit.code || unitId).toUpperCase()}_${stateCode}${splitActive && activePartLabel ? `_${activePartLabel.replace(/[^A-Za-z0-9]+/g, "-")}` : ""}`,
       buildTallyVoucherRows({
@@ -1177,11 +1179,11 @@ function PayrollUnitPage() {
               <FileCheck2 className="mr-1.5 h-4 w-4" /> Generate final invoice{generateTargets.length > 1 ? ` (${generateTargets.length} parts)` : ""}
             </Button>
           )}
-          <Button variant="outline" size="sm" disabled={!!error || !data} onClick={() => void exportTallyBilling()}>
+          <Button variant="outline" size="sm" disabled={!!error || !data} onClick={() => void runExport({ title: "Tally file" }, exportTallyBilling)}>
             <Download className="mr-1.5 h-4 w-4" /> Download Tally format
           </Button>
           {misApplicable && (
-            <Button variant="outline" size="sm" disabled={!!error || !data} onClick={() => void exportMisFormat()}>
+            <Button variant="outline" size="sm" disabled={!!error || !data} onClick={() => void runExport({ title: "MIS file" }, exportMisFormat)}>
               <Download className="mr-1.5 h-4 w-4" /> MIS format
             </Button>
           )}

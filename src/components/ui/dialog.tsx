@@ -282,7 +282,8 @@ const DialogContent = React.forwardRef<
             // Clicking the shared "Save these changes?" prompt must not close the form behind it,
             // otherwise the confirmed action re-clicks a button that no longer exists.
             const t = e.target as HTMLElement | null;
-            if (t?.closest?.("[role='alertdialog']")) e.preventDefault();
+            // The export progress card (Retry / Close) floats above every dialog.
+            if (t?.closest?.("[role='alertdialog'], [data-export-progress]")) e.preventDefault();
             props.onInteractOutside?.(e);
           }}
         >

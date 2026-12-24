@@ -4,6 +4,7 @@ import {
   writePdf,
   type ExportRequestPayload,
 } from "@/lib/csv-export";
+import { boundExportProgress, type ExportProgress } from "@/lib/export-progress";
 
 export type ProofFile = { name: string; mime: string; bytes: ArrayBuffer };
 
@@ -45,9 +46,15 @@ export async function downloadAttendanceWithProof(params: {
   payload: ExportRequestPayload;
   proofs: ProofFile[];
   filename: string;
+  /** Defaults to the progress card the export chooser opened for these rows. */
+  progress?: ExportProgress;
 }) {
+  const progress = params.progress ?? boundExportProgress(params.payload.rows);
   const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
-  const musterBytes = (await writePdf(params.payload, { returnBytes: true })) as ArrayBuffer;
+  const musterBytes = (await writePdf(params.payload, {
+    returnBytes: true,
+    progress,
+  })) as ArrayBuffer;
   const out = await PDFDocument.create();
   const muster = await PDFDocument.load(musterBytes);
   for (const page of await out.copyPages(muster, muster.getPageIndices())) out.addPage(page);
@@ -102,7 +109,8 @@ export async function downloadAttendanceWithProof(params: {
   };
 
   if (!params.proofs.length) notePage(["No proof attendance sheet is attached for this period."]);
-  for (const proof of params.proofs) {
+  for (const [i, proof] of params.proofs.entries()) {
+    await progress?.step("Adding attendance sheets", { done: i, total: params.proofs.length });
     const isPdf = /pdf/i.test(proof.mime) || /\.pdf$/i.test(proof.name);
     const isImage =
       /^image\//i.test(proof.mime) || /\.(jpe?g|jfif|png|webp|gif)$/i.test(proof.name);
@@ -144,8 +152,9 @@ export async function downloadAttendanceWithProof(params: {
       ]);
     }
   }
+  await progress?.step("Saving the file");
   const bytes = await out.save();
-  downloadBytes(
+  await downloadBytes(
     bytes,
     `${params.filename.replace(/\.pdf$/i, "")}-${exportTimestamp()}.pdf`,
     "application/pdf",

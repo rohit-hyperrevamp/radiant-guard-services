@@ -1,4 +1,5 @@
 import { fmtDate } from "@/lib/crm";
+import { runExport } from "@/lib/export-progress";
 import { MyLiveStatusCard } from "@/components/MyLiveStatusCard";
 import { toSalaryRow } from "@/lib/salary-structure";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
@@ -806,8 +807,9 @@ function ProfilePage() {
   async function handleDownloadSigned(row: SignedDocRow) {
     if (!profile) return;
     setDownloadingDoc(row.id);
-    try {
-      const label = DOC_TYPE_LABELS[row.doc_type as DocType] ?? row.doc_type;
+    const label = DOC_TYPE_LABELS[row.doc_type as DocType] ?? row.doc_type;
+    await runExport({ title: label }, async (progress) => {
+      await progress.step("Making the PDF");
       const blob = await generateDocumentPdf({
         title: label,
         body: row.rendered_body,
@@ -819,11 +821,8 @@ function ProfilePage() {
       });
       const filename = `${label.replace(/\s+/g, "_")}-${profile.employee_code || profile.candidate_code || "doc"}.pdf`;
       await downloadBlob(blob, filename);
-    } catch (e: any) {
-      toast.error(e?.message || "Could not generate PDF");
-    } finally {
-      setDownloadingDoc(null);
-    }
+    });
+    setDownloadingDoc(null);
   }
 
   if (!phone) {

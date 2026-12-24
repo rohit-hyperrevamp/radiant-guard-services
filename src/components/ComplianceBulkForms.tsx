@@ -13,6 +13,7 @@ import { FormProvider } from '@/components/statutory/form-kit';
 import { Esic37Form } from '@/components/statutory/Esic37Form';
 import { Epf11Form } from '@/components/statutory/Epf11Form';
 import { Pf2Form } from '@/components/statutory/Pf2Form';
+import { runExport, type ExportProgress } from '@/lib/export-progress';
 import { printStatutorySheets } from '@/components/statutory/print-forms';
 import { supabase } from '@/integrations/supabase/client';
 import { recDb } from '@/lib/recruitment';
@@ -151,8 +152,9 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
   const withoutPay = config.pay ? chosenPeople.filter(p => !p.hasPay).length : 0;
   const title = `${template?.title ?? 'Form'} — ${month}`;
 
-  async function printDigital() {
+  async function printDigital(progress: ExportProgress) {
     if (!template) return;
+    await progress.step("Loading the form");
     const response = await fetch(`/compliance-digital/${template.id}.json`);
     if (!response.ok) throw new Error('Form could not be loaded');
     const form = reviewedDigitalLayout(await response.json() as DigitalForm);
@@ -160,10 +162,12 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
     const ctx = document.createElement('canvas').getContext('2d');
     const measure = ctx ? (text: string, size: number) => { ctx.font = `${size}px ${ANSWER_FONT}`; return ctx.measureText(text).width; } : undefined;
     const svgs: string[] = []; const pages: DigitalPage[] = [];
-    for (const person of chosenPeople) {
+    for (const [n, person] of chosenPeople.entries()) {
+      await progress.step('Filling forms', { done: n, total: chosenPeople.length });
       const values = autoFillDigital(form, person.facts);
       form.pages.forEach((page, i) => { if (isBlankDigitalPage(page)) return; svgs.push(digitalSheetSvg(page, i, values, measure)); pages.push(page); });
     }
+    await progress.step('Opening the print window');
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true'); frame.className = 'digital-print-frame'; document.body.appendChild(frame);
     const doc = frame.contentDocument, win = frame.contentWindow;
@@ -181,7 +185,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
         if (!handRoot.current) throw new Error('Forms are still being prepared');
         const anyMissing = chosenPeople.some(p => missingStatutoryFields(handBuilt as FormId, handValues(p)).length > 0);
         await printStatutorySheets(handRoot.current, title, anyMissing);
-      } else await printDigital();
+      } else await runExport({ title, kind: 'print' }, printDigital);
     } catch (e) { toast.error(errorText(e, 'Forms could not be generated')); }
     finally { setPrinting(false); }
   }

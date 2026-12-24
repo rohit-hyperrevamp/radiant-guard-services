@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { inrWords } from "@/components/TaxInvoiceSheet";
 import { useRef } from "react";
 import { Printer } from "lucide-react";
@@ -54,7 +55,10 @@ export function InvoicePreviewDialog({
     const html = sheetRef.current?.innerHTML;
     if (!html) return;
     const w = window.open("", "_blank", "width=900,height=1200");
-    if (!w) return;
+    if (!w) {
+      toast.error("Allow pop-ups to print the invoice");
+      return;
+    }
     w.document.write(`<!doctype html><html><head><title>${data.invoiceNumber}</title>
       <style>
         *{box-sizing:border-box;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;}

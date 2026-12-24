@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { errorText } from "@/lib/form-copy";
+import { runExport } from "@/lib/export-progress";
 import { openTransportFile, rupees, TRIP_STATUS_LABEL, tripPurposeLabel, type TripStatus } from "@/lib/transport";
 import { travelVehicleLabel, type TravelVehicleType } from "@/lib/travel-distance";
 import {
@@ -91,8 +91,8 @@ export async function downloadHistoryPdf(opts: {
   title: string;
   fileName: string;
 }) {
-  const toastId = toast.loading("Preparing the PDF…");
-  try {
+  await runExport({ title: opts.title }, async (progress) => {
+    await progress.step("Reading trips, travel and visits");
     const realIds = opts.people.map((p) => p.id).filter((id) => id !== "office");
     const activity = await fetchPeopleActivity(realIds, opts.range.from, opts.range.to, opts.vehicleName);
     const people: HistoryPdfPerson[] = opts.people.map((p) => {
@@ -101,13 +101,9 @@ export async function downloadHistoryPdf(opts: {
     });
     await downloadTransportHistoryPdf({
       title: opts.title, periodLabel: opts.range.label, from: opts.range.from, to: opts.range.to,
-      people, includeProofs: true, fileName: opts.fileName,
-      onProgress: (msg) => toast.loading(msg, { id: toastId }),
+      people, includeProofs: true, fileName: opts.fileName, progress,
     });
-    toast.success("PDF downloaded", { id: toastId });
-  } catch (e) {
-    toast.error(errorText(e, "Could not make the PDF"), { id: toastId });
-  }
+  });
 }
 
 const STATUS_TONE: Record<HistoryExpense["status"], string> = {

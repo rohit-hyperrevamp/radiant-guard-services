@@ -1,3 +1,4 @@
+import { runExport } from '@/lib/export-progress';
 import { ScrollingText } from '@/components/ScrollingText';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -15,7 +16,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { FieldSenseRangeFilter } from '@/components/FieldSenseRangeFilter';
 import { VisitProofs } from '@/components/VisitProofs';
 import { Download, ChevronLeft, ChevronRight, Star } from 'lucide-react';
-import { toast } from 'sonner';
 type Officer = {id:string;full_name:string;employee_code:string|null;assigned:number;completed:number;completed_visits?:number;in_meeting:number;travelling:number};
 const clock = (iso: string | null) => iso ? new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : 'Not checked out';
 export function RadarVisitHistory() {
@@ -46,7 +46,7 @@ function EmployeeHistory({officer,start:initialStart,end:initialEnd,onClose}:{of
   const coverage=q.data?visitCoverage(q.data):null;
   const selection=q.data?visitHistorySelection(q.data,tab,deferred):null;
   const currentPage=Math.min(page,Math.max(0,Math.ceil((selection?.total??0)/10)-1));
-  const exportPdf=async()=>{if(!valid||!canExport('field_sense'))return;setExporting(true);try{const fresh=await q.refetch();if(fresh.error)throw fresh.error;if(!fresh.data)throw new Error('Saved visit forms could not load');const {generateEmployeeVisitPdf}=await import('@/lib/field-sense-report-pdf');await generateEmployeeVisitPdf(officer.full_name,officer.employee_code,start,end,fresh.data.visits);}catch(e){toast.error(e instanceof Error?e.message:'PDF export failed');}finally{setExporting(false);}};
+  const exportPdf=async()=>{if(!valid||!canExport('field_sense'))return;setExporting(true);await runExport({title:`Visit forms · ${officer.full_name}`},async(progress)=>{await progress.step('Loading saved forms');const fresh=await q.refetch();if(fresh.error)throw fresh.error;if(!fresh.data)throw new Error('Saved visit forms could not load');const {generateEmployeeVisitPdf}=await import('@/lib/field-sense-report-pdf');await generateEmployeeVisitPdf(officer.full_name,officer.employee_code,start,end,fresh.data.visits,progress);});setExporting(false);};
   return <Dialog open onOpenChange={o=>{if(!o)onClose();}}><DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl"><DialogHeader><DialogTitle>{officer.full_name} · EMP {officer.employee_code}</DialogTitle></DialogHeader>
     <FieldSenseRangeFilter bare preset={historyPreset} onPresetChange={p=>{setHistoryPreset(p);setVisit(null);setPage(0);}} customStart={customStart} customEnd={customEnd} onCustomChange={(s,e)=>{setCustomStart(s);setCustomEnd(e);setVisit(null);setPage(0);}} />
     {!valid&&<p className="text-sm text-destructive">Choose a valid date range ending today or earlier</p>}

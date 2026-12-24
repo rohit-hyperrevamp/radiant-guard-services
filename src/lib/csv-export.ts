@@ -6,6 +6,9 @@
 // between an Excel (.xlsx) or PDF download. The name is preserved so the
 // many existing call sites continue to work without churn.
 
+import { saveFile, saveWorkbook } from "@/lib/save-file";
+import type { ExportProgress } from "@/lib/export-progress";
+
 export type ExportColumn<T = Record<string, unknown>> = {
   key: keyof T | string;
   header: string;
@@ -41,7 +44,8 @@ export type ExportExtraOption = {
   /** "start" shows the option before the standard formats. */
   placement?: "start" | "end";
   icon?: "pdf" | "print";
-  run: () => Promise<void> | void;
+  /** Runs inside the shared progress card: report steps on `progress`; return `false` when nothing was exported. */
+  run: (progress: ExportProgress) => Promise<unknown> | unknown;
 };
 
 const EXPORT_EVENT = "radiant:export-request";
@@ -148,11 +152,15 @@ export function writeCsv(payload: ExportRequestPayload) {
     .join("\n");
   const csv = `\ufeff${head}\n${body}`;
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  triggerDownload(blob, `${stripExtension(filename)}-${timestamp()}.csv`);
+  void saveFile(blob, `${stripExtension(filename)}-${timestamp()}.csv`);
 }
 
-export async function writeXlsx(payload: ExportRequestPayload) {
+/** Rows handled between two progress reports. */
+const ROWS_PER_STEP = 250;
+
+export async function writeXlsx(payload: ExportRequestPayload, progress?: ExportProgress) {
   const { filename, rows, columns } = payload;
+  await progress?.step("Preparing the spreadsheet");
   const XLSX = await import("xlsx-js-style");
   const numericCols = detectNumericColumns(rows, columns);
 
@@ -160,7 +168,8 @@ export async function writeXlsx(payload: ExportRequestPayload) {
   // right-aligns them and totals work correctly.
   const aoa: unknown[][] = [columns.map((c) => c.header)];
   const textCols = columns.map((c) => isTextIdentifierHeader(String(c.header)));
-  for (const r of rows) {
+  for (const [i, r] of rows.entries()) {
+    if (i % ROWS_PER_STEP === 0) await progress?.step("Reading rows", { done: i, total: rows.length });
     aoa.push(
       columns.map((c, idx) => {
         const v = r[c.key as string];
@@ -250,6 +259,7 @@ export async function writeXlsx(payload: ExportRequestPayload) {
   // always visible (previously some engines rendered white-on-white when the
   // fill pattern resolved to "none").
   for (let r = 1; r < aoa.length; r++) {
+    if (r % ROWS_PER_STEP === 1) await progress?.step("Formatting rows", { done: r - 1, total: rows.length });
     const zebra = r % 2 === 0;
     const bg = zebra ? "F8FAFC" : "FFFFFF";
     for (let c = 0; c < columns.length; c++) {
@@ -274,16 +284,18 @@ export async function writeXlsx(payload: ExportRequestPayload) {
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
-  XLSX.writeFile(wb, `${stripExtension(filename)}-${timestamp()}.xlsx`);
+  await progress?.step("Saving the file");
+  await saveWorkbook(XLSX, wb, `${stripExtension(filename)}-${timestamp()}.xlsx`);
 }
 
 export async function writePdf(
   payload: ExportRequestPayload,
-  opts?: { returnBytes?: boolean },
+  opts?: { returnBytes?: boolean; progress?: ExportProgress },
 ): Promise<ArrayBuffer | void> {
   const filename = payload.pdfFilename ?? payload.filename;
   const columns = payload.pdfColumns ?? payload.columns;
   const rows = payload.pdfRows ?? payload.rows;
+  await opts?.progress?.step("Preparing the PDF");
   const [jspdfMod, autotableMod] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const jsPDF =
     (jspdfMod as { jsPDF?: typeof import("jspdf").jsPDF; default?: typeof import("jspdf").jsPDF })
@@ -384,6 +396,8 @@ export async function writePdf(
     };
   });
 
+  // The table is drawn in one go: no count is known until it is finished.
+  await opts?.progress?.step(`Laying out ${rows.length.toLocaleString("en-IN")} row${rows.length === 1 ? "" : "s"}`);
   autoTable(doc, {
     head: [columns.map((c) => cleanText(c.header))],
     body: rows.map((r) => columns.map((c) => cleanText(r[c.key as string]))),
@@ -438,27 +452,17 @@ export async function writePdf(
   void numericCols;
 
   if (opts?.returnBytes) return doc.output("arraybuffer") as ArrayBuffer;
-  doc.save(`${stripExtension(filename)}-${timestamp()}.pdf`);
+  await opts?.progress?.step("Saving the file");
+  await saveFile(doc.output("blob"), `${stripExtension(filename)}-${timestamp()}.pdf`);
 }
 
 /** Save raw bytes as a download (used by composed exports such as attendance + proof PDF). */
 export function downloadBytes(bytes: ArrayBuffer | Uint8Array, filename: string, mime: string) {
-  triggerDownload(new Blob([bytes as BlobPart], { type: mime }), filename);
+  return saveFile(new Blob([bytes as BlobPart], { type: mime }), filename);
 }
 
 export function exportTimestamp() {
   return timestamp();
-}
-
-function triggerDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }
 
 // ---------------------------------------------------------------------------

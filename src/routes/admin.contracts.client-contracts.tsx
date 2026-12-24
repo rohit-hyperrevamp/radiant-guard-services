@@ -1,5 +1,7 @@
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { normShift } from "@/lib/shift-resources";
+import { runExport } from "@/lib/export-progress";
+import { saveWorkbook } from "@/lib/save-file";
 import { normalizeBaseComponents, normalizeFormulaLineBases } from "@/lib/base-components";
 import { ClientView, ContractEditAccess } from "@/components/sales/ClientView";
 import { ClientRecordDialog } from "@/components/ClientRecordView";
@@ -2870,7 +2872,14 @@ const CONTRACT_FIELDS = [
   "status",
 ] as const;
 
-async function exportContractToXlsx(contract: ClientContract): Promise<void> {
+/** One contract as an Excel file, with the shared export progress card. */
+const exportContractToXlsx = (contract: ClientContract) =>
+  runExport({ title: `Contract · ${contract.contractCode || contract.prospectCode || "draft"}` }, async (progress) => {
+    await progress.step("Reading the rates");
+    await writeContractXlsx(contract);
+  });
+
+async function writeContractXlsx(contract: ClientContract): Promise<void> {
   const { data: resData, error } = await supabase
     .from("contract_resources" as never)
     .select(
@@ -3134,7 +3143,7 @@ async function exportContractToXlsx(contract: ClientContract): Promise<void> {
   });
   XLSX.utils.book_append_sheet(wb, wsRaw, "Resources_Raw");
 
-  XLSX.writeFile(wb, `${contract.contractCode || "contract"}.xlsx`);
+  await saveWorkbook(XLSX, wb, `${contract.contractCode || "contract"}.xlsx`);
 }
 
 type ImportedContract = {
@@ -3807,12 +3816,7 @@ function ClientContractsPage() {
             )
         }
         onExportOne={async (c) => {
-          try {
-            await exportContractToXlsx(c);
-            toast.success(`Exported ${c.contractCode || c.prospectCode}.xlsx`);
-          } catch (err) {
-            toast.error(errorText(err, "Export failed"));
-          }
+          await exportContractToXlsx(c);
         }}
       />
       {canEdit && (
@@ -4153,12 +4157,7 @@ function ClientContractsPage() {
                             icon: FileSpreadsheet,
                             hidden: !canExportContracts,
                             onClick: async () => {
-                              try {
-                                await exportContractToXlsx(c);
-                                toast.success(`Exported ${c.contractCode || c.prospectCode}.xlsx`);
-                              } catch (err) {
-                                toast.error(errorText(err, "Export failed"));
-                              }
+                              await exportContractToXlsx(c);
                             },
                           },
                           {

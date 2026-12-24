@@ -1,6 +1,7 @@
 import type { CellObject } from "xlsx-js-style";
 import { isIntraStateSupply } from "@/lib/gst-tax";
 import { misBranchName } from "@/lib/guard-mis";
+import { saveWorkbook } from "@/lib/save-file";
 
 // Shared Tally billing-file export. Used by the per-invoice export on the
 // invoice detail page and the combined multi-invoice export on the invoice
@@ -336,7 +337,7 @@ export async function writeTallyBillingXlsx(filename: string, rows: Record<strin
   const XLSX = await import("xlsx-js-style");
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, tallyBillingSheet(rows) as never, "Sales");
-  XLSX.writeFile(wb, `${filename.replace(/[\\/:*?"<>|]+/g, "-")}.xlsx`);
+  await saveWorkbook(XLSX, wb, `${filename.replace(/[\\/:*?"<>|]+/g, "-")}.xlsx`);
 }
 
 /** Branch as written on Tally item names: the site name without the client's name in front. */

@@ -5,6 +5,8 @@ import radiantLogo from "@/assets/radiant-logo-v2.png";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { runExport } from "@/lib/export-progress";
+import { saveFile } from "@/lib/save-file";
 import { maskSensitive } from "@/lib/sensitive";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +21,6 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, FileText, Search } from "lucide-react";
-import { errorText } from "@/lib/form-copy";
 
 export type DocExportPerson = {
   id: string;
@@ -173,7 +174,6 @@ export function EmployeeDocumentsExportDialog({
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState("");
   const showHidden = useCurrentPermissions().canExplicit("employees", "view_sensitive");
 
   const unitOptions = useMemo(
@@ -231,8 +231,8 @@ export function EmployeeDocumentsExportDialog({
       return;
     }
     setBusy(true);
-    setProgress("Loading records…");
-    try {
+    await runExport({ title: `Employee documents · ${ids.length} employee${ids.length === 1 ? "" : "s"}` }, async (progress) => {
+      await progress.step("Loading records");
       const rows: Record<string, any>[] = [];
       for (let i = 0; i < ids.length; i += 200) {
         const { data, error } = await supabase
@@ -331,7 +331,7 @@ export function EmployeeDocumentsExportDialog({
           : { role: "", designation: "", organization: "", unit: "", manager: "" };
         const docs = collectDocs(row);
         totalDocs += docs.length;
-        setProgress(`Employee ${idx + 1} of ${ordered.length} — ${docs.length} document(s)`);
+        await progress.step("Adding employees", { done: idx, total: ordered.length });
 
         const code = row.employee_code || row.candidate_code || "—";
         const subtitle = `Employee Document Pack · ${row.full_name || "Unnamed"}`;
@@ -468,17 +468,13 @@ export function EmployeeDocumentsExportDialog({
         ordered.length === 1
           ? `radiant-documents-${(ordered[0].employee_code || ordered[0].full_name || "employee").toString().replace(/\s+/g, "-")}-${stamp}.pdf`
           : `radiant-employee-documents-${ordered.length}-${stamp}.pdf`;
-      doc.save(name);
-
-      toast.success(`Exported ${totalDocs} document(s) for ${ordered.length} employee(s)`);
+      await progress.step("Saving the file");
+      await saveFile(doc.output("blob"), name);
       onExported?.(ordered.length);
       onOpenChange(false);
-    } catch (e) {
-      toast.error(errorText(e, "Document export failed"));
-    } finally {
-      setBusy(false);
-      setProgress("");
-    }
+      return `${totalDocs} document${totalDocs === 1 ? "" : "s"} for ${ordered.length} employee${ordered.length === 1 ? "" : "s"}`;
+    });
+    setBusy(false);
   };
 
   return (
@@ -613,7 +609,7 @@ export function EmployeeDocumentsExportDialog({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] text-muted-foreground">{busy ? progress : "One PDF, one section per employee."}</span>
+          <span className="text-[11px] text-muted-foreground">{busy ? "Preparing the PDF…" : "One PDF, one section per employee."}</span>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button size="sm" disabled={busy || selectedIds.length === 0} onClick={() => void exportPdf()}>

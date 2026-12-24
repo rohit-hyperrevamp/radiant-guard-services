@@ -49,6 +49,8 @@ import {
   type RoleCompare,
 } from "@/lib/rate-revision-compare";
 import { rateComparisonPdf } from "@/lib/rate-revision-pdf";
+import { runExport } from "@/lib/export-progress";
+import { saveFile } from "@/lib/save-file";
 import { sendRateRevisionEmail } from "@/lib/rate-revision-email.functions";
 import { errorText } from "@/lib/form-copy";
 import { inr } from "@/lib/crm";
@@ -104,17 +106,6 @@ const longDate = (iso: string) =>
         timeZone: "UTC",
       })
     : "";
-function downloadBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
 /** Step after leadership allows: revise each role (old rate already filled in), then go on to send. */
 export function ReviseRatesDialog({
   roles,
@@ -376,16 +367,11 @@ export function SendToClientWizard({
     if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
   };
   const comparisonFileName = `Rate comparison - ${safeName(client)} - from ${from || "date"}.pdf`;
-  const previewPdf = async () => {
-    try {
-      downloadBlob(
-        await rateComparisonPdf({ client, contractCode, effectiveFrom: from, roles }),
-        comparisonFileName,
-      );
-    } catch (e) {
-      toast.error(errorText(e, "Could not make the PDF"));
-    }
-  };
+  const previewPdf = () =>
+    runExport({ title: "Rate comparison" }, async (progress) => {
+      await progress.step("Making the PDF");
+      await saveFile(await rateComparisonPdf({ client, contractCode, effectiveFrom: from, roles }), comparisonFileName);
+    });
 
   const record = async (comparison: string, delivery: "radiant" | "own_mail", messageId = "") =>
     (await db.rpc("crm_rate_revision_send", {
@@ -480,7 +466,7 @@ export function SendToClientWizard({
               <Button
                 variant="outline"
                 className="w-full justify-start"
-                onClick={() => downloadBlob(ownMail.blob, ownMail.fileName)}
+                onClick={() => void saveFile(ownMail.blob, ownMail.fileName)}
               >
                 <Download className="mr-1.5 h-4 w-4" /> {ownMail.fileName}
               </Button>
