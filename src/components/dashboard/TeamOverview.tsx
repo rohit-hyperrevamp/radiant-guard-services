@@ -41,7 +41,7 @@ export function TeamOverview({ team, stages, monthLabel }: { team: "hr" | "finan
 
   type Tile = { key: string; label: string; icon: typeof Users; to: string; value: string; sub: string; dial: number; max: number };
   const tiles: Tile[] = [
-    { key: "orgs", label: "Organizations", icon: Building2, to: "/admin/customers/customer-manager", value: fmt(c?.orgs), sub: "Companies we bill", dial: 1, max: 1 },
+    { key: "orgs", label: "Organizations", icon: Building2, to: "/admin/customers/customer-manager", value: fmt(c?.orgs), sub: "Active organisations", dial: 1, max: 1 },
     { key: "clients", label: "Clients", icon: MapPin, to: "/admin/contracts/client-contracts", value: fmt(c?.units), sub: "Active client sites", dial: 1, max: 1 },
     { key: "contracts", label: "Contracts", icon: FileSignature, to: "/admin/contracts/client-contracts", value: fmt(c?.contractsActive), sub: c ? `${pct(c.contractsActive, c.units)}% of clients covered` : "Active", dial: c?.contractsActive ?? 0, max: Math.max(1, c?.units ?? 1) },
     team === "hr" && (isSuperAdmin || can("employees"))
