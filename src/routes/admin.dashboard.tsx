@@ -557,8 +557,10 @@ function DashboardPage() {
       approved: v.approved, pending: v.ready, processed: v.processed, open: v.open, draft: 0, rejected: 0,
     });
     return {
+      // `open` follows the register's Open filter, so it already includes sheets sent back;
+      // `rejected` says how many of those they are.
       sheetCounts: { approved: counts.attendance.approved, pending: counts.attendance.submitted,
-        open: counts.attendance.open, draft: 0, rejected: 0, processed: 0 },
+        open: counts.attendance.open, draft: 0, rejected: counts.attendance.rejected, processed: 0 },
       runCounts: moneyCounts(counts.payroll),
       // In-progress invoices (real invoice uploaded, final invoice not generated) are still pending work.
       invoiceCounts: { approved: 0, pending: counts.invoice.ready + counts.invoice.in_progress, processed: counts.invoice.processed, open: counts.invoice.open, draft: 0, rejected: 0 },
@@ -2252,12 +2254,13 @@ function StatusTile({
 }) {
   void icon;
   void draft;
-  void rejected;
   const parts = [
     { l: approvedLabel, v: approved },
     ...(middle ? [{ l: middle.label, v: middle.value }] : []),
     { l: pendingLabel, v: pending },
-    ...(open != null ? [{ l: openLabel, v: open }] : []),
+    // `open` includes the sheets sent back (register rule), so they are taken out of it here.
+    ...(rejected > 0 ? [{ l: "Sent back", v: rejected }] : []),
+    ...(open != null ? [{ l: openLabel, v: Math.max(0, open - rejected) }] : []),
   ].map((x, i, all) => ({ ...x, c: i === all.length - 1 && open != null ? STATUS_COLORS[3] : STATUS_COLORS[i] }));
   const cols = parts.length;
   const total = parts.reduce((sum, x) => sum + x.v, 0);
