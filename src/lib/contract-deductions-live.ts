@@ -17,6 +17,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toSalaryRow } from "@/lib/salary-structure";
 import { hydrateFormulasFromMaster } from "@/lib/contract-hydrate";
 import { fetchAttendanceEntriesForPeriod } from "@/lib/attendance-fetch";
+import { fetchAttendedCandidateIds } from "@/lib/period-roster";
+import { dropDaysAfterLeaving } from "@/lib/attendance-roster-eligibility";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
 import {
   applyEpfBreakdownToWageComputation,
@@ -97,7 +99,7 @@ export async function fetchLiveContractDeductions(args: {
     .maybeSingle();
   if ((processedRun as { payroll_status?: string } | null)?.payroll_status === "processed") return empty;
 
-  const candidateCols = "id, employee_code, full_name, designation_id, gender, is_disabled";
+  const candidateCols = "id, employee_code, full_name, designation_id, gender, is_disabled, is_enabled, status, offboarded_at";
 
   const [{ data: unit }, { data: primary }, { data: links }] = await Promise.all([
     supabase.from("units").select("id, name, code, billing_state, billing_pincode, pt_state, epf_cap_enabled" as never).eq("id", unitId).maybeSingle(),
@@ -126,9 +128,16 @@ export async function fetchLiveContractDeductions(args: {
   const roster = Array.from(
     new Map([...(primary ?? []), ...(secondary ?? [])].map((c) => [c.id, c])).values(),
   );
+  // People who worked here this period and have left since still count.
+  const have = new Set(roster.map((c) => c.id));
+  const left = (await fetchAttendedCandidateIds(unitId, start, end)).filter((id) => !have.has(id));
+  if (left.length) {
+    const { data } = await supabase.from("candidates").select(candidateCols).in("id", left);
+    roster.push(...(data ?? []));
+  }
   if (roster.length === 0) return empty;
 
-  const [entries, { data: codes }, { data: contracts }, { data: pdbs }, { data: ptSlabs }, { data: pincodeRanges }, { data: lwfRows }] =
+  const [savedEntries, { data: codes }, { data: contracts }, { data: pdbs }, { data: ptSlabs }, { data: pincodeRanges }, { data: lwfRows }] =
     await Promise.all([
       fetchAttendanceEntriesForPeriod({ unitId, start, end }) as Promise<
         Array<{ candidate_id: string; designation_id: string | null; entry_date: string; code: string; ot_hours: number | string | null }>
@@ -151,6 +160,8 @@ export async function fetchLiveContractDeductions(args: {
         .from("labour_welfare_funds")
         .select("id, state, deduction_months, frequency, employee_contribution, employer_contribution, enabled, notes"),
     ]);
+
+  const entries = dropDaysAfterLeaving(savedEntries, roster);
 
   const contractId = contracts?.[0]?.id as string | undefined;
   const contractCode = (contracts?.[0]?.contract_code as string) || "—";

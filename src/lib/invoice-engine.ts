@@ -15,6 +15,7 @@ import { roundDutyDays } from "@/lib/duty-days";
 import { isFieldOfficerDesignationName } from "@/lib/attendance";
 import { fetchPeriodContract } from "@/lib/period-contract";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
+import { dropDaysAfterLeaving } from "@/lib/attendance-roster-eligibility";
 import { supabase } from "@/integrations/supabase/client";
 import { getReference, type ReferenceName } from "@/lib/reference-data";
 import {
@@ -59,8 +60,11 @@ export type InvoiceCandidate = {
   gender?: string | null;
   is_disabled?: boolean | null;
   preferred_joining_date?: string | null;
+  is_enabled?: boolean | null;
+  status?: string | null;
+  offboarded_at?: string | null;
 };
-export const INVOICE_CANDIDATE_COLS = "id, employee_code, full_name, designation_id, gender, is_disabled, preferred_joining_date";
+export const INVOICE_CANDIDATE_COLS = "id, employee_code, full_name, designation_id, gender, is_disabled, preferred_joining_date, is_enabled, status, offboarded_at";
 
 export type InvoiceUnitPh = {
   enabled: boolean;
@@ -95,7 +99,7 @@ export type InvoiceUnitData = {
   primary: InvoiceCandidate[];
   links: { candidate_id: string; shift_hours?: number | null }[];
   secondary: InvoiceCandidate[];
-  /** Attended, still eligible, not already on the roster (leavers / disabled since). */
+  /** Attended, not on the current roster (left / switched off since): days count up to the leaving date. */
   leavers: InvoiceCandidate[];
   entries: AttendanceEntryFetchRow[];
   periodContract: Row | null;
@@ -215,7 +219,8 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
   const designationIds = Array.from(new Set(roster.map((c) => c.designation_id).filter(Boolean))) as string[];
   void designationIds;
 
-  const entries = src.entries.map((e) => ({ ...e })) as Array<AttendanceEntryFetchRow>;
+  // Someone who left is billed for the days up to the leaving date, not after it.
+  const entries = dropDaysAfterLeaving(src.entries.map((e) => ({ ...e })) as Array<AttendanceEntryFetchRow>, roster);
   const codes = g.codes;
   const periodContract = src.periodContract;
   const contractId = periodContract ? (periodContract.id as string | undefined) : undefined;

@@ -29,7 +29,7 @@ async function settle<T>(value: Maybe<T[] | null | undefined> | undefined): Prom
 
 /**
  * Candidate ids with attendance AND eligibility for the visible site sheet.
- * Money pages must not silently restore hidden, unassigned employees.
+ * Includes people switched off since (their worked days count); never restores unassigned employees.
  */
 export async function fetchAttendedCandidateIds(
   unitId: string,

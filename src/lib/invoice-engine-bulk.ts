@@ -182,8 +182,8 @@ export async function fetchPeriodInputs(periods: Map<string, UnitPeriod>, db = s
     }
     for (const [scope_id, candidate_id] of payload.scopes ?? []) out.scopes.push({ scope_id, candidate_id });
     for (const [unit_id, candidate_id, shift_hours] of payload.links ?? []) out.links.push({ unit_id, candidate_id, shift_hours });
-    for (const [id, unit_id, is_enabled, status, employee_code, full_name, designation_id, gender, is_disabled, preferred_joining_date] of payload.people ?? []) {
-      out.people.set(String(id), { id, unit_id, is_enabled, status, employee_code, full_name, designation_id, gender, is_disabled, preferred_joining_date });
+    for (const [id, unit_id, is_enabled, status, employee_code, full_name, designation_id, gender, is_disabled, preferred_joining_date, offboarded_at] of payload.people ?? []) {
+      out.people.set(String(id), { id, unit_id, is_enabled, status, employee_code, full_name, designation_id, gender, is_disabled, preferred_joining_date, offboarded_at: offboarded_at ?? null });
     }
     const c = payload.c ?? [];
     const d = payload.d ?? [];
@@ -316,6 +316,9 @@ export async function loadInvoiceUnitsBulk(periods: Map<string, UnitPeriod>, db 
     gender: (c.gender as string | null) ?? null,
     is_disabled: (c.is_disabled as boolean | null) ?? null,
     preferred_joining_date: (c.preferred_joining_date as string | null) ?? null,
+    is_enabled: (c.is_enabled as boolean | null) ?? null,
+    status: (c.status as string | null) ?? null,
+    offboarded_at: (c.offboarded_at as string | null) ?? null,
   });
 
   const unitById = new Map(unitRows.map((u) => [s(u.id), u]));

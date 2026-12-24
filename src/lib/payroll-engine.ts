@@ -11,6 +11,7 @@ import { withContractEdRule } from "@/lib/ed-rule";
 import { fetchPeriodContract } from "@/lib/period-contract";
 import { isFieldOfficerDesignationName } from "@/lib/attendance";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
+import { dropDaysAfterLeaving } from "@/lib/attendance-roster-eligibility";
 import { applyRecoveries, isRecoverable, recoveredOutside, recoveredPartsOutside, recoveryDue, recoveryLineName, type AutoLine, type DueRecovery, type RecoverableDeduction, type RecoveryHistoryRow, type RecoveryRecord } from "@/lib/employee-recoveries";
 import { mergePayItems } from "@/lib/pay-item-names";
 import { supabase } from "@/integrations/supabase/client";
@@ -161,7 +162,7 @@ function designationRowsFor(all: AnyRow[], ids: string[]): { id: string; name: s
 const PAYROLL_RESOURCE_COLS =
   "id, designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_totals, sort_order, salary_structure";
 const PAYROLL_CANDIDATE_COLS =
-  "id, employee_code, full_name, designation_id, gender, is_disabled, bank_account_holder, bank_account_number, bank_ifsc, bank_name, bank_branch, approved_at, preferred_joining_date, application_date, pan_number, compliance";
+  "id, employee_code, full_name, designation_id, gender, is_disabled, bank_account_holder, bank_account_number, bank_ifsc, bank_name, bank_branch, approved_at, preferred_joining_date, application_date, pan_number, compliance, is_enabled, status, offboarded_at";
 
 /**
  * Split embedded `contract_resources(…, contract_rate_revisions(*))` rows into
@@ -334,13 +335,15 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
   const desigMap = new Map((designations ?? []).map((d) => [d.id, d.name as string]));
 
   // 2. Attendance entries (fetched per day to avoid backend row caps)
-  const entries = (src ? src.entries.map((e) => ({ ...e })) : (await pre!.entries).map((e) => ({ ...e }))) as Array<{
+  const savedEntries = (src ? src.entries.map((e) => ({ ...e })) : (await pre!.entries).map((e) => ({ ...e }))) as Array<{
     candidate_id: string;
     designation_id: string | null;
     entry_date: string;
     code: string;
     ot_hours: number | string | null;
   }>;
+  // Someone who left is paid for the days up to the leaving date, not after it.
+  const entries = dropDaysAfterLeaving(savedEntries, roster);
 
   const { data: codes } = src ? { data: src.codes as any[] } : { data: await pre!.codes };
 

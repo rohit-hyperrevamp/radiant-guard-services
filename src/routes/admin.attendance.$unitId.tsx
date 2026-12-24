@@ -147,6 +147,7 @@ import {
   patchAttendanceEntryRows,
   replaceCandidateEntryRows,
 } from "@/lib/attendance-fetch";
+import { dropDaysAfterLeaving, isCurrentEmployee, leavingDay, SHEET_STATUSES } from "@/lib/attendance-roster-eligibility";
 import {
   ensureAttendanceUnitMapping,
   forcePrimaryAttendanceMapping,
@@ -302,6 +303,7 @@ const MONTH_NAMES = [
 ];
 
 const ATTENDANCE_EMPLOYEE_STATUSES = ["active", "approved"] as const;
+const NO_ENTRIES: EntryRow[] = [];
 
 function daysInMonth(year: number, monthIdx0: number) {
   return new Date(year, monthIdx0 + 1, 0).getDate();
@@ -654,8 +656,7 @@ function MusterRollPage() {
           .from("candidates")
           .select(rosterSelect)
           .eq("unit_id", unitId)
-          .eq("is_enabled", true)
-          .in("status", [...ATTENDANCE_EMPLOYEE_STATUSES]),
+          .in("status", [...SHEET_STATUSES]),
         supabase
           .from("candidate_units")
           .select("id, candidate_id, is_reliever, is_primary, designation_id, shift_hours" as "candidate_id, is_reliever, designation_id")
@@ -686,8 +687,7 @@ function MusterRollPage() {
           .from("candidates")
           .select(rosterSelect)
           .in("id", secondaryIds)
-          .eq("is_enabled", true)
-          .in("status", [...ATTENDANCE_EMPLOYEE_STATUSES]);
+          .in("status", [...SHEET_STATUSES]);
         if (error) throw error;
         extra = data ?? [];
       }
@@ -786,7 +786,8 @@ function MusterRollPage() {
           designation: designationName,
           employee_type: classifyAttendanceEmployee(c.role_key, designationName),
           doj: c.preferred_joining_date || "",
-          left_on: ((c as { offboarded_at?: string | null }).offboarded_at || "").slice(0, 10),
+          left_on: leavingDay(c) ?? "",
+          has_left: !isCurrentEmployee(c),
           // A secondary billable posting at this unit (unit mapping with a
           // billable designation) puts non-billable staff on this muster too.
           is_non_billable:
@@ -815,7 +816,7 @@ function MusterRollPage() {
   // payroll and the invoice bill those lines, so the sheet must show them too.
   const unitIsNonBillable = (unit as { is_billable?: boolean | null } | null)?.is_billable === false;
   const rosterEmployees = useMemo(
-    () => rosterMapped?.filter((c) => !c.is_non_billable || unitIsNonBillable),
+    () => rosterMapped?.filter((c) => !c.has_left && (!c.is_non_billable || unitIsNonBillable)),
     [rosterMapped, unitIsNonBillable],
   );
   const isLoading = rosterRawLoading || (rosterRaw !== undefined && unit === undefined);
@@ -1005,7 +1006,7 @@ function MusterRollPage() {
   // uploaded — or added by hand — for that period IS the master roster for
   // that period. People appear only once they have attendance for these dates.
   const entriesQK = ["attendance-entries-v4", unitId, periodStart, periodEnd];
-  const { data: entries = [] } = useQuery({
+  const { data: savedEntries = NO_ENTRIES } = useQuery({
     queryKey: entriesQK,
     queryFn: async () => {
       return fetchAttendanceEntriesForPeriod({
@@ -1019,6 +1020,12 @@ function MusterRollPage() {
     // cached copy from before the edit.
     refetchOnMount: "always",
   });
+  // Days saved after someone's leaving date never count (payroll and invoice
+  // drop them the same way); the red strip lists them.
+  const entries = useMemo(
+    () => dropDaysAfterLeaving(savedEntries, (rosterRaw ? [...rosterRaw.prim, ...rosterRaw.extra] : [])),
+    [savedEntries, rosterRaw],
+  );
   // Sheet rows whose written name / ID is not the employee the ID belongs to ("!" on the row).
   const nameMismatchQK = nameMismatchQueryKey(unitId, periodStart, periodEnd);
   const { data: nameMismatchRows = [] } = useQuery({
@@ -2619,30 +2626,37 @@ function MusterRollPage() {
       if (String(e.code ?? "").trim() === "" && !(Number(e.ot_hours) > 0)) continue;
       ids.add(e.candidate_id);
     }
+    if (savedEntries.length !== entries.length) {
+      const counted = new Set(entries);
+      for (const e of savedEntries) if (!counted.has(e)) ids.add(e.candidate_id);
+    }
     return Array.from(ids).sort();
-  }, [entries, employees, rosterMapped, rosterRaw, unitIsNonBillable]);
+  }, [entries, savedEntries, employees, rosterMapped, rosterRaw, unitIsNonBillable]);
   const { data: hiddenPeople = [] } = useQuery({
     queryKey: ["attendance-hidden-people", unitId, hiddenAttendanceIds.join(",")],
     enabled: hiddenAttendanceIds.length > 0,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("candidates")
-        .select("id, employee_code, full_name, status, is_enabled")
+        .select("id, employee_code, full_name, status, is_enabled, offboarded_at")
         .in("id", hiddenAttendanceIds);
       if (error) throw error;
-      return (data ?? []) as Array<{ id: string; employee_code: string | null; full_name: string | null; status: string | null; is_enabled: boolean | null }>;
+      return (data ?? []) as Array<{ id: string; employee_code: string | null; full_name: string | null; status: string | null; is_enabled: boolean | null; offboarded_at: string | null }>;
     },
   });
   const hiddenAttendance = useMemo(
     () =>
       hiddenAttendanceIds.map((id) => {
         const p = hiddenPeople.find((x) => x.id === id);
-        const mine = (entries as EntryRow[]).filter((e) => e.candidate_id === id);
+        const leftOn = p ? leavingDay(p) : null;
+        const saved = (savedEntries as EntryRow[]).filter((e) => e.candidate_id === id);
+        const late = leftOn ? saved.filter((e) => e.entry_date > leftOn) : [];
+        const mine = late.length ? late : saved;
         const days = new Set(mine.filter((e) => String(e.code ?? "").trim() !== "" || Number(e.ot_hours) > 0).map((e) => e.entry_date)).size;
-        const why = !p ? "employee record not readable" : p.is_enabled === false ? "employee is disabled" : p.status && !(ATTENDANCE_EMPLOYEE_STATUSES as readonly string[]).includes(p.status) ? `employee status is ${p.status}` : "not mapped to this site";
+        const why = !p ? "employee record not readable" : late.length ? `after the leaving date ${leftOn}` : p.status && !(ATTENDANCE_EMPLOYEE_STATUSES as readonly string[]).includes(p.status) ? `employee status is ${p.status}` : "not mapped to this site";
         return { id, name: `${p?.employee_code ? `${p.employee_code} ` : ""}${p?.full_name ?? id}`.trim(), days, why };
       }),
-    [hiddenAttendanceIds, hiddenPeople, entries],
+    [hiddenAttendanceIds, hiddenPeople, savedEntries],
   );
   const backOfficeLines = useMemo(
     () =>
@@ -5889,6 +5903,14 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                                   Covering
                                 </span>
                               ) : null}
+                              {mr.emp.has_left ? (
+                                <span
+                                  className="rounded-full bg-muted px-1.5 py-px text-[10px] font-semibold text-muted-foreground print:hidden"
+                                  title={mr.emp.left_on ? `Left on ${mr.emp.left_on}: days up to this date are paid and billed` : "Switched off: the saved days are paid and billed"}
+                                >
+                                  Left
+                                </span>
+                              ) : null}
                               {(unitHasBothShifts || desigHasBothShifts(mr.designationId)) &&
                                 (() => {
                                   const s = parseVariant(mr.variant ?? "0").shift;
@@ -7015,7 +7037,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       {hiddenAttendance.length > 0 ? (
         <div className="rounded-xl border border-red-400 bg-red-50 p-3 text-xs text-red-900 dark:border-red-500/50 dark:bg-red-500/10 dark:text-red-200" data-testid="hidden-attendance-warning">
           <div className="font-semibold">
-            Attendance is saved at this site for {hiddenAttendance.length} person(s) who can&apos;t appear on this sheet, so these days are not paid and not billed. Enable/map the employee if the days are real, or remove the attendance:
+            Attendance is saved at this site for {hiddenAttendance.length} person(s) whose days below don&apos;t count, so they are not paid and not billed. If the days are real, correct the leaving date or map the employee to this site:
           </div>
           <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
             {hiddenAttendance.map((h) => (
