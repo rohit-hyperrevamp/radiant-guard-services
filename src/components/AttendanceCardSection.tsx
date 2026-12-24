@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ClipboardList, Columns2, Eye, FileImage, Trash2 } from "lucide-react";
 import { AttendanceCompareDialog, type CompareSheet } from "@/components/AttendanceCompareDialog";
@@ -163,6 +163,8 @@ export function AttendanceCardSection({
   compareSheet,
   onSetCode,
   onSetEd,
+  renderCompareGrid,
+  onAddEmployee,
 }: {
   unitId: string;
   periodStart: string;
@@ -172,6 +174,9 @@ export function AttendanceCardSection({
   /** Edit muster cells from the Compare view (omit when the sheet is not editable). */
   onSetCode?: (rowKey: string, date: string, code: string) => Promise<void>;
   onSetEd?: (rowKey: string, date: string, edDays: number) => Promise<void>;
+  /** The page's own muster table (Att + ED rows) for these lines, in this order. */
+  renderCompareGrid?: (rowKeys: string[]) => ReactNode;
+  onAddEmployee?: () => void;
 }) {
   const session = useHasSupabaseSession();
   const viewFile = useFileViewer();
@@ -313,6 +318,8 @@ export function AttendanceCardSection({
         cardOrder={rows.find((x) => x.id === compare?.id)?.check_summary?.order ?? null}
         onSetCode={onSetCode}
         onSetEd={onSetEd}
+        renderGrid={renderCompareGrid}
+        onAddEmployee={onAddEmployee}
         sheetTotal={(() => {
           const cs = rows.find((x) => x.id === compare?.id)?.check_summary;
           return cs?.sheet_total ?? cs?.duties ?? null;

@@ -624,6 +624,9 @@
     top: calc(max(0.75rem, env(safe-area-inset-top)) - 0.25rem) !important;
     right: 0.75rem !important;
   }
+  /* Compare: the sheet's own table keeps its day header and totals in view while scrolling. */
+  [data-compare-grid] thead { position: sticky; top: 0; z-index: 6; }
+  [data-compare-grid] tfoot { position: sticky; bottom: 0; z-index: 6; }
   .animate-dialog-out { animation: dialog-out 160ms cubic-bezier(0.4, 0, 1, 1) both; }
 
   @media (max-width: 639px) {

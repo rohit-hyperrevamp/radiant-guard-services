@@ -60,6 +60,8 @@ import { resolveContractDesignation } from "@/lib/designation-match";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { errorText } from "@/lib/form-copy";
 
+/** Keyboard shortcuts in the "Mark attendance" pop-up. */
+const MARK_KEYS: Record<string, string> = { p: "P", a: "A", w: "WO", h: "HD", l: "L" };
 // A save refused by the database because the role is not on the site's contract opens a pop-up instead of a small toast.
 const OFF_CONTRACT_EVENT = "radiant:off-contract-role";
 const toast = Object.assign((...args: Parameters<typeof sonnerToast>) => sonnerToast(...args), sonnerToast, {
@@ -4750,8 +4752,9 @@ function MusterRollPage() {
     anchor: CellRef,
     cur: CellRef,
     blocked: (mr: MusterRowT, date: string) => boolean,
+    rows: MusterRowT[],
   ) => {
-    const rowIdx = new Map(visibleMusterRows.map((r, i) => [r.key, i]));
+    const rowIdx = new Map(rows.map((r, i) => [r.key, i]));
     const r1 = rowIdx.get(anchor.rowKey);
     const r2 = rowIdx.get(cur.rowKey);
     const d1 = periodCells.findIndex((c) => c.date === anchor.date);
@@ -4762,7 +4765,7 @@ function MusterRollPage() {
       return out;
     }
     for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); r += 1) {
-      const mr = visibleMusterRows[r];
+      const mr = rows[r];
       if (!mr) continue;
       for (let d = Math.min(d1, d2); d <= Math.max(d1, d2); d += 1) {
         const date = periodCells[d]?.date;
@@ -5567,6 +5570,679 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     );
   }
 
+  // One muster table (owner 24-Dec): the page and the Compare screen draw this same table — Att row + ED row,
+  // same pop-ups, drag selection, PH, edit / delete line — so the two can never look or work differently.
+  const selectionBars = (
+    <>
+      {selectedCells.size > 0 && !isDragging && (
+        <div className="sticky top-2 z-20 hidden items-center justify-between gap-3 rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm shadow-sm sm:flex print:hidden">
+          <div>
+            <span className="font-semibold">{selectedCells.size}</span> cell
+            {selectedCells.size > 1 ? "s" : ""} selected for{" "}
+            <span className="font-semibold">{selectionLabel(Array.from(selectedCells))}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={clearSelection}>
+              Clear
+            </Button>
+            <Button size="sm" onClick={openPickerForSelection}>
+              Apply attendance
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {otSelectedCells.size > 0 && !isOtDragging && (
+        <div className="sticky top-2 z-20 hidden items-center justify-between gap-3 rounded-md border border-amber-500/50 bg-amber-50 px-3 py-2 text-sm shadow-sm sm:flex print:hidden">
+          <div>
+            <span className="font-semibold">{otSelectedCells.size}</span> ED cell
+            {otSelectedCells.size > 1 ? "s" : ""} selected for{" "}
+            <span className="font-semibold">{selectionLabel(Array.from(otSelectedCells))}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={clearOtSelection}>
+              Clear
+            </Button>
+            <Button size="sm" onClick={openOtPickerForSelection}>
+              Set ED hours
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+  const renderMusterTable = (rows: typeof musterRows, editable: boolean, inCompare = false) => (
+          <table className="w-full min-w-[900px] border-collapse border border-slate-400 text-center text-[10px]">
+            <thead className="bg-slate-100">
+              <tr>
+                <th className="border border-slate-400 p-1 align-middle">
+                  Sl.
+                  <br />
+                  No.
+                </th>
+                <th className="border border-slate-400 p-1 align-middle">Emp ID</th>
+                <th className="border border-slate-400 p-1 text-left align-middle">
+                  Employee Name
+                </th>
+                <th className="border border-slate-400 p-1 text-left align-middle">Designation</th>
+                <th className="border border-slate-400 p-1 align-middle">DOJ</th>
+                <th className="border border-slate-400 p-1 align-middle" colSpan={dayCount}>
+                  Days
+                </th>
+                <th className="border border-slate-400 p-1 align-middle" rowSpan={2}>
+                  P<br />
+                  Days
+                </th>
+                <th
+                  className="border border-slate-400 p-1 align-middle"
+                  rowSpan={2}
+                  title={woAsPresent ? "Week Off — counted as Present days" : "Week Off — not counted (contract setting off)"}
+                >
+                  WO
+                  <br />
+                  Days
+                </th>
+                <th className="border border-slate-400 p-1 align-middle">
+                  ED
+                  <br />
+                  Days
+                </th>
+                <th className="border border-slate-400 p-1 align-middle" rowSpan={2}>
+                  PH
+                  <br />
+                  Days
+                </th>
+                <th
+                  className="border border-slate-400 p-1 align-middle"
+                  rowSpan={2}
+                  title={woAsPresent ? "Total paid days = P + WO + ED + PH" : "Total paid days = P + ED + PH"}
+                >
+                  Total
+                  <br />
+                  Paid
+                  <br />
+                  Days
+                </th>
+              </tr>
+              <tr className="bg-slate-50">
+                <th className="border border-slate-400 p-1"></th>
+                <th className="border border-slate-400 p-1"></th>
+                <th className="border border-slate-400 p-1"></th>
+                <th className="border border-slate-400 p-1"></th>
+                <th className="border border-slate-400 p-1"></th>
+                {periodCells.map((cell) => {
+                  const isMonthBoundary = cell.dayNum === 1 || cell === periodCells[0];
+                  const isFuture = cell.date > todayStr;
+                  return (
+                    <th
+                      key={cell.date}
+                      className={cn(
+                        "border border-slate-400 p-0.5 text-[9px] font-medium",
+                        isMonthBoundary && "border-l-2 border-l-slate-600",
+                        isFuture && "bg-slate-200 text-slate-400",
+                      )}
+                      style={{ minWidth: 18 }}
+                      title={cell.date + (isFuture ? " (future)" : "")}
+                    >
+                      {isMonthBoundary && (
+                        <div className="text-[7px] font-bold uppercase leading-none text-slate-600">
+                          {MONTH_NAMES[cell.monthIdx]?.slice(0, 3)}
+                        </div>
+                      )}
+                      {cell.dayNum}
+                    </th>
+                  );
+                })}
+                <th className="border border-slate-400 p-1 text-[9px] font-medium">
+                  ED
+                  <br />
+                  Hrs
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <tr>
+                  <td colSpan={9 + dayCount} className="p-4 text-slate-500">
+                    Loading roster…
+                  </td>
+                </tr>
+              ) : rosterError ? (
+                <tr>
+                  <td colSpan={9 + dayCount} className="p-6 text-red-600">
+                    Failed to load mapped employees for this unit.
+                  </td>
+                </tr>
+              ) : musterRows.length === 0 ? (
+                <tr>
+                  <td colSpan={9 + dayCount} className="p-6 text-slate-500">
+                    No active security guards are mapped to this unit.
+                  </td>
+                </tr>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={9 + dayCount} className="p-6 text-slate-500">
+                    No rows match &ldquo;{musterQuery}&rdquo;.
+                  </td>
+                </tr>
+              ) : (
+                rows.flatMap((mr, idx) => {
+                  const cellBase = "border border-slate-400 align-middle";
+                  const totals = computeTotalsForRow(
+                    mr.key,
+                    Boolean(mr.otOnly) || Boolean(mr.reliever) || phExcluded.has(String(mr.emp.id)),
+                    mr.emp.doj || null,
+                  );
+                  return [
+                    <tr key={mr.key + "-att"} className={cn(offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) ? "bg-red-50 dark:bg-red-500/10" : nameMismatchByCandidate.has(mr.candidateId) ? "bg-amber-50 dark:bg-amber-500/10" : backOfficeBilledIds.has(mr.candidateId) && "bg-sky-50 dark:bg-sky-500/10")}>
+                      <td className={cn(cellBase, "p-1 font-medium", offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-100 dark:bg-red-500/20")} rowSpan={2}>
+                        {idx + 1}
+                      </td>
+                      <td className={cn(cellBase, "p-1", offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-100 dark:bg-red-500/20")} rowSpan={2}>
+                        {mr.emp.employee_code || "—"}
+                      </td>
+                      <td className={cn(cellBase, "p-1 text-left", offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-100 dark:bg-red-500/20")} rowSpan={2}>
+                        <div className="flex items-center gap-1.5">
+                          {mr.vacant ? (
+                            <button
+                              type="button"
+                              disabled={!editable}
+                              onClick={() => {
+                                setMapQuery("");
+                                setMapSlot({
+                                  designationId: mr.designationId,
+                                  designationName: mr.designationName,
+                                });
+                              }}
+                              className="flex items-center gap-1 rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-[11px] italic text-slate-400 transition hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
+                              title={
+                                mr.beyondAgreed
+                                  ? "Agreed deployment is already filled — you can still deploy more (billing is on actuals)"
+                                  : "Search and map an employee to this slot"
+                              }
+                            >
+                              <Search className="h-3 w-3" />
+                              {mr.beyondAgreed ? "Add deployment" : "Unassigned"}
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1">
+                              {nameMismatchByCandidate.has(mr.candidateId) ? (
+                                <NameMismatchFlag
+                                  info={nameMismatchByCandidate.get(mr.candidateId)!}
+                                  canClear={editable}
+                                  onClear={clearNameFlag}
+                                  onMove={editable && !invoiceLock ? (to) => movePersonAttendance(mr.candidateId, to) : undefined}
+                                />
+                              ) : null}
+                              <EmployeeSitesPopover
+                                candidateId={mr.candidateId}
+                                unitId={unitId}
+                                month={pinMonth}
+                                fullName={mr.emp.full_name || "—"}
+                              >
+                                <span>{mr.emp.full_name || "—"}</span>
+                              </EmployeeSitesPopover>
+                              {!unitIsNonBillable && (backOfficeBilledIds.has(mr.candidateId) || isNonBillableRoleKey(mr.emp.role_key)) ? (
+                                <span
+                                  className="rounded-full bg-sky-100 px-1.5 py-px text-[10px] font-semibold text-sky-800 print:hidden dark:bg-sky-500/20 dark:text-sky-200"
+                                  title={`Usually ${(mr.emp.role_key || "back-office").replace(/_/g, " ")} — covering as ${mr.designationName}: paid and billed like the others on this role`}
+                                >
+                                  Covering
+                                </span>
+                              ) : null}
+                              {(unitHasBothShifts || desigHasBothShifts(mr.designationId)) &&
+                                (() => {
+                                  const s = parseVariant(mr.variant ?? "0").shift;
+                                  return s ? (
+                                    <span className="rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-semibold text-primary">
+                                      {s}h
+                                    </span>
+                                  ) : null;
+                                })()}
+                            </span>
+                          )}
+
+                          {!mr.vacant && editable && (
+                            <span className="inline-flex items-center gap-0.5 print:hidden">
+                              <button
+                                type="button"
+                                title="Edit this line: designation, 8/12 hours, regular or reliever"
+                                onClick={() => {
+                                  const v = parseVariant(mr.variant);
+                                  setEditLine({
+                                    key: mr.key,
+                                    lineId: mr.lineId ?? null,
+                                    candidateId: mr.candidateId,
+                                    fullName: mr.emp.full_name,
+                                    designationId: mr.designationId,
+                                    variant: mr.variant ?? "0",
+                                  });
+                                  setMapDesig(mr.designationId);
+                                  setMapAs(v.reliever ? "reliever" : "regular");
+                                  setMapShift(normShift(Number(v.shift)));
+                                  setMapSlot({
+                                    designationId: mr.designationId,
+                                    designationName: mr.designationName,
+                                  });
+                                }}
+                                className="rounded-full p-0.5 text-slate-400 hover:text-primary"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                title="Delete this line and its attendance for this period"
+                                onClick={() => void deleteMusterLine(mr)}
+                                className="rounded-full p-0.5 text-slate-400 hover:text-rose-600"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td
+                        className={cn(
+                          cellBase,
+                          "p-1 text-left",
+                          offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-100 font-semibold text-red-800 dark:bg-red-500/20 dark:text-red-200",
+                        )}
+                        rowSpan={2}
+                      >
+                        {offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) ? (
+                          <button
+                            type="button"
+                            className="mr-1 inline-flex items-center rounded-full p-0.5 align-middle text-red-700 hover:bg-red-200"
+                            title={`"${mr.designationName}" is not on this site's contract (contract roles: ${contractDesignations.map((d) => d.designationName).join(", ")}). Add this role to the contract, or switch this person to a contract role. The sheet can't be submitted until then. Click for details.`}
+                            aria-label="Role not on contract - details"
+                            onClick={() =>
+                              setOffContractMsg(
+                                `"${mr.designationName}" is not on this site's contract — the contract only has: ${contractDesignations.map((d) => d.designationName).join(", ")}. Attendance on this line would bill 0, so the sheet can't be submitted or approved. Either add "${mr.designationName}" with its rate to the contract first, or switch this person to one of the contract roles (use "Move" in the red box above the sheet).`,
+                              )
+                            }
+                          >
+                            <Info className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                        {mr.designationName || "—"}
+                        {mr.reliever && !mr.vacant && (
+                          <span
+                            className="ml-1 font-semibold text-violet-700"
+                            title="Reliever (stand-in) line — tracked as extra duty only"
+                          >
+                            (R)
+                          </span>
+                        )}
+                        {/* Regular / reliever is automatic (most working days in the month); no manual override. */}
+                      </td>
+
+                      <td className={cn(cellBase, "p-1")} rowSpan={2}>
+                        {mr.emp.doj ? new Date(mr.emp.doj).toLocaleDateString("en-GB") : "—"}
+                      </td>
+                      {periodCells.map((cell) => {
+                        const date = cell.date;
+                        const isFuture = date > todayStr;
+                        const beforeDoj = Boolean(mr.emp.doj) && date < mr.emp.doj;
+                        const entry = entryMap.get(`${mr.key}|${date}`);
+                        // Reliever / extra-designation lines are extra-duty only:
+                        // never editable, never an implicit "A".
+                        const edOnlyLine = Boolean(mr.otOnly);
+                        const displayCode =
+                          mr.vacant
+                            ? ""
+                            : edOnlyLine
+                            ? ""
+                            : entry?.code
+                              ? entry.code
+                              : Number(entry?.ot_hours) > 0
+                                ? // Extra-duty-only day (reliever / monthly cap): the hours show in the ED row; no
+                                  // invented code here — "ED" is not an attendance code and it is not an absence.
+                                  ""
+                                : !isFuture && !beforeDoj
+                                  ? "A"
+                                  : "";
+                        const codeMeta = displayCode ? codeMap.get(displayCode) : undefined;
+                        const isImplicitAbsent = !entry?.code && displayCode === "A";
+                        const isSelected = selectedCells.has(`${mr.key}|${date}`);
+                        const isUncertain = !entry?.code && uncertainCells.has(`${mr.key}|${date}`);
+                        const isBlocked = isFuture || beforeDoj || Boolean(mr.vacant) || edOnlyLine;
+                        // Weekly off that the Sunday top-up counts as a Present day: teal W, the total carries it.
+                        const sundayAsP =
+                          !isBlocked &&
+                          (Boolean(sundayCreditByRow.get(mr.key)?.dates.includes(date)) ||
+                            (new Date(`${date}T00:00:00Z`).getUTCDay() === 0 &&
+                              sundayRuleRoles.has(mr.designationId ?? "") &&
+                              String(entry?.code ?? "").trim().toUpperCase() === "P"));
+                        return (
+                          <td
+                            key={`a-${cell.date}`}
+                            className={cn(
+                              cellBase,
+                              "p-0 print:bg-transparent select-none",
+                              isFuture && "bg-slate-100 cursor-not-allowed",
+                              beforeDoj && "bg-slate-50 cursor-not-allowed",
+                              edOnlyLine && "bg-violet-50/60 cursor-not-allowed",
+                              !isBlocked && "cursor-pointer",
+                              isSelected && "ring-2 ring-primary ring-inset",
+                              isUncertain && "ring-2 ring-rose-500 ring-inset bg-rose-50",
+                              sundayAsP && "ring-1 ring-teal-500 ring-inset",
+                            )}
+                            style={{
+                              height: 22,
+                              minWidth: 18,
+                              backgroundColor: isBlocked
+                                ? undefined
+                                : sundayAsP
+                                  ? "#14b8a633"
+                                  : codeMeta?.color
+                                    ? `${codeMeta.color}22`
+                                    : undefined,
+                            }}
+                            title={
+                              sundayAsP
+                                ? "Sunday counted as P (Sunday rule) — included in the total"
+                                : edOnlyLine
+                                ? "Reliever line — extra duty only. Use the ED row below."
+                                : beforeDoj
+                                  ? `Before joining date (${mr.emp.doj})`
+                                  : isFuture
+                                    ? "Future date — cannot mark attendance"
+                                    : isUncertain
+                                      ? "OCR could not read this cell — please mark manually"
+                                      : isImplicitAbsent
+                                        ? "No attendance recorded — treated as Absent"
+                                        : undefined
+                            }
+                            onMouseDown={(e) => {
+                              if (isBlocked) {
+                                e.preventDefault();
+                                return;
+                              }
+                              if (!editable) {
+                                e.preventDefault();
+                                return;
+                              }
+                              e.preventDefault();
+                              const key = `${mr.key}|${date}`;
+                              if (e.ctrlKey || e.metaKey) {
+                                setSelectedCells((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(key)) next.delete(key);
+                                  else next.add(key);
+                                  return next;
+                                });
+                                setSelAnchor({ rowKey: mr.key, date });
+                                return;
+                              }
+                              if (e.shiftKey && selAnchor) {
+                                setSelectedCells(
+                                  buildRect(selAnchor, { rowKey: mr.key, date }, attCellBlocked, rows),
+                                );
+                                return;
+                              }
+                              setSelAnchor({ rowKey: mr.key, date });
+                              setIsDragging(true);
+                              setSelectedCells(new Set([key]));
+                            }}
+                            onMouseEnter={() => {
+                              if (!isDragging || !selAnchor) return;
+                              setSelectedCells(
+                                buildRect(selAnchor, { rowKey: mr.key, date }, attCellBlocked, rows),
+                              );
+                            }}
+                            onClick={(e) => {
+                              if (e.ctrlKey || e.metaKey) e.preventDefault();
+                            }}
+                          >
+                            <div
+                              className={cn(
+                                "h-full w-full px-0 text-[10px] font-semibold leading-none flex items-center justify-center",
+                                isImplicitAbsent && "opacity-60",
+                              )}
+                              style={{ color: sundayAsP ? "#0f766e" : codeMeta?.color }}
+                            >
+                              {displayCode}
+                            </div>
+                          </td>
+                        );
+                      })}
+
+                      <td className={cn(cellBase, "p-1 font-semibold")} rowSpan={2}>
+                        {totals.pDays}
+                      </td>
+                      <td
+                        className={cn(cellBase, "p-1 font-semibold", !woAsPresent && "opacity-50")}
+                        rowSpan={2}
+                        title={woAsPresent ? "Week Off counted as Present (contract setting)" : "Week Off not paid for this contract"}
+                      >
+                        {totals.woDays}
+                      </td>
+                      <td className={cn(cellBase, "p-1 font-semibold")}>{totals.otHours}</td>
+                      <td className={cn(cellBase, "p-1 font-semibold")} rowSpan={2}>
+                        {totals.phDays}
+                      </td>
+                      <td
+                        className={cn(cellBase, "p-1 font-semibold", totals.notCounted > 0 ? "bg-amber-50 dark:bg-amber-500/10" : "")}
+                        rowSpan={2}
+                        title={totals.sundayCredit && !totals.notCounted ? `Includes the weekly off counted as P (teal W): ${(sundayCreditByRow.get(mr.key)?.dates ?? []).join(", ")}` : undefined}
+                      >
+                        {totals.tDays}
+                        {ruleNotesByRow.get(mr.key)?.some((x) => !x.startsWith("OT marked")) ? (
+                          <span
+                            data-rule-note
+                            className="ml-1 inline-flex cursor-help align-middle text-amber-600 dark:text-amber-300"
+                            title={(ruleNotesByRow.get(mr.key) ?? []).join("\n")}
+                            aria-label={(ruleNotesByRow.get(mr.key) ?? []).join(" ")}
+                          >
+                            <CircleAlert className="h-3.5 w-3.5" />
+                          </span>
+                        ) : null}
+                        {totals.notCounted > 0 ? (
+                          <span
+                            className="block text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                            title={`Above the post's working days — paid and billed as Extra Duty (OT): ${(sundayCreditByRow.get(mr.key)?.notCountedDates ?? []).join(", ")}`}
+                          >
+                            {totals.notCounted} as OT
+                          </span>
+                        ) : totals.notCounted < 0 ? (
+                          <span
+                            className="block text-[10px] font-medium text-teal-700 dark:text-teal-300"
+                            title="Extra Duty inside the post's working days — paid and billed as Present days"
+                          >
+                            {-totals.notCounted} OT as P
+                          </span>
+                        ) : null}
+                      </td>
+                    </tr>,
+                    <tr key={mr.key + "-ot"} className={cn(nameMismatchByCandidate.has(mr.candidateId) && !offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-amber-50 dark:bg-amber-500/10")}>
+                      {periodCells.map((cell) => {
+                        const date = cell.date;
+                        const isFuture = date > todayStr;
+                        const beforeDoj = Boolean(mr.emp.doj) && date < mr.emp.doj;
+                        const isBlocked = isFuture || beforeDoj || Boolean(mr.vacant);
+                        const entry = entryMap.get(`${mr.key}|${date}`);
+                        const rowShift = rowShiftHours(mr.key);
+                        const otDaysCell = Number(entry?.ot_hours) || 0;
+                        // Stored value is ED *days*; the grid shows clock hours
+                        // to 2 decimals so 1h 35m reads 1.58, never snapped.
+                        const hrs = Math.round(otDaysCell * rowShift * 100) / 100;
+
+                        const isSelected = otSelectedCells.has(`${mr.key}|${date}`);
+                        return (
+                          <td
+                            key={`o-${cell.date}`}
+                            className={cn(
+                              cellBase,
+                              "p-0 select-none transition-colors",
+                              isFuture && "bg-slate-100 cursor-not-allowed",
+                              beforeDoj && "bg-slate-50 cursor-not-allowed",
+                              !isBlocked && "cursor-pointer",
+                              hrs > 0 && !isBlocked && "bg-amber-50",
+                              isSelected && "ring-2 ring-amber-500 ring-inset bg-amber-100",
+                            )}
+                            style={{ height: 22, minWidth: 18 }}
+                            onMouseDown={(e) => {
+                              if (isBlocked || !editable) {
+                                e.preventDefault();
+                                return;
+                              }
+                              e.preventDefault();
+                              const key = `${mr.key}|${date}`;
+                              if (e.ctrlKey || e.metaKey) {
+                                setOtSelectedCells((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(key)) next.delete(key);
+                                  else next.add(key);
+                                  return next;
+                                });
+                                setOtSelAnchor({ rowKey: mr.key, date });
+                                return;
+                              }
+                              if (e.shiftKey && otSelAnchor) {
+                                setOtSelectedCells(
+                                  buildRect(otSelAnchor, { rowKey: mr.key, date }, otCellBlocked, rows),
+                                );
+                                return;
+                              }
+                              setOtSelAnchor({ rowKey: mr.key, date });
+                              setIsOtDragging(true);
+                              setOtSelectedCells(new Set([key]));
+                            }}
+                            onMouseEnter={() => {
+                              if (!isOtDragging || !otSelAnchor) return;
+                              setOtSelectedCells(
+                                buildRect(otSelAnchor, { rowKey: mr.key, date }, otCellBlocked, rows),
+                              );
+                            }}
+                            onClick={(e) => {
+                              if (e.ctrlKey || e.metaKey) e.preventDefault();
+                            }}
+                            title={
+                              beforeDoj
+                                ? `Before joining date (${mr.emp.doj})`
+                                : isFuture
+                                  ? "Future date — cannot mark extra duty"
+                                  : `ED for ${date}${hrs > 0 ? ` · ${formatEdDuration(hrs)}` : ""}`
+                            }
+                          >
+                            {(() => {
+                              const phEligible =
+                                phEnabled &&
+                                mr.isPrimary &&
+                                !phExcluded.has(String(mr.emp.id)) &&
+                                holidayByDate.has(date) &&
+                                Boolean(entry) &&
+                                (!mr.emp.doj || date >= mr.emp.doj);
+                              const phOffHere = phDayOff.has(`${mr.emp.id}|${date}`);
+                              const showPh = phEligible;
+                              return (
+                                <div className="flex h-full w-full flex-col items-center justify-center leading-none">
+                                  {hrs > 0 && (
+                                    <span className="text-[10px] font-semibold text-amber-700">
+                                      {hrs}
+                                    </span>
+                                  )}
+                                  {showPh && (
+                                    <button
+                                      type="button"
+                                      disabled={!canMark || phDayToggle.isPending}
+                                      title={phOffHere ? "PH is off for this date — tap to add it back" : "Tap to remove PH for this date"}
+                                      onMouseDown={(ev) => ev.stopPropagation()}
+                                      onClick={(ev) => {
+                                        ev.stopPropagation();
+                                        ev.preventDefault();
+                                        phDayToggle.mutate({ candidateId: String(mr.emp.id), date, off: !phOffHere });
+                                      }}
+                                      className={cn(
+                                        "rounded px-0.5 text-[8px] font-bold",
+                                        phOffHere ? "text-muted-foreground line-through opacity-60" : "text-emerald-600",
+                                      )}
+                                    >
+                                      {phMultiplier > 1 ? `PH×${phMultiplier}` : "PH"}
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })()}
+                          </td>
+                        );
+                      })}
+                      <td className={cn(cellBase, "p-1 font-semibold")}>
+                        {Math.round(
+                          totals.otDays *
+                            rowShiftHours(mr.key) *
+                            100,
+                        ) / 100}
+                      </td>
+                    </tr>,
+                  ];
+                })
+              )}
+              {!isLoading &&
+                !rosterError &&
+                rows.length > 0 &&
+                (() => {
+                  const grand = rows.reduce(
+                    (acc, mr) => {
+                      const t = computeTotalsForRow(
+                        mr.key,
+                        Boolean(mr.otOnly) || Boolean(mr.reliever) || phExcluded.has(String(mr.emp.id)),
+                        mr.emp.doj || null,
+                      );
+                      acc.pDays += t.pDays;
+                      acc.woDays += t.woDays;
+                      acc.otHours += t.otHours;
+                      acc.phDays += t.phDays;
+                      acc.tDays += t.tDays;
+                      return acc;
+                    },
+                    { pDays: 0, woDays: 0, otHours: 0, phDays: 0, tDays: 0 },
+                  );
+                  const r2 = (n: number) => Math.round(n * 100) / 100;
+                  return (
+                    <tr className="bg-slate-100 font-bold">
+                      <td className="border border-slate-400 p-1 text-right" colSpan={5 + dayCount}>
+                        Grand Total
+                      </td>
+                      <td className="border border-slate-400 p-1">{r2(grand.pDays)}</td>
+                      <td className={cn("border border-slate-400 p-1", !woAsPresent && "opacity-50")}>{r2(grand.woDays)}</td>
+                      <td className="border border-slate-400 p-1">{roundDutyDays(grand.otHours)}</td>
+                      <td className="border border-slate-400 p-1">{r2(grand.phDays)}</td>
+                      <td className="border border-slate-400 p-1">{roundDutyDays(grand.tDays)}</td>
+                    </tr>
+                  );
+                })()}
+            </tbody>
+            {inCompare && rows.length > 0 ? (
+              <tfoot>
+                <tr className="bg-slate-100 font-semibold">
+                  <td className="border border-slate-400 p-1 text-right" colSpan={5}>Day total (P + ED)</td>
+                  {periodCells.map((c) => {
+                    const sum = rows.reduce((n, mr) => {
+                      const en = entryMap.get(`${mr.key}|${c.date}`);
+                      const code = mr.otOnly ? "" : (en?.code ?? "");
+                      return n + (code === "P" ? 1 : code === "HD" ? 0.5 : 0) + (Number(en?.ot_hours) || 0);
+                    }, 0);
+                    return <td key={c.date} className="border border-slate-400 p-0.5">{sum ? Math.round(sum * 100) / 100 : ""}</td>;
+                  })}
+                  <td className="border border-slate-400" colSpan={5} />
+                </tr>
+              </tfoot>
+            ) : null}
+          </table>
+  );
+  const renderCompareGrid = (keys: string[]) => {
+    const byKey = new Map(musterRows.map((r) => [r.key, r]));
+    return (
+      <>
+        {selectionBars}
+        <div data-compare-grid className="min-w-max bg-white p-1 text-slate-900">
+          {renderMusterTable(keys.flatMap((k) => byKey.get(k) ?? []), compareEditable, true)}
+        </div>
+      </>
+    );
+  };
+
   return (
     <div className="space-y-3 px-0 py-2 sm:space-y-4 sm:px-6 sm:py-6">
       <style>{`
@@ -6298,6 +6974,15 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           compareSheet={compareSheet}
           onSetCode={compareEditable ? compareSetCode : undefined}
           onSetEd={compareEditable ? compareSetEd : undefined}
+          renderCompareGrid={renderCompareGrid}
+          onAddEmployee={
+            compareEditable
+              ? () => {
+                  setMapQuery("");
+                  setMapSlot({ designationId: null, designationName: "" });
+                }
+              : undefined
+          }
         />
       ) : null}
 
@@ -6861,41 +7546,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         </>)}
       </section>
 
-      {selectedCells.size > 0 && !isDragging && (
-        <div className="sticky top-2 z-20 hidden items-center justify-between gap-3 rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm shadow-sm sm:flex print:hidden">
-          <div>
-            <span className="font-semibold">{selectedCells.size}</span> cell
-            {selectedCells.size > 1 ? "s" : ""} selected for{" "}
-            <span className="font-semibold">{selectionLabel(Array.from(selectedCells))}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={clearSelection}>
-              Clear
-            </Button>
-            <Button size="sm" onClick={openPickerForSelection}>
-              Apply attendance
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {otSelectedCells.size > 0 && !isOtDragging && (
-        <div className="sticky top-2 z-20 hidden items-center justify-between gap-3 rounded-md border border-amber-500/50 bg-amber-50 px-3 py-2 text-sm shadow-sm sm:flex print:hidden">
-          <div>
-            <span className="font-semibold">{otSelectedCells.size}</span> ED cell
-            {otSelectedCells.size > 1 ? "s" : ""} selected for{" "}
-            <span className="font-semibold">{selectionLabel(Array.from(otSelectedCells))}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={clearOtSelection}>
-              Clear
-            </Button>
-            <Button size="sm" onClick={openOtPickerForSelection}>
-              Set ED hours
-            </Button>
-          </div>
-        </div>
-      )}
+      {selectionBars}
 
       {/* Muster Roll Sheet */}
       <div
@@ -6961,608 +7612,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           className="mt-2 -mx-3 min-w-0 w-full overflow-x-auto overscroll-x-contain rounded-md border border-slate-300 sm:mx-0 sm:rounded-none sm:border-0"
           style={{ WebkitOverflowScrolling: "touch" }}
         >
-          <table className="w-full min-w-[900px] border-collapse border border-slate-400 text-center text-[10px]">
-            <thead className="bg-slate-100">
-              <tr>
-                <th className="border border-slate-400 p-1 align-middle">
-                  Sl.
-                  <br />
-                  No.
-                </th>
-                <th className="border border-slate-400 p-1 align-middle">Emp ID</th>
-                <th className="border border-slate-400 p-1 text-left align-middle">
-                  Employee Name
-                </th>
-                <th className="border border-slate-400 p-1 text-left align-middle">Designation</th>
-                <th className="border border-slate-400 p-1 align-middle">DOJ</th>
-                <th className="border border-slate-400 p-1 align-middle" colSpan={dayCount}>
-                  Days
-                </th>
-                <th className="border border-slate-400 p-1 align-middle" rowSpan={2}>
-                  P<br />
-                  Days
-                </th>
-                <th
-                  className="border border-slate-400 p-1 align-middle"
-                  rowSpan={2}
-                  title={woAsPresent ? "Week Off — counted as Present days" : "Week Off — not counted (contract setting off)"}
-                >
-                  WO
-                  <br />
-                  Days
-                </th>
-                <th className="border border-slate-400 p-1 align-middle">
-                  ED
-                  <br />
-                  Days
-                </th>
-                <th className="border border-slate-400 p-1 align-middle" rowSpan={2}>
-                  PH
-                  <br />
-                  Days
-                </th>
-                <th
-                  className="border border-slate-400 p-1 align-middle"
-                  rowSpan={2}
-                  title={woAsPresent ? "Total paid days = P + WO + ED + PH" : "Total paid days = P + ED + PH"}
-                >
-                  Total
-                  <br />
-                  Paid
-                  <br />
-                  Days
-                </th>
-              </tr>
-              <tr className="bg-slate-50">
-                <th className="border border-slate-400 p-1"></th>
-                <th className="border border-slate-400 p-1"></th>
-                <th className="border border-slate-400 p-1"></th>
-                <th className="border border-slate-400 p-1"></th>
-                <th className="border border-slate-400 p-1"></th>
-                {periodCells.map((cell) => {
-                  const isMonthBoundary = cell.dayNum === 1 || cell === periodCells[0];
-                  const isFuture = cell.date > todayStr;
-                  return (
-                    <th
-                      key={cell.date}
-                      className={cn(
-                        "border border-slate-400 p-0.5 text-[9px] font-medium",
-                        isMonthBoundary && "border-l-2 border-l-slate-600",
-                        isFuture && "bg-slate-200 text-slate-400",
-                      )}
-                      style={{ minWidth: 18 }}
-                      title={cell.date + (isFuture ? " (future)" : "")}
-                    >
-                      {isMonthBoundary && (
-                        <div className="text-[7px] font-bold uppercase leading-none text-slate-600">
-                          {MONTH_NAMES[cell.monthIdx]?.slice(0, 3)}
-                        </div>
-                      )}
-                      {cell.dayNum}
-                    </th>
-                  );
-                })}
-                <th className="border border-slate-400 p-1 text-[9px] font-medium">
-                  ED
-                  <br />
-                  Hrs
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr>
-                  <td colSpan={9 + dayCount} className="p-4 text-slate-500">
-                    Loading roster…
-                  </td>
-                </tr>
-              ) : rosterError ? (
-                <tr>
-                  <td colSpan={9 + dayCount} className="p-6 text-red-600">
-                    Failed to load mapped employees for this unit.
-                  </td>
-                </tr>
-              ) : musterRows.length === 0 ? (
-                <tr>
-                  <td colSpan={9 + dayCount} className="p-6 text-slate-500">
-                    No active security guards are mapped to this unit.
-                  </td>
-                </tr>
-              ) : visibleMusterRows.length === 0 ? (
-                <tr>
-                  <td colSpan={9 + dayCount} className="p-6 text-slate-500">
-                    No rows match &ldquo;{musterQuery}&rdquo;.
-                  </td>
-                </tr>
-              ) : (
-                visibleMusterRows.flatMap((mr, idx) => {
-                  const cellBase = "border border-slate-400 align-middle";
-                  const totals = computeTotalsForRow(
-                    mr.key,
-                    Boolean(mr.otOnly) || Boolean(mr.reliever) || phExcluded.has(String(mr.emp.id)),
-                    mr.emp.doj || null,
-                  );
-                  return [
-                    <tr key={mr.key + "-att"} className={cn(offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) ? "bg-red-50 dark:bg-red-500/10" : nameMismatchByCandidate.has(mr.candidateId) ? "bg-amber-50 dark:bg-amber-500/10" : backOfficeBilledIds.has(mr.candidateId) && "bg-sky-50 dark:bg-sky-500/10")}>
-                      <td className={cn(cellBase, "p-1 font-medium", offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-100 dark:bg-red-500/20")} rowSpan={2}>
-                        {idx + 1}
-                      </td>
-                      <td className={cn(cellBase, "p-1", offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-100 dark:bg-red-500/20")} rowSpan={2}>
-                        {mr.emp.employee_code || "—"}
-                      </td>
-                      <td className={cn(cellBase, "p-1 text-left", offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-100 dark:bg-red-500/20")} rowSpan={2}>
-                        <div className="flex items-center gap-1.5">
-                          {mr.vacant ? (
-                            <button
-                              type="button"
-                              disabled={!editable}
-                              onClick={() => {
-                                setMapQuery("");
-                                setMapSlot({
-                                  designationId: mr.designationId,
-                                  designationName: mr.designationName,
-                                });
-                              }}
-                              className="flex items-center gap-1 rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-[11px] italic text-slate-400 transition hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
-                              title={
-                                mr.beyondAgreed
-                                  ? "Agreed deployment is already filled — you can still deploy more (billing is on actuals)"
-                                  : "Search and map an employee to this slot"
-                              }
-                            >
-                              <Search className="h-3 w-3" />
-                              {mr.beyondAgreed ? "Add deployment" : "Unassigned"}
-                            </button>
-                          ) : (
-                            <span className="inline-flex items-center gap-1">
-                              {nameMismatchByCandidate.has(mr.candidateId) ? (
-                                <NameMismatchFlag
-                                  info={nameMismatchByCandidate.get(mr.candidateId)!}
-                                  canClear={editable}
-                                  onClear={clearNameFlag}
-                                  onMove={editable && !invoiceLock ? (to) => movePersonAttendance(mr.candidateId, to) : undefined}
-                                />
-                              ) : null}
-                              <EmployeeSitesPopover
-                                candidateId={mr.candidateId}
-                                unitId={unitId}
-                                month={pinMonth}
-                                fullName={mr.emp.full_name || "—"}
-                              >
-                                <span>{mr.emp.full_name || "—"}</span>
-                              </EmployeeSitesPopover>
-                              {!unitIsNonBillable && (backOfficeBilledIds.has(mr.candidateId) || isNonBillableRoleKey(mr.emp.role_key)) ? (
-                                <span
-                                  className="rounded-full bg-sky-100 px-1.5 py-px text-[10px] font-semibold text-sky-800 print:hidden dark:bg-sky-500/20 dark:text-sky-200"
-                                  title={`Usually ${(mr.emp.role_key || "back-office").replace(/_/g, " ")} — covering as ${mr.designationName}: paid and billed like the others on this role`}
-                                >
-                                  Covering
-                                </span>
-                              ) : null}
-                              {(unitHasBothShifts || desigHasBothShifts(mr.designationId)) &&
-                                (() => {
-                                  const s = parseVariant(mr.variant ?? "0").shift;
-                                  return s ? (
-                                    <span className="rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-semibold text-primary">
-                                      {s}h
-                                    </span>
-                                  ) : null;
-                                })()}
-                            </span>
-                          )}
-
-                          {!mr.vacant && editable && (
-                            <span className="inline-flex items-center gap-0.5 print:hidden">
-                              <button
-                                type="button"
-                                title="Edit this line: designation, 8/12 hours, regular or reliever"
-                                onClick={() => {
-                                  const v = parseVariant(mr.variant);
-                                  setEditLine({
-                                    key: mr.key,
-                                    lineId: mr.lineId ?? null,
-                                    candidateId: mr.candidateId,
-                                    fullName: mr.emp.full_name,
-                                    designationId: mr.designationId,
-                                    variant: mr.variant ?? "0",
-                                  });
-                                  setMapDesig(mr.designationId);
-                                  setMapAs(v.reliever ? "reliever" : "regular");
-                                  setMapShift(normShift(Number(v.shift)));
-                                  setMapSlot({
-                                    designationId: mr.designationId,
-                                    designationName: mr.designationName,
-                                  });
-                                }}
-                                className="rounded-full p-0.5 text-slate-400 hover:text-primary"
-                              >
-                                <Pencil className="h-3 w-3" />
-                              </button>
-                              <button
-                                type="button"
-                                title="Delete this line and its attendance for this period"
-                                onClick={() => void deleteMusterLine(mr)}
-                                className="rounded-full p-0.5 text-slate-400 hover:text-rose-600"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td
-                        className={cn(
-                          cellBase,
-                          "p-1 text-left",
-                          offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-100 font-semibold text-red-800 dark:bg-red-500/20 dark:text-red-200",
-                        )}
-                        rowSpan={2}
-                      >
-                        {offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) ? (
-                          <button
-                            type="button"
-                            className="mr-1 inline-flex items-center rounded-full p-0.5 align-middle text-red-700 hover:bg-red-200"
-                            title={`"${mr.designationName}" is not on this site's contract (contract roles: ${contractDesignations.map((d) => d.designationName).join(", ")}). Add this role to the contract, or switch this person to a contract role. The sheet can't be submitted until then. Click for details.`}
-                            aria-label="Role not on contract - details"
-                            onClick={() =>
-                              setOffContractMsg(
-                                `"${mr.designationName}" is not on this site's contract — the contract only has: ${contractDesignations.map((d) => d.designationName).join(", ")}. Attendance on this line would bill 0, so the sheet can't be submitted or approved. Either add "${mr.designationName}" with its rate to the contract first, or switch this person to one of the contract roles (use "Move" in the red box above the sheet).`,
-                              )
-                            }
-                          >
-                            <Info className="h-3.5 w-3.5" />
-                          </button>
-                        ) : null}
-                        {mr.designationName || "—"}
-                        {mr.reliever && !mr.vacant && (
-                          <span
-                            className="ml-1 font-semibold text-violet-700"
-                            title="Reliever (stand-in) line — tracked as extra duty only"
-                          >
-                            (R)
-                          </span>
-                        )}
-                        {/* Regular / reliever is automatic (most working days in the month); no manual override. */}
-                      </td>
-
-                      <td className={cn(cellBase, "p-1")} rowSpan={2}>
-                        {mr.emp.doj ? new Date(mr.emp.doj).toLocaleDateString("en-GB") : "—"}
-                      </td>
-                      {periodCells.map((cell) => {
-                        const date = cell.date;
-                        const isFuture = date > todayStr;
-                        const beforeDoj = Boolean(mr.emp.doj) && date < mr.emp.doj;
-                        const entry = entryMap.get(`${mr.key}|${date}`);
-                        // Reliever / extra-designation lines are extra-duty only:
-                        // never editable, never an implicit "A".
-                        const edOnlyLine = Boolean(mr.otOnly);
-                        const displayCode =
-                          mr.vacant
-                            ? ""
-                            : edOnlyLine
-                            ? ""
-                            : entry?.code
-                              ? entry.code
-                              : Number(entry?.ot_hours) > 0
-                                ? // Extra-duty-only day (reliever / monthly cap): the hours show in the ED row; no
-                                  // invented code here — "ED" is not an attendance code and it is not an absence.
-                                  ""
-                                : !isFuture && !beforeDoj
-                                  ? "A"
-                                  : "";
-                        const codeMeta = displayCode ? codeMap.get(displayCode) : undefined;
-                        const isImplicitAbsent = !entry?.code && displayCode === "A";
-                        const isSelected = selectedCells.has(`${mr.key}|${date}`);
-                        const isUncertain = !entry?.code && uncertainCells.has(`${mr.key}|${date}`);
-                        const isBlocked = isFuture || beforeDoj || Boolean(mr.vacant) || edOnlyLine;
-                        // Weekly off that the Sunday top-up counts as a Present day: teal W, the total carries it.
-                        const sundayAsP =
-                          !isBlocked &&
-                          (Boolean(sundayCreditByRow.get(mr.key)?.dates.includes(date)) ||
-                            (new Date(`${date}T00:00:00Z`).getUTCDay() === 0 &&
-                              sundayRuleRoles.has(mr.designationId ?? "") &&
-                              String(entry?.code ?? "").trim().toUpperCase() === "P"));
-                        return (
-                          <td
-                            key={`a-${cell.date}`}
-                            className={cn(
-                              cellBase,
-                              "p-0 print:bg-transparent select-none",
-                              isFuture && "bg-slate-100 cursor-not-allowed",
-                              beforeDoj && "bg-slate-50 cursor-not-allowed",
-                              edOnlyLine && "bg-violet-50/60 cursor-not-allowed",
-                              !isBlocked && "cursor-pointer",
-                              isSelected && "ring-2 ring-primary ring-inset",
-                              isUncertain && "ring-2 ring-rose-500 ring-inset bg-rose-50",
-                              sundayAsP && "ring-1 ring-teal-500 ring-inset",
-                            )}
-                            style={{
-                              height: 22,
-                              minWidth: 18,
-                              backgroundColor: isBlocked
-                                ? undefined
-                                : sundayAsP
-                                  ? "#14b8a633"
-                                  : codeMeta?.color
-                                    ? `${codeMeta.color}22`
-                                    : undefined,
-                            }}
-                            title={
-                              sundayAsP
-                                ? "Sunday counted as P (Sunday rule) — included in the total"
-                                : edOnlyLine
-                                ? "Reliever line — extra duty only. Use the ED row below."
-                                : beforeDoj
-                                  ? `Before joining date (${mr.emp.doj})`
-                                  : isFuture
-                                    ? "Future date — cannot mark attendance"
-                                    : isUncertain
-                                      ? "OCR could not read this cell — please mark manually"
-                                      : isImplicitAbsent
-                                        ? "No attendance recorded — treated as Absent"
-                                        : undefined
-                            }
-                            onMouseDown={(e) => {
-                              if (isBlocked) {
-                                e.preventDefault();
-                                return;
-                              }
-                              if (!editable) {
-                                e.preventDefault();
-                                return;
-                              }
-                              e.preventDefault();
-                              const key = `${mr.key}|${date}`;
-                              if (e.ctrlKey || e.metaKey) {
-                                setSelectedCells((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(key)) next.delete(key);
-                                  else next.add(key);
-                                  return next;
-                                });
-                                setSelAnchor({ rowKey: mr.key, date });
-                                return;
-                              }
-                              if (e.shiftKey && selAnchor) {
-                                setSelectedCells(
-                                  buildRect(selAnchor, { rowKey: mr.key, date }, attCellBlocked),
-                                );
-                                return;
-                              }
-                              setSelAnchor({ rowKey: mr.key, date });
-                              setIsDragging(true);
-                              setSelectedCells(new Set([key]));
-                            }}
-                            onMouseEnter={() => {
-                              if (!isDragging || !selAnchor) return;
-                              setSelectedCells(
-                                buildRect(selAnchor, { rowKey: mr.key, date }, attCellBlocked),
-                              );
-                            }}
-                            onClick={(e) => {
-                              if (e.ctrlKey || e.metaKey) e.preventDefault();
-                            }}
-                          >
-                            <div
-                              className={cn(
-                                "h-full w-full px-0 text-[10px] font-semibold leading-none flex items-center justify-center",
-                                isImplicitAbsent && "opacity-60",
-                              )}
-                              style={{ color: sundayAsP ? "#0f766e" : codeMeta?.color }}
-                            >
-                              {displayCode}
-                            </div>
-                          </td>
-                        );
-                      })}
-
-                      <td className={cn(cellBase, "p-1 font-semibold")} rowSpan={2}>
-                        {totals.pDays}
-                      </td>
-                      <td
-                        className={cn(cellBase, "p-1 font-semibold", !woAsPresent && "opacity-50")}
-                        rowSpan={2}
-                        title={woAsPresent ? "Week Off counted as Present (contract setting)" : "Week Off not paid for this contract"}
-                      >
-                        {totals.woDays}
-                      </td>
-                      <td className={cn(cellBase, "p-1 font-semibold")}>{totals.otHours}</td>
-                      <td className={cn(cellBase, "p-1 font-semibold")} rowSpan={2}>
-                        {totals.phDays}
-                      </td>
-                      <td
-                        className={cn(cellBase, "p-1 font-semibold", totals.notCounted > 0 ? "bg-amber-50 dark:bg-amber-500/10" : "")}
-                        rowSpan={2}
-                        title={totals.sundayCredit && !totals.notCounted ? `Includes the weekly off counted as P (teal W): ${(sundayCreditByRow.get(mr.key)?.dates ?? []).join(", ")}` : undefined}
-                      >
-                        {totals.tDays}
-                        {ruleNotesByRow.get(mr.key)?.some((x) => !x.startsWith("OT marked")) ? (
-                          <span
-                            data-rule-note
-                            className="ml-1 inline-flex cursor-help align-middle text-amber-600 dark:text-amber-300"
-                            title={(ruleNotesByRow.get(mr.key) ?? []).join("\n")}
-                            aria-label={(ruleNotesByRow.get(mr.key) ?? []).join(" ")}
-                          >
-                            <CircleAlert className="h-3.5 w-3.5" />
-                          </span>
-                        ) : null}
-                        {totals.notCounted > 0 ? (
-                          <span
-                            className="block text-[10px] font-medium text-amber-700 dark:text-amber-300"
-                            title={`Above the post's working days — paid and billed as Extra Duty (OT): ${(sundayCreditByRow.get(mr.key)?.notCountedDates ?? []).join(", ")}`}
-                          >
-                            {totals.notCounted} as OT
-                          </span>
-                        ) : totals.notCounted < 0 ? (
-                          <span
-                            className="block text-[10px] font-medium text-teal-700 dark:text-teal-300"
-                            title="Extra Duty inside the post's working days — paid and billed as Present days"
-                          >
-                            {-totals.notCounted} OT as P
-                          </span>
-                        ) : null}
-                      </td>
-                    </tr>,
-                    <tr key={mr.key + "-ot"} className={cn(nameMismatchByCandidate.has(mr.candidateId) && !offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-amber-50 dark:bg-amber-500/10")}>
-                      {periodCells.map((cell) => {
-                        const date = cell.date;
-                        const isFuture = date > todayStr;
-                        const beforeDoj = Boolean(mr.emp.doj) && date < mr.emp.doj;
-                        const isBlocked = isFuture || beforeDoj || Boolean(mr.vacant);
-                        const entry = entryMap.get(`${mr.key}|${date}`);
-                        const rowShift = rowShiftHours(mr.key);
-                        const otDaysCell = Number(entry?.ot_hours) || 0;
-                        // Stored value is ED *days*; the grid shows clock hours
-                        // to 2 decimals so 1h 35m reads 1.58, never snapped.
-                        const hrs = Math.round(otDaysCell * rowShift * 100) / 100;
-
-                        const isSelected = otSelectedCells.has(`${mr.key}|${date}`);
-                        return (
-                          <td
-                            key={`o-${cell.date}`}
-                            className={cn(
-                              cellBase,
-                              "p-0 select-none transition-colors",
-                              isFuture && "bg-slate-100 cursor-not-allowed",
-                              beforeDoj && "bg-slate-50 cursor-not-allowed",
-                              !isBlocked && "cursor-pointer",
-                              hrs > 0 && !isBlocked && "bg-amber-50",
-                              isSelected && "ring-2 ring-amber-500 ring-inset bg-amber-100",
-                            )}
-                            style={{ height: 22, minWidth: 18 }}
-                            onMouseDown={(e) => {
-                              if (isBlocked || !editable) {
-                                e.preventDefault();
-                                return;
-                              }
-                              e.preventDefault();
-                              const key = `${mr.key}|${date}`;
-                              if (e.ctrlKey || e.metaKey) {
-                                setOtSelectedCells((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(key)) next.delete(key);
-                                  else next.add(key);
-                                  return next;
-                                });
-                                setOtSelAnchor({ rowKey: mr.key, date });
-                                return;
-                              }
-                              if (e.shiftKey && otSelAnchor) {
-                                setOtSelectedCells(
-                                  buildRect(otSelAnchor, { rowKey: mr.key, date }, otCellBlocked),
-                                );
-                                return;
-                              }
-                              setOtSelAnchor({ rowKey: mr.key, date });
-                              setIsOtDragging(true);
-                              setOtSelectedCells(new Set([key]));
-                            }}
-                            onMouseEnter={() => {
-                              if (!isOtDragging || !otSelAnchor) return;
-                              setOtSelectedCells(
-                                buildRect(otSelAnchor, { rowKey: mr.key, date }, otCellBlocked),
-                              );
-                            }}
-                            onClick={(e) => {
-                              if (e.ctrlKey || e.metaKey) e.preventDefault();
-                            }}
-                            title={
-                              beforeDoj
-                                ? `Before joining date (${mr.emp.doj})`
-                                : isFuture
-                                  ? "Future date — cannot mark extra duty"
-                                  : `ED for ${date}${hrs > 0 ? ` · ${formatEdDuration(hrs)}` : ""}`
-                            }
-                          >
-                            {(() => {
-                              const phEligible =
-                                phEnabled &&
-                                mr.isPrimary &&
-                                !phExcluded.has(String(mr.emp.id)) &&
-                                holidayByDate.has(date) &&
-                                Boolean(entry) &&
-                                (!mr.emp.doj || date >= mr.emp.doj);
-                              const phOffHere = phDayOff.has(`${mr.emp.id}|${date}`);
-                              const showPh = phEligible;
-                              return (
-                                <div className="flex h-full w-full flex-col items-center justify-center leading-none">
-                                  {hrs > 0 && (
-                                    <span className="text-[10px] font-semibold text-amber-700">
-                                      {hrs}
-                                    </span>
-                                  )}
-                                  {showPh && (
-                                    <button
-                                      type="button"
-                                      disabled={!canMark || phDayToggle.isPending}
-                                      title={phOffHere ? "PH is off for this date — tap to add it back" : "Tap to remove PH for this date"}
-                                      onMouseDown={(ev) => ev.stopPropagation()}
-                                      onClick={(ev) => {
-                                        ev.stopPropagation();
-                                        ev.preventDefault();
-                                        phDayToggle.mutate({ candidateId: String(mr.emp.id), date, off: !phOffHere });
-                                      }}
-                                      className={cn(
-                                        "rounded px-0.5 text-[8px] font-bold",
-                                        phOffHere ? "text-muted-foreground line-through opacity-60" : "text-emerald-600",
-                                      )}
-                                    >
-                                      {phMultiplier > 1 ? `PH×${phMultiplier}` : "PH"}
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })()}
-                          </td>
-                        );
-                      })}
-                      <td className={cn(cellBase, "p-1 font-semibold")}>
-                        {Math.round(
-                          totals.otDays *
-                            rowShiftHours(mr.key) *
-                            100,
-                        ) / 100}
-                      </td>
-                    </tr>,
-                  ];
-                })
-              )}
-              {!isLoading &&
-                !rosterError &&
-                visibleMusterRows.length > 0 &&
-                (() => {
-                  const grand = visibleMusterRows.reduce(
-                    (acc, mr) => {
-                      const t = computeTotalsForRow(
-                        mr.key,
-                        Boolean(mr.otOnly) || Boolean(mr.reliever) || phExcluded.has(String(mr.emp.id)),
-                        mr.emp.doj || null,
-                      );
-                      acc.pDays += t.pDays;
-                      acc.woDays += t.woDays;
-                      acc.otHours += t.otHours;
-                      acc.phDays += t.phDays;
-                      acc.tDays += t.tDays;
-                      return acc;
-                    },
-                    { pDays: 0, woDays: 0, otHours: 0, phDays: 0, tDays: 0 },
-                  );
-                  const r2 = (n: number) => Math.round(n * 100) / 100;
-                  return (
-                    <tr className="bg-slate-100 font-bold">
-                      <td className="border border-slate-400 p-1 text-right" colSpan={5 + dayCount}>
-                        Grand Total
-                      </td>
-                      <td className="border border-slate-400 p-1">{r2(grand.pDays)}</td>
-                      <td className={cn("border border-slate-400 p-1", !woAsPresent && "opacity-50")}>{r2(grand.woDays)}</td>
-                      <td className="border border-slate-400 p-1">{roundDutyDays(grand.otHours)}</td>
-                      <td className="border border-slate-400 p-1">{r2(grand.phDays)}</td>
-                      <td className="border border-slate-400 p-1">{roundDutyDays(grand.tDays)}</td>
-                    </tr>
-                  );
-                })()}
-            </tbody>
-          </table>
+          {renderMusterTable(visibleMusterRows, editable)}
         </div>
 
         <div className="mt-3 hidden text-[10px] text-slate-600 sm:block">
@@ -7572,7 +7622,18 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       </div>
 
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
-        <DialogContent className="!max-w-none rounded-t-[24px] px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:!max-w-sm sm:rounded-xl sm:p-6">
+        <DialogContent
+          className="!max-w-none rounded-t-[24px] px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:!max-w-sm sm:rounded-xl sm:p-6"
+          onKeyDown={(e) => {
+            // Keys work here too: P A W(O) H(D) L, Delete clears.
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            const k = e.key.toLowerCase();
+            const code = k === "delete" || k === "backspace" ? "" : MARK_KEYS[k];
+            if (code === undefined || (code && !codes.some((c) => c.code === code))) return;
+            e.preventDefault();
+            void applyCodeToSelection(code);
+          }}
+        >
           <div className="mx-auto h-1 w-10 rounded-full bg-muted-foreground/30 sm:hidden" />
           <DialogHeader className="pt-1 sm:pt-0">
             <DialogTitle>Mark attendance</DialogTitle>

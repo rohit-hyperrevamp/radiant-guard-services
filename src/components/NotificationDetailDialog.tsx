@@ -9,9 +9,12 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { Notification } from "@/lib/notifications";
+import { noticeSummary } from "@/lib/notice-groups";
 
 type Props = {
   notification: Notification | null;
+  /** Several notices of the same step (one per site): listed, each with its own Open. */
+  notifications?: Notification[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onOpenLink?: (link: string) => void;
@@ -19,11 +22,13 @@ type Props = {
 
 export function NotificationDetailDialog({
   notification,
+  notifications,
   open,
   onOpenChange,
   onOpenLink,
 }: Props) {
   const n = notification;
+  const many = (notifications?.length ?? 0) > 1 ? notifications! : null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="dialog-responsive sm:max-w-lg">
@@ -34,7 +39,7 @@ export function NotificationDetailDialog({
             </div>
             <div className="min-w-0 flex-1">
               <DialogTitle className="text-base leading-snug">
-                {n?.title || "Notification"}
+                {many ? `${many.length} × ${noticeSummary(n?.title).head}` : n?.title || "Notification"}
               </DialogTitle>
               {n?.createdAt && (
                 <div className="mt-1 text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -47,14 +52,30 @@ export function NotificationDetailDialog({
           </div>
         </DialogHeader>
 
-        {n?.message && (
+        {many ? (
+          <ul className="max-h-[50dvh] divide-y divide-border overflow-y-auto rounded-lg border border-border">
+            {many.map((x) => (
+              <li key={x.id} className="flex items-center gap-3 p-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium">{noticeSummary(x.title).subject || x.title}</div>
+                  {x.message ? <div className="mt-0.5 text-xs text-muted-foreground">{x.message}</div> : null}
+                </div>
+                {x.link && onOpenLink ? (
+                  <Button size="sm" variant="outline" className="shrink-0" onClick={() => { onOpenLink(x.link); onOpenChange(false); }}>
+                    Open
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : n?.message && (
           <div className="rounded-lg border border-border bg-secondary/40 p-3 text-sm text-foreground/90">
             {n.message}
           </div>
         )}
 
         <DialogFooter className="gap-2 sm:gap-2">
-          {n?.link && onOpenLink && (
+          {!many && n?.link && onOpenLink && (
             <Button
               variant="outline"
               size="sm"

@@ -6,6 +6,7 @@ import {
   Expand,
   ListOrdered,
   Minimize,
+  Plus,
   RotateCcw,
   RotateCw,
   Rows2,
@@ -77,7 +78,8 @@ export function orderLikeCard(rows: CompareSheetRow[], order: string[] | null | 
 /**
  * Full-screen review (owner 23-Dec): the client's attendance card on top, the attendance entered in the
  * system on the right, with the system rows in the same sequence as the card. The card is shown as stored
- * (image with zoom/rotate, or PDF); the right side is read-only and uses the page's own totals. People with
+ * (image with zoom/rotate, or PDF); the bottom is the sheet's own table (`renderGrid`, owner 24-Dec: same two
+ * rows and options as outside) and uses the page's own totals. People with
  * Attendance upload rights can fix the sequence once and save it on the card for every later comparison.
  */
 export function AttendanceCompareDialog({
@@ -92,6 +94,8 @@ export function AttendanceCompareDialog({
   onSetEd,
   sheetTotal,
   onSaveSheetTotal,
+  renderGrid,
+  onAddEmployee,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -109,6 +113,10 @@ export function AttendanceCompareDialog({
   /** Total duties written on the client's sheet (from the scan, or typed here). */
   sheetTotal?: number | null;
   onSaveSheetTotal?: (total: number | null) => Promise<void>;
+  /** The main sheet's own table (Att + ED rows, same pop-ups) for these lines in this order. */
+  renderGrid?: (rowKeys: string[]) => React.ReactNode;
+  /** Opens the sheet's "Add employee" pop-up. */
+  onAddEmployee?: () => void;
 }) {
   const [zoom, setZoom] = useState(1);
   const [turns, setTurns] = useState(0);
@@ -127,6 +135,8 @@ export function AttendanceCompareDialog({
   const [cell, setCell] = useState<{ key: string; date: string } | null>(null);
   const [busyCell, setBusyCell] = useState<string | null>(null);
   const [totalDraft, setTotalDraft] = useState<string | null>(null);
+  // Same two-row table as the sheet; the short list stays for arranging the order and for phones.
+  const mainGrid = Boolean(renderGrid) && !phone && !editing;
   const canEdit = Boolean(onSetCode);
   const leftRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -340,7 +350,9 @@ export function AttendanceCompareDialog({
       </span>
       {canEdit ? (
         <span className="text-[11px] opacity-70 max-sm:hidden">
-          Tap a cell to change it · keys P A W H L, + for Extra Duty, Delete to clear
+          {mainGrid
+            ? "Top row = attendance, bottom row = Extra Duty (OT) hours · click or drag cells to change them"
+            : "Tap a cell to change it · keys P A W H L, + for Extra Duty, Delete to clear"}
         </span>
       ) : null}
     </div>
@@ -519,6 +531,11 @@ export function AttendanceCompareDialog({
                   placeholder="Find ID or name"
                   className="h-8 w-36 rounded-md border border-input bg-background px-2 text-xs max-sm:min-w-0 max-sm:flex-1"
                 />
+                {onAddEmployee && !editing ? (
+                  <Button size="sm" variant="outline" onClick={onAddEmployee}>
+                    <Plus className="mr-1 h-4 w-4" /> Add employee
+                  </Button>
+                ) : null}
                 {onSaveOrder ? (
                   editing ? (
                     <>
@@ -544,6 +561,11 @@ export function AttendanceCompareDialog({
                 ) : null}
               </span>
             </div>
+            {mainGrid ? (
+              <div className="min-h-0 flex-1 overflow-auto" data-lenis-prevent>
+                {open ? renderGrid!(rows.map((r) => r.key)) : null}
+              </div>
+            ) : (
             <div className="min-h-0 flex-1 overflow-auto outline-none" tabIndex={canEdit ? 0 : undefined} onKeyDown={onGridKey}>
               <table className="border-collapse text-[11px] leading-tight">
                 <thead className="sticky top-0 z-10 bg-card">
@@ -672,6 +694,7 @@ export function AttendanceCompareDialog({
                 </tfoot>
               </table>
             </div>
+            )}
           </section>
         </div>
       </DialogContent>

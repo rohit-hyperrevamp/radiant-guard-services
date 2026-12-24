@@ -214,7 +214,7 @@ html[data-mobile-app][data-has-fab] main[data-admin-scroll] {
 .notice-glass {
   position: relative;
   isolation: isolate;
-  border-radius: 22px;
+  border-radius: 16px;
   color: var(--foreground);
   background:
     radial-gradient(120% 140% at 0% 0%, color-mix(in oklab, var(--accent) 16%, transparent) 0%, transparent 55%),
@@ -264,9 +264,9 @@ html[data-mobile-app][data-has-fab] main[data-admin-scroll] {
   position: relative;
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
   color: #fff;
   background: linear-gradient(140deg, var(--accent), color-mix(in oklab, var(--accent) 55%, #06b6d4));
   box-shadow: 0 8px 20px -8px color-mix(in oklab, var(--accent) 80%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.35);
@@ -274,30 +274,17 @@ html[data-mobile-app][data-has-fab] main[data-admin-scroll] {
 .notice-glass__icon::after {
   content: "";
   position: absolute;
-  inset: -4px;
-  border-radius: 17px;
+  inset: -3px;
+  border-radius: 12px;
   border: 2px solid color-mix(in oklab, var(--accent) 45%, transparent);
   animation: notice-ping 1.8s ease-out infinite;
 }
-.notice-glass__open {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  border-radius: 999px;
-  padding: 4px 10px 4px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent);
-  background: color-mix(in oklab, var(--accent) 14%, transparent);
-  transition: background 160ms ease, transform 200ms var(--spring);
-}
-.notice-glass:hover .notice-glass__open { background: color-mix(in oklab, var(--accent) 24%, transparent); transform: translateX(2px); }
 .notice-glass__timer {
   position: absolute;
-  left: 18px;
-  right: 18px;
-  bottom: 8px;
-  height: 3px;
+  left: 12px;
+  right: 12px;
+  bottom: 3px;
+  height: 2px;
   border-radius: 999px;
   overflow: hidden;
   background: color-mix(in oklab, var(--foreground) 8%, transparent);
@@ -312,9 +299,22 @@ html[data-mobile-app][data-has-fab] main[data-admin-scroll] {
   animation: notice-countdown var(--notice-ms, 12000ms) linear forwards;
 }
 .notice-glass[data-paused="true"] .notice-glass__timer > span { animation-play-state: paused; }
+/* The slot closes while its card slides out, so the cards below glide up. */
+.notice-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  margin-bottom: 8px;
+  transition: grid-template-rows 280ms var(--spring), margin-bottom 280ms var(--spring);
+}
+.notice-slot[data-leaving] { grid-template-rows: 0fr; margin-bottom: 0; }
+.notice-slot[data-leaving] > .notice-glass { animation: notice-out 240ms cubic-bezier(0.4, 0, 1, 1) both; }
+@keyframes notice-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateX(110%); }
+}
 @keyframes notice-in {
-  from { opacity: 0; transform: translateX(36px) scale(0.96); filter: blur(6px); }
-  to { opacity: 1; transform: none; filter: none; }
+  from { opacity: 0; transform: translateX(110%); }
+  to { opacity: 1; transform: none; }
 }
 @keyframes notice-ping {
   0% { opacity: 0.9; transform: scale(0.92); }
@@ -323,10 +323,13 @@ html[data-mobile-app][data-has-fab] main[data-admin-scroll] {
 @keyframes notice-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (max-width: 639px) {
   .notice-glass { animation-name: notice-in-top; }
+  .notice-slot[data-leaving] > .notice-glass { animation-name: notice-out-top; }
+  @keyframes notice-out-top { to { opacity: 0; transform: translateY(-24px) scale(0.97); } }
   @keyframes notice-in-top { from { opacity: 0; transform: translateY(-24px) scale(0.97); } to { opacity: 1; transform: none; } }
 }
 @media (prefers-reduced-motion: reduce) {
-  .notice-glass, .notice-glass__icon::after { animation: none; }
+  .notice-glass, .notice-slot[data-leaving] > .notice-glass, .notice-glass__icon::after { animation: none; }
+  .notice-slot { transition: none; }
   .notice-glass__timer > span { animation-duration: var(--notice-ms, 12000ms); }
 }
 
