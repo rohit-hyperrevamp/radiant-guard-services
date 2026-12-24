@@ -18,6 +18,8 @@ export type DutyShortfall = {
   short: boolean;
   /** Period still running: expected is pro-rated. */
   partial: boolean;
+  /** A running period with no duty saved yet: not marked, not a shortfall. */
+  unmarked: boolean;
 };
 
 const dayNum = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / 86400000);
@@ -42,6 +44,7 @@ export function dutyShortfall(
     actual: billed,
     gap,
     pct,
+    unmarked: partial && billed === 0,
     short: pct != null && pct <= -DUTY_SHORT_THRESHOLD,
     partial,
   };

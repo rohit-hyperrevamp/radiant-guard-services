@@ -69,6 +69,7 @@ import { useT } from "@/lib/i18n";
 import { NotificationBell } from "@/components/NotificationBell";
 import { WorkDayCompanion } from "@/components/WorkDayCompanion";
 import { HelpFinder } from "@/components/HelpFinder";
+import { QuickSearch, QuickSearchButton } from "@/components/QuickSearch";
 import { ApprovalCelebrationHost } from "@/components/celebration/ApprovalCelebration";
 import { DutyAlert } from "@/components/duty/DutyAlert";
 import { ImpersonationBanner, ViewAsUserButton } from "@/components/ImpersonationControls";
@@ -756,6 +757,7 @@ function AdminLayout() {
         <TopModulePills groups={visibleGroups} isActive={isActive} isGroupActive={isGroupActive} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {!mobileApp && <WorkDayCompanion mobile={false} />}
+          {!isGuard && <QuickSearchButton wide className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full bg-secondary px-3 text-[13px] text-foreground transition hover:bg-secondary/70" />}
           {(isSuperAdmin || roleKey === "leadership") && (
             <ViewAsUserButton className="relative inline-grid h-11 w-11 shrink-0 place-items-center rounded-full bg-secondary text-foreground transition hover:bg-secondary/70" />
           )}
@@ -941,6 +943,7 @@ function AdminLayout() {
             trailing={
               <>
                 <WorkDayCompanion mobile />
+                {!isGuard && <QuickSearchButton className="grid h-12 w-12 shrink-0 place-items-center rounded-full text-foreground outline-none transition-colors hover:bg-secondary active:bg-secondary focus-visible:ring-2 focus-visible:ring-ring" />}
                 {(isSuperAdmin || roleKey === "leadership") && (
                   <ViewAsUserButton className="grid h-12 w-12 shrink-0 place-items-center rounded-full text-foreground outline-none transition-colors hover:bg-secondary active:bg-secondary focus-visible:ring-2 focus-visible:ring-ring" />
                 )}
@@ -996,6 +999,7 @@ function AdminLayout() {
       {isReady && user && !permsLoading ? <NotificationSlideIn /> : null}
       {isReady && user && !permsLoading ? <DutyAlert /> : null}
       {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} inMenu={mobileApp} /> : null}
+      {isReady && user && !permsLoading && !isGuard ? <QuickSearch groups={visibleGroups} /> : null}
       <ApprovalCelebrationHost />
 
       {/* Phone / native: Material navigation bar + "More" sheet + FAB */}

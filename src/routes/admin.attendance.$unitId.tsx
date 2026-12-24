@@ -1,3 +1,4 @@
+import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { codesWithPhValue, topUpBaseFor, topUpWithRoles, type TopUpCode, type TopUpEntry, type TopUpRole } from "@/lib/weekly-off-top-up";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { isDutyHours, normShift } from "@/lib/shift-resources";
@@ -5584,6 +5585,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           }
         }
       `}</style>
+      <PeriodStepBar unitId={unitId} start={periodStart} end={periodEnd} current="attendance" />
       <div className="mobile-glass-surface rounded-xl border border-border/60 bg-card/80 p-2.5 shadow-sm sm:rounded-2xl sm:p-4 print:hidden">
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:flex-wrap sm:justify-between">
           <Link

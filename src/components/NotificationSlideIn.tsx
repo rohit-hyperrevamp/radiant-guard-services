@@ -15,6 +15,7 @@ import { shouldRedirect } from "@/lib/notification-routing";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { NotificationDetailDialog } from "@/components/NotificationDetailDialog";
 import { markReadInCache } from "@/components/NotificationTabs";
+import { groupNotices } from "@/lib/notice-groups";
 
 const NQK = ["notifications", "mine"] as const;
 const SHOWN_KEY = "radiant.notifications.slid";
@@ -49,9 +50,11 @@ export function NotificationSlideIn() {
     const fresh = items.filter((n) => !n.readAt && !seen.current!.has(n.id) && new Date(n.createdAt).getTime() >= since);
     for (const n of items) seen.current.add(n.id);
     saveShown(seen.current);
-    if (fresh.length) setCards((c) => [...fresh, ...c].slice(0, MAX));
+    if (fresh.length) setCards((c) => groupNotices([...fresh, ...c]).slice(0, MAX).flatMap((g) => g.items));
   }, [items]);
 
+  const groups = groupNotices(cards).slice(0, MAX);
+  const dismissAll = (list: Notification[]) => { const ids = new Set(list.map((x) => x.id)); setCards((c) => c.filter((x) => !ids.has(x.id))); };
   const dismiss = (id: string) => setCards((c) => c.filter((x) => x.id !== id));
   const open = async (n: Notification) => {
     dismiss(n.id);
@@ -69,7 +72,11 @@ export function NotificationSlideIn() {
       {cards.length > 0 && createPortal(
         <div className="pointer-events-none fixed inset-x-3 top-3 z-[130] flex flex-col items-end gap-3 sm:inset-x-auto sm:right-5 sm:top-[92px] sm:w-[min(24rem,calc(100vw-2rem))]"
           aria-live="polite" data-notification-slide-ins>
-          {cards.map((n) => <SlideCard key={n.id} n={n} onOpen={() => void open(n)} onClose={() => dismiss(n.id)} />)}
+          {groups.map((g) => (
+            <SlideCard key={g.key} n={g.first} count={g.items.length}
+              onOpen={() => { if (g.items.length > 1) { dismissAll(g.items); router.history.push("/admin/notifications"); } else void open(g.first); }}
+              onClose={() => dismissAll(g.items)} />
+          ))}
         </div>,
         document.body,
       )}
@@ -79,7 +86,7 @@ export function NotificationSlideIn() {
   );
 }
 
-function SlideCard({ n, onOpen, onClose }: { n: Notification; onOpen: () => void; onClose: () => void }) {
+function SlideCard({ n, count, onOpen, onClose }: { n: Notification; count: number; onOpen: () => void; onClose: () => void }) {
   const [paused, setPaused] = useState(false);
   const close = useRef(onClose);
   close.current = onClose;
@@ -98,11 +105,11 @@ function SlideCard({ n, onOpen, onClose }: { n: Notification; onOpen: () => void
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-accent">
             <span className="h-1.5 w-1.5 rounded-full bg-accent shadow-[0_0_8px_var(--accent)]" aria-hidden />
-            New notification{ago ? <span className="font-medium normal-case tracking-normal text-muted-foreground">· {ago}</span> : null}
+            {count > 1 ? `${count} new notifications` : "New notification"}{ago ? <span className="font-medium normal-case tracking-normal text-muted-foreground">· {ago}</span> : null}
           </span>
           <span className="mt-1 block text-[15px] font-semibold leading-snug">{n.title || "Notification"}</span>
           {n.message ? <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-muted-foreground">{n.message}</span> : null}
-          <span className="notice-glass__open mt-2.5">Open <ChevronRight className="h-3.5 w-3.5" /></span>
+          <span className="notice-glass__open mt-2.5">{count > 1 ? `See all ${count}` : "Open"} <ChevronRight className="h-3.5 w-3.5" /></span>
         </span>
       </button>
       <button type="button" aria-label="Dismiss" onClick={onClose}

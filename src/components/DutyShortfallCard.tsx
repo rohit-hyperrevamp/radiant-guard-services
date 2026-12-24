@@ -47,9 +47,9 @@ export function DutyShortfallCard({
       }))
       .filter((x): x is { r: DutyShortfallRow; s: NonNullable<typeof x.s> } => !!x.s);
     // A running period with nothing marked yet is "not marked", not a 100% shortfall.
-    const notMarked = list.filter((x) => x.s.partial && x.s.actual === 0);
+    const notMarked = list.filter((x) => x.s.unmarked);
     const shortList = list
-      .filter((x) => x.s.short && !(x.s.partial && x.s.actual === 0))
+      .filter((x) => x.s.short && !x.s.unmarked)
       .sort((a, b) => (a.s.pct ?? 0) - (b.s.pct ?? 0));
     return {
       short: shortList,

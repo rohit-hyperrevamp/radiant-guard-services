@@ -1646,15 +1646,19 @@ export function FinanceCharter({
                       title={`Actual vs standard: ${Math.round(r.duty.actual)} of ${Math.round(r.duty.expected)} duties${r.duty.partial ? " (so far this period)" : ""} — click for the breakdown`}
                       className={cn(
                         "mr-2 hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold tabular-nums sm:inline-flex",
-                        r.duty.short
+                        r.duty.unmarked
+                          ? "border-border bg-muted/40 text-muted-foreground"
+                          : r.duty.short
                           ? "border-destructive/40 bg-destructive/10 text-destructive"
                           : (r.duty.pct ?? 0) < 0
                             ? "border-amber-500/40 bg-amber-500/10 text-amber-600"
                             : "border-emerald-500/40 bg-emerald-500/10 text-emerald-600",
                       )}
                     >
+                      {r.duty.unmarked ? "Duties not marked yet" : <>
                       {Math.round(r.duty.actual).toLocaleString("en-IN")}/{Math.round(r.duty.expected).toLocaleString("en-IN")} duties
                       {r.duty.pct != null && <span className="font-normal">{r.duty.pct >= 0 ? "+" : "−"}{Math.abs(Math.round(r.duty.pct * 100))}%</span>}
+                      </>}
                     </button>
                   )}
                   <Button

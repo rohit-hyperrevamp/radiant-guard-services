@@ -1530,7 +1530,6 @@ function DashboardPage() {
           </div>
 
           {teamOverview && <TeamOverview team={teamOverview} stages={data ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} />}
-          {!opsFocus && can("invoice") && (canSeeCommercial || canAction("invoice", "finalise", "edit")) && canWidget("invoice_payments") && <LazyMount minHeight={260}><InvoicePaymentBoard /></LazyMount>}
           {!opsFocus && !teamOverview && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}
@@ -1551,6 +1550,7 @@ function DashboardPage() {
           )}
           {/* Pending sits mid-page, right under the overview bento — never above it. */}
           <MyPendingAndInterviews />
+          {!opsFocus && can("invoice") && (canSeeCommercial || canAction("invoice", "finalise", "edit")) && canWidget("invoice_payments") && <LazyMount minHeight={260}><InvoicePaymentBoard /></LazyMount>}
           {canWidget("pending_approvals") && (
             <PendingTracker hideWhenEmpty limit={4}
               title={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? "Waiting across the company" : "Waiting on people"} />

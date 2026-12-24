@@ -1,3 +1,4 @@
+import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { allocateInvoicePresent, invoiceCapPool, invoicePresentLimit, invoicePoolStrength } from "@/lib/invoice-present-cap";
 import { unitPartyName } from "@/lib/unit-alias";
@@ -1133,6 +1134,7 @@ function PayrollUnitPage() {
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
+      <PeriodStepBar unitId={unitId} start={start} end={end} current="invoice" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/admin/invoice"

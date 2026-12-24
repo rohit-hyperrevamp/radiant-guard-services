@@ -19,6 +19,11 @@ describe("duty-shortfall", () => {
     expect(s.expected).toBe(50);
     expect(s.short).toBe(false);
   });
+  it("a running period with nothing saved is not marked yet, a closed one is short", () => {
+    expect(dutyShortfall(300, 0, p, "2026-09-30")!.unmarked).toBe(true);
+    expect(dutyShortfall(300, 0, p, "2026-11-10")!.unmarked).toBe(false);
+    expect(dutyShortfall(300, 0, p, "2026-11-10")!.short).toBe(true);
+  });
   it("no standard or no data = nothing to show", () => {
     expect(dutyShortfall(0, 10, p, "2026-11-10")).toBeNull();
     expect(dutyShortfall(undefined, 10, p, "2026-11-10")).toBeNull();
