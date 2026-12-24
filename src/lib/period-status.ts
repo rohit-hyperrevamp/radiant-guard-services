@@ -327,6 +327,24 @@ export function realtimeKeyMatches(queryKey: readonly unknown[], targets: Realti
   return targets.some((t) => t !== "all" && text.includes(t.unitId) && (!hasDates || !t.month || text.includes(t.month)));
 }
 
+/** Same value as FINAL_INVOICE_QK (final-invoice.ts), kept here so this module stays light. */
+export const FINAL_INVOICE_KEY_ROOT = "final-invoices";
+
+/**
+ * A final invoice generated or reopened changes only the stage and the invoice number, never the
+ * amounts (money is always live), so only those two reads refresh. A reopen (delete) carries no
+ * site, so its target is "all"; that is still one batched refresh of the open page's own reads.
+ */
+export function invoiceChangeKeyMatches(queryKey: readonly unknown[], targets: RealtimeTarget[]): boolean {
+  const head = queryKey[0];
+  if (head === PERIOD_STATUS_QK) return realtimeKeyMatches(queryKey, targets);
+  if (head !== FINAL_INVOICE_KEY_ROOT) return false;
+  // This key's dates are a from/to range, not the invoice's own month: match on the site alone.
+  if (targets.some((t) => t === "all")) return true;
+  const text = JSON.stringify(queryKey);
+  return targets.some((t) => t !== "all" && text.includes(t.unitId));
+}
+
 /**
  * Live wiring: a sheet transition or payroll-run change refreshes the
  * attendance / payroll / invoice surfaces showing that unit and month. Changes
@@ -340,18 +358,27 @@ export function useAttendanceMoneyRealtime(onTargets?: (targets: RealtimeTarget[
   onTargetsRef.current = onTargets;
   useEffect(() => {
     let pending: RealtimeTarget[] = [];
+    let pendingInvoices: RealtimeTarget[] = [];
     const flush = () => {
       timerRef.current = null;
       const targets = pending;
+      const invoices = pendingInvoices;
       pending = [];
+      pendingInvoices = [];
+      if (invoices.length) void qc.invalidateQueries({ predicate: (query) => invoiceChangeKeyMatches(query.queryKey, invoices) });
       if (!targets.length) return;
       void qc.invalidateQueries({ predicate: (query) => realtimeKeyMatches(query.queryKey, targets) });
       onTargetsRef.current?.(targets);
     };
+    // Max-wait batching: the first change starts the window; later ones join it.
+    const startWindow = () => { if (!timerRef.current) timerRef.current = setTimeout(flush, REALTIME_REFRESH_MS); };
     const onChange = (payload: { new?: unknown; old?: unknown }) => {
       pending.push(realtimeTargetOf(payload));
-      // Max-wait batching: the first change starts the window; later ones join it.
-      if (!timerRef.current) timerRef.current = setTimeout(flush, REALTIME_REFRESH_MS);
+      startWindow();
+    };
+    const onInvoiceChange = (payload: { new?: unknown; old?: unknown }) => {
+      pendingInvoices.push(realtimeTargetOf(payload));
+      startWindow();
     };
 
     // Only status changes (sheet submitted/approved, payroll run updated) refresh
@@ -362,6 +389,7 @@ export function useAttendanceMoneyRealtime(onTargets?: (targets: RealtimeTarget[
       .channel("attendance-money-live")
       .on("postgres_changes", { event: "*", schema: "public", table: "attendance_sheets" }, onChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "payroll_runs" }, onChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "final_invoice_units" }, onInvoiceChange)
       .subscribe();
 
     return () => {
