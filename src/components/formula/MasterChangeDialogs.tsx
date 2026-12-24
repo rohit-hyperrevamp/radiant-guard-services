@@ -9,6 +9,7 @@
 //    invoiced / payroll processed / pending rate) shown with the reason. Applying writes dated
 //    rate revisions in one database transaction (apply_master_formula_change).
 
+import { matchesSearch } from "@/lib/search-match";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, Copy, Loader2, Lock, Search, Sparkles, Users } from "lucide-react";
@@ -188,7 +189,7 @@ export function ApplyToContractsDialog({
 
   const visible = changing.filter((r) => {
     const s = q.trim().toLowerCase();
-    return !s || `${r.u.unitCode} ${r.u.unitName} ${r.u.designation} ${r.u.contractCode}`.toLowerCase().includes(s);
+    return matchesSearch(s, [r.u.unitCode, r.u.unitName, r.u.designation, r.u.contractCode]);
   });
   const chosen = changing.filter((r) => selected.has(rid(r)) && !blockOf(rid(r)));
   const chosenSites = new Set(chosen.map((r) => r.u.unitId)).size;

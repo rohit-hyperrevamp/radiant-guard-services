@@ -2,7 +2,7 @@ import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { DataPagination, usePagination } from "@/components/DataPagination";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { BadgeCheck, Download, Edit2, Plus, Search, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateReference } from "@/lib/reference-data";
@@ -153,11 +153,12 @@ function DesignationManagerPage() {
   const [editing, setEditing] = useState<Designation | null>(null);
   const [deleting, setDeleting] = useState<Designation | null>(null);
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return items;
     return rankBySearch(items, q, (i) => [i.name, i.code]);
-  }, [items, query]);
+  }, [items, deferredQuery]);
 
   const pg = usePagination(filtered);
 

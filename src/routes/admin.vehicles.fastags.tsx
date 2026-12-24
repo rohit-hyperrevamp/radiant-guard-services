@@ -1,7 +1,7 @@
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Download, Edit2, Plus, Radio, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -205,8 +205,9 @@ function FastTagManagerPage() {
     return { total: items.length, active, inactive, expired, low };
   }, [items, today]);
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return items.filter((i) => {
       if (bankFilter !== "all" && i.bank_name !== bankFilter) return false;
       if (statusFilter !== "all" && i.status !== statusFilter) return false;
@@ -216,7 +217,7 @@ function FastTagManagerPage() {
         matchesSearch(q, [i.fastag_number, i.bank_name, i.account_number, v?.vehicle_number])
       );
     });
-  }, [items, query, vMap, bankFilter, statusFilter]);
+  }, [items, deferredQuery, vMap, bankFilter, statusFilter]);
 
   const sort = useSort<"vehicle" | "fastag" | "bank" | "balance" | "expires" | "status" | "enabled">({ key: "vehicle", dir: "asc" });
   const sortedItems = useMemo(() => sortRows(filtered, sort.sort, (i, k) => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Building2, ChevronLeft, ChevronRight, MapPinned, Search } from "lucide-react";
@@ -156,17 +156,18 @@ export function OperationsClientLocations({ data }: { data?: OperationsOverviewD
   const [page, setPage] = useState(0);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
+  const deferredSearch = useDeferredValue(search);
   const rows = useMemo(() => {
     const groups = new Map<string, number>();
     for (const item of data?.locations ?? []) {
       const key = mode === "city" ? item.city : item.state;
       groups.set(key, (groups.get(key) ?? 0) + 1);
     }
-    const tokens = search.trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const tokens = deferredSearch.trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
     return Array.from(groups, ([label, count]) => ({ label, count }))
       .filter((row) => tokens.length === 0 || tokens.every((t) => row.label.toLowerCase().includes(t)))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [data, mode, search]);
+  }, [data, mode, deferredSearch]);
 
   const groupClients = useMemo(() => {
     if (!openGroup) return [];

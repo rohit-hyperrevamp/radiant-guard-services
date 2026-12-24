@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Building2, CalendarCheck, ChevronRight, Loader2, ScanLine, Search } from "lucide-react";
@@ -54,9 +54,10 @@ export function SiteAttendanceShortcuts() {
     },
   });
 
+  const deferredQ = useDeferredValue(q);
   const sites = useMemo(
-    () => rankBySearch(sitesQ.data ?? [], q, (s) => [s.code, s.name, s.location]),
-    [sitesQ.data, q],
+    () => rankBySearch(sitesQ.data ?? [], deferredQ, (s) => [s.code, s.name, s.location]),
+    [sitesQ.data, deferredQ],
   );
   const count = sitesQ.data?.length ?? 0;
 

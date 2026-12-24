@@ -1,6 +1,6 @@
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import {
   Activity,
   CalendarRange,
@@ -159,11 +159,12 @@ function SystemLogsPage() {
     [logs],
   );
 
+  const deferredText = useDeferredValue(text);
   const filtered = useMemo(() => {
-    const t = text.trim().toLowerCase();
+    const t = deferredText.trim().toLowerCase();
     if (!t) return logs;
     return rankBySearch(logs, t, (l) => [l.module, l.action, l.entity_label, l.actor_name, l.entity_type, l.user_phone, l.ip_address, l.error_message]);
-  }, [logs, text]);
+  }, [logs, deferredText]);
 
   const pg = usePagination(filtered);
 

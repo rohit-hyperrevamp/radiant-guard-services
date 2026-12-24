@@ -1,5 +1,6 @@
+import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Fragment, useMemo, useState } from "react";
+import { useDeferredValue, Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { complianceMonthQuery, complianceDirectory } from "@/lib/compliance-month";
 import { fetchAllPages } from "@/lib/supabase-batch";
@@ -195,15 +196,16 @@ function LwfRegisterPage() {
 
   const freqOf = (st: string) => frequencyLabel(masterByState.get(norm(st))?.frequency);
 
+  const deferredQ = useDeferredValue(q);
   const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = deferredQ.trim().toLowerCase();
     return all.filter((r) => {
       if (state !== "all" && r.state !== state) return false;
       if (freq !== "all" && freqOf(r.state) !== freq) return false;
       if (!needle) return true;
-      return `${r.name} ${r.code} ${r.unit}`.toLowerCase().includes(needle);
+      return matchesSearch(needle, [r.name, r.code, r.unit]);
     });
-  }, [all, state, freq, q, masterByState]);
+  }, [all, state, freq, deferredQ, masterByState]);
 
   const frequencies = useMemo(
     () => Array.from(new Set(states.map(freqOf).filter((f) => f !== "—"))).sort(),

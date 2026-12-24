@@ -1,6 +1,7 @@
+import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Download, Edit2, Plus, Search, Trash2, CalendarRange } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -153,11 +154,12 @@ function PayrollManagerPage() {
   const [editing, setEditing] = useState<PayrollWindow | null>(null);
   const [deleting, setDeleting] = useState<PayrollWindow | null>(null);
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return items;
-    return items.filter((i) => windowLabel(i).toLowerCase().includes(q));
-  }, [items, query]);
+    return items.filter((i) => matchesSearch(q, [windowLabel(i)]));
+  }, [items, deferredQuery]);
 
   const pg = usePagination(filtered);
 

@@ -1,5 +1,6 @@
+import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Fragment, useMemo, useState } from "react";
+import { useDeferredValue, Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { complianceMonthQuery, complianceDirectory } from "@/lib/compliance-month";
 import { fetchAllPages } from "@/lib/supabase-batch";
@@ -201,15 +202,16 @@ function PtRegisterPage() {
   // Only states that actually appear in this month's records.
   const states = useMemo(() => Array.from(new Set(all.map((r) => r.state))).sort(), [all]);
 
+  const deferredQ = useDeferredValue(q);
   const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = deferredQ.trim().toLowerCase();
     return all.filter((r) => {
       if (state !== "all" && r.state !== state) return false;
       if (gender !== "all" && r.gender !== gender) return false;
       if (!needle) return true;
-      return `${r.name} ${r.code} ${r.unit}`.toLowerCase().includes(needle);
+      return matchesSearch(needle, [r.name, r.code, r.unit]);
     });
-  }, [all, state, gender, q]);
+  }, [all, state, gender, deferredQ]);
 
   const total = rows.reduce((s, r) => s + r.amount, 0);
 

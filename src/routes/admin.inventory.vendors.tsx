@@ -1,7 +1,7 @@
 import { rankBySearch } from "@/lib/search-match";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Download, Edit2, Plus, Search, Trash2, ShoppingBag, Package, Truck, CheckCircle2, MapPin } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -133,11 +133,12 @@ function VendorsPage() {
   }, [capsQ.data]);
 
   const [statusTab, setStatusTab] = useSessionState<"enabled" | "disabled" | "all">("admin.inventory.vendors:status", "enabled");
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     const list = statusTab === "all" ? vendors : vendors.filter((v) => v.enabled === (statusTab === "enabled"));
     return rankBySearch(list, q, (v) => [v.name, v.vendor_code, v.gstin, v.phone, v.state, v.city], (v) => (v.enabled ? 0 : 1));
-  }, [vendors, query, statusTab]);
+  }, [vendors, deferredQuery, statusTab]);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: QK });
   const validate = (p: Payload) => {

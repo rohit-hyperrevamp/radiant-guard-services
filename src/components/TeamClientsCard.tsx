@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/lib/search-match";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -176,7 +177,7 @@ export function TeamClientsCard() {
   const needle = q.trim().toLowerCase();
   const shown = sites
     .filter((s) => !selectedIds || selectedIds.has(s.id))
-    .filter((s) => !needle || `${s.code} ${s.name} ${s.org}`.toLowerCase().includes(needle));
+    .filter((s) => matchesSearch(needle, [s.code, s.name, s.org]));
   const PAGE = 10;
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const cur = Math.min(page, pages - 1);

@@ -1,7 +1,7 @@
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Download, Edit2, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -164,8 +164,9 @@ function InsuranceManagerPage() {
   const in60Date = new Date(); in60Date.setDate(in60Date.getDate() + 60);
   const in60 = in60Date.toISOString().slice(0, 10);
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return items.filter((i) => {
       if (insurerFilter !== "all" && i.insurance_company !== insurerFilter) return false;
       if (q) {
@@ -184,7 +185,7 @@ function InsuranceManagerPage() {
       if (status === "active") return !isExpired;
       return true;
     });
-  }, [items, query, vMap, status, today, in60, insurerFilter]);
+  }, [items, deferredQuery, vMap, status, today, in60, insurerFilter]);
 
   const sort = useSort<"vehicle" | "insurer" | "policy" | "from" | "till" | "enabled">({ key: "till", dir: "asc" });
   const sortedItems = useMemo(() => sortRows(filtered, sort.sort, (i, k) => {

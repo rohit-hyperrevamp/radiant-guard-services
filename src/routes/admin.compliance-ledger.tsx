@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useDeferredValue, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Landmark } from "lucide-react";
 import { ComplianceAccessGate } from "@/components/ComplianceAccessGate";
@@ -100,8 +100,10 @@ function Ledger() {
       });
     },
   });
-  const rows = (query.data ?? []).filter((r) =>
-    matchesSearch(search, [r.code, r.employee, r.unit, r.name]),
+  const deferredSearch = useDeferredValue(search);
+  const rows = useMemo(
+    () => (query.data ?? []).filter((r) => matchesSearch(deferredSearch, [r.code, r.employee, r.unit, r.name])),
+    [query.data, deferredSearch],
   );
   const allowed =
     !permissionsLoading && canExport("compliance") && !query.isLoading && !query.isError;

@@ -1,5 +1,6 @@
+import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileSpreadsheet, Edit2, Eye, Plus, Search, Trash2, Upload, Table2 } from "lucide-react";
 import { toast } from "sonner";
@@ -165,14 +166,15 @@ function MisManagerPage() {
     [customers],
   );
 
+  const deferredQ = useDeferredValue(q);
   const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = deferredQ.trim().toLowerCase();
     if (!needle) return templates;
     return templates.filter((t) => {
       const c = customerById.get(t.customer_id);
-      return [t.name, c?.name, c?.code].some((v) => String(v ?? "").toLowerCase().includes(needle));
+      return matchesSearch(needle, [t.name, c?.name, c?.code]);
     });
-  }, [templates, q, customerById]);
+  }, [templates, deferredQ, customerById]);
 
   const pager = usePagination(filtered);
   const pageRows = pager.pageRows;
@@ -692,11 +694,12 @@ function MisUnitValuesDialog({
 
   const units = unitsQ.data ?? [];
   const saved = valuesQ.data ?? {};
+  const deferredQ = useDeferredValue(q);
   const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = deferredQ.trim().toLowerCase();
     if (!needle) return units;
-    return units.filter((u) => [u.name, u.code].some((v) => String(v ?? "").toLowerCase().includes(needle)));
-  }, [units, q]);
+    return units.filter((u) => matchesSearch(needle, [u.name, u.code]));
+  }, [units, deferredQ]);
   const pager = usePagination(filtered);
   const pageRows = pager.pageRows;
 

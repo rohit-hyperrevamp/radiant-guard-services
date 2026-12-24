@@ -2,7 +2,7 @@ import { StripedProgress, StripedSplitBar } from "@/components/charts/ReferenceB
 import { financeProfit, financeLossReason, financeSummaryAmount } from "@/lib/finance-totals";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { TileNumber } from "@/components/TileNumber";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -419,11 +419,12 @@ function CharterDialog({
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return rows;
     return rankBySearch(rows, q, (r) => [r.unit_name, r.customer_name, r.unit_code]);
-  }, [query, rows]);
+  }, [deferredQuery, rows]);
 
   const paged = usePaged(filtered, `${query}|${rows.length}`);
 
@@ -786,8 +787,9 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
     };
   }, [scopedRows]);
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     const list = q
       ? rankBySearch(scopedRows, q, (r) => [r.unit_name, r.customer_name, r.unit_code])
       : scopedRows;
@@ -802,7 +804,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
       if (a.totals_pending) return 0;
       return dir * (val(a) - val(b)) || unitProfit(b) - unitProfit(a);
     });
-  }, [scopedRows, query, marginSort]);
+  }, [scopedRows, deferredQuery, marginSort]);
 
   const paged = usePaged(
     filtered,

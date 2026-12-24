@@ -1,6 +1,6 @@
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Phone, Search, X } from "lucide-react";
 import { PageHeader, PageStat } from "@/components/PageHeader";
@@ -146,17 +146,15 @@ function MyReporteesPage() {
 
   const rows = data?.rows ?? [];
   const units = data?.units ?? [];
+  const deferredQ = useDeferredValue(q);
   const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = deferredQ.trim().toLowerCase();
     return rows.filter((r) => {
       if (unitFilter !== "all" && !r.placements.some((p) => p.unitId === unitFilter)) return false;
       if (!needle) return true;
-      return (
-        matchesSearch(needle, [r.name, r.code]) ||
-        (r.mobile ?? "").includes(needle)
-      );
+      return matchesSearch(needle, [r.name, r.code, r.mobile]);
     });
-  }, [rows, q, unitFilter]);
+  }, [rows, deferredQ, unitFilter]);
 
   const primaryCount = rows.filter((r) => r.placements.some((p) => p.isPrimary)).length;
 

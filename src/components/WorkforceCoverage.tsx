@@ -1,6 +1,6 @@
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { TileNumber } from "@/components/TileNumber";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ChevronDown,
@@ -437,11 +437,12 @@ function DeploymentCharterDialog({
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return rows;
     return rankBySearch(rows, q, (r) => [r.unitName, r.orgName, r.contractCode]);
-  }, [query, rows]);
+  }, [deferredQuery, rows]);
 
   const paged = usePaged(filtered, `${query}|${rows.length}`);
 

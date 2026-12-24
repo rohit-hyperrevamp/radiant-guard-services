@@ -1,7 +1,7 @@
 import { matchesSearch } from "@/lib/search-match";
 import { evaluateExpression, validateExpression } from "@/lib/formula-engine";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { TrendingUp, Download, Edit2, Plus, Search, Trash2, ChevronLeft, ChevronsUpDown, Check } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -177,8 +177,9 @@ function AdditionList() {
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | Status>("active");
 
+  const deferredQ = useDeferredValue(q);
   const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = deferredQ.trim().toLowerCase();
     return items.filter((i) => {
       if (statusFilter !== "all" && i.status !== statusFilter) return false;
       if (!s) return true;
@@ -188,7 +189,7 @@ function AdditionList() {
         matchesSearch(s, [i.addition_name, emp?.full_name, emp?.employee_code, type?.name])
       );
     });
-  }, [items, q, statusFilter, empMap, typeMap]);
+  }, [items, deferredQ, statusFilter, empMap, typeMap]);
 
   const deleteMut = useMutation({
     mutationFn: async (id: string) => {
@@ -396,18 +397,17 @@ function EmployeeMultiCombobox({
     }
     return `${value.length} employees selected`;
   }, [value, employees, placeholder]);
+  const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     const sel = employees.filter((e) => value.includes(e.id));
     if (!q) return [...sel, ...employees.filter((e) => !value.includes(e.id)).slice(0, 200)];
     const exact = employees.filter((e) => e.employee_code.toLowerCase() === q);
     const rest = employees.filter((e) =>
-      e.employee_code.toLowerCase() !== q && (
-      matchesSearch(q, [e.full_name, e.employee_code]) ||
-      (e.mobile && e.mobile.includes(q)))
+      e.employee_code.toLowerCase() !== q && matchesSearch(q, [e.full_name, e.employee_code, e.mobile])
     );
     return [...exact, ...rest].slice(0, 200);
-  }, [employees, search, value]);
+  }, [employees, deferredSearch, value]);
   const toggle = (id: string) => {
     const next = new Set(value);
     if (next.has(id)) next.delete(id); else next.add(id);

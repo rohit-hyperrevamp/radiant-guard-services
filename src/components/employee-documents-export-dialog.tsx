@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { matchesSearch } from "@/lib/search-match";
+import { useDeferredValue, useMemo, useState } from "react";
 import { jsPDF } from "jspdf";
 import radiantLogo from "@/assets/radiant-logo-v2.png";
 
@@ -181,8 +182,9 @@ export function EmployeeDocumentsExportDialog({
     [units, organization],
   );
 
+  const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return people.filter((p) => {
       if (role !== ALL && (p.role_key ?? "") !== role) return false;
       if (designation !== ALL && (p.designation_id ?? "") !== designation) return false;
@@ -194,13 +196,10 @@ export function EmployeeDocumentsExportDialog({
         if (statusFilter === "active" && !active) return false;
         if (statusFilter === "inactive" && active) return false;
       }
-      if (q) {
-        const hay = `${p.full_name ?? ""} ${p.employee_code ?? ""} ${p.candidate_code ?? ""} ${p.mobile ?? ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (!matchesSearch(q, [p.full_name, p.employee_code, p.candidate_code, p.mobile])) return false;
       return true;
     });
-  }, [people, role, designation, unit, organization, manager, statusFilter, search, organizationOfUnit]);
+  }, [people, role, designation, unit, organization, manager, statusFilter, deferredSearch, organizationOfUnit]);
 
 
   const selectedIds = useMemo(() => filtered.filter((p) => selected[p.id]).map((p) => p.id), [filtered, selected]);

@@ -1,5 +1,6 @@
+import { matchesSearch } from "@/lib/search-match";
 import { ReopenRequest } from "@/components/ReopenRequest";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowLeft, Boxes, CheckCircle2, RotateCcw, ChevronRight, Download, Eye, FileSpreadsheet, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -889,14 +890,15 @@ function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose 
     return m;
   }, [bundles, bundle?.id]);
   const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
+  const deferredQ = useDeferredValue(q);
   const candidates = useMemo(() => {
-    const term = q.trim().toLowerCase();
+    const term = deferredQ.trim().toLowerCase();
     if (!term) return [];
     return allUnits
       .filter((u) => !members.includes(u.id) && norm(u.billing_state) === norm(form.billing_state))
-      .filter((u) => `${u.code} ${u.name} ${u.customer_name}`.toLowerCase().includes(term))
+      .filter((u) => matchesSearch(term, [u.code, u.name, u.customer_name]))
       .slice(0, 30);
-  }, [q, allUnits, members, form.billing_state]);
+  }, [deferredQ, allUnits, members, form.billing_state]);
   const states = useMemo(() => Array.from(new Set(allUnits.map((u) => (u.billing_state ?? "").trim()).filter(Boolean))).sort(), [allUnits]);
   const gstOk = !form.client_gstin.trim() || isValidGstin(form.client_gstin);
   const valid = form.client_group.trim() && form.name.trim() && form.billing_state.trim() && gstOk;

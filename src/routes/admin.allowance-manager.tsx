@@ -1,7 +1,7 @@
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Coins, Download, Edit2, Plus, Search, Trash2, Users } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateReference } from "@/lib/reference-data";
@@ -239,11 +239,12 @@ function AllowanceManagerPage() {
   const askScope = (master: MasterFormula, before: string, after: string) =>
     new Promise<ScopeChoice | null>((resolve) => setScopeAsk({ master, before, after, resolve }));
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return items;
     return rankBySearch(items, q, (i) => [i.name, i.earning_type, i.display_name, i.short_name]);
-  }, [items, query]);
+  }, [items, deferredQuery]);
 
   // Labels usable as formula bases: built-ins + every other allowance's short/display name.
   const labelsFor = (current: Allowance | null): string[] => {

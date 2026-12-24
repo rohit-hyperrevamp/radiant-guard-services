@@ -1,5 +1,6 @@
+import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Fragment, useMemo, useState } from "react";
+import { useDeferredValue, Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { complianceMonthQuery, complianceDirectory } from "@/lib/compliance-month";
 import { fetchAllPages } from "@/lib/supabase-batch";
@@ -240,17 +241,16 @@ function InsuranceRegisterPage() {
   const { data, isLoading, isError, refetch } = useInsuranceRegister(ym, head, scope);
   const all = data?.rows ?? [];
 
+  const deferredQ = useDeferredValue(q);
   const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = deferredQ.trim().toLowerCase();
     return all.filter((r) => {
       if (head === "esic" && loc !== "all" && (r.branchId ?? "none") !== loc) return false;
       if (head === "esic" && basisFilter !== "all" && r.basis !== basisFilter) return false;
       if (!needle) return true;
-      return `${r.name} ${r.code} ${r.unit} ${r.location} ${r.esicCode}`
-        .toLowerCase()
-        .includes(needle);
+      return matchesSearch(needle, [r.name, r.code, r.unit, r.location, r.esicCode]);
     });
-  }, [all, q, loc, basisFilter, head]);
+  }, [all, deferredQ, loc, basisFilter, head]);
 
   const total = rows.reduce((s, r) => s + r.amount, 0);
   const eeTotal = rows.filter((r) => r.side === "ee").reduce((s, r) => s + r.amount, 0);

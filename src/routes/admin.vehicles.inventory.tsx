@@ -1,7 +1,7 @@
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { matchesVehicleFilters, vehicleCardFilters } from "@/lib/vehicle-inventory-filters";
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useMemo, useState } from "react";
+import { useDeferredValue, useCallback, useMemo, useState } from "react";
 import { Car, Download, Edit2, Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -210,11 +210,12 @@ function VehicleInventoryPage() {
       ? "enabled"
       : statusFilter === "all" ? fuelFilter : null;
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = items.filter((i) => matchesVehicleFilters(i, { query, typeFilter, fuelFilter, statusFilter }));
+    const q = deferredQuery.trim().toLowerCase();
+    const list = items.filter((i) => matchesVehicleFilters(i, { query: deferredQuery, typeFilter, fuelFilter, statusFilter }));
     return rankBySearch(list, q, (i) => [i.vehicle_number, i.vehicle_id, i.name, i.brand, i.make, i.engine_number, i.chassis_number, i.owner]);
-  }, [items, query, typeFilter, fuelFilter, statusFilter]);
+  }, [items, deferredQuery, typeFilter, fuelFilter, statusFilter]);
 
   const stats = useMemo(() => {
     const byFuel: Record<string, number> = {};

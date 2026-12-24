@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, Download, Lock, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -191,14 +191,15 @@ export function HeldPayRegister({
     );
     return c;
   }, [filtered]);
+  const deferredQ = useDeferredValue(q);
   const shown = useMemo(
     () =>
       rankBySearch(
         filtered.filter((l) => inTab(l, tab)),
-        q,
+        deferredQ,
         (l) => [l.employeeCode, l.name, l.unitCode, l.unitName, l.line, l.category],
       ),
-    [filtered, tab, q],
+    [filtered, tab, deferredQ],
   );
   const totals = heldPayTotals(shown);
 

@@ -8,7 +8,7 @@
 // Prices, totals and rate cards are never read without useCanViewCosts().
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Eye, Pencil, Plus, Printer, Trash2, Truck, Wallet, X, Ban, ThumbsUp, Send, Split, PackageCheck } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -198,14 +198,15 @@ function POPage() {
   // ---- list state
   const [query, setQuery] = useSessionState("admin.inventory.purchase-orders:query", "");
   const [tab, setTab] = useSessionState("admin.inventory.purchase-orders:tab", "all");
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
     const allowed = TAB_STATUSES[tab];
     const list = pos.filter((p) => !allowed || allowed.includes(p.status));
-    return rankBySearch(list, query, (p) => {
+    return rankBySearch(list, deferredQuery, (p) => {
       const v = p.vendor_id ? vendorMap.get(p.vendor_id) : undefined;
       return [p.po_number, v?.name, v?.state];
     });
-  }, [pos, tab, query, vendorMap]);
+  }, [pos, tab, deferredQuery, vendorMap]);
   const pg = usePagination(filtered);
   const countOf = (key: string) => pos.filter((p) => TAB_STATUSES[key].includes(p.status)).length;
   const tabs = [

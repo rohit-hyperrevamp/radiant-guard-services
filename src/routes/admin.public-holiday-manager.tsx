@@ -1,7 +1,8 @@
+import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { DataPagination, usePagination } from "@/components/DataPagination";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { CalendarHeart, Download, Edit2, Plus, Search, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateReference } from "@/lib/reference-data";
@@ -125,11 +126,12 @@ function PublicHolidayManagerPage() {
   const [editing, setEditing] = useState<PublicHoliday | null>(null);
   const [deleting, setDeleting] = useState<PublicHoliday | null>(null);
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return items;
-    return items.filter((i) => i.name.toLowerCase().includes(q) || MONTH_NAMES[i.month - 1].toLowerCase().includes(q));
-  }, [items, query]);
+    return items.filter((i) => matchesSearch(q, [i.name, MONTH_NAMES[i.month - 1]]));
+  }, [items, deferredQuery]);
 
   const pg = usePagination(filtered);
 

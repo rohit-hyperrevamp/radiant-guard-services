@@ -1,5 +1,6 @@
+import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -173,15 +174,16 @@ function CompliancePage() {
     return map;
   }, [issues]);
 
+  const deferredQ = useDeferredValue(q);
   const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = deferredQ.trim().toLowerCase();
     return issues.filter((i) => {
       if (domain !== "all" && i.domain !== domain) return false;
       if (severity !== "all" && i.severity !== severity) return false;
       if (!needle) return true;
-      return `${i.subject} ${i.check} ${i.detail}`.toLowerCase().includes(needle);
+      return matchesSearch(needle, [i.subject, i.check, i.detail]);
     });
-  }, [issues, domain, severity, q]);
+  }, [issues, domain, severity, deferredQ]);
 
   const grouped = useMemo(() => {
     const map = new Map<DomainKey, ComplianceIssue[]>();

@@ -16,7 +16,7 @@ import { fetchPeriodContract } from "@/lib/period-contract";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
 import { mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-names";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { SiteRegistersDialog } from "@/components/statutory/SiteRegisters";
 import type { RegisterPayRow } from "@/lib/site-registers";
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -2149,16 +2149,15 @@ function DeductionsSection({ rows }: { rows: DeductionSourceRow[] }) {
     );
   }, [rows]);
 
+  const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return people.filter((p) => {
       if (head !== "all" && !(p.buckets[head] > 0)) return false;
       if (!q) return true;
-      if (matchesSearch(q, [p.name, p.employeeCode])) return true;
-      if (Array.from(p.designations).some((d) => d.toLowerCase().includes(q))) return true;
-      return p.lines.some((l) => l.name.toLowerCase().includes(q));
+      return matchesSearch(q, [p.name, p.employeeCode, ...p.designations, ...p.lines.map((l) => l.name)]);
     });
-  }, [people, search, head]);
+  }, [people, deferredSearch, head]);
 
   const colTotals = useMemo(() => {
     const t: Record<string, number> = { other: 0, total: 0 };
@@ -2342,16 +2341,15 @@ function EmployerContribSection({ rows }: { rows: DeductionSourceRow[] }) {
     };
   }, [rows]);
 
+  const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return people.filter((p) => {
       if (head !== "all" && !(p.heads[head] > 0)) return false;
       if (!q) return true;
-      if (matchesSearch(q, [p.name, p.employeeCode])) return true;
-      if (Array.from(p.designations).some((d) => d.toLowerCase().includes(q))) return true;
-      return Object.keys(p.heads).some((h) => h.toLowerCase().includes(q));
+      return matchesSearch(q, [p.name, p.employeeCode, ...p.designations, ...Object.keys(p.heads)]);
     });
-  }, [people, search, head]);
+  }, [people, deferredSearch, head]);
 
   const colTotals = useMemo(() => {
     const t: Record<string, number> = { total: 0 };

@@ -1,7 +1,7 @@
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Download, Edit2, Plus, Trash2, Wind } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -153,8 +153,9 @@ function PucManagerPage() {
   const in60Date = new Date(); in60Date.setDate(in60Date.getDate() + 60);
   const in60 = in60Date.toISOString().slice(0, 10);
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return items.filter((i) => {
       if (authorityFilter !== "all" && i.issuing_authority !== authorityFilter) return false;
       if (q) {
@@ -173,7 +174,7 @@ function PucManagerPage() {
       if (status === "active") return !isExpired;
       return true;
     });
-  }, [items, query, vMap, status, today, in60, authorityFilter]);
+  }, [items, deferredQuery, vMap, status, today, in60, authorityFilter]);
 
   const stats = useMemo(() => {
     let expired = 0, renewal = 0, active = 0;

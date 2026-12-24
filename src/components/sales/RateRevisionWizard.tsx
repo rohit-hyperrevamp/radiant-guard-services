@@ -7,7 +7,8 @@
 //    → 4 Review & send. Sends from Radiant's company email when it is set up, else from the rep's own email
 //    (attachments downloaded, email app opened), then records it (crm_rate_revision_send) — the journey moves to
 //    "Did the client accept?".
-import { useMemo, useState } from "react";
+import { matchesSearch } from "@/lib/search-match";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   CheckCircle2,
@@ -289,15 +290,14 @@ export function SendToClientWizard({
     else next.add(id);
     setPicked(next);
   };
+  const deferredPeopleQuery = useDeferredValue(peopleQuery);
   const shownPeople = useMemo(() => {
-    const q = peopleQuery.trim().toLowerCase();
+    const q = deferredPeopleQuery.trim().toLowerCase();
     const list = q
-      ? people.filter((p) =>
-          `${p.full_name} ${p.department} ${p.role_key}`.toLowerCase().includes(q),
-        )
+      ? people.filter((p) => matchesSearch(q, [p.full_name, p.department, p.role_key]))
       : people.filter((p) => p.default_pick || chosen.has(p.candidate_id));
     return list.slice(0, 80);
-  }, [people, peopleQuery, chosen]);
+  }, [people, deferredPeopleQuery, chosen]);
 
   const to = parseEmails(toText);
   const cc = parseEmails(ccText);

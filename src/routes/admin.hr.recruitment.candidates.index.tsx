@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { matchesSearch } from "@/lib/search-match";
+import { useDeferredValue, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, Search, Users } from "lucide-react";
@@ -57,10 +58,11 @@ function CandidatesPage() {
   const [adding, setAdding] = useState(false);
   const openingTitle = new Map((oq.data ?? []).map((o) => [o.id, o.title]));
 
+  const deferredQ = useDeferredValue(q);
   const rows = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    return (cq.data ?? []).filter((c) => matchStage(c, stage) && (!t || `${c.full_name} ${c.code} ${c.mobile} ${c.email}`.toLowerCase().includes(t)));
-  }, [cq.data, stage, q]);
+    const t = deferredQ.trim().toLowerCase();
+    return (cq.data ?? []).filter((c) => matchStage(c, stage) && matchesSearch(t, [c.full_name, c.code, c.mobile, c.email]));
+  }, [cq.data, stage, deferredQ]);
   const pageRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
 

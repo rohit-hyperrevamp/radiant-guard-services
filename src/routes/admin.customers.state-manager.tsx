@@ -1,6 +1,7 @@
+import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Download, Edit2, Link2, MapPin, Plus } from "lucide-react";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { DeleteGuardButton } from "@/components/DeleteGuardButton";
@@ -67,16 +68,17 @@ function StateManagerPage() {
     [branches],
   );
 
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
     const sorted = [...states]
       .sort((a, b) => a.name.localeCompare(b.name))
       .filter((s) =>
         statusTab === "all" ? true : statusTab === "mapped" ? mappedStateIds.has(s.id) : !mappedStateIds.has(s.id),
       );
-    if (!query.trim()) return sorted;
-    const q = query.trim().toLowerCase();
-    return sorted.filter((s) => s.name.toLowerCase().includes(q));
-  }, [states, query, statusTab, mappedStateIds]);
+    if (!deferredQuery.trim()) return sorted;
+    const q = deferredQuery.trim().toLowerCase();
+    return sorted.filter((s) => matchesSearch(q, [s.name]));
+  }, [states, deferredQuery, statusTab, mappedStateIds]);
 
   const mappedCount = states.filter((s) => mappedStateIds.has(s.id)).length;
   const pg = usePagination(filtered);

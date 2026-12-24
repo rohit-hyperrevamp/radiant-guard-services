@@ -1,7 +1,7 @@
 import { collectionGuards, isExitWaitingFor } from "@/lib/collection-list";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Search, PackageCheck, ShieldCheck, ChevronDown, ChevronRight, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -239,13 +239,14 @@ function CollectionsPanel({ me }: { me: Candidate }) {
 
   // Group by unit — a guard appears in exactly ONE block (their primary unit),
   // never duplicated across unit groups.
+  const deferredQ = useDeferredValue(q);
   const grouped = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = deferredQ.trim().toLowerCase();
     // Dedupe guards by id first (defensive: multi-unit joins can return repeats)
     const uniqueGuards = Array.from(new Map(recoverableGuards.map((g) => [g.id, g])).values());
     const filteredGuards = uniqueGuards.filter((g) => {
       if (!s) return true;
-      return matchesSearch(s, [g.full_name, g.employee_code]) || (g.mobile ?? "").includes(s);
+      return matchesSearch(s, [g.full_name, g.employee_code, g.mobile]);
     });
     const m = new Map<string, Candidate[]>();
     const UNASSIGNED = "__unassigned__";
@@ -265,7 +266,7 @@ function CollectionsPanel({ me }: { me: Candidate }) {
     }
     out.sort((a, b) => (a.unit?.name ?? "zzz").localeCompare(b.unit?.name ?? "zzz"));
     return out;
-  }, [recoverableGuards, guardUnitMap, unitMap, q]);
+  }, [recoverableGuards, guardUnitMap, unitMap, deferredQ]);
 
 
   const totalGuards = recoverableGuards.length;
