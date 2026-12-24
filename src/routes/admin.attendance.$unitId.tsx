@@ -5646,7 +5646,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             <span className="text-muted-foreground"> · {unit.customer_name}</span>
           ) : null}
         </div>
-        <div className="mt-2 grid grid-cols-6 items-center gap-2 sm:mt-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]">
+        <div className="mt-2 grid grid-cols-6 items-center gap-2 sm:mt-3 sm:grid-cols-[minmax(0,1fr)] sm:[grid-auto-columns:auto] sm:grid-flow-col">
           <Button
             onClick={() => {
               setUploadOpen(true);

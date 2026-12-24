@@ -97,7 +97,7 @@ export function QuickSearch({ groups }: { groups: readonly NavGroupLike[] }) {
         <DialogTitle className="sr-only">Search</DialogTitle>
         <DialogDescription className="sr-only">Find a {what} and open it</DialogDescription>
         <Command shouldFilter={false} className="bg-transparent">
-          <CommandInput autoFocus value={text} onValueChange={setText} placeholder={`Search ${what}…`} className="h-14 text-base" />
+          <CommandInput autoFocus value={text} onValueChange={setText} placeholder={`Search ${what}…`} className="h-14 rounded-none border-0 bg-transparent text-base shadow-none outline-none ring-0 focus:border-0 focus:shadow-none focus:outline-none focus:ring-0 focus-visible:shadow-none focus-visible:outline-none focus-visible:ring-0" />
           <CommandList className="max-h-[min(60dvh,26rem)] p-2">
             {!q && recent.length > 0 && <CommandGroup heading="Recent">{recent.map(row)}</CommandGroup>}
             {!q && recent.length === 0 && (
