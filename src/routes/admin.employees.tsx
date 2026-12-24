@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { normShift } from "@/lib/shift-resources";
@@ -1736,7 +1737,7 @@ function useUnitContractState() {
         status: string | null;
         end_date: string | null;
       }>;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayIST();
       const out: Record<string, UnitContractState> = {};
       for (const r of rows) {
         const live = r.status === "active" && (!r.end_date || r.end_date >= today);
@@ -3249,7 +3250,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       const canDirectActivate =
         isSuperAdmin || ["admin", "super_admin", "hr", "leadership"].includes(roleKey ?? "");
       const newStatus = canDirectActivate ? "active" : "pending";
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayIST();
       const sourceMobile = typeof source.mobile === "string" ? source.mobile.trim() : "";
 
       // Check if a non-inactive record already exists for this mobile (pending reactivation
@@ -6168,7 +6169,7 @@ function emptyForm(): CandidateForm {
     languages: [],
     experiences: [],
     educations: [],
-    application_date: new Date().toISOString().slice(0, 10),
+    application_date: todayIST(),
     preferred_joining_date: null,
     unit_id: null,
     unit_ids: [],
@@ -10203,7 +10204,7 @@ function OffboardingDialog({
   onClose: () => void;
   onSubmit: (args: { reasonId: string; details: OffboardingDetails; noHire: boolean }) => void;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIST();
   const [reasonId, setReasonId] = useState<string>(initialReasonId);
   const [dateOfOffboarding, setDateOfOffboarding] = useState<string>(today);
   const [dateOfResignation, setDateOfResignation] = useState<string>("");

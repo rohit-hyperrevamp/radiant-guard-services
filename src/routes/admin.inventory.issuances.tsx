@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -264,7 +265,7 @@ function GiveToGuardPage() {
     panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIST();
   const doneToday = batches.filter((b) => b.status === "done" && b.at.slice(0, 10) === today).length;
 
   return (

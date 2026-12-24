@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { isGuardRole } from "@/lib/role-keys";
@@ -157,7 +158,7 @@ export async function autoIssuePostingOrder(opts: {
       loadSignatory(),
     ]);
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIST();
     const siteAddress =
       [unit?.shipping_address1, unit?.shipping_address2, unit?.shipping_city]
         .filter((x) => x && String(x).trim())

@@ -180,12 +180,12 @@ function BarsCard({
 }) {
   const bars = finance
     ? [
-        { label: "Committed payroll", short: "Payroll plan", v: finance.committedPayroll },
-        { label: "Actual payroll", short: "Payroll actual", v: finance.actualPayroll },
+        { label: "Committed payroll", short: "Pay plan", v: finance.committedPayroll },
+        { label: "Actual payroll", short: "Pay so far", v: finance.actualPayroll },
         ...(showInvoice
           ? [
-              { label: "Committed invoice", short: "Invoice plan", v: finance.committedInvoice },
-              { label: "Actual invoice", short: "Invoice actual", v: finance.actualInvoice },
+              { label: "Committed invoice", short: "Bill plan", v: finance.committedInvoice },
+              { label: "Actual invoice", short: "Billed so far", v: finance.actualInvoice },
             ]
           : []),
       ]
@@ -261,7 +261,7 @@ function GaugeCard({
     ? showInvoice
       ? finance.actualInvoice > 0
         ? (100 * profit) / finance.actualInvoice
-        : 0
+        : null
       : finance.committedPayroll > 0
         ? (100 * finance.actualPayroll) / finance.committedPayroll
         : 0
@@ -294,7 +294,7 @@ function GaugeCard({
           viewBox="0 0 220 120"
           className="w-full"
           role="img"
-          aria-label={value == null ? "Loading" : `${value.toFixed(1)}%`}
+          aria-label={value == null ? (finance ? "No invoice generated yet" : "Loading") : `${value.toFixed(1)}%`}
         >
           {Array.from({ length: SEG }).map((_, i) => {
             const a = Math.PI - (i + 0.5) * (Math.PI / SEG);
@@ -320,7 +320,7 @@ function GaugeCard({
             {value == null ? "—" : `${value.toFixed(1)}%`}
           </div>
           <div className="text-xs text-muted-foreground">
-            {showInvoice ? "profit ÷ invoice" : "of committed payroll"}
+            {showInvoice ? (finance && value == null ? "no invoice generated yet" : "profit ÷ invoice") : "of committed payroll"}
           </div>
         </div>
       </div>

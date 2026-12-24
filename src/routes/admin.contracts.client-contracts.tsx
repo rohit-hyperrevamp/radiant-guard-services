@@ -3517,7 +3517,7 @@ function ClientContractsPage() {
   // Renewal window: contracts whose next renewal / expiry date falls between
   // today and six months from today.
   const renewalWindow = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIST();
     return { from: today, to: addMonthsISO(today, 6) };
   }, []);
 
@@ -4560,7 +4560,7 @@ function ContractViewDialog({
                       roundOffTotals={r.roundOffTotals ?? {}}
                     />
                     {r.id ? (
-                      <RateAttachments contractId={contract.id} resourceId={r.id} from={new Date().toISOString().slice(0, 10)} to={null} periodText="Current rate" />
+                      <RateAttachments contractId={contract.id} resourceId={r.id} from={todayIST()} to={null} periodText="Current rate" />
                     ) : null}
                   </div>
                 );

@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -149,7 +150,7 @@ function PucManagerPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const setStatus = (v: StatusFilter) => navigate({ search: { status: v }, replace: true });
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIST();
   const in60Date = new Date(); in60Date.setDate(in60Date.getDate() + 60);
   const in60 = in60Date.toISOString().slice(0, 10);
 

@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -185,7 +186,7 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
   }, { posted: 0, pending: 0 });
   const people = Math.max(0, ...HEADS.map((h) => ledger.data?.[h.key]?.people ?? 0));
   const due = filingDueDate("epf", ym);
-  const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00");
+  const today = new Date(todayIST() + "T00:00:00");
   const daysLeft = due ? Math.round((new Date(due + "T00:00:00").getTime() - today.getTime()) / 86_400_000) : null;
   const pct = r && r.total ? Math.round((100 * r.processed) / r.total) : 0;
   const fileTitle = (head: "epf" | "esic") => (!canIds ? "Needs Employees › View hidden details (UAN / IP numbers)" : !r?.processed ? "Process payroll first" : head === "epf" ? "EPFO ECR upload file + check sheet" : "ESIC monthly contribution file");

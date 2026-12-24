@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { Plus, Trash2 } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -170,7 +171,7 @@ export function ComplianceSection({
         <Field label="Does the candidate have a UAN?" required>
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" variant={hasUan ? "default" : "outline"} onClick={() => setSection("compliance", { has_uan: true })}>Yes</Button>
-            <Button type="button" variant={hasUan === false ? "default" : "outline"} onClick={() => setSection("compliance", { has_uan: false, uan: "", uan_missing_since: c.uan_missing_since || new Date().toISOString().slice(0, 10) })}>No</Button>
+            <Button type="button" variant={hasUan === false ? "default" : "outline"} onClick={() => setSection("compliance", { has_uan: false, uan: "", uan_missing_since: c.uan_missing_since || todayIST() })}>No</Button>
           </div>
         </Field>
         {hasUan ? (

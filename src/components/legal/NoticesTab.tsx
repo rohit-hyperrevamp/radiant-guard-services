@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -367,7 +368,7 @@ function NoticeEditor({
         updated_at?: string;
         created_by?: string;
       };
-      const payload = { ...rest, party_id, advocate_id, sent_on: f.status === "sent" && !f.sent_on ? new Date().toISOString().slice(0, 10) : f.sent_on };
+      const payload = { ...rest, party_id, advocate_id, sent_on: f.status === "sent" && !f.sent_on ? todayIST() : f.sent_on };
       const res = id
         ? await db.from("legal_notices").update(payload).eq("id", id).select("*").single()
         : await db.from("legal_notices").insert(payload).select("*").single();

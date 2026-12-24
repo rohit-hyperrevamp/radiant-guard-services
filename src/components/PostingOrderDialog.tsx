@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Copy, Loader2, Mail, Send } from "lucide-react";
@@ -35,7 +36,7 @@ import { errorText } from "@/lib/form-copy";
 const MODULE = "Company Documents";
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return todayIST();
 }
 
 function fmtDate(v: string) {

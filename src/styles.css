@@ -3460,8 +3460,9 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
     min-width: 0;
   }
   .ios-table:not([data-smart-stacked="true"]) tbody td:not([colspan]):has(> [data-name-cell], > div:only-child > [data-name-cell]:only-child) {
-    width: 36%;
-    min-width: 17rem;
+    /* !important: the shared [data-smart-list] cell rule sets width/min-width with !important. */
+    width: 36% !important;
+    min-width: 15rem !important;
     max-width: none;
   }
   .ios-table:not([data-smart-stacked="true"]) tbody td > [data-name-cell],

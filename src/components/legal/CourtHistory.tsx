@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -69,7 +70,7 @@ export function CourtHistory({
   const [courtName, setCourtName] = useState("");
   const [ref, setRef] = useState("");
   const [state, setState] = useState(caseState ?? "");
-  const [from, setFrom] = useState(new Date().toISOString().slice(0, 10));
+  const [from, setFrom] = useState(todayIST());
   const [note, setNote] = useState("");
   const rows = q.data ?? [];
   const first = rows.length === 0;

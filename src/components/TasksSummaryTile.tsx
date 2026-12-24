@@ -73,7 +73,7 @@ export function TasksSummaryTile({ summary }: { summary: { mine: Sum; created: S
           <TileNumber
             variant="label"
             key={label}
-            className="text-[8px] leading-tight text-muted-foreground sm:text-[9px]"
+            className="text-[9px] leading-tight text-muted-foreground sm:text-[11px]"
           >
             {label}
           </TileNumber>

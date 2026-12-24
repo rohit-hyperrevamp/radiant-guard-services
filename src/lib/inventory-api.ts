@@ -9,6 +9,7 @@
 // Purchase prices, cost and margin need the explicit Access Control switch
 // inventory::view_costs (`useCanViewCosts`); the database hides them otherwise.
 
+import { todayIST } from "@/lib/contract-renewals";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentPermissions } from "@/lib/rbac";
 
@@ -219,7 +220,7 @@ export type TrancheStatus = { id: string; po_line_id: string; due_date: string |
 export function trancheProgress(
   schedules: PoTimeline["schedules"],
   lines: Pick<PoTimeline["lines"][number], "id" | "accepted_qty">[],
-  today: string = new Date().toISOString().slice(0, 10),
+  today: string = todayIST(),
 ): TrancheStatus[] {
   const left = new Map(lines.map((l) => [l.id, Number(l.accepted_qty) || 0]));
   const sorted = [...schedules].sort((a, b) =>

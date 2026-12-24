@@ -12,6 +12,7 @@
 // auditable. Processing is idempotent: everything previously posted for the
 // run is cleared first.
 
+import { todayIST } from "@/lib/contract-renewals";
 import { statutoryHead } from "@/lib/statutory-heads";
 import { isBillingAddOn } from "@/lib/contract-billing-addons";
 import { supabase } from "@/integrations/supabase/client";
@@ -462,7 +463,7 @@ export async function processPayrollAmendment(args: {
     d.setUTCDate(d.getUTCDate() + 1);
     return d.toISOString().slice(0, 10);
   })();
-  const registeredOn = new Date().toISOString().slice(0, 10);
+  const registeredOn = todayIST();
   const fmtDate = (iso: string) =>
     new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", {
       day: "2-digit",

@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
 import { evaluateExpression, validateExpression } from "@/lib/formula-engine";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -486,7 +487,7 @@ function AdditionForm() {
 
   const [candidateIds, setCandidateIds] = useState<string[]>([]);
   const [typeId, setTypeId] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => todayIST());
   const [calc, setCalc] = useState<CalcType>("lumpsum");
   const [entryMode, setEntryMode] = useState<EntryMode>("lumpsum");
   const [days, setDays] = useState<string>("");

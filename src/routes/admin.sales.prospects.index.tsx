@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { useDeferredValue, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -130,7 +131,7 @@ function LeadsPage() {
     onError: (err) => toast.error(errorText(err, "Could not delete")),
   });
 
-  const exportCsv = () => downloadCsv(`leads-${new Date().toISOString().slice(0, 10)}`, filtered.map(({ lead: l, stage }) => ({
+  const exportCsv = () => downloadCsv(`leads-${todayIST()}`, filtered.map(({ lead: l, stage }) => ({
     code: l.lead_code, company: l.company_name, contact: l.contact_name, phone: l.contact_phone, email: l.contact_email,
     stage: stage?.label ?? l.stage_key, owner: l.owner_name, source: l.source, city: l.city, state: l.state,
     monthly_value: l.estimated_monthly_value, next_follow_up: l.next_follow_up_at ?? "", last_update: l.last_activity_at ?? "",

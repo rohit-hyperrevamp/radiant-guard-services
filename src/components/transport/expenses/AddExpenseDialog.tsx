@@ -1,5 +1,6 @@
 // Office "Add expense" form for Fuel & Expenses. Proof photos go to the private
 // transport-files bucket; the row stores the PATH (signed on view), never a URL.
+import { todayIST } from "@/lib/contract-renewals";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronsUpDown, MapPin, Upload, X, Wrench, Droplets, ParkingCircle, Receipt, FileText, Tag, Fuel } from "lucide-react";
 import { toast } from "sonner";
@@ -75,7 +76,7 @@ export function AddExpenseDialog({
 }) {
   const [expenseType, setExpenseType] = useState<string>("fuel");
   const [vehicleId, setVehicleId] = useState("");
-  const [entryDate, setEntryDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [entryDate, setEntryDate] = useState(() => todayIST());
   const [entryTime, setEntryTime] = useState(() => new Date().toTimeString().slice(0, 5));
   const [fuelType, setFuelType] = useState<string>("Petrol");
   const [odometer, setOdometer] = useState<string>("");

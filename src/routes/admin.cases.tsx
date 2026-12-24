@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -975,7 +976,7 @@ function CaseForm({
         is_current: true,
       }));
     if (advocate_id && advocate_id !== (initial.advocate_id ?? null)) {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayIST();
       if (f.id)
         followUps.push(
           await db

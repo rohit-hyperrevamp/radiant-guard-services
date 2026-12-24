@@ -1490,6 +1490,45 @@ function DashboardPage() {
     totals_reason: r.totals_reason ?? null,
   }));
 
+  // Tiles use the page's full width (four roomy columns, nothing empty beside them); Operations and the
+  // HR / Finance dashboards keep them next to the activity rail, which their own cards balance.
+  // Columns follow the tile area's own width (container query), not the screen.
+  const tilesBesideRail = opsFocus || teamOverview;
+  const tilesGrid = (
+    <div className="@container">
+      <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-1 min-[480px]:grid-cols-2 items-stretch gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 @xl:grid-cols-3 @5xl:grid-cols-4">
+        {isLoading
+          ? closeTileRows(Array(6).fill(false)).map((span, i) => (
+              <div
+                key={i}
+                className={`tile h-[124px] animate-pulse sm:h-[172px] ${span}`}
+              />
+            ))
+          : tiles.map((t, i) => (
+              <TileToneContext.Provider key={t.key} value={heroTone(t.key, i, opsFocus)}>
+              <motion.div
+                className={`flex min-w-0 flex-col [&>*]:flex-1 [&>div]:flex [&>div]:flex-col [&>div>*]:flex-1 ${tileSpans[i] ?? ""}`}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.42, delay: i * 0.045, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {t.node}
+              </motion.div>
+              </TileToneContext.Provider>
+            ))}
+        {/* document_followup_summary is the slowest read on the page; on the
+            main dashboard it is a deferred tile inside the ordered list. */}
+        {opsFocus && showDocsTile && (
+          <div className={`flex min-w-0 flex-col [&>*]:flex-1 [&>div]:flex [&>div]:flex-col [&>div>*]:flex-1 ${tileSpans[tiles.length] ?? ""}`}>
+            <DeferredMount ready={!isLoading} delayMs={SLOW_TILE_DELAY_MS} fallback={<TileSkeleton />}>
+              <DocumentFollowupPanel tile />
+            </DeferredMount>
+          </div>
+        )}
+      </div>
+      </div>
+  );
+
   return (
     <div data-mobile-dashboard className="w-full min-w-0 px-0 py-1 sm:p-6">
       <div className="mb-3 space-y-3 sm:mb-4 sm:space-y-4">
@@ -1578,6 +1617,7 @@ function DashboardPage() {
         }
         fullWidthBelow={
           <>
+            {!tilesBesideRail && tilesGrid}
             {/* Below the fold: each card mounts (and fetches) only as it
                 scrolls near the viewport. */}
             {canWidget("open_positions") && <LazyMount minHeight={120}><OpenPositionsCard /></LazyMount>}
@@ -1695,42 +1735,7 @@ function DashboardPage() {
         {/* What is happening today comes straight after the month overview, beside the activity
             rail, with the person's own documents card next to it (never at the top). */}
         {!opsFocus && !teamOverview && <TodayAndDocumentsRow />}
-        {/* Tiles */}
-        {/* Columns follow the tile area's own width (container query), not the
-            screen: the sidebar and right rail can leave little room on laptops. */}
-        <div className="@container">
-        <div className="grid auto-rows-[minmax(124px,auto)] grid-cols-1 min-[480px]:grid-cols-2 items-stretch gap-3 sm:auto-rows-[minmax(172px,auto)] sm:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4">
-          {isLoading
-            ? closeTileRows(Array(6).fill(false)).map((span, i) => (
-                <div
-                  key={i}
-                  className={`tile h-[124px] animate-pulse sm:h-[172px] ${span}`}
-                />
-              ))
-            : tiles.map((t, i) => (
-                <TileToneContext.Provider key={t.key} value={heroTone(t.key, i, opsFocus)}>
-                <motion.div
-                  className={`flex min-w-0 flex-col [&>*]:flex-1 [&>div]:flex [&>div]:flex-col [&>div>*]:flex-1 ${tileSpans[i] ?? ""}`}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.42, delay: i * 0.045, ease: [0.22, 1, 0.36, 1] }}
-                >
-                  {t.node}
-                </motion.div>
-                </TileToneContext.Provider>
-              ))}
-          {/* document_followup_summary is the slowest read on the page; on the
-              main dashboard it is a deferred tile inside the ordered list. */}
-          {opsFocus && showDocsTile && (
-            <div className={`flex min-w-0 flex-col [&>*]:flex-1 [&>div]:flex [&>div]:flex-col [&>div>*]:flex-1 ${tileSpans[tiles.length] ?? ""}`}>
-              <DeferredMount ready={!isLoading} delayMs={SLOW_TILE_DELAY_MS} fallback={<TileSkeleton />}>
-                <DocumentFollowupPanel tile />
-              </DeferredMount>
-            </div>
-          )}
-        </div>
-        </div>
-
+        {tilesBesideRail && tilesGrid}
         {/* Operations: today's attendance sits under the tiles (beside the activity rail), so the
             left column never leaves a hole next to a long rail. */}
         {opsFocus && <LazyMount minHeight={120}><TodayAndDocumentsRow /></LazyMount>}
@@ -1814,7 +1819,7 @@ function StageHeroCard({
 function closeTileRows(isInk: boolean[], wide: boolean[] = []): string[] {
   const BASE = ["", "col-span-1", "col-span-2"];
   const XL = ["", "@xl:col-span-1", "@xl:col-span-2", "@xl:col-span-3"];
-  const WIDE = ["", "@3xl:col-span-1", "@3xl:col-span-2", "@3xl:col-span-3", "@3xl:col-span-4"];
+  const WIDE = ["", "@5xl:col-span-1", "@5xl:col-span-2", "@5xl:col-span-3", "@5xl:col-span-4"];
   const fit = (spans: number[], cols: number) => {
     const out = spans.map((n) => Math.min(n, cols));
     const close = (row: number[], spare: number) => {
@@ -2244,7 +2249,7 @@ function UniformSummaryTile() {
   });
   const c = q.data ?? null;
   const facts: { label: string; value: string }[] = [
-    { label: "Requests waiting", value: c ? c.open_requests.toLocaleString("en-IN") : "—" },
+    { label: "Requests", value: c ? c.open_requests.toLocaleString("en-IN") : "—" },
     { label: "Low stock", value: c ? c.low_stock.toLocaleString("en-IN") : "—" },
     { label: "On the way", value: c ? c.in_transit.toLocaleString("en-IN") : "—" },
   ];
@@ -2258,7 +2263,7 @@ function UniformSummaryTile() {
         <div className="mt-2 grid min-w-0 grid-cols-3 gap-2">
           {facts.map((f) => (
             <div key={f.label} className="min-w-0">
-              <div className="truncate text-[10px] uppercase tracking-[0.08em] text-muted-foreground">{f.label}</div>
+              <div className="truncate text-[11px] text-muted-foreground">{f.label}</div>
               <TileNumber className="font-display text-sm font-medium text-foreground">{f.value}</TileNumber>
             </div>
           ))}
@@ -2378,15 +2383,15 @@ function StatusTile({
         ) : (
           <SlitStack series={series} segments={30} height={12} label={`${label}: ${parts.map((x) => `${x.v} ${x.l}`).join(", ")}`} />
         )}
-        <div className={`dashboard-tile-breakdown grid min-w-0 gap-1 ${cols === 4 ? "grid-cols-4" : cols === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+        <div className={`dashboard-tile-breakdown grid min-w-0 gap-x-3 gap-y-1.5 ${cols === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
           {parts.map((x) => (
-            <div key={x.l} className="min-w-0">
-              <div className="flex items-center gap-1 text-[9px] text-muted-foreground sm:text-[10px]">
+            <div key={x.l} className={cn("min-w-0", cols === 4 && "flex items-center justify-between gap-2")}>
+              <div className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground sm:text-[11px]">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: x.c }} />
                 <span className="truncate">{x.l}</span>
               </div>
-              <TileNumber className="display-num whitespace-nowrap text-[17px] text-foreground sm:text-[20px]">
-                {unavailable ? "—" : x.v}
+              <TileNumber className={cn("display-num whitespace-nowrap text-foreground", cols === 4 ? "w-auto shrink-0 text-[14px] sm:text-[15px]" : "text-[17px] sm:text-[20px]")}>
+                {unavailable ? "—" : x.v.toLocaleString("en-IN")}
               </TileNumber>
             </div>
           ))}

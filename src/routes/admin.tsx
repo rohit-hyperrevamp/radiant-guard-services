@@ -306,6 +306,22 @@ function AdminLayout() {
   useEffect(() => {
     if (window.localStorage.getItem("radiant.sidebar.collapsed") === "1") setCollapsedState(true);
   }, []);
+  // The page you are on is always visible in the side menu, even when it sits low in the list.
+  const sideNavRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const nav = sideNavRef.current;
+      const current = nav?.querySelectorAll<HTMLElement>('[aria-current="page"]');
+      const el = current?.[current.length - 1];
+      if (!nav || !el) return;
+      const box = nav.getBoundingClientRect();
+      const item = el.getBoundingClientRect();
+      if (item.top >= box.top && item.bottom <= box.bottom - 28) return;
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      nav.scrollTo({ top: nav.scrollTop + item.top - box.top - (box.height - item.height) / 2, behavior: calm ? "auto" : "smooth" });
+    }, 120);
+    return () => window.clearTimeout(t);
+  }, [pathname, collapsed, roleKey]);
   const setCollapsed = (fn: (v: boolean) => boolean) =>
     setCollapsedState((v) => {
       const next = fn(v);
@@ -864,7 +880,7 @@ function AdminLayout() {
             <div className="mt-2 text-[13px] text-muted-foreground">Your operations at a glance</div>
           </div>
         )}
-        <nav className={cn("scrollbar-hide flex-1 overflow-y-auto pb-3", collapsed ? "px-3" : "px-5")}>
+        <nav ref={sideNavRef} className={cn("scrollbar-hide flex-1 overflow-y-auto pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent)]", collapsed ? "px-3" : "px-5")}>
           {(() => {
             const sections = NAV_SECTIONS;
             const used = new Set<string>();
@@ -1283,10 +1299,10 @@ function SidebarGroup({
   return (
     <div>
       {group.to ? (
-        <div className={cn(itemBase, "gap-1 pr-1", groupActive ? itemActive : itemIdle)}>
+        <div className={cn(itemBase, "gap-1 pr-[11px]", groupActive ? itemActive : itemIdle)}>
           <Link
             to={group.to}
-            className="flex flex-1 items-center gap-2.5 min-w-0"
+            className="flex min-w-0 flex-1 items-center gap-3"
           >
             <span className={cn(iconSpanBase, groupActive ? iconSpanActive : iconSpanIdle)}>
               <Icon className="h-4 w-4" />
@@ -1381,7 +1397,7 @@ function MobileGroup({
               : "text-foreground hover:bg-accent/10 hover:text-accent",
           )}
         >
-          <Link to={group.to} className="flex flex-1 items-center gap-2.5 min-w-0">
+          <Link to={group.to} className="flex min-w-0 flex-1 items-center gap-3">
             <Icon className="h-4 w-4" />
             <span className="flex-1 truncate text-left">{t(group.label)}</span>
           </Link>

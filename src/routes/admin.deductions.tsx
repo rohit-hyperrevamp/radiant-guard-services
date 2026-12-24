@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -346,7 +347,7 @@ function DeductionList() {
   const pad = (n: number) => String(n).padStart(2, "0");
   const start = `${year}-${pad(monthIdx + 1)}-01`;
   const lastDay = new Date(year, monthIdx + 1, 0).getDate();
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = todayIST();
   const monthEnd = `${year}-${pad(monthIdx + 1)}-${pad(lastDay)}`;
   const end = monthEnd > todayIso && start <= todayIso ? todayIso : monthEnd;
 
@@ -783,7 +784,7 @@ function DeductionForm() {
   const [typeId, setTypeId] = useState("");
   const [dedUnitId, setDedUnitId] = useState<string>("");
   const formUnitsQ = useQuery({ queryKey: CHARTER_UNITS_QK, queryFn: fetchCharterUnits });
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => todayIST());
   const [calc, setCalc] = useState<CalcType>("lumpsum");
   const [entryMode, setEntryMode] = useState<EntryMode>("lumpsum");
   const [days, setDays] = useState<string>("");

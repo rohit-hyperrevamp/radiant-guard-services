@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch, statusRank, rankBySearch } from "@/lib/search-match";
 import { organizationCounts } from "@/lib/organization-counts";
 import { createFileRoute } from "@tanstack/react-router";
@@ -85,7 +86,7 @@ export const Route = createFileRoute("/admin/customers/customer-manager")({
 });
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return todayIST();
 }
 
 function formatDate(iso: string) {

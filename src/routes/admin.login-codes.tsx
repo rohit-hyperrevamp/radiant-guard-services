@@ -74,7 +74,7 @@ function LoginCodesPage() {
     enabled: ready,
   });
   return (
-    <div className="page-shell">
+    <div className="page-shell space-y-4">
       <PageHeader
         icon={Smartphone}
         title="Login Codes"

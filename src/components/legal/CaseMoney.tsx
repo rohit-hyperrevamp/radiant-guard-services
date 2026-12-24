@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -77,7 +78,7 @@ export function CaseMoney({
       return (data ?? []) as Row[];
     },
   });
-  const blank = { kind: "claim", direction: "payable", amount: "", entry_on: new Date().toISOString().slice(0, 10), status: "pending", notes: "" };
+  const blank = { kind: "claim", direction: "payable", amount: "", entry_on: todayIST(), status: "pending", notes: "" };
   const [f, setF] = useState<typeof blank | null>(null);
   const [busy, setBusy] = useState(false);
   const rows = q.data ?? [];

@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -191,7 +192,7 @@ function FastTagManagerPage() {
   const [editing, setEditing] = useState<FastTag | null>(null);
   const [deleting, setDeleting] = useState<FastTag | null>(null);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIST();
 
   const stats = useMemo(() => {
     let active = 0, inactive = 0, expired = 0, low = 0;

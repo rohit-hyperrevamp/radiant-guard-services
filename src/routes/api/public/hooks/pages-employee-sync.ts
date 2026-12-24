@@ -1,3 +1,4 @@
+import { todayIST } from "@/lib/contract-renewals";
 import { createFileRoute } from "@tanstack/react-router";
 import { createHash } from "crypto";
 import { errorText } from "@/lib/form-copy";
@@ -418,7 +419,7 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
                 gender: ["male", "female", "other"].includes(g) ? g : null,
                 date_of_birth: istDate(p.dob) || null,
                 preferred_joining_date: doj,
-                application_date: doj ?? new Date().toISOString().slice(0, 10),
+                application_date: doj ?? todayIST(),
                 unit_id: unit,
                 designation_id: designation,
                 employee_code: p.code,
