@@ -41,8 +41,8 @@ const MONTHS = [
 
 const searchSchema = z.object({
   window: z.string().optional(),
-  month: z.coerce.number().optional(),
-  year: z.coerce.number().optional(),
+  month: z.coerce.number().optional().catch(undefined),
+  year: z.coerce.number().optional().catch(undefined),
   status: z.string().optional(),
   dashboard: z.boolean().optional(),
 });

@@ -156,8 +156,8 @@ import {
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 
 const searchSchema = z.object({
-  month: z.coerce.number().min(0).max(11).optional(),
-  year: z.coerce.number().min(2000).max(2100).optional(),
+  month: z.coerce.number().min(0).max(11).optional().catch(undefined),
+  year: z.coerce.number().min(2000).max(2100).optional().catch(undefined),
   start: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
