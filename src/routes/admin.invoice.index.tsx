@@ -303,7 +303,7 @@ function InvoiceUnitsPage() {
                   value: u.id,
                   label: `${u.name || u.code}${u.customer_name ? ` · ${u.customer_name}` : ""}`,
                 }))}
-                allLabel={`All units (${unitOptions.length})`}
+                allLabel={`All units (${unitOptions.length.toLocaleString("en-IN")})`}
               />
             </>
           }

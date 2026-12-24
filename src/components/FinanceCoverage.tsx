@@ -999,13 +999,13 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
             );
           }}
           options={orgOptions}
-          allLabel={`All organizations (${orgOptions.length})`}
+          allLabel={`All organizations (${orgOptions.length.toLocaleString("en-IN")})`}
         />
         <MultiSelectFilter
           selected={stateFilter}
           onChange={setStateFilter}
           options={stateOptions}
-          allLabel={`All states (${stateOptions.length})`}
+          allLabel={`All states (${stateOptions.length.toLocaleString("en-IN")})`}
         />
         <span className="ml-auto text-[13px] text-muted-foreground">
           {filtered.length.toLocaleString("en-IN")} client{filtered.length === 1 ? "" : "s"}

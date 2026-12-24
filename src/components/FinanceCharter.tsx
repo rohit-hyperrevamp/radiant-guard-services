@@ -1453,7 +1453,7 @@ export function FinanceCharter({
                   setCityFilter([]);
                 }}
                 options={stateOptions}
-                allLabel={`All states (${stateOptions.length})`}
+                allLabel={`All states (${stateOptions.length.toLocaleString("en-IN")})`}
                 className="rounded-xl border-border/60 bg-background"
               />
             </div>
@@ -1463,7 +1463,7 @@ export function FinanceCharter({
                 selected={cityFilter}
                 onChange={setCityFilter}
                 options={cityOptions}
-                allLabel={`All cities (${cityOptions.length})`}
+                allLabel={`All cities (${cityOptions.length.toLocaleString("en-IN")})`}
                 className="rounded-xl border-border/60 bg-background"
               />
             </div>

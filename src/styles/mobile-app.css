@@ -691,6 +691,12 @@ html[data-mobile-app] table[data-m3-list] tbody td[data-m3="actions"] :is(button
   color: var(--foreground) !important;
   box-shadow: none !important;
 }
+/* These buttons have a pale face on phones, so the desktop "white symbol" rule must not reach them
+   (:not(#_) only lifts the weight of this rule above it). */
+html[data-mobile-app] table[data-m3-list] tbody td[data-m3="actions"] :is(button, a):not([role="switch"]):not(#_) svg {
+  color: var(--foreground) !important;
+  stroke: currentColor !important;
+}
 
 /* Owner 16-Dec review: row actions never spill past the screen edge. A labelled action with an icon
    becomes a round icon button (its text stays as the accessible name); the trailing column fits two
@@ -861,17 +867,19 @@ html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td :is(.font
 html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="headline"] svg.lucide-copy { display: none !important; }
 
 /* Period controls on phones: payroll window full width, then month stepper + icon button on one row. */
+/* Laid out by what each control is, not by its position, so adding a button never squeezes the month. */
 html[data-mobile-app] [data-period-controls] {
-  display: grid !important;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex !important;
+  flex-wrap: wrap;
+  justify-content: flex-start !important;
   width: 100%;
   margin-left: 0 !important;
   gap: 8px !important;
 }
-html[data-mobile-app] [data-period-controls] > :first-child { grid-column: 1 / -1; width: 100%; }
-html[data-mobile-app] [data-period-controls] > :nth-child(2):last-child { grid-column: 1 / -1; }
-html[data-mobile-app] [data-period-controls] > :nth-child(2) { width: 100%; max-width: none !important; justify-content: space-between; }
-html[data-mobile-app] [data-period-controls] > :nth-child(3) { width: 44px; height: 44px; padding: 0; }
+html[data-mobile-app] [data-period-controls] > :first-child { flex: 1 0 100%; width: 100%; }
+html[data-mobile-app] [data-period-controls] > [data-month-picker] { order: 1; flex: 1 1 236px; white-space: nowrap; width: auto; max-width: none !important; justify-content: space-between; }
+html[data-mobile-app] [data-period-controls] > [role="combobox"]:not(:first-child) { flex: 1 1 60%; }
+html[data-mobile-app] [data-period-controls] > [data-slot="button"] { order: 2; min-width: 44px; height: 44px; padding-inline: 12px; }
 
 /* Owner 16-Dec review: a grid with no base column count gets one implicit column sized to its widest
    child (a long file name pushed whole cards off the screen). On phones those grids get one column

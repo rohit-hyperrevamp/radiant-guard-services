@@ -1,3 +1,4 @@
+import { istDate } from "@/lib/dashboard-base";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchPeriodStatusesForUnitPeriods, type PeriodStatus } from "@/lib/period-status";
 import { fetchInChunks } from "@/lib/supabase-batch";
@@ -133,7 +134,7 @@ async function sheetPeriodStatuses(sheets: Row[]): Promise<Map<string, PeriodSta
 
 export async function fetchComplianceIssues(ym?: string): Promise<ComplianceIssue[]> {
   const t = today();
-  const todayIso = iso(t);
+  const todayIso = istDate();
   const [py, pm] = ym ? ym.split("-").map(Number) : [t.getFullYear(), t.getMonth() + 1];
   // Payroll periods ENDING in the month, like the rest of the page (21 Aug–20 Sep is September).
   const month = `${py}-${String(pm).padStart(2, "0")}`;

@@ -46,7 +46,7 @@ export function OpenPositionsCard() {
           <h2 className="text-base font-bold text-foreground">Open positions</h2>
         </div>
         <span className="ml-auto rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-          {q.data.reduce((s, p) => s + (Number(p.positions) || 0), 0)} openings
+          {((n) => `${n.toLocaleString("en-IN")} ${n === 1 ? "opening" : "openings"}`)(q.data.reduce((s, p) => s + (Number(p.positions) || 0), 0))}
         </span>
       </div>
       <ul className="divide-y divide-border/60">

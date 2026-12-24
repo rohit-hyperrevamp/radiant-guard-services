@@ -656,7 +656,7 @@ function DeductionList() {
         <div className="border-b border-border bg-accent/10 px-5 py-2.5 text-xs">
           <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">{filtered.length}</span>
           <span className="ml-2 uppercase tracking-[0.14em] text-muted-foreground">
-            Line {filtered.length === 1 ? "item" : "items"} · {start} → {end}
+            Line {filtered.length === 1 ? "item" : "items"} · {start.split("-").reverse().join("/")} → {end.split("-").reverse().join("/")}
           </span>
         </div>
         <div className="overflow-x-auto">
