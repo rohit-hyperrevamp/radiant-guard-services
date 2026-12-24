@@ -1713,7 +1713,7 @@ export function FinanceCharter({
                         <span>
                           <span className="font-semibold">Actual vs standard duties</span>
                           <span className="ml-2 text-xs text-muted-foreground">
-                            {r.duty ? `${Math.round(r.duty.actual).toLocaleString("en-IN")} of ${Math.round(r.duty.expected).toLocaleString("en-IN")} duties` : "per role, with each person's duties"}
+                            {r.duty ? `${Math.round(r.duty.actual).toLocaleString("en-IN")} of ${Math.round(r.duty.expected).toLocaleString("en-IN")} duties` : "per designation, with each person's duties"}
                           </span>
                         </span>
                         <span className="text-xs font-medium text-primary">Open →</span>

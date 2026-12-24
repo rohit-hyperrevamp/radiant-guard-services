@@ -175,7 +175,7 @@ export function applySavedPayrollMonthlyCaps<T extends { id: string; wages: Wage
         const key = `${row.id}|${side}|epf`;
         const previousCap = caps.get(key);
         if (previousCap != null && Math.abs(previousCap - cap) > 0.01) {
-          row.calculationIssues.push({ kind: "missing_setting", side, component: line.name, detail: "Different saved monthly PF limits across this employee's roles; no second independent monthly limit was assumed.", blocking: true });
+          row.calculationIssues.push({ kind: "missing_setting", side, component: line.name, detail: "Different saved monthly PF limits across this employee's designations; no second independent monthly limit was assumed.", blocking: true });
           return line;
         }
         caps.set(key, cap);

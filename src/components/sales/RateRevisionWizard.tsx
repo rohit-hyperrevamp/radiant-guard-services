@@ -134,8 +134,8 @@ export function ReviseRatesDialog({
         <DialogHeader>
           <DialogTitle>Revise the rates · {clientName}</DialogTitle>
           <DialogDescription>
-            Pick a role — its present rate is copied in. Change what is being revised (billing and
-            salary) and save. Do this for every role that changes, then send it to the client.
+            Pick a designation — its present rate is copied in. Change what is being revised (billing and
+            salary) and save. Do this for every designation that changes, then send it to the client.
           </DialogDescription>
         </DialogHeader>
         <ul className="grid gap-2 sm:grid-cols-2">
@@ -190,7 +190,7 @@ export function ReviseRatesDialog({
         ) : null}
         <DialogFooter className="items-center gap-2 sm:justify-between">
           <span className="text-xs text-muted-foreground">
-            {drafted} of {roles.length} {roles.length === 1 ? "role" : "roles"} revised
+            {drafted} of {roles.length} {roles.length === 1 ? "designation" : "designations"} revised
           </span>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>
@@ -885,7 +885,7 @@ export function SendToClientWizard({
                 <dt className="text-muted-foreground">Attachments</dt>
                 <dd>
                   <div>
-                    Rate comparison (PDF) — {roles.length} {roles.length === 1 ? "role" : "roles"},{" "}
+                    Rate comparison (PDF) — {roles.length} {roles.length === 1 ? "designation" : "designations"},{" "}
                     {inr(t.current)} → {inr(t.revised)} / month
                   </div>
                   {notices.map((n) => (

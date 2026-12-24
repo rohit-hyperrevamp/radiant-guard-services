@@ -153,7 +153,7 @@ function DutyManagerPage() {
     <div>
       <PageHeader
         title="Duties"
-        description="Define duty types (e.g. 8 hrs, 9 hrs, 12 hrs) used across rosters and payroll. Every enabled length is offered in contract roles, postings and attendance."
+        description="Define duty types (e.g. 8 hrs, 9 hrs, 12 hrs) used across rosters and payroll. Every enabled length is offered in contract designations, postings and attendance."
         crumbs={[{ label: "Control Center", to: "/admin/control-center" }, { label: "Duties" }]}
       />
 

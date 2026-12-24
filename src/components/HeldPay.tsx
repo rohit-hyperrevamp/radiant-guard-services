@@ -370,7 +370,7 @@ export function HeldPayRegister({
                         ? error
                         : lines.length
                           ? "Nothing matches these filters."
-                          : "No allowance payable yet — it appears once payroll is processed for a role whose salary structure has a quarterly, half-yearly or yearly line."}
+                          : "No allowance payable yet — it appears once payroll is processed for a designation whose salary structure has a quarterly, half-yearly or yearly line."}
                   </td>
                 </tr>
               )}

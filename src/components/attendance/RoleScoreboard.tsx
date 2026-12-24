@@ -59,12 +59,12 @@ export function RoleScoreboard({ rows }: { rows: readonly RoleScoreRow[] }) {
             ))}
           </div>
         )}
-        <button type="button" data-no-pill data-panel="true" onClick={toggle} aria-expanded={open} aria-label={open ? "Hide duties by role" : "Show duties by role"}
+        <button type="button" data-no-pill data-panel="true" onClick={toggle} aria-expanded={open} aria-label={open ? "Hide duties by designation" : "Show duties by designation"}
           className="flex shrink-0 items-center gap-2.5 rounded-2xl bg-card px-3 py-2 text-left text-foreground hover:bg-secondary">
           <Users className="h-4 w-4 text-muted-foreground" />
           <span>
             <span className="block text-xs font-medium">Total {fmt(total)} duties</span>
-            <span className="block text-[11px] tabular-nums text-muted-foreground">{people} people · {roles.length} roles</span>
+            <span className="block text-[11px] tabular-nums text-muted-foreground">{people} people · {roles.length} designations</span>
           </span>
           <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", !open && "rotate-180")} />
         </button>

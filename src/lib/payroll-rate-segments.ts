@@ -90,7 +90,7 @@ export function computeContractRateSegments(input: {
         const optional = unknown.filter(isOptional);
         const hard = unknown.filter((v) => !isOptional(v));
         if (hard.length) prepared.issues.push({ kind: "invalid_formula", side, component: line.name, detail: `Unknown saved formula variables: ${hard.join(", ")}`, blocking: true });
-        if (optional.length) prepared.issues.push({ kind: "invalid_formula", side, component: line.name, detail: `No such pay line on this role, counted as 0: ${optional.join(", ")}`, blocking: false });
+        if (optional.length) prepared.issues.push({ kind: "invalid_formula", side, component: line.name, detail: `No such pay line on this designation, counted as 0: ${optional.join(", ")}`, blocking: false });
       }
     }
     const scoped = prepared.issues.map((i) => ({ ...i, detail: `${segment.from} to ${segment.to}: ${i.detail}` }));

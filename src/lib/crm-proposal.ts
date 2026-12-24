@@ -83,7 +83,7 @@ tfoot td{font-weight:bold}
   <div style="text-align:right"><b>Ref:</b> ${esc(doc.quoteNo)} (version ${esc(doc.version)})<br><b>Date:</b> ${esc(dateText(doc.date))}${doc.validUntil ? `<br><b>Valid until:</b> ${esc(dateText(doc.validUntil))}` : ""}</div>
 </div>
 <table>
-  <thead><tr><th>#</th><th>Role</th>${showSite ? "<th>Site</th>" : ""}<th class="num">People</th><th class="num">Shift</th><th class="num">Rate / person / month</th><th class="num">Amount / month</th></tr></thead>
+  <thead><tr><th>#</th><th>Designation</th>${showSite ? "<th>Site</th>" : ""}<th class="num">People</th><th class="num">Shift</th><th class="num">Rate / person / month</th><th class="num">Amount / month</th></tr></thead>
   <tbody>${rows}</tbody>
   <tfoot><tr><td colspan="${showSite ? 6 : 5}" class="num">Total per month (before GST)</td><td class="num">${money(total)}</td></tr></tfoot>
 </table>

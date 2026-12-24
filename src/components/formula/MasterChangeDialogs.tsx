@@ -90,7 +90,7 @@ export function FormulaScopeDialog({
           <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Checking which contracts use it…</div>
         ) : (
           <div className="flex items-center gap-2 text-sm"><Users className="h-4 w-4 text-primary" />
-            {roles.length ? <>Used by <b>{roles.length}</b> contract role{roles.length === 1 ? "" : "s"} at <b>{sites}</b> site{sites === 1 ? "" : "s"}.</> : <>No active contract follows this item yet.</>}
+            {roles.length ? <>Used by <b>{roles.length}</b> contract designation{roles.length === 1 ? "" : "s"} at <b>{sites}</b> site{sites === 1 ? "" : "s"}.</> : <>No active contract follows this item yet.</>}
           </div>
         )}
         <div className="space-y-2">
@@ -207,7 +207,7 @@ export function ApplyToContractsDialog({
     } as never);
     setBusy(false);
     if (error) { toast.error(errorText(error, "Could not apply the change")); return; }
-    toast.success(`Done — ${data as number} contract role${data === 1 ? "" : "s"} use the new formula from ${fmtDate(from)}. Earlier months are unchanged.`);
+    toast.success(`Done — ${data as number} contract designation${data === 1 ? "" : "s"} use the new formula from ${fmtDate(from)}. Earlier months are unchanged.`);
     await qc.invalidateQueries();
     onClose();
   }
@@ -245,7 +245,7 @@ export function ApplyToContractsDialog({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="relative w-full sm:w-72">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search site, client or role…" className="h-9 pl-9" />
+                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search site, client or designation…" className="h-9 pl-9" />
               </div>
               <div className="flex gap-2 text-xs">
                 <Button size="sm" variant="outline" onClick={() => setSelected(new Set(changing.filter((r) => !blockOf(rid(r))).map((r) => rid(r))))}>Select all</Button>
@@ -258,7 +258,7 @@ export function ApplyToContractsDialog({
                   <tr>
                     <th className="w-10 px-3 py-2" />
                     <th className="px-3 py-2">Site</th>
-                    <th className="px-3 py-2">Role</th>
+                    <th className="px-3 py-2">Designation</th>
                     <th className="px-3 py-2">What changes (per person, a month)</th>
                     <th className="px-3 py-2 text-right">Billing per person</th>
                   </tr>
@@ -279,7 +279,7 @@ export function ApplyToContractsDialog({
                           <div className="font-medium text-foreground">{r.u.unitCode}</div>
                           <div className="max-w-[16rem] truncate text-xs text-muted-foreground" title={r.u.unitName}>{r.u.unitName}</div>
                         </td>
-                        <td className="px-3 py-2" data-label="Role">{r.u.designation}{Number(r.u.resource.quantity) > 1 ? ` × ${r.u.resource.quantity}` : ""}</td>
+                        <td className="px-3 py-2" data-label="Designation">{r.u.designation}{Number(r.u.resource.quantity) > 1 ? ` × ${r.u.resource.quantity}` : ""}</td>
                         <td className="px-3 py-2 text-xs" data-label="Changes">
                           {why ? <span className="text-amber-700 dark:text-amber-300">{why} — choose a later date to include it</span> : r.lines.map((l) => (
                             <div key={l.name}>{l.name}: {inr(l.before)} <ArrowRight className="inline h-3 w-3" /> <b>{inr(l.after)}</b></div>
@@ -309,7 +309,7 @@ export function ApplyToContractsDialog({
         {changing.length > 0 && (
           <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
             <div className="text-sm">
-              <b>{chosen.length}</b> role{chosen.length === 1 ? "" : "s"} at <b>{chosenSites}</b> site{chosenSites === 1 ? "" : "s"} selected ·
+              <b>{chosen.length}</b> designation{chosen.length === 1 ? "" : "s"} at <b>{chosenSites}</b> site{chosenSites === 1 ? "" : "s"} selected ·
               monthly billing change for all people on them: <b className={monthlyDelta >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-destructive"}>{signed(monthlyDelta)}</b>
             </div>
             <label className="flex items-start gap-2 text-sm">
@@ -326,7 +326,7 @@ export function ApplyToContractsDialog({
           <Button variant="outline" onClick={onClose} disabled={busy}>Close — change nothing</Button>
           {changing.length > 0 && (
             <Button data-no-confirm="true" onClick={apply} disabled={busy || !agree || !chosen.length || !from || canEdit.data !== true || blocks.isLoading}>
-              {busy ? <><Loader2 className="mr-1.5 h-4 w-4 animate-spin" />Applying…</> : `Apply to ${chosen.length} role${chosen.length === 1 ? "" : "s"}`}
+              {busy ? <><Loader2 className="mr-1.5 h-4 w-4 animate-spin" />Applying…</> : `Apply to ${chosen.length} designation${chosen.length === 1 ? "" : "s"}`}
             </Button>
           )}
         </DialogFooter>

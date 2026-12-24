@@ -58,7 +58,7 @@ export function nextStep(input: {
   const q = currentQuote(quotes);
   if (!q) {
     return input.hasCalls
-      ? { action: "proposal", title: "Make the proposal", hint: "Add each role, headcount, shift and monthly rate.", tone: "act" }
+      ? { action: "proposal", title: "Make the proposal", hint: "Add each designation, headcount, shift and monthly rate.", tone: "act" }
       : { action: "log", title: "Call the client", hint: "After the call, write down how it went.", tone: "act" };
   }
   if (q.status === "draft") return { action: "send", title: "Send the proposal", hint: "Download the PDF and email it to the client.", tone: "act" };
@@ -68,7 +68,7 @@ export function nextStep(input: {
   const built = drafts.filter((d) => d.quote_id === q.id && d.approval_status === "pending");
   if (built.length === 0) return { action: "draft", title: "Set up client & contract", hint: "Step by step: organisation (pick or create), client site (pick or create), contract dates — rates come from the accepted proposal.", tone: "act" };
   if (built.some((d) => d.lines.some((l) => !l.has_rate_card))) {
-    return { action: "draft", title: "Rate card needed", hint: "Some roles have no rate card yet. The contracts team fills it in Client Contracts, or price the line from an existing contract.", tone: "wait" };
+    return { action: "draft", title: "Rate card needed", hint: "Some designations have no rate card yet. The contracts team fills it in Client Contracts, or price the line from an existing contract.", tone: "wait" };
   }
   // New client sites must be filled in (client form) before leadership sees the deal (owner 15-Dec).
   const unfinished = built.filter((d) => (d.setup_missing?.length ?? 0) > 0);

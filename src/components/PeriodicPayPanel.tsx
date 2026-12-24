@@ -173,7 +173,7 @@ export function PeriodicPayPanel({ unitId, periodEnd, canPay }: { unitId: string
           </div>
         </div>
         <p className="mt-1 text-xs opacity-80">
-          Salary lines set to quarterly, half-yearly or yearly in the role's salary structure. They are not on the monthly payslip;
+          Salary lines set to quarterly, half-yearly or yearly in the designation's salary structure. They are not on the monthly payslip;
           each processed month adds its earned share here, and the total is paid at the end of the cycle (financial year).
         </p>
         {due.length > 0 && (

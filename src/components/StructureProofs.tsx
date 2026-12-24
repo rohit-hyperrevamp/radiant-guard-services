@@ -82,7 +82,7 @@ export function StructureProofs({
   if (!resourceId) {
     return (
       <span className="text-[11px] text-muted-foreground">
-        Save the role first to attach the {label.toLowerCase()}.
+        Save the designation first to attach the {label.toLowerCase()}.
       </span>
     );
   }
@@ -95,7 +95,7 @@ export function StructureProofs({
         .select("contract_id")
         .eq("id", resourceId as string)
         .maybeSingle();
-      if (rErr || !res) throw rErr ?? new Error("Role not found");
+      if (rErr || !res) throw rErr ?? new Error("Designation not found");
       const contractId = String((res as { contract_id: string }).contract_id);
       const safe = file.name.replace(/[^\w.-]+/g, "_").slice(-80);
       const path = `structure-proofs/${contractId}/${resourceId}/${kind}/${Date.now()}-${safe}`;

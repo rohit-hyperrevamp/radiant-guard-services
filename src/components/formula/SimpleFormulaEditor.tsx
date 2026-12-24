@@ -156,7 +156,7 @@ export function SimpleFormulaEditor({
               }}
             />
           </div>
-          <p className="text-xs text-muted-foreground">The same amount for everyone on the contract role.</p>
+          <p className="text-xs text-muted-foreground">The same amount for everyone on this designation.</p>
         </div>
       )}
 
@@ -423,7 +423,7 @@ function OwnForm({ text, setText, options, knownKeys, payItems }: {
       {unknown.length > 0 && (
         <p className="flex items-start gap-1.5 text-sm text-amber-700 dark:text-amber-300">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          Not a pay item we know: {unknown.map((u) => `"${u}"`).join(", ")}. A name that a contract role doesn't have counts as ₹0 — check the spelling.
+          Not a pay item we know: {unknown.map((u) => `"${u}"`).join(", ")}. A name that a contract designation doesn't have counts as ₹0 — check the spelling.
         </p>
       )}
       {check?.ok && unknown.length === 0 && (

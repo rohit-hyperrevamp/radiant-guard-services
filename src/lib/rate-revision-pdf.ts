@@ -96,7 +96,7 @@ export async function rateComparisonPdf(input: {
   autoTable(doc, {
     startY: y + 8,
     margin: { left: M, right: M, top: 76 },
-    head: [["Role", "People", "Current rate", "Revised rate", "Difference"]],
+    head: [["Designation", "People", "Current rate", "Revised rate", "Difference"]],
     body: [
       ...input.roles.map((r) => [
         ascii(`${r.role} (${r.shiftHours}-hour duty)`),

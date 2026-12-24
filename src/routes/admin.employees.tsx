@@ -11623,8 +11623,7 @@ function CandidateDesignationsEditor({
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Used by attendance to route days under different roles when this person works multiple
-        designations.
+        Used by attendance to keep days apart when this person works on more than one designation.
       </p>
     </div>
   );

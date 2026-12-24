@@ -45,7 +45,7 @@ export function revisionHtml(doc: RevisionDoc, logoUrl = COMPANY_LOGO_URL): stri
   <h1>Revised rates</h1>
   <div>To: <b>${esc(doc.client)}</b> · Contract ${esc(doc.contractCode)}</div>
   <div>Revised rates apply from <b>${esc(dateText(doc.effectiveFrom))}</b> · Date: ${esc(dateText(new Date().toISOString()))}</div>
-  <table><thead><tr><th>Role</th><th class="n">People</th><th class="n">Present rate / person / month</th><th class="n">Revised rate / person / month</th><th class="n">Change</th></tr></thead>
+  <table><thead><tr><th>Designation</th><th class="n">People</th><th class="n">Present rate / person / month</th><th class="n">Revised rate / person / month</th><th class="n">Change</th></tr></thead>
   <tbody>${rows}</tbody>
   <tfoot><tr><td>Total per month (before GST)</td><td></td><td class="n">${esc(money(t.present))}</td><td class="n">${esc(money(t.revised))}</td><td class="n">${esc(money(t.revised - t.present))}</td></tr></tfoot></table>
   <p class="note">GST extra as applicable. Please confirm your acceptance, or let us know the changes you would like.</p>

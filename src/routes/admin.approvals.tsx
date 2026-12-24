@@ -481,7 +481,7 @@ function RateChangeSummary({ payload }: { payload: unknown }) {
   }
   return (
     <div className="grid gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
-      <div className="font-medium">{p.label || "Contract role"} · new rate requested from {day(p.from)} till {day(p.to)}</div>
+      <div className="font-medium">{p.label || "Contract designation"} · new rate requested from {day(p.from)} till {day(p.to)}</div>
       <div className="text-xs text-muted-foreground">{p.closed_reason}</div>
       <ul className="list-disc pl-4 text-xs">
         <li>Closed months keep the amount already invoiced and paid.</li>

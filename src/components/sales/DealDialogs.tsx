@@ -119,7 +119,7 @@ export function ProposalEditorDialog({
         <DialogHeader>
           <DialogTitle>{base && !editingDraft ? `New version of the proposal (v${base.version + 1})` : "Proposal"}</DialogTitle>
           <DialogDescription>
-            For each role: how many people, the shift, and its full Billing (what the client pays) and Salary (what payroll pays)
+            For each designation: how many people, the shift, and its full Billing (what the client pays) and Salary (what payroll pays)
             structure — press “Build billing & salary”. The client sees only the price per person per month.
             {base?.status === "changes" && base.client_response_note ? ` Client asked: “${base.client_response_note}”.` : ""}
           </DialogDescription>
@@ -137,9 +137,9 @@ export function ProposalEditorDialog({
                   )}
                 </div>
                 <div className="grid gap-2 sm:grid-cols-6">
-                  <Field label="Role" className="sm:col-span-3">
+                  <Field label="Designation" className="sm:col-span-3">
                     <Select value={l.designation_id || undefined} onValueChange={(v) => upd(l.key, { designation_id: v, structure: null, source_resource_id: null })}>
-                      <SelectTrigger><SelectValue placeholder="Choose role" /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder="Choose designation" /></SelectTrigger>
                       <SelectContent className="max-h-72">{(designations.data ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
                     </Select>
                   </Field>
@@ -254,7 +254,7 @@ function RateTemplateDialog({ designationId, onClose, onPick }: { designationId:
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
-        <DialogHeader><DialogTitle>Choose a rate card</DialogTitle><DialogDescription>Live contracts with this role. The rate is worked out from the saved card.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Choose a rate card</DialogTitle><DialogDescription>Live contracts with this designation. The rate is worked out from the saved card.</DialogDescription></DialogHeader>
         <Input placeholder="Search client or code" value={s} onChange={(e) => setS(e.target.value)} />
         <ul className="divide-y divide-border">
           {rows.map((t) => {
@@ -271,7 +271,7 @@ function RateTemplateDialog({ designationId, onClose, onPick }: { designationId:
               </li>
             );
           })}
-          {!q.isLoading && rows.length === 0 && <li className="py-6 text-center text-sm text-muted-foreground">No live contract has this role yet.</li>}
+          {!q.isLoading && rows.length === 0 && <li className="py-6 text-center text-sm text-muted-foreground">No live contract has this designation yet.</li>}
           {q.isLoading && <li className="py-6 text-center text-sm text-muted-foreground">Loading…</li>}
         </ul>
       </DialogContent>
@@ -638,7 +638,7 @@ export function ContractDraftDialog({
               </Field>
               <Field label="Billing type (optional)"><OptSelect value={c.billing} onChange={(v) => setC({ ...c, billing: v })} opts={billing.data ?? []} placeholder="Choose" /></Field>
               <Field label="Service (optional)"><OptSelect value={c.service} onChange={(v) => setC({ ...c, service: v })} opts={services.data ?? []} placeholder="Choose" /></Field>
-              <p className="text-xs text-muted-foreground sm:col-span-2">Rates and roles come from the accepted proposal v{quote.version} — nothing to type again.</p>
+              <p className="text-xs text-muted-foreground sm:col-span-2">Rates and designations come from the accepted proposal v{quote.version} — nothing to type again.</p>
             </div>
           ) : null}
 
@@ -653,7 +653,7 @@ export function ContractDraftDialog({
                 })}
                 <ReviewRow label="Start → end" value={`${c.start ? fmtDate(c.start) : "—"} → ${c.end ? fmtDate(c.end) : "no end date"}`} />
                 <ReviewRow label="Payroll window" value={(windows.data ?? []).find((w) => w.id === c.window)?.label ?? ""} />
-                <ReviewRow label="Roles" value={lines.map((l) => `${l.quantity} × ${l.designation_label}`).join(", ")} />
+                <ReviewRow label="Designations" value={lines.map((l) => `${l.quantity} × ${l.designation_label}`).join(", ")} />
                 <ReviewRow label="Agreed value" value={`${inr(lines.reduce((t, l) => t + (Number(l.quantity) || 0) * (Number(l.billing_rate) || 0), 0))} / month · proposal v${quote.version}`} />
               </dl>
               <p className="rounded-xl bg-muted/50 px-3 py-2 text-xs text-muted-foreground">

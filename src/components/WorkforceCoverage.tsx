@@ -461,7 +461,7 @@ function DeploymentCharterDialog({
         Status: "Active",
         Organisation: r.orgName,
         Unit: r.unitName,
-        Role: l.role,
+        Designation: l.role,
         Committed: l.committed,
         Actual: l.actual,
         Variance: l.actual - l.committed,
@@ -575,7 +575,7 @@ function DeploymentCharterDialog({
                           <table className="w-full text-sm">
                             <thead>
                               <tr className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                                <th className="py-1 text-left font-medium">Role</th>
+                                <th className="py-1 text-left font-medium">Designation</th>
                                 <th className="py-1 text-right font-medium">Committed</th>
                                 <th className="py-1 text-right font-medium">Actual</th>
                                 <th className="py-1 text-right font-medium">Variance</th>

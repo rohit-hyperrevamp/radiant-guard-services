@@ -156,7 +156,7 @@ function ClientsList() {
                     {r.contract_count > 1 ? <div className="text-[11px] text-muted-foreground">{r.contract_count} contracts</div> : null}
                   </td>
                   <td data-label="Period" className="px-5 py-3 text-xs tabular-nums">{fmtDate(r.start_date)} → {fmtDate(r.end_date)}{r.payroll_window_label ? <div className="text-[11px] text-muted-foreground">Payroll {r.payroll_window_label}</div> : null}</td>
-                  <td data-label="Strength" className="px-5 py-3 tabular-nums">{r.headcount} <span className="text-xs text-muted-foreground">· {r.roles} {r.roles === 1 ? "role" : "roles"}</span></td>
+                  <td data-label="Strength" className="px-5 py-3 tabular-nums">{r.headcount} <span className="text-xs text-muted-foreground">· {r.roles} {r.roles === 1 ? "designation" : "designations"}</span></td>
                   <td data-label="Status" className="px-5 py-3">
                     <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium capitalize", STATUS_TONE[r.contract_status] ?? STATUS_TONE.inactive)}>{r.contract_status}</span>
                   </td>
