@@ -238,7 +238,7 @@ export function KnowledgeSection({ form, set }: { form: any; set: SetField }) {
       <div className="mb-6">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-medium">Education</h3>
-          <Button size="sm" variant="outline" onClick={() => set("educations", [...educations, { id: crypto.randomUUID(), qualification: "", institute: "", year: "", percentage: "" }])}>
+          <Button size="sm" variant="outline" onClick={() => set("educations", [...educations, { id: crypto.randomUUID(), education_name: "", course: "", institution: "", university: "", year_of_passing: "", percentage: "" }])}>
             <Plus className="mr-1 h-3 w-3" /> Add
           </Button>
         </div>
@@ -248,10 +248,10 @@ export function KnowledgeSection({ form, set }: { form: any; set: SetField }) {
           <div className="space-y-3">
             {educations.map((ed: any, i: number) => (
               <div key={ed.id ?? i} className="grid grid-cols-1 gap-2 rounded-md border p-3 md:grid-cols-5">
-                {["qualification", "institute", "year", "percentage"].map((k) => (
+                {([["education_name", "Qualification"], ["institution", "Institute"], ["year_of_passing", "Year"], ["percentage", "Percentage / Grade"]] as const).map(([k, label]) => (
                   <Input
                     key={k}
-                    placeholder={k === "percentage" ? "Percentage / Grade" : k.charAt(0).toUpperCase() + k.slice(1)}
+                    placeholder={label}
                     value={ed[k] ?? ""}
                     onChange={(e) => {
                       const copy = [...educations];
@@ -271,7 +271,7 @@ export function KnowledgeSection({ form, set }: { form: any; set: SetField }) {
       <div>
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-medium">Experience</h3>
-          <Button size="sm" variant="outline" onClick={() => set("experiences", [...experiences, { id: crypto.randomUUID(), company: "", designation: "", location: "", from: "", to: "", reason: "" }])}>
+          <Button size="sm" variant="outline" onClick={() => set("experiences", [...experiences, { id: crypto.randomUUID(), company_name: "", designation: "", location: "", joined_date: "", resigned_date: "", reason: "", remarks: "" }])}>
             <Plus className="mr-1 h-3 w-3" /> Add
           </Button>
         </div>
@@ -282,10 +282,10 @@ export function KnowledgeSection({ form, set }: { form: any; set: SetField }) {
             {experiences.map((ex: any, i: number) => (
               <div key={ex.id ?? i} className="space-y-2 rounded-md border p-3">
                 <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-                  {["company", "designation", "location"].map((k) => (
+                  {([["company_name", "Company"], ["designation", "Designation"], ["location", "Location"]] as const).map(([k, label]) => (
                     <Input
                       key={k}
-                      placeholder={k.charAt(0).toUpperCase() + k.slice(1)}
+                      placeholder={label}
                       value={ex[k] ?? ""}
                       onChange={(e) => {
                         const copy = [...experiences];
@@ -296,8 +296,8 @@ export function KnowledgeSection({ form, set }: { form: any; set: SetField }) {
                   ))}
                 </div>
                 <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-                  <Input type="date" value={ex.from ?? ""} onChange={(e) => { const copy = [...experiences]; copy[i] = { ...copy[i], from: e.target.value }; set("experiences", copy); }} />
-                  <Input type="date" value={ex.to ?? ""} onChange={(e) => { const copy = [...experiences]; copy[i] = { ...copy[i], to: e.target.value }; set("experiences", copy); }} />
+                  <Input type="date" value={ex.joined_date ?? ""} onChange={(e) => { const copy = [...experiences]; copy[i] = { ...copy[i], joined_date: e.target.value }; set("experiences", copy); }} />
+                  <Input type="date" value={ex.resigned_date ?? ""} onChange={(e) => { const copy = [...experiences]; copy[i] = { ...copy[i], resigned_date: e.target.value }; set("experiences", copy); }} />
                   <Input placeholder="Reason for leaving" value={ex.reason ?? ""} onChange={(e) => { const copy = [...experiences]; copy[i] = { ...copy[i], reason: e.target.value }; set("experiences", copy); }} />
                 </div>
                 <Button variant="ghost" size="sm" className="text-rose-500" onClick={() => set("experiences", experiences.filter((_: any, j: number) => j !== i))}>

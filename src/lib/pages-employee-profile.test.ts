@@ -78,7 +78,7 @@ describe("pages employee profile", () => {
     expect(patch.gender).toBe("male");
     expect(patch.permanent_police_station).toBe("Test Nagar");
     expect(patch.languages).toBeUndefined();
-    expect(patch.educations).toEqual([{ id: "pages-7", qualification: "10th", institute: "Test School", year: "2001", percentage: "" }]);
-    expect((patch.experiences as { company: string }[])[0].company).toBe("Test Co");
+    expect(patch.educations).toEqual([{ education_name: "10th", course: "", institution: "Test School", university: "", year_of_passing: "2001", percentage: "" }]);
+    expect((patch.experiences as { company_name: string }[])[0].company_name).toBe("Test Co");
   });
 });

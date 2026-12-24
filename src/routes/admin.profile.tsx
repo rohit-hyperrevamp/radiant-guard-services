@@ -227,8 +227,8 @@ type ProfileData = {
   nominations: Array<{ name?: string; relation?: string; share?: number; dob?: string; aadhaar?: string }>;
   references: Array<{ name?: string; relation?: string; mobile?: string; email?: string; address?: string }>;
   languages: Array<{ name?: string; read?: boolean; write?: boolean; speak?: boolean }>;
-  experiences: Array<{ company?: string; designation?: string; from?: string; to?: string; salary?: string; reason_for_leaving?: string }>;
-  educations: Array<{ qualification?: string; institution?: string; year?: string; percentage?: string }>;
+  experiences: Array<{ company_name?: string; designation?: string; location?: string; joined_date?: string; resigned_date?: string; reason?: string }>;
+  educations: Array<{ education_name?: string; course?: string; institution?: string; university?: string; year_of_passing?: string; percentage?: string }>;
   extra_curricular: Array<{ activity?: string; level?: string; year?: string }>;
   criminal_history: { has_history?: boolean; incidents?: Array<{ description?: string; year?: string }> };
   physical_health_full: Record<string, string>;
@@ -1383,18 +1383,18 @@ function ProfilePage() {
               {profile.experiences.map((e, i) => (
                 <li key={i} className="rounded-lg border border-border/70 p-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold">{e.company || "—"}</span>
+                    <span className="font-semibold">{e.company_name || "—"}</span>
                     <span className="text-xs text-muted-foreground">
-                      {e.from || "?"} → {e.to || "Present"}
+                      {e.joined_date || "?"} → {e.resigned_date || "Present"}
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
                     {e.designation || "—"}
-                    {e.salary ? ` · ₹${e.salary}` : ""}
+                    {e.location ? ` · ${e.location}` : ""}
                   </div>
-                  {e.reason_for_leaving && (
+                  {e.reason && (
                     <div className="mt-1 text-xs italic text-muted-foreground">
-                      Left: {e.reason_for_leaving}
+                      Left: {e.reason}
                     </div>
                   )}
                 </li>
@@ -1410,9 +1410,9 @@ function ProfilePage() {
             <ul className="divide-y divide-border">
               {profile.educations.map((ed, i) => (
                 <li key={i} className="grid grid-cols-2 gap-3 py-2 text-sm sm:grid-cols-4">
-                  <span className="font-medium">{ed.qualification || "—"}</span>
-                  <span className="text-muted-foreground">{ed.institution || "—"}</span>
-                  <span className="text-muted-foreground">{ed.year || "—"}</span>
+                  <span className="font-medium">{ed.education_name || ed.course || "—"}</span>
+                  <span className="text-muted-foreground">{ed.institution || ed.university || "—"}</span>
+                  <span className="text-muted-foreground">{ed.year_of_passing || "—"}</span>
                   <span className="font-semibold">{ed.percentage ? `${ed.percentage}%` : "—"}</span>
                 </li>
               ))}

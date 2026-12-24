@@ -51,8 +51,8 @@ export type PagesProfile = Partial<Record<(typeof TEXT_FIELDS)[number], string |
   uan?: string | null;
   esic?: string | null;
   languages?: string[];
-  educations?: { id: string; qualification: string; institute: string; year: string; percentage: string }[];
-  experiences?: { id: string; company: string; designation: string; location: string; from: string; to: string; reason: string }[];
+  educations?: { education_name: string; course: string; institution: string; university: string; year_of_passing: string; percentage: string }[];
+  experiences?: { company_name: string; designation: string; location: string; joined_date: string; resigned_date: string; reason: string; remarks: string }[];
   family?: { name: string; relation: string | null; mobile: string; dob: string }[];
 };
 
@@ -135,24 +135,25 @@ export function profileFromPages(d: any): PagesProfile {
     languages: Array.from(new Set(list(d?.languages).map((l) => LANGUAGES[(name(l) ?? "").toLowerCase()] ?? "").filter(Boolean))),
     educations: list(d?.education)
       .map((e) => ({
-        id: `pages-${e?.id ?? ""}`,
-        qualification: [name(e?.type), str(e?.course)].filter(Boolean).join(" — "),
-        institute: [str(e?.institution), str(e?.university)].filter(Boolean).join(", "),
-        year: str(e?.year_of_passing) ?? "",
+        education_name: name(e?.type) ?? "",
+        course: str(e?.course) ?? "",
+        institution: str(e?.institution) ?? "",
+        university: str(e?.university) ?? "",
+        year_of_passing: str(e?.year_of_passing) ?? "",
         percentage: str(e?.percentage) ?? "",
       }))
-      .filter((e) => e.qualification || e.institute),
+      .filter((e) => e.education_name || e.course || e.institution || e.university),
     experiences: list(d?.experiences)
       .map((e) => ({
-        id: `pages-${e?.id ?? ""}`,
-        company: str(e?.company_name) ?? "",
+        company_name: str(e?.company_name) ?? "",
         designation: name(e?.designation) ?? "",
         location: str(e?.location) ?? "",
-        from: day(e?.joined_date) ?? "",
-        to: day(e?.resigned_date) ?? "",
+        joined_date: day(e?.joined_date) ?? "",
+        resigned_date: day(e?.resigned_date) ?? "",
         reason: str(e?.reason) ?? "",
+        remarks: "",
       }))
-      .filter((e) => e.company),
+      .filter((e) => e.company_name),
     blood_group: str(ph.blood_group),
     height: str(ph.height),
     weight: str(ph.weight),
