@@ -323,7 +323,7 @@ function ItemsPage() {
                   <td className="px-5 py-3 text-right tabular-nums" data-label="Issue price">{i.standard_issue_price > 0 ? `₹${i.standard_issue_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</td>
                   {canCosts && <td className="px-5 py-3 text-right tabular-nums" data-label="Last bought at">{cost?.last_purchase_price != null ? <><div>₹{cost.last_purchase_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div><div className="text-[11px] text-muted-foreground">{cost.last_purchase_at ? new Date(cost.last_purchase_at).toLocaleDateString("en-IN") : ""}</div></> : "—"}</td>}
                   <td className="px-5 py-3 text-right tabular-nums" data-label="Reorder">{i.default_reorder_level}</td>
-                  <td className="px-5 py-3" data-label="Enabled"><Switch checked={i.enabled} onCheckedChange={(v) => toggleMut.mutate({ id: i.id, enabled: v }, { onSuccess: () => toast.success(v ? "Enabled" : "Disabled"), onError: (e) => toast.error(errorText(e, "Could not update the product")) })} /></td>
+                  <td className="px-5 py-3" data-label="Enabled"><Switch aria-label={`${i.name} in use`} checked={i.enabled} onCheckedChange={(v) => toggleMut.mutate({ id: i.id, enabled: v }, { onSuccess: () => toast.success(v ? "Enabled" : "Disabled"), onError: (e) => toast.error(errorText(e, "Could not update the product")) })} /></td>
                   <td className="px-5 py-3 text-right" data-col="actions">
                     <div className="inline-flex items-center gap-1 whitespace-nowrap">
                       <RecordViewButton

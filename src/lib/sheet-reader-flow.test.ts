@@ -78,11 +78,27 @@ describe("roster-less reader", () => {
     expect(ai.prompts).toHaveLength(1);
     expect(r.employees[0]!.unclear_dates).toEqual([]);
   });
-  it("with verify, leaves days the two readings disagree on blank and unclear", async () => {
-    ai.reply = (p) => reply(kind(p) === "cross" ? "P WO A P" : "P WO P P", null);
+  const from = (p: string) => (p.includes("BOTTOM printed row") ? "bottom" : kind(p));
+  it("with verify, takes the mark two of three readings saw", async () => {
+    ai.reply = (p) => reply(from(p) === "main" ? "P WO A P" : "P WO P P", null);
+    const e = (await runMigrationSheetExtraction({ ...input, verify: true })).employees[0]!;
+    expect(e.unclear_dates).toEqual([]);
+    expect(e.days.map((d) => d.code)).toEqual(["P", "WO", "P", "P"]);
+  });
+  it("leaves a day all three readings see differently blank and unclear", async () => {
+    ai.reply = (p) => reply(from(p) === "main" ? "P WO A P" : from(p) === "cross" ? "P WO P P" : "P WO PH P", null);
     const e = (await runMigrationSheetExtraction({ ...input, verify: true })).employees[0]!;
     expect(e.unclear_dates).toEqual([dates[2]]);
     expect(e.days.map((d) => d.entry_date)).toEqual([dates[0], dates[1], dates[3]]);
+  });
+  it("adds a row the first reading missed when both others found it", async () => {
+    ai.reply = (p) => {
+      const one = JSON.parse(reply("P WO P P", null)) as { employees: Record<string, unknown>[] };
+      if (from(p) !== "main") one.employees.push({ ...one.employees[0], name: "Ravi Test", employee_code: "2" });
+      return JSON.stringify(one);
+    };
+    const r = await runMigrationSheetExtraction({ ...input, verify: true });
+    expect(r.employees.map((e) => e.name)).toEqual(["Asha Test", "Ravi Test"]);
   });
   it("still returns the first reading when the second one fails", async () => {
     ai.reply = (p) => {

@@ -215,7 +215,7 @@ function PayrollUnitsPage() {
             }}
           />
           <Button asChild variant="outline" className="h-10 shrink-0 rounded-full">
-            <Link to="/admin/payroll/history">
+            <Link to="/admin/payroll/history" aria-label="Payroll history">
               <History className="h-4 w-4" />
               <span className="hidden sm:inline">Payroll history</span>
             </Link>

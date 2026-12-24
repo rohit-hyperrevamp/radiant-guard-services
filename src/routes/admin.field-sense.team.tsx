@@ -439,7 +439,7 @@ function TeamRow({ row }: { row: Row }) {
       {/* Mobile: stacked meta chips */}
       <div className="flex shrink-0 items-center gap-2 md:hidden">
         <StatusPill row={row} />
-        <Link {...linkProps} className="grid h-8 w-8 place-items-center rounded-full border border-border/60 text-muted-foreground hover:text-foreground">
+        <Link {...linkProps} aria-label={`Open map for ${row.full_name}`} className="grid h-10 w-10 place-items-center rounded-full border border-border/60 text-muted-foreground hover:text-foreground">
           <ArrowUpRight className="h-4 w-4" />
         </Link>
       </div>

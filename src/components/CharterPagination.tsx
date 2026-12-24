@@ -34,8 +34,9 @@ export function CharterPagination({
         <Button
           variant="outline"
           size="sm"
-          className="h-9 w-9 rounded-lg p-0 sm:h-8 sm:w-auto sm:gap-1 sm:rounded-xl sm:px-3"
+          className="h-11 w-11 rounded-lg p-0 sm:h-8 sm:w-auto sm:gap-1 sm:rounded-xl sm:px-3"
           disabled={page <= 0}
+          aria-label="Previous page"
           onClick={() => onPageChange(page - 1)}
         >
           <ChevronLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Previous</span>
@@ -46,8 +47,9 @@ export function CharterPagination({
         <Button
           variant="outline"
           size="sm"
-          className="h-9 w-9 rounded-lg p-0 sm:h-8 sm:w-auto sm:gap-1 sm:rounded-xl sm:px-3"
+          className="h-11 w-11 rounded-lg p-0 sm:h-8 sm:w-auto sm:gap-1 sm:rounded-xl sm:px-3"
           disabled={page >= pageCount - 1}
+          aria-label="Next page"
           onClick={() => onPageChange(page + 1)}
         >
           <span className="hidden sm:inline">Next</span> <ChevronRight className="h-3.5 w-3.5" />

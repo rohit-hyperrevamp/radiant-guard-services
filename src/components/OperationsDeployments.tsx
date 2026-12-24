@@ -439,6 +439,7 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
           <Button
             type="button"
             disabled={current === 0}
+            aria-label="Previous page"
             onClick={() => setPage(current - 1)}
             className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/60 disabled:opacity-40"
           >
@@ -450,6 +451,7 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
           <Button
             type="button"
             disabled={current + 1 >= pageCount}
+            aria-label="Next page"
             onClick={() => setPage(current + 1)}
             className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/60 disabled:opacity-40"
           >

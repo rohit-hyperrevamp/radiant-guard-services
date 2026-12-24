@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { mergeRecheckedRows, rowCountMismatches, rowsOnly } from "./attendance-ocr-v2.server";
 import {
-  flagDisagreements,
   flagOffCellsAgainstPrintedTotal,
   mergeRecheckedPeople,
   parseSheetPeople,
+  voteReadings,
 } from "./migration-sheet-v2.server";
 import {
   acceptRecheckedRow,
@@ -125,16 +125,16 @@ describe("roster-less reader", () => {
     const [p] = parse(person("Asha Test", "1", "P+18.5 P+6.75 P", 3, "h"));
     expect(p!.unclear).toEqual([date(0), date(1)]);
   });
-  it("flags the days two readings disagree on, matching rows by ID", () => {
+  it("two readings only: a day they disagree on is left for a person, rows matched by ID", () => {
     const a = parse(person("Asha Test", "1", "P P WO P P P", null), person("Ravi Test", "2", "P P P P P P", null));
     const b = parse(person("Ravi Test", "2", "P P P P P P", null), person("Asa Test", "1", "P P P P P P", null));
-    expect(flagDisagreements(a, b)).toBe(true);
-    expect(a.map((p) => p.unclear)).toEqual([[date(2)], []]);
+    expect(voteReadings(a, [b]).map((p) => p.unclear)).toEqual([[date(2)], []]);
   });
   it("ignores a second reading that misread the whole sheet", () => {
     const a = parse(person("Asha Test", "1", "P P P P P P", null));
-    expect(flagDisagreements(a, parse(person("Asha Test", "1", "A A A A A P", null)))).toBe(false);
-    expect(a[0]!.unclear).toEqual([]);
+    const v = voteReadings(a, [parse(person("Asha Test", "1", "A A A A A P", null))]);
+    expect(v[0]!.unclear).toEqual([]);
+    expect(v[0]!.days.every((d) => d.code === "P")).toBe(true);
   });
   it("merges a re-read row only when it explains the total", () => {
     const a = parse(person("Asha Test", "1", "P WO P", 3), person("Ravi Test", "2", "P P P", 3));

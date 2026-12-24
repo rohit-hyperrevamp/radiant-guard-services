@@ -153,25 +153,54 @@ export function pairPeople(a: SheetPerson[], b: SheetPerson[]): Array<SheetPerso
   return pairs;
 }
 
-/**
- * Two independent readings: days they disagree on become unclear. A second reading that agrees
- * on less than half of the cells misread the sheet as a whole and is ignored. Mutates `people`.
- */
-export function flagDisagreements(people: SheetPerson[], second: SheetPerson[]): boolean {
-  const pairs = pairPeople(people, second);
-  const diffs = people.map((p, i) => (pairs[i] ? disagreeingDates(cellsOf(p), cellsOf(pairs[i]!)) : null));
+/** Agreement of another reading with the main one: below half, it misread the sheet as a whole. */
+function trusted(people: SheetPerson[], pairs: Array<SheetPerson | null>): boolean {
   let cells = 0;
   let same = 0;
   people.forEach((p, i) => {
-    const total = pairs[i] ? new Set([...cellsOf(p).keys(), ...cellsOf(pairs[i]!).keys()]).size : p.days.length;
+    const other = pairs[i];
+    if (!other) return;
+    const total = new Set([...cellsOf(p).keys(), ...cellsOf(other).keys()]).size;
     cells += total;
-    if (diffs[i]) same += total - diffs[i]!.length;
+    same += total - disagreeingDates(cellsOf(p), cellsOf(other)).length;
   });
-  if (!cells || same < cells * 0.5) return false;
-  people.forEach((p, i) => {
-    for (const date of diffs[i] ?? []) if (!p.unclear.includes(date)) p.unclear.push(date);
+  return cells > 0 && same >= cells * 0.5;
+}
+
+/**
+ * Three independent readings, one vote each: a day takes the mark at least two of them saw, and only a day
+ * all three read differently (or that two could not read) is left for a person. A row two readings found
+ * and the main one missed is added.
+ */
+export function voteReadings(main: SheetPerson[], others: SheetPerson[][]): SheetPerson[] {
+  const paired = others.map((o) => ({ o, pairs: pairPeople(main, o) })).filter(({ pairs }) => trusted(main, pairs));
+  if (!paired.length) return main;
+  const vote = (rows: SheetPerson[]): SheetPerson => {
+    const cells = rows.map(cellsOf);
+    const dates = new Set(rows.flatMap((r) => [...r.days.map((d) => d.entry_date), ...r.unclear]));
+    const days: SheetPerson["days"] = [];
+    const unclear: string[] = [];
+    for (const date of [...dates].sort()) {
+      const marks = rows.map((r, i) => (r.unclear.includes(date) ? null : cells[i]!.get(date) ?? { code: "", ot: 0 }));
+      const winner = marks.find(
+        (m, i) => m && marks.some((n, j) => j !== i && n && disagreeingDates(new Map([[date, m]]), new Map([[date, n]])).length === 0),
+      );
+      if (!winner) unclear.push(date);
+      else if (winner.code || winner.ot > 0) days.push({ entry_date: date, code: winner.code, ot_hours: winner.ot });
+    }
+    return { ...rows[0]!, days, unclear };
+  };
+  const out = main.map((p, i) => {
+    const rows = [p, ...paired.flatMap(({ pairs }) => (pairs[i] ? [pairs[i]!] : []))];
+    return rows.length > 1 ? vote(rows) : p;
   });
-  return true;
+  if (paired.length === 2) {
+    const [x, y] = paired.map(({ o, pairs }) => o.filter((r) => !pairs.includes(r)));
+    pairPeople(x!, y!).forEach((r, i) => {
+      if (r && r.days.length && x![i]!.days.length) out.push(vote([x![i]!, r]));
+    });
+  }
+  return out;
 }
 
 const missesTotal = (p: SheetPerson) =>
@@ -277,14 +306,19 @@ export async function runMigrationSheetExtraction(
     return parseSheetPeople(text, data);
   };
 
-  // Second, independent reading, started together with the first so it adds little waiting.
-  const crossRead = verify
-    ? read(
+  // Two more independent readings, started together with the first so they add little waiting.
+  const crossReads = verify
+    ? [
         "Work COLUMN BY COLUMN: take each printed day number in turn, go down that column and read the mark of every row before moving to the next day. Then assemble the same JSON.",
-      ).catch(() => null)
-    : null;
+        "Work from the BOTTOM printed row up to the top, and in each row from the LAST printed day back to the first. Find each cell by its own day-number header, never by counting from the neighbour. Then assemble the same JSON in the printed order.",
+      ].map((how) => read(how).catch(() => null))
+    : [];
   const main = await read();
   let people = main.people;
+  if (verify) {
+    const others = (await Promise.all(crossReads)).flatMap((r) => (r ? [r.people] : []));
+    people = voteReadings(people, others);
+  }
 
   const missed = verify ? people.filter(missesTotal) : [];
   if (missed.length) {
@@ -296,8 +330,6 @@ export async function runMigrationSheetExtraction(
     ).catch(() => null);
     if (again) people = mergeRecheckedPeople(people, again.people);
   }
-  const second = await crossRead;
-  if (second) flagDisagreements(people, second.people);
 
   const employees = people.map(({ unclear, ...p }): MigrationSheetEmployee => {
     // Printed-total check (same rule as the muster reader): fewer present days read
