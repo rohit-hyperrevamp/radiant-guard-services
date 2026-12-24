@@ -1069,11 +1069,13 @@ function MusterRollPage() {
    */
   const checkNamesWithCard = async () => {
     const people = Array.from(
-      new Map(
-        musterRows
+      new Map([
+        // Disabled / unmapped people with days saved here are on the sheet too, though not on the muster.
+        ...hiddenPeople.map((p) => [p.id, { candidateId: p.id, name: p.full_name, code: p.employee_code, designationId: null as string | null, designationName: null as string | null }] as const),
+        ...musterRows
           .filter((m) => !m.vacant && Boolean(m.candidateId))
-          .map((m) => [m.candidateId, m] as const),
-      ).values(),
+          .map((m) => [m.candidateId, { candidateId: m.candidateId, name: m.emp.full_name ?? null, code: m.emp.employee_code ?? null, designationId: m.designationId ?? null, designationName: m.designationName ?? null }] as const),
+      ]).values(),
     );
     if (!people.length) {
       toast.info("Nobody is saved on this sheet yet, so there are no names to compare");
@@ -1082,7 +1084,7 @@ function MusterRollPage() {
     const byId = new Map(
       people.map((m) => [
         m.candidateId,
-        { id: m.candidateId, name: m.emp.full_name ?? null, code: m.emp.employee_code ?? null },
+        { id: m.candidateId, name: m.name, code: m.code },
       ]),
     );
     const progress = toast.loading("Comparing names with the attendance sheet…");
@@ -1114,9 +1116,9 @@ function MusterRollPage() {
           codes: codes.map((c) => ({ code: c.code, label: c.label })),
           employees: people.map((m) => ({
             id: m.candidateId,
-            name: m.emp.full_name,
-            employee_code: m.emp.employee_code ?? null,
-            designation: m.designationName ?? null,
+            name: m.name ?? "",
+            employee_code: m.code,
+            designation: m.designationName,
             designation_id: m.designationId ?? "",
             shift_hours: shiftHoursFor(shiftMap, unitId, m.designationId ?? null, m.candidateId),
           })),
@@ -6995,7 +6997,22 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           </div>
           <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
             {hiddenAttendance.map((h) => (
-              <li key={h.id}>{h.name} — {h.days} day{h.days === 1 ? "" : "s"} ({h.why})</li>
+              <li key={h.id}>
+                <span className="inline-flex flex-wrap items-center gap-1">
+                  {nameMismatchByCandidate.has(h.id) ? (
+                    <NameMismatchFlag
+                      info={nameMismatchByCandidate.get(h.id)!}
+                      canClear={editable}
+                      onClear={clearNameFlag}
+                      onMove={editable && !invoiceLock ? (to) => movePersonAttendance(h.id, to) : undefined}
+                    />
+                  ) : null}
+                  {h.name} — {h.days} day{h.days === 1 ? "" : "s"} ({h.why})
+                  {nameMismatchByCandidate.has(h.id) ? (
+                    <b>· the sheet says “{nameMismatchByCandidate.get(h.id)!.sheet_name}”</b>
+                  ) : null}
+                </span>
+              </li>
             ))}
           </ul>
         </div>
