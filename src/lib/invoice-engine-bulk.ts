@@ -223,6 +223,20 @@ export async function fetchAllRevisions(db = supabase): Promise<RateRevisionRow[
       db.from("contract_rate_revisions" as never).select("*").in("status", ["approved", "expired"]).order("id").range(a, b)));
 }
 
+/**
+ * The rate revisions a batch of sites can use. A revision belongs to one contract line, and only
+ * these sites' contracts are priced, so the finance worker (one 40-site batch a minute) reads only
+ * theirs instead of the whole table each time. In the browser every batch of a register shares the
+ * one full read, so that stays. Same rows for these contracts, in the same order (by id).
+ */
+export async function fetchBatchRevisions(inputs: PromiseLike<Pick<PeriodInputs, "contracts">>, db = supabase): Promise<RateRevisionRow[] | null> {
+  if (typeof window !== "undefined" || sharedReadsOnServer) return fetchAllRevisions(db);
+  const ids = (await inputs).contracts.map((c) => s(c.id));
+  const rows = await fetchInChunks<RateRevisionRow>(ids, (chunk, a, b) =>
+    db.from("contract_rate_revisions" as never).select("*").in("contract_id", chunk).in("status", ["approved", "expired"]).order("id").range(a, b));
+  return rows.sort((a, b) => (s(a.id) < s(b.id) ? -1 : s(a.id) > s(b.id) ? 1 : 0));
+}
+
 export async function loadInvoiceUnitsBulk(periods: Map<string, UnitPeriod>, db = supabase, context?: FinanceSharedContext | null): Promise<{ units: Map<string, BulkInvoiceUnit>; resources: Row[]; revisions: RateRevisionRow[] | null }> {
   const unitIds = [...periods.keys()];
   const units = new Map<string, BulkInvoiceUnit>();
@@ -234,8 +248,9 @@ export async function loadInvoiceUnitsBulk(periods: Map<string, UnitPeriod>, db 
   // The register's shared reads, when made through this client and covering this batch.
   const sc = contextCovers(context, db, minStart, maxEnd) ? context : null;
 
+  const inputsP = fetchPeriodInputs(periods, db);
   const [inputs, billingTypes, additionRows, deductionRows, revisions] = await Promise.all([
-    fetchPeriodInputs(periods, db),
+    inputsP,
     // Browser client: the shared session-cached master. Other clients (server, tests): read directly.
     db === supabase
       ? getReference<Row>("billingTypes")
@@ -248,7 +263,7 @@ export async function loadInvoiceUnitsBulk(periods: Map<string, UnitPeriod>, db 
     sc
       ? contextDeductions(sc, INVOICE_DEDUCTION_FIELDS, minStart, maxEnd)
       : fetchInChunks<Row>(["x"], (_c, a, b) => db.from("deductions" as never).select(INVOICE_DEDUCTION_FIELDS.join(", ")).eq("status", "active").gte("deduction_date", minStart).lte("deduction_date", maxEnd).order("id").range(a, b)),
-    sc ? contextCopy(sc.revisions) : fetchAllRevisions(db),
+    sc ? contextCopy(sc.revisions) : fetchBatchRevisions(inputsP, db),
   ]);
   const { sites: unitRows, contracts, primary: primaryRows, scopes: scopeRows, extras: extraRows } = inputs;
   const btCode = new Map(billingTypes.map((b) => [s(b.id), (b.code as string | null) ?? "man_days"]));

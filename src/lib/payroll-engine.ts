@@ -1420,6 +1420,7 @@ export async function computePayrollUnitsTotals(
     getReference<AnyRow>(name).then((rows) => rows.filter(keep).map(pickCols(cols)) as unknown as T[]);
   const direct = <T,>(q: PromiseLike<{ data: unknown; error: { message: string } | null }>) =>
     Promise.resolve(q).then((r) => { if (r.error) throw r.error; return (r.data ?? []) as T[]; });
+  const inputsP = bulk.fetchPeriodInputs(periods, db);
   const [holidays, clientHolidays, esiRoundUp, ptSlabs, pincodeRanges, lwfRows, inputs, revisions, masters, codes, addTypes, pdbs, desigs, additions, deductions] = await Promise.all([
     sc ? fsc.contextCopy(sc.holidays) : fetchEnabledPublicHolidaysWith(db),
     sc ? fsc.contextCopy(sc.clientHolidays) : fetchClientHolidaysWith(db),
@@ -1433,8 +1434,8 @@ export async function computePayrollUnitsTotals(
     shared
       ? ref<LwfRow>("lwf", ["id", "state", "deduction_months", "frequency", "employee_contribution", "employer_contribution", "enabled", "notes"])
       : direct<LwfRow>(db.from("labour_welfare_funds").select("id, state, deduction_months, frequency, employee_contribution, employer_contribution, enabled, notes")),
-    bulk.fetchPeriodInputs(periods, db),
-    sc ? fsc.contextCopy(sc.revisions) : bulk.fetchAllRevisions(db),
+    inputsP,
+    sc ? fsc.contextCopy(sc.revisions) : bulk.fetchBatchRevisions(inputsP, db),
     sc ? fsc.contextCopy(sc.masters) : loadAllFormulaMasters(db),
     shared
       ? ref("attendanceCodes", ["code", "counts_as_present", "is_paid", "day_value"], (r) => r.enabled === true)
