@@ -4360,7 +4360,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                     secondary={
                       <>
                         <CopyableId value={code} label={mode === "employee" ? "Employee ID" : "Candidate code"} className="text-[12px] tabular-nums" />
-                        {` · ${desig?.name || "No designation"}`}
+                        {/* Computers show the designation in its own column. */}
+                        <span className={mode === "candidate" || columnsVisible.designation ? "md:hidden" : undefined}>{` · ${desig?.name || "No designation"}`}</span>
                       </>
                     }
                   />

@@ -3452,6 +3452,24 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
      cap goes on the content — the name cell (avatar + name + ID) and any long text block shrink with
      the screen and end in "…"; button cells are never cut. */
   .ios-table:not([data-smart-stacked="true"]) tbody td [data-name-cell] { max-width: clamp(14rem, 25vw, 24rem); }
+  /* Spare width goes to the name, not to the buttons (owner 24-Dec: names were cut while Actions sat
+     half empty): the name column fills up to 36% of the table and the name cell uses all of it; the
+     actions column is only as wide as its buttons. */
+  .ios-table:not([data-smart-stacked="true"]) :is(th, td):is([data-col="actions"], [data-col="employee-actions"]) {
+    width: 1%;
+    min-width: 0;
+  }
+  .ios-table:not([data-smart-stacked="true"]) tbody td:not([colspan]):has(> [data-name-cell], > div:only-child > [data-name-cell]:only-child) {
+    width: 36%;
+    min-width: 17rem;
+    max-width: none;
+  }
+  .ios-table:not([data-smart-stacked="true"]) tbody td > [data-name-cell],
+  .ios-table:not([data-smart-stacked="true"]) tbody td > div:only-child > [data-name-cell]:only-child {
+    width: 0;
+    min-width: 100%;
+    max-width: none;
+  }
   .ios-table:not([data-smart-stacked="true"]) tbody td:not([data-wrap="true"]):not(:has(button, [role="button"])) > :where(div, p, a) {
     max-width: clamp(8rem, 16vw, 18rem);
     overflow: hidden;
@@ -3472,6 +3490,18 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
     z-index: 1;
     background: var(--card);
     box-shadow: -10px 0 10px -10px rgb(0 0 0 / 0.18);
+  }
+  /* Same colour as the rest of the row inside a register (the list box is muted, not white). */
+  .register-list .ios-table:not([data-smart-stacked="true"]):has(tbody td:last-child :where(button, a[href])) :where(thead th, tbody td):last-child {
+    background: var(--muted);
+  }
+  /* The edge shadow means "more to the right": shown only while the table can still scroll. */
+  @supports (animation-timeline: scroll()) {
+    .ios-table:not([data-smart-stacked="true"]):has(tbody td:last-child :where(button, a[href])) :where(thead th, tbody td):last-child {
+      box-shadow: none;
+      animation: pinned-edge linear both;
+      animation-timeline: scroll(x nearest);
+    }
   }
   .ios-table:not([data-smart-stacked="true"]) tbody td :where(span.truncate, a.truncate) {
     display: inline-block;
@@ -3539,4 +3569,9 @@ html.lenis body {
 }
 .lenis.lenis-stopped {
   overflow: clip;
+}
+
+@keyframes pinned-edge {
+  from, 95% { box-shadow: -10px 0 10px -10px rgb(0 0 0 / 0.18); }
+  to { box-shadow: none; }
 }

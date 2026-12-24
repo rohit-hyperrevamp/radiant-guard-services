@@ -35,6 +35,11 @@ const TEXT_FIELDS = [
   "bank_name",
   "bank_branch",
   "bank_account_holder",
+  "gender",
+  "permanent_police_station",
+  "present_police_station",
+  "permanent_landmark",
+  "present_landmark",
 ] as const;
 
 export type PagesProfile = Partial<Record<(typeof TEXT_FIELDS)[number], string | null>> & {
@@ -45,6 +50,9 @@ export type PagesProfile = Partial<Record<(typeof TEXT_FIELDS)[number], string |
   identification_marks?: string | null;
   uan?: string | null;
   esic?: string | null;
+  languages?: string[];
+  educations?: { id: string; qualification: string; institute: string; year: string; percentage: string }[];
+  experiences?: { id: string; company: string; designation: string; location: string; from: string; to: string; reason: string }[];
   family?: { name: string; relation: string | null; mobile: string; dob: string }[];
 };
 
@@ -67,6 +75,16 @@ const day = (v: unknown) => {
 };
 const name = (v: unknown) =>
   v && typeof v === "object" ? str((v as { name?: unknown }).name) : str(v);
+
+const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+/** Pages languages are free text ("Hindi", "Marthi", "And"): only real ones, spelled as Radiant lists them. */
+const LANGUAGES: Record<string, string> = {
+  english: "English", hindi: "Hindi", hindhi: "Hindi", hind: "Hindi", marathi: "Marathi", marthi: "Marathi",
+  gujarati: "Gujarati", gujrati: "Gujarati", bengali: "Bengali", bangla: "Bengali", tamil: "Tamil", telugu: "Telugu",
+  telgu: "Telugu", kannada: "Kannada", kanada: "Kannada", kanda: "Kannada", malayalam: "Malayalam", punjabi: "Punjabi",
+  odia: "Odia", oriya: "Odia", assamese: "Assamese", assam: "Assamese", urdu: "Urdu", konkani: "Konkani", nepali: "Nepali",
+};
+const genderOf = (v: string | null) => (v ? v.toLowerCase() : null);
 
 /** Pages `/api/employees/<id>` payload → flat profile. */
 export function profileFromPages(d: any): PagesProfile {
@@ -109,6 +127,32 @@ export function profileFromPages(d: any): PagesProfile {
     bank_name: str(b.bank_name),
     bank_branch: str(b.branch_name),
     bank_account_holder: str(b.account_holder_name),
+    gender: genderOf(name(pd.gender)),
+    permanent_police_station: name(d?.police_stations?.permanent),
+    present_police_station: name(d?.police_stations?.present),
+    permanent_landmark: str(ma.landmark),
+    present_landmark: str(pa.landmark),
+    languages: Array.from(new Set(list(d?.languages).map((l) => LANGUAGES[(name(l) ?? "").toLowerCase()] ?? "").filter(Boolean))),
+    educations: list(d?.education)
+      .map((e) => ({
+        id: `pages-${e?.id ?? ""}`,
+        qualification: [name(e?.type), str(e?.course)].filter(Boolean).join(" — "),
+        institute: [str(e?.institution), str(e?.university)].filter(Boolean).join(", "),
+        year: str(e?.year_of_passing) ?? "",
+        percentage: str(e?.percentage) ?? "",
+      }))
+      .filter((e) => e.qualification || e.institute),
+    experiences: list(d?.experiences)
+      .map((e) => ({
+        id: `pages-${e?.id ?? ""}`,
+        company: str(e?.company_name) ?? "",
+        designation: name(e?.designation) ?? "",
+        location: str(e?.location) ?? "",
+        from: day(e?.joined_date) ?? "",
+        to: day(e?.resigned_date) ?? "",
+        reason: str(e?.reason) ?? "",
+      }))
+      .filter((e) => e.company),
     blood_group: str(ph.blood_group),
     height: str(ph.height),
     weight: str(ph.weight),
@@ -165,6 +209,9 @@ export function fillOnlyPatch(current: Record<string, any>, p: PagesProfile): Pr
     compChanged = true;
   }
   if (compChanged) patch.compliance = comp;
+  for (const k of ["languages", "educations", "experiences"] as const) {
+    if (p[k]?.length && !(Array.isArray(current[k]) && current[k].length)) patch[k] = p[k];
+  }
   const contacts = Array.isArray(current.contacts) ? current.contacts : [];
   if (!contacts.length && p.family?.length) {
     patch.contacts = p.family.map((f) => ({

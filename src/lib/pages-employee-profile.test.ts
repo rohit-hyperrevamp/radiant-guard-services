@@ -65,4 +65,20 @@ describe("pages employee profile", () => {
     const { patch } = fillOnlyPatch({ contacts: [{ name: "X" }] }, profileFromPages(pages));
     expect(patch.contacts).toBeUndefined();
   });
+  it("adds education, work history, languages and police station only when empty", () => {
+    const p = profileFromPages({
+      personal_details: { gender: "male" },
+      police_stations: { permanent: "Test Nagar", present: null },
+      languages: ["Hindi", "Marthi", "And"],
+      education: [{ id: 7, type: { name: "10th" }, institution: "Test School", year_of_passing: 2001 }, { id: 8 }],
+      experiences: [{ id: 9, company_name: "Test Co", designation: "Guard" }],
+    });
+    expect(p.languages).toEqual(["Hindi", "Marathi"]);
+    const { patch } = fillOnlyPatch({ gender: "", languages: ["Marathi"], educations: [], experiences: [] }, p);
+    expect(patch.gender).toBe("male");
+    expect(patch.permanent_police_station).toBe("Test Nagar");
+    expect(patch.languages).toBeUndefined();
+    expect(patch.educations).toEqual([{ id: "pages-7", qualification: "10th", institute: "Test School", year: "2001", percentage: "" }]);
+    expect((patch.experiences as { company: string }[])[0].company).toBe("Test Co");
+  });
 });
