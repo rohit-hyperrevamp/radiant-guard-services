@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ClipboardList, Columns2, Eye, FileImage, Trash2 } from "lucide-react";
+import { CheckCircle2, ClipboardList, Columns2, Eye, FileImage, Trash2, UserCheck } from "lucide-react";
 import { AttendanceCompareDialog, type CompareSheet } from "@/components/AttendanceCompareDialog";
 import { Button } from "@/components/ui/button";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -165,6 +165,7 @@ export function AttendanceCardSection({
   onSetEd,
   renderCompareGrid,
   onAddEmployee,
+  onCheckNames,
 }: {
   unitId: string;
   periodStart: string;
@@ -177,6 +178,8 @@ export function AttendanceCardSection({
   /** The page's own muster table (Att + ED rows) for these lines, in this order. */
   renderCompareGrid?: (rowKeys: string[]) => ReactNode;
   onAddEmployee?: () => void;
+  /** Compare the names on the attached sheet with the people saved here ("!" on a difference). */
+  onCheckNames?: () => Promise<void>;
 }) {
   const session = useHasSupabaseSession();
   const viewFile = useFileViewer();
@@ -184,6 +187,7 @@ export function AttendanceCardSection({
   const { canAction, isSuperAdmin } = useCurrentPermissions();
   const canUpload = isSuperAdmin || canAction("attendance", "upload", "edit");
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [checkingNames, setCheckingNames] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [compare, setCompare] = useState<{
     id: string;
@@ -367,6 +371,22 @@ export function AttendanceCardSection({
         <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
           Attendance card
         </span>
+        {onCheckNames && (rows.length || (legacyQ.data ?? []).length) ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ml-auto"
+            disabled={checkingNames}
+            title="Compare the names on the attached sheet with the names in Radiant. Attendance is not changed."
+            onClick={() => {
+              setCheckingNames(true);
+              void onCheckNames().finally(() => setCheckingNames(false));
+            }}
+          >
+            <UserCheck className="mr-1.5 h-4 w-4" /> {checkingNames ? "Checking names…" : "Check names"}
+          </Button>
+        ) : null}
       </div>
       {q.isLoading ? (
         <div className="text-sm text-muted-foreground">Loading…</div>

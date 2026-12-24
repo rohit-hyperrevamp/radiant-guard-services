@@ -18,6 +18,7 @@ import { chunkByRowBudget, crossLaneDuplicates, runInLanes, sharedTokenLanes } f
 import { mapPool } from "@/lib/supabase-batch";
 import { UnitDesignationSelect } from "@/components/UnitDesignationSelect";
 import { EmployeeSitesPopover } from "@/components/EmployeeSitesPopover";
+import { nameCheckMessage, namesFromSheetRows, toCheck } from "@/lib/attendance-name-scan";
 import { NameMismatchFlag } from "@/components/NameMismatchFlag";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
@@ -1060,6 +1061,79 @@ function MusterRollPage() {
     } catch (e) {
       toast.error(errorText(e, "Could not move the attendance").replace(/^MOVE_CLASH:\s*/, ""));
       throw e;
+    }
+  };
+  /**
+   * Compare the attached sheet's names with the people saved here (owner 24-Dec). Reads only —
+   * attendance never changes. Runs by itself when a sheet is attached without a scan.
+   */
+  const checkNamesWithCard = async () => {
+    const people = Array.from(
+      new Map(
+        musterRows
+          .filter((m) => !m.vacant && Boolean(m.candidateId))
+          .map((m) => [m.candidateId, m] as const),
+      ).values(),
+    );
+    if (!people.length) {
+      toast.info("Nobody is saved on this sheet yet, so there are no names to compare");
+      return;
+    }
+    const byId = new Map(
+      people.map((m) => [
+        m.candidateId,
+        { id: m.candidateId, name: m.emp.full_name ?? null, code: m.emp.employee_code ?? null },
+      ]),
+    );
+    const progress = toast.loading("Comparing names with the attendance sheet…");
+    try {
+      const files = await loadAttendanceProofFiles(unitId, periodStart, periodEnd);
+      const checks: NameCheck[] = [];
+      const images: File[] = [];
+      for (const f of files) {
+        const file = new File([f.bytes], f.name, { type: f.mime });
+        if (/pdf/i.test(f.mime) || /\.pdf$/i.test(f.name)) {
+          const { pdfToImageFiles } = await import("@/lib/pdf-pages");
+          images.push(...(await pdfToImageFiles(file)));
+        } else if (/^image\//i.test(f.mime) || /\.(png|jpe?g|jfif|webp)$/i.test(f.name)) images.push(file);
+        else {
+          const wb = XLSX.read(f.bytes);
+          for (const tab of wb.SheetNames)
+            checks.push(
+              ...namesFromSheetRows(
+                XLSX.utils.sheet_to_json(wb.Sheets[tab], { header: 1, raw: true, defval: null }),
+                Array.from(byId.values()),
+              ),
+            );
+        }
+      }
+      for (const image of images) {
+        const result = await extractAttendanceViaApi({
+          imageDataUrl: await downscaleImage(image, 2200, 0.92),
+          dates: periodCells.map((c) => c.date),
+          codes: codes.map((c) => ({ code: c.code, label: c.label })),
+          employees: people.map((m) => ({
+            id: m.candidateId,
+            name: m.emp.full_name,
+            employee_code: m.emp.employee_code ?? null,
+            designation: m.designationName ?? null,
+            designation_id: m.designationId ?? "",
+            shift_hours: shiftHoursFor(shiftMap, unitId, m.designationId ?? null, m.candidateId),
+          })),
+        });
+        for (const n of result.sheet_names ?? []) {
+          const person = byId.get(n.candidate_id);
+          if (person) checks.push(toCheck(person, n.name, n.code));
+        }
+      }
+      if (!checks.length) throw new Error("No names could be read from the attached sheet");
+      const bad = await recordNameChecks(checks);
+      (bad.length ? toast.warning : toast.success)(nameCheckMessage(checks, people.length), {
+        id: progress,
+        duration: 8000,
+      });
+    } catch (e) {
+      toast.error(errorText(e, "Could not compare the names. Please try again."), { id: progress });
     }
   };
   const clearNameFlag = async (id: string) => {
@@ -6662,7 +6736,10 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 variant="outline"
                 title="Keep this file as the attendance card without filling the muster"
                 onClick={async () => {
-                  if (await keepScanAsCard()) setUploadOpen(false);
+                  if (await keepScanAsCard()) {
+                    setUploadOpen(false);
+                    void checkNamesWithCard();
+                  }
                 }}
               >
                 Attach as card only
@@ -6976,6 +7053,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           onSetCode={compareEditable ? compareSetCode : undefined}
           onSetEd={compareEditable ? compareSetEd : undefined}
           renderCompareGrid={renderCompareGrid}
+          onCheckNames={canUpload ? checkNamesWithCard : undefined}
           onAddEmployee={
             compareEditable
               ? () => {

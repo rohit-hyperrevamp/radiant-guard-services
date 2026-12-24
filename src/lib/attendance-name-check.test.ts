@@ -16,6 +16,20 @@ describe("namesClearlySame", () => {
       true,
     );
   });
+  it("accepts common spellings of the same Indian name", () => {
+    expect(namesClearlySame("Deepak Testwar", "Dipak Sample Testwar")).toBe(true);
+    expect(namesClearlySame("Sujit Samplekar", "Sujeet Samplekar")).toBe(true);
+    expect(namesClearlySame("Demo Ade", "Demo Middle Aade")).toBe(true);
+    expect(namesClearlySame("Sample gaykawad", "Sample Middle Gaikwad")).toBe(true);
+    expect(namesClearlySame("Shiva kumar Testwar", "ShivKumar Testwar")).toBe(true);
+    expect(namesClearlySame("T. Sashi Kumar", "Testa Sasikumar")).toBe(true);
+  });
+  it("flags names that only begin alike", () => {
+    expect(namesClearlySame("Rajesh Singh", "Rajendra Singh")).toBe(false);
+    expect(namesClearlySame("Sanjay Kumar", "Sanjeev Kumar")).toBe(false);
+    expect(namesClearlySame("Lakshay", "Lakshman")).toBe(false);
+    expect(namesClearlySame("Lakshay", "Vijay")).toBe(false);
+  });
   it("flags a different person", () => {
     expect(namesClearlySame("Devendra Singh", "Devendra Kumar")).toBe(false);
     expect(namesClearlySame("Kora Srinath", "Kura Sinaiah")).toBe(false);

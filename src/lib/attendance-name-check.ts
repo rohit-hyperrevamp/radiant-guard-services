@@ -47,20 +47,36 @@ function editDistance(a: string, b: string): number {
   return row[b.length]!;
 }
 
-/** Same name part: equal, shared first four letters, one starts the other, or a small spelling slip
- * (one letter in names of 5+, two in names of 8+ — "Barot"/"Barat", "Durgappa"/"Duragappa"). */
+/** Indian names are written many ways in English: Deepak/Dipak, Sujeet/Sujit, Aade/Ade, Shiva/Siva, Gaikwad/Gaykwad. */
+const fold = (s: string) =>
+  s
+    .replace(/ee/g, "i")
+    .replace(/oo/g, "u")
+    .replace(/ph/g, "f")
+    .replace(/w/g, "v")
+    .replace(/y/g, "i")
+    .replace(/([bcdgjkpst])h/g, "$1")
+    .replace(/(.)\1+/g, "$1");
+
+/** Same name part: equal, one starts the other, or a small spelling slip after folding common spellings
+ * (one letter in names of 5+, two in names of 8+). A shared beginning alone is NOT enough:
+ * Rajesh/Rajendra, Sanjay/Sanjeev and Lakshay/Lakshman are different people. */
 const partMatches = (a: string, b: string) => {
   if (a === b || a.startsWith(b) || b.startsWith(a)) return true;
-  if (a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4)) return true;
+  const x = fold(a);
+  const y = fold(b);
+  if (x === y) return true;
+  if (Math.min(x.length, y.length) >= 4 && (x.startsWith(y) || y.startsWith(x))) return true;
   const len = Math.min(a.length, b.length);
   if (len < 5) return false;
-  return editDistance(a, b) <= (len >= 8 ? 2 : 1);
+  const slips = len >= 8 ? 2 : 1;
+  return editDistance(a, b) <= slips || editDistance(x, y) <= slips;
 };
 
 /**
  * True when the two names are clearly the same person: one contains the other, or
  * every name part of the shorter name appears in the longer one (any order;
- * first four letters, so small handwriting slips pass). "Devendra Singh" vs
+ * small spelling and handwriting slips pass). "Devendra Singh" vs
  * "Devendra Kumar" is NOT the same.
  */
 export function namesClearlySame(sheetName: string, systemName: string): boolean {
@@ -68,6 +84,8 @@ export function namesClearlySame(sheetName: string, systemName: string): boolean
   const b = systemName.toLowerCase().replace(/[^a-z]/g, "");
   if (!a || !b) return true;
   if (a.includes(b) || b.includes(a)) return true;
+  // Joined or split names: "Shiva kumar" = "ShivKumar".
+  if (Math.min(a.length, b.length) >= 10 && editDistance(fold(a), fold(b)) <= 1) return true;
   const pa = parts(sheetName);
   const pb = parts(systemName);
   if (!pa.length || !pb.length) return true;
@@ -163,7 +181,8 @@ export async function saveNameChecks(opts: {
   }
   const all = Array.from(byPerson.values());
   const bad = all.filter(isNameMismatch);
-  const clean = all.filter((c) => !isNameMismatch(c)).map((c) => c.candidateId);
+  // A name that could not be read proves nothing: it never removes an earlier flag.
+  const clean = all.filter((c) => c.sheetName && !isNameMismatch(c)).map((c) => c.candidateId);
   if (clean.length) {
     await supabase
       .from("attendance_name_mismatches" as never)
