@@ -1,4 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchPeriodStatusesForUnitPeriods, type PeriodStatus } from "@/lib/period-status";
+import { fetchInChunks } from "@/lib/supabase-batch";
 
 /**
  * Compliance engine.
@@ -101,11 +103,42 @@ const rows = (res: { data: unknown }) => ((res.data ?? []) as Row[]);
 const str = (v: unknown) => (v == null ? "" : String(v));
 const num = (v: unknown) => (v == null ? 0 : Number(v) || 0);
 
+type PageQuery = PromiseLike<{ data: unknown; error: { message: string } | null }>;
+/** Every row, 1,000 at a time (one request returns at most 1,000); a failed read stops the check. */
+const paged = (build: (from: number, to: number) => unknown) =>
+  fetchInChunks<Row>(["all"], (_c, from, to) => build(from, to) as PageQuery).then((data) => ({ data }));
+
+const periodKey = (r: Row) => `${str(r.unit_id)}|${str(r.period_start)}|${str(r.period_end)}`;
+
+/** Payroll and invoice stage of each sheet's exact period, from the rule the registers use. */
+async function sheetPeriodStatuses(sheets: Row[]): Promise<Map<string, PeriodStatus>> {
+  // The shared reader takes one period per site; a site with two sheets goes into the next round.
+  const rounds: Map<string, { start: string; end: string }>[] = [];
+  for (const s of sheets) {
+    const unit = str(s.unit_id);
+    let round = rounds.find((r) => !r.has(unit));
+    if (!round) rounds.push((round = new Map()));
+    round.set(unit, { start: str(s.period_start), end: str(s.period_end) });
+  }
+  const out = new Map<string, PeriodStatus>();
+  for (const round of rounds) {
+    const statuses = await fetchPeriodStatusesForUnitPeriods(round);
+    for (const [unit, p] of round) {
+      const st = statuses.get(unit);
+      if (st) out.set(`${unit}|${p.start}|${p.end}`, st);
+    }
+  }
+  return out;
+}
+
 export async function fetchComplianceIssues(ym?: string): Promise<ComplianceIssue[]> {
   const t = today();
   const todayIso = iso(t);
   const [py, pm] = ym ? ym.split("-").map(Number) : [t.getFullYear(), t.getMonth() + 1];
-  const monthStart = iso(new Date(py, pm - 1, 1));
+  // Payroll periods ENDING in the month, like the rest of the page (21 Aug–20 Sep is September).
+  const month = `${py}-${String(pm).padStart(2, "0")}`;
+  const monthStart = `${month}-01`;
+  const monthEnd = `${month}-${String(new Date(py, pm, 0).getDate()).padStart(2, "0")}`;
 
   const [
     unitsR,
@@ -115,7 +148,6 @@ export async function fetchComplianceIssues(ym?: string): Promise<ComplianceIssu
     entriesR,
     codesR,
     sheetsR,
-    runsR,
     issuancesR,
     stockR,
     vehiclesR,
@@ -127,16 +159,18 @@ export async function fetchComplianceIssues(ym?: string): Promise<ComplianceIssu
     dayBasesR,
     orgR,
   ] = await Promise.all([
-    supabase.from("units").select("id, code, name, status, customer_id, branch_id, gst_number, latitude, longitude, contract_end_date, emergency_contact_mobile, uniform_included, uniform_fee_amount"),
-    supabase.from("customers").select("id, code, name, status, billing_email, billing_phone, contract_end_date"),
-    supabase.from("client_contracts").select("id, contract_code, unit_id, status, approval_status, record_type, start_date, end_date, expiry_date"),
-    supabase.from("candidates").select("id, full_name, employee_code, status, is_enabled, is_disabled, role_key, non_billable, unit_id, date_of_birth, aadhaar_number, pan_number, bank_account_number, email, offboarded_at, esic_card_url"),
-    supabase.from("attendance_entries").select("candidate_id, unit_id, code").eq("entry_date", todayIso),
+    paged((a, b) => supabase.from("units").select("id, code, name, status, customer_id, branch_id, gst_number, latitude, longitude, contract_end_date, emergency_contact_mobile, uniform_included, uniform_fee_amount").order("id").range(a, b)),
+    paged((a, b) => supabase.from("customers").select("id, code, name, status, billing_email, billing_phone, contract_end_date").order("id").range(a, b)),
+    // Expired and closed contracts are history (about 15,000 replaced copies); a site left without a
+    // live one is caught by "Site running without contract".
+    paged((a, b) => supabase.from("client_contracts").select("id, contract_code, unit_id, status, approval_status, record_type, start_date, end_date, expiry_date").not("status", "in", "(expired,inactive,lost)").order("id").range(a, b)),
+    // Working people, joiners waiting for approval, and leavers whose login is still on.
+    paged((a, b) => supabase.from("candidates").select("id, full_name, employee_code, status, is_enabled, is_disabled, role_key, non_billable, unit_id, date_of_birth, aadhaar_number, pan_number, bank_account_number, email, offboarded_at, esic_card_url").or("status.in.(active,submitted,pending,pending_approval),and(offboarded_at.not.is.null,is_enabled.eq.true)").order("id").range(a, b)),
+    paged((a, b) => supabase.from("attendance_entries").select("candidate_id, unit_id, code").eq("entry_date", todayIso).order("id").range(a, b)),
     supabase.from("attendance_codes").select("code, label, counts_as_present, enabled"),
-    supabase.from("attendance_sheets").select("id, unit_id, status, period_start, period_end").gte("period_start", monthStart),
-    supabase.from("payroll_runs").select("id, unit_id, status, payroll_status, invoice_status, period_start, period_end").gte("period_start", monthStart),
-    supabase.from("inv_issuances").select("id, issuance_number, status, issuance_date, acknowledged_at, destination_type"),
-    supabase.from("inv_stock_balances").select("id, qty, item_id, size_value, location_type, location_id, inv_items(name, item_code)"),
+    paged((a, b) => supabase.from("attendance_sheets").select("id, unit_id, status, period_start, period_end").gte("period_end", monthStart).lte("period_end", monthEnd).order("id").range(a, b)),
+    paged((a, b) => supabase.from("inv_issuances").select("id, issuance_number, status, issuance_date, acknowledged_at, destination_type").order("id").range(a, b)),
+    paged((a, b) => supabase.from("inv_stock_balances").select("id, qty, item_id, size_value, location_type, location_id, inv_items(name, item_code)").lt("qty", 0).order("id").range(a, b)),
     supabase.from("vehicles").select("id, vehicle_number, name, enabled"),
     supabase.from("vehicle_pucs").select("id, vehicle_id, expiry_date, puc_number, enabled").eq("enabled", true),
     supabase.from("vehicle_insurances").select("id, vehicle_id, end_date, policy_number, insurance_company, enabled").eq("enabled", true),
@@ -181,7 +215,7 @@ export async function fetchComplianceIssues(ym?: string): Promise<ComplianceIssu
   }
 
   /* -------------------------------------------------------------- contracts */
-  const contractRows = rows(contractsR).filter((c) => !c.record_type || str(c.record_type) === "contract");
+  const contractRows = rows(contractsR).filter((c) => str(c.record_type) !== "prospect");
   const unitsWithContract = new Set(contractRows.filter((c) => ["active", "approved"].includes(str(c.status).toLowerCase())).map((c) => str(c.unit_id)));
   for (const c of contractRows) {
     const status = str(c.status).toLowerCase();
@@ -328,17 +362,18 @@ export async function fetchComplianceIssues(ym?: string): Promise<ComplianceIssu
   }
 
   /* ------------------------------------------------------- payroll & invoice */
-  const runByUnitPeriod = new Map(rows(runsR).map((r) => [`${str(r.unit_id)}|${str(r.period_start)}`, r]));
-  for (const s of rows(sheetsR)) {
-    if (str(s.status).toLowerCase() !== "approved") continue;
+  const approvedSheets = rows(sheetsR).filter((s) => str(s.status).toLowerCase() === "approved");
+  const statusByPeriod = await sheetPeriodStatuses(approvedSheets);
+  for (const s of approvedSheets) {
     const label = unitName.get(str(s.unit_id)) ?? "Client";
-    const run = runByUnitPeriod.get(`${str(s.unit_id)}|${str(s.period_start)}`);
+    const status = statusByPeriod.get(periodKey(s));
+    if (!status) continue; // unknown is not evidence of open work
     const period = `${str(s.period_start)} → ${str(s.period_end)}`;
-    if (str(run?.payroll_status) !== "processed") {
+    if (status.payroll !== "processed") {
       push({ id: `pay-open-${s.id}`, domain: "payroll", check: "Payroll not processed", severity: "high", subject: label, detail: `Attendance approved for ${period} but the payroll register has not been run.`, href: "/admin/payroll" });
     }
-    if (str(run?.invoice_status) !== "processed") {
-      push({ id: `inv-open-${s.id}`, domain: "invoice", check: "Invoice not raised", severity: "high", subject: label, detail: `Attendance approved for ${period} but no invoice has been processed — revenue is unbilled.`, href: "/admin/invoice" });
+    if (status.invoice !== "processed") {
+      push({ id: `inv-open-${s.id}`, domain: "invoice", check: "Invoice not raised", severity: "high", subject: label, detail: `Attendance approved for ${period} but the main final invoice has not been generated — revenue is unbilled.`, href: "/admin/invoice" });
     }
   }
 
