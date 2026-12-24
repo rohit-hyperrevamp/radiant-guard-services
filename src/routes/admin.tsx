@@ -978,7 +978,7 @@ function AdminLayout() {
         <div className="mx-auto min-w-0 max-w-none">
           <div
             key={pathname}
-            className={cn(!pathname.startsWith("/admin/payroll/") && "page-enter")}
+            className={pathname.startsWith("/admin/payroll/") ? "page-fade" : "page-enter"}
           >
             {isReady && user && !permsLoading ? (
               <RoutePermissionGuard>

@@ -195,7 +195,7 @@ function VendorsPage() {
   const pg = usePagination(filtered);
 
   return (
-    <div className="page-enter space-y-4">
+    <div className="space-y-4">
       <PageHeader
         title="Vendors"
         icon={Truck}
