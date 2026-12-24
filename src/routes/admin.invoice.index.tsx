@@ -1,6 +1,6 @@
 import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSessionState } from "@/lib/use-session-state";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
@@ -18,6 +18,7 @@ import {
   fetchCharterUnits,
   useCharterActiveEmployees,
   unitsCoveringMonth,
+  filterCharterUnitsBySearch,
 } from "@/lib/charter-units";
 import { usePayrollWindowSelection } from "@/lib/use-payroll-window-selection";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
@@ -153,29 +154,17 @@ function InvoiceUnitsPage() {
     units: windowUnits.length,
   };
 
+  // Same search as the Attendance register: any word order, best match first.
+  const deferredQ = useDeferredValue(q);
   const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    return windowUnits.filter((u) => {
+    const byFilters = windowUnits.filter((u) => {
       if (orgFilter.length > 0 && !orgFilter.includes(u.customer_id || u.customer_name))
         return false;
       if (unitFilter.length > 0 && !unitFilter.includes(u.id)) return false;
-      if (term) {
-        const hay = [
-          u.customer_name,
-          u.customer_code,
-          u.name,
-          u.alias_name,
-          u.code,
-          u.location,
-          ...u.contract_codes,
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!hay.includes(term)) return false;
-      }
       return true;
     });
-  }, [q, orgFilter, unitFilter, windowUnits]);
+    return filterCharterUnitsBySearch(byFilters, deferredQ);
+  }, [deferredQ, orgFilter, unitFilter, windowUnits]);
 
   // "Active employees" tile: distinct deployed people across the listed sites
   // (a per-site sum double-counts multi-site staff).
