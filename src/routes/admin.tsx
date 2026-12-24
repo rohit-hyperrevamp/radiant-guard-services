@@ -69,6 +69,7 @@ import { useT } from "@/lib/i18n";
 import { NotificationBell } from "@/components/NotificationBell";
 import { WorkDayCompanion } from "@/components/WorkDayCompanion";
 import { HelpFinder } from "@/components/HelpFinder";
+import { AttendanceUploadTray } from "@/components/attendance/AttendanceUploadTray";
 import { QuickSearch, QuickSearchButton } from "@/components/QuickSearch";
 import { ApprovalCelebrationHost } from "@/components/celebration/ApprovalCelebration";
 import { DutyAlert } from "@/components/duty/DutyAlert";
@@ -999,6 +1000,7 @@ function AdminLayout() {
       {isReady && user && !permsLoading ? <NotificationSlideIn /> : null}
       {isReady && user && !permsLoading ? <DutyAlert /> : null}
       {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} inMenu={mobileApp} /> : null}
+      {isReady && user && !permsLoading ? <AttendanceUploadTray mobile={mobileApp} /> : null}
       {isReady && user && !permsLoading && !isGuard ? <QuickSearch groups={visibleGroups} /> : null}
       <ApprovalCelebrationHost />
 

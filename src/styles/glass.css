@@ -567,3 +567,18 @@ html[data-mobile-app] body::before {
   pointer-events: none;
   z-index: 45;
 }
+
+/* ---------------------------------------------------------------- */
+/* Attendance uploads tray: beside the "?" on computers; on phones     */
+/* above the dock, and above the floating button when a page has one.  */
+/* ---------------------------------------------------------------- */
+[data-upload-tray] { right: 88px; bottom: 24px; }
+[data-upload-tray][data-mobile] {
+  left: max(16px, env(safe-area-inset-left, 0px));
+  right: auto;
+  bottom: calc(var(--dock-h) + var(--dock-gap) + env(safe-area-inset-bottom, 0px) + 14px);
+}
+html[data-mobile-app][data-has-fab] [data-upload-tray][data-mobile] {
+  bottom: calc(var(--dock-h) + var(--dock-gap) + env(safe-area-inset-bottom, 0px) + var(--m3-fab-h, 56px) + 26px);
+}
+html[data-m3-sheet-open] [data-upload-tray] { visibility: hidden; }
