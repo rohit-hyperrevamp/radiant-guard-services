@@ -37,6 +37,7 @@ import {
   Settings,
   Shield,
   ShieldCheck,
+  Smartphone,
   TrendingDown,
   TrendingUp,
   UserCog,
@@ -111,6 +112,7 @@ type Tile = {
 const tiles: Tile[] = [
   // People & access
   { to: "/admin/approvals", label: "Approvals", description: "Pending approval requests (Super Admin only).", icon: BadgeCheck, group: "people", keywords: "pending requests approve" },
+  { to: "/admin/login-codes", label: "Login Codes", description: "How people log in, and each person's code.", icon: Smartphone, group: "people", keywords: "login code pin password otp mobile number log in" },
   { to: "/admin/roles-manager", label: "Roles", description: "Create and edit roles.", icon: UserCog, group: "people", keywords: "role manager" },
   { to: "/admin/rbac", label: "Access Control", description: "Who can open and edit each module.", icon: KeyRound, group: "people", keywords: "rbac permissions role permissions access" },
   { to: "/admin/workflow-manager", label: "Workflows", description: "Approval steps and approvers.", icon: Workflow, group: "people", keywords: "workflow manager approval steps roles" },
@@ -184,6 +186,7 @@ function ControlCenterDashboard() {
       if (isSuperAdmin) return true;
       if (tile.to === "/admin/approvals") return false;
       if ((GOVERNANCE_PATHS as readonly string[]).includes(tile.to)) return !!roleKey && GOVERNANCE_ROLES.has(roleKey);
+      if (tile.to === "/admin/login-codes") return roleKey === "leadership" || can("control_center", "edit");
       const permission = RBAC_MODULES.flatMap((module) =>
         module.subModules.map((sub) => ({ module: module.key, sub })),
       ).find(({ sub }) => sub.path === tile.to);

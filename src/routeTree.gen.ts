@@ -59,6 +59,7 @@ import { Route as AdminInvoiceBulkGenerateRouteImport } from './routes/admin.inv
 import { Route as AdminInvoiceNumberingRouteImport } from './routes/admin.invoice-numbering'
 import { Route as AdminLanguageManagerRouteImport } from './routes/admin.language-manager'
 import { Route as AdminLiveStaffRouteImport } from './routes/admin.live-staff'
+import { Route as AdminLoginCodesRouteImport } from './routes/admin.login-codes'
 import { Route as AdminLwfManagerRouteImport } from './routes/admin.lwf-manager'
 import { Route as AdminMigrationUtilityRouteImport } from './routes/admin.migration-utility'
 import { Route as AdminMisManagerRouteImport } from './routes/admin.mis-manager'
@@ -426,6 +427,11 @@ const AdminLanguageManagerRoute = AdminLanguageManagerRouteImport.update({
 const AdminLiveStaffRoute = AdminLiveStaffRouteImport.update({
   id: '/live-staff',
   path: '/live-staff',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminLoginCodesRoute = AdminLoginCodesRouteImport.update({
+  id: '/login-codes',
+  path: '/login-codes',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminLwfManagerRoute = AdminLwfManagerRouteImport.update({
@@ -1062,6 +1068,7 @@ export interface FileRoutesByFullPath {
   '/admin/invoice-numbering': typeof AdminInvoiceNumberingRoute
   '/admin/language-manager': typeof AdminLanguageManagerRoute
   '/admin/live-staff': typeof AdminLiveStaffRoute
+  '/admin/login-codes': typeof AdminLoginCodesRoute
   '/admin/lwf-manager': typeof AdminLwfManagerRoute
   '/admin/migration-utility': typeof AdminMigrationUtilityRoute
   '/admin/mis-manager': typeof AdminMisManagerRoute
@@ -1220,6 +1227,7 @@ export interface FileRoutesByTo {
   '/admin/invoice-numbering': typeof AdminInvoiceNumberingRoute
   '/admin/language-manager': typeof AdminLanguageManagerRoute
   '/admin/live-staff': typeof AdminLiveStaffRoute
+  '/admin/login-codes': typeof AdminLoginCodesRoute
   '/admin/lwf-manager': typeof AdminLwfManagerRoute
   '/admin/migration-utility': typeof AdminMigrationUtilityRoute
   '/admin/mis-manager': typeof AdminMisManagerRoute
@@ -1380,6 +1388,7 @@ export interface FileRoutesById {
   '/admin/invoice-numbering': typeof AdminInvoiceNumberingRoute
   '/admin/language-manager': typeof AdminLanguageManagerRoute
   '/admin/live-staff': typeof AdminLiveStaffRoute
+  '/admin/login-codes': typeof AdminLoginCodesRoute
   '/admin/lwf-manager': typeof AdminLwfManagerRoute
   '/admin/migration-utility': typeof AdminMigrationUtilityRoute
   '/admin/mis-manager': typeof AdminMisManagerRoute
@@ -1543,6 +1552,7 @@ export interface FileRouteTypes {
     | '/admin/invoice-numbering'
     | '/admin/language-manager'
     | '/admin/live-staff'
+    | '/admin/login-codes'
     | '/admin/lwf-manager'
     | '/admin/migration-utility'
     | '/admin/mis-manager'
@@ -1701,6 +1711,7 @@ export interface FileRouteTypes {
     | '/admin/invoice-numbering'
     | '/admin/language-manager'
     | '/admin/live-staff'
+    | '/admin/login-codes'
     | '/admin/lwf-manager'
     | '/admin/migration-utility'
     | '/admin/mis-manager'
@@ -1860,6 +1871,7 @@ export interface FileRouteTypes {
     | '/admin/invoice-numbering'
     | '/admin/language-manager'
     | '/admin/live-staff'
+    | '/admin/login-codes'
     | '/admin/lwf-manager'
     | '/admin/migration-utility'
     | '/admin/mis-manager'
@@ -2342,6 +2354,13 @@ declare module '@tanstack/react-router' {
       path: '/live-staff'
       fullPath: '/admin/live-staff'
       preLoaderRoute: typeof AdminLiveStaffRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/login-codes': {
+      id: '/admin/login-codes'
+      path: '/login-codes'
+      fullPath: '/admin/login-codes'
+      preLoaderRoute: typeof AdminLoginCodesRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/lwf-manager': {
@@ -3359,6 +3378,7 @@ interface AdminRouteChildren {
   AdminInvoiceNumberingRoute: typeof AdminInvoiceNumberingRoute
   AdminLanguageManagerRoute: typeof AdminLanguageManagerRoute
   AdminLiveStaffRoute: typeof AdminLiveStaffRoute
+  AdminLoginCodesRoute: typeof AdminLoginCodesRoute
   AdminLwfManagerRoute: typeof AdminLwfManagerRoute
   AdminMigrationUtilityRoute: typeof AdminMigrationUtilityRoute
   AdminMisManagerRoute: typeof AdminMisManagerRoute
@@ -3446,6 +3466,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminInvoiceNumberingRoute: AdminInvoiceNumberingRoute,
   AdminLanguageManagerRoute: AdminLanguageManagerRoute,
   AdminLiveStaffRoute: AdminLiveStaffRoute,
+  AdminLoginCodesRoute: AdminLoginCodesRoute,
   AdminLwfManagerRoute: AdminLwfManagerRoute,
   AdminMigrationUtilityRoute: AdminMigrationUtilityRoute,
   AdminMisManagerRoute: AdminMisManagerRoute,

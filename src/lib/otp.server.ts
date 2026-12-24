@@ -236,3 +236,51 @@ export async function logOfficeCodeLogin(candidateId: string, phone: string): Pr
     /* logging never blocks sign-in */
   }
 }
+
+export type LoginMethod = { method: "otp" } | { method: "code"; length: number };
+
+/**
+ * Control Center → Login Codes: does this number log in with a code, and of how many digits?
+ * Any lookup problem falls back to SMS OTP, never to an open door.
+ */
+export async function loginMethodFor(phone: string): Promise<LoginMethod> {
+  try {
+    const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
+    const { data, error } = await supabaseAdmin.rpc("login_code_info" as never, { _mobile: phone } as never);
+    const info = data as unknown as { method?: string; length?: number } | null;
+    if (error || info?.method !== "code" || ![4, 6, 8].includes(Number(info.length))) return { method: "otp" };
+    return { method: "code", length: Number(info.length) };
+  } catch {
+    return { method: "otp" };
+  }
+}
+
+/** The message for a refused login code, or null when the code is right. Checked and locked in the database. */
+export async function checkLoginCode(phone: string, code: string): Promise<string | null> {
+  const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
+  const { data, error } = await supabaseAdmin.rpc(
+    "login_code_check" as never,
+    { _mobile: phone, _code: code, _ip: (await callerIp()) ?? "unknown" } as never,
+  );
+  if (error) return "Could not check the code. Please try again.";
+  return loginCodeMessage(data as unknown as { status?: string; left?: number } | null);
+}
+
+export function loginCodeMessage(result: { status?: string; left?: number } | null): string | null {
+  switch (result?.status) {
+    case "ok":
+      return null;
+    case "locked":
+      return "Too many wrong codes. Please wait 15 minutes and try again.";
+    case "off":
+      return "Login codes are switched off. Please use an SMS code.";
+    case "wrong": {
+      const left = result.left ?? 0;
+      return left > 0
+        ? `Wrong code. ${left} ${left === 1 ? "try" : "tries"} left.`
+        : "Wrong code. Please wait 15 minutes and try again.";
+    }
+    default:
+      return "Could not check the code. Please try again.";
+  }
+}

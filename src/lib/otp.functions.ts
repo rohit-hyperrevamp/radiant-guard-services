@@ -26,15 +26,23 @@ const failedOtp = createRateLimiter(5, 15 * 60_000);
 
 export const sendLoginOtp = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({ phone: z.string().regex(/^\d{10}$/) }).parse(input))
-  .handler(async ({ data }): Promise<{ mode: OtpMode; officeCode: boolean }> => {
+  .handler(async ({ data }): Promise<{ mode: OtpMode; officeCode: boolean; codeLength: number | null }> => {
     // The SMS itself is sent by MSG91's OTP Widget in the browser: that is the
     // only path that carries the account's default DLT template. Server-side
     // /otp sends are held by operators (MSG91 pause code 211).
-    const { resolveOtpMode, assertRegisteredPhone, officeCodeCandidate } =
+    const { resolveOtpMode, assertRegisteredPhone, officeCodeCandidate, loginMethodFor, fixedCodeFor } =
       await import("@/lib/otp.server");
     await assertRegisteredPhone(data.phone);
+    if (!fixedCodeFor(data.phone)) {
+      const login = await loginMethodFor(data.phone);
+      if (login.method === "code") return { mode: "sms", officeCode: false, codeLength: login.length };
+    }
     const mode = await resolveOtpMode(data.phone);
-    return { mode, officeCode: mode === "sms" && !!(await officeCodeCandidate(data.phone)) };
+    return {
+      mode,
+      officeCode: mode === "sms" && !!(await officeCodeCandidate(data.phone)),
+      codeLength: null,
+    };
   });
 
 export const resendLoginOtp = createServerFn({ method: "POST" })
@@ -51,7 +59,9 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
     z
       .object({
         phone: z.string().regex(/^\d{10}$/),
-        otp: z.string().regex(/^\d{4}$/),
+        otp: z.string().regex(/^\d{4,8}$/),
+        /** The code from Control Center → Login Codes (not an SMS code). */
+        loginCode: z.boolean().optional(),
         accessToken: z.string().min(10).optional(),
       })
       .parse(input),
@@ -65,6 +75,7 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
       assertRegisteredPhone,
       officeCodeCandidate,
       logOfficeCodeLogin,
+      checkLoginCode,
     } = await import("@/lib/otp.server");
     const { mintPhoneSession, superAdminPhone } = await import("@/lib/phone-session.server");
 
@@ -83,11 +94,15 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
 
     // TEMPORARY office sign-in: last 4 digits of the mobile, office staff on office internet only.
     const officeId =
-      !fixed && !data.accessToken && data.otp === data.phone.slice(-4)
+      !fixed && !data.loginCode && !data.accessToken && data.otp === data.phone.slice(-4)
         ? await officeCodeCandidate(data.phone)
         : null;
     if (fixed) {
       if (data.otp !== fixed) fail("Wrong code. Please try again.");
+    } else if (data.loginCode) {
+      // The database counts and locks wrong codes for every server together.
+      const refused = await checkLoginCode(data.phone, data.otp);
+      if (refused) throw new Error(refused);
     } else if (officeId) {
       await logOfficeCodeLogin(officeId, data.phone);
     } else {

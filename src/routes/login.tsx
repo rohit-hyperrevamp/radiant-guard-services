@@ -25,22 +25,22 @@ import { errorText } from "@/lib/form-copy";
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
-      { title: "Sign in — Radiant Guard Services" },
+      { title: "Log in — Radiant Guard Services" },
       {
         name: "description",
-        content: "Sign in to Radiant Guard Services with your phone number and OTP.",
+        content: "Log in to Radiant Guard Services with your mobile number.",
       },
-      { property: "og:title", content: "Sign in — Radiant Guard Services" },
+      { property: "og:title", content: "Log in — Radiant Guard Services" },
       {
         property: "og:description",
-        content: "Sign in to Radiant Guard Services with your phone number and OTP.",
+        content: "Log in to Radiant Guard Services with your mobile number.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
-      { name: "twitter:title", content: "Sign in — Radiant Guard Services" },
+      { name: "twitter:title", content: "Log in — Radiant Guard Services" },
       {
         name: "twitter:description",
-        content: "Sign in to Radiant Guard Services with your phone number and OTP.",
+        content: "Log in to Radiant Guard Services with your mobile number.",
       },
     ],
   }),
@@ -75,6 +75,9 @@ function LoginPage() {
   const [otpRequestId, setOtpRequestId] = useState<string | null>(null);
   // TEMPORARY (until 28-Dec): office staff on office internet may type the last 4 digits.
   const [officeCode, setOfficeCode] = useState(false);
+  // Control Center → Login Codes: digits of this person's login code; null = SMS code.
+  const [codeLength, setCodeLength] = useState<number | null>(null);
+  const digits = codeLength ?? OTP_LENGTH;
   const [revealing, setRevealing] = useState(false);
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioEnabled, setBioEnabled] = useState(false);
@@ -95,8 +98,8 @@ function LoginPage() {
   const [splashGone, setSplashGone] = useState(false);
 
   useEffect(() => {
-    const t1 = setTimeout(() => setSplashDone(true), 1900);
-    const t2 = setTimeout(() => setSplashGone(true), 2500);
+    const t1 = setTimeout(() => setSplashDone(true), 700);
+    const t2 = setTimeout(() => setSplashGone(true), 1100);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
@@ -172,6 +175,15 @@ function LoginPage() {
       setOtpMode(result.mode);
       const office = !!(result as { officeCode?: boolean }).officeCode;
       setOfficeCode(office);
+      const length = (result as { codeLength?: number | null }).codeLength ?? null;
+      setCodeLength(length);
+      if (length) {
+        setStep("otp");
+        setOtp("");
+        setOtpRequestId(null);
+        return;
+      }
+      if (isResend) setOtp("");
       // Office staff on office internet: no SMS unless they ask for one (Resend).
       if (!isResend && office) {
         setStep("otp");
@@ -232,21 +244,23 @@ function LoginPage() {
 
   async function handleVerify(value?: string) {
     const code = value ?? otp;
-    if (code.length !== OTP_LENGTH || verifyInFlightRef.current || previewRef.current) return;
+    if (code.length !== digits || verifyInFlightRef.current || previewRef.current) return;
     verifyInFlightRef.current = true;
     setVerifying(true);
     try {
       // Real SMS codes are verified by the MSG91 widget and re-verified on the
       // server (bound to this phone), which then issues the session.
-      if (otpMode === "sms" && !otpRequestId && !officeCode) {
+      if (!codeLength && otpMode === "sms" && !otpRequestId && !officeCode) {
         throw new Error("Please tap Resend to get a fresh code.");
       }
-      const useWidget = otpMode === "sms" && !!otpRequestId;
+      const useWidget = !codeLength && otpMode === "sms" && !!otpRequestId;
       const accessToken = useWidget ? await verifyWidgetOtp(code, otpRequestId) : undefined;
-      const tokens = await checkOtp({ data: { phone, otp: code, accessToken } });
+      const tokens = await checkOtp({
+        data: { phone, otp: code, accessToken, loginCode: !!codeLength || undefined },
+      });
       await login(`+91${phone}`, tokens);
       markNativeAppSessionUnlocked();
-      toast.success("Signed in");
+      toast.success("Logged in");
       // Offer to enable Face ID on first successful sign-in on a device.
       const biometricStatus = await getBiometricStatus();
       if (biometricStatus.available && !biometricStatus.enabled) {
@@ -287,11 +301,11 @@ function LoginPage() {
       }
       markNativeAppSessionUnlocked();
       await login(savedPhone);
-      toast.success("Signed in with Face ID");
+      toast.success("Logged in with Face ID");
       setRevealing(true);
       setTimeout(() => navigate({ to: "/", replace: true }), 640);
     } catch (err) {
-      setError(errorText(err, "Face ID sign-in failed. Use OTP instead."));
+      setError(errorText(err, "Face ID login failed. Use your mobile number instead."));
       void getBiometricStatus().then((status) => {
         setBioAvailable(status.available);
         setBioEnabled(status.enabled);
@@ -317,10 +331,10 @@ function LoginPage() {
         <div
           aria-hidden={splashDone}
           className={`fixed inset-0 z-50 grid place-items-center bg-background ${
-            splashDone ? "[animation:login-splash-out_0.6s_ease_forwards]" : ""
+            splashDone ? "[animation:login-splash-out_0.4s_ease_forwards]" : ""
           }`}
         >
-          <div className="relative flex flex-col items-center gap-6 [animation:login-splash-fade_0.7s_ease-out_both]">
+          <div className="relative flex flex-col items-center gap-6 [animation:login-splash-fade_0.35s_ease-out_both]">
             <div className="grid h-20 w-20 place-items-center rounded-[26px] bg-white shadow-xl ring-1 ring-black/5">
               <img src={logo} alt="Radiant Guard Services" className="h-12 w-12 object-contain" />
             </div>
@@ -333,7 +347,7 @@ function LoginPage() {
               </div>
             </div>
             <div className="h-[3px] w-44 overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-full bg-brand [animation:login-loader-bar_1.6s_ease-in-out_forwards]" />
+              <div className="h-full rounded-full bg-brand [animation:login-loader-bar_0.65s_ease-in-out_forwards]" />
             </div>
           </div>
         </div>
@@ -457,14 +471,20 @@ function LoginPage() {
                   <UserRound className="h-7 w-7" strokeWidth={1.8} />
                 </div>
                 <h2 className="font-display text-[30px] font-semibold leading-[1.1] tracking-tight text-foreground">
-                  {step === "phone" ? "Welcome back" : "Verify your number"}
+                  {step === "phone"
+                    ? "Welcome back"
+                    : codeLength
+                      ? "Enter your login code"
+                      : "Verify your number"}
                 </h2>
                 <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
                   {step === "phone"
-                    ? "Sign in with your registered mobile number."
-                    : officeCode && !otpRequestId
-                      ? "You're on the office network: enter the last 4 digits of your mobile number, or tap Send SMS code."
-                      : `Code sent to +91 ••• ••• ${phone.slice(-4)}.`}
+                    ? "Log in with your registered mobile number."
+                    : codeLength
+                      ? `Logging in as +91 ••• ••• ${phone.slice(-4)}.`
+                      : officeCode && !otpRequestId
+                        ? "You're on the office network: enter the last 4 digits of your mobile number, or tap Send SMS code."
+                        : `Code sent to +91 ••• ••• ${phone.slice(-4)}.`}
                 </p>
               </div>
 
@@ -516,7 +536,7 @@ function LoginPage() {
                         <>Please wait {formatWait(resendIn)} to send again</>
                       ) : (
                         <>
-                          Send OTP
+                          Continue
                           <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                         </>
                       )}
@@ -534,7 +554,7 @@ function LoginPage() {
                         ) : (
                           <>
                             <Fingerprint className="h-4 w-4 text-brand" />
-                            Sign in with Face ID
+                            Log in with Face ID
                           </>
                         )}
                       </button>
@@ -549,21 +569,21 @@ function LoginPage() {
                       <input
                         type="tel"
                         inputMode="numeric"
-                        autoComplete="one-time-code"
+                        autoComplete={codeLength ? "off" : "one-time-code"}
                         pattern="[0-9]*"
                         name="otp"
-                        aria-label="One-time code"
+                        aria-label={codeLength ? "Login code" : "One-time code"}
                         autoFocus
-                        maxLength={OTP_LENGTH}
+                        maxLength={digits}
                         value={otp}
-                        placeholder={"•".repeat(OTP_LENGTH)}
+                        placeholder={"•".repeat(digits)}
                         onChange={(e) => {
-                          const v = e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH);
+                          const v = e.target.value.replace(/\D/g, "").slice(0, digits);
                           setOtp(v);
                           setError(null);
-                          if (v.length === OTP_LENGTH) handleVerify(v);
+                          if (v.length === digits) handleVerify(v);
                         }}
-                        className="h-14 w-full rounded-2xl border border-transparent bg-muted px-4 text-center text-2xl font-semibold tracking-[0.6em] tabular-nums text-foreground outline-none focus:border-brand focus:bg-card focus:ring-4 focus:ring-brand/15"
+                        className="h-14 w-full rounded-2xl border border-transparent bg-muted px-4 text-center text-2xl font-semibold tracking-[0.4em] tabular-nums text-foreground outline-none focus:border-brand focus:bg-card focus:ring-4 focus:ring-brand/15"
                       />
 
                       {error ? (
@@ -572,21 +592,19 @@ function LoginPage() {
                         </p>
                       ) : (
                         <p className="mt-3 text-center text-[13px] text-muted-foreground">
-                          Enter the {OTP_LENGTH}-digit code sent to your phone
+                          {codeLength
+                            ? `Your ${digits}-digit login code. Ask HR or your manager if you don't have it.`
+                            : `Enter the ${digits}-digit code sent to your phone`}
                         </p>
                       )}
                     </div>
 
                     <Button
                       onClick={() => handleVerify()}
-                      disabled={otp.length !== OTP_LENGTH || verifying}
+                      disabled={otp.length !== digits || verifying}
                       className="h-13 !w-full rounded-full bg-brand text-[15px] font-semibold text-white hover:bg-brand/90 disabled:opacity-50"
                     >
-                      {verifying ? (
-                        <Loader2 className="h-5 w-5 animate-spin" />
-                      ) : (
-                        "Verify & sign in"
-                      )}
+                      {verifying ? <Loader2 className="h-5 w-5 animate-spin" /> : "Log in"}
                     </Button>
 
                     <div className="flex items-center justify-between text-sm">
@@ -609,8 +627,8 @@ function LoginPage() {
                       >
                         {resendIn > 0
                           ? `Resend in ${formatWait(resendIn)}`
-                          : officeCode && !otpRequestId
-                            ? "Send SMS code"
+                          : codeLength || (officeCode && !otpRequestId)
+                            ? "Get an SMS code"
                             : "Resend OTP"}
                       </button>
                     </div>
