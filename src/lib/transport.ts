@@ -328,7 +328,7 @@ export async function uploadTransportFile(
 ): Promise<string> {
   const { data: auth } = await supabase.auth.getUser();
   const uid = auth.user?.id;
-  if (!uid) throw new Error("Sign in again to upload.");
+  if (!uid) throw new Error("Log in to Radiant again to upload.");
   const body = await shrinkPhoto(file);
   const isPdf = body.type === "application/pdf";
   const ext = isPdf ? "pdf" : body.type === "image/png" ? "png" : "jpg";

@@ -150,7 +150,7 @@ function AttendanceRulesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Attendance Location Rules"
-        description="Where people may log in and log out (both are checked against the same site and distance). Sites without a saved location learn it from the first on-site check-in or client visit."
+        description="Where people may start and end duty (both are checked against the same site and distance). Sites without a saved location learn it from the first on-site check-in or client visit."
       />
 
       <section className="rounded-2xl border border-border/60 bg-card">
@@ -167,7 +167,7 @@ function AttendanceRulesPage() {
                 <th className="px-4 py-2">Allowed distance (m)</th>
                 <th className="px-4 py-2">Save new site locations</th>
                 <th className="px-4 py-2">Face photo required</th>
-                <th className="px-4 py-2" title="On: their log-in place and live position (while Radiant is open) show on Radar">Show on Radar</th>
+                <th className="px-4 py-2" title="On: the place they started duty and live position (while Radiant is open) show on Radar">Show on Radar</th>
                 <th className="px-4 py-2">Late after (IST)</th>
               </tr>
             </thead>

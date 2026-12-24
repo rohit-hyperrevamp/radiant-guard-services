@@ -10,7 +10,7 @@ export type RadarStatus = { key: RadarStatusKey; label: string; detail: string }
 export const RADAR_STATUS_LABEL: Record<RadarStatusKey, string> = {
   on_visit: "On a visit",
   travelling: "Travelling",
-  checked_in: "Checked in",
+  checked_in: "On duty",
   idle: "Idle",
   off_duty: "Off duty",
 };
@@ -105,9 +105,9 @@ export function deriveRadarStatus(input: RadarStatusInput): RadarStatus {
   });
 
   if (!input.isToday) {
-    if (!input.checkInAt) return mk("off_duty", "Did not log in");
+    if (!input.checkInAt) return mk("off_duty", "Did not start duty");
     if (!input.checkOutAt)
-      return mk("off_duty", `Logged in ${clockIST(input.checkInAt)} · no log-out`);
+      return mk("off_duty", `Started duty ${clockIST(input.checkInAt)} · not ended`);
     return mk("off_duty", `Worked ${clockIST(input.checkInAt)} – ${clockIST(input.checkOutAt)}`);
   }
   if (open && !input.checkOutAt) {
@@ -116,8 +116,8 @@ export function deriveRadarStatus(input: RadarStatusInput): RadarStatus {
       `At ${open.siteName || "a client site"} since ${clockIST(open.check_in_at)}`,
     );
   }
-  if (!input.checkInAt) return mk("off_duty", "Not logged in today");
-  if (input.checkOutAt) return mk("off_duty", `Logged out at ${clockIST(input.checkOutAt)}`);
+  if (!input.checkInAt) return mk("off_duty", "Duty not started today");
+  if (input.checkOutAt) return mk("off_duty", `Ended duty at ${clockIST(input.checkOutAt)}`);
   if (input.travellingTo !== null && input.travellingTo !== false) {
     return mk("travelling", `Going to ${input.travellingTo || "a client site"}`);
   }
@@ -129,6 +129,6 @@ export function deriveRadarStatus(input: RadarStatusInput): RadarStatus {
     "checked_in",
     done
       ? `${done} visit${done === 1 ? "" : "s"} done · between visits`
-      : `Logged in at ${clockIST(input.checkInAt)}`,
+      : `Started duty at ${clockIST(input.checkInAt)}`,
   );
 }

@@ -297,7 +297,7 @@ function SettingsForm({
             </SelectContent>
           </Select>
         </label>
-        {num("min_gap_minutes", "Not within (min) of log in / out", 0, 360)}
+        {num("min_gap_minutes", "Not within (min) of start / end duty", 0, 360)}
         {num("response_window_minutes", "Time to answer (min)", 5, 120)}
         {num("reminder_interval_minutes", "Ring again every (min)", 5, 120)}
         {num("max_reminders", "Reminders", 0, 5)}

@@ -644,7 +644,7 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
     <div className="space-y-4">
       {canRecord && !isOnDuty && !openVisit && (
         <div className="rounded-2xl border border-amber-300/60 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-          Log in for the day (mark attendance on your dashboard) first — then you can plan and check in to visits.
+          Start duty on your dashboard first — then you can plan and check in to visits.
         </div>
       )}
       {!canRecord && (
@@ -1078,7 +1078,7 @@ function PlanVisitDialog({
 
           {!canAct && (
             <div className="rounded-xl border border-amber-300/60 bg-amber-50 p-3 text-xs font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-              Log in for the day first (mark attendance on your dashboard) to plan or check in.
+              Start duty on your dashboard first to plan or check in.
             </div>
           )}
           {canAct && atSite && (

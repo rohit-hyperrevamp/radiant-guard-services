@@ -86,11 +86,11 @@ function LoginCelebration({ d, onClose }: { d: Extract<CelebrationDetail, { kind
       <div className="space-y-4 p-6">
         <p className="text-[15px] leading-relaxed text-foreground">{c.line}</p>
         <div className="grid grid-cols-2 gap-2">
-          <Stat icon={LogIn} label="Logged in" value={istTimeLabel(at)} />
+          <Stat icon={LogIn} label="Duty started" value={istTimeLabel(at)} />
           <Stat icon={Clock} label={`${d.shiftHours || 8}h duty ends`} value={istTimeLabel(ends)} />
         </div>
         {d.location && <p className="flex items-center gap-1.5 truncate text-sm text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" /> {d.location}</p>}
-        <Button size="lg" onClick={onClose} className="h-12 w-full rounded-full">Start my duty</Button>
+        <Button size="lg" onClick={onClose} className="h-12 w-full rounded-full">Okay</Button>
       </div>
     </Shell>
   );
@@ -100,7 +100,7 @@ function LogoutCelebration({ d, onClose }: { d: Extract<CelebrationDetail, { kin
   const c = logoutCelebration(d.firstName, d.workedMs, d.shiftHours);
   return (
     <Shell confetti={c.celebrate} onClose={onClose}>
-      <Hero icon={c.celebrate ? Trophy : LogOut} eyebrow={c.celebrate ? "Duty complete" : "Logged out"} title={c.title} accent={c.celebrate ? "text-amber-300" : "text-white/80"} />
+      <Hero icon={c.celebrate ? Trophy : LogOut} eyebrow={c.celebrate ? "Duty complete" : "Duty ended"} title={c.title} accent={c.celebrate ? "text-amber-300" : "text-white/80"} />
       <div className="space-y-4 p-6">
         <p className="text-[15px] leading-relaxed text-foreground">{c.line}</p>
         <div className="grid grid-cols-2 gap-2">
@@ -138,9 +138,9 @@ export function ShiftSoonBanner({ minutes, onLogIn, onClose, loggingIn }: { minu
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300"><BellRing className="h-5 w-5" /></span>
       <div className="min-w-0 flex-1">
         <div className="text-sm font-semibold">Your duty starts in {Math.max(1, Math.ceil(minutes))} min</div>
-        <div className="truncate text-xs opacity-75">Reach your post and log in on time</div>
+        <div className="truncate text-xs opacity-75">Reach your post and start duty on time</div>
       </div>
-      <Button size="sm" className="rounded-full" disabled={loggingIn} onClick={onLogIn}>{loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : "Log in"}</Button>
+      <Button size="sm" className="rounded-full" disabled={loggingIn} onClick={onLogIn}>{loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : "Start duty"}</Button>
       <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-1 opacity-70"><X className="h-4 w-4" /></button>
     </motion.div>,
     document.body,
@@ -209,7 +209,7 @@ export function ShiftStartScreen({
               ))}
             </div>
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Anything else (optional)" />
-            <p className="text-[11px] text-muted-foreground">{office ? "Your manager gets this. If you can come later, log in when you arrive." : "Your field officer gets this and will call you. If they ask you to work, log in from this app."}</p>
+            <p className="text-[11px] text-muted-foreground">{office ? "Your manager gets this. If you can come later, start duty when you arrive." : "Your field officer gets this and will call you. If they ask you to work, start duty from this app."}</p>
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1 rounded-full" onClick={() => setCant(false)}>Back</Button>
               <Button className="flex-1 rounded-full" disabled={!reason || send.isPending} onClick={() => send.mutate()}>
@@ -220,7 +220,7 @@ export function ShiftStartScreen({
         ) : (
           <div className="space-y-2">
             <Button size="lg" disabled={loggingIn} onClick={onLogIn} className="h-12 w-full rounded-full">
-              {loggingIn ? <Loader2 className="mr-1 h-5 w-5 animate-spin" /> : <LogIn className="mr-1 h-5 w-5" />} Log in & start duty
+              {loggingIn ? <Loader2 className="mr-1 h-5 w-5 animate-spin" /> : <LogIn className="mr-1 h-5 w-5" />} Start duty
             </Button>
             <Button size="lg" variant="outline" onClick={() => setCant(true)} className="h-12 w-full rounded-full">I can't come today</Button>
             <button type="button" onClick={onLater} className="w-full pt-1 text-sm text-muted-foreground hover:text-foreground">Not now</button>

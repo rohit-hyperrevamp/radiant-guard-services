@@ -3587,7 +3587,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         const who = candidate.full_name || candidate.employee_code || "An employee";
         const what = isDeferred
           ? `${who}'s exit has started (${reasonName}). Login stays open until the uniform/asset collection is confirmed.`
-          : `${who} has been offboarded (${reasonName}) and can no longer sign in.${noHire ? " Marked Do not rehire." : ""}`;
+          : `${who} has been offboarded (${reasonName}) and can no longer log in to Radiant.${noHire ? " Marked Do not rehire." : ""}`;
         const note = {
           type: isDeferred ? "employee_offboarding_started" : "employee_offboarded",
           title: isDeferred ? `Exit started · ${who}` : `Employee offboarded · ${who}`,

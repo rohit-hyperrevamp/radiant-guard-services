@@ -230,7 +230,7 @@ export function MobileMoreSheet({
             className="flex min-h-14 w-full items-center gap-4 pl-4 pr-3 text-left text-destructive outline-none"
           >
             <LogOut className="h-6 w-6 shrink-0" strokeWidth={1.9} />
-            <span className="flex-1 text-[15px]">{t("Sign out")}</span>
+            <span className="flex-1 text-[15px]">{t("Log out of Radiant")}</span>
           </button>
         </div>
       )}

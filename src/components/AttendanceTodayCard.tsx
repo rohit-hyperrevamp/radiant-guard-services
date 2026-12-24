@@ -23,7 +23,7 @@ export function AttendanceTodayCard({ className }: { className?: string } = {}) 
   const share = (n: number | undefined) =>
     q.data && total > 0 ? `${((100 * Number(n ?? 0)) / total).toFixed(1)}%` : "";
   const rows: Array<{ label: string; value: number | undefined; filter: string; negative?: boolean }> = [
-    { label: "Checked in today", value: q.data?.checkedIn, filter: "checked_in" },
+    { label: "Started duty today", value: q.data?.checkedIn, filter: "checked_in" },
     { label: "On duty", value: q.data?.onDuty, filter: "on_duty" },
     { label: "Not marked present", value: q.data ? total - q.data.present : undefined, filter: "not_present", negative: true },
   ];

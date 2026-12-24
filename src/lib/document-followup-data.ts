@@ -4,7 +4,7 @@ import { documentEvidence, REC_CATEGORY_KEYS, type DocumentPolicy, type Document
 
 export const DOCUMENT_FOLLOWUP_QK = ["document-followup"] as const;
 export async function fetchDocumentPolicies(): Promise<DocumentPolicy[]> {
-  if (!(await supabaseSessionReady())) throw new Error("Sign in to load document policies.");
+  if (!(await supabaseSessionReady())) throw new Error("Log in to Radiant to load document policies.");
   const { data, error } = await recDb.from("employee_document_policies").select("*").order("purpose");
   if (error) throw error;
   return data ?? [];
@@ -12,7 +12,7 @@ export async function fetchDocumentPolicies(): Promise<DocumentPolicy[]> {
 export type DocumentSummary = { people: number; overdue: number; exits: number; exitOverdue: number; types: Record<string, number>; details: Record<string, number> };
 /** Dashboard overview: counts only, computed in the database (document_followup_summary). */
 export async function fetchDocumentSummary(status: string = "active", from: string | null = null, to: string | null = null): Promise<DocumentSummary> {
-  if (!(await supabaseSessionReady())) throw new Error("Sign in to load pending documents.");
+  if (!(await supabaseSessionReady())) throw new Error("Log in to Radiant to load pending documents.");
   const { data, error } = await (recDb as any).rpc("document_followup_summary", { p_status: status, p_from: from, p_to: to });
   if (error) throw error;
   return { people: Number(data?.people ?? 0), overdue: Number(data?.overdue ?? 0), exits: Number(data?.exits ?? 0), exitOverdue: Number(data?.exit_overdue ?? 0), types: data?.types ?? {}, details: data?.details ?? {} };
@@ -21,7 +21,7 @@ export type DocumentListFilters = { type: string; purpose: string; overdue: bool
 export const DOCUMENT_PAGE_SIZE = 15;
 /** One filtered page of people with missing files, filtered and paged in the database (document_followup_list). */
 export async function fetchDocumentList(f: DocumentListFilters): Promise<{ total: number; rows: DocumentPerson[] }> {
-  if (!(await supabaseSessionReady())) throw new Error("Sign in to load pending documents.");
+  if (!(await supabaseSessionReady())) throw new Error("Log in to Radiant to load pending documents.");
   const { data, error } = await (recDb as any).rpc("document_followup_list", {
     p_type: f.type === "all" ? null : f.type, p_purpose: f.purpose === "all" ? null : f.purpose, p_overdue: f.overdue,
     p_words: f.words, p_offset: f.page * DOCUMENT_PAGE_SIZE, p_limit: DOCUMENT_PAGE_SIZE, p_status: f.status, p_from: f.from, p_to: f.to,
@@ -34,7 +34,7 @@ export async function fetchDocumentList(f: DocumentListFilters): Promise<{ total
   return { total: Number(data?.total ?? 0), rows };
 }
 export async function fetchPersonDocumentEvidence(id: string, recId?: string) {
-  if (!(await supabaseSessionReady())) throw new Error("Sign in to load documents.");
+  if (!(await supabaseSessionReady())) throw new Error("Log in to Radiant to load documents.");
   const { data, error } = await recDb.from("employee_document_receipts").select("*").eq(recId ? "rec_candidate_id" : "candidate_id", recId || id).order("created_at", { ascending: false });
   if (error) throw error;
   // A file HR rejected is not evidence: the person is asked for it again.

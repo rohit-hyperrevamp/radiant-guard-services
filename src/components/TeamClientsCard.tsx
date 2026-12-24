@@ -210,7 +210,7 @@ export function TeamClientsCard() {
                 <div className="min-w-0">
                   <div className="truncate text-sm font-medium">{m.full_name}</div>
                   <div className="truncate text-xs text-muted-foreground">
-                    {m.designation ?? ""} · <span className={m.inAt ? "text-primary" : ""}>{m.inAt ? `In ${new Date(m.inAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}` : "Not checked in"}</span>
+                    {m.designation ?? ""} · <span className={m.inAt ? "text-primary" : ""}>{m.inAt ? `In ${new Date(m.inAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}` : "Duty not started"}</span>
                   </div>
                 </div>
                 <div className="shrink-0 text-right">

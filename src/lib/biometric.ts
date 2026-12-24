@@ -161,7 +161,7 @@ export async function getBiometricStatus(): Promise<{
     message: info.available
       ? saved
         ? `${info.label || "Face ID"} is saved on this device.`
-        : `${info.label || "Face ID"} is available. Sign in with OTP once to enable it.`
+        : `${info.label || "Face ID"} is available. Log in with OTP once to enable it.`
       : info.reason || "Face ID is not available on this device.",
   };
 }
@@ -213,7 +213,7 @@ export async function signInWithBiometric(): Promise<string | null> {
   if (!existing.phone) return null;
 
   const auth = await plugin.authenticate({
-    reason: "Sign in to Radiant Guard",
+    reason: "Log in to Radiant",
   });
   if (!auth?.success) return null;
 

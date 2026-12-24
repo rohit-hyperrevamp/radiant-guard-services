@@ -1266,9 +1266,9 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
       ) : (
         <div className="mb-3 flex min-h-16 items-center justify-between gap-3 rounded-2xl border border-border/60 bg-muted/40 px-4 py-3 opacity-75">
           <div className="min-w-0">
-            <div className="text-sm font-bold text-foreground">Log in to start client visits</div>
+            <div className="text-sm font-bold text-foreground">Start duty to begin client visits</div>
             <div className="mt-0.5 text-xs text-muted-foreground">
-              My Client Visits unlocks after today’s attendance login.
+              My Client Visits opens once you start duty today.
             </div>
           </div>
           <RouteIcon className="h-5 w-5 shrink-0 text-muted-foreground" />

@@ -71,7 +71,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
     queryKey: ['compliance-bulk-units'],
     staleTime: 60_000,
     queryFn: async () => {
-      if (!(await supabaseSessionReady())) throw new Error('Sign in first');
+      if (!(await supabaseSessionReady())) throw new Error('Log in to Radiant first');
       return fetchAllPages<BulkUnit>((a, b) => supabase.from('units').select('id,name,code,shipping_address1,shipping_address2').eq('status', 'active').order('name').order('id').range(a, b));
     },
   });

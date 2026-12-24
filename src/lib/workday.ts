@@ -195,7 +195,7 @@ export function earlyLogoutWarning(worked: number, shiftHours: number): { remain
     title: "Your duty is not complete yet",
     description:
       code === "HD"
-        ? `Work ${left} more to complete your ${shiftHours || 8}-hour duty. If you log out now, today will be marked HD (half day).`
-        : `Work ${left} more to complete your ${shiftHours || 8}-hour duty. If you log out now, today will be marked A (absent) — less than half the duty is done.`,
+        ? `Work ${left} more to complete your ${shiftHours || 8}-hour duty. If you end duty now, today will be marked HD (half day).`
+        : `Work ${left} more to complete your ${shiftHours || 8}-hour duty. If you end duty now, today will be marked A (absent) — less than half the duty is done.`,
   };
 }

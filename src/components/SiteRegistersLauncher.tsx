@@ -23,7 +23,7 @@ export function SiteRegistersLauncher({ ym }: { ym: string }) {
     queryKey: ["site-registers-launcher", ym],
     staleTime: 60_000,
     queryFn: async (): Promise<SitePeriod[]> => {
-      if (!(await supabaseSessionReady())) throw new Error("Sign in first");
+      if (!(await supabaseSessionReady())) throw new Error("Log in to Radiant first");
       const [y, m] = ym.split("-").map(Number);
       const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
       const runs = await fetchAllPages<{ id: string; unit_id: string; period_start: string; period_end: string; payroll_status: string | null }>((a, b) =>

@@ -73,7 +73,7 @@ function PlatformSettingsPage() {
       await writeFlag(
         OTP_KEY,
         enabled,
-        "Controls real MSG91 OTP delivery. When disabled, regular user sign-in is paused; the super admin keeps emergency access.",
+        "Controls real MSG91 OTP delivery. When disabled, regular user log-in is paused; the super admin keeps emergency access.",
       );
       return enabled;
     },
@@ -89,7 +89,7 @@ function PlatformSettingsPage() {
       toast.success(
         enabled
           ? "Real OTPs enabled — users will receive an SMS code."
-          : "Real OTPs disabled — regular user sign-in is paused.",
+          : "Real OTPs disabled — regular user log-in is paused.",
       );
     },
     onError: (e) =>
@@ -145,7 +145,7 @@ function PlatformSettingsPage() {
               </Label>
               <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
                 When ON, every user receives a real 4-digit OTP over SMS through
-                MSG91. When OFF, regular user sign-in is paused. The super admin
+                MSG91. When OFF, regular user log-in is paused. The super admin
                 keeps emergency access regardless of this setting.
               </p>
             </div>

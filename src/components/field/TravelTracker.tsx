@@ -503,7 +503,7 @@ export function TravelTracker() {
                   {estimate == null && totalKm > 0
                     ? "No per-km rate is set for this vehicle yet — the transport team decides the amount. "
                     : ""}
-                  Sent automatically when you punch out.
+                  Sent automatically when you end duty.
                 </p>
                 <Button
                   size="sm"

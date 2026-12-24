@@ -85,7 +85,7 @@ export function OfficerDayTimeline({
               tone="muted"
             >
               <div className="text-[13px] font-medium text-foreground">
-                {it.kind === "login" ? "Logged in" : "Logged out"} · {clockIST(it.at)}
+                {it.kind === "login" ? "Started duty" : "Ended duty"} · {clockIST(it.at)}
               </div>
               {it.place && <div className="text-[12px] text-muted-foreground">{it.place}</div>}
             </Row>

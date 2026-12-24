@@ -100,7 +100,7 @@ export function LiveFieldOfficersCard() {
         )}
         {!q.isLoading && rows.length === 0 && (
           <li className="px-4 py-6 text-center text-xs text-muted-foreground">
-            No field officers are currently checked in.
+            No field officers are on duty right now.
           </li>
         )}
         {rows.map((r) => {

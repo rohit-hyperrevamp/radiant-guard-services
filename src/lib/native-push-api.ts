@@ -43,7 +43,7 @@ async function accessToken() {
   } = await supabase.auth.getSession();
 
   if (!session?.access_token) {
-    throw new Error("Sign in first, then try Apple push again.");
+    throw new Error("Log in to Radiant first, then try Apple push again.");
   }
 
   return session.access_token;

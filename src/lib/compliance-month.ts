@@ -39,7 +39,7 @@ function monthRange(ym: string) {
   return { from: iso(new Date(Date.UTC(y, m - 1, 1))), to: iso(new Date(Date.UTC(y, m, 0))) };
 }
 export async function fetchComplianceMonth(ym: string) {
-  if (!(await supabaseSessionReady())) throw new Error("Sign in to load Compliance records.");
+  if (!(await supabaseSessionReady())) throw new Error("Log in to Radiant to load Compliance records.");
   const { from, to } = monthRange(ym);
   const [deds, contribs] = await Promise.all([
     fetchAllPages<MonthDed>((a, b) =>

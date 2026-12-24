@@ -84,7 +84,7 @@ function PrivacyPolicyPage() {
             duty-related alerts and to diagnose faults.
           </li>
           <li>
-            <strong className="text-foreground">Usage and audit logs:</strong> sign-in events, actions
+            <strong className="text-foreground">Usage and audit logs:</strong> log-in events, actions
             taken in the App and IP address, retained for security and audit purposes.
           </li>
           <li>
@@ -97,7 +97,7 @@ function PrivacyPolicyPage() {
 
       <Section title="Why we use your data">
         <ul className="list-disc space-y-2 pl-5">
-          <li>To verify identity and authenticate sign-in via one-time password.</li>
+          <li>To verify identity and authenticate log-in via one-time password.</li>
           <li>To record attendance, duty rosters, site visits and extra duty.</li>
           <li>To process payroll, statutory contributions and compliance filings.</li>
           <li>To issue uniforms, assets and inventory, and to track their return.</li>

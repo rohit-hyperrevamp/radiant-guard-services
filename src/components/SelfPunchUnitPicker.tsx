@@ -3,7 +3,7 @@ import { formatDistance } from "@/lib/self-attendance";
 import type { SelfPunchController } from "@/lib/use-self-punch";
 import { cn } from "@/lib/utils";
 
-/** "Where are you logging in?" — shown when a person is mapped to more than one site. */
+/** "Where are you starting duty?" — shown when a person is mapped to more than one site. */
 export function SelfPunchUnitPicker({ picker }: { picker: SelfPunchController["picker"] }) {
   if (!picker.open) return null;
   return (
@@ -16,7 +16,7 @@ export function SelfPunchUnitPicker({ picker }: { picker: SelfPunchController["p
         onClick={(e) => e.stopPropagation()}
       >
         <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">Select unit</div>
-        <h4 className="mt-0.5 font-display text-base font-bold text-foreground">Where are you logging in?</h4>
+        <h4 className="mt-0.5 font-display text-base font-bold text-foreground">Where are you starting duty?</h4>
         <p className="mt-1 text-xs text-muted-foreground">Pick your unit. You must be within {picker.proximityThresholdM}m of it.</p>
         <div className="mt-3 space-y-2">
           {picker.nearby.map((n) => {

@@ -296,7 +296,7 @@ export function useSelfPunch({
       return confirmAction({
         title: leaving.title,
         description: `${leaving.description} (${istTimeLabel(Date.now())} · ${location})`,
-        confirmText: "Log out early",
+        confirmText: "End duty early",
         cancelText: "Keep working",
         tone: "warning",
       });
@@ -312,18 +312,18 @@ export function useSelfPunch({
       return confirmAction({
         title: early.title,
         description: `${early.description} (${istTimeLabel(Date.now())} · ${location})`,
-        confirmText: `Log out — mark ${early.code}`,
+        confirmText: `End duty — mark ${early.code}`,
         cancelText: "Keep working",
         tone: "warning",
       });
     }
     return confirmAction({
-      title: action === "in" ? "Confirm log in" : "Log out now?",
+      title: action === "in" ? "Start duty now?" : "End duty now?",
       description:
         action === "in"
-          ? `${istTimeLabel(Date.now())} · ${location}. Today is marked P now; log out when your duty ends.`
+          ? `${istTimeLabel(Date.now())} · ${location}. Today is marked P now; end duty when your work is over.`
           : `${istTimeLabel(Date.now())} · ${location}. This ends your work day.`,
-      confirmText: action === "in" ? "Log in" : "Log out",
+      confirmText: action === "in" ? "Start duty" : "End duty",
       cancelText: "Not now",
     });
   };
@@ -355,10 +355,10 @@ export function useSelfPunch({
 
   const showPunchError = (action: "in" | "out", error: unknown) =>
     confirmAction({
-      title: action === "in" ? "Unable to log in" : "Unable to log out",
+      title: action === "in" ? "Could not start duty" : "Could not end duty",
       description:
         punchErrorMessage(error) ??
-        `${action === "in" ? "Login" : "Logout"} could not be completed.`,
+        `${action === "in" ? "Starting" : "Ending"} duty could not be completed.`,
       confirmText: "Got it",
       hideCancel: true,
       tone: "warning",
@@ -419,7 +419,7 @@ export function useSelfPunch({
     )
       return;
     void notifySaved({
-      title: `You're logged in at ${istTimeLabel(row.check_in_at ?? Date.now())}`,
+      title: `Duty started at ${istTimeLabel(row.check_in_at ?? Date.now())}`,
       description: `${firstName ? `Have a great day, ${firstName}!` : "Have a great day!"} · ${location}`,
       actionText: "Thanks",
     });
@@ -431,7 +431,7 @@ export function useSelfPunch({
       const skipConfirm = opts?.skipConfirm === true;
       let face = false;
       if (selfieRequired && isNativePlatform()) {
-        face = await verifyFaceForAttendance("Attendance login");
+        face = await verifyFaceForAttendance("Start duty");
       }
       // On the site's office internet the location is optional (desktops without GPS).
       const onNet = await officeNetworkUnits();
@@ -521,12 +521,12 @@ export function useSelfPunch({
 
   const outMut = useMutation({
     mutationFn: async () => {
-      if (!punch?.id) throw new Error("No active attendance login.");
+      if (!punch?.id) throw new Error("You have not started duty yet.");
       if (openVisitQ.data?.id)
-        throw new Error("Complete your active client visit before logging out.");
+        throw new Error("Complete your active client visit before ending duty.");
       let face = false;
       if (selfieRequired && isNativePlatform()) {
-        face = await verifyFaceForAttendance("Attendance logout");
+        face = await verifyFaceForAttendance("End duty");
       }
       // Office network: same rule as log in — no location fix needed on the site's office internet.
       const onNet = await officeNetworkUnits();

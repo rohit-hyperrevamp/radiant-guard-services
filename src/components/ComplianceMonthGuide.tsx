@@ -56,7 +56,7 @@ function usePayrollReadiness(ym: string) {
     queryKey: ["compliance-payroll-readiness", ym],
     staleTime: 60_000,
     queryFn: async () => {
-      if (!(await supabaseSessionReady())) throw new Error("Sign in first");
+      if (!(await supabaseSessionReady())) throw new Error("Log in to Radiant first");
       const { from, to } = monthBounds(ym);
       const runs = await fetchAllPages<{ id: string; payroll_status: string | null }>((a, b) =>
         supabase.from("payroll_runs").select("id,payroll_status").gte("period_end", from).lte("period_end", to).order("id").range(a, b),

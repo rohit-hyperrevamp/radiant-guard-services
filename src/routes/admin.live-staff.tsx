@@ -41,7 +41,7 @@ export const Route = createFileRoute("/admin/live-staff")({
       {
         name: "description",
         content:
-          "Daily and monthly attendance, log in times, late arrivals and overtime for staff in your reach.",
+          "Daily and monthly attendance, duty start times, late arrivals and overtime for staff in your reach.",
       },
     ],
   }),
@@ -311,7 +311,7 @@ function StaffAttendance() {
           </colgroup>
           <thead>
             <tr className="border-b border-border text-[12px] text-muted-foreground">
-              {["Employee", "Department / site", "Status", "Log in", "Log out", "Hours"].map(
+              {["Employee", "Department / site", "Status", "Duty started", "Duty ended", "Hours"].map(
                 (h) => (
                   <th key={h} className="px-4 py-3 font-medium">
                     {h}
@@ -364,7 +364,7 @@ function StaffAttendance() {
                       )}
                     </span>
                   </td>
-                  <td data-label="Log in" className="px-4 py-3">
+                  <td data-label="Duty started" className="px-4 py-3">
                     <div className="whitespace-nowrap tabular-nums">
                       {r.check_in_at ? istTimeLabel(r.check_in_at) : "—"}
                     </div>
@@ -382,7 +382,7 @@ function StaffAttendance() {
                       </a>
                     )}
                   </td>
-                  <td data-label="Log out" className="px-4 py-3 whitespace-nowrap tabular-nums">
+                  <td data-label="Duty ended" className="px-4 py-3 whitespace-nowrap tabular-nums">
                     {r.check_out_at ? istTimeLabel(r.check_out_at) : "—"}
                   </td>
                   <td data-label="Hours" className="px-4 py-3 whitespace-nowrap tabular-nums">

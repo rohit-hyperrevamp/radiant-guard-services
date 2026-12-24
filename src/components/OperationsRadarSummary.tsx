@@ -40,7 +40,7 @@ function today(): string {
 function guardLocation(p: WorkPerson) {
   const state = locationFreshness(p);
   return state === "check_in"
-    ? "Check-in GPS"
+    ? "Start duty GPS"
     : state === "recent"
       ? "Live device location"
       : state === "stale"
@@ -230,7 +230,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
             online,
             status: online ? "Online now" : "On duty",
             rows: [
-              ["Checked in", clockTime(r.check_in_at)],
+              ["Duty started", clockTime(r.check_in_at)],
               ["Last seen", timeAgo(r.last_seen_at)],
               ["Battery", r.battery_pct != null ? `${r.battery_pct}%` : null],
               ["Network", r.network_type],
@@ -251,11 +251,11 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
             name: st.full_name,
             code: st.employee_code,
             online,
-            status: online ? "Logged in" : st.check_out_at ? "Logged out" : "Present",
+            status: online ? "On duty" : st.check_out_at ? "Duty ended" : "Present",
             rows: [
               ["Office", st.unit_name],
-              ["Logged in", clockTime(st.check_in_at)],
-              ["Logged out", clockTime(st.check_out_at)],
+              ["Duty started", clockTime(st.check_in_at)],
+              ["Duty ended", clockTime(st.check_out_at)],
               ["Location", guardLocation(st)],
             ],
           }),
@@ -274,11 +274,11 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
             name: g.full_name,
             code: g.employee_code,
             online,
-            status: online ? "On duty" : g.check_out_at ? "Checked out" : "Present",
+            status: online ? "On duty" : g.check_out_at ? "Duty ended" : "Present",
             rows: [
               ["Site", g.unit_name],
-              ["Checked in", clockTime(g.check_in_at)],
-              ["Checked out", clockTime(g.check_out_at)],
+              ["Duty started", clockTime(g.check_in_at)],
+              ["Duty ended", clockTime(g.check_out_at)],
               ["Location", guardLocation(g)],
             ],
           }),

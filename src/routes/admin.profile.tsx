@@ -317,7 +317,7 @@ function ProfilePage() {
           <span className="grid h-7 w-7 place-items-center rounded-full bg-destructive/10 text-destructive">
             <LogOut className="h-4 w-4" />
           </span>
-          Sign out
+          Log out of Radiant
         </Button>
       </div>
     </div>
@@ -830,7 +830,7 @@ function ProfilePage() {
       <div className="space-y-5">
         <PageHeader title="My Profile" />
         <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          Sign in to view your profile.
+          Log in to Radiant to view your profile.
         </div>
       </div>
     );

@@ -913,12 +913,12 @@ function DashboardPage() {
             node: (
               <MetricTile
                 icon={Users}
-                label="Team checked in"
+                label="Team started duty"
                 value={teamLive.checkedIn}
                 accent="sky"
                 to="/admin/live-staff"
                 sub={`of ${teamLive.total} teammates today`}
-                viz={<SlitStack segments={28} height={10} series={[{ label: "Checked in", value: teamLive.checkedIn, color: PAGE }, { label: "Not checked in", value: Math.max(0, teamLive.total - teamLive.checkedIn), color: "color-mix(in oklab, var(--foreground) 9%, transparent)" }]} />}
+                viz={<SlitStack segments={28} height={10} series={[{ label: "Started duty", value: teamLive.checkedIn, color: PAGE }, { label: "Not started", value: Math.max(0, teamLive.total - teamLive.checkedIn), color: "color-mix(in oklab, var(--foreground) 9%, transparent)" }]} />}
               />
             ),
           },
@@ -2038,7 +2038,7 @@ function LivePeopleCard({
             <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: PAGE }} />
           </span>
         </div>
-        <div className="text-[11px] leading-snug text-muted-foreground">Checked in, not checked out</div>
+        <div className="text-[11px] leading-snug text-muted-foreground">On duty right now</div>
       </Link>
       <Link to="/admin/live-staff" search={{ status: "all" }} className={box}>
         <div className="text-xs text-muted-foreground">

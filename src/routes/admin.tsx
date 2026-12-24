@@ -835,7 +835,7 @@ function AdminLayout() {
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
-                    <LogOut className="mr-2 h-4 w-4" /> Sign out
+                    <LogOut className="mr-2 h-4 w-4" /> Log out of Radiant
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>

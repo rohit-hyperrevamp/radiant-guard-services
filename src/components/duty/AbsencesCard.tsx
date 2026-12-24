@@ -27,7 +27,7 @@ export function AbsencesCard() {
   const decide = useMutation({
     mutationFn: (a: { id: string; outcome: "working" | "leave" | "absent" }) => handleAbsence(a.id, a.outcome),
     onSuccess: (_v, a) => {
-      toast.success(a.outcome === "working" ? "They were asked to log in" : a.outcome === "leave" ? "Leave noted — mark it on the sheet" : "Absent noted — mark it on the sheet");
+      toast.success(a.outcome === "working" ? "They were asked to start duty" : a.outcome === "leave" ? "Leave noted — mark it on the sheet" : "Absent noted — mark it on the sheet");
       void qc.invalidateQueries({ queryKey: ABSENCES_KEY });
     },
     onError: (e: Error) => toast.error(e.message),

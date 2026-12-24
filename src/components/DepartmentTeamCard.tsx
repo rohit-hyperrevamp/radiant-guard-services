@@ -47,7 +47,7 @@ function TeamPersonDialog({ id, onClose }: { id: string; onClose: () => void }) 
   const rows: [string, string | null | undefined][] = p ? [
     ['Employee ID', p.employee_code], ['Designation', p.designation], ['Department', p.department], ['Mobile', p.mobile],
     ['Site', p.unit], ['Reports to', p.reports_to], ['Transport manager', p.managers?.join(', ')],
-    ['Today', p.check_in_at ? `In ${clock(p.check_in_at)} · Out ${clock(p.check_out_at)}` : 'Not logged in yet'],
+    ['Today', p.check_in_at ? `In ${clock(p.check_in_at)} · Out ${clock(p.check_out_at)}` : 'Duty not started yet'],
   ] : [];
   return <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent className="sm:max-w-md" data-testid="my-team-person">
     <DialogHeader><DialogTitle className="flex items-center gap-3">{p && <EmployeeAvatar id={p.id} thumbUrl={p.photo_thumb_url} className="h-10 w-10" />}{p?.full_name ?? 'Team member'}</DialogTitle>

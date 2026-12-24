@@ -201,12 +201,12 @@ function OfficerViewPage() {
               value={loading ? "…" : onDuty}
               sub={
                 d?.punch?.check_out_at
-                  ? "logged out"
+                  ? "duty ended"
                   : d?.punch?.check_in_at
                     ? isToday
                       ? "so far"
-                      : "no log-out"
-                    : "not logged in"
+                      : "not ended"
+                    : "duty not started"
               }
             />
           </>

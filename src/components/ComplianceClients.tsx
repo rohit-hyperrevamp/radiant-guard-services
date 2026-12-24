@@ -34,7 +34,7 @@ function useComplianceClients(ym: string) {
     queryKey: ["compliance-clients", ym],
     staleTime: 60_000,
     queryFn: async (): Promise<ClientRow[]> => {
-      if (!(await supabaseSessionReady())) throw new Error("Sign in first");
+      if (!(await supabaseSessionReady())) throw new Error("Log in to Radiant first");
       const runs = await fetchAllPages<Run>((a, b) =>
         supabase.from("payroll_runs").select("id,unit_id,period_start,period_end,payroll_status").gte("period_end", `${ym}-01`).lte("period_end", monthEnd(ym)).order("id").range(a, b),
       );

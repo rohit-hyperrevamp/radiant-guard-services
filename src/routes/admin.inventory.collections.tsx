@@ -338,7 +338,7 @@ function CollectionsPanel({ me }: { me: Candidate }) {
         const note = {
           type: "employee_offboarded",
           title: `Employee offboarded · ${payload.guard.full_name}`,
-          message: `${payload.guard.full_name}'s items were collected and the exit is complete. They can no longer sign in.`,
+          message: `${payload.guard.full_name}'s items were collected and the exit is complete. They can no longer log in to Radiant.`,
           link: "/admin/employees",
           entityType: "candidate",
           entityId: payload.guard.id,
