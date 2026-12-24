@@ -17,6 +17,7 @@ import { mergePayItems } from "@/lib/pay-item-names";
 import { supabase } from "@/integrations/supabase/client";
 import { getReference, type ReferenceName } from "@/lib/reference-data";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
+import { fetchInChunks } from "@/lib/supabase-batch";
 import { normShift, shiftKey, isDutyHours } from "@/lib/shift-resources";
 import { applyPeriodicPayouts, deferredEarned, payoutCycleOf, payoutMarkers, periodicCostAdjustment, periodicPayoutsDue, toSalaryRow, type DeferredLine, type ManualPayout, type SnapshotHistory } from "@/lib/salary-structure";
 import { applyRateRevisionsWith, fetchRevisions, payrollRateSegmentsWith, type RateRevisionRow, type RateSegment } from "@/lib/rate-revisions";
@@ -101,7 +102,9 @@ type AnyRow = Record<string, any>;
  */
 export type PayrollUnitSource = {
   /** Earlier processed payslips + manual pay-outs of this financial year (periodic pay-outs). */
-  periodicHistory?: { history: SnapshotHistory[]; manual: ManualPayout[] };
+  periodicHistory?: PeriodicHistory;
+  /** Reads that history through the bulk caller's own client (the finance worker has no user session). */
+  loadPeriodicHistory?: (candidateIds: string[], fromDate: string) => Promise<PeriodicHistory>;
   primary: AnyRow[];
   linkIds: string[];
   secondary: AnyRow[];
@@ -129,6 +132,24 @@ export type PayrollUnitSource = {
   otherSitePt: Map<string, { gross: number; pt: number }>;
   ptAllocated: Map<string, number>;
 };
+
+export type PeriodicHistory = { history: SnapshotHistory[]; manual: ManualPayout[] };
+
+/**
+ * Processed payslips and hand-recorded pay-outs a cycle pay-out is worked out from. Every payslip
+ * version is read, also those with nothing held: an amendment that removed the line must win over
+ * the older version. A failed read stops the calculation; "no history" would pay the wrong amount.
+ */
+export async function fetchPeriodicHistory(unitId: string, candidateIds: string[], fromDate: string, db: typeof supabase = supabase): Promise<PeriodicHistory> {
+  type Snap = Omit<SnapshotHistory, "period_end"> & { payroll_runs: { period_end: string } | null };
+  const [snaps, manual] = await Promise.all([
+    fetchInChunks<Snap>(candidateIds, (chunk, a, b) =>
+      db.from("payroll_run_snapshots" as never).select("payroll_run_id,candidate_id,version,deferred,payroll_runs!inner(period_end)").eq("unit_id", unitId).in("candidate_id", chunk).gte("payroll_runs.period_end", fromDate).order("id").range(a, b)),
+    fetchInChunks<ManualPayout>(candidateIds, (chunk, a, b) =>
+      db.from("salary_deferred_payouts" as never).select("candidate_id,line_name,cycle_start,amount").eq("unit_id", unitId).in("candidate_id", chunk).gte("cycle_start", fromDate).order("id").range(a, b)),
+  ]);
+  return { history: snaps.map(({ payroll_runs, ...x }) => ({ ...x, period_end: payroll_runs?.period_end ?? "" })), manual };
+}
 
 /** Recovered parts of these deductions on processed payslips (latest version of each run). */
 export async function fetchRecoveryHistory(ids: string[], db: typeof supabase = supabase): Promise<RecoveryHistoryRow[]> {
@@ -1187,15 +1208,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     if (endsNow) {
       const fyStart = payoutCycleOf(input.end, "yearly").start;
       const ids = Array.from(new Set(rows.map((r) => r.id)));
-      const [hist, manual] = src?.periodicHistory
-        ? [src.periodicHistory.history, src.periodicHistory.manual]
-        : await Promise.all([
-            supabase.from("payroll_run_snapshots" as never).select("payroll_run_id,candidate_id,version,deferred,payroll_runs!inner(period_end)").eq("unit_id", input.unitId).in("candidate_id", ids).neq("deferred", "[]").gte("payroll_runs.period_end", fyStart).limit(10000)
-              .then((r) => ((r.data ?? []) as unknown as { payroll_run_id: string; candidate_id: string; version: number; deferred: DeferredLine[] | null; payroll_runs: { period_end: string } | null }[])
-                .map((x) => ({ ...x, period_end: x.payroll_runs?.period_end ?? "" })) as SnapshotHistory[]),
-            supabase.from("salary_deferred_payouts" as never).select("candidate_id,line_name,cycle_start,amount").eq("unit_id", input.unitId).gte("cycle_start", fyStart).limit(5000)
-              .then((r) => (r.data ?? []) as unknown as ManualPayout[]),
-          ]);
+      const { history: hist, manual } = src?.periodicHistory
+        ?? await (src?.loadPeriodicHistory ?? ((i: string[], from: string) => fetchPeriodicHistory(input.unitId, i, from)))(ids, fyStart);
       // One pay-out per person (all their lines at this site), on their first paid line.
       const paidFor = new Set<string>();
       for (const r of rows) {
@@ -1516,6 +1530,7 @@ export async function computePayrollUnitsTotals(
           return (data ?? []) as { candidate_id: string }[];
         },
         addTypes, pdbs, hydrate,
+        loadPeriodicHistory: (cids, from) => fetchPeriodicHistory(unitId, cids, from, db),
         postingShifts: links.filter((l) => l.shift_hours != null).map((l) => ({ candidate_id: s(l.candidate_id), shift_hours: Number(l.shift_hours) })),
       },
     });

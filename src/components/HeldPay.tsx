@@ -37,6 +37,7 @@ import {
   type HeldPayLine,
   type HeldPayStatus,
 } from "@/lib/held-pay";
+import { OverAmountNotice, OverAmountTag } from "@/components/OverAmountNotice";
 import { cn } from "@/lib/utils";
 
 export const HELD_PAY_QK = "held-pay";
@@ -123,6 +124,7 @@ function exportLines(lines: HeldPayLine[], label: string) {
       "Expected at cycle end": l.expectedTotal,
       "Paid so far": l.paid,
       "Still owed": l.owed,
+      "Paid above owed": l.overpaid,
       Status: HELD_STATUS_LABEL[l.status],
       "Paid on": l.paidOn ?? "",
       "Paid note": l.paidNote ?? "",
@@ -130,7 +132,7 @@ function exportLines(lines: HeldPayLine[], label: string) {
   );
 }
 
-type Tab = "owed" | HeldPayStatus | "all";
+type Tab = "owed" | HeldPayStatus | "over" | "all";
 const TAB_LABEL: Record<Tab, string> = {
   owed: "Still owed",
   building: "Building up",
@@ -138,6 +140,7 @@ const TAB_LABEL: Record<Tab, string> = {
   settle: "Left — settle",
   part_paid: "Part paid",
   paid: "Paid",
+  over: "Paid extra",
   all: "All",
 };
 const PAYOUTS: (PayoutCycle | "all")[] = ["all", "quarterly", "half_yearly", "yearly"];
@@ -183,7 +186,7 @@ export function HeldPayRegister({
     [lines, payout, category, site],
   );
   const inTab = (l: HeldPayLine, t: Tab) =>
-    t === "all" ? true : t === "owed" ? l.owed > 0 : l.status === t;
+    t === "all" ? true : t === "owed" ? l.owed > 0 : t === "over" ? l.overpaid > 0 : l.status === t;
   const counts = useMemo(() => {
     const c = {} as Record<Tab, number>;
     (Object.keys(TAB_LABEL) as Tab[]).forEach(
@@ -201,16 +204,23 @@ export function HeldPayRegister({
     [filtered, tab, q],
   );
   const totals = heldPayTotals(shown);
+  const over = filtered.filter((l) => l.overpaid > 0);
 
   return (
     <>
+      <OverAmountNotice
+        count={over.length}
+        amount={over.reduce((s, l) => s + l.overpaid, 0)}
+        word="paid"
+        onShow={() => { setQ(""); setTab("over"); }}
+      />
       <RegisterCard
         title="Allowance payable"
         subtitle="Money we owe employees later — quarterly, half-yearly and yearly lines from processed payslips. Click a person for site and month detail."
         tabs={
           <RegisterTabs
             label="Status"
-            items={(Object.keys(TAB_LABEL) as Tab[]).map((t) => ({
+            items={(Object.keys(TAB_LABEL) as Tab[]).filter((t) => t !== "over" || counts.over > 0 || tab === "over").map((t) => ({
               value: t,
               label: TAB_LABEL[t],
               count: counts[t],
@@ -352,7 +362,10 @@ export function HeldPayRegister({
                     {inr(l.owed)}
                   </td>
                   <td className="px-5 py-3" data-label="Status">
-                    <HeldStatusBadge status={l.status} />
+                    <span className="inline-flex items-center gap-1.5">
+                      <HeldStatusBadge status={l.status} />
+                      <OverAmountTag amount={l.overpaid} word="paid" />
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -404,7 +417,10 @@ export function HeldPayPersonDetail({ lines }: { lines: HeldPayLine[] }) {
                 {l.held ? " · employer contribution held for the employee" : ""}
               </div>
             </div>
-            <HeldStatusBadge status={l.status} />
+            <span className="flex flex-wrap items-center gap-1.5">
+              <HeldStatusBadge status={l.status} />
+              <OverAmountTag amount={l.overpaid} word="paid" />
+            </span>
           </div>
           <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
             <Fact label="Cycle" value={l.cycleLabel} />

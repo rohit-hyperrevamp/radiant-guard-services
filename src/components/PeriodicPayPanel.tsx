@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { downloadCsv } from "@/lib/csv-export";
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { logActivity } from "@/lib/activity-log";
 import { PAYOUT_LABEL, payoutCycleOf, type PayoutCycle } from "@/lib/salary-structure";
 
@@ -89,18 +90,15 @@ export function PeriodicPayPanel({ unitId, periodEnd, canPay }: { unitId: string
     queryKey: [QK, unitId],
     enabled: Boolean(unitId),
     queryFn: async () => {
+      // Every payslip version, also those with nothing held: an amendment that removed the line must win.
       const [snaps, paid] = await Promise.all([
-        supabase
+        fetchAllPages<SnapshotRow>((a, b) => supabase
           .from("payroll_run_snapshots" as never)
           .select("payroll_run_id,candidate_id,version,employee_code,full_name,deferred,payroll_runs(period_end)")
-          .eq("unit_id", unitId)
-          .neq("deferred", "[]")
-          .limit(5000),
-        supabase.from("salary_deferred_payouts" as never).select("*").eq("unit_id", unitId).limit(5000),
+          .eq("unit_id", unitId).order("id").range(a, b)),
+        fetchAllPages<PaidRow>((a, b) => supabase.from("salary_deferred_payouts" as never).select("*").eq("unit_id", unitId).order("id").range(a, b)),
       ]);
-      if (snaps.error) throw snaps.error;
-      if (paid.error) throw paid.error;
-      return groupPeriodicLines((snaps.data ?? []) as unknown as SnapshotRow[], (paid.data ?? []) as unknown as PaidRow[]);
+      return groupPeriodicLines(snaps, paid);
     },
   });
   const [payList, setPayList] = useState<PeriodicLine[] | null>(null);

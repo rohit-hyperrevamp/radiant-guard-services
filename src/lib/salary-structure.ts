@@ -249,7 +249,7 @@ export type DuePayout = { name: string; payout: PayoutCycle; cycle: { start: str
 /**
  * Periodic lines whose cycle ENDS in this payroll month: the cycle's accruals from earlier processed
  * payslips (latest version of each run, this site) plus this month's share, minus anything already
- * paid by hand. Earlier months of the cycle that were never processed simply add nothing.
+ * paid for that cycle, by hand or on an earlier payslip (its paidCycle marker). Earlier months of the cycle that were never processed simply add nothing.
  */
 export function periodicPayoutsDue(
   periodStart: string,
@@ -280,9 +280,11 @@ export function periodicPayoutsDue(
   };
   for (const h of latest.values()) for (const d of h.deferred ?? []) add(d, h.period_end);
   for (const d of current) add(d, periodEnd);
+  const paidInPayroll = [...latest.values()].flatMap((h) => h.deferred ?? []).filter((d) => d?.paidCycle);
   return [...out.values()]
     .map((r) => {
-      const already = manual.filter((m) => m.candidate_id === candidateId && m.line_name === r.name && m.cycle_start === r.cycle.start).reduce((x, m) => x + (Number(m.amount) || 0), 0);
+      const already = manual.filter((m) => m.candidate_id === candidateId && m.line_name === r.name && m.cycle_start === r.cycle.start).reduce((x, m) => x + (Number(m.amount) || 0), 0)
+        + paidInPayroll.filter((d) => d.name === r.name && d.payout === r.payout && d.paidCycle?.start === r.cycle.start).reduce((x, d) => x + (Number(d.amount) || 0), 0);
       return { ...r, amount: Math.round(Math.max(0, r.amount - already) * 100) / 100 };
     })
     .filter((r) => r.amount > 0);
