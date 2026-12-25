@@ -1,3 +1,4 @@
+import { dateRangeLabel } from "@/lib/date-range-label";
 import { fmtDate } from "@/lib/crm";
 import { runExport } from "@/lib/export-progress";
 import { MyLiveStatusCard } from "@/components/MyLiveStatusCard";
@@ -1602,7 +1603,7 @@ function ProfilePage() {
                     </div>
                     <div className="text-sm font-semibold">{p.label}</div>
                     <div className="text-xs text-muted-foreground">
-                      {p.start} → {p.end} · {p.days} days
+                      {dateRangeLabel(p.start, p.end)} · {p.days} days
                     </div>
                   </div>
                   <div className="min-w-0 sm:text-right">

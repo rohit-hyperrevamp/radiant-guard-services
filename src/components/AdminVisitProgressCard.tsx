@@ -1,3 +1,4 @@
+import { dateRangeLabel } from "@/lib/date-range-label";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Star } from "lucide-react";
@@ -96,7 +97,7 @@ export function AdminVisitProgressCard() {
           customStart={customStart}
           customEnd={customEnd}
           onCustomChange={(s, e) => { setCustomStart(s); setCustomEnd(e); }}
-          resolvedLabel={range.start === range.end ? range.start : `${range.start} → ${range.end}`}
+          resolvedLabel={dateRangeLabel(range.start, range.end)}
         />
       </header>
 

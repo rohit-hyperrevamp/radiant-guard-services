@@ -1,3 +1,4 @@
+import { dateRangeLabel } from "@/lib/date-range-label";
 import { TaxInvoiceSheet, type TaxInvoiceData } from "@/components/TaxInvoiceSheet";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -354,7 +355,7 @@ export function FinalInvoiceDialog({
                       <div className="truncate text-sm font-semibold">{g.customerName}</div>
                       <div className="truncate text-[11px] text-muted-foreground">
                         {g.billingState ?? "State not set"} · {g.targets.length} site
-                        {g.targets.length > 1 ? "s" : ""} · {g.periodStart} to {g.periodEnd}
+                        {g.targets.length > 1 ? "s" : ""} · {dateRangeLabel(g.periodStart, g.periodEnd)}
                       </div>
                     </div>
                     <div className="text-right">

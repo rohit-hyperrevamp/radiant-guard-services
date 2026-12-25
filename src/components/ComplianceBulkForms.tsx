@@ -1,3 +1,4 @@
+import { dateRangeLabel } from "@/lib/date-range-label";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Printer, Users } from 'lucide-react';
@@ -216,7 +217,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
         <section className="flex min-h-0 min-w-0 flex-col gap-2" aria-label="Employees">
           <Label>Employees <span className="text-muted-foreground">· {chosenPeople.length} will get this form</span></Label>
           {!built ? <p className="text-sm text-muted-foreground">Choose sites and click “Find employees”. Everyone with attendance at those sites in the month’s payroll period is listed (each site’s own cycle, e.g. 21st–20th).</p> : <>
-            <ul className="space-y-1 text-xs text-muted-foreground">{built.periods.map(p => <li key={p.unit.id}>{p.unit.code} · {p.start} → {p.end} · {built.people.filter(x => x.unit.id === p.unit.id).length} people{config.pay ? (p.processed ? ' · payroll processed' : ' · payroll not processed: pay lines blank') : ''}</li>)}</ul>
+            <ul className="space-y-1 text-xs text-muted-foreground">{built.periods.map(p => <li key={p.unit.id}>{p.unit.code} · {dateRangeLabel(p.start, p.end)} · {built.people.filter(x => x.unit.id === p.unit.id).length} people{config.pay ? (p.processed ? ' · payroll processed' : ' · payroll not processed: pay lines blank') : ''}</li>)}</ul>
             {config.women && <p className="text-xs text-muted-foreground">Women-only form: {eligible.length} of {built.people.length} employees.</p>}
             {withoutPay > 0 && <p role="status" className="text-xs text-warning">{withoutPay} employee(s) have no processed payslip for this month — their pay lines print blank.</p>}
             {eligible.length > MAX_PEOPLE && <p role="alert" className="text-xs text-destructive">Only the first {MAX_PEOPLE} are generated at once — choose fewer sites for the rest.</p>}

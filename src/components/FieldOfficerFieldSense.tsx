@@ -1,3 +1,4 @@
+import { dateRangeLabel } from "@/lib/date-range-label";
 import { roadRoute } from "@/lib/road-route";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -1704,7 +1705,7 @@ function RangeInsightsPanel({
         customStart={rangeInfo.start}
         customEnd={rangeInfo.end}
         onCustomChange={(s, e) => onChangeCustom(s, e)}
-        resolvedLabel={rangeInfo.start === rangeInfo.end ? rangeInfo.start : `${rangeInfo.start} → ${rangeInfo.end}`}
+        resolvedLabel={dateRangeLabel(rangeInfo.start, rangeInfo.end)}
       />
 
       {/* Aggregate insights */}

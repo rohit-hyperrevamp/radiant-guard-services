@@ -1,3 +1,4 @@
+import { dateRangeLabel } from "@/lib/date-range-label";
 import { createFileRoute } from "@tanstack/react-router";
 import { FieldSenseAdminGuard } from "@/components/FieldSenseAdminGuard";
 import { useMemo, useState } from "react";
@@ -228,7 +229,7 @@ function ReportsPage() {
         customStart={customStart}
         customEnd={customEnd}
         onCustomChange={(s, e) => { setCustomStart(s); setCustomEnd(e); }}
-        resolvedLabel={`${range.label} · ${range.start === range.end ? range.start : `${range.start} → ${range.end}`}`}
+        resolvedLabel={`${range.label} · ${dateRangeLabel(range.start, range.end)}`}
       />
 
       {/* Scope */}

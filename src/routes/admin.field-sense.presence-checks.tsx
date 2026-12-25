@@ -1,3 +1,4 @@
+import { dateRangeLabel } from "@/lib/date-range-label";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -150,7 +151,7 @@ function PresenceChecksPage() {
             <PageStat
               label="Checks"
               value={total.toLocaleString("en-IN")}
-              sub={from === to ? from : `${from} – ${to}`}
+              sub={dateRangeLabel(from, to)}
             />
             <PageStat
               label="On site"

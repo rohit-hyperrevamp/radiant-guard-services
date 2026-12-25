@@ -197,7 +197,7 @@ function CustomerManagerPage() {
         }
         kpis={
           <>
-            <PageStat label="Total organizations" value={counts.total} icon={Network} />
+            <PageStat label="Total organizations" value={customers.length} icon={Network} />
             <PageStat label="Active" value={counts.active} tone="accent" icon={Users} />
             <PageStat label="Inactive" value={counts.inactive} tone="warning" />
           </>

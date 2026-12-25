@@ -1,3 +1,4 @@
+import { dateRangeLabel } from "@/lib/date-range-label";
 import { MiniDotMatrix } from "@/components/charts/MiniViz";
 import { useDeferredValue, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -93,7 +94,7 @@ export function DocumentFollowupPanel({ compact = false, tile = false, initialTy
     <div className="flex flex-wrap items-end gap-3">
       <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground" htmlFor="document-date-period">Joining / action date</label><Select value={period} onValueChange={v=>{setPeriod(v as DocumentDatePeriod);setPage(0);}}><SelectTrigger id="document-date-period" className="w-48"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">All dates</SelectItem><SelectItem value="6months">Last 6 months</SelectItem><SelectItem value="1year">Last 1 year</SelectItem><SelectItem value="2years">Last 2 years</SelectItem><SelectItem value="custom">Custom dates</SelectItem></SelectContent></Select></div>
       {period==="custom"&&<><div className="space-y-1"><label htmlFor="document-date-from" className="text-xs font-medium text-muted-foreground">From</label><Input id="document-date-from" type="date" className="w-44" value={customFrom} max={customTo||undefined} onChange={e=>{setCustomFrom(e.target.value);setPage(0);}}/></div><div className="space-y-1"><label htmlFor="document-date-to" className="text-xs font-medium text-muted-foreground">To</label><Input id="document-date-to" type="date" className="w-44" value={customTo} min={customFrom||undefined} onChange={e=>{setCustomTo(e.target.value);setPage(0);}}/></div></>}
-      {range.valid&&range.from&&range.to&&<span className="pb-2 text-xs text-muted-foreground">{range.from} – {range.to}</span>}
+      {range.valid&&range.from&&range.to&&<span className="pb-2 text-xs text-muted-foreground">{dateRangeLabel(range.from, range.to)}</span>}
     </div>
     {!range.valid?<p role="status" className="text-sm text-muted-foreground">Choose a valid start and end date.</p>:
     q.isLoading&&list.isLoading?<p className="text-sm text-muted-foreground">Loading document records…</p>:list.error?<p className="text-sm text-destructive">Document follow-up could not be loaded. No zero count is shown.</p>:<>

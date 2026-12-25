@@ -1,3 +1,4 @@
+import { dateRangeLabel } from "@/lib/date-range-label";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -78,7 +79,7 @@ export function SiteRegistersLauncher({ ym }: { ym: string }) {
                 <span className="min-w-0 flex-1 truncate" title={s.name}>
                   <span className="font-medium text-foreground">{s.name}</span> <span className="text-muted-foreground">{s.code}</span>
                 </span>
-                <span className="hidden text-muted-foreground sm:inline">{s.start} → {s.end}</span>
+                <span className="hidden text-muted-foreground sm:inline">{dateRangeLabel(s.start, s.end)}</span>
                 <span className={s.processed ? "rounded-full bg-success/12 px-2 py-0.5 text-success" : "rounded-full bg-warning/15 px-2 py-0.5 text-warning"}>
                   {s.processed ? "Final" : "Draft"}
                 </span>

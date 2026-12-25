@@ -1,3 +1,4 @@
+import { dateRangeLabel } from "@/lib/date-range-label";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { attachModernBasemap } from "@/lib/modern-map";
 import { FieldSenseAdminGuard } from "@/components/FieldSenseAdminGuard";
@@ -277,7 +278,7 @@ function ExpenseManagerPage() {
         customStart={customStart}
         customEnd={customEnd}
         onCustomChange={(s, e) => { setCustomStart(s); setCustomEnd(e); }}
-        resolvedLabel={`${resolved.label} · ${resolved.start === resolved.end ? resolved.start : `${resolved.start} → ${resolved.end}`}`}
+        resolvedLabel={`${resolved.label} · ${dateRangeLabel(resolved.start, resolved.end)}`}
       />
 
       {/* Insight band: distance travelled, split by the officers who travelled most. */}

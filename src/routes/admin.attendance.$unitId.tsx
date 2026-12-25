@@ -1,3 +1,4 @@
+import { dateRangeLabel } from "@/lib/date-range-label";
 import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { codesWithPhValue, topUpBaseFor, topUpWithRoles, type TopUpCode, type TopUpEntry, type TopUpRole } from "@/lib/weekly-off-top-up";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
@@ -2720,7 +2721,7 @@ function MusterRollPage() {
     }
     const ok = await confirm({
       title: "Clear all attendance?",
-      description: `This deletes every attendance entry on this sheet for ${periodStart} → ${periodEnd}. This cannot be undone.`,
+      description: `This deletes every attendance entry on this sheet for ${dateRangeLabel(periodStart, periodEnd)}. This cannot be undone.`,
       confirmText: "Clear all",
       destructive: true,
     });
@@ -5009,7 +5010,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               </div>
             )}
             <p className="text-[11px] text-muted-foreground">
-              Codes: {codes.map((c) => c.code).join(", ") || "—"} · {periodStart} → {periodEnd}
+              Codes: {codes.map((c) => c.code).join(", ") || "—"} · {dateRangeLabel(periodStart, periodEnd)}
             </p>
           </div>
           <div className="flex flex-wrap justify-end gap-2 pt-2">

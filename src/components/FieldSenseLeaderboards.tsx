@@ -1,3 +1,4 @@
+import { dateRangeLabel } from "@/lib/date-range-label";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Star } from "lucide-react";
@@ -246,7 +247,7 @@ export function FieldSenseLeaderboards() {
         customStart={customStart}
         customEnd={customEnd}
         onCustomChange={(s, e) => { setCustomStart(s); setCustomEnd(e); }}
-        resolvedLabel={`${resolved.label} · ${resolved.start === resolved.end ? resolved.start : `${resolved.start} → ${resolved.end}`}`}
+        resolvedLabel={`${resolved.label} · ${dateRangeLabel(resolved.start, resolved.end)}`}
       />
 
       {dataQ.isLoading ? (
