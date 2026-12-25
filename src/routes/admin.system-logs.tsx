@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/format";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useState } from "react";
@@ -309,7 +310,7 @@ function SystemLogsPage() {
               downloadCsv(
                 "system-logs",
                 filtered.map((l) => ({
-                  When: new Date(l.created_at).toLocaleString(),
+                  When: formatDate(l.created_at, true),
                   Module: l.module,
                   Action: l.action,
                   "Entity Type": l.entity_type,
@@ -366,7 +367,7 @@ function SystemLogsPage() {
                   onClick={() => setSelected(l)}
                 >
                   <td className="whitespace-nowrap px-4 py-3 text-foreground/80">
-                    {new Date(l.created_at).toLocaleString()}
+                    {formatDate(l.created_at, true)}
                   </td>
                   <td className="px-4 py-3 font-medium text-foreground">{l.module}</td>
                   <td className="px-4 py-3">
@@ -420,7 +421,7 @@ function SystemLogsPage() {
           <DialogHeader>
             <DialogTitle>Log entry</DialogTitle>
             <DialogDescription>
-              {selected && new Date(selected.created_at).toLocaleString()}
+              {selected && formatDate(selected.created_at, true)}
             </DialogDescription>
           </DialogHeader>
           {selected && (

@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/format";
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { fmtDate } from "@/lib/crm";
 import { runExport } from "@/lib/export-progress";
@@ -1655,7 +1656,7 @@ function ProfilePage() {
                   <div className="text-xs text-muted-foreground">
                     v{d.version}
                     {d.signed_at
-                      ? ` · Signed ${new Date(d.signed_at).toLocaleDateString()}`
+                      ? ` · Signed ${formatDate(d.signed_at)}`
                       : " · Unsigned"}
                   </div>
                 </div>

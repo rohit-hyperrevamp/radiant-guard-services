@@ -473,7 +473,7 @@ function StatTile({ icon: Icon, label, value, accent }: { icon: React.ComponentT
         </div>
         <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/90">{label}</div>
       </div>
-      <div className="mt-2 font-display text-2xl font-bold tabular-nums tracking-tight text-white">{value.toLocaleString()}</div>
+      <div className="mt-2 font-display text-2xl font-bold tabular-nums tracking-tight text-white">{value.toLocaleString("en-IN")}</div>
     </div>
   );
 }

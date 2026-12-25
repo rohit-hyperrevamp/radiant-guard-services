@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/format";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -112,8 +113,8 @@ function SystemBackups() {
             <div>
               <div className="font-medium text-foreground">{s.label}</div>
               <div className="text-sm text-muted-foreground">
-                Saved {new Date(s.created_at).toLocaleString()}
-                {s.restored_at ? ` · last restored ${new Date(s.restored_at).toLocaleString()}` : ""}
+                Saved {formatDate(s.created_at, true)}
+                {s.restored_at ? ` · last restored ${formatDate(s.restored_at, true)}` : ""}
               </div>
             </div>
             <Button
@@ -136,7 +137,7 @@ function SystemBackups() {
             <AlertDialogTitle>Restore the whole system?</AlertDialogTitle>
             <AlertDialogDescription>
               Everything will be put back to <span className="font-semibold text-foreground">“{pending?.label}”</span>
-              {pending ? ` (saved ${new Date(pending.created_at).toLocaleString()})` : ""}. All data entered after that
+              {pending ? ` (saved ${formatDate(pending.created_at, true)})` : ""}. All data entered after that
               point will be permanently lost for every user.
             </AlertDialogDescription>
           </AlertDialogHeader>

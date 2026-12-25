@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/format";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -217,7 +218,7 @@ export function CandidateEsicCard({
               <div className="text-xs text-muted-foreground">
                 {isPdf ? "PDF" : "Image"}
                 {data?.esic_card_uploaded_at
-                  ? ` · Uploaded ${new Date(data.esic_card_uploaded_at).toLocaleDateString()}`
+                  ? ` · Uploaded ${formatDate(data.esic_card_uploaded_at)}`
                   : ""}
               </div>
             </div>

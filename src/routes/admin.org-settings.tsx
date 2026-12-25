@@ -7,7 +7,7 @@ import { Building2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/PageHeader";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormField } from "@/components/FormField";
 import { Button } from "@/components/ui/button";
 import { useOrgSettings } from "@/lib/org-settings";
 import { logActivity } from "@/lib/activity-log";
@@ -97,17 +97,16 @@ function OrgSettingsPage() {
     onError: (e) => toast.error(errorText(e, "Save failed")),
   });
 
-  const Field = ({ k, label, hint, upper }: { k: FieldKey; label: string; hint?: string; upper?: boolean }) => (
-    <div className="modern-form-field">
-      <Label>{label}</Label>
+  // A plain function, not a component: a component made here would be new on every key press and lose the cursor.
+  const field = (k: FieldKey, label: string, { hint, upper }: { hint?: string; upper?: boolean } = {}) => (
+    <FormField label={label} hint={hint}>
       <Input
         readOnly={GST_FOLLOWS_DEFAULT.includes(k)}
         className={GST_FOLLOWS_DEFAULT.includes(k) ? "bg-muted/40" : undefined}
         value={form[k]}
         onChange={(e) => set(k)(upper ? e.target.value.toUpperCase() : e.target.value)}
       />
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-    </div>
+    </FormField>
   );
 
   return (
@@ -137,25 +136,21 @@ function OrgSettingsPage() {
           </div>
 
           <div className="grid gap-4">
-            <Field k="company_name" label="Company Name" />
+            {field("company_name", "Company Name")}
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field k="company_gstin" label="GSTIN" upper />
-              <Field k="company_state_code" label="State Code" />
+              {field("company_gstin", "GSTIN", { upper: true })}
+              {field("company_state_code", "State Code")}
             </div>
-            <Field
-              k="company_state"
-              label="State"
-              hint="From the default GST number below — change it in GST numbers. Invoices to customers in the billing GST number's state → CGST + SGST, other states → IGST."
-            />
-            <Field k="registered_address" label="Registered Office Address" />
-            <Field k="corporate_address" label="Corporate Office Address" />
+            {field("company_state", "State", { hint: "From the default GST number below — change it in GST numbers. Invoices to customers in the billing GST number's state → CGST + SGST, other states → IGST." })}
+            {field("registered_address", "Registered Office Address")}
+            {field("corporate_address", "Corporate Office Address")}
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field k="cin" label="CIN" upper />
-              <Field k="pan" label="PAN" upper />
+              {field("cin", "CIN", { upper: true })}
+              {field("pan", "PAN", { upper: true })}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field k="email" label="E-Mail" />
-              <Field k="phone" label="Phone" />
+              {field("email", "E-Mail")}
+              {field("phone", "Phone")}
             </div>
           </div>
         </section>
@@ -165,35 +160,35 @@ function OrgSettingsPage() {
         <section className="modern-form-section">
           <div className="mb-4 text-base font-semibold">Statutory registrations</div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field k="pf_number" label="PF No." />
-            <Field k="esic_number" label="ESIC No." />
-            <Field k="supplier_type" label="Supplier Type" hint="e.g. MSME" />
-            <Field k="msme_udyam_no" label="Udyam Registration No." upper />
-            <Field k="default_hsn_sac" label="Default HSN / SAC" hint="Printed on every service line." />
+            {field("pf_number", "PF No.")}
+            {field("esic_number", "ESIC No.")}
+            {field("supplier_type", "Supplier Type", { hint: "e.g. MSME" })}
+            {field("msme_udyam_no", "Udyam Registration No.", { upper: true })}
+            {field("default_hsn_sac", "Default HSN / SAC", { hint: "Printed on every service line." })}
           </div>
         </section>
 
         <section className="modern-form-section">
           <div className="mb-4 text-base font-semibold">Bank details</div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field k="bank_name" label="Bank Name" />
-            <Field k="bank_account_no" label="A/c No." />
-            <Field k="bank_branch" label="Branch" />
-            <Field k="bank_ifsc" label="IFS Code" upper />
+            {field("bank_name", "Bank Name")}
+            {field("bank_account_no", "A/c No.")}
+            {field("bank_branch", "Branch")}
+            {field("bank_ifsc", "IFS Code", { upper: true })}
           </div>
         </section>
 
         <section className="modern-form-section">
           <div className="mb-4 text-base font-semibold">Invoice footer</div>
           <div className="grid gap-4">
-            <Field k="invoice_declaration" label="Declaration" />
-            <Field k="invoice_note" label="Note" />
+            {field("invoice_declaration", "Declaration")}
+            {field("invoice_note", "Note")}
           </div>
         </section>
 
         <div className="sticky-action-bar flex justify-end border-t border-border bg-card py-4 pb-8">
           <Button type="submit" disabled={saveMut.isPending || isLoading}>
-            {saveMut.isPending ? "Saving…" : "Save"}
+            {saveMut.isPending ? "Saving…" : "Save changes"}
           </Button>
         </div>
       </form>
