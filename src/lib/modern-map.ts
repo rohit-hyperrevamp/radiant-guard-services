@@ -48,6 +48,21 @@ function satelliteLabels(): Promise<unknown[]> {
   return labelLayers;
 }
 
+let webgl: boolean | null = null;
+/** Can this device draw the vector map? Asked before the layer is made: MapLibre fails only when the layer
+ *  is put on the map, and taking the half-made layer off again crashed the whole page (26-Dec). */
+export function canDrawVectorMap(): boolean {
+  if (webgl !== null) return webgl;
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2") ?? document.createElement("canvas").getContext("webgl");
+    webgl = !!gl;
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  } catch {
+    webgl = false;
+  }
+  return webgl;
+}
+
 async function vectorLayer(style: string | object, attribution: string): Promise<Leaflet.Layer> {
   const [{ maplibreGL }] = await Promise.all([
     import("@maplibre/maplibre-gl-leaflet"),
@@ -57,7 +72,7 @@ async function vectorLayer(style: string | object, attribution: string): Promise
 }
 
 async function layerFor(L: L, kind: BasemapKind, dark: boolean): Promise<Leaflet.Layer> {
-  if (kind === "terrain")
+  if (kind === "terrain" || !canDrawVectorMap())
     return L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
       subdomains: "abc",
       maxZoom: 19,
@@ -114,8 +129,18 @@ export function attachModernBasemap(L: L, map: Leaflet.Map, opts: { initial?: Ba
     }
     if (detached || mine !== token) return;
     active?.remove();
+    active = null;
+    try {
+      next.addTo(map);
+    } catch {
+      // The device could not draw it after all: relief map instead, never a broken page.
+      webgl = false;
+      try { next.remove(); } catch { /* half-made layer */ }
+      next = await layerFor(L, "terrain", dark);
+      if (detached || mine !== token) return;
+      next.addTo(map);
+    }
     active = next;
-    next.addTo(map);
     (next as Leaflet.TileLayer).bringToBack?.();
   };
 

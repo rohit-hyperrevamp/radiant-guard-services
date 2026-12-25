@@ -98,7 +98,7 @@ export function UnitAttendanceCoverage() {
               setTo(o.end > cap ? cap : o.end);
               setPage(0);
             }}
-            className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+            className="h-8 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-xs text-foreground"
           >
             <option value="">Custom dates</option>
             {periodOptions.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}

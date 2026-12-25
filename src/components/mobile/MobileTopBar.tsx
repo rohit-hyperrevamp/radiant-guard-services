@@ -65,7 +65,7 @@ export function MobileTopBar({
             data-m3-appbar-brand
             data-hidden={shownTitle ? "true" : "false"}
             aria-hidden={shownTitle ? true : undefined}
-            className="truncate font-display text-[18px] font-medium leading-tight text-foreground"
+            className="overflow-hidden whitespace-nowrap font-display text-[18px] font-medium leading-tight text-foreground [text-overflow:clip]"
           >
             <span>{showBack ? "" : "Radiant"}</span>
           </div>
