@@ -130,6 +130,7 @@ import { Route as AdminInventoryWarehousesRouteImport } from './routes/admin.inv
 import { Route as AdminInventoryWorkflowsRouteImport } from './routes/admin.inventory.workflows'
 import { Route as AdminInvoiceIndexRouteImport } from './routes/admin.invoice.index'
 import { Route as AdminInvoiceUnitIdRouteImport } from './routes/admin.invoice.$unitId'
+import { Route as AdminInvoiceMonthCheckRouteImport } from './routes/admin.invoice.month-check'
 import { Route as AdminPayrollIndexRouteImport } from './routes/admin.payroll.index'
 import { Route as AdminPayrollUnitIdRouteImport } from './routes/admin.payroll.$unitId'
 import { Route as AdminPayrollHeldPayRouteImport } from './routes/admin.payroll.held-pay'
@@ -803,6 +804,11 @@ const AdminInvoiceUnitIdRoute = AdminInvoiceUnitIdRouteImport.update({
   path: '/$unitId',
   getParentRoute: () => AdminInvoiceRoute,
 } as any)
+const AdminInvoiceMonthCheckRoute = AdminInvoiceMonthCheckRouteImport.update({
+  id: '/month-check',
+  path: '/month-check',
+  getParentRoute: () => AdminInvoiceRoute,
+} as any)
 const AdminPayrollIndexRoute = AdminPayrollIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -1141,6 +1147,7 @@ export interface FileRoutesByFullPath {
   '/admin/inventory/warehouses': typeof AdminInventoryWarehousesRoute
   '/admin/inventory/workflows': typeof AdminInventoryWorkflowsRoute
   '/admin/invoice/$unitId': typeof AdminInvoiceUnitIdRoute
+  '/admin/invoice/month-check': typeof AdminInvoiceMonthCheckRoute
   '/admin/payroll/$unitId': typeof AdminPayrollUnitIdRoute
   '/admin/payroll/held-pay': typeof AdminPayrollHeldPayRoute
   '/admin/payroll/history': typeof AdminPayrollHistoryRoute
@@ -1298,6 +1305,7 @@ export interface FileRoutesByTo {
   '/admin/inventory/warehouses': typeof AdminInventoryWarehousesRoute
   '/admin/inventory/workflows': typeof AdminInventoryWorkflowsRoute
   '/admin/invoice/$unitId': typeof AdminInvoiceUnitIdRoute
+  '/admin/invoice/month-check': typeof AdminInvoiceMonthCheckRoute
   '/admin/payroll/$unitId': typeof AdminPayrollUnitIdRoute
   '/admin/payroll/held-pay': typeof AdminPayrollHeldPayRoute
   '/admin/payroll/history': typeof AdminPayrollHistoryRoute
@@ -1462,6 +1470,7 @@ export interface FileRoutesById {
   '/admin/inventory/warehouses': typeof AdminInventoryWarehousesRoute
   '/admin/inventory/workflows': typeof AdminInventoryWorkflowsRoute
   '/admin/invoice/$unitId': typeof AdminInvoiceUnitIdRoute
+  '/admin/invoice/month-check': typeof AdminInvoiceMonthCheckRoute
   '/admin/payroll/$unitId': typeof AdminPayrollUnitIdRoute
   '/admin/payroll/held-pay': typeof AdminPayrollHeldPayRoute
   '/admin/payroll/history': typeof AdminPayrollHistoryRoute
@@ -1627,6 +1636,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/warehouses'
     | '/admin/inventory/workflows'
     | '/admin/invoice/$unitId'
+    | '/admin/invoice/month-check'
     | '/admin/payroll/$unitId'
     | '/admin/payroll/held-pay'
     | '/admin/payroll/history'
@@ -1784,6 +1794,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/warehouses'
     | '/admin/inventory/workflows'
     | '/admin/invoice/$unitId'
+    | '/admin/invoice/month-check'
     | '/admin/payroll/$unitId'
     | '/admin/payroll/held-pay'
     | '/admin/payroll/history'
@@ -1947,6 +1958,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/warehouses'
     | '/admin/inventory/workflows'
     | '/admin/invoice/$unitId'
+    | '/admin/invoice/month-check'
     | '/admin/payroll/$unitId'
     | '/admin/payroll/held-pay'
     | '/admin/payroll/history'
@@ -2863,6 +2875,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminInvoiceUnitIdRouteImport
       parentRoute: typeof AdminInvoiceRoute
     }
+    '/admin/invoice/month-check': {
+      id: '/admin/invoice/month-check'
+      path: '/month-check'
+      fullPath: '/admin/invoice/month-check'
+      preLoaderRoute: typeof AdminInvoiceMonthCheckRouteImport
+      parentRoute: typeof AdminInvoiceRoute
+    }
     '/admin/payroll/': {
       id: '/admin/payroll/'
       path: '/'
@@ -3244,11 +3263,13 @@ const AdminInventoryRouteWithChildren = AdminInventoryRoute._addFileChildren(
 
 interface AdminInvoiceRouteChildren {
   AdminInvoiceUnitIdRoute: typeof AdminInvoiceUnitIdRoute
+  AdminInvoiceMonthCheckRoute: typeof AdminInvoiceMonthCheckRoute
   AdminInvoiceIndexRoute: typeof AdminInvoiceIndexRoute
 }
 
 const AdminInvoiceRouteChildren: AdminInvoiceRouteChildren = {
   AdminInvoiceUnitIdRoute: AdminInvoiceUnitIdRoute,
+  AdminInvoiceMonthCheckRoute: AdminInvoiceMonthCheckRoute,
   AdminInvoiceIndexRoute: AdminInvoiceIndexRoute,
 }
 
@@ -3554,6 +3575,16 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}
 
 import type { getRouter } from './router.tsx'
 import type { startInstance } from './start.ts'
