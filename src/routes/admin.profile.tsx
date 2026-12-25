@@ -38,6 +38,7 @@ import {
   Moon,
 } from "lucide-react";
 import { useTheme } from "@/lib/use-theme";
+import { readEffectsChoice, setEffectsChoice, type EffectsChoice } from "@/lib/device-perf";
 import { useNavigate } from "@tanstack/react-router";
 import { computeWages, fmtINR, type ContractResourceLike } from "@/lib/payroll-calc";
 import { PageHeader } from "@/components/PageHeader";
@@ -986,6 +987,7 @@ function ProfilePage() {
       <div className="shrink-0"><MarkAttendanceCard candidateId={profile.id} proximityThresholdM={300} /></div>
       <div className="shrink-0"><MyLiveStatusCard /></div>
       <LanguagePreferenceCard candidateId={profile.id} />
+      <EffectsPreferenceCard />
       <div className="hidden lg:block">{bottomActions}</div>
       </aside>
 
@@ -1744,6 +1746,42 @@ function LanguagePreferenceCard({ candidateId }: { candidateId: string }) {
             </Button>
           ))}
         </div>
+      </div>
+    </section>
+  );
+}
+
+const EFFECTS_OPTIONS: { value: EffectsChoice; label: string }[] = [
+  { value: "auto", label: "Automatic" },
+  { value: "full", label: "Full" },
+  { value: "light", label: "Light" },
+];
+
+/** This device only: blur and motion. Automatic already picks Light on weak devices. */
+function EffectsPreferenceCard() {
+  const [choice, setChoice] = useState<EffectsChoice>("auto");
+  useEffect(() => setChoice(readEffectsChoice()), []);
+  return (
+    <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-4 py-3 shadow-sm">
+      <span className="text-sm font-medium text-foreground">Effects</span>
+      <div role="radiogroup" aria-label="Effects" className="flex flex-wrap gap-1.5">
+        {EFFECTS_OPTIONS.map((o) => (
+          <Button
+            key={o.value}
+            type="button"
+            size="sm"
+            role="radio"
+            aria-checked={choice === o.value}
+            variant={choice === o.value ? "secondary" : "ghost"}
+            className="rounded-full px-3"
+            onClick={() => {
+              setChoice(o.value);
+              setEffectsChoice(o.value);
+            }}
+          >
+            {o.label}
+          </Button>
+        ))}
       </div>
     </section>
   );
