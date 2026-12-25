@@ -12,6 +12,9 @@ import { requestExport } from "@/lib/csv-export";
 import { cn } from "@/lib/utils";
 
 type Code = DutyCode & { label?: string | null; color?: string | null; enabled?: boolean };
+/** Whole month on one screen: cell sizes are set on the cell itself, over the app's general table padding. */
+const DAY = { padding: "4px 0", minWidth: 29, letterSpacing: 0 };
+const TOTAL = { padding: "8px 8px" };
 const num = (n: number) => String(Math.round(n * 10000) / 10000);
 const short = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" });
 const isSun = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay() === 0;
@@ -97,12 +100,12 @@ export function DutySheetView({ sheets, codes, name, onlyUnits }: { sheets: Duty
               <thead>
                 <tr className="text-muted-foreground">
                   <th scope="col" className="sticky left-0 z-10 min-w-[9.5rem] border-b border-border/60 bg-card px-3 py-2 text-left font-medium sm:min-w-[15rem]">Site</th>
+                  {["Duties", "Regular", "OT"].map((h) => <th key={h} scope="col" style={TOTAL} className="border-b border-border/60 py-2 text-right font-semibold text-foreground">{h}</th>)}
                   {s.dates.map((d) => (
-                    <th key={d} scope="col" className={cn("w-8 border-b border-border/60 px-0.5 py-1 text-center font-medium tabular-nums", isSun(d) && "text-teal-700 dark:text-teal-300")} title={short(d)}>
+                    <th key={d} scope="col" style={DAY} className={cn("border-b border-border/60 text-center font-medium tabular-nums", isSun(d) && "text-teal-700 dark:text-teal-300")} title={short(d)}>
                       <span className="block text-[9px] leading-none">{new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "narrow", timeZone: "UTC" })}</span>{Number(d.slice(8))}
                     </th>
                   ))}
-                  {["Duties", "Regular", "OT"].map((h) => <th key={h} scope="col" className="border-b border-l border-border/60 px-2.5 py-2 text-right font-semibold text-foreground">{h}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -110,7 +113,7 @@ export function DutySheetView({ sheets, codes, name, onlyUnits }: { sheets: Duty
                   const link = !onlyUnits || onlyUnits.has(x.unitId);
                   return (
                     <tr key={x.unitId}>
-                      <th scope="row" className="sticky left-0 z-10 max-w-[9.5rem] border-b border-border/40 bg-card px-3 py-2 text-left font-normal sm:max-w-[15rem]">
+                      <th scope="row" className="sticky left-0 z-10 max-w-[9.5rem] border-b border-border/40 bg-card px-3 py-2 text-left font-normal sm:max-w-[13rem]">
                         <span className="flex items-center gap-1.5">
                           {link ? (
                             <Link to="/admin/attendance/$unitId" params={{ unitId: x.unitId }} search={{ month: Number(s.end.slice(5, 7)) - 1, year: Number(s.end.slice(0, 4)), start: s.start, end: s.end }} className="inline-flex items-center gap-1 font-semibold text-primary underline-offset-2 hover:underline" title="Open this client's sheet">
@@ -121,13 +124,16 @@ export function DutySheetView({ sheets, codes, name, onlyUnits }: { sheets: Duty
                         </span>
                         <span className="block truncate text-[11px] text-muted-foreground" title={`${x.name}${x.designation ? ` · ${x.designation}` : ""}`}>{x.name}</span>
                       </th>
+                      <td style={TOTAL} className="border-b border-border/40 text-right font-semibold tabular-nums">{num(x.duties)}</td>
+                      <td style={TOTAL} className="border-b border-border/40 text-right tabular-nums text-emerald-700 dark:text-emerald-300">{num(x.regular)}</td>
+                      <td style={TOTAL} className="border-b border-border/40 text-right tabular-nums text-violet-700 dark:text-violet-300">{num(x.overtime)}</td>
                       {s.dates.map((d) => {
                         const c = x.cells.get(d);
                         const color = c ? meta.get(c.code)?.color : null;
                         return (
-                          <td key={d} className={cn("border-b border-border/40 px-0.5 py-1 text-center", isSun(d) && "bg-teal-500/5")}>
+                          <td key={d} style={DAY} className={cn("border-b border-border/40 text-center", isSun(d) && "bg-teal-500/5")}>
                             {c ? (
-                              <span className={cn("inline-flex h-7 w-7 flex-col items-center justify-center rounded-md text-[10px] font-bold leading-none", c.double && "ring-2 ring-red-500")} style={color ? { backgroundColor: `${color}1f`, color } : undefined}
+                              <span className={cn("inline-flex flex-col items-center justify-center rounded-md text-[10px] font-bold leading-none", c.double && "ring-2 ring-red-500")} style={{ width: 25, height: 27, ...(color ? { backgroundColor: `${color}1f`, color } : {}) }}
                                 title={`${short(d)}: ${c.code ? meta.get(c.code)?.label ?? c.code : "Extra duty only"}${c.ot ? ` + ${num(c.ot)} OT` : ""}${c.double ? " · also on duty at another site" : ""}`}>
                                 {c.code || ""}{c.ot ? <span className="text-[9px] font-semibold text-violet-700 dark:text-violet-300">+{num(c.ot)}</span> : null}
                               </span>
@@ -135,9 +141,6 @@ export function DutySheetView({ sheets, codes, name, onlyUnits }: { sheets: Duty
                           </td>
                         );
                       })}
-                      <td className="border-b border-l border-border/40 px-2.5 text-right font-semibold tabular-nums">{num(x.duties)}</td>
-                      <td className="border-b border-l border-border/40 px-2.5 text-right tabular-nums text-emerald-700 dark:text-emerald-300">{num(x.regular)}</td>
-                      <td className="border-b border-l border-border/40 px-2.5 text-right tabular-nums text-violet-700 dark:text-violet-300">{num(x.overtime)}</td>
                     </tr>
                   );
                 })}
@@ -145,10 +148,10 @@ export function DutySheetView({ sheets, codes, name, onlyUnits }: { sheets: Duty
               <tfoot>
                 <tr className="font-bold text-foreground">
                   <th scope="row" className="sticky left-0 z-10 bg-card px-3 py-2.5 text-left">All sites</th>
+                  <td style={TOTAL} className="text-right tabular-nums">{num(s.duties)}</td>
+                  <td style={TOTAL} className="text-right tabular-nums">{num(s.regular)}</td>
+                  <td style={TOTAL} className="text-right tabular-nums">{num(s.overtime)}</td>
                   <td colSpan={s.dates.length} />
-                  <td className="border-l border-border/40 px-2.5 text-right tabular-nums">{num(s.duties)}</td>
-                  <td className="border-l border-border/40 px-2.5 text-right tabular-nums">{num(s.regular)}</td>
-                  <td className="border-l border-border/40 px-2.5 text-right tabular-nums">{num(s.overtime)}</td>
                 </tr>
               </tfoot>
             </table>
