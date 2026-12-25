@@ -53,7 +53,7 @@ import {
   Info,
   CircleAlert,
 } from "lucide-react";
-import { useConfirm } from "@/components/ConfirmProvider";
+import { confirmAction, useConfirm } from "@/components/ConfirmProvider";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { OFF_CONTRACT_EVENT, toast } from "@/lib/attendance-toast";
 import { createEntryWriter, entryRowKey, lineVariant, NULL_DESIG, parseVariant, rowKey, type AttendanceCode, type EntryRow, type PreparedEntryWrite, type UnitLine } from "@/lib/attendance-entry-writes";
@@ -1406,7 +1406,13 @@ function MusterRollPage() {
   const sendToPayroll = useMutation({
     mutationFn: async () => {
       if (verifyReportRef.current?.issues.length &&
-        !window.confirm("The last upload flagged possible errors. Have you re-checked the flagged cells against the sheet? Press OK to submit.")) {
+        !(await confirmAction({
+          title: "Have you checked the flagged cells?",
+          description: "The last upload flagged possible errors. Compare those cells with the client's sheet before you submit.",
+          confirmText: "Yes, submit",
+          cancelText: "Go back",
+          tone: "warning",
+        }))) {
         throw new Error("Submission cancelled — please verify the flagged attendance first.");
       }
       const { data: auth } = await supabase.auth.getUser();

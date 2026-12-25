@@ -271,3 +271,59 @@ describe("closing or reloading the page", () => {
     }
   });
 });
+
+describe("cancelling and reports", () => {
+  it("cancels an upload being read, lets it save nothing, and starts the next one", async () => {
+    const { uploads, jobs } = setup();
+    const t = ["A", "B", "C", "D"].map((s) => ({ s, ...manualTask() }));
+    for (const x of t) uploads.enqueue(spec(x.s, x.task));
+    await tick();
+    const id = uploads.getJobs().find((j) => j.unitId === "A")!.id;
+    expect(uploads.cancel(id)).toEqual({ ok: true });
+    await tick();
+    expect(statusOf(uploads, "A")).toBeUndefined();
+    expect(statusOf(uploads, "D")).toBe("running");
+    const io = t[0]!.runs[0]!.io;
+    await expect(io.takeSaveTurn()).rejects.toBeInstanceOf(UploadStopped);
+    expect(() => io.editedMeanwhile("p", "2026-12-01")).toThrow(UploadStopped);
+    t[0]!.runs[0]!.fail("stopped");
+    await tick();
+    expect(jobs.fail).toHaveBeenCalledWith("db-1", "Cancelled before it was saved");
+    t[1]!.runs[0]!.finish("ok");
+    await tick();
+    expect(statusOf(uploads, "B")).toBe("done");
+  });
+
+  it("does not cancel once saving has started", async () => {
+    const { uploads } = setup();
+    const a = manualTask();
+    uploads.enqueue(spec("A", a.task));
+    await tick();
+    await a.runs[0]!.io.takeSaveTurn();
+    a.runs[0]!.io.step({ label: "Saving", done: 1, total: 3, saving: true });
+    expect(uploads.cancel(uploads.getJobs()[0]!.id)).toMatchObject({ ok: false });
+    expect(statusOf(uploads, "A")).toBe("running");
+  });
+
+  it("keeps the check report over a reload for the same person only, until sign-out", async () => {
+    const kept = new Map<string, string>();
+    const reports = () => ({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+    const first = setup({ reports });
+    const a = manualTask();
+    const s = spec("A", a.task);
+    first.uploads.enqueue(s);
+    await tick();
+    a.runs[0]!.io.report("sheet", [{ title: "Check", detail: "One day" }]);
+    a.runs[0]!.io.unclear(["p|2026-12-01"]);
+    a.runs[0]!.finish("Read");
+    await tick();
+    const again = setup({ reports }).uploads.getResults().get(sheetKeyOf(s))!;
+    expect(again.issues).toHaveLength(1);
+    expect(again.unclear.has("p|2026-12-01")).toBe(true);
+    first.uploads.forgetReports();
+    expect(kept.size).toBe(0);
+    kept.set("radiant.attendance.upload-reports", JSON.stringify({ owner: "someone-else", list: [[sheetKeyOf(s), { jobId: "x", source: "sheet", issues: [], unclear: [], summary: null }]] }));
+    expect(setup({ reports }).uploads.getResults().size).toBe(0);
+    expect(kept.size).toBe(0);
+  });
+});

@@ -81,6 +81,8 @@ export type UploadDeps = {
   currentUserId: () => Promise<string | null>;
   toast: SheetNotifier;
   storage: () => Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
+  /** This tab only (sessionStorage): the check reports name people, so they never outlive the tab or the sign-in. */
+  reports?: () => Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
   jobs: {
     start: (spec: UploadSpec, estimateSeconds: number) => Promise<string | null>;
     beat: (id: string, pct: number, eta: number) => Promise<unknown>;
@@ -99,10 +101,14 @@ type Live = {
   dbId: string | null;
   /** Dropped (another person signed in): its promise may still be running but can do nothing more. */
   dropped: boolean;
+  cancelled?: boolean;
 };
 
 const isActive = (j: UploadJob) => j.status === "queued" || j.status === "running";
 const overlaps = (a: SheetRef, b: SheetRef) => a.unitId === b.unitId && a.periodStart <= b.periodEnd && b.periodStart <= a.periodEnd;
+
+const REPORTS_KEY = "radiant.attendance.upload-reports";
+const REPORTS_KEPT = 20;
 
 export class AttendanceUploads {
   private jobs: UploadJob[] = [];
@@ -178,6 +184,30 @@ export class AttendanceUploads {
     this.setJobs(this.jobs.filter((j) => j.id !== id));
   }
 
+  /** Stop an upload that is still being read. Once saving has started it must finish, or half a sheet would be left. */
+  cancel(id: string): { ok: true } | { ok: false; reason: string } {
+    const job = this.jobs.find((j) => j.id === id);
+    if (!job || !isActive(job)) return { ok: false, reason: "This upload has already finished." };
+    if (job.mayHaveSaved) return { ok: false, reason: "It is already saving, so it cannot be stopped now." };
+    const live = this.live.get(id);
+    if (live) {
+      live.cancelled = true;
+      live.dropped = true;
+      live.spec = null;
+    }
+    this.live.delete(id);
+    this.setJobs(this.jobs.filter((j) => j.id !== id));
+    this.pump();
+    return { ok: true };
+  }
+
+  /** Signed out: the reports (they name people) leave this computer. */
+  forgetReports() {
+    this.results = new Map();
+    this.writeReports();
+    this.listeners.forEach((fn) => fn());
+  }
+
   /** The open attendance sheet. Its finished uploads leave the tray — the sheet itself shows the report. */
   view(key: string) {
     this.viewing = key;
@@ -211,10 +241,13 @@ export class AttendanceUploads {
       this.live.clear();
       this.results = new Map();
       this.jobs = [];
+      this.owner = userId;
+      this.writeReports();
     } else {
       for (const l of this.live.values()) l.owner ??= userId;
+      this.owner = userId;
+      this.restoreReports();
     }
-    this.owner = userId;
     this.restoreInterrupted();
     this.setJobs(this.jobs);
     this.pump();
@@ -333,6 +366,7 @@ export class AttendanceUploads {
       releaseSaveTurn();
       clearInterval(beat);
       this.pump();
+      if (live.cancelled) dbError = "Cancelled before it was saved";
       const dbId = await dbJob;
       if (dbId) await (dbError ? this.deps.jobs.fail(dbId, dbError) : this.deps.jobs.finish(dbId, summary || "Sheet read")).catch(() => {});
       spec.onListChanged?.();
@@ -347,7 +381,29 @@ export class AttendanceUploads {
     const value = next(this.results.get(key));
     if (!value) return;
     this.results = new Map(this.results).set(key, value);
+    this.writeReports();
     this.listeners.forEach((fn) => fn());
+  }
+  private writeReports() {
+    try {
+      const store = this.deps.reports?.();
+      if (!store) return;
+      if (!this.results.size || !this.owner) return store.removeItem(REPORTS_KEY);
+      const list = [...this.results].slice(-REPORTS_KEPT).map(([key, r]) => [key, { ...r, unclear: [...r.unclear] }]);
+      store.setItem(REPORTS_KEY, JSON.stringify({ owner: this.owner, list }));
+    } catch { /* storage full or private mode: the report simply does not survive a reload */ }
+  }
+  /** After a reload the open sheet shows its last check report again. */
+  private restoreReports() {
+    try {
+      const store = this.deps.reports?.();
+      const saved = JSON.parse(store?.getItem(REPORTS_KEY) ?? "null") as { owner: string; list: [string, Omit<SheetUploadResult, "unclear"> & { unclear: string[] }][] } | null;
+      if (!saved) return;
+      if (saved.owner !== this.owner) return store?.removeItem(REPORTS_KEY);
+      const back = new Map(saved.list.map(([key, r]) => [key, { ...r, unclear: new Set(r.unclear) } as SheetUploadResult]));
+      for (const [key, r] of this.results) back.set(key, r);
+      this.results = back;
+    } catch { /* an unreadable report is dropped */ }
   }
   private setJobs(jobs: UploadJob[]) {
     this.jobs = jobs;
@@ -449,6 +505,7 @@ export const attendanceUploads = new AttendanceUploads({
   currentUserId: async () => (await supabase.auth.getSession()).data.session?.user.id ?? null,
   toast,
   storage: () => (typeof window === "undefined" ? null : window.localStorage),
+  reports: () => (typeof window === "undefined" ? null : window.sessionStorage),
   jobs: {
     start: (s, estimateSeconds) => startScanJob({ unitId: s.unitId, periodStart: s.periodStart, periodEnd: s.periodEnd, kind: s.kind, estimateSeconds }),
     beat: heartbeatScanJob,

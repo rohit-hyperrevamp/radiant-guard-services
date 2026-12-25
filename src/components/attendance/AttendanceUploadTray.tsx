@@ -85,7 +85,10 @@ export function AttendanceUploadTray({ mobile = false }: { mobile?: boolean }) {
   // Uploads belong to the signed-in person; "View as user" or a new sign-in starts with an empty list.
   useEffect(() => {
     void supabase.auth.getSession().then(({ data }) => attendanceUploads.setOwner(data.session?.user.id ?? null)).catch(() => {});
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => attendanceUploads.setOwner(session?.user.id ?? null));
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") attendanceUploads.forgetReports();
+      attendanceUploads.setOwner(session?.user.id ?? null);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -185,6 +188,18 @@ export function AttendanceUploadTray({ mobile = false }: { mobile?: boolean }) {
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   <TrayAction label={`Open the sheet of ${j.siteName}`} onClick={() => openSheet(j)}>Open sheet</TrayAction>
+                  {j.status === "running" && !j.mayHaveSaved && (
+                    <TrayAction
+                      label={`Cancel ${j.siteName}`}
+                      onClick={() => {
+                        const r = attendanceUploads.cancel(j.id);
+                        if (r.ok) toast.info(`${j.siteName}: upload cancelled. Nothing was saved.`);
+                        else toast.error(r.reason);
+                      }}
+                    >
+                      Cancel
+                    </TrayAction>
+                  )}
                   {j.canRetry && (
                     <TrayAction
                       label={`Retry ${j.siteName}`}
