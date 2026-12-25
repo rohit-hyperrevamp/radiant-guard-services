@@ -17,7 +17,8 @@ import glassCss from "../styles/glass.css?url";
 
 declare const __STYLE_VERSION__: string;
 const v = (href: string) => `${href}${href.includes("?") ? "&" : "?"}v=${typeof __STYLE_VERSION__ === "string" ? __STYLE_VERSION__ : "dev"}`;
-import favicon from "../assets/radiant-logo-v2.png";
+import favicon from "../assets/radiant-logo-48.png.asset.json";
+import touchIcon from "../assets/radiant-logo-192.png.asset.json";
 import { Button } from "@/components/ui/button";
 import { ConfirmProvider } from "@/components/ConfirmProvider";
 import { Toaster } from "@/components/ui/sonner";
@@ -127,7 +128,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "radiant-build", content: "2026-12-01-sync-check" },
     ],
     links: [
-      { rel: "icon", type: "image/png", href: favicon },
+      { rel: "icon", type: "image/png", sizes: "48x48", href: favicon.url },
+      { rel: "apple-touch-icon", sizes: "192x192", href: touchIcon.url },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {

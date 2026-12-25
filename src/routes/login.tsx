@@ -18,7 +18,7 @@ import { loadMsg91Widget, retryWidgetOtp, sendWidgetOtp, verifyWidgetOtp } from 
 import { enableBiometric, getBiometricStatus, signInWithBiometric } from "@/lib/biometric";
 import { markNativeAppSessionUnlocked } from "@/lib/native-app-lock";
 import { supabase } from "@/integrations/supabase/client";
-import logo from "@/assets/radiant-logo-v2.png";
+import logo from "@/assets/radiant-logo-192.png.asset.json";
 import { DotMatrix, SlitDial, WaveChart } from "@/components/viz/Viz";
 import { errorText } from "@/lib/form-copy";
 
@@ -336,7 +336,7 @@ function LoginPage() {
         >
           <div className="relative flex flex-col items-center gap-6 [animation:login-splash-fade_0.35s_ease-out_both]">
             <div className="grid h-20 w-20 place-items-center rounded-[26px] bg-white shadow-xl ring-1 ring-black/5">
-              <img src={logo} alt="Radiant Guard Services" className="h-12 w-12 object-contain" />
+              <img src={logo.url} alt="Radiant Guard Services" className="h-12 w-12 object-contain" />
             </div>
             <div className="text-center">
               <div className="font-display text-xl font-semibold tracking-tight text-foreground">
@@ -368,7 +368,7 @@ function LoginPage() {
           >
             <div className="inline-flex items-center gap-3 self-start rounded-2xl bg-white px-3.5 py-2.5 shadow-lg shadow-black/10">
               <img
-                src={logo}
+                src={logo.url}
                 alt="Radiant Guard Services logo"
                 className="h-10 w-10 shrink-0 object-contain"
               />
@@ -456,7 +456,7 @@ function LoginPage() {
           >
             <div className="flex items-center gap-3">
               <div className="grid h-11 w-11 place-items-center rounded-2xl bg-white shadow-sm ring-1 ring-black/5">
-                <img src={logo} alt="" className="h-8 w-8 object-contain" />
+                <img src={logo.url} alt="" className="h-8 w-8 object-contain" />
               </div>
               <div className="leading-tight">
                 <div className="font-display text-[15px] font-semibold tracking-tight text-foreground">

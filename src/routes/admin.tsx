@@ -59,7 +59,7 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { SmartListLayout } from "@/components/SmartListLayout";
-import brandLogo from "@/assets/radiant-logo-v2.png";
+import brandLogo from "@/assets/radiant-logo-192.png.asset.json";
 import type { BottomNavItem, BottomNavMoreItem } from "@/components/MobileBottomNav";
 import { useMobileApp, useMobileAppRootFlag } from "@/components/mobile/mobile-app";
 import { MobileTopBar } from "@/components/mobile/MobileTopBar";
@@ -776,7 +776,7 @@ function AdminLayout() {
         <div className={cn("flex shrink-0 items-center", collapsed ? "w-[84px] justify-center" : "w-[260px] pl-7")}>
           {collapsed ? (
             <Link to={dashboardHref} aria-label="Dashboard" className="grid h-11 w-11 place-items-center">
-              <img src={brandLogo} alt="Radiant" className="h-full w-full object-contain" />
+              <img src={brandLogo.url} alt="Radiant" className="h-full w-full object-contain" />
             </Link>
           ) : (
             <Link to={dashboardHref} className="flex min-w-0 items-center">
@@ -962,7 +962,7 @@ function AdminLayout() {
         const activeGroup = visibleGroups.find(isGroupActive);
         return (
           <MobileTopBar
-            logoSrc={brandLogo}
+            logoSrc={brandLogo.url}
             homeHref={dashboardHref}
             showBack={showBack}
             onBack={() => {

@@ -1,4 +1,4 @@
-import logo from "@/assets/radiant-logo-v2.png";
+import logo from "@/assets/radiant-logo-192.png.asset.json";
 
 type BrandMarkProps = {
   className?: string;
@@ -21,7 +21,7 @@ export function BrandMark({
   return (
     <div className={`flex items-center gap-3 ${className}`}>
       <img
-        src={logo}
+        src={logo.url}
         alt="Radiant Guard Services Pvt. Ltd."
         className="h-10 w-10 shrink-0 object-contain"
       />
