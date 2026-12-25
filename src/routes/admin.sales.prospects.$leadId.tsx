@@ -27,6 +27,7 @@ import {
 import {
   ClientAnswerDialog, ContractDraftDialog, DealClientSetupDialog, DecideDialog, ProposalEditorDialog, proposalDoc, SendProposalDialog, SubmitDialog,
 } from "@/components/sales/DealDialogs";
+import { SiteReadyChecklist } from "@/components/sales/SiteReadyChecklist";
 import { cn } from "@/lib/utils";
 import { errorMessage, errorText } from "@/lib/form-copy";
 
@@ -186,6 +187,7 @@ function DealPage() {
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 lg:col-span-2">
+          {stage?.is_won && <SiteReadyChecklist leadId={leadId} />}
           <ProposalCard lead={lead} quotes={quotes} repName={repName} />
           {drafts.length > 0 && <DraftCard drafts={drafts} cur={cur} curLines={curLinesQ.data ?? []} onFill={closed ? undefined : setSetupUnit} />}
           <DetailsCard lead={lead} canAssign={!!me.data?.view_all} locked={!!stage?.is_won} />

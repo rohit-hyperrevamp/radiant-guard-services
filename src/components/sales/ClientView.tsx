@@ -43,6 +43,7 @@ import { ReviseRatesDialog, SendToClientWizard } from "@/components/sales/RateRe
 import { errorText } from "@/lib/form-copy";
 import { computeRevisionArrears, summariseArrears, type RevisionArrears, type RoleArrears } from "@/lib/rate-revision-backdate";
 import type { RoleCompare } from "@/lib/rate-revision-compare";
+import { SiteReadyChecklist } from "@/components/sales/SiteReadyChecklist";
 import { cn } from "@/lib/utils";
 
 
@@ -329,6 +330,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
           <Button size="sm" className="rounded-full" onClick={() => setEditingContract(true)}><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit now</Button>
         </div>
       ) : null}
+      {mode !== "review" ? <SiteReadyChecklist unitId={unitId} hideWhenReady /> : null}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <MetricTile loading={loadingFigures} icon={Users} tone="slate" label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "designation" : "designations"}`} />
         <MetricTile loading={loadingFigures} icon={IndianRupee} tone="blue" label="Billing / month" value={inr(totalsNow.billing)} sub="what the client pays" />
