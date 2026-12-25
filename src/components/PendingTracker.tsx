@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { isPendingLate } from "@/lib/pending-age";
+import { splitPendingLink } from "@/lib/my-pending";
 import { cn } from "@/lib/utils";
 
 export type PendingItem = {
@@ -66,7 +67,10 @@ export function PendingTracker({
   emptyText = "Nothing is waiting — all clear.",
   className,
   hideWhenEmpty = false,
+  onOpen,
 }: {
+  /** Open a row on this page instead of following its link; return false to follow the link. */
+  onOpen?: (i: PendingItem) => boolean;
   hideWhenEmpty?: boolean;
   title?: string;
   filter?: (i: PendingItem) => boolean;
@@ -118,7 +122,7 @@ export function PendingTracker({
             const nudgedRecently = i.last_nudged_at && Date.now() - new Date(i.last_nudged_at).getTime() < 30 * 60_000;
             return (
               <li key={`${i.kind}:${i.id}`} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <Link to={i.link as never} className="group flex min-w-0 items-start gap-3">
+                <Link to={splitPendingLink(i.link).to as never} search={splitPendingLink(i.link).search as never} onClick={(e) => { if (onOpen?.(i)) e.preventDefault(); }} className="group flex min-w-0 items-start gap-3">
                   <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
                     <Icon className="h-4 w-4" />
                   </span>

@@ -220,8 +220,8 @@ function SendBackDialog({ row, onClose }: { row: Row; onClose: () => void }) {
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Send back to HR</DialogTitle></DialogHeader>
-        <div className="space-y-1.5"><Label className="text-xs">What needs to change? *</Label><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save}>Send back</Button></DialogFooter>
+        <div className="space-y-1.5"><Label className="text-xs">Reason (required)</Label><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></div>
+        <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!note.trim()}>Send back</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
