@@ -178,7 +178,7 @@ export function MonthCheckRegister({ results, loading, tab, onTab, onExport }: {
           </tbody>
         </table>
       </RegisterCard>
-      <CharterPagination page={safePage} pageCount={pageCount} total={shown.length} pageSize={PAGE_SIZE} onPageChange={setPage} noun="clients" />
+      <CharterPagination page={safePage} pageCount={pageCount} total={shown.length} pageSize={PAGE_SIZE} onPageChange={setPage} noun={shown.length === 1 ? "client" : "clients"} />
       <Dialog open={!!open} onOpenChange={(o) => !o && setOpenId(null)}>
         <DialogContent data-record-view>{open && <CheckDetail r={open} />}</DialogContent>
       </Dialog>

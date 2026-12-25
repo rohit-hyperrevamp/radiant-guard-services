@@ -16,7 +16,16 @@ describe("reading the client's file", () => {
       ["S.No", "Employee Name", "Location/Branch Name", "Branch SAP Code", "Month\nDays", "Billing Rate", "Per day Rate", "Working days", "OT & Night Duties", "OT & Night Amount", "Total     Billing Amt", "CGST @9%", "Grand Total"],
       [1, "Person A", "River Park", "X1", 26, 26000, 1000, 26, 2, 2000, 26000, 2340, 30680],
     ]);
-    expect(g).toEqual({ headerRow: 2, columns: { sap: 3, name: 2, ot: 8, duties: 7, rate: 6, amount: 10 } });
+    expect(g).toEqual({ headerRow: 2, columns: { sap: 3, name: 2, ot: 8, duties: 7, rate: 6, amount: 10, otAmount: 9 } });
+  });
+  it("adds a separate OT amount only when the rows prove the amount leaves it out", () => {
+    const sheet = (amount: number) => [["Site Names", "Days Worked", "OT Days", "Day Rate", "Amount Without Tax", "OT Amount", "Amount With GST"], ["River Park", 26, 2, 1000, amount, 2000, 30680]];
+    const read = (amount: number) => { const g = guessMisColumns(sheet(amount))!; return { col: g.columns.otAmount, amount: readMisRows({ rows: sheet(amount) }, g.headerRow, g.columns).rows[0].amount }; };
+    expect(read(26000)).toEqual({ col: 5, amount: 28000 });
+    expect(read(28000)).toEqual({ col: undefined, amount: 28000 });
+  });
+  it("knows a claimed amount before GST from one with GST", () => {
+    expect(guessMisColumns([["Branch Name", "Worked Days", "Basic Billing Claimed", "GST@18%", "With GST Invoice Value"]])?.columns).toEqual({ name: 0, duties: 1, amount: 2 });
   });
   it("says so when nothing looks like a header", () => {
     expect(guessMisColumns([["a", "b"], [1, 2]])).toBeNull();
@@ -42,6 +51,19 @@ describe("reading the client's file", () => {
   });
 });
 
+describe("a sheet stretched by empty formatted cells", () => {
+  it("keeps only the used rows and columns", async () => {
+    const ws = XLSX.utils.aoa_to_sheet([["Branch", "Duties"], ["River Park", 10]]);
+    ws["XFD900"] = { t: "s", v: " " };
+    ws["!ref"] = "A1:XFD900";
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "MIS");
+    const bytes = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const [sheet] = await readMisFile({ arrayBuffer: async () => bytes } as File);
+    expect(sheet.rows).toEqual([["Branch", "Duties"], ["River Park", 10]]);
+  });
+});
+
 describe("matching", () => {
   const one = (r: object, sites: MisSite[]) => {
     const res = compareMis([row(r)], sites);
@@ -54,6 +76,16 @@ describe("matching", () => {
     expect(one({ code: "42" }, sites)).toBe("1");
     expect(one({ name: "old  mill" }, sites)).toBe("2");
     expect(one({ name: "Hill View" }, sites)).toBe("3");
+  });
+  it("takes a branch name alone only inside the company the file is from", () => {
+    const sites = [
+      site("1", { name: "ABC FINANCE LIMITED- RIVER PARK-(500 (GL))", sap: "A1", customer: "ABC Finance - Rural" }),
+      site("2", { name: "ABC FINANCE LTD - HILL VIEW-(501)", customer: "ABC Finance - Urban" }),
+      site("3", { name: "XYZ BANK LTD - LAKE SIDE", customer: "XYZ Bank" }),
+    ];
+    const res = compareMis([row({ sap: "A1", name: "River Park" }), row({ sap: "Z9", name: "Hill View" }), row({ name: "Lake Side" })], sites);
+    expect(res.compared.map((c) => [c.site.id, c.by]).sort()).toEqual([["1", "sap"], ["2", "name"]]);
+    expect(res.onlyInMis.map((u) => u.label)).toEqual(["Lake Side"]);
   });
   it("never guesses: near names, shared codes and contradicting rows stay unmatched", () => {
     const sites = [site("1", { sap: "42" }), site("2", { sap: "42" }), site("3")];

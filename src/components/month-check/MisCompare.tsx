@@ -112,6 +112,8 @@ export function MisCompare({ results, checking, draft, onDraft, onExport }: {
 
   const header: Cell[] = sheet.rows[draft.headerRow] ?? [];
   const width = Math.max(...sheet.rows.slice(0, 60).map((r) => r.length), 0);
+  const blankCell = (v: Cell) => v == null || v === "";
+  const choices = Array.from({ length: width }, (_, i) => i).filter((i) => sheet.rows.slice(draft.headerRow, draft.headerRow + 60).some((r) => !blankCell(r[i])));
   const columnLabel = (i: number) => `${columnName(i)} · ${String(header[i] ?? "").replace(/\s+/g, " ").trim().slice(0, 40) || "no heading"}`;
   const setColumn = (field: MisField, value: string) => {
     const columns = { ...draft.columns };
@@ -120,8 +122,8 @@ export function MisCompare({ results, checking, draft, onDraft, onExport }: {
     onDraft({ ...draft, columns });
   };
   const setHeader = (headerRow: number) => {
-    const g = guessMisColumns([sheet.rows[headerRow] ?? []]);
-    onDraft({ ...draft, headerRow, columns: g?.columns ?? {} });
+    const g = guessMisColumns(sheet.rows.slice(headerRow));
+    onDraft({ ...draft, headerRow, columns: g?.headerRow === 0 ? g.columns : {} });
   };
 
   return (
@@ -159,7 +161,7 @@ export function MisCompare({ results, checking, draft, onDraft, onExport }: {
                 <SelectTrigger aria-label={f.label}><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Not in the file</SelectItem>
-                  {Array.from({ length: width }, (_, i) => <SelectItem key={i} value={String(i)}>{columnLabel(i)}</SelectItem>)}
+                  {choices.map((i) => <SelectItem key={i} value={String(i)}>{columnLabel(i)}</SelectItem>)}
                 </SelectContent>
               </Select>
             </Field>
