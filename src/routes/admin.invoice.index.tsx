@@ -1,9 +1,9 @@
 import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSessionState } from "@/lib/use-session-state";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, ListChecks } from "lucide-react";
 import { z } from "zod";
 
 import { LabeledMultiSelectFilter } from "@/components/MultiSelectFilter";
@@ -24,6 +24,7 @@ import { usePayrollWindowSelection } from "@/lib/use-payroll-window-selection";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
 import { INVOICE_STAGE_FILTERS, type InvoiceStageFilter } from "@/lib/period-status";
 import { errorText } from "@/lib/form-copy";
+import { useCurrentPermissions } from "@/lib/rbac";
 
 const MONTHS = [
   "January",
@@ -95,6 +96,7 @@ function InvoiceUnitsPage() {
     });
   }, [search.dashboard, search.month, search.year, search.window, search.status]);
 
+  const { canSwitch } = useCurrentPermissions();
   const [filterResetKey, setFilterResetKey] = useState(0);
   // Sites = one row per site (one invoice each); Bundles = saved sets of sites billed on one invoice.
   const [view, setView] = useSessionState<"sites" | "bundles">("invoice:view", "sites");
@@ -204,6 +206,14 @@ function InvoiceUnitsPage() {
               </button>
             ))}
           </div>
+          {canSwitch("invoice", "month_check") && (
+            <Link
+              to="/admin/invoice/month-check"
+              className="inline-flex items-center gap-1.5 rounded-full bg-card px-4 py-2 text-[13px] font-medium text-foreground outline-none transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <ListChecks className="h-4 w-4" aria-hidden /> Month-end check
+            </Link>
+          )}
           <PayrollWindowPeriodPicker
             options={periodSelection.options}
             selectedKey={selectedKey}

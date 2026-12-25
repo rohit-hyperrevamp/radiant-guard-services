@@ -4,7 +4,8 @@ import { shiftKey } from "@/lib/shift-resources";
  * engine (the same calculation as the single-site invoice page), each site
  * over its own invoice period.
  */
-import { computeInvoiceUnit, contractHeadCounts, invoiceLineMath, invoicePartRows, invoiceUnitTaxable, loadInvoiceGlobals, unbilledInvoiceRows } from "@/lib/invoice-engine";
+import { computeInvoiceUnit, contractHeadCounts, invoiceLineMath, invoicePartRows, invoiceUnitTaxable, loadInvoiceGlobals, unbilledInvoiceRows, type InvoiceUnitData } from "@/lib/invoice-engine";
+import type { AttendanceCodeLike } from "@/lib/payroll-calc";
 import { isSplit } from "@/lib/invoice-split";
 import { loadInvoiceUnitsBulk, type UnitPeriod } from "@/lib/invoice-engine-bulk";
 import { contractMonthlyBilling } from "@/lib/contract-rate-display";
@@ -80,6 +81,8 @@ export async function computeDashboardUnitFinance(
   db = supabase,
   /** Register-wide shared reads (browser); each batch still gets exactly its own rows. */
   context?: FinanceSharedContext | null,
+  /** Each site's inputs and priced lines as they are worked out (Month-end check reads the reasons from them). */
+  onUnit?: (unitId: string, site: { data: InvoiceUnitData; result: ReturnType<typeof computeInvoiceUnit>; codes: AttendanceCodeLike[] }) => void,
 ): Promise<Map<string, DashboardUnitFinance>> {
   const out = new Map<string, DashboardUnitFinance>();
   if (!periods.size) return out;
@@ -94,6 +97,7 @@ export async function computeDashboardUnitFinance(
     // Keep the page responsive while hundreds of sites are priced.
     if (++n % 40 === 0) await yieldToBrowser();
     const result = computeInvoiceUnit(unit.data, globals);
+    onUnit?.(unitId, { data: unit.data, result, codes: globals.codes });
     const taxable = invoiceUnitTaxable(
       result,
       { unitId, unitCode: unit.data.unitCode, customerName: unit.customerName, invoiceSplit: unit.invoiceSplit, exactDayRate: unit.data.exactDayRate },

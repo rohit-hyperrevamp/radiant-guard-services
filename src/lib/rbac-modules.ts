@@ -240,6 +240,7 @@ export const RBAC_MODULES: ModuleDef[] = [
     subModules: [
       { key: "finalise",     label: "Finalise invoices (Edit)",     path: "/admin/invoice#finalise",     icon: Receipt },
       { key: "upload_tally", label: "Upload Tally invoice (Edit)", path: "/admin/invoice#upload-tally", icon: FileText },
+      { key: "month_check",  label: "Month-end check — attendance, payroll, invoice and the client's MIS compared (View; no row = Invoice view)", path: "/admin/invoice#month-check", icon: BadgeCheck },
     ],
   },
   {
