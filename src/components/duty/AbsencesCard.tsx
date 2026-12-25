@@ -14,13 +14,15 @@ const OUTCOME: Record<NonNullable<AbsenceRow["outcome"]>, string> = { working: "
 /**
  * Field officer home (owner 16-Dec): people who said "I can't come today" — reason, Call, then decide:
  * Work today (they are told to log in), Leave or Absent (they are told; mark the day on the sheet).
+ * `whenAsked`: on the main dashboard it shows only from its notice (?absences=1) — the HR executive or
+ * operations manager who is told when the site has no field officer.
  */
-export function AbsencesCard() {
+export function AbsencesCard({ whenAsked = false }: { whenAsked?: boolean }) {
   const session = useHasSupabaseSession();
   const qc = useQueryClient();
   const search = useSearch({ strict: false }) as { absences?: unknown };
   const ref = useRef<HTMLDivElement>(null);
-  const q = useQuery({ queryKey: ABSENCES_KEY, enabled: session, queryFn: fetchAbsences, refetchInterval: 60_000 });
+  const q = useQuery({ queryKey: ABSENCES_KEY, enabled: session && (!whenAsked || !!search.absences), queryFn: fetchAbsences, refetchInterval: 60_000 });
   useEffect(() => {
     if (search.absences && ref.current) ref.current.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [search.absences, q.isSuccess]);
@@ -33,7 +35,7 @@ export function AbsencesCard() {
     onError: (e: Error) => toast.error(e.message),
   });
   const rows = q.data ?? [];
-  if (!rows.length) return null;
+  if (!rows.length || (whenAsked && !search.absences)) return null;
   return (
     <div ref={ref} className="rounded-[var(--r-card)] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
       <h2 className="flex items-center gap-2 text-base font-semibold"><CalendarX2 className="h-4 w-4 text-red-500" /> Can't come today</h2>

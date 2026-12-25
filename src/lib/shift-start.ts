@@ -26,7 +26,16 @@ const rpc = async <T,>(fn: string, args: Record<string, unknown> = {}): Promise<
   return data as T;
 };
 export const fetchMyShiftStart = () => rpc<MyShiftStart | null>("my_shift_start_today");
-export const sendCantCome = (reason: string, note?: string) => rpc<void>("my_shift_cant_come", { _reason: reason, _note: note ?? null });
+/** Sends the notice, then returns the names of the people it really reached (null = could not check). */
+export const sendCantCome = async (reason: string, note?: string): Promise<string[] | null> => {
+  await rpc<void>("my_shift_cant_come", { _reason: reason, _note: note ?? null });
+  return rpc<string[]>("my_absence_told").catch(() => null);
+};
+/** What the employee reads after sending: the names, or honestly that nobody could be told. */
+export function absenceToldText(names: string[] | null, lang: DutyLang = "en"): string {
+  if (!names) return dutyText(lang, "sentToOfficer");
+  return names.length ? dutyText(lang, "absenceTold", { names: names.join(", ") }) : dutyText(lang, "absenceNobodyTold");
+}
 export const fetchAbsences = () => rpc<AbsenceRow[]>("shift_absences_for_me");
 export const handleAbsence = (id: string, outcome: "working" | "leave" | "absent") => rpc<void>("shift_absence_handle", { _id: id, _outcome: outcome });
 

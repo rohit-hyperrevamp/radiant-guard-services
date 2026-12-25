@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loginCelebration, logoutCelebration, minutesToStart, shiftPhase } from "./shift-start";
+import { absenceToldText, loginCelebration, logoutCelebration, minutesToStart, shiftPhase } from "./shift-start";
 
 // 2026-12-16 08:50 IST = 03:20 UTC
 const at = (hhmm: string) => {
@@ -37,5 +37,14 @@ describe("celebrations", () => {
   it("short days do not celebrate", () => {
     expect(logoutCelebration("A", 5 * H, 8)).toMatchObject({ code: "HD", celebrate: false });
     expect(logoutCelebration("A", 2 * H, 8)).toMatchObject({ code: "A", celebrate: false });
+  });
+});
+
+describe("can't come today", () => {
+  it("names the people really told, and is honest when nobody was", () => {
+    expect(absenceToldText(["Asha Test", "Ravi Test"])).toBe("Told: Asha Test, Ravi Test. They will call you.");
+    expect(absenceToldText([])).toMatch(/nobody could be told/);
+    expect(absenceToldText(null)).toMatch(/Sent to/);
+    expect(absenceToldText(["Asha Test"], "hi")).toContain("Asha Test");
   });
 });
