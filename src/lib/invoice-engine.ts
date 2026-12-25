@@ -1,3 +1,4 @@
+import { countsAtThisSite } from "@/lib/ledger-site";
 import { dutyLimitFor } from "@/lib/duty-limit";
 import { applyWeeklyOffTopUp, codesWithPhValue, notCountedByLine, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { checkedQueryData } from "@/lib/finance-source";
@@ -78,7 +79,7 @@ export type InvoiceUnitPh = {
 export type RawAddition = { candidate_id: string; addition_type_id?: string | null; addition_name: string; calculation_type: string; amount: number | string; installments: number; entry_mode?: string | null; days?: number | string | null; include_in_total_days?: boolean | null; affects_days_for?: string[] | null; repeat_monthly?: boolean | null; prorate_by_days?: boolean | null; counts_for_pf?: boolean | null; counts_for_esi?: boolean | null; formula_expression?: string | null; per_day_amount?: number | string | null; addition_date?: string | null; end_date?: string | null; unit_id?: string | null; status?: string | null; source_kind?: string | null };
 export type RawDeduction = { candidate_id: string; deduction_name: string; calculation_type: string; amount: number | string; installments: number; entry_mode?: string | null; days?: number | string | null; include_in_total_days?: boolean | null; affects_days_for?: string[] | null; deduction_date?: string | null; unit_id?: string | null; status?: string | null; source_kind?: string | null };
 
-export const ADDITION_COLS = "candidate_id, addition_type_id, addition_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, repeat_monthly, prorate_by_days, counts_for_pf, counts_for_esi, formula_expression, per_day_amount, source_kind";
+export const ADDITION_COLS = "unit_id, candidate_id, addition_type_id, addition_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, repeat_monthly, prorate_by_days, counts_for_pf, counts_for_esi, formula_expression, per_day_amount, source_kind";
 export const DEDUCTION_COLS = "candidate_id, deduction_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind";
 export const RESOURCE_COLS = "id, designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, billing_day_base_id, invoice_present_cap, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_final, round_off_totals, invoice_ed_rate_formula, invoice_ed_per_hour, invoice_ed_label, invoice_day_rate_formula";
 
@@ -270,8 +271,11 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       && buckets.length > 0
       && buckets.every((b) => SYSTEM_COMPUTED_BUCKETS.has(b));
 
+    // Same rule as payroll: an addition with no site counts only where the person is based.
+    const homeHere = new Set(src.primary.map((c) => String(c.id)));
     for (const a of src.additions) {
       if (isPayrollReconciliationItem(a)) continue;
+      if (!countsAtThisSite(a, homeHere)) continue;
       const inst = Math.max(1, Number(a.installments) || 1);
       const amt = (Number(a.amount) || 0) / inst;
       const isPhType = !!(a.addition_type_id && phTypeIds.has(String(a.addition_type_id)));

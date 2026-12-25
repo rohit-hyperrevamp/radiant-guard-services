@@ -1,3 +1,4 @@
+import { countsAtThisSite } from "@/lib/ledger-site";
 import { applyWeeklyOffTopUp, codesWithPhValue, notCountedByLine, presentCodeFor, WEEKLY_OFF_CREDIT, withWeeklyOffCredits, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { guardCountApplies } from "@/lib/guard-count-applies";
 import { checkedQueryData } from "@/lib/finance-source";
@@ -457,7 +458,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     ] : await Promise.all([
       supabase
         .from("additions" as never)
-        .select("candidate_id, addition_type_id, addition_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind, repeat_monthly, prorate_by_days, counts_for_pf, counts_for_esi, formula_expression, per_day_amount")
+        .select("unit_id, candidate_id, addition_type_id, addition_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind, repeat_monthly, prorate_by_days, counts_for_pf, counts_for_esi, formula_expression, per_day_amount")
         .in("candidate_id", candidateIds)
         .lte("addition_date", end)
         .or(`addition_date.gte.${start},and(repeat_monthly.eq.true,or(end_date.is.null,end_date.gte.${start}))`)
@@ -488,7 +489,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
         .filter((t) => (t.code ?? "").toLowerCase() === "paid_holidays")
         .map((t) => t.id),
     );
-    type RawAdd = { candidate_id: string; addition_type_id?: string | null; addition_name: string; calculation_type: string; amount: number | string; installments: number; entry_mode?: string | null; days?: number | string | null; include_in_total_days?: boolean | null; affects_days_for?: string[] | null; source_kind?: string | null; repeat_monthly?: boolean | null; prorate_by_days?: boolean | null; counts_for_pf?: boolean | null; counts_for_esi?: boolean | null; formula_expression?: string | null; per_day_amount?: number | string | null };
+    type RawAdd = { unit_id?: string | null; candidate_id: string; addition_type_id?: string | null; addition_name: string; calculation_type: string; amount: number | string; installments: number; entry_mode?: string | null; days?: number | string | null; include_in_total_days?: boolean | null; affects_days_for?: string[] | null; source_kind?: string | null; repeat_monthly?: boolean | null; prorate_by_days?: boolean | null; counts_for_pf?: boolean | null; counts_for_esi?: boolean | null; formula_expression?: string | null; per_day_amount?: number | string | null };
     type RawDed = { id: string; unit_id?: string | null; candidate_id: string; deduction_name: string; calculation_type: string; amount: number | string; installments: number; entry_mode?: string | null; days?: number | string | null; include_in_total_days?: boolean | null; affects_days_for?: string[] | null; source_kind?: string | null; deduction_date: string; description?: string | null };
     // Carry-forward from an amended earlier payroll: flag it on the line so
     // the register shows it came from a previous month.
@@ -533,8 +534,11 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     // additions / deductions (incentive, uniform, advance, fine …) reach the payslip.
     const clientSkips = (r: { source_kind?: string | null; entry_mode?: string | null }) =>
       contractOnly && (r.entry_mode === "days_x_per_day" || /^pages_/.test(r.source_kind ?? ""));
+    // An addition or deduction with no site counts only where the person is based (never at two sites).
+    const homeHere = new Set((primary ?? []).map((c) => String(c.id)));
     for (const a of ((addsRes.data ?? []) as unknown as RawAdd[])) {
       if (isPayrollReconciliationItem(a)) continue;
+      if (!countsAtThisSite(a, homeHere)) continue;
       if (clientSkips(a) || (contractOnly && a.addition_type_id && phTypeIds.has(String(a.addition_type_id)))) continue;
       const inst = Math.max(1, Number(a.installments) || 1);
       const amt = (Number(a.amount) || 0) / inst;
@@ -592,8 +596,6 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       ]),
     );
     const dedRows = (dedsRes.data ?? []) as unknown as RawDed[];
-    // A deduction with no site is recovered only where the person is based (never at two sites).
-    const homeHere = new Set((primary ?? []).map((c) => String(c.id)));
     const recoverableIds = dedRows.filter((d) => isRecoverable(d)).map((d) => d.id);
     const recoveryHistory: RecoveryHistoryRow[] = src
       ? (src.recoveries ?? [])
@@ -604,7 +606,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       if (isPayrollReconciliationItem(d)) continue;
       if (clientSkips(d)) continue;
       if (isRecoverable(d)) {
-        if (!d.unit_id && !homeHere.has(d.candidate_id)) continue;
+        if (!countsAtThisSite(d, homeHere)) continue;
         const due = recoveryDue(d as unknown as RecoverableDeduction, recoveredElsewhere.get(d.id) ?? 0, partsElsewhere.get(d.id) ?? 0);
         if (due) dueRecoveriesByCandidate.set(d.candidate_id, [...(dueRecoveriesByCandidate.get(d.candidate_id) ?? []), due]);
         continue;
