@@ -10,7 +10,7 @@ import {
   shiftPayrollAnchor,
   type PayrollWindow,
 } from "@/lib/payroll-period";
-import { PENDING_WINDOWS, prefetchSavedPeriods } from "@/lib/use-register-periods";
+import { PENDING_WINDOWS, prefetchSavedPeriods, SAVED_PERIODS_SCAN_THRESHOLD } from "@/lib/use-register-periods";
 
 const NO_WINDOWS: Map<string, PayrollWindow> = new Map();
 
@@ -46,6 +46,12 @@ export function usePayrollWindowSelection(
     prefetchActiveContractWindows();
     prefetchSavedPeriods(anchor.year, anchor.monthIdx);
   }, [rosterPending, anchor.year, anchor.monthIdx]);
+  // With the roster already on the device (dashboard, a second visit) the saved sheet dates
+  // still load beside the windows, not after them.
+  const windowsLoading = windowsQ.isLoading && stableIds.length > SAVED_PERIODS_SCAN_THRESHOLD;
+  useEffect(() => {
+    if (windowsLoading) prefetchSavedPeriods(anchor.year, anchor.monthIdx);
+  }, [windowsLoading, anchor.year, anchor.monthIdx]);
   // Links that carry window/month/year in the URL win once, on arrival.
   useEffect(() => {
     if (initial?.window) setSelectedKey(initial.window);
