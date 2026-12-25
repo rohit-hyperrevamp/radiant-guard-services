@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupMyPending, splitPendingLink, type MyPendingItem } from "./my-pending";
+import { groupMyPending, lateText, splitNotices, splitPendingLink, type MyPendingItem } from "./my-pending";
 
 const row = (p: Partial<MyPendingItem>): MyPendingItem => ({
   kind: "task",
@@ -52,5 +52,25 @@ describe("my pending grouping", () => {
       search: { status: "submitted" },
     });
     expect(splitPendingLink("/admin/tasks")).toEqual({ to: "/admin/tasks", search: {} });
+  });
+
+  it("keeps unread notices out of the work count", () => {
+    const { work, unread } = splitNotices(
+      groupMyPending(
+        [
+          row({ kind: "notification", item_key: "n", ref: "payroll_pending", count: 331, severity: "low" }),
+          row({ kind: "document", item_key: "d", count: 2 }),
+        ],
+        () => true,
+      ),
+    );
+    expect(work.map((g) => g.kind)).toEqual(["document"]);
+    expect(unread).toBe(331);
+  });
+
+  it("says Overdue instead of thousands of days", () => {
+    expect(lateText(0.2)).toBe("1d late");
+    expect(lateText(39)).toBe("39d late");
+    expect(lateText(2122)).toBe("Overdue");
   });
 });

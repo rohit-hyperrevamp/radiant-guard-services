@@ -849,6 +849,9 @@ function FieldOfficerDashboard() {
         <DutiesSentCard />
         <AttendanceTodayCard />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {/* Today's attendance above already shows both numbers. */}
+          {!sharedAttendanceOn && (
+            <>
           <HeroStat
             label="Team"
             value={teamTotal}
@@ -864,13 +867,15 @@ function FieldOfficerDashboard() {
             to="/admin/attendance"
             badge="Today"
           />
+            </>
+          )}
           <HeroStat
             label="Inventory"
             value={totalItems}
             icon={Warehouse}
             tone="violet"
             to="/admin/inventory"
-            className="col-span-2 sm:col-span-1"
+            className={sharedAttendanceOn ? "col-span-2 sm:col-span-3" : "col-span-2 sm:col-span-1"}
           />
         </div>
         {/* Pending sits under the overview tiles, not at the top. */}

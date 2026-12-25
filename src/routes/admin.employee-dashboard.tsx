@@ -186,6 +186,8 @@ function EmployeeDashboard() {
   // Every hook runs before the early returns below: a hook after them changed
   // the hook count between the loading and loaded renders (React #310).
   const taskSummary = useTaskSummary();
+  // A person who never had a task does not need a table of zeros.
+  const hasTasks = (taskSummary.data?.mine?.total ?? 0) + (taskSummary.data?.created?.total ?? 0) > 0;
 
   const meQ = useQuery({
     queryKey: ["me-emp", phone],
@@ -725,29 +727,15 @@ function EmployeeDashboard() {
                 absent={attStats.absent}
                 leave={attStats.leave}
               />
-              <PastelTile
-                palette="rose"
-                label="Absent"
-                value={attStats.absent}
-                hint="This month"
-                delta={0}
-                deltaSuffix=""
-                icon={ClipboardCheck}
-              />
-              <PastelTile
-                palette="amber"
-                label="Leaves"
-                value={attStats.leave}
-                hint="This month"
-                delta={0}
-                deltaSuffix=""
-                icon={CalendarDays}
-              />
-              {/* Third small tile: span the row so no half-row is left blank. */}
+              {/* Absent and leave are already in the month card above. */}
               <div className="col-span-2 flex flex-col [&>*]:flex-1">
                 <HeroStat label="Uniform" value={issQ.data?.total ?? 0} icon={Package} tone="amber" to="/admin/my-inventory" />
               </div>
-              <TasksSummaryTile summary={taskSummary.data ?? null} />
+              {hasTasks && (
+                <div className="col-span-2 flex flex-col [&>*]:flex-1">
+                  <TasksSummaryTile summary={taskSummary.data ?? null} />
+                </div>
+              )}
             </section>
           </div>
           </div>
@@ -771,18 +759,22 @@ function EmployeeDashboard() {
               </div>
             </div>
             <dl className="grid grid-cols-2 gap-3 text-sm">
+              {unit?.shift_start_time && (
               <div className="rounded-[var(--r-inner)] bg-[rgb(var(--tint-sky))] p-3">
                 <dt className="text-[10px] uppercase text-muted-foreground">Starts</dt>
                 <dd className="mt-1 font-semibold tabular-nums text-foreground">
-                  {unit?.shift_start_time || "Not set"}
+                  {unit?.shift_start_time}
                 </dd>
               </div>
+              )}
+              {unit?.shift_end_time && (
               <div className="rounded-[var(--r-inner)] bg-[rgb(var(--tint-blue))] p-3">
                 <dt className="text-[10px] uppercase text-muted-foreground">Ends</dt>
                 <dd className="mt-1 font-semibold tabular-nums text-foreground">
-                  {unit?.shift_end_time || "Not set"}
+                  {unit?.shift_end_time}
                 </dd>
               </div>
+              )}
               <div className="rounded-[var(--r-inner)] bg-[rgb(var(--tint-emerald))] p-3">
                 <dt className="text-[10px] uppercase text-muted-foreground">Extra duty</dt>
                 <dd className="mt-1 font-semibold tabular-nums text-foreground">

@@ -114,6 +114,20 @@ export function groupMyPending(rows: MyPendingItem[], can: (moduleKey: string) =
   return groups;
 }
 
+/** Work waiting on me and unread notices are different things: notices are one quiet line, never part of the count. */
+export function splitNotices(groups: MyPendingGroup[]): { work: MyPendingGroup[]; unread: number } {
+  return {
+    work: groups.filter((g) => g.kind !== "notification"),
+    unread: groups.filter((g) => g.kind === "notification").reduce((n, g) => n + g.total, 0),
+  };
+}
+
+/** How late, in words a person can act on: days up to two months, then simply "Overdue". */
+export function lateText(days: number): string {
+  const d = Math.max(1, Math.round(days));
+  return d > 60 ? "Overdue" : `${d}d late`;
+}
+
 /** Split a server link ("/admin/x?a=1") into router `to` + `search`. */
 export function splitPendingLink(link: string): { to: string; search: Record<string, string> } {
   const [path, query = ""] = (link || "/admin/dashboard").split("?");

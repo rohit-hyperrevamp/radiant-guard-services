@@ -1429,7 +1429,7 @@ function DashboardPage() {
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-0 sm:px-1">
             <div className="min-w-0 shrink-0">
               <h1 className="whitespace-nowrap font-display text-[26px] font-medium leading-[1.1] tracking-[-0.02em] text-foreground sm:text-[30px]">
-                Operations Overview
+                {teamOverview === "hr" ? "HR Overview" : teamOverview === "finance" ? "Finance Overview" : roleKey === "sales" ? "Sales Overview" : "Operations Overview"}
               </h1>
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
                 <span>Overview</span>
@@ -1482,11 +1482,13 @@ function DashboardPage() {
             />
           )}
           {/* Pending sits mid-page, right under the overview bento — never above it. */}
-          <MyPendingAndInterviews />
+          {!opsFocus && <MyPendingAndInterviews />}
           <MorningBriefCard />
           {!opsFocus && can("invoice") && (canSeeCommercial || canAction("invoice", "finalise", "edit")) && canWidget("invoice_payments") && <LazyMount minHeight={260}><InvoicePaymentBoard /></LazyMount>}
           {canWidget("pending_approvals") && (
             <PendingTracker hideWhenEmpty limit={4}
+              // What waits on me is already in "My pending"; leadership keeps the whole company list.
+              filter={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? undefined : waitsOnOthers}
               title={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? "Waiting across the company" : "Waiting on people"} />
           )}
           {canWidget("rate_revisions") && (can("contracts") || can("invoice") || can("payroll")) && (
@@ -1631,6 +1633,8 @@ function DashboardPage() {
             rail, with the person's own documents card next to it (never at the top). */}
         {!opsFocus && !teamOverview && <TodayAndDocumentsRow />}
         {tilesBesideRail && tilesGrid}
+        {/* Operations has no overview cards above, so pending comes after its tiles (never at the top). */}
+        {opsFocus && <MyPendingAndInterviews />}
         {/* Operations: today's attendance sits under the tiles (beside the activity rail), so the
             left column never leaves a hole next to a long rail. */}
         {opsFocus && <LazyMount minHeight={120}><TodayAndDocumentsRow /></LazyMount>}
@@ -2028,7 +2032,9 @@ function Shell({
   );
 }
 
-/** Top of every role's dashboard: "My pending" (dashboard::w_my_pending) then my upcoming interviews. */
+const waitsOnOthers = (i: { mine_to_act: boolean }) => !i.mine_to_act;
+
+/** Under every role's overview: "My pending" (dashboard::w_my_pending) then my upcoming interviews. */
 function MyPendingAndInterviews() {
   return (
     <div className="space-y-3 empty:hidden sm:space-y-4">

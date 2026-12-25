@@ -24,7 +24,7 @@ import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
-import { groupMyPending, MY_PENDING_QK, splitPendingLink, type MyPendingItem } from "@/lib/my-pending";
+import { groupMyPending, lateText, MY_PENDING_QK, splitNotices, splitPendingLink, type MyPendingItem } from "@/lib/my-pending";
 import { cn } from "@/lib/utils";
 
 const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -68,7 +68,7 @@ function when(i: MyPendingItem): { text: string; tone: string } | null {
   const now = Date.now();
   if (i.due_at) {
     const h = (new Date(i.due_at).getTime() - now) / 3_600_000;
-    if (h < 0) return { text: `${Math.max(1, Math.round(-h / 24))}d late`, tone: "text-destructive bg-destructive/10" };
+    if (h < 0) return { text: lateText(-h / 24), tone: "text-destructive bg-destructive/10" };
     return { text: h < 24 ? `due in ${Math.max(1, Math.round(h))}h` : `due in ${Math.round(h / 24)}d`, tone: "text-amber-700 bg-amber-500/10 dark:text-amber-300" };
   }
   if (i.since) {
@@ -90,7 +90,7 @@ export function MyPendingItems({ className }: { className?: string }) {
   const on = !permsLoading && canWidget("my_pending");
   const q = useMyPendingItems(on);
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const groups = useMemo(() => groupMyPending(q.data ?? [], can), [q.data, can]);
+  const { work: groups, unread } = useMemo(() => splitNotices(groupMyPending(q.data ?? [], can)), [q.data, can]);
 
   // No placeholder while loading, nothing on error (the source screens still show everything).
   if (!on || q.isLoading || q.error || !q.data) return null;
@@ -146,7 +146,7 @@ export function MyPendingItems({ className }: { className?: string }) {
                         >
                           <span className="min-w-0">
                             <span className={cn("block truncate text-sm font-medium group-hover:text-accent", i.severity === "high" && "text-foreground")}>
-                              {i.kind === "notification" && i.count > 1 ? `${i.count} unread · ${i.title}` : i.title}
+                              {i.title}
                             </span>
                             {i.detail && <span className="block truncate text-xs text-muted-foreground">{i.detail}</span>}
                           </span>
@@ -171,6 +171,18 @@ export function MyPendingItems({ className }: { className?: string }) {
             );
           })}
         </div>
+      )}
+      {unread > 0 && (
+        <Link
+          to="/admin/notifications"
+          className="flex min-h-11 items-center justify-between gap-3 border-t border-border/60 px-4 py-2 text-xs text-muted-foreground hover:bg-muted/60"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Bell className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{unread.toLocaleString("en-IN")} unread {unread === 1 ? "notice" : "notices"}</span>
+          </span>
+          <span className="shrink-0 font-medium text-accent">Open</span>
+        </Link>
       )}
     </section>
   );
