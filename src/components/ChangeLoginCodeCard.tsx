@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { toast } from "sonner";
+import { SettingRow } from "@/components/profile/SettingRow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,15 +44,10 @@ export function ChangeLoginCodeCard({ mobile }: { mobile: string | null }) {
     </div>
   );
   return (
-    <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
-      <div className="flex min-h-14 flex-wrap items-center gap-3 px-4 py-3">
-        <span className="grid h-8 w-8 place-items-center rounded-lg bg-accent/10 text-accent ring-1 ring-inset ring-accent/15"><KeyRound className="h-4 w-4" /></span>
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium text-foreground">Login code</div>
-          <p className="text-xs text-muted-foreground">{info.data.own ? "You use your own code" : "Choose a code only you know"}</p>
-        </div>
-        <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpen(true)}>Change my login code</Button>
-      </div>
+    <>
+      <SettingRow icon={KeyRound} title="Login code" hint={info.data.own ? "You use your own code" : "Choose a code only you know"}>
+        <Button variant="outline" className="h-11 rounded-full" aria-label="Change my login code" onClick={() => setOpen(true)}>Change</Button>
+      </SettingRow>
       <Dialog open={open} onOpenChange={(o) => (o ? setOpen(true) : close())}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
@@ -71,6 +67,6 @@ export function ChangeLoginCodeCard({ mobile }: { mobile: string | null }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </section>
+    </>
   );
 }

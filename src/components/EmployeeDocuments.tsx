@@ -46,7 +46,11 @@ function Tile({ label, note, kind, src, blur, busy, onOpen }: {
 }
 
 /** Every file uploaded for an employee, as pictures that open in the in-app viewer. */
-export function EmployeeDocuments({ record }: { record: Record<string, unknown> & { id: string } }) {
+export function EmployeeDocuments({ record, narrow }: {
+  record: Record<string, unknown> & { id: string };
+  /** Half-width column (own profile): fewer pictures per row, and nothing at all instead of an empty box. */
+  narrow?: boolean;
+}) {
   const { canViewSensitive } = useSensitiveAccess();
   const [busy, setBusy] = useState<string | null>(null);
   const files = employeeFiles(record);
@@ -73,17 +77,18 @@ export function EmployeeDocuments({ record }: { record: Record<string, unknown> 
     }
   };
   const total = files.length + receipts.length;
+  if (narrow && total === 0 && !receiptsQ.isError) return null;
   return (
     <section>
       <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
         <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Documents</h3>
-        <span className="text-xs text-muted-foreground">{total ? `${total} ${total === 1 ? "file" : "files"} · click to open` : ""}</span>
+        <span className="text-xs text-muted-foreground">{total ? `${total} ${total === 1 ? "file" : "files"} · tap to open` : ""}</span>
       </div>
       {receiptsQ.isError ? <p className="mb-2 text-xs text-destructive">Some uploaded files could not be loaded. Close and open again.</p> : null}
       {total === 0 && !receiptsQ.isLoading ? (
         <p className="rounded-xl border border-dashed border-border py-6 text-center text-sm text-muted-foreground">No documents uploaded yet.</p>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        <div className={cn("grid grid-cols-2 gap-3 sm:grid-cols-3", narrow ? "md:grid-cols-4 lg:grid-cols-3 2xl:grid-cols-4" : "md:grid-cols-4 lg:grid-cols-6")}>
           {files.map((f) => (
             <Tile key={f.key} label={f.label} kind={f.kind} src={f.url} blur={f.hidden && !canViewSensitive}
               onOpen={() => openEmployeeFile(f.label, f.url, f.kind)} />

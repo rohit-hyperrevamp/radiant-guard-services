@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Check, Edit2, ExternalLink, Loader2, Undo2 } from "lucide-react";
+import { AlertTriangle, Briefcase, Check, Edit2, ExternalLink, IdCard, Landmark, Loader2, MapPin, Undo2, UserRound, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { EmployeeAvatar } from "@/components/EmployeeAvatar";
 import { SensitiveValue } from "@/components/SensitiveValue";
 import { EmployeeDocuments } from "@/components/EmployeeDocuments";
-import { Fact, FactGroup } from "@/components/RecordFacts";
+import { PanelFacts, RecordPanel } from "@/components/RecordFacts";
 import { AssetsHeld } from "@/components/assets/AssetsHeld";
 import { EmployeeHeldPay } from "@/components/HeldPay";
 import { EmployeeOwedToUs } from "@/components/OwedToUs";
@@ -95,42 +95,45 @@ function EmployeeRecordFacts({ data }: { data: EmployeeRecordData }) {
     label,
     node: value ? <SensitiveValue field={field} value={value} subject={subject} context="employee view" /> : "",
   });
-  const sections: { title: string; rows: { label: string; node: React.ReactNode }[] }[] = [
-    { title: "Work", rows: [
+  const sections: { title: string; icon: LucideIcon; rows: { label: string; node: React.ReactNode }[] }[] = [
+    { title: "Work", icon: Briefcase, rows: [
       text("Role", humanRole(r.role_key)), text("Designation", data.designation), text("Department", data.department),
       text("Client / site", data.unit), text("Reports to", data.manager),
       text("Joining date", fmtDate(r.preferred_joining_date)), text("Type", r.non_billable ? "Internal staff (non-billable)" : "Client site (billable)"),
     ] },
-    { title: "Personal & contact", rows: [
+    { title: "Personal & contact", icon: UserRound, rows: [
       text("Mobile", r.mobile), text("Email", r.email), hidden("Date of birth", "date_of_birth", r.date_of_birth),
       text("Gender", capital(r.gender)), text("Marital status", capital(r.marital_status)),
       text("Emergency contact", [r.emergency_contact_name, r.emergency_contact_relation, r.emergency_contact_mobile].filter(Boolean).join(" · ")),
     ] },
-    { title: "Identity & statutory", rows: [
+    { title: "Identity & statutory", icon: IdCard, rows: [
       hidden("Aadhaar", "aadhaar_number", r.aadhaar_number), hidden("PAN", "pan_number", r.pan_number),
       hidden("UAN", "uan", compliance.uan), hidden("ESIC number", "esic_number", compliance.esic_number),
       text("Medical certificate", docLine(r.medical_certificate_no, r.medical_certificate_date, r.medical_certificate_valid_till)),
       text("Police verification", docLine(r.police_verification_no, r.police_verification_date, r.police_verification_valid_till)),
     ] },
-    { title: "Bank", rows: [
+    { title: "Bank", icon: Landmark, rows: [
       text("Account holder", r.bank_account_holder), text("Bank", [r.bank_name, r.bank_branch].filter(Boolean).join(" · ")),
       hidden("Account number", "bank_account_number", r.bank_account_number), hidden("IFSC", "bank_ifsc", r.bank_ifsc),
       text("Account type", capital(r.bank_account_type)),
     ] },
-    { title: "Address", rows: [text("Present", joinAddr(r, "present")), text("Permanent", joinAddr(r, "permanent"))] },
+    { title: "Address", icon: MapPin, rows: [text("Present", joinAddr(r, "present")), text("Permanent", joinAddr(r, "permanent"))] },
   ];
 
   return (
-    <div className="space-y-5">
-      {sections.map((s) => {
-        const rows = s.rows.filter((x) => x.node !== "" && x.node !== null && x.node !== undefined);
-        if (!rows.length) return null;
-        return (
-          <FactGroup key={s.title} title={s.title}>
-            {rows.map((x) => <Fact key={x.label} label={x.label} className={s.title === "Address" ? "col-span-2" : undefined}>{x.node}</Fact>)}
-          </FactGroup>
-        );
-      })}
+    <div className="space-y-4">
+      {/* Same panels as My Profile; two balanced columns, reading order kept on phones. */}
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
+        {[["Work", "Bank", "Address"], ["Personal & contact", "Identity & statutory"]].map((column) => (
+          <div key={column[0]} className="min-w-0 space-y-3">
+            {sections.filter((s) => column.includes(s.title) && s.rows.some((x) => x.node)).map((s) => (
+              <RecordPanel key={s.title} title={s.title} icon={s.icon}>
+                <PanelFacts rows={s.rows.map((x) => ({ ...x, wide: s.title === "Address" }))} />
+              </RecordPanel>
+            ))}
+          </div>
+        ))}
+      </div>
       <EmployeeDocuments record={r} />
       <AssetsHeld candidateId={r.id} className="rounded-xl border-border/60 p-3" />
       <EmployeeHeldPay candidateId={r.id} className="border-border/60" />

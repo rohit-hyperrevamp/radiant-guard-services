@@ -1,37 +1,18 @@
 import { useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { AlertCircle, ArrowUpRight, CheckCircle2, ChevronRight, Clock, Download, FileClock, Send, Upload } from "lucide-react";
 import { CardGeometry, RingDial } from "@/components/Gauge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { recDb as supabase } from "@/lib/recruitment";
-import { useHasSupabaseSession } from "@/lib/supabase-ready";
-import { DOCUMENT_TYPES, DETAIL_TYPES } from "@/lib/document-followup";
+import { SELF_DETAILS } from "@/lib/profile-completeness";
+import { itemName, useMyDocuments } from "@/components/recruitment/useMyDocuments";
 import { decodeLetter, letterPdf, downloadLetter } from "@/lib/employment-letters";
-import { uploadFollowupDocument, DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
 import { cn } from "@/lib/utils";
-import { errorText } from "@/lib/form-copy";
 
 type Issued = { id: string; candidate_id: string; rendered_body: string; issued_at: string; blob: Blob | null };
-type Pending = { id: string; purpose: string; start_date: string | null; missing: string[]; missing_details: string[]; due: string | null };
-type ItemState = { key: string; status: "submitted" | "verified" | "rejected"; note: string | null; created_at: string; reviewed_at: string | null; file_name?: string | null };
-type MyItems = { files: ItemState[]; details: ItemState[] };
-
-/** Details an employee may type from the phone (the rest are filled by HR). */
-const SELF_DETAILS: Record<string, { type: string; placeholder: string; inputMode?: "numeric" | "tel" | "text" }> = {
-  aadhaar_number: { type: "text", placeholder: "12-digit Aadhaar number", inputMode: "numeric" },
-  pan_number: { type: "text", placeholder: "ABCDE1234F" },
-  bank_account: { type: "text", placeholder: "Account number", inputMode: "numeric" },
-  bank_ifsc: { type: "text", placeholder: "IFSC e.g. SBIN0001234" },
-  bank_name: { type: "text", placeholder: "Bank name" },
-  date_of_birth: { type: "date", placeholder: "" },
-  present_address: { type: "text", placeholder: "House, street, city, PIN" },
-  permanent_address: { type: "text", placeholder: "House, street, city, PIN" },
-  emergency_contact: { type: "tel", placeholder: "10-digit mobile", inputMode: "tel" },
-};
 const RECENT_DAYS = 30;
 
 function Chip({ tone, children }: { tone: "need" | "review" | "ok" | "again"; children: React.ReactNode }) {
@@ -54,29 +35,17 @@ function Chip({ tone, children }: { tone: "need" | "review" | "ok" | "again"; ch
  * Variants: "feature" = the square-ish dashboard card (ring of verified items, status chips and a clear
  * call to action) placed below the operational cards; "tile" = compact card (profile); "banner" = one row.
  */
-export function MyDocumentFollowup({ variant = "tile", className }: { variant?: "tile" | "banner" | "feature"; className?: string } = {}) {
-  const session = useHasSupabaseSession();
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState<string | null>(null);
+export function MyDocumentFollowup({ variant = "tile", className, open: openFromPage, onOpenChange }: {
+  variant?: "tile" | "banner" | "feature"; className?: string;
+  /** The page may open the checklist itself (profile: signed letters). */
+  open?: boolean; onOpenChange?: (open: boolean) => void;
+} = {}) {
+  const { session, pending, items, busy, upload, sendDetail: send } = useMyDocuments();
   const [values, setValues] = useState<Record<string, string>>({});
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = openFromPage ?? ownOpen;
+  const setOpen = (o: boolean) => { setOwnOpen(o); onOpenChange?.(o); };
   const refs = useRef<Record<string, HTMLInputElement | null>>({});
-  const pending = useQuery({
-    queryKey: ["my-document-followup"], enabled: session, refetchOnWindowFocus: true,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("my_document_followup");
-      if (error) throw error;
-      return (data ?? []) as Pending[];
-    },
-  });
-  const items = useQuery({
-    queryKey: ["my-document-items"], enabled: session, refetchOnWindowFocus: true,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc("my_document_items");
-      if (error) throw error;
-      return (data ?? { files: [], details: [] }) as MyItems;
-    },
-  });
   const letters = useQuery({
     queryKey: ["my-issued-letters"], enabled: session,
     queryFn: async () => {
@@ -94,11 +63,6 @@ export function MyDocumentFollowup({ variant = "tile", className }: { variant?: 
   });
   if (!session) return null;
 
-  const refresh = () => Promise.all([
-    qc.invalidateQueries({ queryKey: ["my-document-followup"] }),
-    qc.invalidateQueries({ queryKey: ["my-document-items"] }),
-    qc.invalidateQueries({ queryKey: DOCUMENT_FOLLOWUP_QK }),
-  ]);
   const rows = pending.data ?? [];
   const fileState = new Map((items.data?.files ?? []).map((f) => [f.key, f]));
   const detailState = new Map((items.data?.details ?? []).map((d) => [d.key, d]));
@@ -106,32 +70,13 @@ export function MyDocumentFollowup({ variant = "tile", className }: { variant?: 
   const missingKeys = new Set(rows.flatMap((r) => [...r.missing, ...r.missing_details]));
   const inReview = [...(items.data?.files ?? []), ...(items.data?.details ?? [])].filter((x) => x.status === "submitted" && !missingKeys.has(x.key));
   const verified = [...(items.data?.files ?? []), ...(items.data?.details ?? [])].filter((x) => x.status === "verified" && recent(x.reviewed_at));
-  const nameOf = (k: string) => DOCUMENT_TYPES[k] ?? DETAIL_TYPES[k] ?? k.replace(/_/g, " ");
+  const nameOf = itemName;
 
   if (pending.isLoading || items.isLoading) return null;
   if (!pending.error && rows.every((r) => r.missing.length + r.missing_details.length === 0) && inReview.length === 0 && verified.length === 0) return null;
 
-  async function upload(rowId: string, key: string, file: File, letterId?: string) {
-    if (file.size > 10 * 1024 * 1024) return toast.error("Each file must be 10 MB or smaller");
-    setBusy(key);
-    try {
-      await uploadFollowupDocument(rowId, undefined, key, file, letterId);
-      await refresh();
-      toast.success(`${nameOf(key)} sent to HR for verification`);
-    } catch (e) {
-      toast.error(errorText(e, "Upload failed"));
-    } finally { setBusy(null); }
-  }
   async function sendDetail(key: string) {
-    const v = (values[key] ?? "").trim();
-    if (!v) return;
-    setBusy(key);
-    const { error } = await (supabase as any).rpc("doc_submit_detail", { _field: key, _value: v });
-    setBusy(null);
-    if (error) return toast.error(error.message);
-    setValues((s) => ({ ...s, [key]: "" }));
-    await refresh();
-    toast.success(`${nameOf(key)} sent to HR for verification`);
+    if (await send(key, values[key] ?? "")) setValues((s) => ({ ...s, [key]: "" }));
   }
 
   const total = rows.reduce((n, r) => n + r.missing.length + r.missing_details.length, 0);
