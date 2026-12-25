@@ -17,7 +17,7 @@ function Shell({ eyebrow, title, badge, help, children }: { eyebrow: string; hel
       <div className="mb-3 flex items-center gap-3">
         <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><Handshake className="h-5 w-5" /></span>
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{eyebrow}</div>
+          <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{eyebrow}</div>
           <h2 className="text-base font-bold text-foreground">{title}<CardInfo k={help} /></h2>
         </div>
         {badge && <span className="ml-auto rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">{badge}</span>}

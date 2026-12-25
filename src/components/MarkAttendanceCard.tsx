@@ -87,7 +87,7 @@ function MapLink({
           <span className="line-clamp-2">{place}</span>
         </span>
       )}
-      <span className={cn("inline-flex items-center gap-1 truncate", place ? "pl-4 text-[10px] font-medium text-muted-foreground" : "")}>
+      <span className={cn("inline-flex items-center gap-1 truncate", place ? "pl-4 text-[11px] font-medium text-muted-foreground" : "")}>
         {!place && <MapPin className="h-3 w-3 shrink-0" />}
         {label ?? `${lat.toFixed(4)}, ${lng.toFixed(4)}`}
         <ExternalLink className="h-2.5 w-2.5 opacity-70" />
@@ -212,7 +212,7 @@ export function MarkAttendanceCard({
             <Fingerprint className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{t("today")}</div>
+            <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{t("today")}</div>
             <h3 className="mt-0.5 text-lg font-bold text-foreground sm:text-xl">{t("myAttendance")}</h3>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {t(isNativePlatform() ? "checkInApp" : "checkOnWeb")}
@@ -233,7 +233,7 @@ export function MarkAttendanceCard({
 
       <div className={cn("mt-3 grid gap-2 sm:mt-4 sm:gap-3", simple ? "grid-cols-3" : "grid-cols-2")}>
         <div className="rounded-xl border border-border/50 bg-background/40 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             {t(punch && punch.punch_date !== istDateOf() ? "dutyStartedYesterday" : "dutyStarted")}
           </div>
           <div className="mt-0.5 font-display text-base font-bold tabular-nums text-foreground sm:text-lg">
@@ -246,7 +246,7 @@ export function MarkAttendanceCard({
           )}
         </div>
         <div className="rounded-xl border border-border/50 bg-background/40 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("dutyEnded")}</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("dutyEnded")}</div>
           <div className="mt-0.5 font-display text-base font-bold tabular-nums text-foreground sm:text-lg">
             {timeStr(punch?.check_out_at ?? null)}
           </div>
@@ -258,7 +258,7 @@ export function MarkAttendanceCard({
         </div>
         {simple && (
           <div className="rounded-xl border border-border/50 bg-background/40 p-2.5">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("hours")}</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("hours")}</div>
             <div className="mt-0.5 font-display text-base font-bold tabular-nums text-foreground sm:text-lg">{duration || "—"}</div>
             {overtime >= 60_000 && <div className="mt-1 text-[11px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">{t("overtimePlus", { time: overtimeText })}</div>}
           </div>
@@ -292,10 +292,10 @@ export function MarkAttendanceCard({
       {!simple && gated && (allowedUnits?.length ?? 0) > 0 && (
         <div className="mt-3 rounded-xl border border-border/50 bg-background/40 p-2.5">
           <div className="flex items-center justify-between">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               {t((allowedUnits?.length ?? 0) > 1 ? "assignedUnits" : "assignedUnit")}
             </div>
-            <span className="text-[10px] font-semibold text-muted-foreground">
+            <span className="text-[11px] font-semibold text-muted-foreground">
               {t("withinMetres", { metres: proximityThresholdM })}
             </span>
           </div>
@@ -325,7 +325,7 @@ export function MarkAttendanceCard({
                   {d != null && (
                     <span
                       className={cn(
-                        "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ring-1",
+                        "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ring-1",
                         within
                           ? "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-400"
                           : "bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-400",

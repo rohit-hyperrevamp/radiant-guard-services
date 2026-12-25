@@ -340,7 +340,7 @@ export function PillBars({
         const color = sc(s, i, n);
         const chipInside = pct >= 34;
         const chip = (
-          <span className="pointer-events-none inline-flex items-center whitespace-nowrap rounded-full bg-card px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-foreground shadow-sm">
+          <span className="pointer-events-none inline-flex items-center whitespace-nowrap rounded-full bg-card px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-foreground shadow-sm">
             {compact.format(Math.max(0, s.value))}
           </span>
         );
@@ -361,7 +361,7 @@ export function PillBars({
               {chipInside && <span className="absolute left-1/2 top-1.5 -translate-x-1/2">{chip}</span>}
             </div>
             {showLabels && s.label && height >= 110 && (
-              <span className="w-full truncate text-center text-[10.5px] leading-tight text-muted-foreground">{s.label}</span>
+              <span className="w-full truncate text-center text-[11px] leading-tight text-muted-foreground">{s.label}</span>
             )}
           </div>
         );

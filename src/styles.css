@@ -1499,7 +1499,7 @@
     }
     .ios-table:not([data-m3-list]) tbody td::before {
       content: attr(data-label);
-      font-size: 10px;
+      font-size: 11px;
       font-weight: 500;
       letter-spacing: 0.06em;
       text-transform: uppercase;
@@ -1560,9 +1560,9 @@
     top: 0;
     z-index: 1;
     background: var(--card);
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 500 !important;
-    letter-spacing: 0.11em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: color-mix(in oklab, var(--muted-foreground) 90%, var(--foreground));
     padding: 12px 16px;
@@ -2680,7 +2680,7 @@ nav[aria-label="pagination"] :is(a, button),
 /* Columns size to their content (names, numbers and pills on one line); hidden columns keep the row narrow. */
 table[data-smart-list] { display: table !important; width: 100% !important; min-width: 0 !important; max-width: none !important; table-layout: auto !important; }
 [data-smart-list] :is(th, td) { min-width: 0 !important; max-width: none !important; width: auto !important; padding: 9px 10px !important; letter-spacing: 0 !important; }
-[data-smart-list] th { font-size: 10px; white-space: normal !important; }
+[data-smart-list] th { font-size: 11px; white-space: normal !important; }
 [data-smart-list] td { font-size: 12px; overflow-wrap: normal; word-break: normal; }
 [data-smart-list]:not([data-smart-stacked="true"]) td :where(.font-medium, .tabular-nums, time) { white-space: nowrap; }
 [data-smart-list] :is(th, td)[data-smart-secondary="true"] { display: none !important; }
@@ -2718,7 +2718,7 @@ table[data-smart-list][data-smart-stacked="true"] { display: block !important; }
 [data-smart-list][data-smart-stacked="true"] tbody { display: block; padding: 0; }
 [data-smart-list][data-smart-stacked="true"] tbody tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); border: 0; border-radius: 0; gap: 0; border-bottom: 1px solid var(--border); }
 [data-smart-list][data-smart-stacked="true"] tbody td:not([data-smart-secondary="true"]) { display: block !important; width: auto !important; }
-[data-smart-list][data-smart-stacked="true"] td::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 10px; color: var(--muted-foreground); }
+[data-smart-list][data-smart-stacked="true"] td::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 11px; color: var(--muted-foreground); }
 [data-smart-list][data-smart-stacked="true"] td[data-col="actions"],
 [data-smart-list][data-smart-stacked="true"] td[data-col="employee-actions"],
 [data-smart-list][data-smart-stacked="true"] td:last-child:has(button),
@@ -3364,7 +3364,7 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 .leaflet-tooltip.rmap-tip::before { border-top-color: var(--card); }
 .rmap-tip-card { width: 236px; padding: 12px 14px; font: 12px/1.35 var(--font-sans); }
 .rmap-tip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.rmap-tip-kind { border-radius: 9999px; padding: 2px 8px; font-size: 10.5px; font-weight: 600; color: #fff; }
+.rmap-tip-kind { border-radius: 9999px; padding: 2px 8px; font-size: 11px; font-weight: 600; color: #fff; }
 .rmap-tip-kind-field_officer { background: oklch(0.55 0.21 292); }
 .rmap-tip-kind-guard { background: oklch(0.6 0.15 158); }
 .rmap-tip-kind-staff { background: oklch(0.58 0.17 250); }

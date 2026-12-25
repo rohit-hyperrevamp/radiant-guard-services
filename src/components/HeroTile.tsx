@@ -50,7 +50,7 @@ export function HeroTile({
               {title}
             </h1>
             {chip && (
-              <span className="inline-flex items-center rounded-full bg-ink px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink-foreground">
+              <span className="inline-flex items-center rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-ink-foreground">
                 {chip}
               </span>
             )}

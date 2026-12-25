@@ -526,7 +526,7 @@ function CharterDialog({
                       </div>
                       <div className="flex shrink-0 items-center gap-3 text-sm tabular-nums">
                         <div className="text-right">
-                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
                             Committed
                           </div>
                           <div className="whitespace-nowrap font-semibold">
@@ -534,7 +534,7 @@ function CharterDialog({
                           </div>
                         </div>
                         <div className="text-right">
-                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
                             Actual MTD
                           </div>
                           <div

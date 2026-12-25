@@ -137,14 +137,14 @@ export function AdminEscalationRequestsCard() {
     <section className="rounded-2xl border border-border/60 bg-card/90 shadow-sm backdrop-blur-xl sm:rounded-3xl">
       <header className="flex items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
         <div className="min-w-0">
-          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">
+          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
             Escalation tracker
           </div>
           <h3 className="mt-0.5 font-display text-base font-bold tracking-tight text-foreground">
             Site visit requests
           </h3>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-1.5 text-[10px] font-bold">
+        <div className="flex flex-wrap items-center justify-end gap-1.5 text-[11px] font-bold">
           <span className="rounded-full bg-rose-500/10 px-2 py-0.5 text-rose-600 ring-1 ring-rose-500/20 dark:text-rose-300">
             {counts.pending} sent
           </span>
@@ -180,7 +180,7 @@ export function AdminEscalationRequestsCard() {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
                       className={cn(
-                        "inline-flex items-center rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider ring-1",
+                        "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ring-1",
                         priorityTone(r.priority),
                       )}
                     >
@@ -208,13 +208,13 @@ export function AdminEscalationRequestsCard() {
                   )}
                 </div>
                 {r.status === "cancelled" && (
-                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Cancelled
                   </span>
                 )}
               </div>
               <Timeline req={r} />
-              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[10.5px] text-muted-foreground">
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
                 <span>Sent {relTime(r.created_at)}</span>
                 <span>
                   {r.acknowledged_at ? `Ack ${relTime(r.acknowledged_at)}` : "Awaiting ack"}

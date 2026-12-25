@@ -584,10 +584,10 @@ function InsuranceRegisterPage() {
                       className={cn("h-3.5 w-3.5 transition-transform", locOpen && "rotate-90")}
                     />
                     <h2 className="truncate text-[13px] font-semibold">{node.location}</h2>
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
                       {node.esicCode}
                     </span>
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
                       {node.unitList.length} units
                     </span>
                   </div>
@@ -620,7 +620,7 @@ function InsuranceRegisterPage() {
                               <span className="truncate text-[12px] font-medium">{u.unit}</span>
                               <span
                                 className={cn(
-                                  "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                                  "rounded-full px-2 py-0.5 text-[11px] font-semibold",
                                   u.basis === "basic_da"
                                     ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                                     : "bg-primary/10 text-primary",
@@ -629,7 +629,7 @@ function InsuranceRegisterPage() {
                                 {BASIS_LABEL[u.basis]}
                               </span>
 
-                              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
+                              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
                                 {u.emps.length}
                               </span>
                             </div>
@@ -642,7 +642,7 @@ function InsuranceRegisterPage() {
                           {uOpen ? (
                             <table className="w-full text-[12px]">
                               <thead>
-                                <tr className="border-y border-border/60 text-[10px] uppercase tracking-wider text-muted-foreground">
+                                <tr className="border-y border-border/60 text-[11px] uppercase tracking-wider text-muted-foreground">
                                   <th className="px-3 py-2 pl-10 text-left font-semibold">
                                     Employee
                                   </th>
@@ -708,7 +708,7 @@ function InsuranceRegisterPage() {
                       className={cn("h-3.5 w-3.5 transition-transform", isOpen && "rotate-90")}
                     />
                     <h2 className="text-[13px] font-semibold">{g.unit}</h2>
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
                       {new Set(g.members.map((m) => m.candidateId)).size} employees
                     </span>
                   </div>
@@ -718,7 +718,7 @@ function InsuranceRegisterPage() {
                 {isOpen ? (
                   <table className="w-full text-[12px]">
                     <thead>
-                      <tr className="border-b border-border/60 text-[10px] uppercase tracking-wider text-muted-foreground">
+                      <tr className="border-b border-border/60 text-[11px] uppercase tracking-wider text-muted-foreground">
                         <th className="px-3 py-2 text-left font-semibold">Employee</th>
                         <th className="px-3 py-2 text-left font-semibold">Code</th>
                         <th className="px-3 py-2 text-left font-semibold">Date of joining</th>

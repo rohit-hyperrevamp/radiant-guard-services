@@ -102,12 +102,12 @@ export function MyLiveStatusCard() {
             <Smartphone className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">My device</div>
+            <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">My device</div>
             <h3 className="mt-0.5 text-base font-bold text-foreground">Live status</h3>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-400">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-400">
             <span className="relative flex h-1.5 w-1.5">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -131,12 +131,12 @@ export function MyLiveStatusCard() {
         <div className="flex min-h-[112px] flex-col items-start justify-between gap-2 rounded-2xl bg-secondary/50 p-3 ring-1 ring-inset ring-border/60">
           <div className="inline-flex items-center gap-1 text-muted-foreground">
             {snap.charging ? <BatteryCharging className="h-4 w-4" /> : <Battery className="h-4 w-4" />}
-            <span className="text-[10px] font-bold uppercase tracking-wider">Battery</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider">Battery</span>
           </div>
           <div className={cn("font-display text-lg font-medium tabular-nums leading-none", batTone)}>
             {bat == null ? "—" : `${bat}%`}
           </div>
-          <div className="text-[10px] font-semibold text-muted-foreground">
+          <div className="text-[11px] font-semibold text-muted-foreground">
             {snap.charging ? "Charging ⚡" : bat == null ? "Unavailable" : "On battery"}
           </div>
         </div>
@@ -144,12 +144,12 @@ export function MyLiveStatusCard() {
         <div className="flex min-h-[112px] flex-col items-start justify-between gap-2 rounded-2xl bg-secondary/50 p-3 ring-1 ring-inset ring-border/60">
           <div className="inline-flex items-center gap-1 text-muted-foreground">
             <NetIcon className="h-4 w-4" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">Network</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider">Network</span>
           </div>
           <div className="font-display text-lg font-medium leading-none text-foreground">
             {net ?? "—"}
           </div>
-          <div className="text-[10px] font-semibold text-muted-foreground">
+          <div className="text-[11px] font-semibold text-muted-foreground">
             {net === "Offline" ? "No connection" : "Online"}
           </div>
         </div>
@@ -157,12 +157,12 @@ export function MyLiveStatusCard() {
         <div className="flex min-h-[112px] flex-col items-start justify-between gap-2 rounded-2xl bg-secondary/50 p-3 ring-1 ring-inset ring-border/60">
           <div className="inline-flex items-center gap-1 text-muted-foreground">
             <MapPin className="h-4 w-4" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">GPS</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider">GPS</span>
           </div>
           <div className="font-display text-lg font-medium leading-none text-foreground">
             {snap.lat != null ? "Locked" : "—"}
           </div>
-          <div className="text-[10px] font-semibold text-muted-foreground">
+          <div className="text-[11px] font-semibold text-muted-foreground">
             {snap.accuracy != null ? `±${Math.round(snap.accuracy)}m` : snap.error ? "Denied" : "Locating…"}
           </div>
         </div>

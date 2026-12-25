@@ -38,7 +38,7 @@ export function CasesSummaryTile({ summary }: { summary: { total: number; open: 
     <Link
       to="/admin/cases"
       search={{ view: "upcoming" }}
-      className={`dashboard-summary-tile task-summary-tile group relative flex h-[124px] min-w-0 flex-col rounded-2xl border border-border/40 ${ACCENT_TILE_BG.indigo} p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:h-[172px] sm:rounded-[var(--r-outer)] sm:p-5`}
+      className={`@container dashboard-summary-tile task-summary-tile group relative flex h-full min-h-[124px] min-w-0 flex-col rounded-2xl border border-border/40 ${ACCENT_TILE_BG.indigo} p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:min-h-[172px] sm:rounded-[var(--r-outer)] sm:p-5`}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="dashboard-tile-title flex items-center gap-1.5 font-display text-[13px] font-medium text-foreground sm:text-[15px]">
@@ -50,13 +50,16 @@ export function CasesSummaryTile({ summary }: { summary: { total: number; open: 
         </span>
       </div>
       {summary?.next && (
-        <div className="mt-1 truncate text-[10px] text-muted-foreground sm:text-xs">
+        <div className="mt-1 truncate text-[11px] text-muted-foreground sm:text-xs">
           Next date: <span className="font-medium text-foreground">{summary.next.case_number}</span> · {summary.next.days === 0 ? "today" : summary.next.days === 1 ? "tomorrow" : `in ${summary.next.days} days`}
         </div>
       )}
-      <div className="mt-auto grid min-w-0 grid-cols-5 gap-x-1 gap-y-1 text-center">
+      <div className="mt-auto grid min-w-0 grid-cols-2 gap-x-3 pt-1 text-[11px] leading-[18px] text-muted-foreground @min-[17rem]:hidden">
+        {cells.map((c) => <span key={c.label} className="flex min-w-0 justify-between gap-1">{c.label}<b className="font-medium tabular-nums text-foreground">{c.v ?? 0}</b></span>)}
+      </div>
+      <div className="mt-auto hidden min-w-0 grid-cols-5 gap-x-1 gap-y-1 text-center @min-[17rem]:grid">
         {cells.map((c) => (
-          <TileNumber variant="label" key={c.label} className="text-[9px] leading-tight text-muted-foreground sm:text-[10px]">{c.label}</TileNumber>
+          <TileNumber variant="label" key={c.label} className="text-[11px] leading-tight text-muted-foreground">{c.label}</TileNumber>
         ))}
         {cells.map((c) => (
           <TileNumber key={c.label + "v"} className="font-display text-[15px] font-medium text-foreground sm:text-[19px]">{c.v ?? 0}</TileNumber>

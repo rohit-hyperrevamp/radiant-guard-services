@@ -26,7 +26,19 @@ export function TileNumber({
       if (!active || box.clientWidth === 0) return;
       const base = parseFloat(getComputedStyle(box).fontSize);
       content.style.setProperty("font-size", `${base}px`, "important");
+      content.style.whiteSpace = "";
+      content.style.width = "";
       const natural = content.getBoundingClientRect().width;
+      // A label is read: below 11px it goes onto two lines instead of shrinking (when its words fit).
+      if (variant === "label" && natural > box.clientWidth && (base * box.clientWidth) / natural < 11) {
+        content.style.setProperty("font-size", `${Math.min(base, 11)}px`, "important");
+        content.style.whiteSpace = "normal";
+        content.style.width = "100%";
+        if (content.scrollWidth <= box.clientWidth) return;
+        content.style.setProperty("font-size", `${base}px`, "important");
+        content.style.whiteSpace = "";
+        content.style.width = "";
+      }
       if (natural > box.clientWidth)
         content.style.setProperty(
           "font-size",
@@ -50,7 +62,7 @@ export function TileNumber({
       observer.disconnect();
       window.removeEventListener("resize", fit);
     };
-  }, [children]);
+  }, [children, variant]);
   return (
     <span
       ref={container}

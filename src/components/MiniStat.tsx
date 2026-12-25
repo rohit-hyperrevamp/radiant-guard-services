@@ -52,7 +52,7 @@ export function MiniStat({
             {label}
           </TileNumber>
           {(trend?.label || subtle) && (
-            <div className="mt-0.5 truncate text-[10px] text-muted-foreground sm:text-[11px]">
+            <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
               {trend?.label ?? subtle}
             </div>
           )}
@@ -60,7 +60,7 @@ export function MiniStat({
         {trend && (
           <span
             className={cn(
-              "shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset tabular-nums",
+              "shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset tabular-nums",
               trendTone,
             )}
           >

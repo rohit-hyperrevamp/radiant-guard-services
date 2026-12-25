@@ -530,7 +530,7 @@ function DeploymentCharterDialog({
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="truncate text-sm font-semibold">{r.unitName}</span>
-                          <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-600">
+                          <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-600">
                             Active
                           </span>
                         </div>
@@ -540,13 +540,13 @@ function DeploymentCharterDialog({
                       </div>
                       <div className="flex shrink-0 items-center gap-3 text-sm tabular-nums">
                         <div className="text-right">
-                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
                             Committed
                           </div>
                           <div className="font-semibold">{r.committed}</div>
                         </div>
                         <div className="text-right">
-                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
                             Actual
                           </div>
                           <div
@@ -574,7 +574,7 @@ function DeploymentCharterDialog({
                         ) : (
                           <table className="w-full text-sm">
                             <thead>
-                              <tr className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                              <tr className="text-[11px] uppercase tracking-wide text-muted-foreground">
                                 <th className="py-1 text-left font-medium">Designation</th>
                                 <th className="py-1 text-right font-medium">Committed</th>
                                 <th className="py-1 text-right font-medium">Actual</th>
@@ -664,7 +664,7 @@ function UnmappedGuardsDialog({
                       {g.role}
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-destructive">
+                  <span className="shrink-0 rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-destructive">
                     No unit
                   </span>
                 </li>

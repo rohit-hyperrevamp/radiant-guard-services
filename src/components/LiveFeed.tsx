@@ -73,7 +73,7 @@ export function LiveFeed({ className }: { className?: string }) {
             <div className="mt-0.5 flex items-center gap-1.5">
               <h3 className="text-lg font-normal leading-tight text-foreground">Activity</h3>
               {unread > 0 && (
-                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold text-destructive-foreground">
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-bold text-destructive-foreground">
                   {unread > 9 ? "9+" : unread}
                 </span>
               )}
@@ -137,7 +137,7 @@ export function LiveFeed({ className }: { className?: string }) {
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-2">
                 <div className={cn(
-                  "rounded-full px-2 py-0.5 text-[10px] font-medium",
+                  "rounded-full px-2 py-0.5 text-[11px] font-medium",
                   !featured.readAt ? "bg-accent text-accent-foreground" : "bg-card text-muted-foreground",
                 )}>
                   {featured.important ? "Important" : featured.readAt ? "Latest" : "New"}

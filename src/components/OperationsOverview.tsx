@@ -187,7 +187,7 @@ export function OperationsClientLocations({ data }: { data?: OperationsOverviewD
     <section className="rounded-[var(--r-card)] bg-card">
       <header className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-5">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">Client footprint</div>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Client footprint</div>
           <h3 className="mt-0.5 flex items-center gap-2 font-display text-[17px] font-medium text-foreground">
             <MapPinned className="h-4 w-4 text-muted-foreground" /> <span>Active sites by {mode}<CardInfo k="client_locations" /></span>
           </h3>
@@ -235,7 +235,7 @@ export function OperationsClientLocations({ data }: { data?: OperationsOverviewD
             </div>
             <div className="text-right">
               <div className="font-display text-lg font-bold tabular-nums text-foreground">{row.count}</div>
-              <div className="text-[9px] uppercase tracking-wider text-muted-foreground">sites</div>
+              <div className="text-[11px] uppercase tracking-wider text-muted-foreground">sites</div>
             </div>
             <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => setOpenGroup(row.label)}>
               View clients
@@ -292,13 +292,13 @@ export function VisitInsightTile({ kind, items }: { kind: "most" | "least"; item
           <div className="truncate whitespace-nowrap font-display text-[13px] font-medium text-foreground sm:text-[15px]">
             {most ? "Top 5 most visited" : "Bottom 5 least visited"}
           </div>
-          <div className="mt-0.5 truncate whitespace-nowrap text-[10px] text-muted-foreground sm:mt-1 sm:text-[11px]">This month · all field officers</div>
+          <div className="mt-0.5 truncate whitespace-nowrap text-[11px] text-muted-foreground sm:mt-1">This month · all field officers</div>
         </div>
         <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
       </div>
       <div className="mt-2 flex items-baseline gap-1.5">
         <span className="font-display whitespace-nowrap text-[26px] font-medium leading-none tabular-nums text-foreground sm:text-[40px]">{total}</span>
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">visits</span>
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">visits</span>
       </div>
       <ul className="mt-1 hidden space-y-1 sm:block">
         {items.slice(0, 5).map((item) => (
@@ -309,7 +309,7 @@ export function VisitInsightTile({ kind, items }: { kind: "most" | "least"; item
         ))}
         {items.length === 0 && <li className="text-[11px] text-muted-foreground">No visits recorded yet</li>}
       </ul>
-      <div className="mt-auto pt-2 text-[10px] font-semibold text-muted-foreground">
+      <div className="mt-auto pt-2 text-[11px] font-semibold text-muted-foreground">
         <Building2 className="mr-1 inline h-3 w-3" /> Open filtered list in Radar
       </div>
     </Link>

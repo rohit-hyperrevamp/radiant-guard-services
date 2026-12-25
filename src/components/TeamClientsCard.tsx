@@ -216,7 +216,7 @@ export function TeamClientsCard() {
                 </div>
                 <div className="shrink-0 text-right">
                   <div className="text-base font-semibold tabular-nums">{m.siteIds.length}</div>
-                  <div className="text-[10px] text-muted-foreground">clients</div>
+                  <div className="text-[11px] text-muted-foreground">clients</div>
                 </div>
               </button>
             );

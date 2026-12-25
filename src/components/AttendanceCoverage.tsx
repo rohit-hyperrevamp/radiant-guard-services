@@ -531,13 +531,13 @@ function AttendanceCharterDialog({
                       </div>
                       <div className="flex shrink-0 items-center gap-3 text-sm tabular-nums">
                         <div className="text-right">
-                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
                             Committed
                           </div>
                           <div className="font-semibold">{r.committed}</div>
                         </div>
                         <div className="text-right">
-                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
                             Present
                           </div>
                           <div
@@ -552,7 +552,7 @@ function AttendanceCharterDialog({
                           </div>
                         </div>
                         <div className="text-right">
-                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
                             Absent
                           </div>
                           <div
@@ -565,7 +565,7 @@ function AttendanceCharterDialog({
                           </div>
                         </div>
                         <div className="text-right">
-                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
                             Unmarked
                           </div>
                           <div
@@ -589,7 +589,7 @@ function AttendanceCharterDialog({
                         ) : (
                           <table className="w-full text-sm">
                             <thead>
-                              <tr className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                              <tr className="text-[11px] uppercase tracking-wide text-muted-foreground">
                                 <th className="py-1 text-left font-medium">Employee</th>
                                 <th className="py-1 text-left font-medium">Designation</th>
                                 <th className="py-1 text-right font-medium">ED</th>

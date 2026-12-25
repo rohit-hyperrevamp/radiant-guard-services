@@ -440,16 +440,16 @@ function LwfRegisterPage() {
                   <h2 className="text-[13px] font-semibold">{g.state}</h2>
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset",
+                      "rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset",
                       FREQ_TONE[g.frequency] ?? "bg-muted text-muted-foreground ring-border/60",
                     )}
                   >
                     {g.frequency}
                   </span>
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
                     {g.count} employees
                   </span>
-                  <span className="text-[10px] text-muted-foreground">
+                  <span className="text-[11px] text-muted-foreground">
                     Deducted in {g.monthsLabel} · EE {inr(g.rateEe)} + ER {inr(g.rateEr)}
                   </span>
                 </div>
@@ -460,7 +460,7 @@ function LwfRegisterPage() {
 
               <table className="w-full text-[12px]">
                 <thead>
-                  <tr className="border-b border-border/60 text-[10px] uppercase tracking-wider text-muted-foreground">
+                  <tr className="border-b border-border/60 text-[11px] uppercase tracking-wider text-muted-foreground">
                     <th className="px-3 py-2 text-left font-semibold">Client</th>
                     <th className="px-3 py-2 text-right font-semibold">Employees</th>
                     <th className="px-3 py-2 text-right font-semibold">Employee share</th>
@@ -512,7 +512,7 @@ function LwfRegisterPage() {
                                       <span className="block truncate text-[12px] font-medium">
                                         {r.name}
                                       </span>
-                                      <span className="block truncate text-[10px] text-muted-foreground">
+                                      <span className="block truncate text-[11px] text-muted-foreground">
                                         {r.code} · EE {inr(r.employee)} · ER {inr(r.employer)}
                                       </span>
                                     </span>

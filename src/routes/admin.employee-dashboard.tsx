@@ -1,3 +1,4 @@
+import { CardInfo } from "@/components/WhyHint";
 import { TileNumber } from "@/components/TileNumber";
 import { getReference, useReference } from "@/lib/reference-data";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -656,7 +657,7 @@ function EmployeeDashboard() {
         <div className="flex flex-col gap-3 sm:gap-4">
           <header className="flex min-w-0 flex-col gap-2 px-1 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-primary">
                 <ShieldCheck className="h-3.5 w-3.5" /> {roleLabel}
                 {me.employee_code && (
                   <span className="rounded-full bg-primary/10 px-2 py-1 text-primary">
@@ -689,12 +690,12 @@ function EmployeeDashboard() {
                   <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
                     <Building2 className="h-5 w-5" />
                   </span>
-                  <span className="rounded-full bg-background px-2.5 py-1 text-[10px] font-semibold text-foreground ring-1 ring-border">
+                  <span className="rounded-full bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground ring-1 ring-border">
                     {me.status || "Active"}
                   </span>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+                  <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">
                     Workplace
                   </div>
                   <h2 className="mt-1 text-lg font-bold text-foreground">
@@ -711,7 +712,7 @@ function EmployeeDashboard() {
                     ["Tenure", tenureYears == null ? "—" : `${tenureYears} yr${tenureYears === 1 ? "" : "s"}`],
                   ].map(([k, v]) => (
                     <div key={k} className="rounded-2xl bg-muted/60 p-3">
-                      <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">{k}</dt>
+                      <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">{k}</dt>
                       <dd className="mt-1 font-semibold tabular-nums text-foreground">{v}</dd>
                     </div>
                   ))}
@@ -752,7 +753,7 @@ function EmployeeDashboard() {
                 <CalendarDays className="h-5 w-5" />
               </span>
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
                   Today
                 </div>
                 <h2 className="text-base font-bold text-foreground">My duty</h2>
@@ -761,7 +762,7 @@ function EmployeeDashboard() {
             <dl className="grid grid-cols-2 gap-3 text-sm">
               {unit?.shift_start_time && (
               <div className="rounded-[var(--r-inner)] bg-[rgb(var(--tint-sky))] p-3">
-                <dt className="text-[10px] uppercase text-muted-foreground">Starts</dt>
+                <dt className="text-[11px] uppercase text-muted-foreground">Starts</dt>
                 <dd className="mt-1 font-semibold tabular-nums text-foreground">
                   {unit?.shift_start_time}
                 </dd>
@@ -769,20 +770,20 @@ function EmployeeDashboard() {
               )}
               {unit?.shift_end_time && (
               <div className="rounded-[var(--r-inner)] bg-[rgb(var(--tint-blue))] p-3">
-                <dt className="text-[10px] uppercase text-muted-foreground">Ends</dt>
+                <dt className="text-[11px] uppercase text-muted-foreground">Ends</dt>
                 <dd className="mt-1 font-semibold tabular-nums text-foreground">
                   {unit?.shift_end_time}
                 </dd>
               </div>
               )}
               <div className="rounded-[var(--r-inner)] bg-[rgb(var(--tint-emerald))] p-3">
-                <dt className="text-[10px] uppercase text-muted-foreground">Extra duty</dt>
+                <dt className="text-[11px] uppercase text-muted-foreground">Extra duty</dt>
                 <dd className="mt-1 font-semibold tabular-nums text-foreground">
                   {attStats.edDays} day{attStats.edDays === 1 ? "" : "s"}
                 </dd>
               </div>
               <div className="rounded-[var(--r-inner)] bg-[rgb(var(--tint-amber))] p-3">
-                <dt className="text-[10px] uppercase text-muted-foreground">Tenure</dt>
+                <dt className="text-[11px] uppercase text-muted-foreground">Tenure</dt>
                 <dd className="mt-1 font-semibold text-foreground">
                   {tenureYears == null ? "—" : `${tenureYears} yr${tenureYears === 1 ? "" : "s"}`}
                 </dd>
@@ -797,7 +798,7 @@ function EmployeeDashboard() {
                 <Building2 className="h-5 w-5" />
               </span>
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
                   Assignment
                 </div>
                 <h2 className="text-base font-bold text-foreground">My units</h2>
@@ -839,14 +840,14 @@ function EmployeeDashboard() {
                             </span>
                           </span>
                           {(designationByUnit[u.id] || u.code) && (
-                            <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
+                            <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
                               {[designationByUnit[u.id], u.code].filter(Boolean).join(" · ")}
                             </span>
                           )}
                         </span>
                         <span
                           className={cn(
-                            "shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold",
+                            "shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold",
                             isPrimary
                               ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                               : "bg-violet-500/10 text-violet-700 dark:text-violet-300",
@@ -873,7 +874,7 @@ function EmployeeDashboard() {
                 <UserRound className="h-5 w-5" />
               </span>
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
                   Reports to
                 </div>
                 <h2 className="text-base font-bold text-foreground">Reporting manager</h2>
@@ -920,7 +921,7 @@ function EmployeeDashboard() {
                 <Users className="h-5 w-5" />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
                   My unit
                 </div>
                 <h2 className="text-base font-bold text-foreground">Team</h2>
@@ -998,7 +999,7 @@ function SidePanel({
           <Icon className="h-3.5 w-3.5" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">
+          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
             {eyebrow}
           </div>
           <div className="font-display text-[15px] font-bold text-foreground leading-tight">
@@ -1006,7 +1007,7 @@ function SidePanel({
           </div>
         </div>
         {count > 0 && (
-          <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent/15 px-1.5 text-[10px] font-bold text-accent ring-1 ring-inset ring-accent/20">
+          <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent/15 px-1.5 text-[11px] font-bold text-accent ring-1 ring-inset ring-accent/20">
             {count}
           </span>
         )}
@@ -1103,7 +1104,7 @@ function HeroStat({
       <div className="flex items-start justify-between gap-2">
         <TileNumber
           variant="label"
-          className="dashboard-tile-title text-[9px] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
+          className="dashboard-tile-title text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground"
         >
           {label}
         </TileNumber>
@@ -1186,7 +1187,7 @@ function PastelTile({
           >
             {label}
           </TileNumber>
-          <div className="mt-0.5 line-clamp-1 text-[10px] text-foreground/60 sm:text-[11px]">
+          <div className="mt-0.5 line-clamp-1 text-[11px] text-foreground/60">
             {hint}
           </div>
         </div>
@@ -1201,7 +1202,7 @@ function PastelTile({
         <div className="flex flex-col items-end gap-1 sm:gap-1.5">
           {delta !== 0 && (
             <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${trendCls}`}
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${trendCls}`}
             >
               <TrendIcon className="h-3 w-3" />
               {delta > 0 ? "+" : ""}
@@ -1256,7 +1257,7 @@ function MonthHero({
     >
       <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[13px] font-medium text-white/70">This month · present</div>
+          <div className="text-[13px] font-medium text-white/70">This month · present<CardInfo k="my_month" /></div>
           <TileNumber className="mt-1 font-display text-[38px] font-medium leading-none text-white sm:text-[44px]">
             {present}
           </TileNumber>

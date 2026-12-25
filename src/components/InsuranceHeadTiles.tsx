@@ -131,7 +131,7 @@ export function InsuranceHeadTiles({ ym, scope = "posted", stacked = false }: { 
                   <p className="truncate text-sm leading-tight text-foreground">
                     {h.label}
                   </p>
-                  <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{h.full}</p>
+                  <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{h.full}</p>
                 </div>
                 <span
                   className={cn(
@@ -147,7 +147,7 @@ export function InsuranceHeadTiles({ ym, scope = "posted", stacked = false }: { 
                 {isError ? "Unavailable" : isLoading ? "—" : inr(t?.amount ?? 0)}
               </div>
 
-              <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+              <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                 <span className="truncate">
                   {isError
                     ? "Records could not be loaded"

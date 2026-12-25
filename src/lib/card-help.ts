@@ -421,6 +421,27 @@ export const CARD_HELP = {
     covers: "Active sites, right now.",
     fix: "For a site without an officer, map one in Employees.",
   },
+  my_visits: {
+    title: "My client visits",
+    shows: "Your hours and distance today, your client visits this month and the average rating clients gave.",
+    from: "Hours come from your log in and log out. Distance adds up the location points your phone sent, so a travel claim can differ a little.",
+    covers: "Only you. Hours and distance are for today, visits and rating from the 1st of this month.",
+    fix: "If distance stays at 0, turn location on and keep Radiant open while you travel.",
+  },
+  my_units: {
+    title: "My units",
+    shows: "The client sites you look after. Open one to see its team.",
+    from: "The sites HR mapped to you.",
+    covers: "Your sites only.",
+    fix: "If a site is missing or is not yours, ask HR to correct the mapping.",
+  },
+  my_month: {
+    title: "This month",
+    shows: "Your present days, extra duty, absent days and leave. The ring is present days out of all marked days.",
+    from: "The attendance marked for you on your site's sheet.",
+    covers: "Only you, for this month so far.",
+    fix: "If a day is wrong, tell your field officer or HR so they can correct the sheet.",
+  },
   org_tree: {
     title: "Organizational tree",
     shows: "Who reports to whom.",

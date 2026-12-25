@@ -111,7 +111,7 @@ function priorityBadge(p: FieldVisitRequestPriority) {
       : "bg-slate-500/15 text-slate-700 ring-1 ring-slate-500/30 dark:text-slate-300";
   const label = p === "emergency" ? "Emergency" : p === "high" ? "High" : "Normal";
   return (
-    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider", cls)}>
+    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider", cls)}>
       {label}
     </span>
   );
@@ -162,7 +162,7 @@ export function AdminFieldOfficerUnitsCard() {
     <section className="rounded-2xl border border-border/60 bg-card/90 shadow-sm backdrop-blur-xl sm:rounded-3xl">
       <header className="flex items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
         <div className="min-w-0">
-          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">
+          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
             Field officers &amp; units
           </div>
           <h3 className="mt-0.5 font-display text-base font-bold tracking-tight text-foreground">
@@ -205,7 +205,7 @@ export function AdminFieldOfficerUnitsCard() {
                   <div className="mt-0.5 text-[11px] text-muted-foreground">
                     {fo.employee_code ?? "—"} · {units.length} unit{units.length === 1 ? "" : "s"}
                     {openCount > 0 && (
-                      <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 ring-1 ring-rose-500/25 dark:text-rose-300">
+                      <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-1.5 py-0.5 text-[11px] font-bold text-rose-600 ring-1 ring-rose-500/25 dark:text-rose-300">
                         <AlertTriangle className="h-2.5 w-2.5" /> {openCount} open
                       </span>
                     )}
@@ -238,12 +238,12 @@ export function AdminFieldOfficerUnitsCard() {
                             {u.customer_name ? `${u.customer_name} — ` : ""}
                             {u.name}
                           </div>
-                          <div className="mt-0.5 truncate text-[10.5px] text-muted-foreground">
+                          <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
                             {u.code ?? "—"} · {u.billing_city ?? "—"}
                             {u.branch_name ? ` · ${u.branch_name}` : ""}
                           </div>
                           {openReq && (
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-muted-foreground">
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                               {priorityBadge(openReq.priority)}
                               <span className="font-semibold text-foreground/80">
                                 {statusLabel(openReq.status)}

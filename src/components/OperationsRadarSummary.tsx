@@ -307,7 +307,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
     <section className="@container rounded-[var(--r-card)] bg-card">
       <header className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-5">
         <div className="min-w-0">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             Radar
           </div>
           <h3 className="mt-0.5 font-display text-[17px] font-medium text-foreground">
@@ -337,7 +337,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
               size={48}
               segments={24}
             >
-              <span className="text-[10px] font-medium tabular-nums text-foreground">
+              <span className="text-[11px] font-medium tabular-nums text-foreground">
                 {totalsQ.data?.fo ? `${Math.round((100 * onDuty) / totalsQ.data.fo)}%` : "—"}
               </span>
             </SlitRing>

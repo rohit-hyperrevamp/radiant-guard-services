@@ -679,7 +679,9 @@ function TotalsPanel({ summary, title, driverName, kindOf, vehicleName, dayRows,
                     <td data-label="Expenses" className="py-1.5 text-right tabular-nums">{d.count}</td>
                     <td data-label="People" className="py-1.5 text-right tabular-nums">{d.people.size}</td>
                     <td data-label="Total" className="py-1.5 text-right font-medium tabular-nums">{rupees(d.total)}</td>
-                    <td data-label="Open" className="py-1.5 text-right"><ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" /></td>
+                    <td data-label="Open" data-col="actions" className="py-1.5 text-right">
+                      <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-[12px] text-accent" data-no-confirm="true" onClick={(e) => { e.stopPropagation(); onOpenDay(d.date); }}>View day<ChevronRight className="h-3.5 w-3.5" /></Button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -689,7 +691,7 @@ function TotalsPanel({ summary, title, driverName, kindOf, vehicleName, dayRows,
       ) : (
         <div className="max-h-64 overflow-y-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-[12px] text-muted-foreground"><th className="py-1.5 font-medium">{view === "driver" ? "Person" : "Vehicle"}</th><th className="py-1.5 text-right font-medium">Total</th><th className="py-1.5 text-right font-medium">To review</th><th className="py-1.5 text-right font-medium">Owed</th>{view === "driver" && <th className="py-1.5" aria-label="History" />}</tr></thead>
+            <thead><tr className="text-left text-[12px] text-muted-foreground"><th className="py-1.5 font-medium">{view === "driver" ? "Person" : "Vehicle"}</th><th className="py-1.5 text-right font-medium">Total</th><th className="py-1.5 text-right font-medium">Owed</th><th className="py-1.5 text-right font-medium">To review</th>{view === "driver" && <th className="py-1.5" aria-label="History" />}</tr></thead>
             <tbody>
               {groups.map((g) => (
                 <tr key={g.key} className={cn("border-t border-border", view === "driver" && "cursor-pointer hover:bg-secondary/60")} onClick={view === "driver" ? () => onOpenPerson(g.key) : undefined}>
@@ -697,9 +699,14 @@ function TotalsPanel({ summary, title, driverName, kindOf, vehicleName, dayRows,
                     {view === "driver" ? driverName(g.key) : vehicleName(g.key)} <span className="text-[12px] text-muted-foreground">· {view === "driver" ? `${kindOf(g.key)} · ` : ""}{g.count}</span>
                   </td>
                   <td data-label="Total" className="py-1.5 text-right tabular-nums">{rupees(g.total)}</td>
-                  <td data-label="To review" className="py-1.5 text-right tabular-nums">{g.toReview ? rupees(g.toReview) : "—"}</td>
                   <td data-label="Owed" className="py-1.5 text-right font-medium tabular-nums">{g.owed ? rupees(g.owed) : "—"}</td>
-                  {view === "driver" && <td data-label="History" className="py-1.5 pl-2 text-right"><span className="inline-flex items-center gap-0.5 text-[12px] text-accent">History<ChevronRight className="h-3.5 w-3.5" /></span></td>}
+                  <td data-label="To review" className="py-1.5 text-right tabular-nums">{g.toReview ? rupees(g.toReview) : "—"}</td>
+                  {view === "driver" && (
+                    // An action cell: on phones the row becomes a list item (name, total, owed) and a tap opens the history.
+                    <td data-label="History" data-col="actions" className="py-1.5 pl-2 text-right">
+                      <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-[12px] text-accent" data-no-confirm="true" onClick={(e) => { e.stopPropagation(); onOpenPerson(g.key); }}>View history<ChevronRight className="h-3.5 w-3.5" /></Button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

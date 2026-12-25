@@ -1,3 +1,4 @@
+import { CardInfo } from "@/components/WhyHint";
 import { useSecondaryPostings } from "@/lib/use-secondary-postings";
 import { istAddDays, istDate, pickSelfEmployee } from "@/lib/dashboard-base";
 import { fetchAllPages, fetchInChunks } from "@/lib/supabase-batch";
@@ -892,7 +893,7 @@ function FieldOfficerDashboard() {
                 <PackageCheck className="h-5 w-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">
                   Action required
                 </div>
                 <h2 className="mt-0.5 text-sm font-bold text-foreground sm:text-base">
@@ -916,7 +917,7 @@ function FieldOfficerDashboard() {
         <section className="min-w-0">
           <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+              <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">
                 Overview
               </div>
               <h2 className="mt-1 text-xl font-bold text-foreground">My workspace</h2>
@@ -985,7 +986,7 @@ function FieldOfficerDashboard() {
                 <Building2 className="h-5 w-5" />
               </span>
               <div className="min-w-0">
-                <h2 className="truncate text-base font-bold text-foreground">My units</h2>
+                <h2 className="text-base font-bold text-foreground">My units<CardInfo k="my_units" /></h2>
                 <p className="text-[11px] text-muted-foreground">Open a unit to view its team</p>
               </div>
             </div>
@@ -1223,10 +1224,10 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
     <section>
       <div className="mb-2 flex items-end justify-between gap-3">
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+          <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">
             Field work
           </div>
-          <h2 className="mt-1 font-display text-lg font-bold text-foreground">My client visits</h2>
+          <h2 className="mt-1 font-display text-lg font-bold text-foreground">My client visits<CardInfo k="my_visits" /></h2>
         </div>
         <Link
           to="/admin/field-sense"
@@ -1283,13 +1284,13 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
       {completedTodayVisits.length > 0 && (
         <div className="mb-3 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
           <div className="flex items-center justify-between border-b border-border/50 px-3 py-2.5">
-            <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+            <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
               Today's visit history
             </div>
             <Link
               to="/admin/field-sense"
               search={{ range: "today" }}
-              className="text-[10px] font-semibold text-primary hover:underline"
+              className="text-[11px] font-semibold text-primary hover:underline"
             >
               View in Radar
             </Link>
@@ -1325,7 +1326,7 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
                       <Clock className="h-3 w-3 shrink-0 text-muted-foreground" />
                       {formatVisitTime(visit.check_in_at)} → {formatVisitTime(visit.check_out_at)}
                     </div>
-                    <div className="text-[10px] text-muted-foreground">
+                    <div className="text-[11px] text-muted-foreground">
                       {visitDuration(visit.check_in_at, visit.check_out_at)}
                     </div>
                   </div>
@@ -1361,7 +1362,7 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
                           ★
                         </span>
                       ))}
-                      <span className="ml-1 text-[10px] font-semibold text-muted-foreground">
+                      <span className="ml-1 text-[11px] font-semibold text-muted-foreground">
                         {visit.customer_rating}/5
                       </span>
                     </div>
@@ -1385,7 +1386,7 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
           search={{ range: "today" }}
           className="rounded-xl border border-border/60 bg-card px-3 py-2.5 shadow-sm ring-1 ring-sky-200/50 dark:ring-sky-400/15"
         >
-          <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+          <div className="text-[11px] font-bold uppercase tracking-[0.04em] text-muted-foreground">
             Hours today
           </div>
           <div className="mt-1 font-display text-base font-bold tabular-nums leading-none text-foreground sm:text-lg">
@@ -1397,7 +1398,7 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
           search={{ range: "today" }}
           className="rounded-xl border border-border/60 bg-card px-3 py-2.5 shadow-sm ring-1 ring-violet-200/50 dark:ring-violet-400/15"
         >
-          <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+          <div className="text-[11px] font-bold uppercase tracking-[0.04em] text-muted-foreground">
             Km today
           </div>
           <div className="mt-1 font-display text-base font-bold tabular-nums leading-none text-foreground sm:text-lg">
@@ -1408,7 +1409,7 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
           {...monthLink}
           className="rounded-xl border border-border/60 bg-card px-3 py-2.5 shadow-sm ring-1 ring-emerald-200/50 dark:ring-emerald-400/15"
         >
-          <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+          <div className="text-[11px] font-bold uppercase tracking-[0.04em] text-muted-foreground">
             Visits (mo)
           </div>
           <div className="mt-1 font-display text-base font-bold tabular-nums leading-none text-foreground sm:text-lg">
@@ -1419,14 +1420,14 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
           {...monthLink}
           className="rounded-xl border border-border/60 bg-card px-3 py-2.5 shadow-sm ring-1 ring-amber-200/50 dark:ring-amber-400/15"
         >
-          <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+          <div className="text-[11px] font-bold uppercase tracking-[0.04em] text-muted-foreground">
             Rating (mo)
           </div>
           <div className="mt-1 inline-flex items-baseline gap-1 font-display text-base font-bold tabular-nums leading-none text-foreground sm:text-lg">
             {rated.length ? avgRating.toFixed(1) : "—"}
             {rated.length ? <span className="text-amber-500">★</span> : null}
             {rated.length ? (
-              <span className="text-[9px] font-medium text-muted-foreground">·{rated.length}</span>
+              <span className="text-[11px] font-medium text-muted-foreground">·{rated.length}</span>
             ) : null}
           </div>
         </Link>
@@ -1438,7 +1439,7 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
 function StatBar({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="min-w-0 rounded-lg bg-secondary/60 px-2 py-2 text-center sm:rounded-xl sm:px-3 sm:py-3">
-      <div className="truncate text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground sm:text-[10px]">
+      <div className="truncate text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
         {label}
       </div>
       <TileNumber className="mt-0.5 font-display text-base font-bold tabular-nums leading-tight text-foreground sm:text-2xl">
@@ -1491,7 +1492,7 @@ function HeroStat({
         <TileNumber className="text-lg font-bold tabular-nums leading-none text-foreground sm:text-3xl">
           {value}
         </TileNumber>
-        {badge && <span className="shrink-0 text-[10px] text-muted-foreground">{badge}</span>}
+        {badge && <span className="shrink-0 text-[11px] text-muted-foreground">{badge}</span>}
       </div>
       {!badge ? (
         <ArrowUpRight className="absolute right-4 top-4 h-4 w-4 text-primary opacity-0 transition group-hover:opacity-100" />
@@ -1562,7 +1563,7 @@ function PastelTile({
           >
             {label}
           </TileNumber>
-          <div className="mt-1 line-clamp-1 text-[10px] text-muted-foreground sm:text-[11px]">
+          <div className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">
             {hint}
           </div>
         </div>
@@ -1577,7 +1578,7 @@ function PastelTile({
         <div className="flex flex-col items-end gap-1 sm:gap-1.5">
           {delta !== 0 && (
             <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${trendCls}`}
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${trendCls}`}
             >
               <TrendIcon className="h-3 w-3" />
               {delta > 0 ? "+" : ""}
@@ -1623,7 +1624,7 @@ function UnitRow({ unit, allUnits }: { unit: UnitNode; allUnits: UnitNode[] }) {
             <div className="flex items-center gap-1.5 truncate text-[13px] font-semibold">
               {unit.name}
               {unit.is_primary && (
-                <span className="inline-flex rounded-full bg-emerald-500/15 dark:bg-emerald-400/20 px-1.5 py-0 text-[9px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                <span className="inline-flex rounded-full bg-emerald-500/15 dark:bg-emerald-400/20 px-1.5 py-0 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
                   Primary
                 </span>
               )}
@@ -1633,7 +1634,7 @@ function UnitRow({ unit, allUnits }: { unit: UnitNode; allUnits: UnitNode[] }) {
             </div>
           </div>
         </div>
-        <span className="shrink-0 rounded-full bg-secondary/70 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
+        <span className="shrink-0 rounded-full bg-secondary/70 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
           {total} team
         </span>
       </button>
@@ -1641,7 +1642,7 @@ function UnitRow({ unit, allUnits }: { unit: UnitNode; allUnits: UnitNode[] }) {
         <div className="space-y-2.5 border-t border-border/40 bg-secondary/20 px-3.5 py-3 sm:px-4">
           {unit.co_field_officers.length > 0 && (
             <div className="rounded-lg border border-sky-500/20 bg-sky-500/5 px-2.5 py-1.5">
-              <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+              <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300">
                 <UserCog className="h-3 w-3" /> Also on this unit ({unit.co_field_officers.length})
               </div>
               <ul className="space-y-0.5">
@@ -1649,7 +1650,7 @@ function UnitRow({ unit, allUnits }: { unit: UnitNode; allUnits: UnitNode[] }) {
                   <li key={f.id} className="flex items-center gap-2 text-[12px]">
                     <span className="font-medium text-foreground">{f.full_name}</span>
                     {f.employee_code && (
-                      <span className="font-mono text-[10px] text-muted-foreground">
+                      <span className="font-mono text-[11px] text-muted-foreground">
                         {f.employee_code}
                       </span>
                     )}
@@ -2015,7 +2016,7 @@ function ManageGuardUnitsDialog({
                           <button
                             type="button"
                             onClick={() => setPrimaryId(u.id)}
-                            className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] transition ${
+                            className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] transition ${
                               isPrimary
                                 ? "bg-emerald-600 text-white"
                                 : "bg-secondary text-muted-foreground ring-1 ring-border hover:bg-secondary/70"
@@ -2024,13 +2025,13 @@ function ManageGuardUnitsDialog({
                             {isPrimary ? "Primary unit" : "Set as primary"}
                           </button>
                           {!isPrimary && (
-                            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-violet-700 dark:text-violet-300">
+                            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-violet-700 dark:text-violet-300">
                               Reliever · ED only
                             </span>
                           )}
                         </div>
                         <div>
-                          <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+                          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
                             Designation at this unit{" "}
                             {isPrimary ? "(drives salary & attendance)" : "(ED billing rate)"}
                           </p>

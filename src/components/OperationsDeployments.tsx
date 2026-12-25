@@ -212,7 +212,7 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
       <header className="space-y-3 border-b border-border/50 px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
               Deployments
             </div>
             <h3 className="mt-0.5 font-display text-[17px] font-medium text-foreground">
@@ -258,7 +258,7 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
                     : undefined
                 }
               >
-                <span className="text-[10px] font-medium tabular-nums text-foreground">
+                <span className="text-[11px] font-medium tabular-nums text-foreground">
                   {totalUnits ? `${Math.round((100 * (totalUnits - unassigned)) / totalUnits)}%` : "—"}
                 </span>
               </SlitRing>

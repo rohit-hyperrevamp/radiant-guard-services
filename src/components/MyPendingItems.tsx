@@ -136,7 +136,7 @@ export function MyPendingItems({ className }: { className?: string }) {
                 <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   <Icon className="h-3.5 w-3.5" />
                   <span className="truncate">{g.label}</span>
-                  <span className={cn("rounded-full px-1.5 py-px text-[10px] normal-case", g.high > 0 ? "bg-destructive/10 text-destructive" : "bg-muted")}>{g.total}</span>
+                  <span className={cn("rounded-full px-1.5 py-px text-[11px] normal-case", g.high > 0 ? "bg-destructive/10 text-destructive" : "bg-muted")}>{g.total}</span>
                 </div>
                 <ul className="space-y-0.5">
                   {shown.map((i) => {
