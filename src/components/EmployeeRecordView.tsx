@@ -9,9 +9,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmployeeAvatar } from "@/components/EmployeeAvatar";
 import { SensitiveValue } from "@/components/SensitiveValue";
+import { EmployeeDocuments } from "@/components/EmployeeDocuments";
+import { Fact, FactGroup } from "@/components/RecordFacts";
 import { AssetsHeld } from "@/components/assets/AssetsHeld";
 import { EmployeeHeldPay } from "@/components/HeldPay";
 import { EmployeeOwedToUs } from "@/components/OwedToUs";
+import { personCode } from "@/lib/employee-files";
 import type { SensitiveField } from "@/lib/sensitive";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +33,8 @@ const COLUMNS = [
   "permanent_pincode", "rejection_reason", "assigned_asset_ids", "created_by",
   "medical_certificate_no", "medical_certificate_date", "medical_certificate_valid_till",
   "police_verification_no", "police_verification_date", "police_verification_valid_till",
+  "aadhaar_image_url", "aadhaar_back_image_url", "pan_image_url", "signature_url", "esic_card_url",
+  "documents", "identification_proofs",
 ].join(",");
 
 export type EmployeeViewRecord = Record<string, unknown> & {
@@ -46,6 +51,101 @@ const fmtDate = (v: unknown) => {
 const humanRole = (k: unknown) => String(k ?? "").replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
 const joinAddr = (r: Record<string, unknown>, p: "present" | "permanent") =>
   [`${p}_address1`, `${p}_address2`, `${p}_city`, `${p}_state`, `${p}_pincode`].map((k) => r[k]).filter(Boolean).join(", ");
+
+const capital = (v: unknown) => { const t = String(v ?? "").trim(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
+
+function useEmployeeRecord(candidateId: string | null) {
+  return useQuery({
+    queryKey: ["employee-record-view", candidateId],
+    enabled: !!candidateId,
+    queryFn: async () => {
+      const { data, error } = await db.from("candidates").select(COLUMNS).eq("id", candidateId).maybeSingle();
+      if (error) throw error;
+      const r = data as EmployeeViewRecord | null;
+      if (!r) return null;
+      const [unit, desig, dept, mgr] = await Promise.all([
+        r.unit_id ? db.from("units").select("name,code").eq("id", r.unit_id).maybeSingle() : null,
+        r.designation_id ? db.from("designations").select("name").eq("id", r.designation_id).maybeSingle() : null,
+        r.department_id ? db.from("departments").select("name").eq("id", r.department_id).maybeSingle() : null,
+        r.reports_to ? db.from("candidates").select("full_name,employee_code").eq("id", r.reports_to).maybeSingle() : null,
+      ]);
+      return {
+        record: r,
+        unit: unit?.data ? `${unit.data.name}${unit.data.code ? ` (${unit.data.code})` : ""}` : "",
+        designation: (desig?.data?.name as string) ?? "",
+        department: (dept?.data?.name as string) ?? "",
+        manager: mgr?.data ? `${mgr.data.full_name}${mgr.data.employee_code ? ` (${mgr.data.employee_code})` : ""}` : "",
+      };
+    },
+  });
+}
+
+type EmployeeRecordData = NonNullable<ReturnType<typeof useEmployeeRecord>["data"]>;
+
+/** The whole read-only record: facts, uploaded documents and what the person holds. */
+function EmployeeRecordFacts({ data }: { data: EmployeeRecordData }) {
+  const r = data.record;
+  const subject = { kind: "employee" as const, id: r.id, name: r.full_name };
+  const compliance = (r.compliance ?? {}) as Record<string, unknown>;
+  const text = (label: string, value: unknown) => ({ label, node: value ? String(value) : "" });
+  const docLine = (no: unknown, on: unknown, till: unknown) => [
+    no ? `No. ${String(no)}` : "", on ? `dated ${fmtDate(on as string)}` : "", till ? `valid till ${fmtDate(till as string)}` : "",
+  ].filter(Boolean).join(" · ");
+  const hidden = (label: string, field: SensitiveField, value: unknown) => ({
+    label,
+    node: value ? <SensitiveValue field={field} value={value} subject={subject} context="employee view" /> : "",
+  });
+  const sections: { title: string; rows: { label: string; node: React.ReactNode }[] }[] = [
+    { title: "Work", rows: [
+      text("Role", humanRole(r.role_key)), text("Designation", data.designation), text("Department", data.department),
+      text("Client / site", data.unit), text("Reports to", data.manager),
+      text("Joining date", fmtDate(r.preferred_joining_date)), text("Type", r.non_billable ? "Internal staff (non-billable)" : "Client site (billable)"),
+    ] },
+    { title: "Personal & contact", rows: [
+      text("Mobile", r.mobile), text("Email", r.email), hidden("Date of birth", "date_of_birth", r.date_of_birth),
+      text("Gender", capital(r.gender)), text("Marital status", capital(r.marital_status)),
+      text("Emergency contact", [r.emergency_contact_name, r.emergency_contact_relation, r.emergency_contact_mobile].filter(Boolean).join(" · ")),
+    ] },
+    { title: "Identity & statutory", rows: [
+      hidden("Aadhaar", "aadhaar_number", r.aadhaar_number), hidden("PAN", "pan_number", r.pan_number),
+      hidden("UAN", "uan", compliance.uan), hidden("ESIC number", "esic_number", compliance.esic_number),
+      text("Medical certificate", docLine(r.medical_certificate_no, r.medical_certificate_date, r.medical_certificate_valid_till)),
+      text("Police verification", docLine(r.police_verification_no, r.police_verification_date, r.police_verification_valid_till)),
+    ] },
+    { title: "Bank", rows: [
+      text("Account holder", r.bank_account_holder), text("Bank", [r.bank_name, r.bank_branch].filter(Boolean).join(" · ")),
+      hidden("Account number", "bank_account_number", r.bank_account_number), hidden("IFSC", "bank_ifsc", r.bank_ifsc),
+      text("Account type", capital(r.bank_account_type)),
+    ] },
+    { title: "Address", rows: [text("Present", joinAddr(r, "present")), text("Permanent", joinAddr(r, "permanent"))] },
+  ];
+
+  return (
+    <div className="space-y-5">
+      {sections.map((s) => {
+        const rows = s.rows.filter((x) => x.node !== "" && x.node !== null && x.node !== undefined);
+        if (!rows.length) return null;
+        return (
+          <FactGroup key={s.title} title={s.title}>
+            {rows.map((x) => <Fact key={x.label} label={x.label} className={s.title === "Address" ? "col-span-2" : undefined}>{x.node}</Fact>)}
+          </FactGroup>
+        );
+      })}
+      <EmployeeDocuments record={r} />
+      <AssetsHeld candidateId={r.id} className="rounded-xl border-border/60 p-3" />
+      <EmployeeHeldPay candidateId={r.id} className="border-border/60" />
+      <EmployeeOwedToUs candidateId={r.id} className="border-border/60" />
+    </div>
+  );
+}
+
+/** The same record inside a page (full profile → Overview). */
+export function EmployeeOverview({ candidateId }: { candidateId: string }) {
+  const q = useEmployeeRecord(candidateId);
+  if (q.isLoading) return <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>;
+  if (!q.data) return <p className="py-8 text-center text-sm text-muted-foreground">These details could not be loaded. Please open the page again.</p>;
+  return <EmployeeRecordFacts data={q.data} />;
+}
 
 /**
  * Read-only employee / joiner view. Opened by every "View", eye and approval link; editing
@@ -74,121 +174,45 @@ export function EmployeeRecordView({
 }) {
   const [sendingBack, setSendingBack] = useState(false);
   const [reason, setReason] = useState("");
-  const q = useQuery({
-    queryKey: ["employee-record-view", candidateId],
-    enabled: !!candidateId,
-    queryFn: async () => {
-      const { data, error } = await db.from("candidates").select(COLUMNS).eq("id", candidateId).maybeSingle();
-      if (error) throw error;
-      const r = data as EmployeeViewRecord | null;
-      if (!r) return null;
-      const [unit, desig, dept, mgr] = await Promise.all([
-        r.unit_id ? db.from("units").select("name,code").eq("id", r.unit_id).maybeSingle() : null,
-        r.designation_id ? db.from("designations").select("name").eq("id", r.designation_id).maybeSingle() : null,
-        r.department_id ? db.from("departments").select("name").eq("id", r.department_id).maybeSingle() : null,
-        r.reports_to ? db.from("candidates").select("full_name,employee_code").eq("id", r.reports_to).maybeSingle() : null,
-      ]);
-      return {
-        record: r,
-        unit: unit?.data ? `${unit.data.name}${unit.data.code ? ` (${unit.data.code})` : ""}` : "",
-        designation: (desig?.data?.name as string) ?? "",
-        department: (dept?.data?.name as string) ?? "",
-        manager: mgr?.data ? `${mgr.data.full_name}${mgr.data.employee_code ? ` (${mgr.data.employee_code})` : ""}` : "",
-      };
-    },
-  });
+  const q = useEmployeeRecord(candidateId);
 
   const r = q.data?.record;
-  const subject = r ? { kind: "employee" as const, id: r.id, name: r.full_name } : undefined;
-  const compliance = (r?.compliance ?? {}) as Record<string, unknown>;
+  const code = personCode((r ?? {}) as Record<string, unknown>);
   const canDecide = !!r && !!review && r.status === "pending" && review.canDecide(r);
   const close = () => { setSendingBack(false); setReason(""); onClose(); };
 
-  const text = (label: string, value: unknown) => ({ label, node: value ? String(value) : "" });
-  const docLine = (no: unknown, on: unknown, till: unknown) => [
-    no ? `No. ${String(no)}` : "", on ? `dated ${fmtDate(on as string)}` : "", till ? `valid till ${fmtDate(till as string)}` : "",
-  ].filter(Boolean).join(" · ");
-  const hidden = (label: string, field: SensitiveField, value: unknown) => ({
-    label,
-    node: value ? <SensitiveValue field={field} value={value} subject={subject} context="employee view" /> : "",
-  });
-  const sections: { title: string; rows: { label: string; node: React.ReactNode }[] }[] = r ? [
-    { title: "Work", rows: [
-      text("Role", humanRole(r.role_key)), text("Designation", q.data?.designation), text("Department", q.data?.department),
-      text("Client / site", q.data?.unit), text("Reports to", q.data?.manager),
-      text("Joining date", fmtDate(r.preferred_joining_date)), text("Type", r.non_billable ? "Internal staff (non-billable)" : "Client site (billable)"),
-    ] },
-    { title: "Personal & contact", rows: [
-      text("Mobile", r.mobile), text("Email", r.email), hidden("Date of birth", "date_of_birth", r.date_of_birth),
-      text("Gender", r.gender), text("Marital status", r.marital_status),
-      text("Emergency contact", [r.emergency_contact_name, r.emergency_contact_relation, r.emergency_contact_mobile].filter(Boolean).join(" · ")),
-    ] },
-    { title: "Identity & statutory", rows: [
-      hidden("Aadhaar", "aadhaar_number", r.aadhaar_number), hidden("PAN", "pan_number", r.pan_number),
-      hidden("UAN", "uan", compliance.uan), hidden("ESIC number", "esic_number", compliance.esic_number),
-      text("Medical certificate", docLine(r.medical_certificate_no, r.medical_certificate_date, r.medical_certificate_valid_till)),
-      text("Police verification", docLine(r.police_verification_no, r.police_verification_date, r.police_verification_valid_till)),
-    ] },
-    { title: "Bank", rows: [
-      text("Account holder", r.bank_account_holder), text("Bank", [r.bank_name, r.bank_branch].filter(Boolean).join(" · ")),
-      hidden("Account number", "bank_account_number", r.bank_account_number), hidden("IFSC", "bank_ifsc", r.bank_ifsc),
-      text("Account type", r.bank_account_type),
-    ] },
-    { title: "Address", rows: [text("Present", joinAddr(r, "present")), text("Permanent", joinAddr(r, "permanent"))] },
-  ] : [];
-
   return (
     <Dialog open={!!candidateId} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="dialog-responsive max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        {/* Keep the title clear of the close button (top-right) at every width. */}
-        <DialogHeader className="min-w-0 pr-12 sm:pr-12">
-          <DialogTitle className="break-words">{canDecide ? "Review new joiner" : "Employee details"}</DialogTitle>
-          <DialogDescription>
-            {canDecide
-              ? "Read-only. Check the details, then approve or send back with a reason."
-              : "Read-only view. Hidden details (Aadhaar, PAN, bank, UAN, ESIC, date of birth) stay masked — use the eye."}
-          </DialogDescription>
+      <DialogContent data-record-view="" className="gap-0">
+        <DialogHeader className="sticky top-0 z-10 space-y-0 border-b border-border/70 bg-card px-5 py-4 pr-16 text-left sm:px-6 sm:pr-16">
+          <div className="flex min-w-0 items-center gap-3">
+            {r ? <EmployeeAvatar id={r.id} photoUrl={r.photo_url as string | null} thumbUrl={r.photo_thumb_url as string | null} className="h-12 w-12 shrink-0" fallbackToPhoto /> : null}
+            <div className="min-w-0 flex-1">
+              <DialogTitle className="flex min-w-0 items-center gap-2 text-lg leading-tight">
+                <span className="truncate">{r ? r.full_name || "Unnamed" : "Employee details"}</span>
+                {r ? <Badge variant="secondary" className="shrink-0 capitalize">{r.status === "approved" ? "active" : r.status ?? "—"}</Badge> : null}
+              </DialogTitle>
+              <DialogDescription className="mt-0.5 truncate text-xs">
+                {r ? [code.code ? `${code.label} ${code.code}` : "", q.data?.designation, q.data?.unit].filter(Boolean).join(" · ") : "Read-only view"}
+              </DialogDescription>
+            </div>
+          </div>
         </DialogHeader>
 
+        <div className="min-w-0 px-5 py-4 sm:px-6">
+        {canDecide ? <p className="mb-4 text-sm text-muted-foreground">New joiner waiting for you. Check the details and documents, then approve or send back with a reason.</p> : null}
         {q.isLoading ? (
           <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
         ) : !r ? (
           <p className="py-8 text-center text-sm text-muted-foreground">This record was not found, or you don't have access to it.</p>
         ) : (
           <div className="space-y-3">
-            <div className="flex items-center gap-3 rounded-xl border border-border/60 bg-muted/40 p-3">
-              <EmployeeAvatar id={r.id} photoUrl={r.photo_url as string | null} thumbUrl={r.photo_thumb_url as string | null} className="h-12 w-12" fallbackToPhoto />
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-display text-base font-semibold text-foreground">{r.full_name || "Unnamed"}</div>
-                <div className="font-mono text-[11px] text-muted-foreground">{String(r.employee_code || r.candidate_code || "—")}</div>
-              </div>
-              <Badge variant="secondary" className="max-w-[40%] shrink-0 truncate capitalize">{r.status === "approved" ? "active" : r.status ?? "—"}</Badge>
-            </div>
             {r.status === "rejected" && r.rejection_reason ? (
               <div className="flex items-start gap-2 rounded-lg bg-destructive/10 p-2 text-sm text-destructive">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Sent back: {String(r.rejection_reason)}
               </div>
             ) : null}
-            {sections.map((s) => {
-              const rows = s.rows.filter((x) => x.node !== "" && x.node !== null && x.node !== undefined);
-              if (!rows.length) return null;
-              return (
-                <section key={s.title} className="rounded-xl border border-border/60 px-3 py-2">
-                  <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{s.title}</h3>
-                  <dl className="divide-y divide-border/50">
-                    {rows.map((x) => (
-                      <div key={x.label} className="flex items-start justify-between gap-3 py-1.5">
-                        <dt className="shrink-0 text-xs text-muted-foreground">{x.label}</dt>
-                        <dd className="min-w-0 break-words text-right text-sm font-medium text-foreground">{x.node}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </section>
-              );
-            })}
-            <AssetsHeld candidateId={r.id} className="rounded-xl border-border/60 p-3" />
-            <EmployeeHeldPay candidateId={r.id} className="border-border/60" />
-            <EmployeeOwedToUs candidateId={r.id} className="border-border/60" />
+            {q.data ? <EmployeeRecordFacts data={q.data} /> : null}
             {sendingBack && (
               <div className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
                 <div className="text-sm font-medium">What needs to change?</div>
@@ -199,7 +223,9 @@ export function EmployeeRecordView({
           </div>
         )}
 
-        <DialogFooter className="flex-wrap gap-2">
+        </div>
+
+        <DialogFooter className="sticky bottom-0 z-10 flex-wrap gap-2 border-t border-border/70 bg-card px-5 py-3 sm:px-6">
           <Button variant="outline" onClick={close} data-no-confirm="true">Close</Button>
           {r && (
             <Button variant="ghost" asChild className="gap-1">

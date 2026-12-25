@@ -2859,6 +2859,16 @@ html body [data-slot="button"][data-size="icon"]:not([role="switch"]):not([role=
 html body :is(td, .list-row, [data-col="actions"], .directory-actions, [data-smart-list]) :is(button, a)[data-icon-only="true"]:hover,
 html body [data-slot="button"][data-size="icon"]:hover { background: var(--row-action, var(--action-view)) !important; filter: brightness(0.9); }
 
+/* Quiet row icons (data-no-pill) are full circles too: a tight last column used to squeeze them to 15 x 32. */
+html body :is(td, .list-row, [data-col="actions"], [data-col="employee-actions"], .row-actions) :is(button, a)[data-slot="button"][data-icon-only="true"][data-no-pill] {
+  flex: 0 0 auto !important;
+  width: 32px !important; min-width: 32px !important;
+  height: 32px !important; min-height: 32px !important;
+  padding: 0 !important;
+  border-radius: 9999px !important;
+}
+html body :is(td, .list-row, [data-col="actions"], [data-col="employee-actions"], .row-actions) :is(button, a)[data-slot="button"][data-icon-only="true"][data-no-pill]:hover svg { color: oklch(1 0 0) !important; }
+
 /* Digital compliance paper roles are independent of the application theme. */
 :root { --document-paper: #fff; --document-ink: #000; --document-edit: rgb(37 99 235 / .07); --document-selected: rgb(37 99 235 / .2); }
 .compliance-digital-sheet { display: block; flex: none; overflow: hidden; background: var(--document-paper); }

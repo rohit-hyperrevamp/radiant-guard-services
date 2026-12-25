@@ -7,6 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { SensitiveInput, SensitiveValue } from "@/components/SensitiveValue";
+import { openEmployeeFile } from "@/components/EmployeeDocuments";
+import { fileKind } from "@/lib/employee-files";
 import {
   Select,
   SelectContent,
@@ -905,7 +907,7 @@ export function IdentificationSection({ form, set, setSection, hideWeapon = fals
         {uploaded.map((u) => (
           <div key={u.label} className="rounded-md border p-3 text-center">
             {u.url ? (
-              <a href={u.url} target="_blank" rel="noreferrer" className="block">
+              <a href={u.url} target="_blank" rel="noreferrer" className="block" onClick={(e) => { e.preventDefault(); openEmployeeFile(u.label, u.url, fileKind(u.url)); }}>
                 <img src={u.url} alt={u.label} className="mx-auto h-24 w-full rounded object-contain" />
               </a>
             ) : (

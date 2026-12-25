@@ -4673,7 +4673,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-8 w-8 p-0 text-muted-foreground hover:text-accent"
+                    className="h-8 w-8 shrink-0 rounded-full p-0 text-muted-foreground hover:text-accent"
                     onClick={() => setViewingId(c.id)}
                     aria-label="View"
                     title="View"

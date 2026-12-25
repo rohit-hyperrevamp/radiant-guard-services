@@ -1,8 +1,9 @@
 import { PageSkeleton } from "@/components/Skeletons";
 import { EmployeeChangeRequest } from "@/components/EmployeeChangeRequest";
-import { SensitiveValue } from "@/components/SensitiveValue";
+import { EmployeeOverview } from "@/components/EmployeeRecordView";
+import { EmployeeDocuments } from "@/components/EmployeeDocuments";
 import { EmployeeAvatar } from "@/components/EmployeeAvatar";
-import type { SensitiveField } from "@/lib/sensitive";
+import { personCode } from "@/lib/employee-files";
 import { useIsHrHead } from "@/lib/use-hr-head";
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -38,13 +39,12 @@ import {
   Pencil,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
   emptyProof,
   emptyContact,
   SectionHeader,
-  Field,
+  SectionHeaderContext,
   PhysicalSection,
   ComplianceSection,
   KnowledgeSection,
@@ -77,7 +77,7 @@ import { ChevronsUpDown } from "lucide-react";
 const MODULE = "Candidate Details";
 
 const SECTIONS = [
-  { id: "basic", label: "Basic Info", icon: Activity },
+  { id: "basic", label: "Overview", icon: Activity },
   { id: "units", label: "Client Mapping", icon: Building2 },
   { id: "compliance", label: "Compliance", icon: ShieldCheck },
   { id: "knowledge", label: "Knowledge & Experience", icon: GraduationCap },
@@ -86,7 +86,7 @@ const SECTIONS = [
   { id: "identification", label: "Identification Proofs", icon: FileBadge },
   { id: "criminal", label: "Criminal History", icon: Gavel },
   { id: "nominee", label: "Nominee", icon: UserCheck },
-  { id: "documents", label: "Document Overview", icon: FileText },
+  { id: "documents", label: "Uploaded Documents", icon: FileText },
   { id: "company_docs", label: "Company Documents", icon: FileSignature },
   { id: "hiring_letters", label: "Hiring Letters", icon: FileText },
   { id: "confirmation_letter", label: "Confirmation Letter", icon: UserCheck },
@@ -284,6 +284,7 @@ function CandidateDetailsPage() {
       }
       setBaselinePayload(JSON.stringify(payload));
       void qc.invalidateQueries({ queryKey: ["candidate-details", id] });
+      void qc.invalidateQueries({ queryKey: ["employee-record-view", id] });
       void qc.invalidateQueries({ queryKey: DOCUMENT_FOLLOWUP_QK });
       if (closeAfter) navigate({ to: "/admin/employees" });
     } catch (e: any) {
@@ -305,8 +306,8 @@ function CandidateDetailsPage() {
       {/* Header */}
       <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => router.history.back()}>
-            <ArrowLeft className="h-4 w-4" />
+          <Button variant="ghost" size="sm" className="h-8 shrink-0 rounded-full px-2.5 text-muted-foreground hover:text-foreground" onClick={() => router.history.back()}>
+            <ArrowLeft className="mr-1 h-4 w-4" /> Back
           </Button>
           {form.photo_url || form.photo_thumb_url ? (
             <EmployeeAvatar
@@ -319,10 +320,10 @@ function CandidateDetailsPage() {
           ) : null}
           <div className="min-w-0">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
-              <h1 className="truncate text-xl font-semibold">{form.full_name || "Candidate"}</h1>
-              {form.candidate_code && (
-                <Badge variant="outline" className="font-mono text-xs">
-                  {form.candidate_code}
+              <h1 className="truncate text-xl font-semibold">{form.full_name || "Unnamed"}</h1>
+              {personCode(form).code && (
+                <Badge variant="outline" className="shrink-0 text-xs tabular-nums" title={personCode(form).label}>
+                  {personCode(form).label} {personCode(form).code}
                 </Badge>
               )}
               <StatusPill status={form.status} />
@@ -332,7 +333,7 @@ function CandidateDetailsPage() {
             </p>
           </div>
         </div>
-        <div className="mobile-glass-bar sticky-action-bar scrollbar-hide sticky z-20 -mx-2 flex max-w-[calc(100%+1rem)] flex-nowrap items-center justify-start gap-1.5 overflow-x-auto rounded-xl border border-border/60 bg-card/85 p-2 shadow-lg sm:static sm:mx-0 sm:max-w-full sm:flex-wrap sm:justify-end sm:overflow-visible sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
           {canEditEmployee && (form.status === "active" || form.status === "approved") && (
             <EmployeeChangeRequest candidateId={id} current={form as unknown as Record<string, unknown>} />
           )}
@@ -353,13 +354,9 @@ function CandidateDetailsPage() {
               <Pencil className="h-4 w-4" /> Edit
             </Button>
           )}
-          {isEditing ? (
+          {isEditing && (
             <Button variant="outline" size="sm" onClick={stopEditing}>
               {dirty ? "Discard changes" : "Done"}
-            </Button>
-          ) : (
-            <Button variant="outline" size="sm" onClick={() => router.history.back()}>
-              Back
             </Button>
           )}
           {isEditing && dirty && (
@@ -425,15 +422,22 @@ function CandidateDetailsPage() {
             {currentSection && <currentSection.icon className="h-5 w-5 text-primary" />}
             <h2 className="text-lg font-semibold">{currentSection?.label}</h2>
           </div>
+          <SectionHeaderContext.Provider value={{ hideHeader: true }}>
           {active === "documents" && <div className="space-y-6">
+            <EmployeeDocuments record={form} />
             <DocumentChecklist id={id} employee={form} />
           </div>}
-          {!isEditing && FORM_SECTIONS.has(active) && (
+          {!isEditing && active !== "basic" && FORM_SECTIONS.has(active) && (
             <p className="mb-4 rounded-lg border border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
               Read-only view.{canEditEmployee ? " Press Edit at the top to change details." : ""} Aadhaar, PAN, bank, UAN, ESIC and date of birth stay masked — use the eye.
             </p>
           )}
-          {active === "basic" && <BasicSection form={form} />}
+          {active === "basic" && isEditing && (
+            <p className="mb-4 rounded-lg border border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              Name, mobile, address, bank and ID details are changed from the Employees list (Edit employee) or with Request change. The other tabs can be edited here.
+            </p>
+          )}
+          {active === "basic" && <EmployeeOverview candidateId={id} />}
           {/* View means view: every form section is read-only (disabled) until Edit. */}
           <fieldset disabled={!isEditing} className="m-0 min-w-0 border-0 p-0">
           {active === "units" && <UnitMappingSection candidateId={id} candidateName={form.full_name ?? ""} primaryUnitId={form.unit_id ?? null} />}
@@ -449,7 +453,7 @@ function CandidateDetailsPage() {
           {active === "contacts" && (
             <ListSection
               title="Contacts"
-              description="Additional contact persons for this candidate"
+              description="Additional contact persons for this employee"
               items={form.contacts}
               onChange={(v) => set("contacts", v)}
               empty={emptyContact}
@@ -489,6 +493,7 @@ function CandidateDetailsPage() {
           {active === "hiring_letters" && <EmploymentLetters key="hiring" candidateId={id} group="hiring" />}
           {active === "confirmation_letter" && <EmploymentLetters key="confirmation" candidateId={id} group="confirmation" />}
           {active === "offboarding" && hasExit && <div className="space-y-6"><NotReturnedUniform candidateId={id} /><AssetsHeld candidateId={id} mode="exit" /><EmployeeHeldPay candidateId={id} className="border-amber-500/40" /><EmployeeOwedToUs candidateId={id} className="border-rose-500/40" /><OffboardingDocuments candidateId={id} employee={form} start={form.offboarding_details?.date_of_offboarding ?? form.offboarded_at ?? null} /><OffboardingRecordsSection details={form.offboarding_details} /></div>}
+          </SectionHeaderContext.Provider>
         </section>
       </div>
 
@@ -514,36 +519,6 @@ function StatusPill({ status }: { status: string }) {
 }
 
 /* ---------- Section components ---------- */
-
-function BasicSection({ form }: { form: any }) {
-  return (
-    <div>
-      <SectionHeader title="Basic Info" desc="Read-only. Edit via the candidate wizard." />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Field label="Candidate Code"><Input value={form.candidate_code || "—"} readOnly className="font-mono" /></Field>
-        <Field label="Full Name"><Input value={form.full_name || ""} readOnly /></Field>
-        <Field label="Mobile"><Input value={form.mobile || ""} readOnly /></Field>
-        <Field label="Email"><Input value={form.email || ""} readOnly /></Field>
-        <Field label="DOB"><MaskedBox field="date_of_birth" form={form} /></Field>
-        <Field label="Gender"><Input value={form.gender || ""} readOnly /></Field>
-        <Field label="Aadhaar"><MaskedBox field="aadhaar_number" form={form} /></Field>
-        <Field label="PAN"><MaskedBox field="pan_number" form={form} /></Field>
-        <Field label="Bank account"><MaskedBox field="bank_account_number" form={form} /></Field>
-        <Field label="IFSC"><MaskedBox field="bank_ifsc" form={form} /></Field>
-      </div>
-    </div>
-  );
-}
-
-/** Read-only box for a hidden detail (masked, eye to reveal / request access). */
-function MaskedBox({ field, form }: { field: SensitiveField; form: any }) {
-  return (
-    <div className="flex h-9 min-w-0 items-center rounded-md border border-input bg-muted/30 px-3 text-sm">
-      <SensitiveValue field={field} value={form[field]} context="employee profile"
-        subject={{ kind: "employee", id: String(form.id), name: form.full_name ?? null }} />
-    </div>
-  );
-}
 
 /* ---------- Unit Mapping ---------- */
 
