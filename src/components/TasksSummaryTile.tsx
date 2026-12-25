@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ClipboardList } from "lucide-react";
+import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
 import { useHasSupabaseSession } from '@/lib/supabase-ready';
 
@@ -25,7 +26,7 @@ export function useTaskSummary() {
     enabled: ready,
     // Polled once a minute; a fresh mount within that minute reuses the value.
     staleTime: 60_000,
-    refetchInterval: 60_000,
+    refetchInterval: () => pollMs(60_000),
     queryFn: async () => {
       const { data, error } = await supabase.rpc('task_summary_counts' as never);
       if (error) throw error;

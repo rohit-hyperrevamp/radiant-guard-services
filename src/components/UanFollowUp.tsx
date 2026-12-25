@@ -1,3 +1,4 @@
+import { pollMs } from "@/lib/device-perf";
 import { MiniDotMatrix } from "@/components/charts/MiniViz";
 import { TileNumber } from "@/components/TileNumber";
 import { useMemo, useState } from "react";
@@ -57,7 +58,7 @@ export function UanFollowUp({
     // Reads every active employee's compliance JSON: UAN gaps change on
     // profile edits, not minute to minute, so refresh every 5 minutes.
     staleTime: 5 * 60_000,
-    refetchInterval: 5 * 60_000,
+    refetchInterval: () => pollMs(5 * 60_000),
     queryFn: async () => {
       let query = supabase
         .from("candidates")

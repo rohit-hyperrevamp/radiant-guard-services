@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
+import { isLite } from "@/lib/device-perf";
 
 const GAP = 40;
 
@@ -15,6 +16,8 @@ export const ScrollingText = memo(function ScrollingText({
     const track = element?.firstElementChild;
     const item = track?.firstElementChild;
     if (!element || !(track instanceof HTMLElement) || !(item instanceof HTMLElement)) return;
+    // Weak devices: plain "…" text (full text in the title), no observers per row.
+    if (isLite()) return;
     if (typeof window.matchMedia !== "function" || typeof ResizeObserver === "undefined"
       || typeof IntersectionObserver === "undefined" || typeof track.animate !== "function") {
       element.dataset.overflow = "true";

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { isLite } from "@/lib/device-perf";
 
 /**
  * Cards slide in (staggered) when a page opens — including cards that only appear once their
@@ -24,7 +25,7 @@ const MAX_STEPS = 9;
 export function useCardEntrance(routeKey: string) {
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (isLite() || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const main = document.querySelector<HTMLElement>("main[data-admin-scroll]");
     if (!main) return;
     const seen = new WeakSet<Element>();

@@ -2,6 +2,7 @@ import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw, ShieldCheck, UserCheck } from "lucide-react";
+import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import {
@@ -25,7 +26,7 @@ export function useRehirePipeline(opts?: { mineOnly?: boolean; requestedByCandid
 
   return useQuery({
     queryKey: ["rehire-pipeline", mineOnly, candidateId],
-    refetchInterval: 30_000,
+    refetchInterval: () => pollMs(30_000),
     queryFn: async () => {
       const wf = await fetchWorkflowByKey(REHIRE_WORKFLOW_KEY);
       const steps: WorkflowStep[] = wf ? (await fetchWorkflowSteps(wf.id)).filter((s) => s.is_active) : [];
@@ -58,7 +59,7 @@ export function useRehirePipeline(opts?: { mineOnly?: boolean; requestedByCandid
 export function useActionableRehireIds() {
   const q = useQuery({
     queryKey: ["rehire-actionable"],
-    refetchInterval: 30_000,
+    refetchInterval: () => pollMs(30_000),
     queryFn: async () => {
       const { data, error } = await supabase.rpc("my_actionable_rehire_ids" as never);
       if (error) throw error;

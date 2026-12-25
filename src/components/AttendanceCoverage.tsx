@@ -1,3 +1,4 @@
+import { pollMs } from "@/lib/device-perf";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { TileNumber } from "@/components/TileNumber";
 import { useDeferredValue, useMemo, useState } from "react";
@@ -197,7 +198,7 @@ export function useTodayAttendance(day: string) {
   return useQuery({
     queryKey: ["admin", "attendance-today", day],
     queryFn: () => fetchTodayAttendance(day),
-    refetchInterval: 120_000,
+    refetchInterval: () => pollMs(120_000),
   });
 }
 

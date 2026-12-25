@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { pollMs } from "@/lib/device-perf";
 import { attachModernBasemap } from "@/lib/modern-map";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -60,7 +61,7 @@ export function useOperationsRadarLive(enabled = true) {
   return useQuery({
     queryKey: ["ops-radar-live", today(), officerIds ?? "all"],
     enabled: enabled && !managerScope.isLoading,
-    refetchInterval: 30_000,
+    refetchInterval: () => pollMs(30_000),
     queryFn: async (): Promise<LivePunch[]> => {
       if (officerIds && officerIds.length === 0) return [];
       if (officerIds) {
@@ -144,7 +145,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
     queryKey: ["work-map-people", user?.phone, "radar", indiaDate()],
     enabled: canSeeTeam,
     staleTime: 30_000,
-    refetchInterval: 30_000,
+    refetchInterval: () => pollMs(30_000),
     queryFn: async () => {
       const { data, error } = await supabase.rpc(
         "work_map_people" as never,

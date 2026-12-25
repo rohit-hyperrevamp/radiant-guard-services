@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AlertTriangle, ChevronDown, ChevronRight, MapPin, Radio, Send, Shield } from "lucide-react";
+import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import {
@@ -125,7 +126,7 @@ export function AdminFieldOfficerUnitsCard() {
   const reqQ = useQuery({
     queryKey: ["admin-fvr-recent"],
     queryFn: () => listRecentRequestsAdmin(100),
-    refetchInterval: 30_000,
+    refetchInterval: () => pollMs(30_000),
   });
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<{

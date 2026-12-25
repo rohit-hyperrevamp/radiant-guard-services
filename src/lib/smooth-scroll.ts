@@ -1,18 +1,20 @@
 import type Lenis from "lenis";
+import { isLite } from "@/lib/device-perf";
 
 /**
  * Smooth mouse-wheel / trackpad scrolling on computers (owner 20-Dec), via Lenis.
  * Phones and the Capacitor app keep the device's own momentum scrolling (already
  * smooth and native 90/120 Hz). Inner scroll areas (tables, dialogs, menus)
  * scroll natively (`allowNestedScroll`), and while a pop-up locks the page
- * (`data-scroll-locked` from Radix) Lenis pauses. Respects "reduce motion".
+ * (`data-scroll-locked` from Radix) Lenis pauses. Respects "reduce motion" and is off on weak devices.
  */
 export function shouldSmoothScroll(env: {
   finePointer: boolean;
   reducedMotion: boolean;
   nativeApp: boolean;
+  lite?: boolean;
 }): boolean {
-  return env.finePointer && !env.reducedMotion && !env.nativeApp;
+  return env.finePointer && !env.reducedMotion && !env.nativeApp && !env.lite;
 }
 
 export async function startSmoothScroll(): Promise<() => void> {
@@ -25,6 +27,7 @@ export async function startSmoothScroll(): Promise<() => void> {
     finePointer: window.matchMedia("(pointer: fine)").matches,
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     nativeApp,
+    lite: isLite(),
   });
   if (!ok) return () => undefined;
 

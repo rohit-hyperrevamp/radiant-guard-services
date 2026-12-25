@@ -20,6 +20,7 @@ import {
   TrendingUp,
   Receipt,
 } from "lucide-react";
+import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
@@ -52,7 +53,7 @@ export function useMyPendingItems(enabled = true) {
     queryKey: MY_PENDING_QK,
     enabled: enabled && session,
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    refetchInterval: () => pollMs(60_000),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     queryFn: async () => {

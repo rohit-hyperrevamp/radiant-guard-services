@@ -37,7 +37,7 @@ import { NativeAppLock } from "@/components/NativeAppLock";
 import { ImpersonationBanner } from "@/components/ImpersonationControls";
 import { OfflineWait, useErrorRecovery } from "@/components/ErrorRecovery";
 import { startSmoothScroll } from "@/lib/smooth-scroll";
-import { PERF_BOOT, watchDevicePerf } from "@/lib/device-perf";
+import { onPerfChange, PERF_BOOT, watchDevicePerf } from "@/lib/device-perf";
 import { isClientPortalPath } from "@/lib/client-portal-path";
 
 
@@ -194,14 +194,22 @@ function StaffRoot() {
 
   // Smooth wheel scrolling on computers; phones keep native momentum.
   useEffect(() => {
+    let turn = 0;
     let stop: (() => void) | undefined;
-    let alive = true;
-    void startSmoothScroll().then((s) => {
-      if (alive) stop = s;
-      else s();
-    });
+    const start = () => {
+      const mine = ++turn;
+      stop?.();
+      stop = undefined;
+      void startSmoothScroll().then((s) => {
+        if (mine === turn) stop = s;
+        else s();
+      });
+    };
+    start();
+    const off = onPerfChange(start);
     return () => {
-      alive = false;
+      turn++;
+      off();
       stop?.();
     };
   }, []);
