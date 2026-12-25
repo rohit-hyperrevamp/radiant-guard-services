@@ -946,6 +946,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
         "repeat_monthly": false,
         "source_kind": null,
         "status": "active",
+        "unit_id": null,
       },
     ],
     "billingMode": "man_days",
