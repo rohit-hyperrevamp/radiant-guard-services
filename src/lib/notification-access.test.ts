@@ -8,7 +8,7 @@ const TYPES: Record<string, string | null> = {
   own_uniform: null, own_uniform_request: null, own_document: null, own_hire_request: null,
   rehire_request_pending: null, rehire_request_progress: null, rehire_request_completed: null, rehire_request_rejected: null,
   candidate_approved_for_fo: null, candidate_issuance_pending: null, candidate_rejected: null, welcome_onboarded: null, client_query: null,
-  "approval:": null, "revised_rates:allowed": null, "revised_rates:approved": null, "revised_rates:sent": null,
+  "approval:": null, "approval:no_approver": null, own_request_waiting: null, "revised_rates:allowed": null, "revised_rates:approved": null, "revised_rates:sent": null,
   duty_assigned: null, duty_accepted: null, duty_declined: null, duty_cancelled: null, duty_last_day: null, duty_finished: null,
   shift_absence: null, shift_absence_reply: null, presence_check: null, presence_check_: null,
   driver_trip: null, driver_trip_cancelled: null, driver_expense_: null,

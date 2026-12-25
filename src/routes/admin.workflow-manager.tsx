@@ -32,6 +32,7 @@ import {
   fetchWorkflows,
   fetchWorkflowSteps,
   updateWorkflow,
+  countStepApprovers,
   upsertWorkflowStep,
   deleteWorkflowStep,
   reorderWorkflowSteps,
@@ -205,6 +206,29 @@ function WorkflowManagerPage() {
     onError: (e) => toast.error(errorText(e, "Save failed")),
   });
 
+  /** An active step must have someone who can approve it — ask before saving one that nobody can. */
+  const trySave = async (d: StepDraft) => {
+    if (d.is_active) {
+      const n = await countStepApprovers({
+        roles: stepRoles(d),
+        designations: d.approver_designation_ids ?? [],
+        department: d.approver_department_id ?? null,
+        people: d.approver_candidate_ids ?? [],
+      }).catch(() => null);
+      if (n === 0) {
+        const ok = await confirmAction({
+          title: "Nobody active can approve this step",
+          description:
+            "The people, role or designation you chose have no active employee. Requests will stop here until you add someone.",
+          confirmText: "Save anyway",
+          cancelText: "Choose someone",
+        });
+        if (!ok) return;
+      }
+    }
+    saveStep.mutate(d);
+  };
+
   const removeStep = useMutation({
     mutationFn: async (step: WorkflowStep) => {
       await deleteWorkflowStep(step.id);
@@ -241,7 +265,7 @@ function WorkflowManagerPage() {
 
   type Step = (typeof steps)[number];
   const toggleStep = (s: Step, v: boolean) =>
-    saveStep.mutate({
+    void trySave({
       id: s.id,
       name: s.name,
       key: s.key,
@@ -393,7 +417,7 @@ function WorkflowManagerPage() {
                           <Switch
                             checked={s.is_active}
                             onCheckedChange={(v) =>
-                              saveStep.mutate({
+                              void trySave({
                                 id: s.id,
                                 name: s.name,
                                 key: s.key,
@@ -616,7 +640,7 @@ function WorkflowManagerPage() {
             <Button variant="outline" onClick={() => setDraft(null)}>
               Cancel
             </Button>
-            <Button disabled={saveStep.isPending} onClick={() => draft && saveStep.mutate(draft)}>
+            <Button disabled={saveStep.isPending} onClick={() => draft && void trySave(draft)}>
               Save
             </Button>
           </DialogFooter>
