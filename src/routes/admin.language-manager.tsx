@@ -1,27 +1,17 @@
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
-import { RecordViewButton } from "@/components/RecordViewButton";
 import { useDeferredValue, useMemo, useState } from "react";
-import { Download, Edit2, Plus, Search, Trash2, Languages as LangIcon } from "lucide-react";
+import { Download, Plus, Search, Languages as LangIcon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
-import { confirmAction } from "@/components/ConfirmProvider";
+import { MasterFormDialog, MasterRowActions } from "@/components/MasterFormDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -193,6 +183,7 @@ function LanguageManagerPage() {
                   <td className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={`${i.name} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -205,19 +196,7 @@ function LanguageManagerPage() {
                     />
                   </td>
                   <td className="px-5 py-3 text-right">
-                    <div className="inline-flex gap-1">
-                      <RecordViewButton
-                        record={i}
-                        title="Language details"
-                        onEdit={() => setEditing(i)}
-                      />
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={() => setEditing(i)} aria-label="Edit">
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={() => setDeleting(i)} aria-label="Delete">
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
+                    <MasterRowActions name={i.name} record={i} viewTitle="Language details" onEdit={() => setEditing(i)} onDelete={() => setDeleting(i)} />
                   </td>
                 </tr>
               ))}
@@ -232,35 +211,26 @@ function LanguageManagerPage() {
         <DataPagination {...pg} />
       </div>
 
-      <LanguageFormDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        title="Add New Language"
-        onSubmit={async (p) => {
-          try {
-            await addMut.mutateAsync(p);
-            toast.success("Language added");
-            return null;
-          } catch (e) {
-            return errorText(e, "Could not add language");
-          }
+      <MasterFormDialog
+        open={addOpen || !!editing}
+        onOpenChange={(o) => {
+          if (o) return;
+          setAddOpen(false);
+          setEditing(null);
         }}
-      />
-
-      <LanguageFormDialog
-        open={!!editing}
-        initial={editing}
-        onOpenChange={(o) => !o && setEditing(null)}
-        title="Edit Language"
+        noun="language"
+        editing={!!editing}
+        initial={{ name: editing?.name ?? "", enabled: editing?.enabled ?? true }}
+        description="Used as a dropdown across employee records."
+        name={{ placeholder: "e.g. Hindi" }}
         onSubmit={async (p) => {
-          if (!editing) return null;
           try {
-            await updateMut.mutateAsync({ id: editing.id, p });
-            toast.success("Language updated");
-            setEditing(null);
+            if (editing) await updateMut.mutateAsync({ id: editing.id, p });
+            else await addMut.mutateAsync(p);
+            toast.success(editing ? "Language updated" : "Language added");
             return null;
           } catch (e) {
-            return errorText(e, "Could not update language");
+            return errorText(e, editing ? "Could not update language" : "Could not add language");
           }
         }}
       />
@@ -295,74 +265,4 @@ function LanguageManagerPage() {
       </AlertDialog>
     </div>
   );
-}
-
-function LanguageFormDialog({
-  open,
-  onOpenChange,
-  title,
-  initial,
-  onSubmit,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  title: string;
-  initial?: Language | null;
-  onSubmit: (p: Omit<Language, "id">) => Promise<string | null>;
-}) {
-  const [name, setName] = useState("");
-  const [enabled, setEnabled] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  useResetOnOpen(open, () => {
-    setName(initial?.name ?? "");
-    setEnabled(initial?.enabled ?? true);
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>Used as a dropdown across employee records.</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4 py-2">
-          <div className="grid gap-2">
-            <Label>Name</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Hindi" />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Enabled</div>
-              <div className="text-xs text-muted-foreground">Show in dropdowns</div>
-            </div>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
-          <Button
-            disabled={saving}
-            onClick={async () => {
-              setSaving(true);
-              const err = await onSubmit({ name, enabled });
-              setSaving(false);
-              if (err) toast.error(err);
-              else onOpenChange(false);
-            }}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function useResetOnOpen(open: boolean, reset: () => void) {
-  const [last, setLast] = useState(false);
-  if (open !== last) {
-    setLast(open);
-    if (open) reset();
-  }
 }

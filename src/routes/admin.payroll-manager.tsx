@@ -1,27 +1,19 @@
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
-import { RecordViewButton } from "@/components/RecordViewButton";
 import { useDeferredValue, useMemo, useState } from "react";
-import { Download, Edit2, Plus, Search, Trash2, CalendarRange } from "lucide-react";
+import { Download, Plus, Search, CalendarRange } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
-import { confirmAction } from "@/components/ConfirmProvider";
+import { MasterFormDialog, MasterRowActions } from "@/components/MasterFormDialog";
+import { FormField } from "@/components/FormField";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -147,6 +139,11 @@ function usePayrollWindows() {
   return { items, addMut, updateMut, toggleMut, deleteMut };
 }
 
+const dayError = (day: string) => {
+  const n = Number(day);
+  return !(Number.isInteger(n) && n >= 1 && n <= 31) && "Enter a day from 1 to 31";
+};
+
 function PayrollManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = usePayrollWindows();
   const [query, setQuery] = useSessionState("admin.payroll-manager:query", "");
@@ -256,6 +253,7 @@ function PayrollManagerPage() {
                   <td className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={`${windowLabel(i)} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -269,31 +267,7 @@ function PayrollManagerPage() {
                     />
                   </td>
                   <td className="px-5 py-3 text-right">
-                    <div className="inline-flex gap-1">
-                      <RecordViewButton
-                        record={i}
-                        title="Payroll details"
-                        onEdit={() => setEditing(i)}
-                      />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                        onClick={() => setEditing(i)}
-                        aria-label="Edit"
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(i)}
-                        aria-label="Delete"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
+                    <MasterRowActions name={windowLabel(i)} record={i} viewTitle="Payroll details" onEdit={() => setEditing(i)} onDelete={() => setDeleting(i)} />
                   </td>
                 </tr>
               ))}
@@ -310,35 +284,52 @@ function PayrollManagerPage() {
         <DataPagination {...pg} />
       </div>
 
-      <PayrollFormDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        title="Add New Payroll Window"
-        onSubmit={async (p) => {
-          try {
-            await addMut.mutateAsync(p);
-            toast.success("Payroll window added");
-            return null;
-          } catch (e) {
-            return errorText(e, "Could not add window");
-          }
+      <MasterFormDialog
+        open={addOpen || !!editing}
+        onOpenChange={(o) => {
+          if (o) return;
+          setAddOpen(false);
+          setEditing(null);
         }}
-      />
-
-      <PayrollFormDialog
-        open={!!editing}
-        initial={editing}
-        onOpenChange={(o) => !o && setEditing(null)}
-        title="Edit Payroll Window"
-        onSubmit={async (p) => {
-          if (!editing) return null;
+        noun="payroll window"
+        editing={!!editing}
+        initial={{ name: editing?.label ?? "", windowStartDay: String(editing?.windowStartDay ?? 1), windowEndDay: String(editing?.windowEndDay ?? 31), processingDay: String(editing?.processingDay ?? 7), enabled: editing?.enabled ?? true }}
+        description="Define the attendance window and the day salary is processed."
+        name={{
+          label: "Label",
+          optional: true,
+          placeholder: "e.g. Standard month",
+          hint: (v) => `Leave blank to call it “${v.windowStartDay} to ${v.windowEndDay === "31" ? "30/31" : v.windowEndDay}”.`,
+        }}
+        extra={({ values, set, errors }) => (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <FormField label="Window start day" required error={errors.windowStartDay}>
+                <Input type="number" min={1} max={31} value={values.windowStartDay} onChange={(e) => set({ windowStartDay: e.target.value })} />
+              </FormField>
+              <FormField label="Window end day" required error={errors.windowEndDay}>
+                <Input type="number" min={1} max={31} value={values.windowEndDay} onChange={(e) => set({ windowEndDay: e.target.value })} />
+              </FormField>
+            </div>
+            <FormField label="Salary processing day" required hint="Day of the month salary is processed, e.g. 7." error={errors.processingDay}>
+              <Input type="number" min={1} max={31} value={values.processingDay} onChange={(e) => set({ processingDay: e.target.value })} />
+            </FormField>
+          </>
+        )}
+        validate={(v) => ({
+          windowStartDay: dayError(v.windowStartDay),
+          windowEndDay: dayError(v.windowEndDay),
+          processingDay: dayError(v.processingDay),
+        })}
+        onSubmit={async (v) => {
+          const p = { label: v.name, windowStartDay: Number(v.windowStartDay), windowEndDay: Number(v.windowEndDay), processingDay: Number(v.processingDay), enabled: v.enabled };
           try {
-            await updateMut.mutateAsync({ id: editing.id, p });
-            toast.success("Payroll window updated");
-            setEditing(null);
+            if (editing) await updateMut.mutateAsync({ id: editing.id, p });
+            else await addMut.mutateAsync(p);
+            toast.success(editing ? "Payroll window updated" : "Payroll window added");
             return null;
           } catch (e) {
-            return errorText(e, "Could not update window");
+            return errorText(e, editing ? "Could not update window" : "Could not add window");
           }
         }}
       />
@@ -375,132 +366,4 @@ function PayrollManagerPage() {
       </AlertDialog>
     </div>
   );
-}
-
-function PayrollFormDialog({
-  open,
-  onOpenChange,
-  title,
-  initial,
-  onSubmit,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  title: string;
-  initial?: PayrollWindow | null;
-  onSubmit: (p: Omit<PayrollWindow, "id">) => Promise<string | null>;
-}) {
-  const [label, setLabel] = useState("");
-  const [start, setStart] = useState<string>("1");
-  const [end, setEnd] = useState<string>("31");
-  const [processing, setProcessing] = useState<string>("7");
-  const [enabled, setEnabled] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  useResetOnOpen(open, () => {
-    setLabel(initial?.label ?? "");
-    setStart(initial ? String(initial.windowStartDay) : "1");
-    setEnd(initial ? String(initial.windowEndDay) : "31");
-    setProcessing(initial ? String(initial.processingDay) : "7");
-    setEnabled(initial?.enabled ?? true);
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            Define the attendance window and the day salary is processed.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4 py-2">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-2">
-              <Label>Window start day</Label>
-              <Input
-                type="number"
-                min={1}
-                max={31}
-                value={start}
-                onChange={(e) => setStart(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label>Window end day</Label>
-              <Input
-                type="number"
-                min={1}
-                max={31}
-                value={end}
-                onChange={(e) => setEnd(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="grid gap-2">
-            <Label>Salary processing day</Label>
-            <Input
-              type="number"
-              min={1}
-              max={31}
-              value={processing}
-              onChange={(e) => setProcessing(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">
-              Day of the month salary is processed (e.g. 7 for 1–30/31 window).
-            </p>
-          </div>
-          <div className="grid gap-2">
-            <Label>Label (optional)</Label>
-            <Input
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="e.g. Standard month"
-            />
-            <p className="text-xs text-muted-foreground">
-              Leave blank to auto-label as “{start} to {end === "31" ? "30/31" : end}”.
-            </p>
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Enabled</div>
-              <div className="text-xs text-muted-foreground">Show in dropdowns</div>
-            </div>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            disabled={saving}
-            onClick={async () => {
-              setSaving(true);
-              const err = await onSubmit({
-                label,
-                windowStartDay: Number(start) || 0,
-                windowEndDay: Number(end) || 0,
-                processingDay: Number(processing) || 0,
-                enabled,
-              });
-              setSaving(false);
-              if (err) toast.error(err);
-              else onOpenChange(false);
-            }}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function useResetOnOpen(open: boolean, reset: () => void) {
-  const [last, setLast] = useState(false);
-  if (open !== last) {
-    setLast(open);
-    if (open) reset();
-  }
 }

@@ -1,29 +1,20 @@
-import { matchesSearch, rankBySearch } from "@/lib/search-match";
+import { rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
-import { RecordViewButton } from "@/components/RecordViewButton";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useDeferredValue, useMemo, useState } from "react";
-import { BadgeCheck, Download, Edit2, Plus, Search, Trash2 } from "lucide-react";
+import { BadgeCheck, Download, Plus, Search } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateReference } from "@/lib/reference-data";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
-import { confirmAction } from "@/components/ConfirmProvider";
+import { MasterFormDialog, MasterRowActions } from "@/components/MasterFormDialog";
+import { FormToggle } from "@/components/FormField";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -247,6 +238,7 @@ function DesignationManagerPage() {
                   <td className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={`${i.name} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -262,6 +254,7 @@ function DesignationManagerPage() {
                   <td className="px-5 py-3">
                     <Switch
                       checked={i.billable}
+                      aria-label={`${i.name} billable`}
                       onCheckedChange={(v) =>
                         billableMut.mutate(
                           { id: i.id, billable: v },
@@ -275,31 +268,7 @@ function DesignationManagerPage() {
                     />
                   </td>
                   <td className="px-5 py-3 text-right">
-                    <div className="inline-flex gap-1">
-                      <RecordViewButton
-                        record={i}
-                        title="Designation details"
-                        onEdit={() => setEditing(i)}
-                      />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                        onClick={() => setEditing(i)}
-                        aria-label="Edit"
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(i)}
-                        aria-label="Delete"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
+                    <MasterRowActions name={i.name} record={i} viewTitle="Designation details" onEdit={() => setEditing(i)} onDelete={() => setDeleting(i)} />
                   </td>
                 </tr>
               ))}
@@ -316,35 +285,30 @@ function DesignationManagerPage() {
         </div>
       </div>
 
-      <DesignationFormDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        title="Add New Designation"
-        onSubmit={async (p) => {
-          try {
-            await addMut.mutateAsync(p);
-            toast.success("Designation added");
-            return null;
-          } catch (e) {
-            return errorText(e, "Could not add designation");
-          }
+      <MasterFormDialog
+        open={addOpen || !!editing}
+        onOpenChange={(o) => {
+          if (o) return;
+          setAddOpen(false);
+          setEditing(null);
         }}
-      />
-
-      <DesignationFormDialog
-        open={!!editing}
-        initial={editing}
-        onOpenChange={(o) => !o && setEditing(null)}
-        title="Edit Designation"
+        noun="designation"
+        editing={!!editing}
+        initial={{ name: editing?.name ?? "", code: editing?.code ?? "", enabled: editing?.enabled ?? true, billable: editing?.billable ?? false }}
+        description="Used as a dropdown across HR and roster flows."
+        name={{ placeholder: "e.g. Security Guard" }}
+        code={{ optional: true, placeholder: "e.g. SG" }}
+        extra={({ values, set }) => (
+          <FormToggle label="Billable" hint="Include in client billing" checked={values.billable} onChange={(billable) => set({ billable })} />
+        )}
         onSubmit={async (p) => {
-          if (!editing) return null;
           try {
-            await updateMut.mutateAsync({ id: editing.id, p });
-            toast.success("Designation updated");
-            setEditing(null);
+            if (editing) await updateMut.mutateAsync({ id: editing.id, p });
+            else await addMut.mutateAsync(p);
+            toast.success(editing ? "Designation updated" : "Designation added");
             return null;
           } catch (e) {
-            return errorText(e, "Could not update designation");
+            return errorText(e, editing ? "Could not update designation" : "Could not add designation");
           }
         }}
       />
@@ -379,101 +343,4 @@ function DesignationManagerPage() {
       </AlertDialog>
     </div>
   );
-}
-
-function DesignationFormDialog({
-  open,
-  onOpenChange,
-  title,
-  initial,
-  onSubmit,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  title: string;
-  initial?: Designation | null;
-  onSubmit: (p: Omit<Designation, "id">) => Promise<string | null>;
-}) {
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [enabled, setEnabled] = useState(true);
-  const [billable, setBillable] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  useResetOnOpen(open, () => {
-    setName(initial?.name ?? "");
-    setCode(initial?.code ?? "");
-    setEnabled(initial?.enabled ?? true);
-    setBillable(initial?.billable ?? false);
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>Used as a dropdown across HR and roster flows.</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4 py-2">
-          <div className="grid gap-2">
-            <Label>Name</Label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Security Guard"
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label>
-              Code <span className="text-muted-foreground">(optional)</span>
-            </Label>
-            <Input
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="e.g. SG"
-            />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Enabled</div>
-              <div className="text-xs text-muted-foreground">Show in dropdowns</div>
-            </div>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Billable</div>
-              <div className="text-xs text-muted-foreground">Include in client billing</div>
-            </div>
-            <Switch checked={billable} onCheckedChange={setBillable} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            disabled={saving}
-            onClick={async () => {
-              setSaving(true);
-              const err = await onSubmit({ name, code, enabled, billable });
-              setSaving(false);
-              if (err) toast.error(err);
-              else onOpenChange(false);
-            }}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function useResetOnOpen(open: boolean, reset: () => void) {
-  const [last, setLast] = useState(false);
-  if (open !== last) {
-    setLast(open);
-    if (open) reset();
-  }
 }

@@ -1,28 +1,20 @@
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
-import { RecordViewButton } from "@/components/RecordViewButton";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useDeferredValue, useMemo, useState } from "react";
-import { Download, Edit2, Plus, Search, Trash2, Network } from "lucide-react";
+import { Download, Plus, Search, Network } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { EmployeePicker } from "@/components/EmployeePicker";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
+import { MasterFormDialog, MasterRowActions } from "@/components/MasterFormDialog";
+import { FormField } from "@/components/FormField";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -204,6 +196,7 @@ function DepartmentManagerPage() {
                   <td className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={`${i.name} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -216,19 +209,7 @@ function DepartmentManagerPage() {
                     />
                   </td>
                   <td className="px-5 py-3 text-right">
-                    <div className="inline-flex gap-1">
-                      <RecordViewButton
-                        record={i}
-                        title="Department details"
-                        onEdit={() => setEditing(i)}
-                      />
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={() => setEditing(i)} aria-label="Edit">
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={() => setDeleting(i)} aria-label="Delete">
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
+                    <MasterRowActions name={i.name} record={i} viewTitle="Department details" onEdit={() => setEditing(i)} onDelete={() => setDeleting(i)} />
                   </td>
                 </tr>
               ))}
@@ -243,35 +224,31 @@ function DepartmentManagerPage() {
         </div>
       </div>
 
-      <DepartmentFormDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        title="Add New Department"
-        onSubmit={async (p) => {
-          try {
-            await addMut.mutateAsync(p);
-            toast.success("Department added");
-            return null;
-          } catch (e) {
-            return errorText(e, "Could not add department");
-          }
+      <MasterFormDialog
+        open={addOpen || !!editing}
+        onOpenChange={(o) => {
+          if (o) return;
+          setAddOpen(false);
+          setEditing(null);
         }}
-      />
-
-      <DepartmentFormDialog
-        open={!!editing}
-        initial={editing}
-        onOpenChange={(o) => !o && setEditing(null)}
-        title="Edit Department"
+        noun="department"
+        editing={!!editing}
+        initial={{ name: editing?.name ?? "", enabled: editing?.enabled ?? true, head_candidate_id: editing?.head_candidate_id ?? null }}
+        description="Departments group designations and employees across the org."
+        name={{ placeholder: "e.g. Operations" }}
+        extra={({ values, set }) => (
+          <FormField label="Department head" optional>
+            <EmployeePicker value={values.head_candidate_id ?? ""} onChange={(id) => set({ head_candidate_id: id || null })} activeOnly placeholder="Select department head" />
+          </FormField>
+        )}
         onSubmit={async (p) => {
-          if (!editing) return null;
           try {
-            await updateMut.mutateAsync({ id: editing.id, p });
-            toast.success("Department updated");
-            setEditing(null);
+            if (editing) await updateMut.mutateAsync({ id: editing.id, p });
+            else await addMut.mutateAsync(p);
+            toast.success(editing ? "Department updated" : "Department added");
             return null;
           } catch (e) {
-            return errorText(e, "Could not update department");
+            return errorText(e, editing ? "Could not update department" : "Could not add department");
           }
         }}
       />
@@ -305,74 +282,5 @@ function DepartmentManagerPage() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
-  );
-}
-
-function DepartmentFormDialog({
-  open,
-  onOpenChange,
-  title,
-  initial,
-  onSubmit,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  title: string;
-  initial?: Department | null;
-  onSubmit: (p: Omit<Department, "id">) => Promise<string | null>;
-}) {
-  const [name, setName] = useState("");
-  const [enabled, setEnabled] = useState(true);
-  const [head, setHead] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [last, setLast] = useState(false);
-
-  if (open !== last) {
-    setLast(open);
-    if (open) {
-      setName(initial?.name ?? "");
-      setEnabled(initial?.enabled ?? true);
-      setHead(initial?.head_candidate_id ?? '');
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>Departments group designations and employees across the org.</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4 py-2">
-          <div className="grid gap-2">
-            <Label>Name</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Operations" />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Enabled</div>
-              <div className="text-xs text-muted-foreground">Show in dropdowns</div>
-            </div>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-          </div>
-          <div className="grid gap-2"><Label>Department head</Label><EmployeePicker value={head} onChange={setHead} activeOnly placeholder="Select department head" /></div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
-          <Button
-            disabled={saving}
-            onClick={async () => {
-              setSaving(true);
-              const err = await onSubmit({ name, enabled, head_candidate_id: head || null });
-              setSaving(false);
-              if (err) toast.error(err);
-              else onOpenChange(false);
-            }}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

@@ -1,32 +1,22 @@
 import { isDutyHours } from "@/lib/shift-resources";
 import { DUTY_TYPES_KEY } from "@/lib/duty-hours";
 import { LongText } from "@/components/LongText";
-import { matchesSearch, rankBySearch } from "@/lib/search-match";
+import { rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
-import { RecordViewButton } from "@/components/RecordViewButton";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useMemo, useState } from "react";
-import { Download, Edit2, Plus, Search, Trash2, Clock } from "lucide-react";
+import { Download, Plus, Search, Clock } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
-import { confirmAction } from "@/components/ConfirmProvider";
+import { MasterFormDialog, MasterRowActions } from "@/components/MasterFormDialog";
+import { FormField } from "@/components/FormField";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -38,7 +28,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
-import { Badge } from "@/components/ui/badge";
 import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/duty-manager")({
@@ -232,6 +221,7 @@ function DutyManagerPage() {
                   <td className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={`${i.name} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -245,31 +235,7 @@ function DutyManagerPage() {
                     />
                   </td>
                   <td className="px-5 py-3 text-right">
-                    <div className="inline-flex gap-1">
-                      <RecordViewButton
-                        record={i}
-                        title="Duty details"
-                        onEdit={() => setEditing(i)}
-                      />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                        onClick={() => setEditing(i)}
-                        aria-label="Edit"
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(i)}
-                        aria-label="Delete"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
+                    <MasterRowActions name={i.name} record={i} viewTitle="Duty details" onEdit={() => setEditing(i)} onDelete={() => setDeleting(i)} />
                   </td>
                 </tr>
               ))}
@@ -286,35 +252,34 @@ function DutyManagerPage() {
         </div>
       </div>
 
-      <DutyFormDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        title="Add New Duty"
-        onSubmit={async (p) => {
-          try {
-            await addMut.mutateAsync(p);
-            toast.success("Duty added");
-            return null;
-          } catch (e) {
-            return errorText(e, "Could not add duty");
-          }
+      <MasterFormDialog
+        open={addOpen || !!editing}
+        onOpenChange={(o) => {
+          if (o) return;
+          setAddOpen(false);
+          setEditing(null);
         }}
-      />
-
-      <DutyFormDialog
-        open={!!editing}
-        initial={editing}
-        onOpenChange={(o) => !o && setEditing(null)}
-        title="Edit Duty"
-        onSubmit={async (p) => {
-          if (!editing) return null;
+        noun="duty"
+        editing={!!editing}
+        initial={{ name: editing?.name ?? "", hours: editing ? String(editing.hours) : "", description: editing?.description ?? "", enabled: editing?.enabled ?? true }}
+        description="Used as a dropdown across rosters and shift planning."
+        name={{ placeholder: "e.g. 8 hrs" }}
+        details={{ placeholder: "e.g. 8 hours duty" }}
+        extra={({ values, set, errors }) => (
+          <FormField label="Hours" required error={errors.hours}>
+            <Input type="number" min={1} max={24} step="1" value={values.hours} onChange={(e) => set({ hours: e.target.value })} placeholder="8" />
+          </FormField>
+        )}
+        validate={(v) => ({ hours: !isDutyHours(Number(v.hours)) && "Enter a whole number from 1 to 24" })}
+        onSubmit={async (v) => {
+          const p = { ...v, hours: Number(v.hours) };
           try {
-            await updateMut.mutateAsync({ id: editing.id, p });
-            toast.success("Duty updated");
-            setEditing(null);
+            if (editing) await updateMut.mutateAsync({ id: editing.id, p });
+            else await addMut.mutateAsync(p);
+            toast.success(editing ? "Duty updated" : "Duty added");
             return null;
           } catch (e) {
-            return errorText(e, "Could not update duty");
+            return errorText(e, editing ? "Could not update duty" : "Could not add duty");
           }
         }}
       />
@@ -351,117 +316,4 @@ function DutyManagerPage() {
       </AlertDialog>
     </div>
   );
-}
-
-function DutyFormDialog({
-  open,
-  onOpenChange,
-  title,
-  initial,
-  onSubmit,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  title: string;
-  initial?: Duty | null;
-  onSubmit: (p: Omit<Duty, "id">) => Promise<string | null>;
-}) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [hours, setHours] = useState<string>("");
-  const [enabled, setEnabled] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  useMemoReset(open, () => {
-    setName(initial?.name ?? "");
-    setDescription(initial?.description ?? "");
-    setHours(initial ? String(initial.hours) : "");
-    setEnabled(initial?.enabled ?? true);
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            Used as a dropdown across rosters and shift planning.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4 py-2">
-          <div className="grid gap-2">
-            <Label>Name</Label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. 8 hrs"
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label>Hours</Label>
-            <Input
-              type="number"
-              min={1}
-              max={24}
-              step="1"
-              value={hours}
-              onChange={(e) => setHours(e.target.value)}
-              placeholder="8"
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label>Description</Label>
-            <Textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="e.g. 8 hours duty"
-              rows={3}
-            />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Enabled</div>
-              <div className="text-xs text-muted-foreground">Show in dropdowns</div>
-            </div>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            disabled={saving}
-            onClick={async () => {
-              if (!isDutyHours(Number(hours))) {
-                toast.error("Duty hours must be a whole number from 1 to 24");
-                return;
-              }
-              setSaving(true);
-              const err = await onSubmit({
-                name,
-                description,
-                hours: Number(hours) || 0,
-                enabled,
-              });
-              setSaving(false);
-              if (err) toast.error(err);
-              else onOpenChange(false);
-            }}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// reset form fields when dialog opens
-function useMemoReset(open: boolean, reset: () => void) {
-  const [last, setLast] = useState(false);
-  if (open !== last) {
-    setLast(open);
-    if (open) reset();
-  }
 }

@@ -3,12 +3,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
+import { LongText } from "@/components/LongText";
+import { MasterFormDialog, MasterRowActions } from "@/components/MasterFormDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
+import { errorText } from "@/lib/form-copy";
 import { confirmAction } from "@/components/ConfirmProvider";
 
 export const Route = createFileRoute("/admin/case-type-manager")({
@@ -30,8 +32,8 @@ const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explici
 
 function CaseTypes() {
   const qc = useQueryClient();
-  const [name, setName] = useState("");
-  const [desc, setDesc] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
+  const [editing, setEditing] = useState<T | null>(null);
   const q = useQuery({
     queryKey: ["legal-case-types"],
     queryFn: async () => {
@@ -42,18 +44,31 @@ function CaseTypes() {
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["legal-case-types"] });
 
-  const add = async () => {
-    if (!name.trim()) return toast.error("Enter a name");
-    const { data, error } = await db.from("legal_case_types").insert({ name: name.trim(), description: desc.trim(), sort_order: 500 }).select("id").single();
-    if (error) return toast.error(error.message);
-    void logActivity({ module: "Case Types", action: "create", entityType: "case_type", entityId: data?.id, entityLabel: name.trim() });
-    setName(""); setDesc(""); refresh(); toast.success("Case type added");
+  const save = async (v: { name: string; description: string; enabled: boolean }) => {
+    const row = { name: v.name.trim(), description: v.description.trim(), is_active: v.enabled };
+    try {
+      if (editing) {
+        const { error } = await db.from("legal_case_types").update(row).eq("id", editing.id);
+        if (error) throw error;
+        void logActivity({ module: "Case Types", action: "update", entityType: "case_type", entityId: editing.id, entityLabel: row.name, details: row });
+      } else {
+        const { data, error } = await db.from("legal_case_types").insert({ ...row, sort_order: 500 }).select("id").single();
+        if (error) throw error;
+        void logActivity({ module: "Case Types", action: "create", entityType: "case_type", entityId: data?.id, entityLabel: row.name });
+      }
+    } catch (e) {
+      return errorText(e, "Could not save the case type");
+    }
+    void refresh();
+    toast.success(editing ? "Case type updated" : "Case type added");
+    return null;
   };
-  const update = async (t: T, patch: Partial<T>) => {
-    const { error } = await db.from("legal_case_types").update(patch).eq("id", t.id);
+  const toggle = async (t: T, on: boolean) => {
+    const { error } = await db.from("legal_case_types").update({ is_active: on }).eq("id", t.id);
     if (error) return toast.error(error.message);
-    void logActivity({ module: "Case Types", action: patch.is_active === undefined ? "update" : patch.is_active ? "enable" : "disable", entityType: "case_type", entityId: t.id, entityLabel: t.name, details: patch });
-    refresh();
+    void logActivity({ module: "Case Types", action: on ? "enable" : "disable", entityType: "case_type", entityId: t.id, entityLabel: t.name, details: { is_active: on } });
+    void refresh();
+    toast.success(on ? "Enabled" : "Disabled");
   };
   const remove = async (t: T) => {
     if (
@@ -74,24 +89,53 @@ function CaseTypes() {
   return (
     <div className="space-y-4">
       <PageHeader title="Case Types" description="Categories shown when logging a case." crumbs={[{ label: "Control Center", to: "/admin/control-center" }, { label: "Case Types" }]} />
-      <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 sm:flex-row">
-        <Input placeholder="New case type" value={name} onChange={(e) => setName(e.target.value)} />
-        <Input placeholder="Short description (optional)" value={desc} onChange={(e) => setDesc(e.target.value)} />
-        <Button onClick={add}><Plus className="mr-1 h-4 w-4" />Add</Button>
+      <div className="flex justify-end">
+        <Button onClick={() => setAddOpen(true)}><Plus className="mr-1.5 h-4 w-4" /> Add case type</Button>
       </div>
-      <div className="divide-y divide-border rounded-xl border border-border bg-card">
-        {(q.data ?? []).map((t) => (
-          <div key={t.id} className="flex items-center gap-3 p-3">
-            <div className="min-w-0 flex-1">
-              <Input defaultValue={t.name} className="h-8 font-medium" onBlur={(e) => e.target.value.trim() && e.target.value !== t.name && update(t, { name: e.target.value.trim() })} />
-              <Input defaultValue={t.description} placeholder="Description" className="mt-1 h-8 text-xs" onBlur={(e) => e.target.value !== t.description && update(t, { description: e.target.value })} />
-            </div>
-            <Switch checked={t.is_active} onCheckedChange={(v) => update(t, { is_active: v })} />
-            <Button variant="ghost" size="sm" onClick={() => remove(t)}>Delete</Button>
-          </div>
-        ))}
-        {q.data?.length === 0 && <div className="p-6 text-center text-sm text-muted-foreground">No case types yet.</div>}
+      <div className="overflow-hidden rounded-2xl border border-border bg-card">
+        <table className="ios-table w-full text-sm">
+          <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            <tr>
+              <th className="px-5 py-3">Name</th>
+              <th className="px-5 py-3">Description</th>
+              <th className="px-5 py-3">Status</th>
+              <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {(q.data ?? []).map((t) => (
+              <tr key={t.id} className="hover:bg-secondary/30">
+                <td data-label="Name" className="px-5 py-3 font-medium text-foreground">{t.name}</td>
+                <td data-label="Description" className="px-5 py-3 text-foreground/90"><LongText text={t.description} title="Description" /></td>
+                <td data-label="Status" className="px-5 py-3">
+                  <Switch aria-label={`${t.name} enabled`} checked={t.is_active} onCheckedChange={(on) => void toggle(t, on)} />
+                </td>
+                <td data-label="Actions" data-col="actions" className="px-5 py-3 text-right">
+                  <MasterRowActions name={t.name} record={t} viewTitle="Case type details" onEdit={() => setEditing(t)} onDelete={() => void remove(t)} />
+                </td>
+              </tr>
+            ))}
+            {q.data?.length === 0 && (
+              <tr><td colSpan={4} className="px-5 py-12 text-center text-sm text-muted-foreground">No case types yet.</td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
+      <MasterFormDialog
+        open={addOpen || !!editing}
+        onOpenChange={(o) => {
+          if (o) return;
+          setAddOpen(false);
+          setEditing(null);
+        }}
+        noun="case type"
+        editing={!!editing}
+        initial={{ name: editing?.name ?? "", description: editing?.description ?? "", enabled: editing?.is_active ?? true }}
+        description="Shown when logging a case in Case Desk."
+        name={{ placeholder: "e.g. Labour court" }}
+        details={{ placeholder: "Short description" }}
+        onSubmit={save}
+      />
     </div>
   );
 }
