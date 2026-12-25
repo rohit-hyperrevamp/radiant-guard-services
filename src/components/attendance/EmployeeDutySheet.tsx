@@ -5,13 +5,11 @@ import { Button } from "@/components/ui/button";
 import { ListSkeleton } from "@/components/Skeletons";
 import { WhyHint } from "@/components/WhyHint";
 import { DUTY_COUNT_HELP } from "@/components/contracts/DutyCountSection";
-import { getReference } from "@/lib/reference-data";
-import { fetchDutyFeed, type DutyCode } from "@/lib/guard-duty-count";
-import { buildDutySheets, type DutySheet } from "@/lib/employee-duty-sheet";
+import type { DutySheet } from "@/lib/employee-duty-sheet";
+import { dutiesDenied, employeeDutySheetQuery, type SheetCode as Code } from "@/lib/employee-duty-sheet-query";
 import { requestExport } from "@/lib/csv-export";
 import { cn } from "@/lib/utils";
 
-type Code = DutyCode & { label?: string | null; color?: string | null; enabled?: boolean };
 /** Whole month on one screen: cell sizes are set on the cell itself, over the app's general table padding. */
 const DAY = { padding: "4px 0", minWidth: 29, letterSpacing: 0 };
 const TOTAL = { padding: "8px 8px" };
@@ -50,18 +48,10 @@ function exportSheet(s: DutySheet, person: string) {
 
 /** One guard, one month, every site in one sheet: dates across, then duties, regular and OT. Read-only. */
 export function EmployeeDutySheet({ candidateId, name, month, onlyUnits }: { candidateId: string; name: string; month: string; onlyUnits?: Set<string> | null }) {
-  const q = useQuery({
-    queryKey: ["employee-duty-sheet", candidateId, month],
-    staleTime: 30_000,
-    refetchOnWindowFocus: true,
-    queryFn: async () => {
-      const [feed, codes] = await Promise.all([fetchDutyFeed([candidateId], `${month}-01`), getReference<Code>("attendanceCodes")]);
-      return { sheets: buildDutySheets(feed, candidateId, codes.filter((c) => c.enabled !== false)), codes };
-    },
-  });
+  const q = useQuery(employeeDutySheetQuery(candidateId, month));
   if (q.isLoading) return <ListSkeleton rows={4} />;
   if (q.error) {
-    const denied = /not allowed/i.test(q.error instanceof Error ? q.error.message : "");
+    const denied = dutiesDenied(q.error);
     return <p className="rounded-2xl border border-border/70 bg-card px-5 py-10 text-center text-sm text-muted-foreground">{denied ? "This person does not work at any of your sites, so their duties are not shown to you." : "The duties could not be loaded. Check the internet and open the page again."}</p>;
   }
   return <DutySheetView sheets={q.data?.sheets ?? []} codes={q.data?.codes ?? []} name={name} onlyUnits={onlyUnits} />;

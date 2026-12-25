@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Check, Edit2, ExternalLink, Loader2, Undo2 } from "lucide-react";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { AlertTriangle, CalendarDays, Check, Edit2, ExternalLink, Loader2, Undo2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -172,6 +173,7 @@ export function EmployeeRecordView({
     onSendBack: (record: EmployeeViewRecord, reason: string) => void;
   };
 }) {
+  const canAttendance = useCurrentPermissions().can("attendance");
   const [sendingBack, setSendingBack] = useState(false);
   const [reason, setReason] = useState("");
   const q = useEmployeeRecord(candidateId);
@@ -206,6 +208,13 @@ export function EmployeeRecordView({
                     <ExternalLink className="h-4 w-4" /> Full profile
                   </Link>
                 </Button>
+                {canAttendance ? (
+                  <Button variant="outline" size="sm" asChild className="gap-1">
+                    <Link to="/admin/attendance/employee" search={{ employee: r.id }} title="Duties at every site, in one sheet">
+                      <CalendarDays className="h-4 w-4" /> Attendance
+                    </Link>
+                  </Button>
+                ) : null}
                 {onEdit && !canDecide ? (
                   <Button size="sm" className="gap-1" data-no-confirm="true" onClick={() => { onEdit(r); close(); }}>
                     {r.status === "rejected" ? <><Undo2 className="h-4 w-4" /> Fix &amp; resubmit</> : <><Edit2 className="h-4 w-4" /> Edit</>}

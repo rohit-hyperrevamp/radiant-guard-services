@@ -1,13 +1,14 @@
 import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSessionState } from "@/lib/use-session-state";
 import { z } from "zod";
-import { ChevronRight, Search, X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { LabeledMultiSelectFilter } from "@/components/MultiSelectFilter";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
+import { AttendanceViewSwitch } from "@/components/attendance/AttendanceViewSwitch";
 import { AttendanceCharter } from "@/components/AttendanceCharter";
 import { PayrollWindowPeriodPicker } from "@/components/PayrollWindowPeriodPicker";
 import { MonthYearPicker } from "@/components/MonthYearPicker";
@@ -257,14 +258,9 @@ function AttendanceUnitsPage() {
               periodSelection.setPeriod(y, m - 1);
             }}
           />
-          <Button asChild variant="outline" className="h-10 shrink-0 rounded-full">
-            <Link to="/admin/attendance/employee" aria-label="Employee lookup">
-              <Search className="h-4 w-4" />
-              <span className="hidden sm:inline">Employee lookup</span>
-            </Link>
-          </Button>
         </div>
       </div>
+      <AttendanceViewSwitch active="client" month={`${year}-${String(monthIdx + 1).padStart(2, "0")}`} />
 
       <div>
         {isLoading ? (

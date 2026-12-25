@@ -104,6 +104,7 @@ import { toast } from "sonner";
 import { isAdminConsoleRole, isFieldOfficerRole, OPERATIONS_ROLES } from "@/lib/role-keys";
 import { useSecondaryPostings } from "@/lib/use-secondary-postings";
 import { useCardEntrance } from "@/lib/use-card-entrance";
+import { clearUsed } from "@/lib/quick-search";
 
 
 
@@ -511,6 +512,7 @@ function AdminLayout() {
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
         queryClient.clear();
+        clearUsed(window.localStorage);
       }
     });
     return () => data.subscription.unsubscribe();
