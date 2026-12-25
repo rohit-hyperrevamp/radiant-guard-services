@@ -40,14 +40,16 @@ export default defineConfig(({ command, mode }) => {
       : {}),
     css: { transformer: "lightningcss" },
     // Fewer, larger browser files: every page used to pull 100+ tiny chunks (one per icon or helper)
-    // before its data could start. Icons share one chunk and chunks under ~20 KB merge into their importer.
+    // before its data could start. Icons share one chunk and chunks under ~6 KB merge into their importer.
+    // (20 KB put small admin files into the first download of everyone: login 413 KB instead of 376 KB,
+    // guard home 613 instead of 543. No merging at all doubles the number of files. Measured 25-Dec.)
     environments: {
       client: {
         ...(isDevBuild ? { define: { "process.env.NODE_ENV": JSON.stringify("development") } } : {}),
         build: {
           rollupOptions: {
             output: {
-              experimentalMinChunkSize: 20_000,
+              experimentalMinChunkSize: 6_000,
               // "-r2": every script got a new name once (16-Dec) so no browser keeps a cached 404 from a
               // half-finished rollout (see scripts/fix-vercel-asset-cache.mjs).
               entryFileNames: "assets/[name]-[hash]-r2.js",
