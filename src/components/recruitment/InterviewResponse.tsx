@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarCheck2, CalendarX2, UserRoundCog } from "lucide-react";
@@ -5,7 +6,6 @@ import { toast } from "sonner";
 import { EmployeePicker } from "@/components/EmployeePicker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { fmtDateTime, recDb, type RecInterview } from "@/lib/recruitment";
 import { cn } from "@/lib/utils";
@@ -114,8 +114,8 @@ export function ReassignInterviewDialog({ interview, candidateName, onClose }: {
           {interview.response === "declined" && interview.response_note && (
             <p className="rounded-lg bg-destructive/5 p-2 text-xs text-destructive">Declined: “{interview.response_note}”</p>
           )}
-          <div className="space-y-1.5"><Label className="text-xs">New interviewer *</Label><EmployeePicker value={to} onChange={setTo} /></div>
-          <div className="space-y-1.5"><Label className="text-xs">Note (optional)</Label><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+          <FormField label="New interviewer" required><EmployeePicker value={to} onChange={setTo} /></FormField>
+          <FormField label="Note" optional><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></FormField>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Back</Button>
@@ -143,7 +143,7 @@ export function CancelInterviewDialog({ interview, onClose }: { interview: RecIn
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Cancel round {interview.round_no}?</DialogTitle></DialogHeader>
-        <div className="space-y-1.5"><Label className="text-xs">Reason (shown to the interviewer)</Label><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+        <FormField label="Reason (shown to the interviewer)"><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></FormField>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Keep it</Button>
           <Button variant="destructive" disabled={busy} onClick={save}>{busy ? "Cancelling…" : "Cancel interview"}</Button>

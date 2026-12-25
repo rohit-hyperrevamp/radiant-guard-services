@@ -1,3 +1,4 @@
+import { SearchSelect } from "@/components/SearchSelect";
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { createFileRoute } from "@tanstack/react-router";
 import { FieldSenseAdminGuard } from "@/components/FieldSenseAdminGuard";
@@ -237,19 +238,17 @@ function ReportsPage() {
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-0 flex-1 basis-full sm:basis-auto sm:min-w-[220px]">
             <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">Organization</div>
-            <select
+            <SearchSelect
+              ariaLabel="Organization"
               value={customerId}
-              onChange={(e) => {
-                setCustomerId(e.target.value);
+              onChange={(id) => {
+                setCustomerId(id);
                 setUnitIds([]);
               }}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-semibold"
-            >
-              <option value="">Select organization</option>
-              {(custQ.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
+              placeholder="Select organization"
+              searchPlaceholder="Search organizations…"
+              options={[{ value: "", label: "Select organization" }, ...(custQ.data ?? []).map((c) => ({ value: c.id, label: c.name }))]}
+            />
           </div>
           <div className="min-w-0 flex-[2] basis-full sm:basis-auto sm:min-w-[260px]">
             <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">

@@ -1,3 +1,5 @@
+import { formatDate } from "@/lib/format";
+import { confirmAction } from "@/components/ConfirmProvider";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Eye, IdCard, Loader2, Trash2, Upload } from "lucide-react";
@@ -216,7 +218,7 @@ export function CandidateEsicCard({
               <div className="text-xs text-muted-foreground">
                 {isPdf ? "PDF" : "Image"}
                 {data?.esic_card_uploaded_at
-                  ? ` · Uploaded ${new Date(data.esic_card_uploaded_at).toLocaleDateString()}`
+                  ? ` · Uploaded ${formatDate(data.esic_card_uploaded_at)}`
                   : ""}
               </div>
             </div>
@@ -233,7 +235,15 @@ export function CandidateEsicCard({
                 variant="outline"
                 size="sm"
                 disabled={deleteMut.isPending}
-                onClick={() => deleteMut.mutate()}
+                onClick={async () => {
+                  const ok = await confirmAction({
+                    title: "Remove the ESIC card?",
+                    description: `The uploaded card${employeeName ? ` of ${employeeName}` : ""} is deleted. You can upload it again.`,
+                    confirmText: "Remove card",
+                    destructive: true,
+                  });
+                  if (ok) deleteMut.mutate();
+                }}
               >
                 {deleteMut.isPending ? (
                   <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />

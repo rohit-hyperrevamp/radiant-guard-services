@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { LongText } from "@/components/LongText";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
@@ -486,7 +487,7 @@ function AssetExpenseManagerPage() {
             <DialogDescription>Record a bill paid for a property. Attach the bill or receipt photo so the entry can be checked later.</DialogDescription>
           </DialogHeader>
           <form onSubmit={onSubmit} className="modern-form-section grid gap-4 sm:grid-cols-2">
-            <Field label="Property *">
+            <FormField label="Property" required>
               <Select value={form.property_id} onValueChange={(v) => setForm({ ...form, property_id: v })}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select property" />
@@ -502,11 +503,11 @@ function AssetExpenseManagerPage() {
                     ))}
                 </SelectContent>
               </Select>
-            </Field>
-            <Field label="Date *">
+            </FormField>
+            <FormField label="Date" required>
               <Input type="date" max={today} value={form.expense_date} onChange={(e) => setForm({ ...form, expense_date: e.target.value })} required />
-            </Field>
-            <Field label="Category">
+            </FormField>
+            <FormField label="Category">
               <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}>
                 <SelectTrigger>
                   <SelectValue />
@@ -519,11 +520,11 @@ function AssetExpenseManagerPage() {
                   ))}
                 </SelectContent>
               </Select>
-            </Field>
-            <Field label="Amount (₹) *">
+            </FormField>
+            <FormField label="Amount (₹)" required>
               <Input type="number" min={0} step="0.01" value={form.amount || ""} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} required />
-            </Field>
-            <Field label="Payment mode">
+            </FormField>
+            <FormField label="Payment mode">
               <Select value={form.payment_mode || "Other"} onValueChange={(v) => setForm({ ...form, payment_mode: v })}>
                 <SelectTrigger>
                   <SelectValue />
@@ -536,11 +537,11 @@ function AssetExpenseManagerPage() {
                   ))}
                 </SelectContent>
               </Select>
-            </Field>
-            <Field label="Vendor">
+            </FormField>
+            <FormField label="Vendor">
               <Input value={form.vendor_name} onChange={(e) => setForm({ ...form, vendor_name: e.target.value })} placeholder="Who was paid" />
-            </Field>
-            <Field label="Bill / receipt" className="sm:col-span-2">
+            </FormField>
+            <FormField label="Bill / receipt" className="sm:col-span-2">
               <div className="flex flex-wrap items-center gap-2">
                 <input ref={fileRef} type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
                 <Button type="button" variant="outline" className="rounded-full" onClick={() => fileRef.current?.click()}>
@@ -550,10 +551,10 @@ function AssetExpenseManagerPage() {
                   {file ? file.name : form.receipt_path ? "Receipt attached" : form.receipt_url ? "Old link kept" : "No receipt yet"}
                 </span>
               </div>
-            </Field>
-            <Field label="Notes" className="sm:col-span-2">
+            </FormField>
+            <FormField label="Notes" className="sm:col-span-2">
               <Textarea rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-            </Field>
+            </FormField>
             <div className="flex items-center gap-3 sm:col-span-2">
               <Switch id="expense-enabled" checked={form.enabled} onCheckedChange={(v) => setForm({ ...form, enabled: v })} />
               <Label htmlFor="expense-enabled" className="text-sm">
@@ -575,11 +576,3 @@ function AssetExpenseManagerPage() {
   );
 }
 
-function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
-  return (
-    <div className={`modern-form-field ${className ?? ""}`}>
-      <Label className="font-medium text-foreground">{label}</Label>
-      {children}
-    </div>
-  );
-}

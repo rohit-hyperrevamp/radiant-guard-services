@@ -6,6 +6,7 @@
 // (?id=<po>) shows the plan, every delivery (challan) received against it, what
 // is still to come and — for people with the Money switch only — the money.
 // Prices, totals and rate cards are never read without useCanViewCosts().
+import { FormField } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -716,8 +717,7 @@ function PoFormDialog({
                       )}
                     </div>
                     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_8rem]">
-                      <div className="grid gap-1.5">
-                        <Label>Product</Label>
+                      <FormField label="Product">
                         <SearchSelect
                           ariaLabel={`Product for item ${idx + 1}`}
                           value={l.item_id}
@@ -729,9 +729,8 @@ function PoFormDialog({
                           placeholder="Pick product"
                           searchPlaceholder="Search product or colour"
                         />
-                      </div>
-                      <div className="grid gap-1.5">
-                        <Label>Size</Label>
+                      </FormField>
+                      <FormField label="Size">
                         {!it || !it.is_sized ? (
                           <Input disabled value="" placeholder={it ? "One size" : "—"} />
                         ) : opts.length ? (
@@ -742,17 +741,16 @@ function PoFormDialog({
                         ) : (
                           <Input value={l.size_value} onChange={(e) => patchLine(l.key, { size_value: e.target.value })} placeholder="e.g. 40" />
                         )}
-                      </div>
-                      <div className="grid gap-1.5">
-                        <Label>How many</Label>
+                      </FormField>
+                      <FormField label="How many">
                         <Input type="number" min={1} step={1} inputMode="numeric" className="text-right" value={l.qty || ""}
                           onChange={(e) => patchLine(l.key, { qty: Math.max(0, Math.floor(Number(e.target.value) || 0)), split: false, tranches: [] })} placeholder="0" />
-                      </div>
+                      </FormField>
                     </div>
                   </div>
                 );
               })}
-              <Button type="button" variant="outline" className="w-full rounded-full sm:w-auto" onClick={() => setLines((ls) => [...ls, blankLine()])}>
+              <Button type="button" variant="outline" className="w-full rounded-full sm:w-auto" data-no-confirm="true" onClick={() => setLines((ls) => [...ls, blankLine()])}>
                 <Plus className="h-4 w-4" />Add another item
               </Button>
               {!items.length && <p className="text-sm text-muted-foreground">No products yet. Add products first in Products.</p>}
@@ -841,10 +839,10 @@ function PoFormDialog({
                   <div className="space-y-2 rounded-xl border border-border p-3">
                     <p className="text-sm font-medium">New vendor <span className="font-normal text-muted-foreground">— name is enough now; finish the details later in Vendors</span></p>
                     <div className="grid gap-2 sm:grid-cols-2">
-                      <div className="grid gap-1"><Label className="text-xs">Vendor name *</Label><Input autoFocus value={newVendor.name} onChange={(e) => setNewVendor({ ...newVendor, name: e.target.value })} placeholder="Company name" /></div>
-                      <div className="grid gap-1"><Label className="text-xs">Phone</Label><Input inputMode="tel" value={newVendor.phone} onChange={(e) => setNewVendor({ ...newVendor, phone: e.target.value })} placeholder="Optional" /></div>
-                      <div className="grid gap-1"><Label className="text-xs">State</Label><Input value={newVendor.state} onChange={(e) => setNewVendor({ ...newVendor, state: e.target.value })} placeholder="e.g. Maharashtra" /></div>
-                      <div className="grid gap-1"><Label className="text-xs">GSTIN</Label><Input value={newVendor.gstin} onChange={(e) => setNewVendor({ ...newVendor, gstin: e.target.value })} placeholder="Optional" /></div>
+                      <FormField label="Vendor name" required><Input autoFocus value={newVendor.name} onChange={(e) => setNewVendor({ ...newVendor, name: e.target.value })} placeholder="Company name" /></FormField>
+                      <FormField label="Phone"><Input inputMode="tel" value={newVendor.phone} onChange={(e) => setNewVendor({ ...newVendor, phone: e.target.value })} placeholder="Optional" /></FormField>
+                      <FormField label="State"><Input value={newVendor.state} onChange={(e) => setNewVendor({ ...newVendor, state: e.target.value })} placeholder="e.g. Maharashtra" /></FormField>
+                      <FormField label="GSTIN"><Input value={newVendor.gstin} onChange={(e) => setNewVendor({ ...newVendor, gstin: e.target.value })} placeholder="Optional" /></FormField>
                     </div>
                     <div className="flex justify-end gap-2">
                       <Button type="button" variant="ghost" size="sm" onClick={() => setNewVendor(null)} disabled={creatingVendor}>Cancel</Button>
@@ -867,12 +865,12 @@ function PoFormDialog({
                             <span className="block truncate font-medium">{lineName(l)}</span>
                             <span className="text-xs text-muted-foreground">{pcs(l.qty)}{!rc && " · not in price list"}</span>
                           </div>
-                          <div className="grid gap-1"><Label className="text-xs">Price / piece ₹</Label>
+                          <FormField label="Price / piece ₹">
                             <Input type="number" min={0} step="0.01" inputMode="decimal" className="text-right" value={l.price} placeholder={rc ? String(rc.unit_price) : "0"} onChange={(e) => patchLine(l.key, { price: e.target.value })} />
-                          </div>
-                          <div className="grid gap-1"><Label className="text-xs">Tax %</Label>
+                          </FormField>
+                          <FormField label="Tax %">
                             <Input type="number" min={0} step="0.01" inputMode="decimal" className="text-right" value={l.tax} placeholder={rc ? String(rc.tax_percent) : "0"} onChange={(e) => patchLine(l.key, { tax: e.target.value })} />
-                          </div>
+                          </FormField>
                           <div className="text-right text-sm font-medium tabular-nums sm:pb-2">{inr(u.total)}</div>
                         </div>
                       );
@@ -942,7 +940,7 @@ function PoFormDialog({
                   </div>
                 ))}
               </div>
-              <div className="grid gap-1.5"><Label>Note for the vendor (optional)</Label><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+              <FormField label="Note for the vendor" optional><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></FormField>
               <p className="text-xs text-muted-foreground">"Send to vendor" places the order. Big orders first go to a manager for approval. "Draft" keeps it for later.</p>
             </div>
           )}
@@ -1313,10 +1311,10 @@ function ReceiveDialog({ open, onOpenChange, tl, lineLabel, onDone }: {
           <DialogDescription>Count what came. Good pieces go into {tl.po.warehouse_name ?? "the HQ store"}; rejected pieces stay pending for the vendor to replace.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5"><Label>Vendor challan no.<span className="ml-0.5 text-destructive">*</span></Label><Input value={challan} onChange={(e) => setChallan(e.target.value)} placeholder="On the vendor's slip" /></div>
-          <div className="grid gap-1.5"><Label>Date</Label><Input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></div>
-          <div className="grid gap-1.5"><Label>Invoice no. (optional)</Label><Input value={invoice} onChange={(e) => setInvoice(e.target.value)} /></div>
-          <div className="grid gap-1.5"><Label>Vehicle no. (optional)</Label><Input value={vehicle} onChange={(e) => setVehicle(e.target.value.toUpperCase())} /></div>
+          <FormField label="Vendor challan no." required><Input value={challan} onChange={(e) => setChallan(e.target.value)} placeholder="On the vendor's slip" /></FormField>
+          <FormField label="Date"><Input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></FormField>
+          <FormField label="Invoice no." optional><Input value={invoice} onChange={(e) => setInvoice(e.target.value)} /></FormField>
+          <FormField label="Vehicle no." optional><Input value={vehicle} onChange={(e) => setVehicle(e.target.value.toUpperCase())} /></FormField>
         </div>
         <div className="flex items-center justify-between">
           <p className="text-sm font-medium">What came</p>
@@ -1336,21 +1334,21 @@ function ReceiveDialog({ open, onOpenChange, tl, lineLabel, onDone }: {
                   <span className="text-xs text-muted-foreground">Still to come: {Number(l.pending_qty)}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-[7rem_7rem_minmax(0,1fr)]">
-                  <div className="grid gap-1"><Label className="text-xs text-emerald-700 dark:text-emerald-300">Good (accept)</Label>
+                  <FormField label="Good (accept)">
                     <Input type="number" min={0} max={Number(l.pending_qty)} step={1} inputMode="numeric" className="text-right" value={r.accepted || ""} placeholder="0"
                       onChange={(e) => set(l.id, { accepted: Math.min(Number(l.pending_qty), Math.max(0, Math.floor(Number(e.target.value) || 0))) })} />
-                  </div>
-                  <div className="grid gap-1"><Label className="text-xs text-rose-700 dark:text-rose-300">Rejected</Label>
+                  </FormField>
+                  <FormField label="Rejected">
                     <Input type="number" min={0} step={1} inputMode="numeric" className="text-right" value={r.rejected || ""} placeholder="0"
                       onChange={(e) => set(l.id, { rejected: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
-                  </div>
+                  </FormField>
                   {r.rejected > 0 && (
-                    <div className="col-span-2 grid gap-1 sm:col-span-1"><Label className="text-xs">Why rejected?</Label>
+                    <FormField label="Why rejected?" className="col-span-2 sm:col-span-1">
                       <Select value={r.reason || undefined} onValueChange={(v) => set(l.id, { reason: v })}>
                         <SelectTrigger aria-label="Why rejected"><SelectValue placeholder="Pick reason" /></SelectTrigger>
                         <SelectContent>{RECEIVE_REJECT_REASONS.map((x) => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
                       </Select>
-                    </div>
+                    </FormField>
                   )}
                 </div>
               </div>
@@ -1378,7 +1376,7 @@ function ReasonDialog({ open, onOpenChange, title, description, confirmLabel, on
     <Dialog open={open} onOpenChange={(o) => { if (!saving) onOpenChange(o); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
-        <div className="grid gap-1.5"><Label>Reason</Label><Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a short reason" /></div>
+        <FormField label="Reason"><Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a short reason" /></FormField>
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Back</Button>
           <Button variant="destructive" disabled={saving || text.trim().length < 3} onClick={async () => {
@@ -1420,17 +1418,17 @@ function CostDialog({ open, onOpenChange, poId, onDone }: { open: boolean; onOpe
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Add transport / other cost</DialogTitle><DialogDescription>Money spent to get this order in (freight, loading, courier…).</DialogDescription></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label>What for</Label>
+          <FormField label="What for">
             <Select value={kind} onValueChange={(v) => setKind(v as "transport" | "other")}>
               <SelectTrigger aria-label="What for"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="transport">Transport</SelectItem><SelectItem value="other">Other</SelectItem></SelectContent>
             </Select>
-          </div>
+          </FormField>
           <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5"><Label>Amount ₹</Label><Input type="number" min={0} step="0.01" inputMode="decimal" className="text-right" value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
-            <div className="grid gap-1.5"><Label>Date</Label><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+            <FormField label="Amount ₹"><Input type="number" min={0} step="0.01" inputMode="decimal" className="text-right" value={amount} onChange={(e) => setAmount(e.target.value)} /></FormField>
+            <FormField label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
           </div>
-          <div className="grid gap-1.5"><Label>Note (optional)</Label><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Tempo from Bhiwandi" /></div>
+          <FormField label="Note" optional><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Tempo from Bhiwandi" /></FormField>
         </div>
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Back</Button>

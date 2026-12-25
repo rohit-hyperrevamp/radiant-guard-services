@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/format";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Eye, Loader2, RefreshCw, FileSignature, Send } from "lucide-react";
@@ -178,7 +179,7 @@ export function CandidateCompanyDocuments({
                   <div className="text-xs text-muted-foreground">
                     v{d.version}
                     {d.signed_at
-                      ? ` · Generated ${new Date(d.signed_at).toLocaleDateString()}`
+                      ? ` · Generated ${formatDate(d.signed_at)}`
                       : " · Unsigned"}
                   </div>
                 </div>

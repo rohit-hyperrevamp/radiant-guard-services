@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -23,7 +24,6 @@ import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
@@ -373,6 +373,7 @@ function ProfessionalTaxManagerPage() {
                     <div className="inline-flex gap-1">
                       <RecordViewButton
                         record={s}
+                        name={`${s.state} slab from ₹${s.salaryMin}`}
                         title="Professional Tax details"
                         onEdit={() => setEditing(s)}
                       />
@@ -381,7 +382,7 @@ function ProfessionalTaxManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                         onClick={() => setEditing(s)}
-                        aria-label="Edit"
+                        aria-label={`Edit ${s.state} slab from ₹${s.salaryMin}`}
                       >
                         <Edit2 className="h-4 w-4" />
                       </Button>
@@ -390,7 +391,7 @@ function ProfessionalTaxManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                         onClick={() => setDeleting(s)}
-                        aria-label="Delete"
+                        aria-label={`Delete ${s.state} slab from ₹${s.salaryMin}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -627,42 +628,34 @@ function PtSlabFormDialog({
           className="space-y-4"
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="pt-state">State</Label>
+            <FormField label="State" htmlFor="pt-state">
               <StateSelect
                 value={form.state}
                 onChange={(v) => set("state", v)}
                 fallbackStates={knownStates}
               />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="pt-region">Region label</Label>
+            </FormField>
+            <FormField label="Region label" htmlFor="pt-region">
               <Input
                 id="pt-region"
                 value={form.regionLabel}
                 onChange={(e) => set("regionLabel", e.target.value)}
                 placeholder="All Pincodes / Baroda / Mumbai zone"
               />
-            </div>
+            </FormField>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="pt-pincode">Pincode coverage</Label>
+          <FormField label="Pincode coverage" htmlFor="pt-pincode" hint="Use this to record which pincodes this slab applies to (e.g. exclusions like Baroda within Gujarat). Reusable ranges are stored in the Pincode Ranges table.">
             <Input
               id="pt-pincode"
               value={form.pincodeCoverage}
               onChange={(e) => set("pincodeCoverage", e.target.value)}
               placeholder="e.g. 390001-390025 only, or All Karnataka pincodes (560001-591346)"
             />
-            <p className="text-[11px] text-muted-foreground">
-              Use this to record which pincodes this slab applies to (e.g. exclusions like
-              Baroda within Gujarat). Reusable ranges are stored in the Pincode Ranges table.
-            </p>
-          </div>
+          </FormField>
 
           <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-2">
-              <Label htmlFor="pt-min">Salary min (₹)</Label>
+            <FormField label="Salary min (₹)" htmlFor="pt-min">
               <Input
                 id="pt-min"
                 type="number"
@@ -670,9 +663,8 @@ function PtSlabFormDialog({
                 value={form.salaryMin}
                 onChange={(e) => set("salaryMin", e.target.value)}
               />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="pt-max">Salary max (₹)</Label>
+            </FormField>
+            <FormField label="Salary max (₹)" htmlFor="pt-max">
               <Input
                 id="pt-max"
                 type="number"
@@ -681,9 +673,8 @@ function PtSlabFormDialog({
                 onChange={(e) => set("salaryMax", e.target.value)}
                 placeholder="blank = and above"
               />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="pt-tax">Tax / month (₹)</Label>
+            </FormField>
+            <FormField label="Tax / month (₹)" htmlFor="pt-tax">
               <Input
                 id="pt-tax"
                 type="number"
@@ -691,12 +682,11 @@ function PtSlabFormDialog({
                 value={form.taxPerMonth}
                 onChange={(e) => set("taxPerMonth", e.target.value)}
               />
-            </div>
+            </FormField>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-2">
-              <Label>Gender</Label>
+            <FormField label="Gender">
               <Select value={form.gender} onValueChange={(v) => set("gender", v as Gender)}>
                 <SelectTrigger>
                   <SelectValue />
@@ -707,23 +697,21 @@ function PtSlabFormDialog({
                   <SelectItem value="female">Female</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="pt-wd">Working days</Label>
+            </FormField>
+            <FormField label="Working days" htmlFor="pt-wd">
               <Input
                 id="pt-wd"
                 value={form.workingDays}
                 onChange={(e) => set("workingDays", e.target.value)}
               />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="pt-period">Period</Label>
+            </FormField>
+            <FormField label="Period" htmlFor="pt-period">
               <Input
                 id="pt-period"
                 value={form.period}
                 onChange={(e) => set("period", e.target.value)}
               />
-            </div>
+            </FormField>
           </div>
 
           {error && <p className="text-xs font-medium text-destructive">{error}</p>}

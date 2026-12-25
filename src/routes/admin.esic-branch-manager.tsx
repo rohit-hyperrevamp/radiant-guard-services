@@ -1,29 +1,19 @@
-import { matchesSearch, rankBySearch } from "@/lib/search-match";
+import { rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useMemo, useState } from "react";
 import { Download, Edit2, Plus, Trash2, Building2 } from "lucide-react";
+import { MasterFormDialog } from "@/components/MasterFormDialog";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
-import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -235,7 +225,7 @@ function EsicBranchManagerPage() {
                   <td data-label="Enabled" className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
-                      aria-label={i.enabled ? "Disable branch" : "Enable branch"}
+                      aria-label={`${i.location} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -252,10 +242,12 @@ function EsicBranchManagerPage() {
                     <div className="inline-flex items-center gap-1">
                       <RecordViewButton
                         record={i}
-                        title="Esic Branch details"
+                        name={i.location}
+                        title="ESIC Branch details"
                         onEdit={() => setEditing(i)}
                       />
                       <RowActionsMenu
+                        label={`More actions for ${i.location}`}
                         actions={[
                           { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
                           { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
@@ -278,35 +270,28 @@ function EsicBranchManagerPage() {
         <DataPagination {...pg} />
       </RegisterCard>
 
-      <EsicBranchFormDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        title="Add New ESIC Branch"
-        onSubmit={async (p) => {
-          try {
-            await addMut.mutateAsync(p);
-            toast.success("ESIC branch added");
-            return null;
-          } catch (e) {
-            return errorText(e, "Could not add ESIC branch");
-          }
+      <MasterFormDialog
+        open={addOpen || !!editing}
+        onOpenChange={(o) => {
+          if (o) return;
+          setAddOpen(false);
+          setEditing(null);
         }}
-      />
-
-      <EsicBranchFormDialog
-        open={!!editing}
-        initial={editing}
-        onOpenChange={(o) => !o && setEditing(null)}
-        title="Edit ESIC Branch"
-        onSubmit={async (p) => {
-          if (!editing) return null;
+        noun="ESIC branch"
+        editing={!!editing}
+        initial={{ name: editing?.location ?? "", code: editing?.esic_code ?? "", enabled: editing?.enabled ?? true }}
+        description="ESIC branch code mapped to a location/zone."
+        name={{ label: "Location", placeholder: "e.g. PUNE 1" }}
+        code={{ label: "ESIC code", placeholder: "e.g. 33000326200001018", className: "font-mono" }}
+        onSubmit={async (v) => {
+          const p = { location: v.name, esic_code: v.code, enabled: v.enabled };
           try {
-            await updateMut.mutateAsync({ id: editing.id, p });
-            toast.success("ESIC branch updated");
-            setEditing(null);
+            if (editing) await updateMut.mutateAsync({ id: editing.id, p });
+            else await addMut.mutateAsync(p);
+            toast.success(editing ? "ESIC branch updated" : "ESIC branch added");
             return null;
           } catch (e) {
-            return errorText(e, "Could not update ESIC branch");
+            return errorText(e, editing ? "Could not update ESIC branch" : "Could not add ESIC branch");
           }
         }}
       />
@@ -343,93 +328,4 @@ function EsicBranchManagerPage() {
       </AlertDialog>
     </div>
   );
-}
-
-function EsicBranchFormDialog({
-  open,
-  onOpenChange,
-  title,
-  initial,
-  onSubmit,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  title: string;
-  initial?: EsicBranch | null;
-  onSubmit: (p: Omit<EsicBranch, "id">) => Promise<string | null>;
-}) {
-  const [location, setLocation] = useState("");
-  const [esicCode, setEsicCode] = useState("");
-  const [enabled, setEnabled] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  useResetOnOpen(open, () => {
-    setLocation(initial?.location ?? "");
-    setEsicCode(initial?.esic_code ?? "");
-    setEnabled(initial?.enabled ?? true);
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            ESIC branch code mapped to a location/zone.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4 py-2">
-          <div className="grid gap-2">
-            <Label>Location</Label>
-            <Input
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              placeholder="e.g. PUNE 1"
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label>ESIC Code</Label>
-            <Input
-              value={esicCode}
-              onChange={(e) => setEsicCode(e.target.value)}
-              placeholder="e.g. 33000326200001018"
-              className="font-mono"
-            />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Enabled</div>
-              <div className="text-xs text-muted-foreground">Show in dropdowns</div>
-            </div>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            disabled={saving}
-            onClick={async () => {
-              setSaving(true);
-              const err = await onSubmit({ location, esic_code: esicCode, enabled });
-              setSaving(false);
-              if (err) toast.error(err);
-              else onOpenChange(false);
-            }}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function useResetOnOpen(open: boolean, reset: () => void) {
-  const [last, setLast] = useState(false);
-  if (open !== last) {
-    setLast(open);
-    if (open) reset();
-  }
 }

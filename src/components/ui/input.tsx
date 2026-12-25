@@ -5,13 +5,16 @@ import { CalendarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
+import { useDialogDirty } from "@/components/ui/dialog";
+import { useFieldControl } from "@/components/ui/field-context";
 
 const baseClasses =
   "flex h-11 w-full rounded-full border border-input bg-card px-4 py-2 text-base shadow-none transition-[border-color,box-shadow,background-color] duration-150 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground/55 placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:tracking-normal hover:border-foreground/20 focus-visible:border-accent focus-visible:bg-card focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/10 aria-invalid:border-destructive aria-invalid:ring-destructive/10 disabled:cursor-not-allowed disabled:bg-muted/45 disabled:opacity-60 md:text-sm";
 
 const DateInput = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
-  ({ className, value, defaultValue, onChange, disabled, name, id, placeholder, min, max, ...props }, ref) => {
+  ({ className, value, defaultValue, onChange, disabled, name, id, placeholder, min, max, "aria-label": ariaLabel, "aria-labelledby": ariaLabelledBy, "aria-describedby": describedBy, "aria-invalid": invalid, ...props }, ref) => {
     const [open, setOpen] = React.useState(false);
+    const { markDirty } = useDialogDirty();
     const [internal, setInternal] = React.useState<string>(
       typeof value === "string" ? value : typeof defaultValue === "string" ? defaultValue : "",
     );
@@ -61,6 +64,12 @@ const DateInput = React.forwardRef<HTMLInputElement, React.ComponentProps<"input
           <button
             data-slot="input"
             type="button"
+            id={id}
+            aria-label={ariaLabel}
+            aria-labelledby={ariaLabelledBy}
+            aria-describedby={describedBy}
+            aria-invalid={invalid}
+            aria-description={display || undefined}
             disabled={disabled}
             className={cn(baseClasses, "flex items-center justify-between text-left font-normal", !selected && "text-muted-foreground", className)}
           >
@@ -82,6 +91,7 @@ const DateInput = React.forwardRef<HTMLInputElement, React.ComponentProps<"input
             endMonth={maxDate ?? new Date(new Date().getFullYear() + 50, 11)}
             className="text-sm"
             onSelect={(d) => {
+              markDirty();
               if (d) {
                 fireChange(format(d, "yyyy-MM-dd"));
                 setOpen(false);
@@ -100,7 +110,6 @@ const DateInput = React.forwardRef<HTMLInputElement, React.ComponentProps<"input
           ref={hiddenRef}
           type="hidden"
           name={name}
-          id={id}
           value={strValue}
           onChange={onChange}
           {...props}
@@ -346,7 +355,7 @@ const FormattedInput = React.forwardRef<HTMLInputElement, FormattedInputProps>(
         maxLength={spec.maxLength}
         placeholder={placeholder ?? spec.placeholder}
         title={title ?? spec.title}
-        aria-invalid={invalid || undefined}
+        aria-invalid={invalid || props["aria-invalid"]}
         autoCapitalize={spec.mono ? "characters" : undefined}
         autoCorrect="off"
         spellCheck={false}
@@ -377,7 +386,8 @@ FormattedInput.displayName = "FormattedInput";
 const Input = React.forwardRef<
   HTMLInputElement,
   React.ComponentProps<"input"> & { format?: InputFormat }
->(({ className, type, format, onChange, inputMode, autoCapitalize, ...props }, ref) => {
+>(({ className, type, format, onChange, inputMode, autoCapitalize, ...rest }, ref) => {
+  const props = { ...rest, ...useFieldControl(rest, type === "hidden" || type === "checkbox" || type === "radio") };
   if (format) {
     return (
       <FormattedInput

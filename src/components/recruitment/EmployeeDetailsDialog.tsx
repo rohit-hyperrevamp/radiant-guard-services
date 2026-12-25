@@ -1,9 +1,9 @@
+import { FormField } from "@/components/FormField";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -78,8 +78,7 @@ export function EmployeeDetailsDialog({ candidate, onClose }: { candidate: RecCa
             {!(s.title === "Present address" && same) && (
               <div className="grid gap-3 sm:grid-cols-3">
                 {s.fields.map(([k, label, type]) => (
-                  <div key={k} className="space-y-1">
-                    <Label>{label}{REQ.has(k) ? " *" : ""}</Label>
+                  <FormField key={k} label={label} required={REQ.has(k)}>
                     {OPTS[k] ? (
                       <Select value={String(d[k] ?? "")} onValueChange={(v) => set(k, v)}>
                         <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
@@ -92,7 +91,7 @@ export function EmployeeDetailsDialog({ candidate, onClose }: { candidate: RecCa
                     ) : (
                       <Input type={type ?? "text"} value={String(d[k] ?? "")} onChange={(e) => set(k, e.target.value)} />
                     )}
-                  </div>
+                  </FormField>
                 ))}
               </div>
             )}

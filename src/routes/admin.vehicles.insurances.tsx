@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -15,7 +16,6 @@ import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -436,8 +436,7 @@ function InsuranceFormDialog({ open, onOpenChange, title, initial, vehicles, onS
           <DialogDescription>Insurance policy linked to a vehicle.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-2 sm:grid-cols-2">
-          <div className="grid gap-2 sm:col-span-2">
-            <Label>Vehicle *</Label>
+          <FormField label="Vehicle" required className="sm:col-span-2">
             <Select value={vehicleId} onValueChange={(v) => {
               setVehicleId(v);
               const veh = vehicles.find((x) => x.id === v);
@@ -447,20 +446,18 @@ function InsuranceFormDialog({ open, onOpenChange, title, initial, vehicles, onS
               <SelectTrigger><SelectValue placeholder="Select vehicle" /></SelectTrigger>
               <SelectContent>{vehicles.map((v) => <SelectItem key={v.id} value={v.id}>{v.vehicle_number}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-          <div className="grid gap-2"><Label>Engine Number</Label><Input value={engineNumber} onChange={(e) => setEngineNumber(e.target.value.toUpperCase())} /></div>
-          <div className="grid gap-2"><Label>Chassis Number</Label><Input value={chassisNumber} onChange={(e) => setChassisNumber(e.target.value.toUpperCase())} /></div>
-          <div className="grid gap-2"><Label>Insurance Company</Label><Input value={insuranceCompany} onChange={(e) => setInsuranceCompany(e.target.value)} placeholder="e.g. ICICI Lombard" /></div>
-          <div className="grid gap-2"><Label>Policy Number</Label><Input value={policyNumber} onChange={(e) => setPolicyNumber(e.target.value)} /></div>
-          <div className="grid gap-2"><Label>Start Date</Label><Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
-          <div className="grid gap-2"><Label>End Date</Label><Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></div>
-          <div className="grid gap-2 sm:col-span-2"><Label>Premium Amount (₹)</Label><Input type="number" step="0.01" value={premiumAmount} onChange={(e) => setPremiumAmount(e.target.value)} /></div>
-          <div className="grid gap-2 sm:col-span-2"><Label>Notes</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} /></div>
-          <div className="grid gap-2 sm:col-span-2">
-            <Label>Policy copy (photo or PDF)</Label>
+          </FormField>
+          <FormField label="Engine Number"><Input value={engineNumber} onChange={(e) => setEngineNumber(e.target.value.toUpperCase())} /></FormField>
+          <FormField label="Chassis Number"><Input value={chassisNumber} onChange={(e) => setChassisNumber(e.target.value.toUpperCase())} /></FormField>
+          <FormField label="Insurance Company"><Input value={insuranceCompany} onChange={(e) => setInsuranceCompany(e.target.value)} placeholder="e.g. ICICI Lombard" /></FormField>
+          <FormField label="Policy Number"><Input value={policyNumber} onChange={(e) => setPolicyNumber(e.target.value)} /></FormField>
+          <FormField label="Start Date"><Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></FormField>
+          <FormField label="End Date"><Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></FormField>
+          <FormField label="Premium Amount (₹)" className="sm:col-span-2"><Input type="number" step="0.01" value={premiumAmount} onChange={(e) => setPremiumAmount(e.target.value)} /></FormField>
+          <FormField label="Notes" className="sm:col-span-2"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} /></FormField>
+          <FormField label="Policy copy (photo or PDF)" className="sm:col-span-2" hint={initial?.policy_file_path ? "A copy is saved. Choose a file only to replace it." : "Kept privately; opens with a short-lived link."}>
             <Input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            <p className="text-xs text-muted-foreground">{initial?.policy_file_path ? "A copy is saved. Choose a file only to replace it." : "Kept privately; opens with a short-lived link."}</p>
-          </div>
+          </FormField>
           <div className="modern-form-toggle sm:col-span-2">
             <div><div className="text-sm font-medium">Enabled</div></div>
             <Switch checked={enabled} onCheckedChange={setEnabled} />

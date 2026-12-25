@@ -1,5 +1,7 @@
+import { FormFooter } from "@/components/FormFooter";
+import { FormField, useFormErrors } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useEffect, useMemo, useState } from "react";
 import { Building2, Download, Edit2, Plus, Trash2 } from "lucide-react";
@@ -12,7 +14,6 @@ import { PageHeader, PageStat } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -25,7 +26,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -40,7 +40,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useSessionState } from "@/lib/use-session-state";
-import { useBranches, useStates, type Branch } from "@/lib/admin-data";
+import { type BranchInput, useBranches, useStates, type Branch } from "@/lib/admin-data";
 import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/customers/branch-manager")({
@@ -311,16 +311,16 @@ function BranchFormDialog({
   editing: Branch | null;
   availableStates: { id: string; name: string }[];
   allStates: { id: string; name: string }[];
-  onSubmit: (data: Omit<Branch, "id">) => Promise<string | null> | string | null;
+  onSubmit: (data: BranchInput) => Promise<string | null> | string | null;
 }) {
   const { branches } = useBranches();
 
   const [code, setCode] = useState("");
   const [stateId, setStateId] = useState("");
   const [description, setDescription] = useState("");
-  const [gstin, setGstin] = useState("");
-  const [registeredAddress, setRegisteredAddress] = useState("");
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const form = useFormErrors({ code: !code.trim() && "Enter the branch code", state: !stateId && "Choose the state" });
 
   // When editing, the branch's own state must remain selectable.
   const stateOptions = useMemo(() => {
@@ -341,17 +341,16 @@ function BranchFormDialog({
       setCode(editing.code);
       setStateId(editing.stateId);
       setDescription(editing.description);
-      setGstin(editing.gstin);
-      setRegisteredAddress(editing.registeredAddress);
     } else {
       setCode(nextSuggestedCode(branches));
       setStateId("");
       setDescription("");
-      setGstin("");
-      setRegisteredAddress("");
     }
     setError(null);
-  }, [open, editing, branches]);
+    form.reset();
+    // Only when the form opens: a background refresh of the list must not wipe what is typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editing?.id]);
 
   const selectedState = allStates.find((s) => s.id === stateId);
   const previewName = selectedState
@@ -371,27 +370,17 @@ function BranchFormDialog({
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            const err = await onSubmit({
-              code,
-              name: selectedState?.name ?? "",
-              description,
-              stateId,
-              gstin,
-              registeredAddress,
-              corporateAddress: editing?.corporateAddress ?? "",
-              gstStateName: selectedState?.name ?? "",
-              gstStateCode: gstin.slice(0, 2),
-              isGstBillingBranch: Boolean(gstin.trim()),
-              isGstDefault: (selectedState?.name ?? "").toLowerCase() === "maharashtra",
-            });
+            if (!form.check()) return;
+            setSaving(true);
+            const err = await onSubmit({ code, name: selectedState?.name ?? "", description, stateId });
+            setSaving(false);
             if (err) setError(err);
             else onOpenChange(false);
           }}
           className="modern-business-form"
         >
           <section className="modern-form-section grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="branch-code">Branch code</Label>
+            <FormField label="Branch code" required error={form.errors.code} htmlFor="branch-code">
               <Input
                 id="branch-code"
                 value={code}
@@ -403,9 +392,8 @@ function BranchFormDialog({
                 autoFocus
                 className="font-mono"
               />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="branch-state">State</Label>
+            </FormField>
+            <FormField label="State" required error={form.errors.state} htmlFor="branch-state">
               <Select
                 value={stateId}
                 onValueChange={(v) => {
@@ -430,30 +418,31 @@ function BranchFormDialog({
                   )}
                 </SelectContent>
               </Select>
-            </div>
+            </FormField>
           </section>
 
-          <div className="modern-form-field">
-            <Label htmlFor="branch-desc">Description</Label>
+          <FormField label="Description" optional htmlFor="branch-desc">
             <Textarea
               id="branch-desc"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Notes about this branch (optional)"
+              placeholder="Notes about this branch"
               rows={3}
             />
-          </div>
+          </FormField>
 
-          <section className="modern-form-section grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="branch-gstin">GSTIN</Label>
-              <Input id="branch-gstin" value={gstin} maxLength={15} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="GST registration number" className="font-mono" />
+          {editing && (
+            <div className="rounded-xl border border-border px-3 py-2.5 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">GST number</span>
+                <span className="font-mono">{(editing.isGstBillingBranch && editing.gstin) || "None"}</span>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                GST numbers are changed only in{" "}
+                <Link to="/admin/org-settings" className="font-medium text-primary underline-offset-2 hover:underline">Company Settings</Link>.
+              </p>
             </div>
-            <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="branch-gst-address">GST registered address</Label>
-              <Textarea id="branch-gst-address" value={registeredAddress} onChange={(e) => setRegisteredAddress(e.target.value)} placeholder="Address shown on invoices" rows={3} />
-            </div>
-          </section>
+          )}
 
           <div className="rounded-xl border border-dashed border-border bg-secondary/40 p-3">
             <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
@@ -464,19 +453,13 @@ function BranchFormDialog({
             </div>
           </div>
 
-          {error && <p className="text-xs font-medium text-destructive">{error}</p>}
-
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              className="bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              {editing ? "Save changes" : "Create branch"}
-            </Button>
-          </DialogFooter>
+          <FormFooter
+            onCancel={() => onOpenChange(false)}
+            submitLabel={editing ? "Save changes" : "Add branch"}
+            confirms={form.valid}
+            saving={saving}
+            error={error}
+          />
         </form>
       </DialogContent>
     </Dialog>

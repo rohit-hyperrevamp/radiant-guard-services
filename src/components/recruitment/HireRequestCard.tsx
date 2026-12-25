@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { useDeferredValue, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, UserPlus, UserRoundPen, X } from "lucide-react";
@@ -6,7 +7,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -161,8 +161,7 @@ function HireRequestDialog({ kind: mode, defaultDesignation, onClose }: { kind: 
         </DialogHeader>
         <div className="grid gap-3">
           {kind === "rehire" && (
-            <div className="grid gap-1.5">
-              <Label htmlFor="hr-former">Former employee</Label>
+            <FormField label="Former employee" htmlFor="hr-former">
               {former ? (
                 <div className="flex items-center justify-between rounded-xl border border-border px-3 py-2 text-sm">
                   <span className="truncate">{former.full_name} <span className="text-muted-foreground">· {former.employee_code ?? ""}</span></span>
@@ -187,61 +186,55 @@ function HireRequestDialog({ kind: mode, defaultDesignation, onClose }: { kind: 
                   {deferred.trim().length >= 2 && formerQ.isSuccess && !formerQ.data.length && <p className="text-[12px] text-muted-foreground">No former employee found.</p>}
                 </>
               )}
-            </div>
+            </FormField>
           )}
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5 sm:col-span-2">
-              <Label>Designation</Label>
+            <FormField label="Designation" className="sm:col-span-2">
               <Select value={chosenDesignation} onValueChange={setDesignation}>
                 <SelectTrigger aria-label="Designation"><SelectValue placeholder="Choose designation" /></SelectTrigger>
                 <SelectContent>{designations.map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
               </Select>
-            </div>
+            </FormField>
             {mode === "count" && (
-              <div className="grid gap-1.5">
-                <Label htmlFor="hr-pos">How many people</Label>
+              <FormField label="How many people" htmlFor="hr-pos">
                 <Input id="hr-pos" type="number" min={1} max={200} value={positions} onChange={(e) => setPositions(e.target.value)} />
-              </div>
+              </FormField>
             )}
-            <div className="grid gap-1.5">
-              <Label htmlFor="hr-by">Needed by (optional)</Label>
+            <FormField label="Needed by" optional htmlFor="hr-by">
               <Input id="hr-by" type="date" value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />
-            </div>
-            <div className={cn("grid gap-1.5", kind === "rehire" && "sm:col-span-1")}>
-              <Label>Branch (optional)</Label>
+            </FormField>
+            <FormField label="Branch" optional>
               <Select value={branch} onValueChange={setBranch}>
                 <SelectTrigger aria-label="Branch"><SelectValue placeholder="Any branch" /></SelectTrigger>
                 <SelectContent>{branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent>
               </Select>
-            </div>
+            </FormField>
           </div>
           {mode === "person" && (
             <div className="grid gap-3 rounded-2xl border border-border p-3 sm:grid-cols-2" data-testid="hire-person-details">
               <p className="text-[12px] font-medium text-muted-foreground sm:col-span-2">The person</p>
-              <Field id="hp-name" label="Full name *" value={det.full_name} onChange={(v) => setD("full_name", v)} />
-              <Field id="hp-mobile" label="Mobile *" type="tel" value={det.mobile} onChange={(v) => setD("mobile", v)} />
-              <Field id="hp-father" label="Father's name" value={det.father_name} onChange={(v) => setD("father_name", v)} />
-              <Field id="hp-dob" label="Date of birth" type="date" value={det.date_of_birth} onChange={(v) => setD("date_of_birth", v)} />
+              <PersonField id="hp-name" label="Full name" required value={det.full_name} onChange={(v) => setD("full_name", v)} />
+              <PersonField id="hp-mobile" label="Mobile" required type="tel" value={det.mobile} onChange={(v) => setD("mobile", v)} />
+              <PersonField id="hp-father" label="Father's name" value={det.father_name} onChange={(v) => setD("father_name", v)} />
+              <PersonField id="hp-dob" label="Date of birth" type="date" value={det.date_of_birth} onChange={(v) => setD("date_of_birth", v)} />
               <Pick label="Gender" value={det.gender} options={GENDERS} onChange={(v) => setD("gender", v)} />
-              <Field id="hp-email" label="Email" type="email" value={det.email} onChange={(v) => setD("email", v)} />
-              <Field id="hp-addr" label="Address" value={det.present_address1} onChange={(v) => setD("present_address1", v)} />
-              <Field id="hp-city" label="City" value={det.present_city} onChange={(v) => setD("present_city", v)} />
-              <Field id="hp-exp" label="Experience (years)" type="number" value={det.experience_years} onChange={(v) => setD("experience_years", v)} />
-              <Field id="hp-sal" label="Expected salary (monthly)" type="number" value={det.expected_salary} onChange={(v) => setD("expected_salary", v)} />
+              <PersonField id="hp-email" label="Email" type="email" value={det.email} onChange={(v) => setD("email", v)} />
+              <PersonField id="hp-addr" label="Address" value={det.present_address1} onChange={(v) => setD("present_address1", v)} />
+              <PersonField id="hp-city" label="City" value={det.present_city} onChange={(v) => setD("present_city", v)} />
+              <PersonField id="hp-exp" label="Experience (years)" type="number" value={det.experience_years} onChange={(v) => setD("experience_years", v)} />
+              <PersonField id="hp-sal" label="Expected salary (monthly)" type="number" value={det.expected_salary} onChange={(v) => setD("expected_salary", v)} />
               <Pick label="Driving licence type" value={det.licence_type} options={LICENCE_TYPES} onChange={(v) => setD("licence_type", v)} />
-              <Field id="hp-lic" label="Licence number" value={det.licence_number} onChange={(v) => setD("licence_number", v)} />
-              <Field id="hp-lang" label="Languages" value={det.languages} onChange={(v) => setD("languages", v)} />
+              <PersonField id="hp-lic" label="Licence number" value={det.licence_number} onChange={(v) => setD("licence_number", v)} />
+              <PersonField id="hp-lang" label="Languages" value={det.languages} onChange={(v) => setD("languages", v)} />
               <p className="text-[12px] text-muted-foreground sm:col-span-2">Aadhaar, PAN and bank details are collected by Recruitment — don't type them here.</p>
             </div>
           )}
-          <div className="grid gap-1.5">
-            <Label htmlFor="hr-why">Why is the person needed?</Label>
+          <FormField label="Why is the person needed?" htmlFor="hr-why">
             <Textarea id="hr-why" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={kind === "new" ? "e.g. New vehicle for the Pune office needs a driver" : "e.g. Worked well before, wants to rejoin"} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="hr-notes">Anything else (optional)</Label>
+          </FormField>
+          <FormField label="Anything else" optional htmlFor="hr-notes">
             <Textarea id="hr-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Licence type, shift, language, salary range…" />
-          </div>
+          </FormField>
         </div>
         <DialogFooter>
           <Button variant="outline" className="rounded-full" onClick={onClose}>Cancel</Button>
@@ -252,23 +245,21 @@ function HireRequestDialog({ kind: mode, defaultDesignation, onClose }: { kind: 
   );
 }
 
-function Field({ id, label, value, onChange, type }: { id: string; label: string; value?: string; onChange: (v: string) => void; type?: string }) {
+function PersonField({ id, label, required, value, onChange, type }: { id: string; label: string; required?: boolean; value?: string; onChange: (v: string) => void; type?: string }) {
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <FormField label={label} required={required} htmlFor={id}>
       <Input id={id} type={type ?? "text"} value={value ?? ""} onChange={(e) => onChange(e.target.value)} autoComplete="off" />
-    </div>
+    </FormField>
   );
 }
 
 function Pick({ label, value, options, onChange }: { label: string; value?: string; options: string[]; onChange: (v: string) => void }) {
   return (
-    <div className="grid gap-1.5">
-      <Label>{label}</Label>
+    <FormField label={label}>
       <Select value={value ?? ""} onValueChange={onChange}>
         <SelectTrigger aria-label={label}><SelectValue placeholder="Choose" /></SelectTrigger>
         <SelectContent>{options.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}</SelectContent>
       </Select>
-    </div>
+    </FormField>
   );
 }

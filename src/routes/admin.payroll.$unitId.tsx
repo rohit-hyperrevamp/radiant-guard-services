@@ -1,4 +1,6 @@
 import { useMissingBankDetails } from "@/lib/bank-file-api";
+import { FormFooter } from "@/components/FormFooter";
+import { FormField } from "@/components/FormField";
 import { WhyHint } from "@/components/WhyHint";
 import { whyNotOnContract, whyPayLineZero, whyPayrollLocked, whyShortfall } from "@/lib/why";
 import { PeriodStepBar } from "@/components/PeriodStepBar";
@@ -1784,16 +1786,21 @@ function PayrollUnitPage() {
             <DialogTitle>Reject payroll</DialogTitle>
             <DialogDescription>Provide a reason so the submitter knows what to fix.</DialogDescription>
           </DialogHeader>
-          <Textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Reason for rejection…" rows={4} />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={() => setRejectOpen(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={() => {
-              if (!rejectReason.trim()) { toast.error("Enter a reason for rejection"); return; }
+          <FormField label="Reason" required>
+            <Textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="What must be corrected?" rows={4} />
+          </FormField>
+          <FormFooter
+            onCancel={() => setRejectOpen(false)}
+            onSubmit={() =>
               transitionRun.mutate({ status: "rejected", reason: rejectReason.trim() }, {
                 onSuccess: () => { setRejectOpen(false); setRejectReason(""); },
-              });
-            }}>Reject</Button>
-          </div>
+              })
+            }
+            submitLabel="Reject payroll"
+            destructive
+            saving={transitionRun.isPending}
+            disabledReason={!rejectReason.trim() && "Enter a reason first"}
+          />
         </DialogContent>
       </Dialog>
 

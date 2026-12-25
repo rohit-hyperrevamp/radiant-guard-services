@@ -1,8 +1,8 @@
+import { FormField } from "@/components/FormField";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { logActivity } from "@/lib/activity-log";
@@ -38,18 +38,16 @@ export function InterviewResultDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>{decision === "approved" ? "Approve" : "Reject"} {candidateName} — Round {interview.round_no}</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label className="text-xs">Rating</Label>
+          <FormField label="Rating">
             <div className="flex gap-1">
               {[1, 2, 3, 4, 5].map((n) => (
                 <button key={n} type="button" onClick={() => setRating(n)} className={cn("h-9 w-9 rounded-lg border text-sm font-medium", rating >= n ? "border-accent bg-accent text-accent-foreground" : "border-border")}>{n}</button>
               ))}
             </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs">Feedback *</Label>
+          </FormField>
+          <FormField label="Feedback" required>
             <Textarea rows={4} value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="Strengths, concerns, recommendation" />
-          </div>
+          </FormField>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>

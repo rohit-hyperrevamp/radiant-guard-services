@@ -1,3 +1,4 @@
+import { FormField, FormToggle } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -11,7 +12,6 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -336,6 +336,7 @@ function PolicyManagerPage() {
                   <td className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={`${i.name} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -351,6 +352,7 @@ function PolicyManagerPage() {
                     <div className="inline-flex gap-1">
                       <RecordViewButton
                         record={i}
+                        name={i.name}
                         title="Policy details"
                         onEdit={() => setEditing(i)}
                       />
@@ -359,7 +361,7 @@ function PolicyManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                         onClick={() => setEditing(i)}
-                        aria-label="Edit"
+                        aria-label={`Edit ${i.name}`}
                       >
                         <Edit2 className="h-4 w-4" />
                       </Button>
@@ -368,7 +370,7 @@ function PolicyManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                         onClick={() => setDeleting(i)}
-                        aria-label="Delete"
+                        aria-label={`Delete ${i.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -523,41 +525,34 @@ function PolicyFormDialog({
           <DialogDescription>Policy details, validity and the master policy document.</DialogDescription>
         </DialogHeader>
         <div className="grid max-h-[65vh] gap-4 overflow-y-auto py-2 pr-1">
-          <div className="grid gap-2">
-            <Label>Policy name</Label>
+          <FormField label="Policy name">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Policy Staff" />
-          </div>
+          </FormField>
           <div className="grid gap-2 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label>Provider</Label>
+            <FormField label="Provider">
               <Input value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="e.g. The New India Assurance" />
-            </div>
-            <div className="grid gap-2">
-              <Label>Policy number</Label>
+            </FormField>
+            <FormField label="Policy number">
               <Input value={policyNumber} onChange={(e) => setPolicyNumber(e.target.value)} placeholder="215037/51/26/000084" />
-            </div>
+            </FormField>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label>Start date</Label>
+            <FormField label="Start date">
               <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-            </div>
-            <div className="grid gap-2">
-              <Label>End date</Label>
+            </FormField>
+            <FormField label="End date">
               <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-            </div>
+            </FormField>
           </div>
-          <div className="grid gap-2">
-            <Label>Description</Label>
+          <FormField label="Description">
             <Textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="e.g. Addition / Deletion in existing Policy"
               rows={3}
             />
-          </div>
-          <div className="grid gap-2">
-            <Label>Master policy document</Label>
+          </FormField>
+          <FormField label="Master policy document">
             <div className="flex items-center gap-3 rounded-lg border border-border px-3 py-2">
               <input
                 id="policy-doc"
@@ -592,25 +587,13 @@ function PolicyFormDialog({
                 <span className="text-xs text-muted-foreground">No document uploaded</span>
               )}
             </div>
-          </div>
+          </FormField>
           <div className="grid gap-2 sm:grid-cols-2">
             <AmountLakhField label="Sum assured" value={sumAssured} onChange={setSumAssured} />
             <AmountLakhField label="Additional cover" value={additionalCover} onChange={setAdditionalCover} />
           </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">TTD enabled</div>
-              <div className="text-xs text-muted-foreground">Temporary Total Disablement cover</div>
-            </div>
-            <Switch checked={ttdEnabled} onCheckedChange={setTtdEnabled} />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Enabled</div>
-              <div className="text-xs text-muted-foreground">Active policy</div>
-            </div>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-          </div>
+          <FormToggle label="TTD enabled" hint="Temporary Total Disablement cover" checked={ttdEnabled} onChange={setTtdEnabled} />
+          <FormToggle label="Enabled" hint="Active policy" checked={enabled} onChange={setEnabled} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
@@ -677,8 +660,7 @@ function AmountLakhField({
   const display = value === null ? "" : String(value / factor);
 
   return (
-    <div className="grid gap-2">
-      <Label>{label}</Label>
+    <FormField label={label} hint={value === null ? "Not set" : `₹${value.toLocaleString("en-IN")}`}>
       <div className="flex gap-2">
         <Input
           type="number"
@@ -714,10 +696,7 @@ function AmountLakhField({
           </SelectContent>
         </Select>
       </div>
-      <p className="text-xs text-muted-foreground">
-        {value === null ? "Not set" : `₹${value.toLocaleString("en-IN")}`}
-      </p>
-    </div>
+    </FormField>
   );
 }
 

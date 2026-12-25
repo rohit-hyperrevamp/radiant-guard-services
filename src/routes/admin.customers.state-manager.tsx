@@ -12,16 +12,7 @@ import { logActivity } from "@/lib/activity-log";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { MasterFormDialog } from "@/components/MasterFormDialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -234,31 +225,22 @@ function StateManagerPage() {
         <DataPagination {...pg} />
       </RegisterCard>
 
-      <StateFormDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        title="Add state"
-        onSubmit={async (name) => {
-          const r = await addState(name);
-          if (!r.ok) return r.error;
-          void logActivity({ module: "State Manager", action: "create", entityType: "states", entityLabel: name, details: { name } });
-          toast.success("State added");
-          return null;
-        }}
-      />
-
-      <StateFormDialog
-        open={!!editing}
-        initial={editing?.name}
-        onOpenChange={(o) => !o && setEditing(null)}
-        title="Edit state"
-        onSubmit={async (name) => {
-          if (!editing) return null;
-          const r = await updateState(editing.id, name);
-          if (!r.ok) return r.error;
-          void logActivity({ module: "State Manager", action: "update", entityType: "states", entityId: editing.id, entityLabel: name, details: { name } });
-          toast.success("State updated");
+      <MasterFormDialog
+        open={addOpen || !!editing}
+        onOpenChange={(o) => {
+          if (o) return;
+          setAddOpen(false);
           setEditing(null);
+        }}
+        noun="state"
+        editing={!!editing}
+        initial={{ name: editing?.name ?? "", enabled: true }}
+        description="States feed the branch mapping list. Each state can be mapped to one branch."
+        name={{ label: "State name", placeholder: "e.g. Maharashtra" }}
+        onSubmit={async ({ name }) => {
+          const r = editing ? await updateState(editing.id, name) : await addState(name);
+          if (!r.ok) return r.error ?? "Could not save the state";
+          toast.success(editing ? "State updated" : "State added");
           return null;
         }}
       />
@@ -298,78 +280,3 @@ function StateManagerPage() {
   );
 }
 
-
-
-function StateFormDialog({
-  open,
-  onOpenChange,
-  title,
-  initial,
-  onSubmit,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  title: string;
-  initial?: string;
-  onSubmit: (name: string) => Promise<string | null> | string | null;
-}) {
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  // Reset when dialog opens
-  useMemo(() => {
-    if (open) {
-      setName(initial ?? "");
-      setError(null);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="dialog-responsive state-form-dialog sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            States feed the branch mapping dropdown — each state can be mapped to one branch.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const err = await onSubmit(name);
-            if (err) setError(err);
-            else {
-              setName("");
-              if (!initial) onOpenChange(false);
-            }
-          }}
-          className="modern-business-form space-y-3"
-        >
-          <section className="modern-form-section">
-            <Label htmlFor="state-name">State name</Label>
-            <Input
-              id="state-name"
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                setError(null);
-              }}
-              placeholder="e.g. Maharashtra"
-              autoFocus
-            />
-            {error && <p className="text-xs font-medium text-destructive">{error}</p>}
-          </section>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" className="bg-primary text-primary-foreground hover:bg-primary/90">
-              Save
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}

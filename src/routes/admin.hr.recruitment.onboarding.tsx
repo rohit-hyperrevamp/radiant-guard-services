@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,7 +7,6 @@ import { toast } from "sonner";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { InsightStrip } from "@/components/viz/InsightStrip";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { logActivity } from "@/lib/activity-log";
@@ -220,7 +220,7 @@ function SendBackDialog({ row, onClose }: { row: Row; onClose: () => void }) {
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Send back to HR</DialogTitle></DialogHeader>
-        <div className="space-y-1.5"><Label className="text-xs">Reason (required)</Label><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></div>
+        <FormField label="What needs to change?" required><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!note.trim()}>Send back</Button></DialogFooter>
       </DialogContent>
     </Dialog>

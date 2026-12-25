@@ -446,22 +446,23 @@ function MisManagerPage() {
                     <td className="px-4 py-3">
                       <Switch
                         checked={t.enabled}
+                        aria-label={`${c?.name ?? t.name} MIS enabled`}
                         disabled={!canEdit}
                         onCheckedChange={() => toggleMut.mutate(t)}
                       />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1">
-                        <Button variant="ghost" size="icon" title="View" onClick={() => openTemplate(t, true)}>
+                        <Button variant="ghost" size="icon" title="View" aria-label={`View MIS of ${c?.name ?? t.name}`} onClick={() => openTemplate(t, true)}>
                           <Eye className="h-4 w-4" />
                         </Button>
                         {canEdit && (
-                          <Button variant="ghost" size="icon" title="Edit" onClick={() => openTemplate(t, false)}>
+                          <Button variant="ghost" size="icon" title="Edit" aria-label={`Edit MIS of ${c?.name ?? t.name}`} onClick={() => openTemplate(t, false)}>
                             <Edit2 className="h-4 w-4" />
                           </Button>
                         )}
                         {custom > 0 && t.mis_applicable !== false && (
-                          <Button variant="ghost" size="icon" title="Site values" onClick={() => setValuesFor(t)}>
+                          <Button variant="ghost" size="icon" title="Site values" aria-label={`Site values for ${c?.name ?? t.name}`} onClick={() => setValuesFor(t)}>
                             <Table2 className="h-4 w-4" />
                           </Button>
                         )}
@@ -470,6 +471,7 @@ function MisManagerPage() {
                             variant="ghost"
                             size="icon"
                             title="Delete"
+                            aria-label={`Delete MIS of ${c?.name ?? t.name}`}
                             onClick={async () => {
                               const ok = await confirmAction({
                                 title: "Remove this MIS format?",
@@ -546,7 +548,7 @@ function MisManagerPage() {
                 disappears from every invoice of its clients.
               </p>
             </div>
-            <Switch checked={misApplicable} disabled={readOnly} onCheckedChange={setMisApplicable} />
+            <Switch aria-label="MIS applicable" checked={misApplicable} disabled={readOnly} onCheckedChange={setMisApplicable} />
           </div>
 
           {!readOnly && misApplicable && (
@@ -589,6 +591,7 @@ function MisManagerPage() {
                       <td className="px-3 py-2">
                         <Switch
                           checked={d.enabled}
+                          aria-label={`Show column ${d.header || i + 1}`}
                           disabled={readOnly}
                           onCheckedChange={(v) => setDrafts((prev) =>
                             prev.map((x, j) => (j === i ? { ...x, enabled: v } : x)))}
@@ -597,6 +600,7 @@ function MisManagerPage() {
                       <td className="px-3 py-2">
                         <Input
                           value={d.header}
+                          aria-label={`Name of column ${i + 1}`}
                           disabled={readOnly}
                           onChange={(e) => setDrafts((prev) =>
                             prev.map((x, j) => (j === i ? { ...x, header: e.target.value } : x)))}
@@ -618,6 +622,7 @@ function MisManagerPage() {
                         ) : (
                           <Switch
                             checked={d.client_attribute}
+                            aria-label={`${d.header || `Column ${i + 1}`} is a client attribute`}
                             disabled={readOnly || !d.enabled}
                             onCheckedChange={(v) => setDrafts((prev) =>
                               prev.map((x, j) => (j === i ? { ...x, client_attribute: v } : x)))}

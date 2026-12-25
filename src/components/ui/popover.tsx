@@ -2,6 +2,7 @@ import * as React from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 
 import { cn } from "@/lib/utils";
+import { FieldControlContext } from "@/components/ui/field-context";
 
 const Popover = PopoverPrimitive.Root;
 
@@ -12,7 +13,7 @@ const PopoverAnchor = PopoverPrimitive.Anchor;
 const PopoverContent = React.forwardRef<
   React.ElementRef<typeof PopoverPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>
->(({ className, align = "center", sideOffset = 4, ...props }, ref) => {
+>(({ className, align = "center", sideOffset = 4, children, ...props }, ref) => {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
@@ -25,7 +26,10 @@ const PopoverContent = React.forwardRef<
           className,
         )}
         {...props}
-      />
+      >
+        {/* A search box in here is not the field's control. */}
+        <FieldControlContext.Provider value={null}>{children}</FieldControlContext.Provider>
+      </PopoverPrimitive.Content>
     </PopoverPrimitive.Portal>
   );
 });

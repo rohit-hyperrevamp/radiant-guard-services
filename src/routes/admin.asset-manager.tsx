@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { LongText } from "@/components/LongText";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -32,7 +33,6 @@ import {
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -1105,8 +1105,7 @@ function AssetFormDialog({
             else onOpenChange(false);
           }}
         >
-          <div className="grid gap-2">
-            <Label htmlFor="asset-name">Name *</Label>
+          <FormField label="Name" required htmlFor="asset-name">
             <Input
               id="asset-name"
               value={name}
@@ -1114,9 +1113,8 @@ function AssetFormDialog({
               placeholder="e.g. Walkie-talkie"
               required
             />
-          </div>
-          <div className="grid gap-2">
-            <Label>Category</Label>
+          </FormField>
+          <FormField label="Category">
             <Select value={category} onValueChange={setCategory}>
               <SelectTrigger>
                 <SelectValue />
@@ -1129,9 +1127,8 @@ function AssetFormDialog({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="asset-desc">Description</Label>
+          </FormField>
+          <FormField label="Description" htmlFor="asset-desc">
             <Textarea
               id="asset-desc"
               value={description}
@@ -1139,9 +1136,8 @@ function AssetFormDialog({
               placeholder="Model, colour, anything that helps identify it"
               rows={3}
             />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="asset-price">Recoverable value (₹)</Label>
+          </FormField>
+          <FormField label="Recoverable value (₹)" htmlFor="asset-price" hint="Shown on the employee form as the amount recoverable if the item is not returned.">
             <Input
               id="asset-price"
               type="number"
@@ -1151,10 +1147,7 @@ function AssetFormDialog({
               onChange={(e) => setUnitPrice(e.target.value)}
               placeholder="0"
             />
-            <p className="text-xs text-muted-foreground">
-              Shown on the employee form as the amount recoverable if the item is not returned.
-            </p>
-          </div>
+          </FormField>
           <div className="flex items-center justify-between rounded-2xl border border-border px-3 py-2">
             <div>
               <div className="text-sm font-medium">In use</div>
@@ -1257,8 +1250,7 @@ function IssueDialog({
           </DialogDescription>
         </DialogHeader>
         <form className="grid gap-4 py-2" onSubmit={submit}>
-          <div className="grid gap-2">
-            <Label>Item *</Label>
+          <FormField label="Item" required>
             <Select value={assetId} onValueChange={setAssetId}>
               <SelectTrigger aria-label="Item">
                 <SelectValue placeholder="Choose item" />
@@ -1271,27 +1263,24 @@ function IssueDialog({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="grid gap-2">
-            <Label>Issued to *</Label>
+          </FormField>
+          <FormField label="Issued to" required>
             <EmployeePicker
               value={candidateId}
               onChange={setCandidateId}
               placeholder="Search name, employee ID or phone"
               activeOnly
             />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="issue-serial">Serial / IMEI / SIM number</Label>
+          </FormField>
+          <FormField label="Serial / IMEI / SIM number" htmlFor="issue-serial">
             <Input
               id="issue-serial"
               value={serialNo}
               onChange={(e) => setSerialNo(e.target.value)}
               placeholder="Optional — one person per serial at a time"
             />
-          </div>
-          <div className="grid gap-2">
-            <Label>Condition at hand-over</Label>
+          </FormField>
+          <FormField label="Condition at hand-over">
             <Select value={condition} onValueChange={setCondition}>
               <SelectTrigger aria-label="Condition">
                 <SelectValue />
@@ -1304,10 +1293,9 @@ function IssueDialog({
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </FormField>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor="issue-on">Issued on *</Label>
+            <FormField label="Issued on" required htmlFor="issue-on">
               <Input
                 id="issue-on"
                 type="date"
@@ -1316,9 +1304,8 @@ function IssueDialog({
                 onChange={(e) => setIssuedOn(e.target.value)}
                 required
               />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="issue-due">Expected return</Label>
+            </FormField>
+            <FormField label="Expected return" htmlFor="issue-due">
               <Input
                 id="issue-due"
                 type="date"
@@ -1326,7 +1313,7 @@ function IssueDialog({
                 value={expectedReturn}
                 onChange={(e) => setExpectedReturn(e.target.value)}
               />
-            </div>
+            </FormField>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
@@ -1427,8 +1414,7 @@ function ReturnDialog({
           </DialogDescription>
         </DialogHeader>
         <form className="grid gap-4 py-2" onSubmit={submit}>
-          <div className="grid gap-2">
-            <Label htmlFor="return-on">Returned on *</Label>
+          <FormField label="Returned on" required htmlFor="return-on">
             <Input
               id="return-on"
               type="date"
@@ -1438,9 +1424,8 @@ function ReturnDialog({
               onChange={(e) => setReturnedOn(e.target.value)}
               required
             />
-          </div>
-          <div className="grid gap-2">
-            <Label>Condition *</Label>
+          </FormField>
+          <FormField label="Condition" required>
             <Select value={condition} onValueChange={setCondition}>
               <SelectTrigger aria-label="Condition">
                 <SelectValue />
@@ -1453,9 +1438,8 @@ function ReturnDialog({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="return-note">{badOutcome ? "What happened? *" : "Note"}</Label>
+          </FormField>
+          <FormField label={badOutcome ? "What happened?" : "Note"} required={badOutcome} htmlFor="return-note">
             <Textarea
               id="return-note"
               rows={3}
@@ -1465,10 +1449,9 @@ function ReturnDialog({
                 badOutcome ? "e.g. Screen cracked; phone lost while travelling" : "Optional"
               }
             />
-          </div>
+          </FormField>
           {badOutcome && (
-            <div className="grid gap-2">
-              <Label htmlFor="return-recovery">Amount to recover (₹)</Label>
+            <FormField label="Amount to recover (₹)" htmlFor="return-recovery" hint="Recorded only — no deduction is made from pay here.">
               <Input
                 id="return-recovery"
                 type="number"
@@ -1478,10 +1461,7 @@ function ReturnDialog({
                 onChange={(e) => setRecovery(e.target.value)}
                 placeholder={itemValue ? `Item value ${rupee(itemValue)}` : "0"}
               />
-              <p className="text-xs text-muted-foreground">
-                Recorded only — no deduction is made from pay here.
-              </p>
-            </div>
+            </FormField>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>

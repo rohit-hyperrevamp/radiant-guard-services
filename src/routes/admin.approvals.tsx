@@ -1,3 +1,4 @@
+import { formatDate, formatMoney } from "@/lib/format";
 import { reopenOpens, type ReopenTarget } from "@/lib/period-reopen";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -220,7 +221,7 @@ function ApprovalsInner() {
               <div className="min-w-0">
                 <div className="font-medium text-foreground">{r.title}</div>
                 <div className="text-xs text-muted-foreground">
-                  {wfName(r.workflow_key)}{by?.full_name ? ` · by ${by.full_name}` : ""}{by?.department ? ` (${[by.designation, by.department].filter(Boolean).join(", ")})` : ""} · {new Date(r.created_at).toLocaleString()}
+                  {wfName(r.workflow_key)}{by?.full_name ? ` · by ${by.full_name}` : ""}{by?.department ? ` (${[by.designation, by.department].filter(Boolean).join(", ")})` : ""} · {formatDate(r.created_at, true)}
                 </div>
                 <div className="mt-1 text-xs text-foreground/70">
                   {r.workflow_key === "employee_sensitive_view"
@@ -387,7 +388,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
             <ul className="space-y-1">
               {(evQ.data ?? []).map((e) => (
                 <li key={e.id} className="text-xs"><Badge variant="secondary" className="mr-2">{approvalEventLabel(e.action)}</Badge>
-                  {actorName(e.actor_id) ?? "Someone"} · {new Date(e.created_at).toLocaleString()}{e.note ? ` — “${e.note}”` : ""}</li>
+                  {actorName(e.actor_id) ?? "Someone"} · {formatDate(e.created_at, true)}{e.note ? ` — “${e.note}”` : ""}</li>
               ))}
             </ul>
           </div>
@@ -458,7 +459,7 @@ function SensitiveViewSummary({ req, isRequester }: { req: Req; isRequester: boo
         <div className="col-span-2 sm:col-span-1"><div className="text-[11px] text-muted-foreground">Open for</div><div className="text-sm font-medium">{hours} hours after approval</div></div>
       </div>
       {req.status === "approved" && expires && (
-        <p className="text-xs text-muted-foreground">{active ? `Open until ${expires.toLocaleString()}.` : `Expired on ${expires.toLocaleString()}.`} Every look is logged.</p>
+        <p className="text-xs text-muted-foreground">{active ? `Open until ${formatDate(expires, true)}.` : `Expired on ${formatDate(expires, true)}.`} Every look is logged.</p>
       )}
       {isRequester && active && field && req.entity_id && (
         <div className="flex items-center gap-2 rounded-lg bg-secondary/50 px-3 py-2 text-sm">
@@ -516,8 +517,6 @@ type RateChangePayload = {
   pay_arrears?: { candidate_id: string; employee_code?: string; full_name?: string; period_start: string; amount: number; net: number }[];
   pay_arrears_total?: number; pay_arrears_net?: number;
 };
-const rs = (n: number) => `₹${Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const day = (d?: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—");
 
 /** Closed-month rate change: what changes, from when, the frozen arrears and the proof. */
 function RateChangeSummary({ payload }: { payload: unknown }) {
@@ -532,11 +531,11 @@ function RateChangeSummary({ payload }: { payload: unknown }) {
   }
   return (
     <div className="grid gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
-      <div className="font-medium">{p.label || "Contract designation"} · new rate requested from {day(p.from)} till {day(p.to)}</div>
+      <div className="font-medium">{p.label || "Contract designation"} · new rate requested from {formatDate(p.from)} till {formatDate(p.to)}</div>
       <div className="text-xs text-muted-foreground">{p.closed_reason}</div>
       <ul className="list-disc pl-4 text-xs">
         <li>Closed months keep the amount already invoiced and paid.</li>
-        <li>{forward ? <>On approval the new rate starts from <b>{day(p.first_open)}</b>.</> : <>Only closed months are in this range — approval creates arrears only.</>}</li>
+        <li>{forward ? <>On approval the new rate starts from <b>{formatDate(p.first_open)}</b>.</> : <>Only closed months are in this range — approval creates arrears only.</>}</li>
         <li>The arrears below are shown on the next invoice for finance to add.</li>
         <li>Staff arrears (the extra pay owed to the guards for those months) go to the payroll page as “Arrears to pay”.</li>
       </ul>
@@ -545,25 +544,25 @@ function RateChangeSummary({ payload }: { payload: unknown }) {
         <tbody>
           {(p.arrears ?? []).map((a) => (
             <tr key={a.period_start} className="border-t border-border">
-              <td className="py-1">{day(a.period_start)} – {day(a.period_end)}</td>
-              <td className="text-right tabular-nums">{rs(a.old_amount)}</td>
-              <td className="text-right tabular-nums">{rs(a.new_amount)}</td>
-              <td className="text-right font-semibold tabular-nums">{rs(a.amount)}</td>
+              <td className="py-1">{formatDate(a.period_start)} – {formatDate(a.period_end)}</td>
+              <td className="text-right tabular-nums">{formatMoney(a.old_amount)}</td>
+              <td className="text-right tabular-nums">{formatMoney(a.new_amount)}</td>
+              <td className="text-right font-semibold tabular-nums">{formatMoney(a.amount)}</td>
             </tr>
           ))}
-          <tr className="border-t-2 border-border font-semibold"><td colSpan={3} className="py-1">Total arrears (before GST)</td><td className="text-right tabular-nums">{rs(p.arrears_total ?? 0)}</td></tr>
+          <tr className="border-t-2 border-border font-semibold"><td colSpan={3} className="py-1">Total arrears (before GST)</td><td className="text-right tabular-nums">{formatMoney(p.arrears_total ?? 0)}</td></tr>
         </tbody>
       </table>
       {(p.pay_arrears ?? []).length > 0 && (
         <details className="rounded-lg border border-border bg-card/60 p-2 text-sm">
           <summary className="cursor-pointer font-medium">
-            Staff arrears: {(p.pay_arrears ?? []).length} people · gross {rs(p.pay_arrears_total ?? 0)} · take-home {rs(p.pay_arrears_net ?? 0)}
+            Staff arrears: {(p.pay_arrears ?? []).length} people · gross {formatMoney(p.pay_arrears_total ?? 0)} · take-home {formatMoney(p.pay_arrears_net ?? 0)}
           </summary>
           <ul className="mt-1 space-y-0.5 text-xs">
             {(p.pay_arrears ?? []).map((a) => (
               <li key={`${a.candidate_id}-${a.period_start}`} className="flex justify-between gap-2">
-                <span>{a.employee_code ? `${a.employee_code} · ` : ""}{a.full_name ?? ""} · {day(a.period_start)}</span>
-                <span className="tabular-nums">{rs(a.amount)}</span>
+                <span>{a.employee_code ? `${a.employee_code} · ` : ""}{a.full_name ?? ""} · {formatDate(a.period_start)}</span>
+                <span className="tabular-nums">{formatMoney(a.amount)}</span>
               </li>
             ))}
           </ul>

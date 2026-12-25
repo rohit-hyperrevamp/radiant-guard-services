@@ -5,7 +5,9 @@ import { Plus, Receipt, Star, Trash2 } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormField } from "@/components/FormField";
+import { confirmAction } from "@/components/ConfirmProvider";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { errorText } from "@/lib/form-copy";
@@ -79,6 +81,16 @@ export function CompanyGstRegistrations({ companyPan }: { companyPan?: string | 
     onError: (e) => toast.error(errorText(e, "Could not remove the GST number")),
   });
 
+  const askRemove = async (r: Row) => {
+    const ok = await confirmAction({
+      title: `Remove the ${r.stateName} GST number?`,
+      description: `${r.gstin} is no longer used. Clients in ${r.stateName} are billed under the default GST number from now on.`,
+      confirmText: `Remove ${r.stateName}`,
+      destructive: true,
+    });
+    if (ok) remove.mutate(r);
+  };
+
   const problem = (d: Draft): string | null => {
     const g = d.gstin.trim().toUpperCase();
     if (!d.branchId) return "Choose the branch this GST number bills from.";
@@ -96,50 +108,42 @@ export function CompanyGstRegistrations({ companyPan }: { companyPan?: string | 
     return (
       <div className="grid gap-3 rounded-xl border border-border bg-muted/20 p-3">
         {isNew ? (
-          <div className="modern-form-field">
-            <Label>Branch it bills from</Label>
-            <select
-              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-              value={d.branchId}
-              onChange={(e) => setDraft({ ...d, branchId: e.target.value })}
-            >
-              <option value="">Choose a branch…</option>
-              {otherBranches.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
-            </select>
-          </div>
+          <FormField label="Branch it bills from" required>
+            <Select value={d.branchId || undefined} onValueChange={(branchId) => setDraft({ ...d, branchId })}>
+              <SelectTrigger><SelectValue placeholder="Choose a branch…" /></SelectTrigger>
+              <SelectContent className="max-h-72">
+                {otherBranches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name} ({b.code})</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </FormField>
         ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="modern-form-field">
-            <Label>GST number</Label>
+          <FormField label="GST number" required error={err}>
             <Input value={d.gstin} maxLength={15} onChange={(e) => setDraft({ ...d, gstin: e.target.value.toUpperCase().replace(/\s/g, "") })} placeholder="27AAECR2832A1ZT" />
-          </div>
-          <div className="modern-form-field">
-            <Label>State (from the GST number)</Label>
+          </FormField>
+          <FormField label="State (from the GST number)">
             <Input value={gstinStateName(d.gstin) ? `${gstinStateName(d.gstin)} · ${gstinStateCode(d.gstin)}` : ""} readOnly placeholder="Fills in from the first two digits" />
-          </div>
+          </FormField>
         </div>
-        <div className="modern-form-field">
-          <Label>Registered address for this GST number</Label>
+        <FormField label="Registered address for this GST number">
           <Textarea rows={2} value={d.registeredAddress} onChange={(e) => setDraft({ ...d, registeredAddress: e.target.value })} />
-        </div>
-        <div className="modern-form-field">
-          <Label>Corporate address (optional)</Label>
+        </FormField>
+        <FormField label="Corporate address" optional>
           <Textarea rows={2} value={d.corporateAddress} onChange={(e) => setDraft({ ...d, corporateAddress: e.target.value })} />
-        </div>
+        </FormField>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" className="h-4 w-4" checked={d.isDefault} disabled={!!current?.isDefault} onChange={(e) => setDraft({ ...d, isDefault: e.target.checked })} />
           Default — used for clients in states with no GST number of ours, and shown as the company GSTIN
         </label>
-        {err ? <p className="text-xs text-destructive">{err}</p> : null}
         <div className="flex flex-wrap justify-end gap-2">
           {!isNew && current && !current.isDefault ? (
-            <Button type="button" variant="ghost" className="mr-auto text-destructive" disabled={remove.isPending} onClick={() => remove.mutate(current)}>
+            <Button type="button" variant="ghost" className="mr-auto text-destructive" disabled={remove.isPending} onClick={() => void askRemove(current)}>
               <Trash2 className="mr-1 h-4 w-4" /> Remove
             </Button>
           ) : null}
           <Button type="button" variant="outline" onClick={() => { setDraft(null); setAdding(false); }}>Cancel</Button>
           <Button type="button" disabled={!!problem(d) || save.isPending} onClick={() => save.mutate(d)}>
-            {save.isPending ? "Saving…" : "Save GST number"}
+            {save.isPending ? "Saving…" : isNew ? "Add GST number" : "Save changes"}
           </Button>
         </div>
       </div>
@@ -186,7 +190,7 @@ export function CompanyGstRegistrations({ companyPan }: { companyPan?: string | 
                     <div className="font-mono text-sm">{r.gstin}</div>
                     {r.registeredAddress ? <div className="truncate text-xs text-muted-foreground" title={r.registeredAddress}>{r.registeredAddress}</div> : null}
                   </div>
-                  <Button type="button" size="sm" variant="outline" disabled={!!draft} onClick={() => setDraft({ branchId: r.id, gstin: r.gstin, registeredAddress: r.registeredAddress, corporateAddress: r.corporateAddress, isDefault: r.isDefault })}>
+                  <Button type="button" size="sm" variant="outline" aria-label={`Edit ${r.stateName} GST number`} disabled={!!draft} onClick={() => setDraft({ branchId: r.id, gstin: r.gstin, registeredAddress: r.registeredAddress, corporateAddress: r.corporateAddress, isDefault: r.isDefault })}>
                     Edit
                   </Button>
                 </div>

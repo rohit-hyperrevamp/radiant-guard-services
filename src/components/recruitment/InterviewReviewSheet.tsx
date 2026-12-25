@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -5,7 +6,6 @@ import { CheckCircle2, ExternalLink, FileText, Mail, MapPin, Phone, Star, XCircl
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FilePreview } from "@/components/FileViewer";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { logActivity } from "@/lib/activity-log";
@@ -131,8 +131,7 @@ export function InterviewReviewSheet({
 
           <section className="space-y-3 rounded-2xl border border-border/60 bg-card p-4">
             <h3 className="text-sm font-semibold">{decided ? "Your feedback" : "Interview feedback"}</h3>
-            <div className="space-y-1.5">
-              <Label className="text-xs">Rating</Label>
+            <FormField label="Rating">
               <div className="flex gap-1">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button key={n} type="button" disabled={decided} onClick={() => setRating(n)} aria-label={`${n} star`}
@@ -141,11 +140,10 @@ export function InterviewReviewSheet({
                   </button>
                 ))}
               </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">Feedback *</Label>
+            </FormField>
+            <FormField label="Feedback" required>
               <Textarea rows={5} disabled={decided} value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="Strengths, concerns, communication, recommendation" />
-            </div>
+            </FormField>
             {decided ? (
               <p className={cn("text-sm font-medium capitalize", interview.status === "rejected" ? "text-destructive" : "text-primary")}>Decision: {interview.status}</p>
             ) : (

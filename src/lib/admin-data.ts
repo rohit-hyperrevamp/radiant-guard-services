@@ -211,6 +211,9 @@ export function useStates() {
 
 // ───────────────────────── Branches ─────────────────────────
 
+/** GST numbers live on branches too, but only Company Settings may change them, so they are never sent from here. */
+export type BranchInput = Pick<Branch, "code" | "name" | "description" | "stateId">;
+
 export function useBranches() {
   const qc = useQueryClient();
   const enabled = useAdminQueryEnabled();
@@ -243,7 +246,7 @@ export function useBranches() {
   const invalidate = () => qc.invalidateQueries({ queryKey: QK.branches });
 
   const addMut = useMutation({
-    mutationFn: async (data: Omit<Branch, "id">) => {
+    mutationFn: async (data: BranchInput) => {
       const code = data.code.trim();
       if (!code) throw new Error("Branch code is required");
       if (!data.stateId) throw new Error("Pick a state");
@@ -252,13 +255,6 @@ export function useBranches() {
         name: data.name.trim(),
         description: data.description.trim(),
         state_id: data.stateId,
-        gstin: data.gstin.trim() || null,
-        registered_address: data.registeredAddress.trim() || null,
-        corporate_address: data.corporateAddress.trim() || null,
-        gst_state_name: data.gstStateName.trim() || null,
-        gst_state_code: data.gstStateCode.trim() || null,
-        is_gst_billing_branch: data.isGstBillingBranch,
-        is_gst_default: data.isGstDefault,
       } as never);
       if (error) throw error;
       void logActivity({ module: "Branch Manager", action: "create", entityType: "branches", entityLabel: data.name.trim() || code, details: data as unknown as Record<string, unknown> });
@@ -267,7 +263,7 @@ export function useBranches() {
   });
 
   const updateMut = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: Omit<Branch, "id"> }) => {
+    mutationFn: async ({ id, data }: { id: string; data: BranchInput }) => {
       const code = data.code.trim();
       if (!code) throw new Error("Branch code is required");
       if (!data.stateId) throw new Error("Pick a state");
@@ -278,13 +274,6 @@ export function useBranches() {
           name: data.name.trim(),
           description: data.description.trim(),
           state_id: data.stateId,
-          gstin: data.gstin.trim() || null,
-          registered_address: data.registeredAddress.trim() || null,
-          corporate_address: data.corporateAddress.trim() || null,
-          gst_state_name: data.gstStateName.trim() || null,
-          gst_state_code: data.gstStateCode.trim() || null,
-          is_gst_billing_branch: data.isGstBillingBranch,
-          is_gst_default: data.isGstDefault,
         } as never)
         .eq("id", id);
       if (error) throw error;
@@ -302,7 +291,7 @@ export function useBranches() {
     onSuccess: invalidate,
   });
 
-  const addBranch = async (data: Omit<Branch, "id">): Promise<Result> => {
+  const addBranch = async (data: BranchInput): Promise<Result> => {
     try {
       await addMut.mutateAsync(data);
       return { ok: true };
@@ -313,7 +302,7 @@ export function useBranches() {
 
   const updateBranch = async (
     id: string,
-    data: Omit<Branch, "id">,
+    data: BranchInput,
   ): Promise<Result> => {
     try {
       await updateMut.mutateAsync({ id, data });

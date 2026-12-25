@@ -13,6 +13,7 @@
 // REPLACES the legacy proration for that line. Statutory ESI/EPF/PT still
 // run as a final post-pass unless the line opts out of statutory via its
 // own formula.
+import { formatMoney } from "./format";
 import { normalizeBaseComponents } from "@/lib/base-components";
 import { roundDutyDays } from "./duty-days";
 import { isBillingAddOn } from "./contract-billing-addons";
@@ -1767,17 +1768,8 @@ export function computeWages(
   };
 }
 
-export function fmtINR(n: number): string {
-  if (!Number.isFinite(n)) return "—";
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    // Show the exact contract figure: whole rupees only when the contract
-    // line is rounded off (or the value is whole), else both paise digits (₹10.30, never ₹10.3).
-    minimumFractionDigits: Math.round(n * 100) % 100 === 0 ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(n);
-}
+/** Whole rupees only when there are no paise (₹10.30, never ₹10.3). */
+export const fmtINR: (n: number) => string = formatMoney;
 
 // ---- Per-employee allowances (additions) ----
 // A person-specific allowance (e.g. CCTV duty ₹2,000) is paid on top of the

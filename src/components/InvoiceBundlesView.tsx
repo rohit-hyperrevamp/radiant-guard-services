@@ -1,3 +1,6 @@
+import { FormFooter } from "@/components/FormFooter";
+import { FormField } from "@/components/FormField";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { matchesSearch } from "@/lib/search-match";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -962,27 +965,30 @@ function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose 
           <DialogDescription>Sites in a bundle are billed on one invoice each month. A site can be in one bundle only, and only with sites of its own billing state.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div><Label className="text-xs">Client (groups the bundles on screen)</Label><Input value={form.client_group} onChange={(e) => set("client_group")(e.target.value)} placeholder="e.g. BFL, L&T Finance" list="bundle-clients" />
-            <datalist id="bundle-clients">{Array.from(new Set(bundles.map((b) => b.client_group).filter(Boolean))).map((c) => <option key={c} value={c} />)}</datalist></div>
-          <div><Label className="text-xs">Bundle name</Label><Input value={form.name} onChange={(e) => set("name")(e.target.value)} placeholder="e.g. Maharashtra · Permanent · SGL" /></div>
-          <div><Label className="text-xs">Billing state</Label>
-            <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={form.billing_state} disabled={!!bundle && members.length > 0} onChange={(e) => set("billing_state")(e.target.value)}>
-              <option value="">Choose…</option>
-              {states.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </div>
-          <div><Label className="text-xs">Client GSTIN on the invoice</Label><Input value={form.client_gstin} onChange={(e) => set("client_gstin")(e.target.value.toUpperCase())} placeholder="27AABCB1518L1ZS" />{!gstOk ? <p className="text-xs text-destructive">Not a valid GSTIN</p> : null}</div>
-          <div><Label className="text-xs">Invoice party name</Label><Input value={form.party_name} onChange={(e) => set("party_name")(e.target.value)} placeholder="Bajaj Finance Limited" /></div>
+          <FormField label="Client" hint="Groups the bundles on screen." required><Input value={form.client_group} onChange={(e) => set("client_group")(e.target.value)} placeholder="e.g. BFL, L&T Finance" list="bundle-clients" />
+            <datalist id="bundle-clients">{Array.from(new Set(bundles.map((b) => b.client_group).filter(Boolean))).map((c) => <option key={c} value={c} />)}</datalist></FormField>
+          <FormField label="Bundle name" required><Input value={form.name} onChange={(e) => set("name")(e.target.value)} placeholder="e.g. Maharashtra · Permanent · SGL" /></FormField>
+          <FormField label="Billing state" required hint={!!bundle && members.length > 0 && "Remove the sites first to change the state."}>
+            <Select value={form.billing_state || undefined} disabled={!!bundle && members.length > 0} onValueChange={set("billing_state")}>
+              <SelectTrigger><SelectValue placeholder="Choose…" /></SelectTrigger>
+              <SelectContent className="max-h-72">{states.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+            </Select>
+          </FormField>
+          <FormField label="Client GSTIN on the invoice" error={!gstOk && "Not a valid GSTIN"}><Input value={form.client_gstin} onChange={(e) => set("client_gstin")(e.target.value.toUpperCase())} placeholder="27AABCB1518L1ZS" /></FormField>
+          <FormField label="Invoice party name"><Input value={form.party_name} onChange={(e) => set("party_name")(e.target.value)} placeholder="Bajaj Finance Limited" /></FormField>
           <div className="grid grid-cols-2 gap-2">
-            <div><Label className="text-xs">Deployment</Label>
-              <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={form.deployment} onChange={(e) => set("deployment")(e.target.value)}>
-                <option value="">Any</option><option value="permanent">Permanent</option><option value="temporary">Temporary</option>
-              </select>
-            </div>
-            <div><Label className="text-xs">Location category</Label><Input value={form.location_category} onChange={(e) => set("location_category")(e.target.value)} placeholder="SGL / Non-GL" /></div>
+            <FormField label="Deployment">
+              <Select value={form.deployment || "any"} onValueChange={(v) => set("deployment")(v === "any" ? "" : v)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="any">Any</SelectItem><SelectItem value="permanent">Permanent</SelectItem><SelectItem value="temporary">Temporary</SelectItem>
+                </SelectContent>
+              </Select>
+            </FormField>
+            <FormField label="Location category"><Input value={form.location_category} onChange={(e) => set("location_category")(e.target.value)} placeholder="SGL / Non-GL" /></FormField>
           </div>
-          <div className="sm:col-span-2"><Label className="text-xs">Invoice party address (blank = the first site's billing address)</Label><Textarea rows={2} value={form.party_address} onChange={(e) => set("party_address")(e.target.value)} /></div>
-          <div className="sm:col-span-2"><Label className="text-xs">Notes</Label><Input value={form.notes} onChange={(e) => set("notes")(e.target.value)} /></div>
+          <FormField label="Invoice party address" hint="Blank = the first site's billing address." className="sm:col-span-2"><Textarea rows={2} value={form.party_address} onChange={(e) => set("party_address")(e.target.value)} /></FormField>
+          <FormField label="Notes" optional className="sm:col-span-2"><Input value={form.notes} onChange={(e) => set("notes")(e.target.value)} /></FormField>
         </div>
         {bundle?.kind === "ot" ? (
           <div className="rounded-xl border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">OT invoice: it bills the OT duties of every site in this client's {bundle.billing_state} bundles — add or move sites in those bundles.</div>
@@ -1017,11 +1023,14 @@ function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose 
             })}
           </div>
         </div>}
-        <DialogFooter className="gap-2">
-          {bundle ? <Button variant="ghost" className="mr-auto text-destructive" disabled={busy} onClick={() => void remove()}>Switch off bundle</Button> : null}
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={busy || !valid} onClick={() => void save()}>{busy ? "Saving…" : "Save bundle"}</Button>
-        </DialogFooter>
+        <FormFooter
+          start={bundle && <Button variant="ghost" className="text-destructive" disabled={busy} onClick={() => void remove()}>Switch off bundle</Button>}
+          onCancel={onClose}
+          onSubmit={() => void save()}
+          submitLabel={bundle ? "Save changes" : "Add bundle"}
+          saving={busy}
+          disabledReason={!valid && (gstOk ? "Enter the client, bundle name and billing state." : "Correct the client GSTIN.")}
+        />
       </DialogContent>
     </Dialog>
   );

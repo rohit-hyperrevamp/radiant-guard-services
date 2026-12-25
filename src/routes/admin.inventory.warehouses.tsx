@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -13,7 +14,6 @@ import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -205,15 +205,15 @@ function WHFormDialog({ open, onOpenChange, title, initial, onSubmit }: { open: 
       <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>Storage location.</DialogDescription></DialogHeader>
         <div className="modern-form-section">
-          <div className="grid gap-2"><Label>Name *</Label><Input value={p.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Main Warehouse" /></div>
-          <div className="grid gap-2"><Label>Phone</Label><Input value={p.phone} onChange={(e) => set("phone", e.target.value)} /></div>
-          <div className="grid gap-2"><Label>Address</Label><Input value={p.address1} onChange={(e) => set("address1", e.target.value)} /></div>
+          <FormField label="Name" required><Input value={p.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Main Warehouse" /></FormField>
+          <FormField label="Phone"><Input value={p.phone} onChange={(e) => set("phone", e.target.value)} /></FormField>
+          <FormField label="Address"><Input value={p.address1} onChange={(e) => set("address1", e.target.value)} /></FormField>
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="grid gap-2"><Label>City</Label><Input value={p.city} onChange={(e) => set("city", e.target.value)} /></div>
-            <div className="grid gap-2"><Label>State</Label><Input value={p.state} onChange={(e) => set("state", e.target.value)} /></div>
-            <div className="grid gap-2"><Label>Pincode</Label><Input value={p.pincode} onChange={(e) => set("pincode", e.target.value)} /></div>
+            <FormField label="City"><Input value={p.city} onChange={(e) => set("city", e.target.value)} /></FormField>
+            <FormField label="State"><Input value={p.state} onChange={(e) => set("state", e.target.value)} /></FormField>
+            <FormField label="Pincode"><Input value={p.pincode} onChange={(e) => set("pincode", e.target.value)} /></FormField>
           </div>
-          <div className="grid gap-2"><Label>Notes</Label><Textarea rows={2} value={p.notes} onChange={(e) => set("notes", e.target.value)} /></div>
+          <FormField label="Notes"><Textarea rows={2} value={p.notes} onChange={(e) => set("notes", e.target.value)} /></FormField>
           <div className="modern-form-toggle"><div><div className="text-sm font-medium">Default warehouse</div><div className="text-xs text-muted-foreground">Used by default in POs and transfers</div></div><Switch checked={p.is_default} onCheckedChange={(v) => set("is_default", v)} /></div>
           <div className="modern-form-toggle"><div className="text-sm font-medium">Enabled</div><Switch checked={p.enabled} onCheckedChange={(v) => set("enabled", v)} /></div>
         </div>

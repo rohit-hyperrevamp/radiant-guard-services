@@ -1,5 +1,6 @@
 import { searchCandidates } from "@/lib/employee-search";
 import { useSettled } from "@/lib/use-register-rows";
+import { formatDate } from "@/lib/format";
 import { WhyHint } from "@/components/WhyHint";
 import { whyBeforeJoining, whyNotOnContract } from "@/lib/why";
 import { dateRangeLabel } from "@/lib/date-range-label";
@@ -5397,7 +5398,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           <div className="scrollbar-hide flex gap-2 overflow-x-auto text-xs">
             {versions.map((v) => (
               <span key={v.id} className="rounded-full border border-border/60 px-2.5 py-1">
-                v{v.version} · archived {new Date(v.created_at).toLocaleDateString()} ·{" "}
+                v{v.version} · archived {formatDate(v.created_at)} ·{" "}
                 {v.snapshot?.length ?? 0} entries
               </span>
             ))}
@@ -6298,7 +6299,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                                 {active ? "Active" : "Inactive"}
                               </span>
                               {!active && m.offboarded_at
-                                ? ` · left ${new Date(m.offboarded_at).toLocaleDateString("en-IN")}`
+                                ? ` · left ${formatDate(m.offboarded_at)}`
                                 : ""}
                               {m.unit_name ? ` · ${m.unit_name}` : ""}
                             </div>

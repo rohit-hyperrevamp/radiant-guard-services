@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { todayIST } from "@/lib/contract-renewals";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -838,15 +839,6 @@ function CaseDesk() {
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block space-y-1 text-xs">
-      <span className="text-muted-foreground">{label}</span>
-      {children}
-    </label>
-  );
-}
-
 async function saveCaseDocument(caseId: string, doc: PendingDocument) {
   const { blob, contentType } = await prepareUpload(doc.file);
   const path = documentPath(caseId, doc.title, doc.file.name);
@@ -1062,11 +1054,11 @@ function CaseForm({
         </DialogHeader>
         <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <Field label="Case title *">
+            <FormField label="Case title" required>
               <Input value={f.title ?? ""} onChange={(e) => set("title", e.target.value)} />
-            </Field>
+            </FormField>
           </div>
-          <Field label="Case type">
+          <FormField label="Case type">
             <SearchSelect
               value={f.case_type_id ?? ""}
               onChange={(v) => set("case_type_id", v)}
@@ -1075,22 +1067,22 @@ function CaseForm({
                 .filter((t) => t.is_active || t.id === f.case_type_id)
                 .map((t) => ({ value: t.id, label: t.name }))}
             />
-          </Field>
-          <Field label="Status">
+          </FormField>
+          <FormField label="Status">
             <SearchSelect
               value={f.status ?? "open"}
               onChange={(v) => set("status", v)}
               options={Object.entries(STATUS).map(([v, s]) => ({ value: v, label: s.label }))}
             />
-          </Field>
-          <Field label="Priority">
+          </FormField>
+          <FormField label="Priority">
             <SearchSelect
               value={f.priority ?? "medium"}
               onChange={(v) => set("priority", v)}
               options={PRIORITY.map((p) => ({ value: p, label: p[0].toUpperCase() + p.slice(1) }))}
             />
-          </Field>
-          <Field label="Filed by (Legal team)">
+          </FormField>
+          <FormField label="Filed by (Legal team)">
             <SearchSelect
               value={f.filed_by_id ?? ""}
               onChange={(v) => set("filed_by_id", v)}
@@ -1101,22 +1093,22 @@ function CaseForm({
                 hint: p.employee_code ?? undefined,
               }))}
             />
-          </Field>
-          <Field label="Handled by">
+          </FormField>
+          <FormField label="Handled by">
             <EmployeePicker
               value={f.owner_id ?? ""}
               onChange={(v) => set("owner_id", v)}
               placeholder="Select person"
             />
-          </Field>
-          <Field label="Employee involved">
+          </FormField>
+          <FormField label="Employee involved">
             <EmployeePicker
               value={f.employee_id ?? ""}
               onChange={(v) => set("employee_id", v)}
               placeholder="Search any employee or guard"
             />
-          </Field>
-          <Field label="Client / party (ours, saved, or type a new name)">
+          </FormField>
+          <FormField label="Client / party (ours, saved, or type a new name)">
             <CreatableSelect
               value={f.customer_id ? `c:${f.customer_id}` : f.party_id ? `p:${f.party_id}` : ""}
               label={typedParty ?? f.party_name ?? null}
@@ -1161,16 +1153,16 @@ function CaseForm({
                 setF((p) => ({ ...p, customer_id: null, party_id: null, party_name: t }));
               }}
             />
-          </Field>
-          <Field label="State">
+          </FormField>
+          <FormField label="State">
             <SearchSelect
               value={f.state ?? ""}
               onChange={(v) => set("state", v)}
               placeholder="Fills from client, or choose"
               options={(m.data?.states ?? []).map((x) => ({ value: x, label: x }))}
             />
-          </Field>
-          <Field label="Advocate / retainer filing the case">
+          </FormField>
+          <FormField label="Advocate / retainer filing the case">
             <CreatableSelect
               value={f.advocate_id ?? ""}
               label={typedAdvocate}
@@ -1191,16 +1183,16 @@ function CaseForm({
                 set("advocate_id", null);
               }}
             />
-          </Field>
-          <Field label="Representative (our team member)">
+          </FormField>
+          <FormField label="Representative (our team member)">
             <EmployeePicker
               value={f.representative_id ?? ""}
               onChange={(v) => set("representative_id", v)}
               placeholder="Any team member or Field Officer"
               activeOnly
             />
-          </Field>
-          <Field label="Site">
+          </FormField>
+          <FormField label="Site">
             <SearchSelect
               value={f.unit_id ?? ""}
               onChange={(v) => {
@@ -1222,13 +1214,13 @@ function CaseForm({
                 hint: u.unit_code ?? undefined,
               }))}
             />
-          </Field>
-          <Field label="Opposite party">
+          </FormField>
+          <FormField label="Opposite party">
             <Input
               value={f.opposing_party ?? ""}
               onChange={(e) => set("opposing_party", e.target.value)}
             />
-          </Field>
+          </FormField>
           {f.id ? (
             <div className="rounded-md bg-muted/40 p-2 text-xs text-muted-foreground sm:col-span-2">
               Court: <b className="text-foreground">{f.court_or_authority || "—"}</b> · Ref.{" "}
@@ -1237,7 +1229,7 @@ function CaseForm({
             </div>
           ) : (
             <>
-              <Field label="Court / authority">
+              <FormField label="Court / authority">
                 <CreatableSelect
                   value={m.data?.courts.find((c) => c.name === f.court_or_authority)?.id ?? ""}
                   label={f.court_or_authority ?? null}
@@ -1253,13 +1245,13 @@ function CaseForm({
                     set("court_or_authority", t);
                   }}
                 />
-              </Field>
-              <Field label="Reference / case no.">
+              </FormField>
+              <FormField label="Reference / case no.">
                 <Input value={f.reference_no ?? ""} onChange={(e) => set("reference_no", e.target.value)} />
-              </Field>
+              </FormField>
             </>
           )}
-          <Field label="Amount involved (₹)">
+          <FormField label="Amount involved (₹)">
             <Input
               type="number"
               value={f.amount_involved ?? ""}
@@ -1267,45 +1259,45 @@ function CaseForm({
                 set("amount_involved", e.target.value === "" ? null : Number(e.target.value))
               }
             />
-          </Field>
-          <Field label="Filed / received on">
+          </FormField>
+          <FormField label="Filed / received on">
             <Input
               type="date"
               value={f.filed_on ?? ""}
               onChange={(e) => set("filed_on", e.target.value)}
             />
-          </Field>
-          <Field label="Next case date">
+          </FormField>
+          <FormField label="Next case date">
             <Input
               type="date"
               value={f.next_hearing_on ?? ""}
               onChange={(e) => set("next_hearing_on", e.target.value)}
             />
-          </Field>
-          <Field label="Time (optional)">
+          </FormField>
+          <FormField label="Time" optional>
             <Input
               type="time"
               value={f.next_hearing_time?.slice(0, 5) ?? ""}
               onChange={(e) => set("next_hearing_time", e.target.value)}
             />
-          </Field>
+          </FormField>
           <div className="sm:col-span-2">
-            <Field label="Details">
+            <FormField label="Details">
               <Textarea
                 rows={4}
                 value={f.description ?? ""}
                 onChange={(e) => set("description", e.target.value)}
               />
-            </Field>
+            </FormField>
           </div>
           <div className="sm:col-span-2">
-            <Field label="Outcome / resolution">
+            <FormField label="Outcome / resolution">
               <Textarea
                 rows={2}
                 value={f.outcome ?? ""}
                 onChange={(e) => set("outcome", e.target.value)}
               />
-            </Field>
+            </FormField>
           </div>
         </div>
         <NamedDocumentsPicker value={documents} onChange={setDocuments} disabled={busy} />

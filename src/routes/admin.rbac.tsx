@@ -867,7 +867,8 @@ function RBACPage() {
                         type="button"
                         onClick={() => setExpanded((e) => ({ ...e, [mod.key]: !open }))}
                         className="rounded-md p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        aria-label={open ? "Collapse" : "Expand"}
+                        aria-label={`${open ? "Collapse" : "Expand"} ${mod.label}`}
+                        aria-expanded={open}
                       >
                         {open ? (
                           <ChevronDown className="h-4 w-4" />
@@ -904,6 +905,7 @@ function RBACPage() {
                       <div key={a} className="flex flex-col items-center justify-center gap-1">
                         <TriBox
                           state={agg}
+                          label={`${ACTION_META[a].label} ${mod.label}`}
                           disabled={isSuper}
                           onClick={() =>
                             setDraft((m) => setParent(m, mod, a, agg !== "all"))
@@ -948,6 +950,7 @@ function RBACPage() {
                               <div key={a} className="flex flex-col items-center justify-center gap-1">
                                 <CheckBox
                                   on={on}
+                                  label={`${ACTION_META[a].label} ${sub.label}`}
                                   disabled={isSuper}
                                   action={a}
                                   onClick={() =>
@@ -997,11 +1000,14 @@ function RBACPage() {
 
 function CheckBox({
   on,
+  label,
   disabled,
   action,
   onClick,
 }: {
   on: boolean;
+  /** "Edit Payroll" — read out with on / off. */
+  label: string;
   disabled: boolean;
   action: PermissionAction;
   onClick: () => void;
@@ -1019,6 +1025,7 @@ function CheckBox({
           : "border-border bg-background text-muted-foreground hover:border-accent/50 hover:text-foreground",
         disabled && "cursor-not-allowed opacity-50",
       )}
+      aria-label={label}
       aria-pressed={on}
     >
       <Icon className="h-3.5 w-3.5" />
@@ -1028,10 +1035,12 @@ function CheckBox({
 
 function TriBox({
   state,
+  label,
   disabled,
   onClick,
 }: {
   state: Tri;
+  label: string;
   disabled: boolean;
   onClick: () => void;
 }) {
@@ -1048,7 +1057,8 @@ function TriBox({
           "border-border bg-background text-muted-foreground hover:border-accent/50",
         disabled && "cursor-not-allowed opacity-50",
       )}
-      aria-label={`Toggle ${state}`}
+      aria-label={label}
+      aria-pressed={state === "all" ? true : state === "some" ? "mixed" : false}
     >
       {state === "all" && <span className="text-sm">✓</span>}
       {state === "some" && <span className="h-0.5 w-3 rounded bg-accent" />}

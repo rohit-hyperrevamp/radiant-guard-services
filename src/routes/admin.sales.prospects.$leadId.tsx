@@ -1,3 +1,5 @@
+import { StateSelect } from "@/components/StateSelect";
+import { FormField } from "@/components/FormField";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ContractCopySection } from "@/components/ContractCopySection";
@@ -21,9 +23,7 @@ import {
 } from "@/lib/crm";
 import { currentQuote, nextStep, type NextStep } from "@/lib/crm-insights";
 import { printProposal } from "@/lib/crm-proposal";
-import {
-  AlertBanner, Field, LogActivityDialog, LostDialog, OwnerSelect, StageBadge, useCrmMe, useMyOpenAlerts, useStages,
-} from "@/components/sales/sales-ui";
+import { AlertBanner, LogActivityDialog, LostDialog, OwnerSelect, StageBadge, useCrmMe, useMyOpenAlerts, useStages } from "@/components/sales/sales-ui";
 import {
   ClientAnswerDialog, ContractDraftDialog, DealClientSetupDialog, DecideDialog, ProposalEditorDialog, proposalDoc, SendProposalDialog, SubmitDialog,
 } from "@/components/sales/DealDialogs";
@@ -373,26 +373,26 @@ function DetailsCard({ lead, canAssign, locked }: { lead: CrmLead; canAssign: bo
     <section className="rounded-2xl border border-border bg-card p-4">
       <h2 className="mb-3 text-sm font-semibold">Client details</h2>
       <fieldset disabled={locked} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Company" className="sm:col-span-2"><Input value={f.company_name} onChange={set("company_name")} /></Field>
-        <Field label="Contact person"><Input value={f.contact_name} onChange={set("contact_name")} /></Field>
-        <Field label="Their designation"><Input value={f.contact_title} onChange={set("contact_title")} /></Field>
-        <Field label="Phone"><Input inputMode="tel" value={f.contact_phone} onChange={set("contact_phone")} /></Field>
-        <Field label="Email"><Input type="email" value={f.contact_email} onChange={set("contact_email")} /></Field>
-        <Field label="Address" className="sm:col-span-2"><Input value={f.address} onChange={set("address")} /></Field>
-        <Field label="City"><Input value={f.city} onChange={set("city")} /></Field>
-        <Field label="State"><Input value={f.state} onChange={set("state")} /></Field>
-        <Field label="Pincode"><Input inputMode="numeric" value={f.pincode} onChange={set("pincode")} /></Field>
-        <Field label="GSTIN"><Input value={f.gstin} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase() })} /></Field>
-        <Field label="Source">
+        <FormField label="Company" required className="sm:col-span-2" error={f.company_name.trim().length < 2 && "Enter the company name"}><Input value={f.company_name} onChange={set("company_name")} /></FormField>
+        <FormField label="Contact person"><Input value={f.contact_name} onChange={set("contact_name")} /></FormField>
+        <FormField label="Their designation"><Input value={f.contact_title} onChange={set("contact_title")} /></FormField>
+        <FormField label="Phone"><Input inputMode="tel" value={f.contact_phone} onChange={set("contact_phone")} /></FormField>
+        <FormField label="Email"><Input type="email" value={f.contact_email} onChange={set("contact_email")} /></FormField>
+        <FormField label="Address" className="sm:col-span-2"><Input value={f.address} onChange={set("address")} /></FormField>
+        <FormField label="City"><Input value={f.city} onChange={set("city")} /></FormField>
+        <FormField label="State"><StateSelect value={f.state ?? ""} onChange={(state) => setF({ ...f, state })} disabled={locked} /></FormField>
+        <FormField label="Pincode"><Input inputMode="numeric" value={f.pincode} onChange={set("pincode")} /></FormField>
+        <FormField label="GSTIN"><Input value={f.gstin} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase() })} /></FormField>
+        <FormField label="Source">
           <Select value={f.source || undefined} onValueChange={(v) => setF({ ...f, source: v })}>
             <SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
             <SelectContent>{LEAD_SOURCES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
           </Select>
-        </Field>
-        <Field label="Industry"><Input value={f.industry} onChange={set("industry")} /></Field>
-        <Field label="Expected closing"><Input type="date" value={f.expected_close_date ?? ""} onChange={(e) => setF({ ...f, expected_close_date: e.target.value || null })} /></Field>
-        <Field label="Owner"><OwnerSelect value={f.owner_id} onChange={(id) => setF({ ...f, owner_id: id })} disabled={!canAssign} /></Field>
-        <Field label="Notes / special asks" className="sm:col-span-2"><Textarea rows={3} value={f.notes} onChange={set("notes")} /></Field>
+        </FormField>
+        <FormField label="Industry"><Input value={f.industry} onChange={set("industry")} /></FormField>
+        <FormField label="Expected closing"><Input type="date" value={f.expected_close_date ?? ""} onChange={(e) => setF({ ...f, expected_close_date: e.target.value || null })} /></FormField>
+        <FormField label="Owner"><OwnerSelect value={f.owner_id} onChange={(id) => setF({ ...f, owner_id: id })} disabled={!canAssign} /></FormField>
+        <FormField label="Notes / special asks" className="sm:col-span-2"><Textarea rows={3} value={f.notes} onChange={set("notes")} /></FormField>
       </fieldset>
       {!locked && (
         <div className="mt-3 flex justify-end">

@@ -1,31 +1,20 @@
 import { LongText } from "@/components/LongText";
-import { matchesSearch, rankBySearch } from "@/lib/search-match";
+import { rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
-import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
-import { Download, Edit2, Plus, Receipt, Search, Trash2 } from "lucide-react";
+import { Download, Plus, Receipt, Search } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateReference } from "@/lib/reference-data";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
-import { confirmAction } from "@/components/ConfirmProvider";
+import { MasterFormDialog, MasterRowActions } from "@/components/MasterFormDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -226,6 +215,7 @@ function BillingTypeManagerPage() {
                   <td className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={`${i.name} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -239,31 +229,7 @@ function BillingTypeManagerPage() {
                     />
                   </td>
                   <td className="px-5 py-3 text-right">
-                    <div className="inline-flex gap-1">
-                      <RecordViewButton
-                        record={i}
-                        title="Billing Type details"
-                        onEdit={() => setEditing(i)}
-                      />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                        onClick={() => setEditing(i)}
-                        aria-label="Edit"
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(i)}
-                        aria-label="Delete"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
+                    <MasterRowActions name={i.name} record={i} viewTitle="Billing Type details" onEdit={() => setEditing(i)} onDelete={() => setDeleting(i)} />
                   </td>
                 </tr>
               ))}
@@ -280,35 +246,27 @@ function BillingTypeManagerPage() {
         <DataPagination {...pg} />
       </div>
 
-      <BillingTypeFormDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        title="Add New Billing Type"
-        onSubmit={async (p) => {
-          try {
-            await addMut.mutateAsync(p);
-            toast.success("Billing type added");
-            return null;
-          } catch (e) {
-            return errorText(e, "Could not add billing type");
-          }
+      <MasterFormDialog
+        open={addOpen || !!editing}
+        onOpenChange={(o) => {
+          if (o) return;
+          setAddOpen(false);
+          setEditing(null);
         }}
-      />
-
-      <BillingTypeFormDialog
-        open={!!editing}
-        initial={editing}
-        onOpenChange={(o) => !o && setEditing(null)}
-        title="Edit Billing Type"
+        noun="billing type"
+        editing={!!editing}
+        initial={{ name: editing?.name ?? "", description: editing?.description ?? "", enabled: editing?.enabled ?? true }}
+        description="Used as a dropdown across billing flows."
+        name={{ placeholder: "e.g. Man Days" }}
+        details={{ placeholder: "Short description" }}
         onSubmit={async (p) => {
-          if (!editing) return null;
           try {
-            await updateMut.mutateAsync({ id: editing.id, p });
-            toast.success("Billing type updated");
-            setEditing(null);
+            if (editing) await updateMut.mutateAsync({ id: editing.id, p });
+            else await addMut.mutateAsync(p);
+            toast.success(editing ? "Billing type updated" : "Billing type added");
             return null;
           } catch (e) {
-            return errorText(e, "Could not update billing type");
+            return errorText(e, editing ? "Could not update billing type" : "Could not add billing type");
           }
         }}
       />
@@ -343,93 +301,4 @@ function BillingTypeManagerPage() {
       </AlertDialog>
     </div>
   );
-}
-
-function BillingTypeFormDialog({
-  open,
-  onOpenChange,
-  title,
-  initial,
-  onSubmit,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  title: string;
-  initial?: BillingType | null;
-  onSubmit: (p: Omit<BillingType, "id">) => Promise<string | null>;
-}) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [enabled, setEnabled] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  useResetOnOpen(open, () => {
-    setName(initial?.name ?? "");
-    setDescription(initial?.description ?? "");
-    setEnabled(initial?.enabled ?? true);
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>Used as a dropdown across billing flows.</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4 py-2">
-          <div className="grid gap-2">
-            <Label>Name</Label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Man Days"
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label>
-              Description <span className="text-muted-foreground">(optional)</span>
-            </Label>
-            <Textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Short description"
-              rows={3}
-            />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Enabled</div>
-              <div className="text-xs text-muted-foreground">Show in dropdowns</div>
-            </div>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            disabled={saving}
-            onClick={async () => {
-              setSaving(true);
-              const err = await onSubmit({ name, description, enabled });
-              setSaving(false);
-              if (err) toast.error(err);
-              else onOpenChange(false);
-            }}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function useResetOnOpen(open: boolean, reset: () => void) {
-  const [last, setLast] = useState(false);
-  if (open !== last) {
-    setLast(open);
-    if (open) reset();
-  }
 }

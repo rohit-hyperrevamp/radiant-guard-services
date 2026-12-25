@@ -22,7 +22,7 @@ export function GradientBarChart({
   formatValue,
   id = "grad-bar",
 }: Props) {
-  const fmt = formatValue ?? ((n: number) => n.toLocaleString());
+  const fmt = formatValue ?? ((n: number) => n.toLocaleString("en-IN"));
   return (
     <div style={{ width: "100%", height }}>
       <ResponsiveContainer>

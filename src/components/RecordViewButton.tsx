@@ -212,6 +212,7 @@ export function RecordViewDialog({
  */
 export function RecordViewButton({
   record,
+  name,
   title,
   subtitle,
   labels,
@@ -222,6 +223,8 @@ export function RecordViewButton({
   sensitiveSubject,
 }: {
   record: object | null;
+  /** What the row is, for screen readers: "View Security Guard". */
+  name?: string;
   title?: string;
   subtitle?: string;
   labels?: Record<string, string>;
@@ -239,7 +242,7 @@ export function RecordViewButton({
         variant="ghost"
         className="h-8 w-8 p-0 text-muted-foreground hover:text-accent"
         onClick={() => setOpen(true)}
-        aria-label="View"
+        aria-label={name ? `View ${name}` : "View"}
         title="View"
         data-no-confirm="true"
       >

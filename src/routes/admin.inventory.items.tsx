@@ -581,7 +581,7 @@ function ItemFormDialog({ open, onOpenChange, title, initial, initialCost, categ
             <div className="rounded-lg border border-border p-3">
               <div className="mb-2 flex items-center justify-between">
                 <div className="text-sm font-medium">Sizes</div>
-                <Button size="sm" variant="outline" onClick={addSize}><Plus className="mr-1 h-3 w-3" />Add size</Button>
+                <Button size="sm" variant="outline" data-no-confirm="true" onClick={addSize}><Plus className="mr-1 h-3 w-3" />Add size</Button>
               </div>
               {sizes.length === 0 ? (
                 <div className="rounded-md border border-dashed border-border p-3 text-center text-xs text-muted-foreground">No sizes yet. Click "Add size" to define S, M, L, 40, 42 etc.</div>

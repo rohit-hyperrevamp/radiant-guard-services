@@ -1,28 +1,20 @@
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
-import { RecordViewButton } from "@/components/RecordViewButton";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useDeferredValue, useMemo, useState } from "react";
-import { CalendarHeart, Download, Edit2, Plus, Search, Trash2 } from "lucide-react";
+import { CalendarHeart, Download, Plus, Search } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateReference } from "@/lib/reference-data";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
+import { MasterFormDialog, MasterRowActions } from "@/components/MasterFormDialog";
+import { FormField } from "@/components/FormField";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -118,6 +110,9 @@ function usePublicHolidayAdmin() {
 
   return { items, addMut, updateMut, toggleMut, deleteMut };
 }
+
+/** Holidays repeat yearly, so February keeps its 29th (2024 is a leap year). */
+const daysIn = (month: number) => new Date(2024, month, 0).getDate();
 
 function PublicHolidayManagerPage() {
   const { items, addMut, updateMut, toggleMut, deleteMut } = usePublicHolidayAdmin();
@@ -219,6 +214,7 @@ function PublicHolidayManagerPage() {
                   <td className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={`${i.name} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -231,19 +227,7 @@ function PublicHolidayManagerPage() {
                     />
                   </td>
                   <td className="px-5 py-3 text-right">
-                    <div className="inline-flex gap-1">
-                      <RecordViewButton
-                        record={i}
-                        title="Public Holiday details"
-                        onEdit={() => setEditing(i)}
-                      />
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={() => setEditing(i)} aria-label="Edit">
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={() => setDeleting(i)} aria-label="Delete">
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
+                    <MasterRowActions name={i.name} record={i} viewTitle="Public Holiday details" onEdit={() => setEditing(i)} onDelete={() => setDeleting(i)} />
                   </td>
                 </tr>
               ))}
@@ -260,35 +244,51 @@ function PublicHolidayManagerPage() {
         </div>
       </div>
 
-      <HolidayFormDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        title="Add Public Holiday"
-        onSubmit={async (p) => {
-          try {
-            await addMut.mutateAsync(p);
-            toast.success("Public holiday added");
-            return null;
-          } catch (e) {
-            return errorText(e, "Could not add holiday");
-          }
+      <MasterFormDialog
+        open={addOpen || !!editing}
+        onOpenChange={(o) => {
+          if (o) return;
+          setAddOpen(false);
+          setEditing(null);
         }}
-      />
-
-      <HolidayFormDialog
-        open={!!editing}
-        initial={editing}
-        onOpenChange={(o) => !o && setEditing(null)}
-        title="Edit Public Holiday"
+        noun="public holiday"
+        editing={!!editing}
+        initial={{ name: editing?.name ?? "", month: editing?.month ?? 1, day: editing?.day ?? 1, enabled: editing?.enabled ?? true, sortOrder: editing?.sortOrder ?? 0 }}
+        description="Repeats every year on the same date."
+        name={{ label: "Holiday name", placeholder: "e.g. Republic Day" }}
+        enabled={{ hint: "Apply on attendance for PH-enabled units" }}
+        extra={({ values, set }) => (
+          <div className="grid grid-cols-2 gap-3">
+            <FormField label="Month" required>
+              <Select value={String(values.month)} onValueChange={(m) => set({ month: Number(m), day: Math.min(values.day, daysIn(Number(m))) })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {MONTH_NAMES.map((m, idx) => (
+                    <SelectItem key={m} value={String(idx + 1)}>{m}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormField>
+            <FormField label="Day" required>
+              <Select value={String(values.day)} onValueChange={(d) => set({ day: Number(d) })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {Array.from({ length: daysIn(values.month) }, (_, i) => i + 1).map((d) => (
+                    <SelectItem key={d} value={String(d)}>{d}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormField>
+          </div>
+        )}
         onSubmit={async (p) => {
-          if (!editing) return null;
           try {
-            await updateMut.mutateAsync({ id: editing.id, p });
-            toast.success("Public holiday updated");
-            setEditing(null);
+            if (editing) await updateMut.mutateAsync({ id: editing.id, p });
+            else await addMut.mutateAsync(p);
+            toast.success(editing ? "Public holiday updated" : "Public holiday added");
             return null;
           } catch (e) {
-            return errorText(e, "Could not update holiday");
+            return errorText(e, editing ? "Could not update holiday" : "Could not add holiday");
           }
         }}
       />
@@ -324,107 +324,5 @@ function PublicHolidayManagerPage() {
 
       <ClientHolidaysSection />
     </div>
-  );
-}
-
-function HolidayFormDialog({
-  open,
-  onOpenChange,
-  title,
-  initial,
-  onSubmit,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  title: string;
-  initial?: PublicHoliday | null;
-  onSubmit: (p: Payload) => Promise<string | null>;
-}) {
-  const [name, setName] = useState("");
-  const [month, setMonth] = useState("1");
-  const [day, setDay] = useState("1");
-  const [enabled, setEnabled] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [lastOpen, setLastOpen] = useState(false);
-
-  if (open !== lastOpen) {
-    setLastOpen(open);
-    if (open) {
-      setName(initial?.name ?? "");
-      setMonth(String(initial?.month ?? 1));
-      setDay(String(initial?.day ?? 1));
-      setEnabled(initial?.enabled ?? true);
-    }
-  }
-
-  const maxDay = new Date(2024, Number(month), 0).getDate();
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>Repeats every year on the same date.</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4 py-2">
-          <div className="grid gap-2">
-            <Label>Holiday name</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Republic Day" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-2">
-              <Label>Month</Label>
-              <Select value={month} onValueChange={setMonth}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {MONTH_NAMES.map((m, idx) => (
-                    <SelectItem key={m} value={String(idx + 1)}>{m}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label>Day</Label>
-              <Select value={day} onValueChange={setDay}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {Array.from({ length: maxDay }, (_, i) => i + 1).map((d) => (
-                    <SelectItem key={d} value={String(d)}>{d}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Enabled</div>
-              <div className="text-xs text-muted-foreground">Apply on attendance for PH-enabled units</div>
-            </div>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
-          <Button
-            disabled={saving}
-            onClick={async () => {
-              setSaving(true);
-              const err = await onSubmit({
-                name,
-                month: Number(month),
-                day: Number(day),
-                enabled,
-                sortOrder: initial?.sortOrder ?? 0,
-              });
-              setSaving(false);
-              if (err) toast.error(err);
-              else onOpenChange(false);
-            }}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

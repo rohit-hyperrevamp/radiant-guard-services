@@ -1,11 +1,13 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { useFieldControl } from "@/components/ui/field-context";
 
 const NO_CAP_MODES = new Set(["numeric", "decimal", "tel", "email", "url"]);
 
 const Textarea = React.forwardRef<HTMLTextAreaElement, React.ComponentProps<"textarea">>(
   ({ className, onChange, inputMode, autoCapitalize, ...props }, ref) => {
+    const field = useFieldControl(props);
     const capOff =
       autoCapitalize === "off" || autoCapitalize === "none" || (inputMode && NO_CAP_MODES.has(inputMode));
     return (
@@ -31,6 +33,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, React.ComponentProps<"tex
         )}
         ref={ref}
         {...props}
+        {...field}
       />
     );
   },

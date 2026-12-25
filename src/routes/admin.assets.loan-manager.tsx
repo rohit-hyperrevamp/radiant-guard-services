@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useState } from "react";
 import { CalendarClock, Download, Edit2, Eye, HandCoins, Landmark, Plus, Power, Trash2, Wallet } from "lucide-react";
@@ -523,7 +524,7 @@ function LoanManagerPage() {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={onSubmit} className="modern-form-section grid gap-4 sm:grid-cols-2">
-            <Field label="Property *">
+            <FormField label="Property" required>
               <Select value={form.property_id} onValueChange={(v) => setForm({ ...form, property_id: v })}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select property" />
@@ -539,14 +540,14 @@ function LoanManagerPage() {
                     ))}
                 </SelectContent>
               </Select>
-            </Field>
-            <Field label="Lender *">
+            </FormField>
+            <FormField label="Lender" required>
               <Input value={form.lender_name} onChange={(e) => setForm({ ...form, lender_name: e.target.value })} required placeholder="e.g. HDFC Bank" />
-            </Field>
-            <Field label="Loan account number">
+            </FormField>
+            <FormField label="Loan account number">
               <Input value={form.loan_account_number} onChange={(e) => setForm({ ...form, loan_account_number: e.target.value })} />
-            </Field>
-            <Field label="Status">
+            </FormField>
+            <FormField label="Status">
               <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
                 <SelectTrigger>
                   <SelectValue />
@@ -559,26 +560,26 @@ function LoanManagerPage() {
                   ))}
                 </SelectContent>
               </Select>
-            </Field>
-            <Field label="Sanctioned amount (₹)">
+            </FormField>
+            <FormField label="Sanctioned amount (₹)">
               <Input type="number" min={0} value={form.sanctioned_amount ?? ""} onChange={(e) => setForm({ ...form, sanctioned_amount: e.target.value ? Number(e.target.value) : null })} />
-            </Field>
-            <Field label="Outstanding amount (₹)">
+            </FormField>
+            <FormField label="Outstanding amount (₹)">
               <Input type="number" min={0} value={form.outstanding_amount ?? ""} onChange={(e) => setForm({ ...form, outstanding_amount: e.target.value ? Number(e.target.value) : null })} placeholder={editing ? "" : "Same as sanctioned"} />
-            </Field>
-            <Field label="EMI (₹)">
+            </FormField>
+            <FormField label="EMI (₹)">
               <Input type="number" min={0} value={form.emi_amount ?? ""} onChange={(e) => setForm({ ...form, emi_amount: e.target.value ? Number(e.target.value) : null })} />
-            </Field>
-            <Field label="Interest rate (% a year)">
+            </FormField>
+            <FormField label="Interest rate (% a year)">
               <Input type="number" min={0} step="0.01" value={form.interest_rate ?? ""} onChange={(e) => setForm({ ...form, interest_rate: e.target.value ? Number(e.target.value) : null })} />
-            </Field>
-            <Field label="Tenure (months)">
+            </FormField>
+            <FormField label="Tenure (months)">
               <Input type="number" min={0} value={form.tenure_months ?? ""} onChange={(e) => setForm({ ...form, tenure_months: e.target.value ? Number(e.target.value) : null })} />
-            </Field>
-            <Field label="Start date (first EMI a month later)">
+            </FormField>
+            <FormField label="Start date (first EMI a month later)">
               <Input type="date" value={form.start_date ?? ""} onChange={(e) => setForm({ ...form, start_date: e.target.value || null })} />
-            </Field>
-            <Field label="End date">
+            </FormField>
+            <FormField label="End date">
               <Input
                 type="date"
                 value={form.end_date ?? ""}
@@ -588,10 +589,10 @@ function LoanManagerPage() {
               {!form.end_date && endDateFromTenure(form.start_date, form.tenure_months) && (
                 <span className="text-[12px] text-muted-foreground">Will be {fmtDate(endDateFromTenure(form.start_date, form.tenure_months))} from start + tenure.</span>
               )}
-            </Field>
-            <Field label="Notes" className="sm:col-span-2">
+            </FormField>
+            <FormField label="Notes" className="sm:col-span-2">
               <Textarea rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-            </Field>
+            </FormField>
             <div className="flex items-center gap-3 sm:col-span-2">
               <Switch id="loan-enabled" checked={form.enabled} onCheckedChange={(v) => setForm({ ...form, enabled: v })} />
               <Label htmlFor="loan-enabled" className="text-sm">
@@ -809,18 +810,18 @@ function RecordPaymentDialog({ loan, propertyName, onClose, onSaved }: { loan: L
         </DialogHeader>
         <div className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Paid on *">
+            <FormField label="Paid on" required>
               <Input type="date" max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
-            </Field>
-            <Field label="Amount paid (₹) *">
+            </FormField>
+            <FormField label="Amount paid (₹)" required>
               <Input type="number" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
-            </Field>
+            </FormField>
           </div>
-          <Field label="Of which interest (₹)">
+          <FormField label="Of which interest (₹)">
             <Input type="number" min={0} step="0.01" value={interest} onChange={(e) => setInterest(e.target.value)} placeholder="From the bank statement; blank = all principal" />
-          </Field>
+          </FormField>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Paid by">
+            <FormField label="Paid by">
               <Select value={mode} onValueChange={setMode}>
                 <SelectTrigger>
                   <SelectValue />
@@ -833,14 +834,14 @@ function RecordPaymentDialog({ loan, propertyName, onClose, onSaved }: { loan: L
                   ))}
                 </SelectContent>
               </Select>
-            </Field>
-            <Field label="Reference">
+            </FormField>
+            <FormField label="Reference">
               <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="UTR / cheque no." />
-            </Field>
+            </FormField>
           </div>
-          <Field label="Notes">
+          <FormField label="Notes">
             <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </Field>
+          </FormField>
           <div className={tooMuch || "error" in split ? "rounded-2xl bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-300" : "rounded-2xl bg-secondary/60 p-3 text-sm"}>
             {"error" in split
               ? split.error
@@ -862,11 +863,3 @@ function RecordPaymentDialog({ loan, propertyName, onClose, onSaved }: { loan: L
   );
 }
 
-function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
-  return (
-    <div className={`modern-form-field ${className ?? ""}`}>
-      <Label className="font-medium text-foreground">{label}</Label>
-      {children}
-    </div>
-  );
-}

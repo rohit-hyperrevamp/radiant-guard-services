@@ -1,3 +1,5 @@
+import { FormFooter } from "@/components/FormFooter";
+import { FormField, FormToggle, useFormErrors } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -13,7 +15,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SimpleFormulaEditor } from "@/components/formula/SimpleFormulaEditor";
 import { ApplyToContractsDialog, FormulaScopeDialog, type ScopeChoice } from "@/components/formula/MasterChangeDialogs";
@@ -31,7 +32,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -389,6 +389,7 @@ function AllowanceManagerPage() {
                   <td className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={`${i.display_name || i.name} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -405,6 +406,7 @@ function AllowanceManagerPage() {
                     <div className="inline-flex gap-1">
                       <RecordViewButton
                         record={i}
+                        name={i.display_name || i.name}
                         title="Allowance details"
                         onEdit={() => setEditing(i)}
                       />
@@ -413,7 +415,7 @@ function AllowanceManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                         onClick={() => setApplyFor(allowanceMaster(i))}
-                        aria-label="Contracts using it"
+                        aria-label={`Contracts using ${i.display_name || i.name}`}
                         title="Contracts using it"
                       >
                         <Users className="h-4 w-4" />
@@ -423,7 +425,7 @@ function AllowanceManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                         onClick={() => setEditing(i)}
-                        aria-label="Edit"
+                        aria-label={`Edit ${i.display_name || i.name}`}
                       >
                         <Edit2 className="h-4 w-4" />
                       </Button>
@@ -432,7 +434,7 @@ function AllowanceManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                         onClick={() => setDeleting(i)}
-                        aria-label="Delete"
+                        aria-label={`Delete ${i.display_name || i.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -622,7 +624,12 @@ function AllowanceFormDialog({
   const [fixedDutyDivisor, setFixedDutyDivisor] = useState<FixedDutyDivisor>("base_days");
   const [defaultAmount, setDefaultAmount] = useState<string>("");
 
+  const [failed, setFailed] = useState<string | null>(null);
+  const form = useFormErrors({ name: !name.trim() && "Enter the name" });
+
   useResetOnOpen(open, () => {
+    setFailed(null);
+    form.reset();
     setName(initial?.name ?? "");
     setEarningType(initial?.earning_type ?? "");
     setDisplayName(initial?.display_name ?? "");
@@ -642,6 +649,35 @@ function AllowanceFormDialog({
     setDefaultAmount("");
   });
 
+  const submit = async () => {
+    if (!form.check()) return;
+    setFailed(null);
+    setSaving(true);
+    const ser = mode === "formula" && formulaCfg ? serializeFormulaConfig(formulaCfg) : null;
+    const err = await onSubmit({
+      name,
+      earning_type: earningType,
+      display_name: displayName,
+      short_name: shortName,
+      is_default: isDefault,
+      enabled,
+      calc_type: mode === "formula" ? "percentage" : "fixed",
+      percentage: 0,
+      base_components: [],
+      cap_amount: null,
+      include_in_ot: includeInOt,
+      formula_mode: ser ? ser.mode : "preset",
+      formula_expression: ser ? ser.expression : null,
+      fixed_calc_method: fixedCalcMethod,
+      fixed_duty_components: fixedDutyComponents,
+      fixed_duty_divisor: fixedDutyDivisor,
+    });
+    setSaving(false);
+    if (err === false) return;
+    if (err) setFailed(err);
+    else onOpenChange(false);
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
@@ -650,39 +686,34 @@ function AllowanceFormDialog({
           <DialogDescription>Used as an earning component in payroll.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-2">
-          <div className="grid gap-2">
-            <Label>Name</Label>
+          <FormField label="Name" required error={form.errors.name}>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. HRA" />
-          </div>
-          <div className="grid gap-2">
-            <Label>Earning Type</Label>
+          </FormField>
+          <FormField label="Earning Type">
             <Input
               value={earningType}
               onChange={(e) => setEarningType(e.target.value)}
               placeholder="e.g. House Rent Allowance"
             />
-          </div>
+          </FormField>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label>Display Name</Label>
+            <FormField label="Display Name">
               <Input
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="HRA"
               />
-            </div>
-            <div className="grid gap-2">
-              <Label>Short Name</Label>
+            </FormField>
+            <FormField label="Short Name">
               <Input
                 value={shortName}
                 onChange={(e) => setShortName(e.target.value)}
                 placeholder="HRA"
               />
-            </div>
+            </FormField>
           </div>
 
-          <div className="grid gap-2">
-            <Label>How is this amount calculated?</Label>
+          <FormField label="How is this amount calculated?" hint="Pick &quot;Formula&quot; to compute this allowance from Basic, DA, Gross, or any custom expression — works for things like HRA = (Basic + DA) × 12%.">
             <Select value={mode} onValueChange={(v) => setMode(v as "manual" | "formula")}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -690,10 +721,7 @@ function AllowanceFormDialog({
                 <SelectItem value="formula">Worked out automatically (percentage or formula)</SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-[11px] text-muted-foreground">
-              Pick &quot;Formula&quot; to compute this allowance from Basic, DA, Gross, or any custom expression — works for things like HRA = (Basic + DA) × 12%.
-            </p>
-          </div>
+          </FormField>
 
           {mode === "formula" && (
             <SimpleFormulaEditor key={initial?.id ?? "new"} value={formulaCfg} onChange={setFormulaCfg} payItems={baseLabels ?? []} />
@@ -701,14 +729,11 @@ function AllowanceFormDialog({
 
           {mode === "manual" && (
             <div className="rounded-lg border border-border p-3 space-y-3">
-              <div className="grid gap-2">
-                <Label>Default Amount (₹) — optional</Label>
+              <FormField label="Default Amount (₹)" optional hint="Used only as a preview baseline below. The actual amount is entered per contract.">
                 <Input type="number" value={defaultAmount} onChange={(e) => setDefaultAmount(e.target.value)} placeholder="e.g. 12.50" />
-                <p className="text-[11px] text-muted-foreground">Used only as a preview baseline below. The actual amount is entered per contract.</p>
-              </div>
+              </FormField>
 
-              <div className="grid gap-2">
-                <Label>Fixed Amount Formula</Label>
+              <FormField label="Fixed Amount Formula" hint="Per-Duty divides the amount by your chosen day basis (e.g. amount ÷ 26 or ÷ days-in-month), then multiplies by the sum of the duty buckets you pick below. Use this for LWF, bonus, ex-gratia and similar items that prorate by attendance.">
                 <Select value={fixedCalcMethod} onValueChange={(v) => setFixedCalcMethod(v as FixedCalcMethod)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -716,15 +741,11 @@ function AllowanceFormDialog({
                     <SelectItem value="per_duty">Per-Duty Proration — amount ÷ divisor × selected duties</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-[11px] text-muted-foreground">
-                  Per-Duty divides the amount by your chosen day basis (e.g. amount ÷ 26 or ÷ days-in-month), then multiplies by the sum of the duty buckets you pick below. Use this for LWF, bonus, ex-gratia and similar items that prorate by attendance.
-                </p>
-              </div>
+              </FormField>
 
               {fixedCalcMethod === "per_duty" && (
                 <>
-                  <div className="grid gap-2">
-                    <Label>Divisor (day basis)</Label>
+                  <FormField label="Divisor (day basis)">
                     <Select value={fixedDutyDivisor} onValueChange={(v) => setFixedDutyDivisor(v as FixedDutyDivisor)}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -733,9 +754,8 @@ function AllowanceFormDialog({
                         ))}
                       </SelectContent>
                     </Select>
-                  </div>
-                  <div className="grid gap-2">
-                    <Label>Duty Buckets in &quot;Total Duties&quot;</Label>
+                  </FormField>
+                  <FormField label="Duty Buckets in &quot;Total Duties&quot;">
                     <div className="flex flex-wrap gap-2">
                       {FIXED_DUTY_BUCKETS.map((b) => {
                         const active = fixedDutyComponents.includes(b.value);
@@ -769,72 +789,26 @@ function AllowanceFormDialog({
                             .join(" + ")
                         : "select duties"})
                     </div>
-                  </div>
+                  </FormField>
                 </>
               )}
             </div>
           )}
 
 
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Default</div>
-              <div className="text-xs text-muted-foreground">Auto-included for new employees</div>
-            </div>
-            <Switch checked={isDefault} onCheckedChange={setIsDefault} />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Enabled</div>
-              <div className="text-xs text-muted-foreground">Show in dropdowns</div>
-            </div>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-          </div>
+          <FormToggle label="Default" hint="Auto-included for new employees" checked={isDefault} onChange={setIsDefault} />
+          <FormToggle label="Enabled" hint="Show in dropdowns" checked={enabled} onChange={setEnabled} />
 
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Include in Extra Duty Calculation</div>
-              <div className="text-xs text-muted-foreground">If off, this allowance is excluded from the extra duty base amount</div>
-            </div>
-            <Switch checked={includeInOt} onCheckedChange={setIncludeInOt} />
-          </div>
+          <FormToggle label="Include in Extra Duty Calculation" hint="If off, this allowance is excluded from the extra duty base amount" checked={includeInOt} onChange={setIncludeInOt} />
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            disabled={saving}
-            onClick={async () => {
-              setSaving(true);
-              const ser = mode === "formula" && formulaCfg ? serializeFormulaConfig(formulaCfg) : null;
-              const err = await onSubmit({
-                name,
-                earning_type: earningType,
-                display_name: displayName,
-                short_name: shortName,
-                is_default: isDefault,
-                enabled,
-                calc_type: mode === "formula" ? "percentage" : "fixed",
-                percentage: 0,
-                base_components: [],
-                cap_amount: null,
-                include_in_ot: includeInOt,
-                formula_mode: ser ? ser.mode : "preset",
-                formula_expression: ser ? ser.expression : null,
-                fixed_calc_method: fixedCalcMethod,
-                fixed_duty_components: fixedDutyComponents,
-                fixed_duty_divisor: fixedDutyDivisor,
-              });
-              setSaving(false);
-              if (err === false) return;
-              if (err) toast.error(err);
-              else onOpenChange(false);
-            }}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
+        <FormFooter
+          onCancel={() => onOpenChange(false)}
+          onSubmit={() => void submit()}
+          submitLabel={initial ? "Save changes" : "Add allowance"}
+          confirms={form.valid}
+          saving={saving}
+          error={failed}
+        />
       </DialogContent>
     </Dialog>
   );

@@ -260,7 +260,7 @@ function AttendanceRulesPage() {
           <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-4 py-3">
             <div className="min-w-64 flex-1"><EmployeePicker value={pickId} onChange={setPickId} placeholder="Search employee by name or ID" /></div>
             <Select value={pickMode} onValueChange={(v) => setPickMode(v as Mode)}>
-              <SelectTrigger className="h-9 w-56"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 w-56" aria-label="Where this person can mark attendance"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
               </SelectContent>
@@ -293,7 +293,7 @@ function AttendanceRulesPage() {
                     </td>
                     <td className="px-4 py-2">
                       <Select value={o.mode} disabled={!canEdit} onValueChange={(v) => saveOverride.mutate({ candidate_id: o.candidate_id, mode: v as Mode })}>
-                        <SelectTrigger className="h-9 w-56"><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="h-9 w-56" aria-label={`Where ${o.cand?.full_name ?? "this person"} can mark attendance`}><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
                         </SelectContent>
@@ -307,7 +307,7 @@ function AttendanceRulesPage() {
                           saveOverride.mutate({ candidate_id: o.candidate_id, mode: o.mode, require_selfie: v === "default" ? null : v === "yes" })
                         }
                       >
-                        <SelectTrigger className="h-9 w-44"><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="h-9 w-44" aria-label={`Face photo for ${o.cand?.full_name ?? "this person"}`}><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="default">Role default</SelectItem>
                           <SelectItem value="yes">Required</SelectItem>
@@ -323,7 +323,7 @@ function AttendanceRulesPage() {
                           saveOverride.mutate({ candidate_id: o.candidate_id, mode: o.mode, radar_track: v === "default" ? null : v === "yes" })
                         }
                       >
-                        <SelectTrigger className="h-9 w-44" aria-label="Show on Radar"><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="h-9 w-44" aria-label={`Show ${o.cand?.full_name ?? "this person"} on Radar`}><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="default">Role default</SelectItem>
                           <SelectItem value="yes">Show</SelectItem>
