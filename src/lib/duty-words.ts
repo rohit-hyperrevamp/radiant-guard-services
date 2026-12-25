@@ -98,11 +98,6 @@ export const DUTY_WORDS = {
     en: "Your field officer gets this and will call you. If they ask you to work, start duty from this app.",
     hi: "यह आपके फ़ील्ड ऑफ़िसर को जाएगा और वे आपको फ़ोन करेंगे। अगर वे काम पर बुलाएँ, तो इसी ऐप से ड्यूटी शुरू करें।",
   },
-  absenceTold: { en: "Told: {names}. They will call you.", hi: "{names} को बता दिया गया है। वे आपको कॉल करेंगे।" },
-  absenceNobodyTold: {
-    en: "Saved, but nobody could be told in the app. Please call your office.",
-    hi: "सेव हो गया, पर ऐप में किसी को बताया नहीं जा सका। कृपया अपने ऑफ़िस को कॉल करें।",
-  },
   sentToOfficer: {
     en: "Sent to your field officer — they will call you",
     hi: "आपके फ़ील्ड ऑफ़िसर को भेज दिया — वे आपको फ़ोन करेंगे",

@@ -19,8 +19,6 @@ import {
   Workflow,
   TrendingUp,
   Receipt,
-  PencilLine,
-  MessageSquareWarning,
 } from "lucide-react";
 import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
@@ -43,8 +41,6 @@ const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   hire_request: UserPlus,
   rate_revision: TrendingUp,
   arrears: Receipt,
-  contract_edit: PencilLine,
-  client_query: MessageSquareWarning,
   notification: Bell,
 };
 

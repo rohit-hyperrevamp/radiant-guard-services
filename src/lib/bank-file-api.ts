@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
-import { approvedLines, missingBankDetails, type ApprovedRow, type BankLine, type BankPerson } from "@/lib/bank-file";
+import { approvedLines, type ApprovedRow, type BankLine, type BankPerson } from "@/lib/bank-file";
 
 /** All bank file reads and writes: payroll_bank_file_* (permission, holds and "already paid" are checked in the database). */
 async function call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
@@ -76,16 +76,6 @@ export function useBankFiles(month: string, enabled: boolean) {
 export async function fetchBankPeople(runs: string[]): Promise<BankPerson[]> {
   const rows = await callAll<BankPerson>("payroll_bank_file_rows", { _runs: runs });
   return rows.map((r) => ({ ...r, net_pay: Number(r.net_pay) || 0 }));
-}
-/** How many people on a processed payroll cannot be paid by bank yet. Only the count is kept, never the account numbers. */
-export function useMissingBankDetails(runId: string | undefined, enabled: boolean) {
-  return useQuery({
-    queryKey: [...BANK_FILE_QK, "missing", runId],
-    enabled: enabled && !!runId,
-    staleTime: 60_000,
-    refetchOnMount: "always",
-    queryFn: async () => missingBankDetails(await fetchBankPeople([runId!])),
-  });
 }
 export function recordBankFile(args: { month: string; payDate: string; fileName: string; lines: readonly BankLine[] }): Promise<string> {
   return call<string>("payroll_bank_file_record", {

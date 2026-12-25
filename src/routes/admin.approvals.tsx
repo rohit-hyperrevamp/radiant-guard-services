@@ -5,21 +5,21 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { ContractOverview, approvalContractIds } from "@/components/sales/ContractOverview";
 import { RevisionApprovalSummary, RevisionAskSummary } from "@/components/sales/RevisionApprovalSummary";
 import { cn } from "@/lib/utils";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CheckCircle2, Undo2 } from "lucide-react";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, PageStat } from "@/components/PageHeader";
+import { InsightStrip } from "@/components/viz/InsightStrip";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { logActivity } from "@/lib/activity-log";
 import { Link } from "@tanstack/react-router";
-import { PendingTracker, PENDING_QK, usePendingOverview, type PendingItem } from "@/components/PendingTracker";
-import { alreadyDecidedLine, approvalEventLabel, approvalStatusLabel, opensHere } from "@/lib/approval-view";
+import { PendingTracker, PENDING_QK } from "@/components/PendingTracker";
 import { fetchMasters, inr } from "@/lib/recruitment";
 import { SensitiveValue } from "@/components/SensitiveValue";
 import { openFileInViewer } from "@/components/FileViewer";
@@ -83,13 +83,9 @@ function ApprovalsPage() {
 
 function ApprovalsInner() {
   const search = Route.useSearch();
-  const navigate = useNavigate();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"todo" | "others" | "mine" | "all">("todo");
-  // The open request lives in the address, so a notice opens it even while this page is already open.
-  const openId = search.request;
-  const setOpenId = (id?: string) => void navigate({ to: "/admin/approvals", search: { request: id }, replace: !id });
-  const pendingQ = usePendingOverview();
+  const [tab, setTab] = useState<"todo" | "mine" | "all">("todo");
+  const [openId, setOpenId] = useState<string | undefined>(search.request);
 
   const meQ = useQuery({
     queryKey: ["approvals-me"],
@@ -114,24 +110,25 @@ function ApprovalsInner() {
       return (data ?? []) as Array<{ id: string; step_order: number; name: string; is_active: boolean; workflow_definitions: { key: string; name: string } }>;
     },
   });
-  const inList = (reqQ.data ?? []).find((r) => r.id === openId);
-  // An older request than the latest 500 is fetched on its own.
-  const oneQ = useQuery({
-    queryKey: ["approval-request", openId],
-    enabled: !!openId && !!reqQ.data && !inList,
+  const canActQ = useQuery({
+    queryKey: ["approval-can-act", meQ.data?.me, stepsQ.data?.length],
+    enabled: !!meQ.data?.me && !!stepsQ.data,
     queryFn: async () => {
-      if (!/^[0-9a-f-]{36}$/i.test(openId!)) return null;
-      const { data, error } = await db.from("approval_requests").select("*").eq("id", openId).maybeSingle();
-      if (error) throw error;
-      return (data ?? null) as Req | null;
+      const out = new Set<string>();
+      await Promise.all((stepsQ.data ?? []).map(async (s) => {
+        const candidate = meQ.data?.me;
+        if (!candidate) return;
+        const { data } = await db.rpc("workflow_step_matches", { _step_id: s.id, _candidate: candidate });
+        if (data) out.add(`${s.workflow_definitions.key}:${s.step_order}`);
+      }));
+      return out;
     },
   });
-  const current = inList ?? oneQ.data ?? undefined;
   const ids = useMemo(() => {
     const s = new Set<string>();
-    for (const r of [...(oneQ.data ? [oneQ.data] : []), ...(reqQ.data ?? [])]) { if (r.requested_by) s.add(r.requested_by); if (r.entity_id) s.add(r.entity_id); if (r.decided_by) s.add(r.decided_by); }
+    for (const r of reqQ.data ?? []) { if (r.requested_by) s.add(r.requested_by); if (r.entity_id) s.add(r.entity_id); if (r.decided_by) s.add(r.decided_by); }
     return [...s];
-  }, [reqQ.data, oneQ.data]);
+  }, [reqQ.data]);
   const peopleQ = useQuery({
     queryKey: ["approval-people", ids.join(",")],
     enabled: ids.length > 0,
@@ -154,30 +151,18 @@ function ApprovalsInner() {
   const person = (id?: string | null) => (id ? peopleQ.data?.get(id) : undefined);
   const wfName = (k: string) => stepsQ.data?.find((s) => s.workflow_definitions.key === k)?.workflow_definitions.name ?? k.replace(/_/g, " ");
   const stepName = (k: string, o: number) => stepsQ.data?.find((s) => s.workflow_definitions.key === k && s.step_order === o)?.name ?? `Step ${o}`;
-  const waiting = pendingQ.data ?? [];
-  // Who may decide is the server's answer (the step's approvers); seeing every request is not deciding it.
-  const canDecideQ = useQuery({
-    queryKey: ["approval-can-decide", current?.id, current?.status, current?.current_step],
-    enabled: current?.status === "pending",
-    queryFn: async () => {
-      const { data, error } = await db.rpc("approval_can_decide", { _id: current!.id });
-      if (error) throw error;
-      return data === true;
-    },
-  });
-  const canAct = (r: Req) => r.status === "pending"
-    && (canDecideQ.data ?? waiting.some((i) => i.kind === "approval" && i.id === r.id && i.mine_to_act));
+  const isSuper = !!meQ.data?.all;
+  const canAct = (r: Req) => r.status === "pending" &&
+    (isSuper || (r.requested_by !== meQ.data?.me && (canActQ.data?.has(`${r.workflow_key}:${r.current_step}`) ?? false)));
 
   const all = reqQ.data ?? [];
-  const mine = all.filter((r) => r.requested_by === meQ.data?.me);
-  const todoCount = waiting.filter((i) => i.mine_to_act).length;
-  const othersCount = waiting.length - todoCount;
-  const rows = tab === "mine" ? mine : all;
-  const tabs: [typeof tab, string][] = [
-    ["todo", `Waiting for me (${todoCount})`], ["others", `Waiting on others (${othersCount})`],
-    ["mine", `My requests (${mine.length})`], ["all", `All (${all.length})`],
-  ];
-  const openHere = (i: PendingItem) => { if (!opensHere(i)) return false; setOpenId(i.id); return true; };
+  const lists = {
+    todo: all.filter(canAct),
+    mine: all.filter((r) => r.requested_by === meQ.data?.me),
+    all,
+  };
+  const rows = lists[tab];
+  const current = all.find((r) => r.id === openId);
 
   return (
     <div className="space-y-4">
@@ -194,23 +179,25 @@ function ApprovalsInner() {
             {(["pending", "approved", "rejected", "cancelled"] as const).map((st) => (
               <PageStat
                 key={st}
-                label={approvalStatusLabel(st)}
+                label={st.charAt(0).toUpperCase() + st.slice(1)}
                 value={reqQ.isLoading ? "…" : all.filter((r) => r.status === st).length.toLocaleString("en-IN")}
               />
             ))}
           </>
         }
       />
+      <InsightStrip
+        items={[
+          { label: "Waiting for me", value: lists.todo.length.toLocaleString("en-IN"), active: tab === "todo", onClick: () => setTab("todo") },
+          { label: "My requests", value: lists.mine.length.toLocaleString("en-IN"), active: tab === "mine", onClick: () => setTab("mine") },
+        ]}
+      />
+      <PendingTracker title={isSuper ? "Everything waiting across the company" : "Waiting on people"} limit={6} />
       <div className="flex flex-wrap gap-2">
-        {tabs.map(([k, l]) => (
+        {([["todo", `Waiting for me (${lists.todo.length})`], ["mine", `My requests (${lists.mine.length})`], ...(isSuper || all.length ? [["all", `All (${all.length})`]] : [])] as Array<[typeof tab, string]>).map(([k, l]) => (
           <Button key={k} size="sm" variant={tab === k ? "default" : "outline"} onClick={() => setTab(k)}>{l}</Button>
         ))}
       </div>
-      {tab === "todo" || tab === "others" ? (
-        <PendingTracker key={tab} title={tab === "todo" ? "Waiting for me" : "Waiting on others"} limit={20} onOpen={openHere}
-          filter={tab === "todo" ? WAITS_ON_ME : WAITS_ON_OTHERS}
-          emptyText={tab === "todo" ? "Nothing is waiting for you." : "Nothing is waiting on anyone else."} />
-      ) : (
       <div className="overflow-hidden rounded-2xl border border-border bg-card">
         {rows.length === 0 ? (
           <div className="p-10 text-center text-sm text-muted-foreground">{reqQ.isLoading ? "Loading…" : "Nothing here."}</div>
@@ -230,39 +217,21 @@ function ApprovalsInner() {
                 </div>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
-                <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${STATUS_CLS[r.status] ?? ""}`}>{approvalStatusLabel(r.status)}</span>
+                <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${STATUS_CLS[r.status] ?? ""}`}>{r.status}</span>
                 {r.status === "pending" && <span className="text-xs text-muted-foreground">{stepName(r.workflow_key, r.current_step)}</span>}
               </div>
             </button>
           );
         })}
       </div>
-      )}
-      {openId && !current && reqQ.data && !oneQ.isFetching && (
-        <Dialog open onOpenChange={(o) => !o && setOpenId(undefined)}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>{oneQ.isError ? "Could not open this request" : "Not found"}</DialogTitle>
-              <DialogDescription>{oneQ.isError ? "Check the internet and try again." : "This request does not exist, or it is not one you can open."}</DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              {oneQ.isError && <Button onClick={() => void oneQ.refetch()}>Try again</Button>}
-              <Button variant="outline" onClick={() => setOpenId(undefined)}>Close</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
       {current && (
-        <RequestDialog key={current.id} req={current} canAct={canAct(current)} isRequester={current.requested_by === meQ.data?.me}
+        <RequestDialog req={current} canAct={canAct(current)} isRequester={current.requested_by === meQ.data?.me}
           person={person} wfName={wfName} stepName={stepName}
-          onClose={() => setOpenId(undefined)} onChanged={() => { void qc.invalidateQueries({ queryKey: ["approval-requests"] }); void qc.invalidateQueries({ queryKey: ["approval-request"] }); }} />
+          onClose={() => setOpenId(undefined)} onChanged={() => qc.invalidateQueries({ queryKey: ["approval-requests"] })} />
       )}
     </div>
   );
 }
-
-const WAITS_ON_ME = (i: PendingItem) => i.mine_to_act;
-const WAITS_ON_OTHERS = (i: PendingItem) => !i.mine_to_act;
 
 function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, onClose, onChanged }: {
   req: Req; canAct: boolean; isRequester: boolean; person: (id?: string | null) => Person | undefined;
@@ -270,8 +239,6 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
 }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [sendingBack, setSendingBack] = useState(false);
-  const navigate = useNavigate();
   const qcDialog = useQueryClient();
   const evQ = useQuery({
     queryKey: ["approval-events", r.id, r.status, r.current_step],
@@ -302,12 +269,6 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
   });
   const isLastStep = r.current_step >= Math.max(r.current_step, ...(stepsQ.data ?? []));
   const finalJoinerStep = r.workflow_key === "employee_onboarding" && isLastStep;
-  // The last joiner approval happens on the joiner itself (it issues the employee ID): go straight there.
-  const goToJoiner = finalJoinerStep && canAct && stepsQ.isSuccess && !!r.entity_id;
-  useEffect(() => {
-    if (goToJoiner) void navigate({ to: "/admin/hr/joiners", search: { review: r.entity_id } as never, replace: true });
-  }, [goToJoiner, navigate, r.entity_id]);
-  const decided = alreadyDecidedLine(r, actorName(r.decided_by));
   const decide = async (decision: "approve" | "reject" | "cancel") => {
     setBusy(true);
     const { data, error } = await db.rpc("approval_decide", { _id: r.id, _decision: decision, _note: note.trim() });
@@ -315,23 +276,21 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
     if (error) { toast.error(error.message); return; }
     void logActivity({ module: "Approvals", action: decision, entityType: "approval_request", entityId: r.id, entityLabel: r.title, details: { note: note.trim(), result: data } });
     if (decision === "approve") celebrateApproval("request");
-    toast.success(data === "next_step" ? "Approved — sent to the next approver" : data === "approved" ? "Approved" : data === "cancelled" ? "Withdrawn" : "Sent back");
+    toast.success(data === "next_step" ? "Approved — sent to the next approver" : `Request ${data}`);
     void qcDialog.invalidateQueries({ queryKey: PENDING_QK });
     onChanged(); onClose();
   };
   // Contract approvals (deal, rate revision, edit access) open full screen with the whole overview.
   const wide = OVERVIEW_WORKFLOWS.includes(r.workflow_key);
   const overview = wide ? approvalContractIds(r) : null;
-  if (goToJoiner) return null;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent {...(wide ? { "data-workspace": "" } : {})} className={wide ? "max-h-[94vh] overflow-y-auto" : "max-h-[90vh] overflow-y-auto sm:max-w-2xl"}>
         <DialogHeader>
           <DialogTitle>{r.title}</DialogTitle>
-          <DialogDescription>{wfName(r.workflow_key)} · {r.status === "pending" ? `Waiting at: ${stepName(r.workflow_key, r.current_step)}` : approvalStatusLabel(r.status)}</DialogDescription>
+          <DialogDescription>{wfName(r.workflow_key)} · {r.status === "pending" ? `Waiting at: ${stepName(r.workflow_key, r.current_step)}` : r.status}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 text-sm">
-          {decided && <p className="rounded-xl bg-secondary/60 px-3 py-2 font-medium">{decided}{r.decision_note ? ` — “${r.decision_note}”` : ""}</p>}
           <div className="grid gap-2 sm:grid-cols-2">
             <div className="rounded-xl bg-secondary/50 p-3">
               <div className="text-xs text-muted-foreground">Requested by</div>
@@ -387,32 +346,22 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
             <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Timeline</div>
             <ul className="space-y-1">
               {(evQ.data ?? []).map((e) => (
-                <li key={e.id} className="text-xs"><Badge variant="secondary" className="mr-2">{approvalEventLabel(e.action)}</Badge>
+                <li key={e.id} className="text-xs"><Badge variant="secondary" className="mr-2">{e.action}</Badge>
                   {actorName(e.actor_id) ?? "Someone"} · {formatDate(e.created_at, true)}{e.note ? ` — “${e.note}”` : ""}</li>
               ))}
             </ul>
           </div>
           {(canAct || (isRequester && r.status === "pending")) && (
-            <label className="grid gap-1 text-xs text-muted-foreground">
-              {sendingBack ? "Reason (required)" : "Message (optional)"}
-              <Textarea key={String(sendingBack)} autoFocus={sendingBack} value={note} onChange={(e) => setNote(e.target.value)}
-                placeholder={sendingBack ? "What needs to change?" : undefined} className="text-sm text-foreground" />
-            </label>
+            <Textarea placeholder="Message (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
           )}
         </div>
         <DialogFooter className={cn("flex-wrap gap-2", wide && "sticky bottom-0 -mx-6 -mb-6 border-t border-border bg-card px-6 py-3")}>
-          {sendingBack ? (
-            <>
-              <Button variant="outline" disabled={busy} onClick={() => setSendingBack(false)}>Cancel</Button>
-              <Button disabled={busy || !note.trim()} onClick={() => decide("reject")} className="gap-1"><Undo2 className="h-4 w-4" /> Send back</Button>
-            </>
-          ) : (
-            <>
-              {isRequester && r.status === "pending" && <Button variant="ghost" disabled={busy} onClick={() => decide("cancel")}>Withdraw</Button>}
-              {canAct && <Button variant="outline" data-no-confirm="true" disabled={busy} onClick={() => setSendingBack(true)} className="gap-1"><Undo2 className="h-4 w-4" /> Send back</Button>}
-              {canAct && !finalJoinerStep && <Button disabled={busy} onClick={() => decide("approve")} className="gap-1"><CheckCircle2 className="h-4 w-4" /> {isLastStep ? (r.workflow_key === "recruitment_onboarding" ? "Approve & onboard" : "Approve") : "Approve · send to next step"}</Button>}
-            </>
+          {isRequester && r.status === "pending" && <Button variant="ghost" disabled={busy} onClick={() => decide("cancel")}>Withdraw</Button>}
+          {canAct && <Button variant="outline" disabled={busy} onClick={() => decide("reject")} className="gap-1"><XCircle className="h-4 w-4" /> Reject</Button>}
+          {canAct && finalJoinerStep && r.entity_id && (
+            <Button asChild className="gap-1"><Link to="/admin/hr/joiners" search={{ review: r.entity_id } as never}><CheckCircle2 className="h-4 w-4" /> Open joiner to approve</Link></Button>
           )}
+          {canAct && !finalJoinerStep && <Button disabled={busy} onClick={() => decide("approve")} className="gap-1"><CheckCircle2 className="h-4 w-4" /> {isLastStep ? (r.workflow_key === "recruitment_onboarding" ? "Approve & onboard" : "Approve") : "Approve · send to next step"}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

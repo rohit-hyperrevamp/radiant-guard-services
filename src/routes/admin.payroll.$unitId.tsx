@@ -1,4 +1,3 @@
-import { useMissingBankDetails } from "@/lib/bank-file-api";
 import { FormFooter } from "@/components/FormFooter";
 import { FormField } from "@/components/FormField";
 import { WhyHint } from "@/components/WhyHint";
@@ -1593,7 +1592,11 @@ function PayrollUnitPage() {
             </span>
           )}
           {isProcessed && canProcess && (
-            <PrepareBankFile runId={run!.id} month={end.slice(0, 7)} next={!amendmentPending} />
+            <Button asChild size="sm" variant="outline">
+              <Link to="/admin/payroll/bank-file" search={{ run: run!.id, month: end.slice(0, 7) }}>
+                <Landmark className="mr-1.5 h-4 w-4" /> Bank file
+              </Link>
+            </Button>
           )}
           {amendmentPending && canProcess && (
             <Button
@@ -2886,24 +2889,5 @@ function ProcessLineItem({ label, value, strong }: { label: string; value: strin
       <span className="text-muted-foreground">{label}</span>
       <span className={cn("tabular-nums", strong ? "text-base font-semibold" : "font-medium")}>{value}</span>
     </div>
-  );
-}
-
-/** The step after processing: the bank file, with how many people still miss bank details. */
-function PrepareBankFile({ runId, month, next }: { runId: string; month: string; next: boolean }) {
-  const { data: missing = 0 } = useMissingBankDetails(runId, true);
-  return (
-    <>
-      {missing > 0 && (
-        <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
-          {missing} {missing === 1 ? "person misses" : "people miss"} bank details
-        </span>
-      )}
-      <Button asChild size="sm" variant={next ? "default" : "outline"}>
-        <Link to="/admin/payroll/bank-file" search={{ run: runId, month }}>
-          <Landmark className="mr-1.5 h-4 w-4" /> Prepare bank file
-        </Link>
-      </Button>
-    </>
   );
 }

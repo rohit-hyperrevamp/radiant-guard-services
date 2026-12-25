@@ -31,6 +31,8 @@ const EXPLICIT: Record<string, string> = {
   client_contracts: "contracts",
   employees: "employees",
   candidate: "employees",
+  rehire: "employees",
+  rehire_request: "employees",
   attendance: "attendance",
   payroll: "payroll",
   invoice: "invoice",
@@ -55,27 +57,11 @@ const EXPLICIT: Record<string, string> = {
   crm_alert: "sales_marketing",
 };
 
-// Notices about the person's OWN item (their uniform hand-over, their documents, their request) or sent to
-// one named approver. Module access never hides these. New personal notices use an "own_" type.
-const PERSONAL = /^(own_|rehire_request|candidate_(approved_for_fo|issuance_pending|rejected)$)/;
-
-// Pages everyone may open for themselves: a notice that opens one of them is about the person's own item.
-const PERSONAL_PAGES = [
-  "/admin/my-inventory", "/admin/profile", "/admin/my-attendance", "/admin/my-training",
-  "/admin/employee-dashboard", "/admin/field-dashboard", "/admin/dashboard", "/admin/tasks",
-];
-
-export function isPersonalNoticeLink(link?: string | null): boolean {
-  const path = (link ?? "").split(/[?#]/)[0]!.replace(/\/+$/, "");
-  return PERSONAL_PAGES.includes(path);
-}
-
-/** Module key a notification belongs to, or null when it is personal or role-agnostic. */
+/** Module key a notification belongs to, or null when it is role-agnostic. */
 export function notificationModuleKey(type?: string | null): string | null {
   if (!type) return null;
   const t = type.toLowerCase();
   const head = t.includes(":") ? t.split(":")[0]! : t;
-  if (PERSONAL.test(head)) return null;
   if (EXPLICIT[head]) return EXPLICIT[head];
   if (KEY_TO_MODULE.has(head)) return KEY_TO_MODULE.get(head)!;
   for (const [k, v] of Object.entries(EXPLICIT)) {
@@ -87,12 +73,12 @@ export function notificationModuleKey(type?: string | null): string | null {
   return null;
 }
 
-export function filterNotificationsByAccess<T extends { type: string; link?: string | null }>(
+export function filterNotificationsByAccess<T extends { type: string }>(
   items: T[],
   can: (moduleKey: string) => boolean,
 ): T[] {
   return items.filter((n) => {
-    const moduleKey = isPersonalNoticeLink(n.link) ? null : notificationModuleKey(n.type);
+    const moduleKey = notificationModuleKey(n.type);
     return !moduleKey || can(moduleKey);
   });
 }

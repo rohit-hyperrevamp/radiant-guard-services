@@ -1,4 +1,3 @@
-import { splitAppLinks } from "@/lib/text-links";
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format, formatDistanceToNow } from "date-fns";
@@ -391,17 +390,7 @@ export function TaskDetailDialog({
                 ))}
               </dl>
               {t.description ? (
-                <p className="whitespace-pre-wrap break-words">
-                  {splitAppLinks(t.description).map((part, i) =>
-                    part.to ? (
-                      <a key={i} href={part.to} className="font-medium text-primary underline-offset-2 hover:underline">
-                        Open page
-                      </a>
-                    ) : (
-                      part.text
-                    ),
-                  )}
-                </p>
+                <p className="whitespace-pre-wrap break-words">{t.description}</p>
               ) : (
                 <p className="text-xs text-muted-foreground">No extra details were written.</p>
               )}

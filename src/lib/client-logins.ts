@@ -26,9 +26,6 @@ export type ClientQuery = {
 export type ClientLoginOverview = { people: ClientLoginPerson[]; queries: ClientQuery[] };
 export type ClientSiteHit = ClientLoginSite & { client: string | null; live: boolean };
 export type SheetReview = {
-  id?: string;
-  /** This person was told about the query and may mark it answered. */
-  can_answer?: boolean;
   status: "approved" | "query";
   note: string;
   at: string;
@@ -52,6 +49,5 @@ export const newClientCode = (id: string) => call<string>("client_login_new_code
 export const setClientLoginActive = (id: string, active: boolean) =>
   call<null>("client_login_set_active", { _id: id, _active: active });
 export const closeClientQuery = (id: string) => call<null>("client_login_close_query", { _id: id });
-export const answerClientQuery = (id: string) => call<null>("client_query_answered", { _id: id });
 export const getSheetReview = (unitId: string, start: string, end: string) =>
   call<SheetReview | null>("client_sheet_review", { _unit: unitId, _start: start, _end: end });

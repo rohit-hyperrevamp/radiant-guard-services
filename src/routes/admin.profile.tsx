@@ -4,7 +4,6 @@ import { fmtDate } from "@/lib/crm";
 import { runExport } from "@/lib/export-progress";
 import { MyLiveStatusCard } from "@/components/MyLiveStatusCard";
 import { toSalaryRow } from "@/lib/salary-structure";
-import { ChangeLoginCodeCard } from "@/components/ChangeLoginCodeCard";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
 import { AssetsHeld } from "@/components/assets/AssetsHeld";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -989,7 +988,6 @@ function ProfilePage() {
       <div className="shrink-0"><MarkAttendanceCard candidateId={profile.id} proximityThresholdM={300} /></div>
       <div className="shrink-0"><MyLiveStatusCard /></div>
       <LanguagePreferenceCard candidateId={profile.id} />
-      <ChangeLoginCodeCard mobile={profile.mobile ?? null} />
       <EffectsPreferenceCard />
       <div className="hidden lg:block">{bottomActions}</div>
       </aside>

@@ -1,6 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { indiaToday } from "@/lib/asset-issues";
-import { sameDayOfYear, yearsOn } from "@/lib/people-dates";
 import { hookSecretOk } from "@/lib/server-guards";
 
 type Row = {
@@ -15,6 +13,19 @@ type Row = {
   status: string | null;
 };
 
+function todayMMDD(): { month: number; day: number; iso: string } {
+  const d = new Date();
+  return { month: d.getMonth() + 1, day: d.getDate(), iso: d.toISOString().slice(0, 10) };
+}
+
+function yearsBetween(fromISO: string, to: Date) {
+  const f = new Date(fromISO);
+  let y = to.getFullYear() - f.getFullYear();
+  const m = to.getMonth() - f.getMonth();
+  if (m < 0 || (m === 0 && to.getDate() < f.getDate())) y--;
+  return y;
+}
+
 export const Route = createFileRoute("/api/public/hooks/daily-people-pings")({
   server: {
     handlers: {
@@ -26,7 +37,8 @@ export const Route = createFileRoute("/api/public/hooks/daily-people-pings")({
         }
         const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
 
-        const today = indiaToday();
+        const today = todayMMDD();
+        const now = new Date();
 
         // Load active candidates with dob
         const { data: candidates, error: cErr } = await supabaseAdmin
@@ -38,15 +50,18 @@ export const Route = createFileRoute("/api/public/hooks/daily-people-pings")({
         const rows = ((candidates as unknown) as Row[]) ?? [];
 
         const birthdays = rows.filter((r) => {
-          return sameDayOfYear(r.date_of_birth, today);
+          if (!r.date_of_birth) return false;
+          const d = new Date(r.date_of_birth);
+          return d.getMonth() + 1 === today.month && d.getDate() === today.day;
         });
 
         const anniversaries = rows
           .map((r) => {
             const started = r.approved_at || r.created_at;
             if (!started) return null;
-            if (!sameDayOfYear(started, today)) return null;
-            const years = yearsOn(started, today);
+            const d = new Date(started);
+            if (d.getMonth() + 1 !== today.month || d.getDate() !== today.day) return null;
+            const years = yearsBetween(started, now);
             if (years < 1) return null;
             return { r, years };
           })
@@ -130,7 +145,7 @@ export const Route = createFileRoute("/api/public/hooks/daily-people-pings")({
           teammateIds.forEach((id) => recipients.add(id));
           if (!recipients.size) return 0;
 
-          const entityKey = `${r.id}:${today}`;
+          const entityKey = `${r.id}:${today.iso}`;
           const rowsToInsert = Array.from(recipients).map((uid) => ({
             user_id: uid,
             actor_id: null as string | null,

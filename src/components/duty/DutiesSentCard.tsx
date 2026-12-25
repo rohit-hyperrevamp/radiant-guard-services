@@ -7,9 +7,8 @@ import { Button } from "@/components/ui/button";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { cn } from "@/lib/utils";
 import { AssignDutyDialog, type AssignDutyPrefill } from "@/components/duty/AssignDutyDialog";
-import { FreePeople } from "@/components/duty/FreePeople";
 import {
-  cancelDuty, dutyDatesLabel, dutyTimeLabel, fetchDuties, markDutyFollowed, SENT_DUTIES_KEY, todayIST, type DutyPerson, type DutyRow,
+  cancelDuty, dutyDatesLabel, dutyTimeLabel, fetchDuties, markDutyFollowed, SENT_DUTIES_KEY, todayIST, type DutyRow,
 } from "@/lib/duty-assignments";
 
 const STATUS: Record<DutyRow["status"], { label: string; cls: string }> = {
@@ -51,8 +50,8 @@ export function DutiesSentCard() {
     candidate_id: r.candidate_id, code: r.person_code, name: r.person, designation: r.role,
     home_unit_id: r.home_unit_id, home_code: r.home_code, home: r.home_name,
   });
-  const reassign = (r: DutyRow, to?: DutyPerson) =>
-    setDialog({ open: true, prefill: { person: to ?? personOf(r), site: { unit_id: r.unit_id, code: r.unit_code, name: r.unit_name, org: null }, designationId: r.designation_id, replacesId: r.id, from: r.duty_date } });
+  const reassign = (r: DutyRow) =>
+    setDialog({ open: true, prefill: { person: personOf(r), site: { unit_id: r.unit_id, code: r.unit_code, name: r.unit_name, org: null }, designationId: r.designation_id, replacesId: r.id, from: r.duty_date } });
   const nextDuty = (r: DutyRow) => setDialog({ open: true, prefill: { person: personOf(r), from: addDay(r.end_date), replacesId: null } });
 
   return (
@@ -115,9 +114,6 @@ export function DutiesSentCard() {
                     </Button>
                   )}
                 </div>
-              )}
-              {r.status === "declined" && needs(r) && r.end_date >= today && (
-                <FreePeople unitId={r.unit_id} from={r.duty_date < today ? today : r.duty_date} to={r.end_date} leaveOut={r.candidate_id} onPick={(p) => reassign(r, p)} />
               )}
             </li>
           ))}
