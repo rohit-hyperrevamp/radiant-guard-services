@@ -34,6 +34,7 @@ import {
   placesICanActFor,
   type MyPlace,
 } from "@/lib/inventory-api";
+import { printDocument } from "@/lib/print-document";
 import { errorText } from "@/lib/form-copy";
 
 type TransfersSearch = { id?: string; new?: "1" };
@@ -903,10 +904,8 @@ function ChallanSheet({ id, onClose, itemMap, placeName, onReceive, onCallBack }
 
   const print = () => {
     if (!t) return;
-    const w = window.open("", "_blank", "width=820,height=900");
-    if (!w) { toast.error("Allow pop-ups to print the challan"); return; }
     const rowsHtml = lines.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(itemLabel(l))}</td><td>${esc(l.size_value || "—")}</td><td class="n">${l.dispatched_qty}</td>${done ? `<td class="n">${l.received_qty}</td><td class="n">${l.rejected_qty}</td><td>${esc(l.reject_reason || "")}</td>` : ""}</tr>`).join("");
-    w.document.write(`<!doctype html><html><head><title>${esc(t.transfer_number)}</title><style>
+    void printDocument(`Challan ${t.transfer_number}`, () => `<!doctype html><html><head><title>${esc(t.transfer_number)}</title><style>
       body{font-family:system-ui,Arial,sans-serif;color:#111;margin:32px;font-size:13px}
       h1{font-size:20px;margin:0 0 4px} .muted{color:#555} table{width:100%;border-collapse:collapse;margin-top:16px}
       th,td{border:1px solid #999;padding:6px 8px;text-align:left} th{background:#eee} .n{text-align:right}
@@ -928,9 +927,6 @@ function ChallanSheet({ id, onClose, itemMap, placeName, onReceive, onCallBack }
       ${t.notes ? `<p><b>Note:</b> ${esc(t.notes)}</p>` : ""}
       <div class="sig"><div>Sender signature</div><div>Receiver signature</div></div>
     </body></html>`);
-    w.document.close();
-    w.focus();
-    setTimeout(() => w.print(), 250);
   };
 
   const st = t ? statusInfo(t.status) : null;

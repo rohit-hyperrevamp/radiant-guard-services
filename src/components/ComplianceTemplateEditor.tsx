@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FittedDocument } from "@/components/FittedDocument";
 import { recDb } from "@/lib/recruitment";
-import { runExport } from "@/lib/export-progress";
+import { printDocument } from "@/lib/print-document";
 import { downloadLetter } from "@/lib/employment-letters";
 import type { ComplianceTemplate } from "@/lib/compliance-form-catalog";
 import { digitalKey, digitalPrintHtml, digitalFieldLines, digitalAnswerLayout, parseDigitalDraft, type DigitalForm, type DigitalDraft } from "@/lib/compliance-digital";
@@ -110,13 +110,9 @@ export function ComplianceTemplateEditor({ template, close, canExport, initialMo
     <Input ref={upload} type="file" accept=".json,application/json" className="hidden" aria-label="Import editable form draft" onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file||!form)return;try{if(file.size>2_000_000)throw new Error('Choose a draft smaller than 2 MB.');const draft=parseDigitalDraft(await file.text(),form);request.current++;setImported(true);setSourceBusy(false);setProfileFacts({});setParticulars({});setValues(draft);setEmployee("");autoValues.current={};setSelected("");toast.success("Draft imported");}catch(e){toast.error(e instanceof Error?e.message:"Import failed");}}}/>
     <div className="flex shrink-0 flex-wrap justify-end gap-3 pt-3"><Button variant="outline" onClick={close}>Close</Button><Button variant="outline" disabled={!form} onClick={()=>upload.current?.click()}><FileUp className="mr-2 h-4 w-4"/>Import draft</Button><Button variant="outline" disabled={!canExport||!form} onClick={()=>{const draft:DigitalDraft={templateId:template.id,version:1,values};downloadLetter(new Blob([JSON.stringify(draft)],{type:"application/json"}),`${fileName}-editable.json`);}}><Download className="mr-2 h-4 w-4"/>Export editable draft</Button><Button disabled={!canExport||busy||!form} onClick={async()=>{
       if(!form||!paper.current)return;if(overflowItems.length){toast.error('Shorten overflowing fields before exporting.');return;}setBusy(true);
-      await runExport({title:template.title,kind:'print'},async(progress)=>{await progress.step('Preparing the pages');if(!paper.current)return false;
-      const frame=document.createElement('iframe');frame.setAttribute('aria-hidden','true');frame.className='digital-print-frame';document.body.appendChild(frame);
-      try{
-        const doc=frame.contentDocument;const win=frame.contentWindow;if(!doc||!win)throw new Error('Export window unavailable.');
+      await printDocument(template.title,()=>{if(!paper.current)return false;
         const svgs=Array.from(paper.current.querySelectorAll('svg.compliance-digital-sheet')).map(svg=>{const copy=svg.cloneNode(true) as SVGSVGElement;copy.querySelectorAll('.digital-selection').forEach(n=>n.remove());copy.querySelectorAll('.digital-paper').forEach(n=>n.setAttribute('fill','white'));copy.querySelectorAll('.digital-rule').forEach(n=>n.setAttribute('stroke','black'));copy.querySelectorAll('.digital-ink').forEach(n=>n.setAttribute('fill','black'));return copy.outerHTML;});
-        doc.open();doc.write(digitalPrintHtml(svgs,form.pages,template.title));doc.close();await doc.fonts.ready;win.focus();win.print();
-      }finally{setTimeout(()=>frame.remove(),60000);}
+        return digitalPrintHtml(svgs,form.pages,template.title);
       });setBusy(false);
     }}><Printer className="mr-2 h-4 w-4"/>{busy?'Preparing…':'Export PDF'}</Button></div>
   </DialogContent></Dialog>;

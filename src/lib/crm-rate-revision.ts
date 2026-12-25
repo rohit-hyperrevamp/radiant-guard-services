@@ -3,6 +3,7 @@
 // drafted revisions (present vs revised per role) — nothing is invented here.
 import { COMPANY_LOGO_URL } from "@/lib/company-documents";
 import { COMPANY_ADDRESS, COMPANY_NAME, money } from "@/lib/crm-proposal";
+import { printDocument } from "@/lib/print-document";
 
 export type RevisionLine = { role: string; shiftHours: number; quantity: number; present: number; revised: number };
 export type RevisionDoc = {
@@ -52,21 +53,10 @@ export function revisionHtml(doc: RevisionDoc, logoUrl = COMPANY_LOGO_URL): stri
   <p class="note">Regards,<br>${esc(doc.repName)}<br>${esc(COMPANY_NAME)}</p></body></html>`;
 }
 
-export async function printRevision(doc: RevisionDoc): Promise<void> {
-  const frame = document.createElement("iframe");
-  frame.setAttribute("aria-hidden", "true");
-  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
-  document.body.appendChild(frame);
-  const d = frame.contentDocument!;
-  d.open();
-  d.write(revisionHtml(doc, new URL(COMPANY_LOGO_URL, window.location.origin).toString()));
-  d.close();
-  await new Promise((r) => setTimeout(r, 50));
-  await Promise.all(Array.from(d.images).map((img) => (img.complete ? null : new Promise((r) => { img.onload = img.onerror = r; }))));
-  frame.contentWindow!.focus();
-  frame.contentWindow!.print();
-  setTimeout(() => frame.remove(), 60_000);
-}
+export const printRevision = (doc: RevisionDoc) =>
+  printDocument("Revised rates", () =>
+    revisionHtml(doc, new URL(COMPANY_LOGO_URL, window.location.origin).toString()),
+  );
 
 function revisionText(doc: RevisionDoc): string[] {
   const t = revisionTotals(doc.lines);

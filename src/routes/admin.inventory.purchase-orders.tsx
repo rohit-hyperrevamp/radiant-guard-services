@@ -36,6 +36,7 @@ import {
   type PoTimeline, type RequestRow, type TrancheStatus,
 } from "@/lib/inventory-api";
 import { istAddDays, istDate } from "@/lib/dashboard-base";
+import { printDocument } from "@/lib/print-document";
 import { errorText } from "@/lib/form-copy";
 
 type PoSearch = { id?: string; request?: string; new?: "1" };
@@ -1445,7 +1446,7 @@ function esc(s: unknown): string {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 }
 
-/** A clean printable purchase order in its own window (prices only when the server sent them). */
+/** A clean printable purchase order (prices only when the server sent them). */
 function printPo(tl: NonNullable<PoTimeline>) {
   const showMoney = !!tl.po.money;
   const plan = (lineId: string) => tl.schedules.filter((s) => s.po_line_id === lineId)
@@ -1469,11 +1470,6 @@ function printPo(tl: NonNullable<PoTimeline>) {
     ${money}
     ${tl.po.notes ? `<p><b>Note:</b> ${esc(tl.po.notes)}</p>` : ""}
     <p class="muted" style="margin-top:40px">Please write our PO number on every delivery challan.</p>
-    <script>window.onload=function(){window.print();}</script>
   </body></html>`;
-  const w = window.open("", "_blank", "width=900,height=700");
-  if (!w) { toast.error("Allow pop-ups to print"); return; }
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
+  void printDocument(`Purchase order ${tl.po.po_number}`, () => html);
 }
