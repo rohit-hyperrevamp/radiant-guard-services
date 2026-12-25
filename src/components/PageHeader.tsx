@@ -1,3 +1,4 @@
+import { LateFigureHint } from "@/components/WhyHint";
 import { Children, cloneElement, Fragment, isValidElement, useEffect, useId, useRef, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { chrome, useMobileApp } from "@/components/mobile/mobile-app";
@@ -479,6 +480,7 @@ export function PageStat({
         <TileNumber className="min-w-0 whitespace-nowrap font-display text-[26px] font-medium leading-none tabular-nums text-foreground sm:text-[40px]">
           {value}
         </TileNumber>
+        {value === "—" ? <LateFigureHint label={label} className="mb-1 mr-auto" /> : null}
         <span
           className={cn(
             "grid h-7 w-7 shrink-0 place-items-center rounded-full ring-1 ring-inset sm:h-9 sm:w-9",

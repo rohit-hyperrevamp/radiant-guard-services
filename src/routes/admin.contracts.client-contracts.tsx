@@ -1,3 +1,5 @@
+import { WhyHint } from "@/components/WhyHint";
+import { ESIC_RE, whyEsicLimit, whyNoSalaryStructure } from "@/lib/why";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { normShift } from "@/lib/shift-resources";
 import { runExport } from "@/lib/export-progress";
@@ -1943,6 +1945,13 @@ export function settleSalaryLines(s: SalaryLines, allowanceTypes: AllowanceType[
     cost: Math.round((t.gross + periodic + t.employer) * 100) / 100,
   };
 }
+
+/** What the ESIC limit is tested on in a salary structure (monthly earnings only, as payroll does). */
+export const salaryEsicInput = (l: SalaryLines) => ({
+  deductions: l.deductions as never,
+  employerContributions: l.employerContributions as never,
+  rateLines: l.components.filter((c) => payoutOf(c) === "monthly") as never,
+});
 
 /** A fresh salary structure from the billing lines the user picked (copies — no link back). */
 /** "section|pay-item name" keys of every billing line (matches the Salary tick's name rule). */
@@ -6076,7 +6085,7 @@ function ResourcesSection({
                   <div className="hidden md:block">
                     {r.salaryStructure
                       ? <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">Salary structure</span>
-                      : <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300" title="Payroll is blocked for this designation until a salary structure is built">No salary structure</span>}
+                      : <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">No salary structure<WhyHint why={whyNoSalaryStructure} /></span>}
                   </div>
                   <div className="hidden text-right font-semibold tabular-nums text-foreground md:block">{fmtRate(dayRates[idx]?.monthly ?? 0)}</div>
                   <div className="flex flex-col items-end gap-1 md:block">
@@ -6693,6 +6702,7 @@ function SalaryStructureCard({
   const pickKey = (section: SalarySection, i: number) => `${section}:${i}`;
   const lines = value;
   const shown = settled?.lines ?? lines;
+  const esicWhy = shown ? whyEsicLimit(salaryEsicInput(shown)) : null;
   const varNames = Array.from(new Set([...(lines?.components ?? []), ...(lines?.benefits ?? [])].map((c) => slugifyVar(c.name)).filter(Boolean).concat("gross")));
   const edit = (section: SalarySection, idx: number, fn: (l: never) => unknown) => {
     if (!lines) return;
@@ -6895,6 +6905,7 @@ function SalaryStructureCard({
           </td>
           <td className="px-3 py-1.5">
             <div className="flex items-center justify-end gap-1.5">
+              {amount === 0 && ESIC_RE.test(name) ? <WhyHint why={esicWhy} /> : null}
               <RoundOffToggle on={!!line.roundOff} label={name} onToggle={() => canEdit && edit(section, idx, (l: BenefitItem) => ({ ...l, roundOff: !l.roundOff }))} />
               <fieldset disabled={!canEdit} className="contents">
                 <DecimalAmountInput value={Math.round(amount * 100) / 100} className="h-8 w-28" onValueChange={(a) => edit(section, idx, (l: BenefitItem) => asFixedLine(l, a))} />

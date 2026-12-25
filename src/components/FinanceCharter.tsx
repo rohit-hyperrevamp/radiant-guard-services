@@ -1,3 +1,5 @@
+import { WhyHint } from "@/components/WhyHint";
+import { whyNoTotal } from "@/lib/why";
 import { useRegisterPeriods } from "@/lib/use-register-periods";
 import { runExport } from "@/lib/export-progress";
 import { summarizeRegisterStatuses } from "@/lib/register-summary";
@@ -521,7 +523,7 @@ export function FinanceCharter({
     if (!main || !polled?.ready.size || pollQ.dataUpdatedAt <= savedTotalsQ.dataUpdatedAt) return main;
     const ready = new Map(main.ready);
     for (const [id, row] of polled.ready) ready.set(id, row);
-    return { ready, stale: main.stale.filter((id) => !polled.ready.has(id)), failed: main.failed };
+    return { ready, stale: main.stale.filter((id) => !polled.ready.has(id)), failed: main.failed, reasons: main.reasons };
   }, [savedTotalsQ.data, savedTotalsQ.dataUpdatedAt, pollQ.data, pollQ.dataUpdatedAt]);
   const savedSettled = !canSaved || savedTotalsQ.isSuccess || savedTotalsQ.isError;
   const staleIds = useMemo(() => {
@@ -1379,7 +1381,7 @@ export function FinanceCharter({
           )}
           {unavailableCount > 0 && (
             <span className="inline-flex items-center gap-1.5">
-              {unavailableCount} site{unavailableCount === 1 ? " has" : "s have"} no calculable total — shown as unavailable, not in the totals.
+              {unavailableCount} site{unavailableCount === 1 ? "" : "s"} without an amount, not in the totals. Look for the red "No amount" on the client's row.
             </span>
           )}
         </div>
@@ -1636,6 +1638,11 @@ export function FinanceCharter({
                     </div>
                   </Link>
 
+                  {r.moneyUnavailable && (
+                    <span className="mr-2 inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-red-500/10 py-1 pl-2.5 pr-1.5 text-[11px] font-semibold text-red-700 dark:text-red-300">
+                      No amount<WhyHint why={whyNoTotal(savedTotals?.reasons.get(r.unit.id), true)} />
+                    </span>
+                  )}
                   {mode === "invoice" && r.duty && (
                     <button
                       type="button"

@@ -125,14 +125,17 @@ export function splitSavedRegisterTotals(
   const stale: string[] = [];
   /** Stale sites whose last server recompute failed (a subset of `stale`). */
   const failed: string[] = [];
+  /** Why a failed site has no totals (server's own words). */
+  const reasons = new Map<string, string>();
   for (const row of dashboardFinanceRows(periods, saved, [], new Set())) {
     if (row.totals_status === "ready") ready.set(row.unit_id, row);
     else {
       stale.push(row.unit_id);
       if (row.totals_status === "failed") failed.push(row.unit_id);
+      if (row.totals_reason) reasons.set(row.unit_id, row.totals_reason);
     }
   }
-  return { ready, stale, failed };
+  return { ready, stale, failed, reasons };
 }
 
 export type RegisterSavedMoney = { invoice_amount: number; payroll_cost: number; deductions: number; net_pay: number; employer_contribution: number; computed_invoice_amount?: number; invoice_sync_gap?: number | null };

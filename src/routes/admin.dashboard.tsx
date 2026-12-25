@@ -1,3 +1,4 @@
+import { LateFigureHint } from "@/components/WhyHint";
 import { WorkTeamMap } from '@/components/WorkTeamMap';
 import { OfflineWait, RecoveryLoader, useErrorRecovery } from "@/components/ErrorRecovery";
 import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
@@ -2125,6 +2126,7 @@ function MetricTile({
         <TileNumber className="min-w-0 whitespace-nowrap display-num text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
           {display}
         </TileNumber>
+        {value == null && <LateFigureHint label={label} className="mb-1.5 mr-auto" />}
       </div>
       {viz && <div className="relative">{viz}</div>}
     </Shell>
@@ -2191,6 +2193,7 @@ function DualTile({
   return (
     <Shell to={to} accent={accent}>
       <TileHeader accent={accent} label={label} sub={primaryLabel} />
+      {primary == null && <LateFigureHint label={label} className="absolute right-3 top-3" />}
       <div className="relative mt-auto grid min-w-0 grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] items-end gap-2">
         <TileNumber className="min-w-0 whitespace-nowrap display-num text-[28px] text-foreground sm:text-[38px] xl:text-[42px]">
           {display}
@@ -2271,6 +2274,7 @@ function StatusTile({
   return (
     <Shell to={to} search={search} accent={accent}>
       <TileHeader accent={accent} label={label} sub={unavailable ? "Loading…" : `${pct}% ${approvedLabel.toLowerCase()}`} />
+      {unavailable && <LateFigureHint label={label} className="absolute right-3 top-3" />}
       <div className="relative mt-auto space-y-2.5 pt-2">
         {viz === "dots" ? (
           <DotMatrix series={series} cols={30} rows={3} />
@@ -2324,6 +2328,7 @@ function ContractsTile({
   return (
     <Shell to="/admin/contracts/client-contracts" search={hasExpiring ? { renewals: DASHBOARD_RENEWAL_DAYS } : undefined} accent="amber">
       <TileHeader accent="amber" label="Contracts" sub="Active client contracts" />
+      {active == null && <LateFigureHint label="Contracts" className="absolute right-3 top-3" />}
       <div className="relative mt-3 flex flex-col gap-1.5" title={hasExpiring && soonest?.end_date ? `Soonest: ${soonest.end_date}` : alertText}>
         <DotMatrix
           cols={28}

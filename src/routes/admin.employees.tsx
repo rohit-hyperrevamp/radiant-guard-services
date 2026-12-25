@@ -1,3 +1,5 @@
+import { WhyHint } from "@/components/WhyHint";
+import { whyNoMobile } from "@/lib/why";
 import { todayIST } from "@/lib/contract-renewals";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
@@ -4392,6 +4394,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           {(mode === "candidate" || columnsVisible.mobile) && (
             <td data-label="Mobile" className="px-4 py-3 text-sm text-muted-foreground tabular-nums">
               {c.mobile || "—"}
+              {!c.mobile && mode === "employee" && c.is_enabled && c.status !== "inactive" ? <WhyHint why={whyNoMobile} /> : null}
             </td>
           )}
           {mode === "employee" && columnsVisible.email && (

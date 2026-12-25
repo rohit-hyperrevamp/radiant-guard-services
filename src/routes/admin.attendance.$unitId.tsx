@@ -1,3 +1,5 @@
+import { WhyHint } from "@/components/WhyHint";
+import { whyBeforeJoining, whyNotOnContract } from "@/lib/why";
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { codesWithPhValue, topUpBaseFor, topUpWithRoles, type TopUpCode, type TopUpEntry, type TopUpRole } from "@/lib/weekly-off-top-up";
@@ -4219,19 +4221,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         rowSpan={2}
                       >
                         {offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) ? (
-                          <button
-                            type="button"
-                            className="mr-1 inline-flex items-center rounded-full p-0.5 align-middle text-red-700 hover:bg-red-200"
-                            title={`"${mr.designationName}" is not on this site's contract (contract designations: ${contractDesignations.map((d) => d.designationName).join(", ")}). Add this designation to the contract, or switch this person to a contract designation. The sheet can't be submitted until then. Click for details.`}
-                            aria-label="Designation not on contract - details"
-                            onClick={() =>
-                              setOffContractMsg(
-                                `"${mr.designationName}" is not on this site's contract — the contract only has: ${contractDesignations.map((d) => d.designationName).join(", ")}. Attendance on this line would bill 0, so the sheet can't be submitted or approved. Either add "${mr.designationName}" with its rate to the contract first, or switch this person to one of the contract designations (use "Move" in the red box above the sheet).`,
-                              )
-                            }
-                          >
-                            <Info className="h-3.5 w-3.5" />
-                          </button>
+                          <WhyHint className="ml-0 mr-1" why={whyNotOnContract(mr.designationName, contractDesignations.map((d) => d.designationName))} />
                         ) : null}
                         {mr.designationName || "—"}
                         {mr.reliever && !mr.vacant && (
@@ -4247,6 +4237,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
                       <td className={cn(cellBase, "p-1")} rowSpan={2}>
                         {mr.emp.doj ? new Date(mr.emp.doj).toLocaleDateString("en-GB") : "—"}
+                        {mr.emp.doj && mr.emp.doj > periodStart && !mr.vacant ? <WhyHint why={whyBeforeJoining(new Date(mr.emp.doj).toLocaleDateString("en-GB"))} /> : null}
                       </td>
                       {periodCells.map((cell) => {
                         const date = cell.date;
@@ -4397,14 +4388,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                       >
                         {totals.tDays}
                         {ruleNotesByRow.get(mr.key)?.some((x) => !x.startsWith("OT marked")) ? (
-                          <span
-                            data-rule-note
-                            className="ml-1 inline-flex cursor-help align-middle text-amber-600 dark:text-amber-300"
-                            title={(ruleNotesByRow.get(mr.key) ?? []).join("\n")}
-                            aria-label={(ruleNotesByRow.get(mr.key) ?? []).join(" ")}
-                          >
-                            <CircleAlert className="h-3.5 w-3.5" />
-                          </span>
+                          <WhyHint why={{ title: "The duty rules changed this row", why: ruleNotesByRow.get(mr.key) ?? [], fix: "Nothing to do if the marks are correct.", tone: "info" }} />
                         ) : null}
                         {totals.notCounted > 0 ? (
                           <span

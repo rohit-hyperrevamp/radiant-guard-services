@@ -5,6 +5,8 @@
 // "Real rate sheet" (the attached proofs); "Agreement" — the signed agreement and the contract copy, opened
 // in the in-app viewer. Edit and Rate revision ask leadership first; a rate revision then goes
 // rep → client → leadership (crm_rate_revision_* RPCs) before the new rate applies (payroll's dated rule).
+import { WhyHint } from "@/components/WhyHint";
+import { ESIC_RE, whyEsicLimit, whyNoSalaryStructure, type Why } from "@/lib/why";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -25,7 +27,7 @@ import { ClientAgreementDetails } from "@/components/ClientAgreementDetails";
 import { ResourceRateRevisions } from "@/components/ResourceRateRevisions";
 import { useCrmMe } from "@/components/sales/sales-ui";
 import {
-  ContractEditDialogById, ResourceFormDialog, mapContractResourceRow, salaryLinesFromJson, settleSalaryLines, useAllowanceTypes,
+  ContractEditDialogById, ResourceFormDialog, mapContractResourceRow, salaryEsicInput, salaryLinesFromJson, settleSalaryLines, useAllowanceTypes,
   type ContractResource, type SalarySettled,
 } from "@/routes/admin.contracts.client-contracts";
 import { contractBillingTotals } from "@/lib/contract-rate-display";
@@ -566,7 +568,7 @@ function EditButton({ edit, onAsk, onEdit }: { edit: EditStatus | undefined; onA
 }
 
 
-type TableRow = { name: string; b: number | null; s: number | null; note?: string };
+type TableRow = { name: string; b: number | null; s: number | null; note?: string; why?: Why | null };
 const GRID = "grid grid-cols-[minmax(0,1fr)_7.5rem_7.5rem] items-center gap-3 px-4 sm:grid-cols-[minmax(0,1fr)_10rem_10rem]";
 const money = (v: number | null) => (v === null ? <span className="text-muted-foreground/60">—</span> : inr(v));
 const SectionRow = ({ title }: { title: string }) => (
@@ -580,7 +582,7 @@ const LineRow = ({ r }: { r: TableRow }) => {
     <div className={cn(GRID, "py-1.5 text-sm transition-colors hover:bg-muted/30")}>
       <div className="min-w-0 truncate">{r.name}{r.note ? <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{r.note}</span> : null}</div>
       <div className="text-right tabular-nums">{money(r.b)}</div>
-      <div className={cn("text-right tabular-nums", differs && "font-medium text-amber-700 dark:text-amber-300")} title={differs ? "Salary differs from billing" : undefined}>{money(r.s)}</div>
+      <div className={cn("text-right tabular-nums", differs && "font-medium text-amber-700 dark:text-amber-300")} title={differs && !r.why ? "Salary differs from billing" : undefined}>{r.why ? <WhyHint why={r.why} className="mr-1.5" /> : null}{money(r.s)}</div>
     </div>
   );
 };
@@ -626,6 +628,8 @@ function RateTable({ resource, totals, salary, reliever, cost }: {
   // Management fee is margin: never shown as a salary cost (older structures may still carry a copy).
   const sAdd = sl ? ([...sl.benefits, ...sl.employerContributions].filter((x) => addOn(x) && !isMgmtFeeLine(x as never)) as L[]) : [];
   const sDed = sl ? (sl.deductions as L[]) : [];
+  const esicWhy = sl ? whyEsicLimit(salaryEsicInput(sl)) : null;
+  const explain = (r: TableRow): TableRow => (r.s === 0 && esicWhy && ESIC_RE.test(r.name) ? { ...r, why: esicWhy } : r);
   const bDedTotal = bDed.reduce((t, l) => t + (Number(l.amount) || 0), 0);
   return (
     <div className="overflow-hidden rounded-xl border border-border/70">
@@ -637,7 +641,7 @@ function RateTable({ resource, totals, salary, reliever, cost }: {
         </div>
         <div className="flex flex-col items-end">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgb(var(--tint-emerald))] px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Salary</span>
-          <span className="mt-0.5 text-[10px] text-muted-foreground">{salary ? "payroll pays" : "no salary structure"}</span>
+          <span className="mt-0.5 text-[10px] text-muted-foreground">{salary ? "payroll pays" : <>no salary structure<WhyHint why={whyNoSalaryStructure} /></>}</span>
         </div>
       </div>
       <div className="pb-2">
@@ -645,7 +649,7 @@ function RateTable({ resource, totals, salary, reliever, cost }: {
         {merge(bEarn, sEarn).map((r, i) => <LineRow key={`e${i}`} r={r} />)}
         <TotalRow label="Gross" b={totals.gross} s={salary ? salary.gross : null} />
         {bEmp.length || sEmp.length ? <SectionRow title="Employer contributions" /> : null}
-        {merge(bEmp, sEmp).map((r, i) => <LineRow key={`c${i}`} r={r} />)}
+        {merge(bEmp, sEmp).map((r, i) => <LineRow key={`c${i}`} r={explain(r)} />)}
         <TotalRow label="Total CTC" b={totals.ctc} s={salary ? Math.round((salary.gross + salary.employer) * 100) / 100 : null} />
         {bAdd.length || sAdd.length ? <SectionRow title="Add-ons" /> : null}
         {merge(bAdd, sAdd).map((r, i) => <LineRow key={`a${i}`} r={r} />)}
@@ -653,7 +657,7 @@ function RateTable({ resource, totals, salary, reliever, cost }: {
           <TotalRow label="Total with add-ons" b={totals.final} s={salary ? Math.round((salary.cost + sAdd.reduce((t, l) => t + (Number(l.amount) || 0), 0)) * 100) / 100 : null} />
         ) : null}
         {bDed.length || sDed.length ? <SectionRow title="Employee deductions" /> : null}
-        {merge(bDed, sDed).map((r, i) => <LineRow key={`d${i}`} r={r} />)}
+        {merge(bDed, sDed).map((r, i) => <LineRow key={`d${i}`} r={explain(r)} />)}
         {bDed.length || sDed.length ? (
           <TotalRow label="Net pay (in hand)" b={bDed.length ? Math.round((totals.gross - bDedTotal) * 100) / 100 : null} s={salary ? salary.net : null} />
         ) : null}

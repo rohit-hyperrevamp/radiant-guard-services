@@ -1,3 +1,5 @@
+import { WhyHint } from "@/components/WhyHint";
+import { whyCannotGenerate } from "@/lib/why";
 import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { allocateInvoicePresent, invoiceCapPool, invoicePresentLimit, invoicePoolStrength } from "@/lib/invoice-present-cap";
@@ -1174,11 +1176,13 @@ function PayrollUnitPage() {
             <Button
               size="sm"
               disabled={sheet?.status !== "approved" || !!error || !data || unbilledRows.length > 0 || generateTargets.length === 0}
-              title={unbilledRows.length > 0 ? "Some attendance duties have no contract rate and would not be billed - see the warning below" : undefined}
               onClick={() => (arrears.undecided.length > 0 ? setArrearsGateOpen(true) : setFinalDialogOpen(true))}
             >
               <FileCheck2 className="mr-1.5 h-4 w-4" /> Generate final invoice{generateTargets.length > 1 ? ` (${generateTargets.length} parts)` : ""}
             </Button>
+          )}
+          {canFinaliseInvoice && pendingParts.length > 0 && (generateTargets.length > 0 || finalisedParts.length === 0) && (
+            <WhyHint className="ml-0" why={whyCannotGenerate({ attendance: sheet?.status, failed: !!error, loading: !data && !error, unbilled: unbilledRows.length, nothingLeft: generateTargets.length === 0 })} />
           )}
           <Button variant="outline" size="sm" disabled={!!error || !data} onClick={() => void runExport({ title: "Tally file" }, exportTallyBilling)}>
             <Download className="mr-1.5 h-4 w-4" /> Download Tally format

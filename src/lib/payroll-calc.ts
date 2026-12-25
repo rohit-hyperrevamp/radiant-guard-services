@@ -558,7 +558,7 @@ export function esiCeilingDecision(args: {
   earnedComponents: { name: string; amount: number | string | null | undefined }[];
   earnedGrossExcludingEd: number;
   savedContractOnly: boolean;
-}): { above: boolean; hasSavedCeiling: boolean; ceiling: number } {
+}): { above: boolean; hasSavedCeiling: boolean; ceiling: number; /** The amount compared with the limit, and the pay items it was made of (empty = full gross). */ tested: number; testedOn: string[] } {
   const findEsi = <T extends { name: string }>(items: T[]) => items.find((i) => ESI_NAME_RE.test(i.name));
   const employeeEsiItem = findEsi(args.deductions) as (BenefitLike & { esiLimitOn?: string[]; esiLimitBasis?: string }) | undefined;
   const employerEsiItem = findEsi(args.employerContributions) as (BenefitLike & { esiLimitOn?: string[]; esiLimitBasis?: string }) | undefined;
@@ -572,10 +572,11 @@ export function esiCeilingDecision(args: {
       .reduce((s2, c) => s2 + (Number(c.amount) || 0), 0);
   };
   const hasSavedCeiling = Number(employeeEsiItem?.capAmount) > 0 || Number(employerEsiItem?.capAmount) > 0;
-  const above = args.savedContractOnly && !hasSavedCeiling ? false : esiLimitKeys.length > 0
-    ? (esiLimitSrc?.esiLimitBasis === "earnings" ? sumByKeys(args.earnedComponents) : sumByKeys(args.rateComponents)) > ceiling
-    : args.earnedGrossExcludingEd > ceiling;
-  return { above, hasSavedCeiling, ceiling };
+  const tested = esiLimitKeys.length > 0
+    ? (esiLimitSrc?.esiLimitBasis === "earnings" ? sumByKeys(args.earnedComponents) : sumByKeys(args.rateComponents))
+    : args.earnedGrossExcludingEd;
+  const above = args.savedContractOnly && !hasSavedCeiling ? false : tested > ceiling;
+  return { above, hasSavedCeiling, ceiling, tested, testedOn: esiLimitKeys };
 }
 
 /** Above the ESIC limit every ESI line is 0, except a line marked `noEsiCeiling`. */

@@ -1,3 +1,5 @@
+import { WhyHint } from "@/components/WhyHint";
+import { whyNotOnContract, whyPayLineZero, whyPayrollLocked, whyShortfall } from "@/lib/why";
 import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { computePayrollUnitRows, prefetchPayrollUnit, takePayrollPrefetch, type PayrollPrefetchSlot } from "@/lib/payroll-engine";
@@ -568,6 +570,11 @@ function PayrollUnitPage() {
   const contractPayroll = unit?.is_billable !== false;
   const payrollExceptions = rows.flatMap((r) => r.calculationIssues.filter((i) => i.blocking).map((i) => ({ employeeCode: r.employeeCode, name: r.name, ...i })));
   const hasPayrollExceptions = payrollExceptions.length > 0;
+  /** "!" beside a ₹0 PF / ESIC / LWF figure whose contract has that line. */
+  const zeroWhy = (r: (typeof rows)[number], names: string[], side: "deductions" | "employerContributions") =>
+    r.wages && r.resource && !sumAmounts(r.wages[side] as NamedAmount[], names)
+      ? <WhyHint why={whyPayLineZero({ names, side, contract: r.resource as never, wages: r.wages as never })} />
+      : null;
   const isLoading = isPending && data === undefined;
   const pg = usePagination(rows);
 
@@ -1496,6 +1503,7 @@ function PayrollUnitPage() {
           {sheet?.status !== "approved" && (
             <span className="text-xs text-amber-700">Approve attendance first to submit payroll.</span>
           )}
+          {!isLoading && <WhyHint className="ml-0" why={whyPayrollLocked(payrollExceptions.length, rows.length)} />}
           {sheet?.status === "approved" && (runStatus === "draft" || runStatus === "rejected") && !canApprove && canSubmitPayroll && (
             <Button size="sm" onClick={() => transitionRun.mutate({ status: "submitted" })} disabled={transitionRun.isPending || isLoading || hasPayrollExceptions}>
               <Send className="mr-1.5 h-4 w-4" /> Submit for approval
@@ -1878,11 +1886,8 @@ function PayrollUnitPage() {
                       </span>
                     )}
                     {!r.wages && (
-                      <span
-                        className="ml-2 text-xs text-amber-600"
-                        title={`The contract for this client has no resource line for the designation "${r.designation}". Add it on the contract, or change the employee's designation to a contracted one.`}
-                      >
-                        not on contract
+                      <span className="ml-2 text-xs text-amber-600">
+                        not on contract<WhyHint why={whyNotOnContract(r.designation)} />
                       </span>
                     )}
                   </td>
@@ -1914,6 +1919,7 @@ function PayrollUnitPage() {
                   {deductionCols.map((g) => (
                     <td key={`${r.rowKey}-d-${g.header}`} className="px-4 py-3 text-left tabular-nums">
                       {r.wages ? fmtINR(sumAmounts(r.wages.deductions as NamedAmount[], g.names)) : "—"}
+                      {zeroWhy(r, g.names, "deductions")}
                     </td>
                   ))}
                   <td className="px-4 py-3 text-left">{r.wages ? fmtINR(r.wages.totalDeductions) : "—"}</td>
@@ -1922,15 +1928,15 @@ function PayrollUnitPage() {
                     {(r.wages?.shortfall ?? 0) > 0 && (
                       <span
                         className="ml-2 whitespace-nowrap rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700 dark:bg-red-500/15 dark:text-red-300"
-                        title={`Deductions exceed gross by ${fmtINR(r.wages!.shortfall!)}. Net pay is shown as ₹0; the shortfall is not carried forward.`}
                       >
-                        Short {fmtINR(r.wages!.shortfall!)}
+                        Short {fmtINR(r.wages!.shortfall!)}<WhyHint why={whyShortfall(r.wages!.shortfall!)} />
                       </span>
                     )}
                   </td>
                   {employerCols.map((g) => (
                     <td key={`${r.rowKey}-r-${g.header}`} className="px-4 py-3 text-left tabular-nums">
                       {r.wages ? fmtINR(sumAmounts(r.wages.employerContributions as NamedAmount[], g.names)) : "—"}
+                      {zeroWhy(r, g.names, "employerContributions")}
                     </td>
                   ))}
                   {showEmployerCols && (

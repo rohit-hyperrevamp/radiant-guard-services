@@ -1,3 +1,5 @@
+import { WhyHint } from "@/components/WhyHint";
+import { whyComplianceWaiting } from "@/lib/why";
 import { todayIST } from "@/lib/contract-renewals";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -383,8 +385,8 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
                   {h.key === "lwf" && !hdue ? "Not due this month" : hdue ? `Pay by ${fmtDate(hdue)}` : "State calendar"}
                 </span>
                 {x && x.pendingPeople > 0 && (
-                  <span className="rounded-full bg-warning/15 px-2.5 py-1 text-[11px] text-warning" title="Payroll not processed, reopened, or imported">
-                    +{complianceMoney(x.pendingEe + x.pendingEr)} waiting
+                  <span className="rounded-full bg-warning/15 px-2.5 py-1 text-[11px] text-warning">
+                    +{complianceMoney(x.pendingEe + x.pendingEr)} waiting<WhyHint why={whyComplianceWaiting(x.pendingPeople)} />
                   </span>
                 )}
               </div>
