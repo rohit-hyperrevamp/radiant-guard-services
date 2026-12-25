@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
-import type { BankLine, BankPerson } from "@/lib/bank-file";
+import { approvedLines, type ApprovedRow, type BankLine, type BankPerson } from "@/lib/bank-file";
 
 /** All bank file reads and writes: payroll_bank_file_* (permission, holds and "already paid" are checked in the database). */
 async function call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
@@ -43,10 +43,12 @@ export type BankClient = {
   people: number; payable: number; in_file: number;
   /** Net pay of the people not yet in any bank file. */
   due: number; last_file_at: string | null;
+  /** Latest approved file with this payroll. */
+  file_id: string | null; exported_at: string | null;
 };
 export type BankFileRecord = {
   id: string; file_name: string; pay_date: string; clients: number; people: number; total: number; created_at: string;
-  created_by_name: string; cancelled_at: string | null; cancel_reason: string | null; changed: number; client_names: string | null;
+  created_by_name: string; cancelled_at: string | null; cancel_reason: string | null; changed: number; client_names: string | null; exported_at: string | null;
 };
 
 export const BANK_FILE_QK = ["payroll-bank-file"] as const;
@@ -84,4 +86,18 @@ export function recordBankFile(args: { month: string; payDate: string; fileName:
     })),
   });
 }
+export function useApprovedFile(id: string) {
+  return useQuery({
+    queryKey: [...BANK_FILE_QK, "open", id],
+    staleTime: 0,
+    gcTime: 0, // account numbers never stay behind in memory
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const rows = await callAll<ApprovedRow>("payroll_bank_file_open", { _id: id });
+      if (!rows.length) throw new Error("This file was not found.");
+      return { file: rows[0], lines: approvedLines(rows), problems: new Map(rows.filter((r) => r.problem).map((r) => [`${r.run_id}|${r.candidate_id}`, r.problem!])) };
+    },
+  });
+}
+export const markBankFileExported = (id: string) => call<void>("payroll_bank_file_exported", { _id: id });
 export const cancelBankFile = (id: string, reason: string) => call<void>("payroll_bank_file_cancel", { _id: id, _reason: reason });

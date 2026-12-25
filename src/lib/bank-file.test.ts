@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx-js-style";
-import { BANK_FILE_HEADER, bankFileAoa, bankFileName, bankTotal, bankWorkbook, buildBankLines, parseAmount, sharedAccounts, type BankPerson } from "./bank-file";
+import { approvedLines, BANK_FILE_HEADER, bankFileAoa, bankFileName, bankTotal, bankWorkbook, buildBankLines, parseAmount, sharedAccounts, type BankPerson } from "./bank-file";
 
 const person = (over: Partial<BankPerson> = {}): BankPerson => ({
   run_id: "r1", unit_id: "u1", unit_code: "CLI1", unit_name: "Sample Logistics Pvt. Ltd. Gate No - 3", period_end: "2026-11-30",
@@ -57,5 +57,13 @@ describe("bank file", () => {
     const same = buildBankLines([person(), person({ run_id: "r2", unit_id: "u2" })], {});
     expect(sharedAccounts(same).size).toBe(0);
     expect(sharedAccounts(buildBankLines([person(), person({ candidate_id: "c2" })], {})).size).toBe(2);
+  });
+
+  it("exports an approved file exactly as approved", () => {
+    const { full_name, account_number, ifsc, ...rest } = person();
+    const lines = approvedLines([{ ...rest, full_name, account_number, ifsc, file_id: "f", file_name: "x.xlsx", pay_date: "2026-12-24", approved_at: "", approved_by_name: "",
+      exported_at: null, cancelled_at: null, beneficiary_name: "NEW NAME", net_pay: 1850, amount: 1800.5, pay_mode: "I", remarks: "Salary part", note: "Advance", problem: null }]);
+    expect(bankFileAoa(lines, "1", "2026-12-24")[1].slice(1, 7)).toEqual(["001122334455667", "NEW NAME", 1800.5, "I", "24-Dec-2026", "SRCB0000353"]);
+    expect(lines[0].changedAmount).toBe(true);
   });
 });

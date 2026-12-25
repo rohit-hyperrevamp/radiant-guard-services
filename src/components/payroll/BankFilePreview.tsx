@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Download, Loader2, RotateCcw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,8 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { DataPagination, usePagination } from "@/components/DataPagination";
-import { BANK_FILE_QK, fetchBankPeople, recordBankFile } from "@/lib/bank-file-api";
-import { PAY_MODES, bankDay, bankFileAoa, bankFileName, bankTotal, bankWorkbook, buildBankLines, monthLabel, sharedAccounts, type BankEdit, type BankPerson, type PayMode } from "@/lib/bank-file";
+import { BANK_FILE_QK, fetchBankPeople, markBankFileExported, recordBankFile, useApprovedFile } from "@/lib/bank-file-api";
+import { PAY_MODES, bankDate, bankDay, bankFileAoa, bankFileName, bankTotal, bankWorkbook, buildBankLines, monthLabel, sharedAccounts, type BankEdit, type BankPerson, type PayMode } from "@/lib/bank-file";
+import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { todayIST } from "@/lib/contract-renewals";
 import { runExport } from "@/lib/export-progress";
 import { errorText } from "@/lib/form-copy";
@@ -26,7 +27,11 @@ const TH = "whitespace-nowrap px-2 py-2.5 font-medium";
 const FIELD = "h-9 rounded-lg px-2 text-[13px]";
 type Tab = "in" | "fix" | "out";
 
-export function BankFilePreview({ runs, month, onClose, onMade }: { runs: string[]; month: string; onClose: () => void; onMade: () => void }) {
+/** " · CLI1 Client name" when everyone is at one client. */
+const oneClient = (people: readonly BankPerson[]) =>
+  people.length && people.every((p) => p.unit_id === people[0].unit_id) ? ` · ${people[0].unit_code} ${people[0].unit_name}` : "";
+
+export function BankFilePreview({ runs, month, onClose, onApproved }: { runs: string[]; month: string; onClose: () => void; onApproved: (id: string) => void }) {
   const peopleQ = useQuery({
     queryKey: [...BANK_FILE_QK, "people", [...runs].sort().join(",")],
     staleTime: 0,
@@ -40,22 +45,22 @@ export function BankFilePreview({ runs, month, onClose, onMade }: { runs: string
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent data-workspace="" className="flex max-h-[94vh] flex-col overflow-hidden" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>Bank file · {monthLabel(`${month}-01`)}</DialogTitle>
-          <DialogDescription>Check the list, change what you need, then download. The file has the same columns as your bank's upload file.</DialogDescription>
+          <DialogTitle>Bank file{oneClient((peopleQ.data ?? []))} · {monthLabel(`${month}-01`)}</DialogTitle>
+          <DialogDescription>Check the list and change what you need, then approve. After approval you can export the file for the bank.</DialogDescription>
         </DialogHeader>
         {peopleQ.isLoading || orgQ.isLoading ? (
           <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Reading the processed payrolls…</p>
         ) : peopleQ.error ? (
           <p className="py-10 text-sm text-destructive">{errorText(peopleQ.error, "Could not read the payrolls")}</p>
         ) : (
-          <PreviewBody people={peopleQ.data ?? []} debit={debit} bankName={orgQ.data?.bank_name ?? ""} month={month} onMade={onMade} />
+          <PreviewBody people={peopleQ.data ?? []} debit={debit} bankName={orgQ.data?.bank_name ?? ""} month={month} onApproved={onApproved} />
         )}
       </DialogContent>
     </Dialog>
   );
 }
 
-export function PreviewBody({ people, debit, bankName, month, onMade }: { people: BankPerson[]; debit: string; bankName: string; month: string; onMade: () => void }) {
+export function PreviewBody({ people, debit, bankName, month, onApproved }: { people: BankPerson[]; debit: string; bankName: string; month: string; onApproved: (id: string) => void }) {
   const today = todayIST();
   const [edits, setEdits] = useState<Record<string, BankEdit>>({});
   const [payDate, setPayDate] = useState(today);
@@ -81,24 +86,16 @@ export function PreviewBody({ people, debit, bankName, month, onMade }: { people
     : errors ? `Fix ${errors} ${errors === 1 ? "row" : "rows"} first.`
     : !payDate || payDate < today ? "Choose today or a later payment date." : null;
 
-  const make = async () => {
+  const approve = async () => {
     setBusy(true);
-    let recorded = false;
-    const ok = await runExport({ title: "Bank file" }, async (progress) => {
-      await progress.step("Building the file");
-      const XLSX = await import("xlsx-js-style");
-      const wb = bankWorkbook(XLSX as never, bankFileAoa(lines, debit, payDate), `${month}-01`);
-      if (!recorded) {
-        await progress.step("Keeping the record");
-        await recordBankFile({ month, payDate, fileName, lines });
-        recorded = true; // Retry after a failed download never records the file twice.
-      }
-      await progress.step("Saving the file");
-      await saveWorkbook(XLSX as never, wb as never, fileName);
-      return `${included.length} people · ${fmtINR(bankTotal(included))}`;
-    });
-    setBusy(false);
-    if (ok) { toast.success("Bank file downloaded. It is kept under Files."); onMade(); }
+    try {
+      const id = await recordBankFile({ month, payDate, fileName, lines });
+      celebrateApproval("payroll");
+      onApproved(id);
+    } catch (e) {
+      toast.error(errorText(e, "Could not approve the bank file"));
+      setBusy(false);
+    }
   };
 
   return (
@@ -178,7 +175,7 @@ export function PreviewBody({ people, debit, bankName, month, onMade }: { people
         </p>
         <span className="flex items-center gap-3">
           {blocker && <span className="text-[13px] text-destructive">{blocker}</span>}
-          <Button onClick={() => void make()} disabled={!!blocker || busy}>{busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />} Download bank file</Button>
+          <Button onClick={() => void approve()} disabled={!!blocker || busy}>{busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />} Approve</Button>
         </span>
       </div>
     </div>
@@ -187,4 +184,104 @@ export function PreviewBody({ people, debit, bankName, month, onMade }: { people
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="min-w-0"><p className="text-[12px] text-muted-foreground">{label}</p><div className="mt-0.5 min-w-0">{children}</div></div>;
+}
+
+/** An approved file: read only, with Export. It can be exported again; to change it, cancel it and approve a new one. */
+export function ApprovedBankFile({ id, onClose, onExported, onCancel }: { id: string; onClose: () => void; onExported: () => void; onCancel: () => void }) {
+  const fileQ = useApprovedFile(id);
+  const orgQ = useOrgSettings();
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const deferredQ = useDeferredValue(q);
+  const debit = (orgQ.data?.bank_account_no ?? "").replace(/\s/g, "");
+  const lines = useMemo(() => fileQ.data?.lines ?? [], [fileQ.data]);
+  const shown = useMemo(() => rankBySearch(lines, deferredQ, (l) => [l.person.employee_code, l.name, l.person.full_name, l.person.unit_code, l.person.unit_name]), [lines, deferredQ]);
+  const pg = usePagination(shown, 50);
+  const file = fileQ.data?.file;
+  const problems = fileQ.data?.problems;
+  const month = file?.period_end ?? todayIST();
+  const blocker = !file ? null : file.cancelled_at ? "This file is cancelled."
+    : problems?.size ? `${problems.size} ${problems.size === 1 ? "person has" : "people have"} changed since approval. Cancel this file and approve a new one.`
+    : !debit ? "Add the company bank account in Company Settings first." : null;
+  const late = !!file && file.pay_date < todayIST();
+
+  const exportFile = async () => {
+    if (!file) return;
+    setBusy(true);
+    const ok = await runExport({ title: "Bank file" }, async (progress) => {
+      await progress.step("Checking the file");
+      await markBankFileExported(id);
+      const XLSX = await import("xlsx-js-style");
+      const wb = bankWorkbook(XLSX as never, bankFileAoa(lines, debit, file.pay_date), month);
+      await progress.step("Saving the file");
+      await saveWorkbook(XLSX as never, wb as never, file.file_name);
+      return `${lines.length} people · ${fmtINR(bankTotal(lines))}`;
+    });
+    setBusy(false);
+    if (ok) onExported();
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent data-workspace="" className="flex max-h-[94vh] flex-col overflow-hidden">
+        <DialogHeader>
+          <DialogTitle>Bank file{oneClient(lines.map((l) => l.person))} · {monthLabel(month)}</DialogTitle>
+          <DialogDescription>
+            {file ? `Approved ${bankDay(file.approved_at)}${file.approved_by_name ? ` by ${file.approved_by_name}` : ""}${file.exported_at ? ` · last exported ${bankDay(file.exported_at)}` : " · not exported yet"}` : "Approved bank file"}
+          </DialogDescription>
+        </DialogHeader>
+        {fileQ.isLoading || orgQ.isLoading ? (
+          <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Opening the file…</p>
+        ) : !file ? (
+          <p className="py-10 text-sm text-destructive">{errorText(fileQ.error, "Could not open the file")}</p>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-[var(--r-card)] border border-border px-4 py-3 text-sm sm:grid-cols-4">
+              <Fact label="Total to pay"><span className="text-lg font-medium tabular-nums">{fmtINR(bankTotal(lines))}</span></Fact>
+              <Fact label="In the file">{lines.length.toLocaleString("en-IN")} people · {new Set(lines.map((l) => l.person.unit_id)).size} {new Set(lines.map((l) => l.person.unit_id)).size === 1 ? "client" : "clients"}</Fact>
+              <Fact label="Paid from">{debit ? `${orgQ.data?.bank_name ?? ""} · ${maskSensitive("bank_account_number", debit)}` : "Not set"}</Fact>
+              <Fact label="Payment date">{bankDate(file.pay_date)}</Fact>
+            </div>
+            <RegisterSearch value={q} onChange={setQ} placeholder="Search employee, ID or client…" />
+            <div className="min-h-0 flex-1 overflow-auto rounded-[var(--r-card)] border border-border" data-lenis-prevent>
+              <table className="w-full min-w-[60rem] text-[13px]">
+                <thead className="sticky top-0 z-10 bg-muted text-left text-[12px] text-muted-foreground">
+                  <tr><th className={TH}>Employee ID</th><th className={TH}>Beneficiary name</th><th className={TH}>Account no.</th><th className={TH}>IFSC</th>
+                    <th className={cn(TH, "text-right")}>Amount</th><th className={TH}>Pay mode</th><th className={TH}>Client</th><th className={TH}>Remarks</th></tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {pg.pageRows.map((l) => (
+                    <tr key={l.key}>
+                      <td className="whitespace-nowrap px-2 py-2.5">{l.person.employee_code}</td>
+                      <td className="px-2 py-2.5">{l.name}{problems?.get(l.key) && <p className="mt-0.5 text-[12px] text-destructive">{problems.get(l.key)}</p>}</td>
+                      <td className="whitespace-nowrap px-2 py-2.5 tabular-nums">{maskSensitive("bank_account_number", l.person.account_number) || "—"}</td>
+                      <td className="whitespace-nowrap px-2 py-2.5">{l.person.ifsc}</td>
+                      <td className="px-2 py-2.5 text-right tabular-nums">{fmtINR(l.amount)}{l.changedAmount && <p className="mt-0.5 text-[12px] text-muted-foreground">Payroll {fmtINR(l.person.net_pay)} · {l.note}</p>}</td>
+                      <td className="whitespace-nowrap px-2 py-2.5">{PAY_MODES.find((m) => m.value === l.mode)?.label}</td>
+                      <td className="px-2 py-2.5 text-muted-foreground"><span className="block w-44 truncate" title={`${l.person.unit_code} · ${l.person.unit_name}`}>{l.person.unit_code} · {l.person.unit_name}</span></td>
+                      <td className="px-2 py-2.5 text-muted-foreground">{l.remarks}</td>
+                    </tr>
+                  ))}
+                  {!shown.length && <tr><td colSpan={8} className="px-3 py-12 text-center text-muted-foreground">Nobody found.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <DataPagination {...pg} label="people" />
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+              <p className="min-w-0 flex-1 text-[12px] text-muted-foreground">
+                <span className="block truncate" title={file.file_name}>{file.file_name}</span>
+                {blocker ? <span className="text-destructive">{blocker}</span>
+                  : file.exported_at ? <span className="text-amber-700 dark:text-amber-300">Already exported. Do not upload it to the bank twice.</span>
+                  : late ? <span className="text-amber-700 dark:text-amber-300">The payment date has passed. To change it, cancel this file and approve a new one.</span> : null}
+              </p>
+              <span className="flex items-center gap-2">
+                {!file.cancelled_at && <Button variant="outline" onClick={onCancel} disabled={busy}>Cancel file</Button>}
+                <Button onClick={() => void exportFile()} disabled={!!blocker || busy}>{busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />} {file.exported_at ? "Export again" : "Export"}</Button>
+              </span>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }

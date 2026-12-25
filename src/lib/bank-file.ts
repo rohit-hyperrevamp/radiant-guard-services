@@ -98,6 +98,24 @@ export function buildBankLines(people: readonly BankPerson[], edits: Readonly<Re
   });
 }
 
+/** One saved line of an approved file (payroll_bank_file_open). */
+export type ApprovedRow = {
+  file_id: string; file_name: string; pay_date: string; approved_at: string; approved_by_name: string; exported_at: string | null; cancelled_at: string | null;
+  run_id: string; unit_id: string; unit_code: string; unit_name: string; period_end: string; candidate_id: string; employee_code: string; full_name: string;
+  beneficiary_name: string; account_number: string; ifsc: string; net_pay: number; amount: number; pay_mode: PayMode; remarks: string; note: string | null;
+  problem: string | null;
+};
+/** The approved file's lines exactly as approved — never worked out again from payroll. */
+export function approvedLines(rows: readonly ApprovedRow[]): BankLine[] {
+  return rows.map((r) => {
+    const amount = Number(r.amount) || 0;
+    const net_pay = Number(r.net_pay) || 0;
+    const person: BankPerson = { ...r, net_pay, account_holder: r.beneficiary_name, held: false, file_at: null };
+    return { key: bankLineKey(person), person, include: true, blocked: null, inFile: null, name: r.beneficiary_name, amount, amountText: String(amount),
+      mode: r.pay_mode, remarks: r.remarks, note: r.note ?? "", changedAmount: amount !== net_pay, error: null };
+  });
+}
+
 /** Exact total, added in paise so many lines never drift. */
 export function bankTotal(lines: readonly { amount: number }[]): number {
   return lines.reduce((s, l) => s + (Number.isFinite(l.amount) ? Math.round(l.amount * 100) : 0), 0) / 100;
