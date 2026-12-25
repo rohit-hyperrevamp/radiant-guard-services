@@ -359,6 +359,7 @@ function LoginPage() {
           {/* Left — brand hero, same look as the dashboards' insight band */}
           <section
             aria-label="Radiant Guard"
+            data-login-rise={splashDone || undefined}
             className="login-hero relative hidden overflow-hidden rounded-[28px] p-10 text-white lg:flex lg:flex-col xl:p-12"
             style={{
               animation: splashDone ? "login-brand-in 0.7s ease-out both" : "none",
@@ -466,7 +467,7 @@ function LoginPage() {
             </div>
 
             <div className="mx-auto my-auto w-full max-w-[380px] py-10">
-              <div>
+              <div data-login-rise={splashDone || undefined}>
                 <div className="mb-6 grid h-14 w-14 place-items-center rounded-[18px] bg-brand/10 text-brand">
                   <UserRound className="h-7 w-7" strokeWidth={1.8} />
                 </div>
@@ -488,7 +489,10 @@ function LoginPage() {
                 </p>
               </div>
 
-              <div className="mt-6 sm:mt-8">
+              <div
+                className="mt-6 sm:mt-8"
+                style={splashDone ? { animation: "login-rise 520ms cubic-bezier(0.22,1,0.36,1) 380ms both" } : undefined}
+              >
                 {step === "phone" ? (
                   <form onSubmit={sendOtp} className="space-y-5">
                     <label className="block">
