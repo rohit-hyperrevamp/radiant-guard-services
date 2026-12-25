@@ -290,7 +290,7 @@ export function FinalInvoiceDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={preview ? "max-h-[94vh] max-w-5xl overflow-y-auto sm:max-w-5xl" : "max-w-2xl sm:max-w-2xl"}>
+      <DialogContent data-workspace={preview ? "" : undefined} className={preview ? "max-h-[94vh] overflow-y-auto" : "max-w-2xl sm:max-w-2xl"}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileCheck2 className="h-5 w-5 text-primary" /> Generate final invoice
@@ -301,9 +301,9 @@ export function FinalInvoiceDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {preview ? (
-            <div className="rounded-xl border-2 border-dashed border-primary/40 p-2">
+            <div className="min-w-0 overflow-x-auto rounded-xl border-2 border-dashed border-primary/40 p-2">
               <div className="px-1 pb-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Preview — the document that will be issued (number given on Generate)</div>
               <TaxInvoiceSheet data={{ ...preview, invoiceNumber: "DRAFT (number given on Generate)", banner: "DRAFT PREVIEW — not issued yet" }} />
             </div>

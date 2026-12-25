@@ -30,6 +30,21 @@ describe("guard duty count over all sites", () => {
     expect([g.regular, g.overtime, g.mainUnitId]).toEqual([26, 5, "A"]);
     expect([at(g, "A"), at(g, "B"), at(g, "C")]).toEqual([{ r: 16, o: 0 }, { r: 10, o: 0 }, { r: 0, o: 5 }]);
   });
+  it("a site whose payroll is processed keeps what it paid; duties added later elsewhere never lift him above 26", () => {
+    const rows = [...range(0, 8).map((i) => row("B", i)), ...range(8, 30).map((i) => moved("A", i))];
+    const f = { ...feed(rows), paid: [{ candidateId: "g", unitId: "B", ot: 0, monthly: true }] };
+    const g = one(f)!;
+    expect([at(g, "B"), at(g, "A"), g.mainUnitId]).toEqual([{ r: 8, o: 0 }, { r: 18, o: 4 }, "B"]);
+    // The page of the site being worked out gives the same split; a paid page keeps showing what it paid, until a correction is open there.
+    expect(at(countGuardDuties(f, CODES, { forUnit: "A" }).get("g")![0], "A")).toEqual({ r: 18, o: 4 });
+    expect(at(countGuardDuties(f, CODES, { forUnit: "B" }).get("g")![0], "B")).toEqual({ r: 8, o: 0 });
+    const amending = { ...f, paid: [{ ...f.paid[0], amending: true }] };
+    expect(at(countGuardDuties(amending, CODES, { forUnit: "B" }).get("g")![0], "B")).toEqual({ r: 4, o: 4 });
+    expect(at(countGuardDuties(amending, CODES, { forUnit: "A" }).get("g")![0], "A")).toEqual({ r: 18, o: 4 });
+    // A payslip that paid OT keeps its OT, and the month's charges go to a payslip still to come.
+    const h = one({ ...feed(rows), paid: [{ candidateId: "g", unitId: "B", ot: 5, monthly: false }] })!;
+    expect([at(h, "B"), at(h, "A"), h.mainUnitId]).toEqual([{ r: 3, o: 5 }, { r: 22, o: 0 }, "A"]);
+  });
   it("duties above the base go to OT at the last site, 27 when the contract says 27", () => {
     const rows = [...range(0, 16).map((i) => row("A", i)), ...range(16, 30).map((i) => moved("B", i))];
     expect(at(one(feed(rows))!, "B")).toEqual({ r: 10, o: 4 });

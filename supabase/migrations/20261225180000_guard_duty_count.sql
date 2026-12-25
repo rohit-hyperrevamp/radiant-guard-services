@@ -120,7 +120,15 @@ begin
                  case when d.rule_applied then coalesce(d.rule_orig_code, '') end,
                  case when d.rule_applied then coalesce(d.rule_orig_ot, 0) end,
                  case when exists (select 1 from attendance_role_choices rc where rc.candidate_id = d.candidate_id and rc.unit_id = d.unit_id and rc.month = m and rc.is_reliever) then 1 else 0 end
-               ) order by d.entry_date, d.id), '[]'::jsonb) from d))
+               ) order by d.entry_date, d.id), '[]'::jsonb) from d),
+      -- payslips already processed for the same period: what they paid as OT, and whether they took PT / LWF
+      'paid', (select coalesce(jsonb_agg(jsonb_build_array(z.candidate_id, z.unit_id, z.ed_days, case when z.monthly then 1 else 0 end, case when z.amending then 1 else 0 end)), '[]'::jsonb)
+               from (select distinct on (pr.id, sn.candidate_id) sn.candidate_id, pr.unit_id, sn.ed_days,
+                       exists (select 1 from attendance_sheets ash where ash.unit_id = p.unit_id and ash.period_start = p.ps and ash.period_end = p.pe and ash.amendment_status in ('open', 'submitted', 'approved')) amending,
+                       exists (select 1 from jsonb_array_elements(sn.deductions) x where x->>'name' ~* 'professional\s*tax|\mpt\M|\mlwf\M|labou?r\s*welfare' and coalesce((x->>'amount')::numeric, 0) > 0) monthly
+                     from p join payroll_runs pr on pr.unit_id = p.unit_id and pr.period_start = p.ps and pr.period_end = p.pe and pr.payroll_status = 'processed'
+                     join payroll_run_snapshots sn on sn.payroll_run_id = pr.id and sn.candidate_id = any (v_ids)
+                     where p.on_ order by pr.id, sn.candidate_id, sn.version desc) z))
   );
 end $fn$;
 revoke all on function public.guard_month_duties(uuid[], date) from public, anon;

@@ -20,7 +20,9 @@ export type DutyRow = {
 };
 export type DutySite = { unitId: string; code: string; name: string; start: string; end: string; on: boolean; secondDuty: "ot" | "regular"; /** Regular duties per guard chosen on the contract. */ limit?: DutyLimit; /** What a PH mark is worth at this site (null = the code's own value). */ phValue?: number | null };
 export type DutyLine = { unitId: string; designationId: string | null; designation: string | null; base: number | null; days: string | null; /** Payroll days "5th Sunday as P". */ fifthSunday?: boolean };
-export type DutyFeed = { sites: DutySite[]; lines: DutyLine[]; rows: DutyRow[] };
+/** A payslip already processed for this guard at a site: its OT days, and whether it took the once-a-month charges. */
+export type DutyPaid = { candidateId: string; unitId: string; ot: number; monthly: boolean; /** An attendance correction is open there: that site's own calculation is free again. */ amending?: boolean };
+export type DutyFeed = { sites: DutySite[]; lines: DutyLine[]; rows: DutyRow[]; paid?: DutyPaid[] };
 export type DutyCode = { code: string; counts_as_present?: boolean | null; day_value?: number | null };
 
 export type CountedRow = DutyRow & {
@@ -51,7 +53,7 @@ const cents = (n: number) => Math.round(n * 100) / 100;
 const EPS = 1e-9;
 
 export function parseDutyFeed(raw: unknown): DutyFeed {
-  const x = (raw ?? {}) as { sites?: Record<string, unknown>[]; lines?: Record<string, unknown>[]; rows?: unknown[][] };
+  const x = (raw ?? {}) as { sites?: Record<string, unknown>[]; lines?: Record<string, unknown>[]; rows?: unknown[][]; paid?: unknown[][] };
   const num = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
   return {
     sites: (x.sites ?? []).map((s) => ({
@@ -64,13 +66,14 @@ export function parseDutyFeed(raw: unknown): DutyFeed {
       code: String(r[5] ?? ""), ot: Number(r[6]) || 0, isReliever: r[7] === 1,
       origCode: r[8] == null ? null : String(r[8]), origOt: r[9] == null ? null : Number(r[9]) || 0, chosenOt: r[10] === 1,
     })),
+    paid: (x.paid ?? []).map((r) => ({ candidateId: String(r[0]), unitId: String(r[1]), ot: Number(r[2]) || 0, monthly: r[3] === 1, amending: r[4] === 1 })),
   };
 }
 
 /** Every duty of these people in each site's own salary period ending in the month of `periodEnd`. Throws; never guesses. */
 export async function fetchDutyFeed(candidateIds: string[], periodEnd: string, db: typeof supabase = supabase): Promise<DutyFeed> {
   const ids = Array.from(new Set(candidateIds.filter(Boolean)));
-  const out: DutyFeed = { sites: [], lines: [], rows: [] };
+  const out: Required<DutyFeed> = { sites: [], lines: [], rows: [], paid: [] };
   for (let i = 0; i < ids.length; i += 1500) {
     const { data, error } = await db.rpc("guard_month_duties" as never, { _cands: ids.slice(i, i + 1500), _month: `${periodEnd.slice(0, 7)}-01` } as never);
     if (error) throw new Error(`Duties at other sites could not be read: ${error.message}`);
@@ -80,6 +83,7 @@ export async function fetchDutyFeed(candidateIds: string[], periodEnd: string, d
     const lines = new Set(out.lines.map((l) => `${l.unitId}|${l.designationId}`));
     out.lines.push(...f.lines.filter((l) => !lines.has(`${l.unitId}|${l.designationId}`)));
     out.rows.push(...f.rows);
+    out.paid.push(...(f.paid ?? []));
   }
   return out;
 }
@@ -98,13 +102,18 @@ export function presentValue(code: string, codes: Map<string, DutyCode>): number
  * (a second duty the same day is OT unless every contract involved says otherwise). OT marked on a
  * Present day or in the OT row, a worked weekly off and a hand-chosen "Reliever (OT)" stay OT. PH, leave,
  * offs untouched. Regular duties at a site without the option stay as they are and use up his number first.
+ *
+ * A site whose payroll is already processed keeps what its payslip paid (regular and OT) and fills first, so
+ * duties added elsewhere later can never lift him above his number. `forUnit` = the site being worked out now:
+ * its own payslip binds it too, except while an attendance correction (amendment) is open there.
  */
-export function countGuardDuties(feed: DutyFeed, codeList: DutyCode[], opts: { assumeOn?: boolean } = {}): Map<string, GuardCount[]> {
+export function countGuardDuties(feed: DutyFeed, codeList: DutyCode[], opts: { assumeOn?: boolean; forUnit?: string } = {}): Map<string, GuardCount[]> {
   const codes = new Map(codeList.map((c) => [String(c.code).trim(), c]));
   const full = codes.has("P") ? "P" : codeList.find((c) => presentValue(c.code, codes) === 1)?.code ?? "P";
   const half = codeList.find((c) => presentValue(c.code, codes) === 0.5)?.code ?? null;
   const sites = new Map(feed.sites.map((s) => [s.unitId, s]));
   const lineOf = new Map(feed.lines.map((l) => [`${l.unitId}|${l.designationId ?? ""}`, l]));
+  const paidOf = new Map((opts.assumeOn ? [] : feed.paid ?? []).filter((p) => p.unitId !== opts.forUnit || !p.amending).map((p) => [`${p.candidateId}|${p.unitId}`, p]));
   const groups = new Map<string, DutyRow[]>();
   for (const r of feed.rows) {
     const s = sites.get(r.unitId);
@@ -140,6 +149,16 @@ export function countGuardDuties(feed: DutyFeed, codeList: DutyCode[], opts: { a
     if (!bySite.size) continue;
     const order = [...bySite].sort(([ua, a], [ub, b]) =>
       b.duty - a.duty || Number(b.regularHere) - Number(a.regularHere) || (a.first < b.first ? -1 : a.first > b.first ? 1 : ua < ub ? -1 : 1)).map(([u]) => u);
+    const locked = new Map<string, number>();
+    for (const u of order) {
+      const p = paidOf.get(`${candidateId}|${u}`);
+      if (p) locked.set(u, Math.max(0, r4(bySite.get(u)!.duty - p.ot)));
+    }
+    if (locked.size && locked.size < order.length) {
+      // The once-a-month charges stay where a payslip already took them; else on a payslip still to come.
+      const first = order.find((u) => paidOf.get(`${candidateId}|${u}`)?.monthly) ?? order.find((u) => !locked.has(u))!;
+      order.splice(0, order.length, first, ...order.filter((u) => u !== first));
+    }
     const main = bySite.get(order[0])!;
     const mainRole = [...main.line].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? "";
     // The number chosen on the main site's contract; "as in the designation" = its own payroll days.
@@ -148,7 +167,7 @@ export function countGuardDuties(feed: DutyFeed, codeList: DutyCode[], opts: { a
     if (bySite.size < 2 && chosen == null) continue;
     const base = chosen ?? lineOf.get(`${order[0]}|${mainRole}`)?.base ?? null;
     const twicePerDay = order.every((u) => sites.get(u)!.secondDuty === "regular");
-    const rank = new Map(order.map((u, i) => [u, i]));
+    const rank = new Map([...order].sort((a, b) => Number(locked.has(b)) - Number(locked.has(a))).map((u, i) => [u, i]));
     const sorted = [...items].sort((a, b) =>
       (rank.get(a.r.unitId) ?? 99) - (rank.get(b.r.unitId) ?? 99) || (a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : 0) || b.marked - a.marked);
     const dayTaken = new Map<string, number>();
@@ -181,7 +200,8 @@ export function countGuardDuties(feed: DutyFeed, codeList: DutyCode[], opts: { a
       const { r } = x;
       const taken = dayTaken.get(r.date) ?? 0;
       const dayRoom = twicePerDay ? Infinity : Math.max(0, 1 - taken);
-      const fits = Math.min(x.can, left, dayRoom);
+      const kept = locked.get(r.unitId);
+      const fits = kept != null ? Math.min(x.can, kept) : Math.min(x.can, left, dayRoom);
       // Whole marks only: a full day, or a half day when the half-day code exists.
       const give = x.can > 0 && fits >= x.can - EPS ? x.can : fits >= 0.5 - EPS && x.can > 0.5 && half ? 0.5 : 0;
       const over = r4(x.duty - give);
@@ -191,7 +211,8 @@ export function countGuardDuties(feed: DutyFeed, codeList: DutyCode[], opts: { a
       else if (x.marked > 0) newCode = ""; // hand-chosen reliever: all OT
       done.set(r, { ...r, regular: give, overtime: over, newCode, newOt: over, secondDuty: x.duty > 0 && taken > 0 });
       if (give > 0) dayTaken.set(r.date, taken + give);
-      left = r4(left - give); regular = r4(regular + give); overtime = r4(overtime + over);
+      if (kept != null) locked.set(r.unitId, r4(kept - give));
+      left = r4(Math.max(0, left - give)); regular = r4(regular + give); overtime = r4(overtime + over);
     }
     const res: GuardCount = { candidateId, start, end, base, mainUnitId: order[0], siteOrder: order, regular, overtime, sundays, usedElsewhere, rows: list.map((r) => done.get(r)!) };
     out.set(candidateId, [...(out.get(candidateId) ?? []), res]);

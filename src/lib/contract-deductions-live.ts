@@ -266,7 +266,7 @@ export async function fetchLiveContractDeductions(args: {
   const guardCounts = new Map<string, GuardCount>();
   if (guardCountApplies(contract, start)) {
     const here = Array.from(new Set(markedEntries.map((e) => e.candidate_id)));
-    const counts = countGuardDuties(await fetchDutyFeed(here, end), (codes ?? []) as DutyCode[]);
+    const counts = countGuardDuties(await fetchDutyFeed(here, end), (codes ?? []) as DutyCode[], { forUnit: unitId });
     for (const id of here) {
       const g = countFor(counts, id, unitId, start, end);
       if (!g) continue;

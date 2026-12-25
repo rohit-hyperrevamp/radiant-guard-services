@@ -36,11 +36,16 @@ export function buildDutySheets(feed: DutyFeed, candidateId: string, codeList: D
     const built = sites.map((s): SheetSite => {
       const mine = rows.filter((r) => r.unitId === s.unitId);
       const counted = count?.siteOrder.includes(s.unitId) ? count.rows.filter((r) => r.unitId === s.unitId) : null;
+      // The count lists this site's rows in the feed's order.
+      const countedOf = new Map(counted && counted.length === mine.length ? mine.map((r, i) => [r, counted[i]] as const) : []);
       const cells = new Map<string, SheetCell>();
       let duties = 0, regular = 0, overtime = 0;
       for (const r of mine) {
         // Shown as marked on the client's sheet (before the main-site rule), never an invented code.
-        const code = r.origCode ?? r.code, ot = r.origOt ?? r.ot;
+        // A reliever line saved as OT only, counted as his regular duty, reads P so the row matches its total.
+        const c = countedOf.get(r);
+        const asRegular = c && c.regular > 0 && !(r.origCode ?? r.code).trim() ? c : null;
+        const code = asRegular?.newCode ?? r.origCode ?? r.code, ot = asRegular?.newOt ?? r.origOt ?? r.ot;
         const cur = cells.get(r.date);
         cells.set(r.date, { code: cur?.code || code, ot: r4((cur?.ot ?? 0) + ot), double: false });
         const d = presentValue(code, codes) + ot;

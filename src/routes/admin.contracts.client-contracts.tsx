@@ -5703,6 +5703,8 @@ function ContractFormDialog({
                 <div><dt className="text-xs text-muted-foreground">Resources</dt><dd className="mt-1 font-medium">{resources.length}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Payroll</dt><dd className="mt-1 font-medium">{selectedWindow?.label || "Not selected"}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">GST</dt><dd className="mt-1 font-medium">{gstOptionLabel(gstOption)}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">Invoice: deployment first, rest OT</dt><dd className="mt-1 font-medium">{invoiceMainFillsPosts ? (invoiceMainFillsFrom ? `Yes, ${dutyLimitLabel(invoiceDutyLimit).toLowerCase()} per person, from ${invoiceMainFillsFrom}` : "Yes (5th Sunday days choice)") : "No"}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">Guard's duties counted at all sites</dt><dd className="mt-1 font-medium">{salaryGuardCountFrom ? `Yes, ${dutyLimitLabel(salaryDutyLimit).toLowerCase()} per guard, from ${salaryGuardCountFrom}` : "No"}</dd></div>
               </dl>
             </Section>
           </div>

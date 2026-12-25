@@ -385,7 +385,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
   if (contractOnly && guardCountApplies(periodContract, start)) {
     const here = Array.from(new Set(entries.map((e) => e.candidate_id)));
     const feed = src?.dutyFeed ?? await fetchDutyFeed(here, end);
-    const counts = countGuardDuties(feed, (codes ?? []) as DutyCode[]);
+    const counts = countGuardDuties(feed, (codes ?? []) as DutyCode[], { forUnit: unitId });
     for (const id of here) {
       const g = countFor(counts, id, unitId, start, end);
       if (!g) continue;

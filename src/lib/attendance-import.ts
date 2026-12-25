@@ -1018,6 +1018,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
       const pendingPeople: Array<{
         label: string;
         tokens: string[];
+        sheetName: string | null;
         designationId: string | null;
         designationName: string | null;
         isReliever: boolean;
@@ -1154,6 +1155,8 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
             pendingPeople.push({
               label: labelCell,
               tokens,
+              // The sheet's own name column, when it has one (never the designation written beside it).
+              sheetName: nameCol >= 0 ? String(row[nameCol] ?? "").trim() || null : null,
               designationId: pendingDesigId,
               designationName: pendingDesigName,
               // Only an explicit reliever marking on the sheet row makes this
@@ -1294,7 +1297,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
             if (resolved.matchedBy !== "created")
               excelNameChecks.push({
                 candidateId: resolved.candidateId,
-                sheetName: person.tokens.find((t) => /[a-z]{3,}/i.test(t) && !/\d/.test(t)) ?? null,
+                sheetName: person.sheetName ?? person.tokens.find((t) => /[a-z]{3,}/i.test(t) && !/\d/.test(t)) ?? null,
                 sheetCode: person.tokens.find((t) => /\d{3,}/.test(t)) ?? null,
                 systemName: resolved.name,
                 systemCode: resolved.employeeCode,

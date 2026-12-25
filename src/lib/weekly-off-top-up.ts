@@ -71,6 +71,8 @@ export type TopUpRole = {
   otAsPresent?: boolean;
   /** Days choice without a Sunday rule (contract option on any billing days): posts are filled, no Sunday is added. */
   noSundayCredit?: boolean;
+  /** The deployment number came from the contract option: half days are split so the post fills exactly. */
+  splitHalf?: boolean;
 };
 
 export type WeeklyOffCredit = {
@@ -375,7 +377,7 @@ export function topUpRoles(
     const byShift = { ...(cur?.postsByShift ?? {}) };
     if (Number.isFinite(sh) && sh > 0) byShift[String(sh)] = (byShift[String(sh)] ?? 0) + Math.max(0, Number(r.quantity) || 0);
     // OT marked on the sheet is never counted as a regular duty — not in payroll, not on the invoice (owner 23-Dec).
-    roles.set(did, { base, posts: (cur?.posts ?? 0) + Math.max(0, Number(r.quantity) || 0), ...(Object.keys(byShift).length ? { postsByShift: byShift } : {}), ...(fillPosts ? { fillPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts ? { sharedPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts && opts.mainFillsPosts ? { otAsPresent: true } : {}), ...(noSunday.has(String(r[dayBaseColumn] ?? "")) ? { noSundayCredit: true } : {}) });
+    roles.set(did, { base, posts: (cur?.posts ?? 0) + Math.max(0, Number(r.quantity) || 0), ...(Object.keys(byShift).length ? { postsByShift: byShift } : {}), ...(fillPosts ? { fillPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts ? { sharedPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts && opts.mainFillsPosts ? { otAsPresent: true } : {}), ...(noSunday.has(String(r[dayBaseColumn] ?? "")) ? { noSundayCredit: true, splitHalf: true } : {}) });
   }
   for (const [did, r] of roles) if (r.posts < 1) roles.set(did, { ...r, posts: 1 });
   return roles;
@@ -534,6 +536,7 @@ export function fillPostsFirst<E extends TopUpEntry>(
     let capLeft = base * posts;
     let creditsLeft = perPost * posts;
     const allDuty = role.otAsPresent === true && role.sharedPosts === true;
+    const halfCode = role.splitHalf ? opts.codes.find((c) => c.counts_as_present && Number(c.day_value) === 0.5)?.code : undefined;
     let postCovered = false;
     if (allDuty) {
       // The 5th Sunday belongs to the post when every working day had someone on duty (posts per day).
@@ -570,7 +573,18 @@ export function fillPostsFirst<E extends TopUpEntry>(
       if (present > targetPresent + 1e-9) {
         for (const e of [...g.list].sort(latestFirst)) {
           const v = presentOf(e);
-          if (v <= 0 || present - v < targetPresent - 1e-9) continue;
+          if (v <= 0) continue;
+          if (present - v < targetPresent - 1e-9) {
+            // Half a day left over: this duty is half regular, half OT, so the post fills exactly.
+            if (halfCode && v === 1 && Math.abs(present - targetPresent - 0.5) < 1e-9) {
+              notCounted.push({ candidateId: g.id, designationId: did, date: e.entry_date, days: 0.5, extraDuty: false });
+              (e as TopUpEntry).code = halfCode;
+              (e as TopUpEntry).ot_hours = r4(otOf(e) + 0.5);
+              present = r4(present - 0.5);
+              break;
+            }
+            continue;
+          }
           notCounted.push({ candidateId: g.id, designationId: did, date: e.entry_date, days: v, extraDuty: false });
           (e as TopUpEntry).code = "";
           (e as TopUpEntry).ot_hours = r4(otOf(e) + v);
@@ -604,6 +618,15 @@ export function fillPostsFirst<E extends TopUpEntry>(
           }
           asPresent.push({ candidateId: g.id, designationId: did, date: e.entry_date, days: 1, extraDuty: true });
           toPresent = r4(toPresent - 1);
+        }
+        // Half a day still missing: half of one more OT duty fills it, its other half stays OT.
+        if (halfCode && Math.abs(toPresent - 0.5) < 1e-9) {
+          const e = g.list.find((x) => otOf(x) >= 0.5 - 1e-9 && presentOf(x) + phOf(x) <= 0);
+          if (e) {
+            (e as TopUpEntry).code = halfCode;
+            (e as TopUpEntry).ot_hours = r4(otOf(e) - 0.5);
+            asPresent.push({ candidateId: g.id, designationId: did, date: e.entry_date, days: 0.5, extraDuty: true });
+          }
         }
       }
       if (credit > 0) {
