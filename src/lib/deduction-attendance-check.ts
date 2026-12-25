@@ -44,7 +44,7 @@ export async function attendanceCountByCandidate(args: {
   return counts;
 }
 
-function tokens(name: string | null | undefined): string[] {
+export function nameTokens(name: string | null | undefined): string[] {
   return (name ?? "")
     .toLowerCase()
     .replace(/[^a-z\s]/g, " ")
@@ -54,8 +54,8 @@ function tokens(name: string | null | undefined): string[] {
 
 /** True when two names look like the same person (e.g. "Ravi Shirpurkar" vs "Ravi Vinod Shirpurkar"). */
 export function namesLookAlike(a: string | null | undefined, b: string | null | undefined): boolean {
-  const ta = tokens(a);
-  const tb = tokens(b);
+  const ta = nameTokens(a);
+  const tb = nameTokens(b);
   if (ta.length === 0 || tb.length === 0) return false;
   const setB = new Set(tb);
   const shared = ta.filter((t) => setB.has(t)).length;

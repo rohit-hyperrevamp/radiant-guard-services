@@ -2,9 +2,9 @@ import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
 import { evaluateExpression, validateExpression } from "@/lib/formula-engine";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { TrendingUp, Download, Edit2, Plus, Trash2, ChevronLeft, ChevronsUpDown, Check } from "lucide-react";
+import { TrendingUp, Download, Edit2, Plus, Trash2, ChevronLeft } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages, fetchInChunks } from "@/lib/supabase-batch";
@@ -18,8 +18,8 @@ import { DataPagination, usePagination } from "@/components/DataPagination";
 import { PayrollTabs } from "@/components/PayrollTabs";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Switch } from "@/components/ui/switch";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { EmployeeMultiPicker } from "@/components/EmployeeMultiPicker";
+import { fetchEmployeesByIds, useEmployeesByIds } from "@/lib/employee-search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -93,35 +93,6 @@ function useAdditionTypes() {
         .order("sort_order");
       if (error) throw error;
       return (data as unknown) as AType[];
-    },
-  });
-}
-
-function useEmployees() {
-  return useQuery({
-    queryKey: ["admin", "employees-lite"],
-    queryFn: async (): Promise<Emp[]> => {
-      // Page through all rows — the API caps a single request at 1,000.
-      const all: Array<Record<string, unknown>> = [];
-      const PAGE = 1000;
-      for (let from = 0; ; from += PAGE) {
-        const { data, error } = await supabase
-          .from("candidates")
-          .select("id,full_name,employee_code,mobile")
-          .not("employee_code", "is", null)
-          .order("full_name")
-          .order("id")
-          .range(from, from + PAGE - 1);
-        if (error) throw error;
-        all.push(...((data ?? []) as Array<Record<string, unknown>>));
-        if (!data || data.length < PAGE) break;
-      }
-      return all.map((c) => ({
-        id: c.id as string,
-        full_name: (c.full_name as string) ?? "",
-        employee_code: (c.employee_code as string) ?? "",
-        mobile: (c.mobile as string) ?? "",
-      }));
     },
   });
 }
@@ -378,83 +349,6 @@ function AdditionList() {
   );
 }
 
-function EmployeeMultiCombobox({
-  employees, value, onChange, placeholder,
-}: {
-  employees: Emp[];
-  value: string[];
-  onChange: (v: string[]) => void;
-  placeholder?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const selected = useMemo(() => new Set(value), [value]);
-  const display = useMemo(() => {
-    if (value.length === 0) return placeholder ?? "Select employees";
-    if (value.length === 1) {
-      const e = employees.find((x) => x.id === value[0]);
-      return e ? `${e.employee_code ? e.employee_code + " - " : ""}${e.full_name}` : (placeholder ?? "Select employees");
-    }
-    return `${value.length} employees selected`;
-  }, [value, employees, placeholder]);
-  const deferredSearch = useDeferredValue(search);
-  const filtered = useMemo(() => {
-    const q = deferredSearch.trim().toLowerCase();
-    const sel = employees.filter((e) => value.includes(e.id));
-    if (!q) return [...sel, ...employees.filter((e) => !value.includes(e.id)).slice(0, 200)];
-    const exact = employees.filter((e) => e.employee_code.toLowerCase() === q);
-    const rest = employees.filter((e) =>
-      e.employee_code.toLowerCase() !== q && matchesSearch(q, [e.full_name, e.employee_code, e.mobile])
-    );
-    return [...exact, ...rest].slice(0, 200);
-  }, [employees, deferredSearch, value]);
-  const toggle = (id: string) => {
-    const next = new Set(value);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    onChange(Array.from(next));
-  };
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between font-normal">
-          <span className="truncate">{display}</span>
-          <div className="flex items-center gap-1">
-            {value.length > 0 && (
-              <span className="inline-flex h-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground"
-                onClick={(e) => { e.stopPropagation(); onChange([]); }}>
-                {value.length}
-              </span>
-            )}
-            <ChevronsUpDown className="ml-1 h-4 w-4 shrink-0 opacity-50" />
-          </div>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-        <Command shouldFilter={false}>
-          <CommandInput placeholder="Search employee..." value={search} onValueChange={setSearch} />
-          <CommandList>
-            <CommandEmpty>No employee found.</CommandEmpty>
-            <CommandGroup>
-              {filtered.map((e) => {
-                const isSel = selected.has(e.id);
-                return (
-                  <CommandItem key={e.id} value={e.id} onSelect={() => toggle(e.id)} className="flex items-center gap-2">
-                    <div className={cn("flex h-4 w-4 items-center justify-center rounded border",
-                      isSel ? "border-primary bg-primary text-primary-foreground" : "border-border bg-transparent")}>
-                      {isSel && <Check className="h-3 w-3" />}
-                    </div>
-                    <span className="truncate">{e.employee_code ? `${e.employee_code} - ` : ""}{e.full_name}</span>
-                  </CommandItem>
-                );
-              })}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 const DAY_BUCKETS: { value: DayBucket; label: string }[] = [
   { value: "present", label: "Present Duties" },
   { value: "ot", label: "ED" },
@@ -468,7 +362,6 @@ function AdditionForm() {
   const isEdit = search.mode === "edit" && !!search.id;
 
   const types = useAdditionTypes();
-  const emps = useEmployees();
 
   const existing = useQuery({
     queryKey: ["admin", "addition", search.id],
@@ -561,7 +454,8 @@ function AdditionForm() {
     return Number(amount) || 0;
   }, [entryMode, days, perDayAmount, amount, useFormula, baseAmount]);
 
-  const firstEmp = useMemo(() => (emps.data ?? []).find((e) => e.id === candidateIds[0]), [emps.data, candidateIds]);
+  const emps = useEmployeesByIds(candidateIds);
+  const firstEmp = candidateIds[0] ? emps.data?.get(candidateIds[0]) : undefined;
   const type = useMemo(() => (types.data ?? []).find((t) => t.id === typeId), [types.data, typeId]);
 
   const autoName = useMemo(() => {
@@ -615,14 +509,19 @@ function AdditionForm() {
         counts_for_pf: countsPf,
         counts_for_esi: countsEsi,
       };
+      // The names saved on the records come from the database now, never from a half-loaded list.
+      const people = await fetchEmployeesByIds(candidateIds);
+      const first = people.get(candidateIds[0]);
+      const firstCode = first?.employee_code || first?.full_name || "EMP";
       if (isEdit && search.id) {
-        const payload = { ...basePayload, candidate_id: candidateIds[0], addition_name: autoName };
+        const name = candidateIds.length > 1 ? autoName : `${firstCode} - ${typePart} - ${date}`;
+        const payload = { ...basePayload, candidate_id: candidateIds[0], addition_name: name };
         const { error } = await supabase.from("additions" as never).update(payload as never).eq("id", search.id);
         if (error) throw error;
-        void logActivity({ module: "Additions", action: "update", entityType: "additions", entityId: search.id, entityLabel: autoName });
+        void logActivity({ module: "Additions", action: "update", entityType: "additions", entityId: search.id, entityLabel: name });
       } else {
         const rows = candidateIds.map((cid) => {
-          const e = (emps.data ?? []).find((x) => x.id === cid);
+          const e = people.get(cid);
           const codePart = e?.employee_code || e?.full_name || "EMP";
           return { ...basePayload, candidate_id: cid, addition_name: `${codePart} - ${typePart} - ${date}` };
         });
@@ -658,7 +557,7 @@ function AdditionForm() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
           <div className="grid gap-1.5">
             <Label>* Employee(s)</Label>
-            <EmployeeMultiCombobox employees={emps.data ?? []} value={candidateIds} onChange={setCandidateIds} placeholder="Select employees" />
+            <EmployeeMultiPicker rule="coded" value={candidateIds} onChange={setCandidateIds} placeholder="Select employees" />
           </div>
           <div className="grid gap-1.5">
             <Label>* Addition Type</Label>

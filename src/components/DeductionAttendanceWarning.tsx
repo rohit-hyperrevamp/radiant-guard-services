@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { attendanceCountByCandidate, attendanceUnitsByCandidate, namesLookAlike, shiftDate } from "@/lib/deduction-attendance-check";
-
-type Emp = { id: string; full_name: string; employee_code: string };
+import { attendanceCountByCandidate, attendanceUnitsByCandidate, shiftDate } from "@/lib/deduction-attendance-check";
+import { fetchEmployeesByIds, fetchLookAlikes, type EmployeeLite } from "@/lib/employee-search";
+import { mapPool } from "@/lib/supabase-batch";
 
 /**
  * Warns on the deduction form when a chosen employee has no attendance around
@@ -16,7 +16,6 @@ export function DeductionAttendanceWarning({
   date,
   unitId,
   unitName,
-  employees,
   units = [],
   onReplace,
   onUseUnit,
@@ -25,7 +24,6 @@ export function DeductionAttendanceWarning({
   date: string;
   unitId: string;
   unitName?: string;
-  employees: Emp[];
   units?: { id: string; label: string }[];
   onReplace: (fromId: string, toId: string) => void;
   /** Switch the deduction to a site where the employee actually has attendance. */
@@ -43,17 +41,11 @@ export function DeductionAttendanceWarning({
       const counts = await attendanceCountByCandidate({ candidateIds: ids, from, to, unitId: unitId || null });
       const missing = ids.filter((id) => (counts.get(id) ?? 0) === 0);
       if (missing.length === 0) return [];
-      const byId = new Map(employees.map((e) => [e.id, e]));
-      const lookAlikes = new Map<string, Emp[]>();
-      const allAlikeIds: string[] = [];
-      for (const id of missing) {
-        const me = byId.get(id);
-        const list = me
-          ? employees.filter((e) => e.id !== id && namesLookAlike(e.full_name, me.full_name)).slice(0, 15)
-          : [];
-        lookAlikes.set(id, list);
-        allAlikeIds.push(...list.map((e) => e.id));
-      }
+      const byId = await fetchEmployeesByIds(missing);
+      const lookAlikes = new Map<string, EmployeeLite[]>(
+        await mapPool([...byId.values()], 4, async (me) => [me.id, await fetchLookAlikes(me)] as const),
+      );
+      const allAlikeIds = [...lookAlikes.values()].flat().map((e) => e.id);
       const alikeCounts = allAlikeIds.length
         ? await attendanceCountByCandidate({ candidateIds: allAlikeIds, from, to, unitId: unitId || null })
         : new Map<string, number>();
