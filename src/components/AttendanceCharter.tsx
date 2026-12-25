@@ -43,11 +43,12 @@ import {
   useAttendanceMoneyRealtime,
   type PeriodStatus,
 } from "@/lib/period-status";
-import { AttendanceStatusBadge } from "@/components/PeriodStatusBadge";
+import { AttendanceStatusBadge, BadgePending } from "@/components/PeriodStatusBadge";
 import { payrollPeriodForMonth, type PayrollWindow } from "@/lib/payroll-period";
 import { SCAN_JOBS_QK, fetchRunningScanJobs, formatRemaining } from "@/lib/attendance-scan-jobs";
 import { filterCharterUnitsBySearch } from "@/lib/charter-units";
 import { fetchFilledUnits } from "@/lib/attendance-filled";
+import { useHeld, useSeenBySite, useSettled } from "@/lib/use-register-rows";
 
 /** Two-letter badge for a client (same as the dashboard's Client Profitability rows). */
 function initialsOf(name: string): string {
@@ -154,7 +155,6 @@ function VarianceChip({ committed, actual }: { committed: number; actual: number
   );
 }
 
-/** Circular period-to-date gauge used as the row's visual anchor. */
 const PAGE_SIZE = 25;
 
 export function AttendanceCharter({
@@ -190,12 +190,19 @@ export function AttendanceCharter({
   // page never pulls thousands of units' entries in one shot.
   // Shared search rules (src/lib/search-match.ts); deferred so typing stays responsive.
   const deferredQuery = useDeferredValue(query);
-  const matchedUnits = useMemo(() => {
-    const list = filterCharterUnitsBySearch(units, deferredQuery);
-    return list.sort((a, b) => (a.name || a.code).localeCompare(b.name || b.code));
-  }, [units, deferredQuery]);
+  const sortedUnits = useMemo(
+    () => [...units].sort((a, b) => (a.name || a.code).localeCompare(b.name || b.code)),
+    [units],
+  );
+  // A–Z without a search; with one, the best match comes first and A–Z breaks ties.
+  const matchedUnits = useMemo(
+    () => filterCharterUnitsBySearch(sortedUnits, deferredQuery),
+    [sortedUnits, deferredQuery],
+  );
 
-  const allUnitIds = useMemo(() => matchedUnits.map((u) => u.id), [matchedUnits]);
+  // Dates and statuses are read for the whole register, never for the search:
+  // typing only picks rows from what is already here.
+  const allUnitIds = useMemo(() => sortedUnits.map((u) => u.id), [sortedUnits]);
   const registerPeriods = useRegisterPeriods(allUnitIds, year, monthIdx, windowsByUnit);
   const allPeriodsByUnit = registerPeriods.periods;
   const allStatusQ = registerPeriods.statusesQ;
@@ -217,26 +224,28 @@ export function AttendanceCharter({
       ),
   });
   const filledSet = filledQ.data;
+  const listedUnits = useMemo(
+    () => (outsideContract.size ? matchedUnits.filter((u) => !outsideContract.has(u.id)) : matchedUnits),
+    [matchedUnits, outsideContract],
+  );
   const filteredUnits = useMemo(
     () =>
-      matchedUnits.filter(
-        (unit) =>
-          !outsideContract.has(unit.id) &&
-          matchesAttendanceStatus(
-            allStatusQ.data?.get(unit.id),
-            statusFilter,
-            filledSet ? filledSet.has(unit.id) : undefined,
-          ),
+      listedUnits.filter((unit) =>
+        matchesAttendanceStatus(
+          allStatusQ.data?.get(unit.id),
+          statusFilter,
+          filledSet ? filledSet.has(unit.id) : undefined,
+        ),
       ),
-    [allStatusQ.data, matchedUnits, statusFilter, outsideContract, filledSet],
+    [allStatusQ.data, listedUnits, statusFilter, filledSet],
   );
   const statusCounts = useMemo(
     () =>
       summarizeRegisterStatuses(
-        allUnitIds.filter((id) => !outsideContract.has(id)),
+        listedUnits.map((u) => u.id),
         allStatusQ.data ?? new Map(),
       ).attendance,
-    [allUnitIds, allStatusQ.data, outsideContract],
+    [listedUnits, allStatusQ.data],
   );
 
   const [page, setPage] = useState(0);
@@ -247,7 +256,13 @@ export function AttendanceCharter({
     () => filteredUnits.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE),
     [filteredUnits, safePage],
   );
-  const unitIds = useMemo(() => pageUnits.map((u) => u.id), [pageUnits]);
+  // The reads for the rows on screen wait until typing stops.
+  const typing = useSettled(deferredQuery) !== deferredQuery;
+  const unitIds = useHeld(
+    useMemo(() => pageUnits.map((u) => u.id), [pageUnits]),
+    typing,
+  );
+  const monthKey = `${year}-${monthIdx}`;
 
   // Any attendance / OT edit anywhere refreshes this charter instantly.
   useAttendanceMoneyRealtime();
@@ -276,7 +291,8 @@ export function AttendanceCharter({
         Array.from(periodsByUnit, ([unit_id, p]) => ({ unit_id, start: p.start, end: p.end })),
       ),
   });
-  const pageFilled = filledSet ?? pageFilledQ.data;
+  const seenFilled = useSeenBySite(unitIds, pageFilledQ.data, (d, id) => d.has(id), monthKey);
+  const isFilled = (id: string) => (filledSet ? filledSet.has(id) : seenFilled.get(id));
 
   // Per-employee period-to-date figures are only shown inside an expanded row,
   // so attendance rows are fetched for expanded sites only — never for the list.
@@ -303,11 +319,11 @@ export function AttendanceCharter({
 
   // Coverage for the visible page only (not every contract in the company).
   const coverageQ = useWorkforceCoverage(unitIds);
-  const coverageByUnit = useMemo(() => {
-    const m = new Map<string, UnitCoverage>();
-    for (const c of coverageQ.data ?? []) m.set(c.unitId, c);
-    return m;
-  }, [coverageQ.data]);
+  const coverageRead = useMemo(
+    () => coverageQ.data && new Map<string, UnitCoverage>(coverageQ.data.map((c) => [c.unitId, c])),
+    [coverageQ.data],
+  );
+  const coverageByUnit = useSeenBySite(unitIds, coverageRead, (d, id) => d.get(id));
 
   const codesQ = useQuery({
     queryKey: ["attendance-codes-charter"],
@@ -324,6 +340,7 @@ export function AttendanceCharter({
     enabled: unitIds.length > 0,
     queryFn: () => fetchShiftHoursMap(unitIds),
   });
+  const shiftsByUnit = useSeenBySite(unitIds, shiftQ.data, (d) => d);
 
   const entriesQ = useQuery({
     queryKey: ["attendance-charter-entries", expandedPeriodKey],
@@ -374,7 +391,7 @@ export function AttendanceCharter({
       if (!out.has(unitId)) out.set(unitId, new Map());
       const bucket = out.get(unitId)!;
       const shift =
-        shiftHoursFor(shiftQ.data, unitId, e.designation_id, e.candidate_id) || DEFAULT_SHIFT_HOURS;
+        shiftHoursFor(shiftsByUnit.get(unitId), unitId, e.designation_id, e.candidate_id) || DEFAULT_SHIFT_HOURS;
       let person = bucket.get(e.candidate_id);
       if (!person) {
         person = {
@@ -400,15 +417,15 @@ export function AttendanceCharter({
       person.actualHours += counted * shift + ot * shift;
     }
     return out;
-  }, [entriesQ.data, shiftQ.data, codeMap, nameById, periodsByUnit]);
+  }, [entriesQ.data, shiftsByUnit, codeMap, nameById, periodsByUnit]);
 
   const rows = useMemo(() => {
     return pageUnits.map((u) => {
       const cov = coverageByUnit.get(u.id);
       const committed = cov?.committed ?? 0;
       const actual = cov?.actual ?? guardCount(u);
-      const period = periodsByUnit.get(u.id) ?? payrollPeriodForMonth(year, monthIdx);
-      const unitShift = shiftHoursFor(shiftQ.data, u.id, null) || DEFAULT_SHIFT_HOURS;
+      const period = allPeriodsByUnit.get(u.id) ?? payrollPeriodForMonth(year, monthIdx);
+      const unitShift = shiftHoursFor(shiftsByUnit.get(u.id), u.id, null) || DEFAULT_SHIFT_HOURS;
       const people = Array.from(statsByUnit.get(u.id)?.values() ?? []).sort((a, b) =>
         a.name.localeCompare(b.name),
       );
@@ -445,9 +462,9 @@ export function AttendanceCharter({
     pageUnits,
     coverageByUnit,
     statsByUnit,
-    shiftQ.data,
+    shiftsByUnit,
     allStatusQ.data,
-    periodsByUnit,
+    allPeriodsByUnit,
     year,
     monthIdx,
   ]);
@@ -548,17 +565,17 @@ export function AttendanceCharter({
     }
   };
 
-  // The list paints as soon as sheet statuses are known; shift, coverage and the
-  // per-employee breakdown fill in as their (page-scoped) reads land.
-  const loading = registerPeriods.isLoading;
-  const shiftReady = shiftQ.data !== undefined;
-  const coverageReady = coverageQ.data !== undefined;
+  // The list paints as soon as each site's saved dates are known; the status, shift, coverage
+  // and per-employee breakdown fill in as their reads land. A status filter needs the statuses.
+  const statusesReady = allStatusQ.data !== undefined;
+  const loading =
+    allUnitIds.length > 0 && (!registerPeriods.periodsReady || (statusFilter !== "all" && !statusesReady));
 
   // Attendance sheets for the selected payroll period, across every matching
   // site (not just the current page), so the tile matches the real charter.
   const sheets = useMemo(() => {
-    return { total: matchedUnits.length - outsideContract.size, ...statusCounts };
-  }, [matchedUnits.length, outsideContract.size, statusCounts]);
+    return { total: listedUnits.length, ...statusCounts };
+  }, [listedUnits.length, statusCounts]);
 
   if (registerPeriods.error)
     return (
@@ -576,7 +593,7 @@ export function AttendanceCharter({
     { value: "rejected", label: "Rejected", count: sheets.rejected },
     { value: "open", label: "Not filled" },
   ];
-  const countsLoading = allStatusQ.isLoading;
+  const countsLoading = allUnitIds.length > 0 && !statusesReady;
   const fmt = (n: number) => n.toLocaleString("en-IN");
 
   return (
@@ -619,7 +636,7 @@ export function AttendanceCharter({
               sub: "clients on this charter",
               to: "/admin/customers/customer-manager",
             },
-            { label: "Clients", value: fmt(units.length), sub: "sites being marked", to: "/admin/customers/unit-manager" },
+            { label: "Clients", value: fmt(matchedUnits.length), sub: "sites being marked", to: "/admin/customers/unit-manager" },
           ]}
         />
       </div>
@@ -736,7 +753,14 @@ export function AttendanceCharter({
               {rows.map((r) => {
                 const isOpen = !!expanded[r.unit.id];
                 const scan = scanJobsQ.data?.get(r.unit.id);
-                const filled = pageFilled ? pageFilled.has(r.unit.id) : undefined;
+                const filled = isFilled(r.unit.id);
+                const shiftReady = shiftsByUnit.has(r.unit.id);
+                const coverageReady = coverageByUnit.has(r.unit.id);
+                const statusBadge = statusesReady ? (
+                  <AttendanceStatusBadge status={r.status.attendance} filled={filled} />
+                ) : (
+                  <BadgePending />
+                );
                 const deployPct =
                   r.committed > 0 ? Math.min(100, Math.round((r.actual / r.committed) * 100)) : 0;
                 const peopleLoading = isOpen && entriesQ.isFetching && r.people.length === 0;
@@ -774,7 +798,7 @@ export function AttendanceCharter({
                               </span>
                             </span>
                             <span className="mt-1 flex sm:hidden">
-                              <AttendanceStatusBadge status={r.status.attendance} filled={filled} />
+                              {statusBadge}
                             </span>
                             {scan && (
                               <div className="mt-1.5 flex items-center gap-2">
@@ -827,7 +851,7 @@ export function AttendanceCharter({
                           </div>
                         </div>
                         <span className="hidden justify-center sm:flex">
-                          <AttendanceStatusBadge status={r.status.attendance} filled={filled} />
+                          {statusBadge}
                         </span>
                       </Link>
                       <button

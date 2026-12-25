@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { uniqueRowsById } from "./supabase-batch";
+import { fetchAllPages, uniqueRowsById } from "./supabase-batch";
 import { matchesSearch } from "./search-match";
 
 describe("contract register page identity", () => {
@@ -89,5 +89,24 @@ describe("fetchForIds", () => {
     expect(scans).toBe(2);
     expect(rows).toHaveLength(600);
     expect(rows.every((r) => Number(r.unit_id.slice(1)) < 600)).toBe(true);
+  });
+});
+
+describe("fetchAllPages with an expected size", () => {
+  const table = (total: number) => {
+    const asked: number[] = [];
+    const build = async (from: number, to: number) => {
+      asked.push(from);
+      return { data: Array.from({ length: Math.max(0, Math.min(total, to + 1) - from) }, (_, i) => from + i), error: null };
+    };
+    return { asked, build };
+  };
+  it("asks for the pages side by side and never loses a row, whatever the guess", async () => {
+    for (const total of [0, 10, 999, 1000, 1001, 1700, 2000, 3500])
+      for (const expected of [0, 500, 1700, 2000, 9000]) {
+        const t = table(total);
+        const rows = await fetchAllPages<number>(t.build, expected);
+        expect(rows, `${total}/${expected}`).toEqual(Array.from({ length: total }, (_, i) => i));
+      }
   });
 });

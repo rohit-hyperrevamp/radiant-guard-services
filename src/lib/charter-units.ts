@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { fetchActiveClientIds } from "@/lib/active-clients";
@@ -213,6 +213,36 @@ export function fetchCharterUnits(): Promise<CharterPageData> {
 /** Same unit rows without guard names — for first paint and count-only views. */
 export function fetchCharterUnitsLite(): Promise<CharterPageData> {
   return loadCharterUnits(true);
+}
+
+/**
+ * The registers' roster: first paint from the lite call (no guard names), then the full one (names
+ * for search) right after — or the full one at once when it is already cached. Same rows and ids
+ * either way, so nothing below reloads when the names arrive.
+ */
+export function useCharterRoster(): { data: CharterPageData | undefined; isLoading: boolean; error: unknown } {
+  const queryClient = useQueryClient();
+  const [hadFull] = useState(() => queryClient.getQueryData<CharterPageData>(CHARTER_UNITS_QK) !== undefined);
+  const liteQ = useQuery({
+    queryKey: CHARTER_UNITS_LITE_QK,
+    queryFn: fetchCharterUnitsLite,
+    enabled: !hadFull,
+    staleTime: 60_000,
+    // A failure here just hands over to the full roster below (which retries).
+    retry: false,
+  });
+  const fullQ = useQuery({
+    queryKey: CHARTER_UNITS_QK,
+    queryFn: fetchCharterUnits,
+    enabled: hadFull || liteQ.isFetched,
+    placeholderData: (prev) => prev,
+    staleTime: 60_000,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+  });
+  const data = fullQ.data ?? liteQ.data;
+  const error = data ? null : (fullQ.error ?? null);
+  return { data, error, isLoading: !data && !error };
 }
 
 /** Small stable hash so a large id list can key a query without a huge string. */

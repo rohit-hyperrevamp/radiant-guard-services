@@ -2,7 +2,7 @@ import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSessionState } from "@/lib/use-session-state";
-import { useQuery } from "@tanstack/react-query";
+import { useSettled } from "@/lib/use-register-rows";
 import { ChevronRight } from "lucide-react";
 import { z } from "zod";
 
@@ -12,10 +12,9 @@ import { InvoiceBundlesView } from "@/components/InvoiceBundlesView";
 import { PayrollWindowPeriodPicker } from "@/components/PayrollWindowPeriodPicker";
 import { MonthYearPicker } from "@/components/MonthYearPicker";
 import {
-  CHARTER_UNITS_QK,
   clientSites,
   ownSites,
-  fetchCharterUnits,
+  useCharterRoster,
   useCharterActiveEmployees,
   unitsCoveringMonth,
   filterCharterUnitsBySearch,
@@ -99,16 +98,10 @@ function InvoiceUnitsPage() {
   // Sites = one row per site (one invoice each); Bundles = saved sets of sites billed on one invoice.
   const [view, setView] = useSessionState<"sites" | "bundles">("invoice:view", "sites");
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: CHARTER_UNITS_QK,
-    queryFn: fetchCharterUnits,
-    staleTime: 60_000,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
-  });
+  const { data, isLoading, error } = useCharterRoster();
 
   const foScope = useOperationalUnitScope();
-  const rawUnits = data?.units ?? [];
+  const rawUnits = useMemo(() => data?.units ?? [], [data?.units]);
   const [showOffices, setShowOffices] = useSessionState<boolean>("admin.invoice:offices", false);
   const units = useMemo(
     () => {
@@ -156,19 +149,22 @@ function InvoiceUnitsPage() {
 
   // Same search as the Attendance register: any word order, best match first.
   const deferredQ = useDeferredValue(q);
-  const filtered = useMemo(() => {
-    const byFilters = windowUnits.filter((u) => {
+  const filteredUnits = useMemo(
+    () => windowUnits.filter((u) => {
       if (orgFilter.length > 0 && !orgFilter.includes(u.customer_id || u.customer_name))
         return false;
       if (unitFilter.length > 0 && !unitFilter.includes(u.id)) return false;
       return true;
-    });
-    return filterCharterUnitsBySearch(byFilters, deferredQ);
-  }, [deferredQ, orgFilter, unitFilter, windowUnits]);
+    }),
+    [orgFilter, unitFilter, windowUnits],
+  );
 
   // "Active employees" tile: distinct deployed people across the listed sites
   // (a per-site sum double-counts multi-site staff).
-  const activeEmployees = useCharterActiveEmployees(filtered, data);
+  // Follows the search too, but asks the server only once typing stops.
+  const settledQ = useSettled(deferredQ, 500);
+  const listed = useMemo(() => filterCharterUnitsBySearch(filteredUnits, settledQ), [filteredUnits, settledQ]);
+  const activeEmployees = useCharterActiveEmployees(listed, data);
 
   const anyFilter =
     orgFilter.length > 0 || unitFilter.length > 0 || statusFilter !== "all" || q.trim().length > 0;
@@ -256,7 +252,7 @@ function InvoiceUnitsPage() {
       ) : (
         <FinanceCharter
           mode="invoice"
-          units={filtered}
+          units={filteredUnits}
           monthIdx={monthIdx}
           year={year}
           query={q}

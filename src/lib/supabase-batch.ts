@@ -95,12 +95,27 @@ export function uniqueRowsById<T extends { id: string }>(rows: T[]): T[] {
   });
 }
 
-/** Page through a query until a short page comes back. */
+/**
+ * Page through a query until a short page comes back. `expected` = about how many rows are coming:
+ * that many pages are asked for at once instead of one after the other (a wrong guess costs one
+ * empty page or one more round, never a row).
+ */
 export async function fetchAllPages<T>(
   build: (from: number, to: number) => PromiseLike<QueryResult>,
+  expected = 0,
 ): Promise<T[]> {
   const rows: T[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
+  const together = Math.min(4, Math.ceil(expected / PAGE_SIZE));
+  if (together > 1) {
+    const pages = await Promise.all(Array.from({ length: together }, (_, i) => build(i * PAGE_SIZE, (i + 1) * PAGE_SIZE - 1)));
+    for (const { data, error } of pages) {
+      if (error) throw error;
+      const page = (data ?? []) as T[];
+      rows.push(...page);
+      if (page.length < PAGE_SIZE) return rows;
+    }
+  }
+  for (let from = rows.length; ; from += PAGE_SIZE) {
     const { data, error } = await build(from, from + PAGE_SIZE - 1);
     if (error) throw error;
     const page = (data ?? []) as T[];
@@ -159,7 +174,7 @@ export async function fetchForIds<T>(
     return fetchInChunks<T>(unique, options.chunk, { chunkSize: options.chunkSize });
   }
   const wanted = new Set(unique);
-  const rows = await runBulk(() => fetchAllPages<T>(options.scan));
+  const rows = await runBulk(() => fetchAllPages<T>(options.scan, unique.length));
   return rows.filter((row) => wanted.has(String(options.idOf(row) ?? "")));
 }
 
