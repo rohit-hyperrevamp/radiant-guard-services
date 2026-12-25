@@ -21,6 +21,7 @@ export type MyPendingKind =
   | "rate_revision"
   | "arrears"
   | "contract_edit"
+  | "client_query"
   | "notification";
 
 export type MyPendingSeverity = "high" | "normal" | "low";
@@ -53,6 +54,7 @@ export const MY_PENDING_QK = ["my-pending-items"] as const;
 /** Group order = what to do first: decisions others wait on, then my own to-dos, then notices. */
 export const MY_PENDING_GROUPS: { kind: string; label: string }[] = [
   { kind: "approval", label: "Approvals waiting on you" },
+  { kind: "client_query", label: "Client queries to answer" },
   { kind: "document_review", label: "Documents to verify" },
   { kind: "interview", label: "Interviews" },
   { kind: "hire_request", label: "Hiring requests" },

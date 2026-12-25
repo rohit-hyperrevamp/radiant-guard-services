@@ -7,7 +7,7 @@ export const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
   { key: "approvals", label: "Approvals", match: /^(approval|contract_(pending_approval|approved)|candidate_(pending|approved|rejected)|rehire)/ },
   { key: "due", label: "Due dates", match: /(expiry|hearing|^invoice_pending_weekly)/ },
   { key: "uploads", label: "Attendance uploads", match: /^attendance:upload/ },
-  { key: "attendance", label: "Attendance", match: /^(attendance|absence|shift|presence|duty|field_|punch)/ },
+  { key: "attendance", label: "Attendance", match: /^(attendance|client_query|absence|shift|presence|duty|field_|punch)/ },
   { key: "payroll", label: "Payroll", match: /^(payroll|deductions|additions|cost_component|held_pay)/ },
   { key: "invoice", label: "Invoices", match: /^invoic/ },
   { key: "contracts", label: "Clients & contracts", match: /^(client|contract|organi[sz]ation|unit|customer|crm|sales)/ },
