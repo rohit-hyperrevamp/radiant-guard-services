@@ -5,7 +5,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import type { SearchSelectOption } from "@/components/SearchSelect";
-import { useDropdownSearch } from "@/components/dropdown-search";
+import { capDropdownOptions, DROPDOWN_MORE_TEXT, useDropdownSearch } from "@/components/dropdown-search";
 import { ScrollingText } from "@/components/ScrollingText";
 
 /** Searchable dropdown that also lets you add a typed name that isn't in the list. */
@@ -32,7 +32,7 @@ export function CreatableSelect({
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const q = query.trim().toLowerCase();
-  const filtered = useDropdownSearch(options, query).slice(0, 200);
+  const { shown: filtered, more } = capDropdownOptions(useDropdownSearch(options, query), (o) => o.value === value);
   const exact = options.some((o) => o.label.toLowerCase() === q);
   const shown = options.find((o) => o.value === value)?.label ?? label ?? "";
   return (
@@ -74,6 +74,7 @@ export function CreatableSelect({
                 </CommandItem>
               ))}
             </CommandGroup>
+            {more && <p className="px-3 py-2 text-center text-xs text-muted-foreground">{DROPDOWN_MORE_TEXT}</p>}
           </CommandList>
         </Command>
       </PopoverContent>

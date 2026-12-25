@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterDropdownOptions, indexDropdownOptions } from "./dropdown-search";
+import { capDropdownOptions, DROPDOWN_CAP, filterDropdownOptions, indexDropdownOptions } from "./dropdown-search";
 
 const options = [
   { value: "CLI4670", label: "Bank of Baroda Ram Nagar", hint: "Gujarat Ahmedabad" },
@@ -36,5 +36,23 @@ describe("smart dropdown matching", () => {
       { value: "d3", label: "Security Guard" },
     ]);
     expect(filterDropdownOptions(roles, "security guard").map((o) => o.value)).toEqual(["d3", "d2", "d1"]);
+  });
+});
+
+describe("long dropdowns", () => {
+  const many = Array.from({ length: 500 }, (_, i) => ({ value: `v${i}`, label: `Site ${i}` }));
+  it("draws at most 60 matches and says there are more", () => {
+    const { shown, more } = capDropdownOptions(many, () => false);
+    expect(shown).toEqual(many.slice(0, DROPDOWN_CAP));
+    expect(more).toBe(true);
+  });
+  it("keeps the chosen value in the list even far down, in list order", () => {
+    const { shown } = capDropdownOptions(many, (o) => o.value === "v400");
+    expect(shown).toHaveLength(DROPDOWN_CAP);
+    expect(shown.at(-1)?.value).toBe("v400");
+    expect(shown[0].value).toBe("v0");
+  });
+  it("short lists stay whole", () => {
+    expect(capDropdownOptions(many.slice(0, 60), () => false)).toEqual({ shown: many.slice(0, 60), more: false });
   });
 });
