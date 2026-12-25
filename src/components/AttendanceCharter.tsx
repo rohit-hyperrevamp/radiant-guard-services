@@ -47,22 +47,7 @@ import { AttendanceStatusBadge } from "@/components/PeriodStatusBadge";
 import { payrollPeriodForMonth, type PayrollWindow } from "@/lib/payroll-period";
 import { SCAN_JOBS_QK, fetchRunningScanJobs, formatRemaining } from "@/lib/attendance-scan-jobs";
 import { filterCharterUnitsBySearch } from "@/lib/charter-units";
-
-/** Sites (by id) that already have any attendance marked inside their window. */
-async function fetchFilledUnits(periods: Array<{ unit_id: string; start: string; end: string }>) {
-  const filled = new Set<string>();
-  for (let i = 0; i < periods.length; i += 500) {
-    const { data, error } = await supabase.rpc(
-      "attendance_filled_units" as never,
-      { p_periods: periods.slice(i, i + 500) } as never,
-    );
-    if (error) throw error;
-    for (const row of (data ?? []) as Array<string | { attendance_filled_units: string }>) {
-      filled.add(typeof row === "string" ? row : row.attendance_filled_units);
-    }
-  }
-  return filled;
-}
+import { fetchFilledUnits } from "@/lib/attendance-filled";
 
 /** Two-letter badge for a client (same as the dashboard's Client Profitability rows). */
 function initialsOf(name: string): string {

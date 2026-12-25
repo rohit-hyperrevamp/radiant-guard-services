@@ -75,6 +75,7 @@ export function AttendanceComplianceBox({
   windowKey,
   windowLabel,
   variant = "row",
+  lookUp,
 }: {
   year: number;
   monthIdx: number;
@@ -83,12 +84,14 @@ export function AttendanceComplianceBox({
   windowLabel: string;
   /** "tile" renders a square charter tile (sits beside Organizations / Clients / Attendance). */
   variant?: "row" | "tile";
+  /** Employee ID from a link (Morning brief): opens the list on that person. */
+  lookUp?: string;
 }) {
   const session = useHasSupabaseSession();
   const queryClient = useQueryClient();
   const month = `${year}-${String(monthIdx + 1).padStart(2, "0")}-01`;
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(!!lookUp);
+  const [q, setQ] = useState(lookUp ?? "");
   const deferredQ = useDeferredValue(q);
   const [expanded, setExpanded] = useState<string | null>(null);
   // Opens on every employee of the month (non-compliant first, in red); "Non-compliant" filters.

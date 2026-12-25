@@ -4,6 +4,7 @@ import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
 import { DepartmentTeamCard } from '@/components/DepartmentTeamCard';
 import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
 import { readDashboardFinance } from "@/lib/finance-summary-read";
+import { MorningBriefCard } from "@/components/MorningBrief";
 import { DutyShortfallCard } from "@/components/DutyShortfallCard";
 import { InvoicePaymentBoard } from "@/components/InvoicePaymentBoard";
 import { RateRevisionBoard } from "@/components/RateRevisionBoard";
@@ -1480,6 +1481,7 @@ function DashboardPage() {
           )}
           {/* Pending sits mid-page, right under the overview bento — never above it. */}
           <MyPendingAndInterviews />
+          <MorningBriefCard />
           {!opsFocus && can("invoice") && (canSeeCommercial || canAction("invoice", "finalise", "edit")) && canWidget("invoice_payments") && <LazyMount minHeight={260}><InvoicePaymentBoard /></LazyMount>}
           {canWidget("pending_approvals") && (
             <PendingTracker hideWhenEmpty limit={4}

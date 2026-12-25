@@ -63,6 +63,7 @@ import { Route as AdminLoginCodesRouteImport } from './routes/admin.login-codes'
 import { Route as AdminLwfManagerRouteImport } from './routes/admin.lwf-manager'
 import { Route as AdminMigrationUtilityRouteImport } from './routes/admin.migration-utility'
 import { Route as AdminMisManagerRouteImport } from './routes/admin.mis-manager'
+import { Route as AdminMorningBriefRouteImport } from './routes/admin.morning-brief'
 import { Route as AdminMyAttendanceRouteImport } from './routes/admin.my-attendance'
 import { Route as AdminMyInventoryRouteImport } from './routes/admin.my-inventory'
 import { Route as AdminMyReporteesRouteImport } from './routes/admin.my-reportees'
@@ -448,6 +449,11 @@ const AdminMigrationUtilityRoute = AdminMigrationUtilityRouteImport.update({
 const AdminMisManagerRoute = AdminMisManagerRouteImport.update({
   id: '/mis-manager',
   path: '/mis-manager',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminMorningBriefRoute = AdminMorningBriefRouteImport.update({
+  id: '/morning-brief',
+  path: '/morning-brief',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminMyAttendanceRoute = AdminMyAttendanceRouteImport.update({
@@ -1078,6 +1084,7 @@ export interface FileRoutesByFullPath {
   '/admin/lwf-manager': typeof AdminLwfManagerRoute
   '/admin/migration-utility': typeof AdminMigrationUtilityRoute
   '/admin/mis-manager': typeof AdminMisManagerRoute
+  '/admin/morning-brief': typeof AdminMorningBriefRoute
   '/admin/my-attendance': typeof AdminMyAttendanceRoute
   '/admin/my-inventory': typeof AdminMyInventoryRoute
   '/admin/my-reportees': typeof AdminMyReporteesRoute
@@ -1238,6 +1245,7 @@ export interface FileRoutesByTo {
   '/admin/lwf-manager': typeof AdminLwfManagerRoute
   '/admin/migration-utility': typeof AdminMigrationUtilityRoute
   '/admin/mis-manager': typeof AdminMisManagerRoute
+  '/admin/morning-brief': typeof AdminMorningBriefRoute
   '/admin/my-attendance': typeof AdminMyAttendanceRoute
   '/admin/my-inventory': typeof AdminMyInventoryRoute
   '/admin/my-reportees': typeof AdminMyReporteesRoute
@@ -1399,6 +1407,7 @@ export interface FileRoutesById {
   '/admin/lwf-manager': typeof AdminLwfManagerRoute
   '/admin/migration-utility': typeof AdminMigrationUtilityRoute
   '/admin/mis-manager': typeof AdminMisManagerRoute
+  '/admin/morning-brief': typeof AdminMorningBriefRoute
   '/admin/my-attendance': typeof AdminMyAttendanceRoute
   '/admin/my-inventory': typeof AdminMyInventoryRoute
   '/admin/my-reportees': typeof AdminMyReporteesRoute
@@ -1564,6 +1573,7 @@ export interface FileRouteTypes {
     | '/admin/lwf-manager'
     | '/admin/migration-utility'
     | '/admin/mis-manager'
+    | '/admin/morning-brief'
     | '/admin/my-attendance'
     | '/admin/my-inventory'
     | '/admin/my-reportees'
@@ -1724,6 +1734,7 @@ export interface FileRouteTypes {
     | '/admin/lwf-manager'
     | '/admin/migration-utility'
     | '/admin/mis-manager'
+    | '/admin/morning-brief'
     | '/admin/my-attendance'
     | '/admin/my-inventory'
     | '/admin/my-reportees'
@@ -1884,6 +1895,7 @@ export interface FileRouteTypes {
     | '/admin/lwf-manager'
     | '/admin/migration-utility'
     | '/admin/mis-manager'
+    | '/admin/morning-brief'
     | '/admin/my-attendance'
     | '/admin/my-inventory'
     | '/admin/my-reportees'
@@ -2392,6 +2404,13 @@ declare module '@tanstack/react-router' {
       path: '/mis-manager'
       fullPath: '/admin/mis-manager'
       preLoaderRoute: typeof AdminMisManagerRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/morning-brief': {
+      id: '/admin/morning-brief'
+      path: '/morning-brief'
+      fullPath: '/admin/morning-brief'
+      preLoaderRoute: typeof AdminMorningBriefRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/my-attendance': {
@@ -3401,6 +3420,7 @@ interface AdminRouteChildren {
   AdminLwfManagerRoute: typeof AdminLwfManagerRoute
   AdminMigrationUtilityRoute: typeof AdminMigrationUtilityRoute
   AdminMisManagerRoute: typeof AdminMisManagerRoute
+  AdminMorningBriefRoute: typeof AdminMorningBriefRoute
   AdminMyAttendanceRoute: typeof AdminMyAttendanceRoute
   AdminMyInventoryRoute: typeof AdminMyInventoryRoute
   AdminMyReporteesRoute: typeof AdminMyReporteesRoute
@@ -3489,6 +3509,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminLwfManagerRoute: AdminLwfManagerRoute,
   AdminMigrationUtilityRoute: AdminMigrationUtilityRoute,
   AdminMisManagerRoute: AdminMisManagerRoute,
+  AdminMorningBriefRoute: AdminMorningBriefRoute,
   AdminMyAttendanceRoute: AdminMyAttendanceRoute,
   AdminMyInventoryRoute: AdminMyInventoryRoute,
   AdminMyReporteesRoute: AdminMyReporteesRoute,

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { dutyShortfall, indiaToday, DUTY_SHORT_THRESHOLD } from "@/lib/duty-shortfall";
+import { shortDutySites, indiaToday, DUTY_SHORT_THRESHOLD } from "@/lib/duty-shortfall";
 
 export type DutyShortfallRow = {
   unit_id: string;
@@ -33,31 +33,7 @@ export function DutyShortfallCard({
 }) {
   const [showAll, setShowAll] = useState(false);
   const today = indiaToday();
-  const { short, checked, missing, unmarked } = useMemo(() => {
-    const list = rows
-      .filter((r) => !r.internal && r.totals_status === "ready")
-      .map((r) => ({
-        r,
-        s: dutyShortfall(
-          r.committed_duties,
-          r.billed_duties,
-          { start: r.period_start, end: r.period_end },
-          today,
-        ),
-      }))
-      .filter((x): x is { r: DutyShortfallRow; s: NonNullable<typeof x.s> } => !!x.s);
-    // A running period with nothing marked yet is "not marked", not a 100% shortfall.
-    const notMarked = list.filter((x) => x.s.unmarked);
-    const shortList = list
-      .filter((x) => x.s.short && !x.s.unmarked)
-      .sort((a, b) => (a.s.pct ?? 0) - (b.s.pct ?? 0));
-    return {
-      short: shortList,
-      checked: list.length,
-      missing: shortList.reduce((t, x) => t - x.s.gap, 0),
-      unmarked: notMarked.length,
-    };
-  }, [rows, today]);
+  const { short, checked, missing, unmarked } = useMemo(() => shortDutySites(rows, today), [rows, today]);
   const visible = showAll ? short : short.slice(0, 8);
 
   return (

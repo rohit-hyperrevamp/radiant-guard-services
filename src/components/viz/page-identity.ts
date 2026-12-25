@@ -22,6 +22,7 @@ export type SignatureViz =
 export type PageIdentity = { key: string; viz: SignatureViz };
 
 const RULES: Array<[RegExp, PageIdentity]> = [
+  [/^\/admin\/morning-brief/, { key: "tasks", viz: "ring" }],
   [/^\/admin\/my-attendance/, { key: "my-attendance", viz: "squares" }],
   [/^\/admin\/(attendance|staff-attendance|live-staff)/, { key: "attendance", viz: "dots" }],
   [/^\/admin\/(payroll|additions|deductions|employer-contributions)/, { key: "payroll", viz: "waves" }],

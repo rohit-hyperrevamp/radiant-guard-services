@@ -54,3 +54,40 @@ export function dutyShortfall(
 export function indiaToday(now = new Date()): string {
   return new Date(now.getTime() + 330 * 60000).toISOString().slice(0, 10);
 }
+
+export type DutySiteRow = {
+  internal: boolean;
+  totals_status: string;
+  committed_duties: number | null;
+  billed_duties: number | null;
+  period_start: string;
+  period_end: string;
+};
+
+/**
+ * Sites short on duty, worst first — the one list behind the dashboard card and the Morning brief.
+ * A running period with nothing marked yet is "not marked" (`unmarked`), not a 100% shortfall.
+ */
+export function shortDutySites<T extends DutySiteRow>(rows: readonly T[], today: string) {
+  const list = rows
+    .filter((r) => !r.internal && r.totals_status === "ready")
+    .map((r) => ({
+      r,
+      s: dutyShortfall(
+        r.committed_duties,
+        r.billed_duties,
+        { start: r.period_start, end: r.period_end },
+        today,
+      ),
+    }))
+    .filter((x): x is { r: T; s: DutyShortfall } => !!x.s);
+  const short = list
+    .filter((x) => x.s.short && !x.s.unmarked)
+    .sort((a, b) => (a.s.pct ?? 0) - (b.s.pct ?? 0));
+  return {
+    short,
+    checked: list.length,
+    missing: short.reduce((t, x) => t - x.s.gap, 0),
+    unmarked: list.filter((x) => x.s.unmarked).length,
+  };
+}
