@@ -12,7 +12,7 @@ import { logActivity } from "@/lib/activity-log";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { bonusFrequencyLabel, useBranches, useCustomers, useUnits, type Unit } from "@/lib/admin-data";
-import { UnitFormDialog } from "@/routes/admin.customers.unit-manager";
+import { UnitFormDialog } from "@/components/clients/UnitFormDialog";
 import { cn } from "@/lib/utils";
 import { Fact, FactGroup, RecordHeader, StatusPill } from "@/components/RecordFacts";
 import { ClientAgreementDetails } from "@/components/ClientAgreementDetails";

@@ -22,10 +22,12 @@ import {
 import { printProposal, proposalMailto, proposalTotal, proposalWhatsApp, type ProposalDoc } from "@/lib/crm-proposal";
 import { Field } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
-import { ResourceFormDialog, contractResourceToRow, mapContractResourceRow, settleSalaryLines, useAllowanceTypes, type ContractResource } from "@/routes/admin.contracts.client-contracts";
+import { ResourceFormDialog } from "@/components/contracts/ResourceFormDialog";
+import { contractResourceToRow, mapContractResourceRow, settleSalaryLines, type ContractResource } from "@/lib/contract-lines";
+import { useAllowanceTypes } from "@/lib/contract-masters";
 import { errorMessage, errorText } from "@/lib/form-copy";
 import { rowToUnit, unitToRow, type Unit, type UnitRow } from "@/lib/admin-data";
-import { UnitFormDialog } from "@/routes/admin.customers.unit-manager";
+import { UnitFormDialog } from "@/components/clients/UnitFormDialog";
 import { ContractOverview, approvalContractIds } from "@/components/sales/ContractOverview";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

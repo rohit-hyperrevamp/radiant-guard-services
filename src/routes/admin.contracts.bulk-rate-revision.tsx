@@ -15,12 +15,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { contractRoleBilling } from "@/lib/contract-rate-display";
 import { logActivity } from "@/lib/activity-log";
 import { confirmAction } from "@/components/ConfirmProvider";
-import {
-  ResourceFormDialog,
-  type BenefitItem,
-  type ContractResource,
-  type ResourceComponent,
-} from "@/routes/admin.contracts.client-contracts";
+import { ResourceFormDialog } from "@/components/contracts/ResourceFormDialog";
+import { type BenefitItem, type ContractResource, type ResourceComponent } from "@/lib/contract-lines";
 import { useSessionState } from "@/lib/use-session-state";
 
 export const Route = createFileRoute("/admin/contracts/bulk-rate-revision")({

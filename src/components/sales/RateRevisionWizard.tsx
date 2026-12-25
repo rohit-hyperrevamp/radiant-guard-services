@@ -38,10 +38,8 @@ import {
 } from "@/components/ui/dialog";
 import { GuidedForm, useGuidedFormCloseGuard } from "@/components/GuidedForm";
 import { ResourceRateRevisions } from "@/components/ResourceRateRevisions";
-import {
-  ResourceFormDialog,
-  mapContractResourceRow,
-} from "@/routes/admin.contracts.client-contracts";
+import { ResourceFormDialog } from "@/components/contracts/ResourceFormDialog";
+import { mapContractResourceRow } from "@/lib/contract-lines";
 import {
   compareTotals,
   defaultRevisionEmail,

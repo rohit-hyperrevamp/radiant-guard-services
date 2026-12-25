@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkIdenticalSalaryLines, settleSalaryLines, settleStepComponents, settleStepDeductions, settleStepEmployer } from "@/routes/admin.contracts.client-contracts";
+import { linkIdenticalSalaryLines, settleSalaryLines, settleStepComponents, settleStepDeductions, settleStepEmployer } from "@/lib/contract-lines";
 
 // The role editor works like a spreadsheet: change Basic and every line whose formula names it
 // (directly or through another formula line) shows its new amount — billing and salary alike.

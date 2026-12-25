@@ -70,7 +70,7 @@ function toNum(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export function fmtAmount(v: number | null) {
+function fmtAmount(v: number | null) {
   if (v === null) return "—";
   const lakhs = v / 100000;
   const label = Number.isInteger(lakhs) ? `${lakhs}L` : `${lakhs.toFixed(2)}L`;

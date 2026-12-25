@@ -23,7 +23,7 @@ const COHORTS: Array<{ key: CohortKey; label: string; policyMatch: string }> = [
 const GUARD_ROLES = new Set(["guard", "security_guard"]);
 const DIRECTOR_ROLES = new Set(["leadership", "vp_operations", "director"]);
 
-export function cohortForRole(roleKey: string | null | undefined): CohortKey {
+function cohortForRole(roleKey: string | null | undefined): CohortKey {
   const r = (roleKey ?? "").toLowerCase();
   if (GUARD_ROLES.has(r)) return "guard";
   if (DIRECTOR_ROLES.has(r)) return "director";

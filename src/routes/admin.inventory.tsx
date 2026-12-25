@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { PageHeader } from "@/components/PageHeader";
-import { InventoryOwnerDashboard } from "./admin.inventory.dashboard";
+import { InventoryOwnerDashboard } from "@/components/inventory/InventoryOwnerDashboard";
 import { FieldOfficerInventoryDashboard } from "@/components/FieldOfficerInventoryDashboard";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 

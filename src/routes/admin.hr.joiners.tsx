@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { EmployeesPage } from "./admin.employees";
+import { EmployeesPage } from "@/components/employees/EmployeesPage";
 
 type JoinersSearch = { rehire?: string; review?: string; edit?: string; add?: 1 };
 

@@ -67,7 +67,7 @@ import { useCountUp } from "@/hooks/useCountUp";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { CONTROL_CENTER_ROLES, ROLE_KEYS } from "@/lib/role-keys";
-import { InventoryOwnerDashboard } from "./admin.inventory.dashboard";
+import { InventoryOwnerDashboard } from "@/components/inventory/InventoryOwnerDashboard";
 import { dashboardCard, inr as inrWhole } from "@/lib/inventory-api";
 import { fmtINR } from "@/lib/payroll-calc";
 import { useIsMobile } from "@/hooks/use-mobile";

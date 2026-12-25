@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./__fixtures__/salary-esi-limit-cli3387.json";
 import reliever338 from "./__fixtures__/salary-esi-reliever-cli338.json";
-import { settleSalaryLines } from "@/routes/admin.contracts.client-contracts";
+import { settleSalaryLines } from "@/lib/contract-lines";
 import { computeWages, esiCeilingDecision } from "./payroll-calc";
 import { contractBillingTotals } from "./contract-rate-display";
 import { salaryLinesFromJson } from "./salary-structure";

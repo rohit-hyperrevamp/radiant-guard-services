@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { logActivity } from "@/lib/activity-log";
 import { confirmAction } from "@/components/ConfirmProvider";
-import type { BenefitItem, ContractResource, ResourceComponent } from "@/routes/admin.contracts.client-contracts";
+import type { BenefitItem, ContractResource, ResourceComponent } from "@/lib/contract-lines";
 import { salaryLinesFromJson, salaryLinesToJson } from "@/lib/salary-structure";
 import { ClosedMonthRateRequest } from "@/components/ClosedMonthRateRequest";
 import { fetchClosedInfo, type ClosedInfo } from "@/lib/rate-arrears";
