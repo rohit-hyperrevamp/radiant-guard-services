@@ -53,6 +53,7 @@ import {
   UserCheck,
   Moon,
   Sun,
+  Sunrise,
   Radio,
   TrendingUp,
 } from "lucide-react";
@@ -229,7 +230,7 @@ const controlCenterRadarChildren: LeafItem[] = [
 
 /** Sidebar categories — shared by the desktop sidebar and the phone "More" sheet. */
 const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
-  { label: "Menu", keys: ["dashboard", "tasks", "my-attendance", "my-inventory", "training"] },
+  { label: "Menu", keys: ["dashboard", "morning-brief", "tasks", "my-attendance", "my-inventory", "training"] },
   { label: "Operations", keys: ["inventory", "vehicles", "assets", "live-staff"] },
   { label: "HR", keys: ["employees", "recruitment", "attendance", "payroll"] },
   // Organizations live with Sales (owner 15-Dec): new organisations are created from a deal.
@@ -277,7 +278,7 @@ function AdminLayout() {
     );
   }, [user]);
   useTrackOnlinePresence(presenceUid);
-  const { can, canSub, canWidget, isLoading: permsLoading, isSuperAdmin: isRbacSuperAdmin, roleKey } = useCurrentPermissions();
+  const { can, canSub, canWidget, canWidgetGranted, isLoading: permsLoading, isSuperAdmin: isRbacSuperAdmin, roleKey } = useCurrentPermissions();
   // useAuth and RBAC hydrate in separate hook instances. Preserve the explicit
   // authenticated role during that hand-off so the route guard cannot issue a
   // one-way frontline redirect before RBAC catches up.
@@ -550,6 +551,7 @@ function AdminLayout() {
       
       { key: "tasks", label: "Tasks", icon: ListTodo, to: "/admin/tasks", activePrefixes: ["/admin/tasks"] },
       { key: "case-desk", label: "Case Desk", module: "legal_cases", icon: Scale, to: "/admin/cases", activePrefixes: ["/admin/cases"] },
+      { key: "morning-brief", label: "Morning Brief", module: "dashboard", icon: Sunrise, to: "/admin/morning-brief", activePrefixes: ["/admin/morning-brief"] },
       { key: "live-staff", label: "Staff Attendance", module: "dashboard", icon: Activity, to: "/admin/live-staff", activePrefixes: ["/admin/live-staff"] },
       { key: "my-attendance", label: "My Attendance", icon: CalendarClock, to: "/admin/my-attendance", activePrefixes: ["/admin/my-attendance"] },
       { key: "training", label: "Training", icon: GraduationCap, to: "/admin/my-training", activePrefixes: ["/admin/my-training"] },
@@ -658,6 +660,7 @@ function AdminLayout() {
         // the operations team (their scope is sites, visits and deployments).
         // Staff Attendance (live board of everyone) follows the "Live now" dashboard switch, so teams that
         // only need their own attendance (HR, Finance) do not get it — Access Control decides.
+        if (g.key === "morning-brief") return canWidgetGranted("morning_brief");
         if (g.key === "live-staff") return isSuperAdmin || canWidget("live_people");
         if (g.key === "compliance") {
           if (isFieldOfficer || (roleKey && OPERATIONS_ROLES.has(roleKey))) return false;
@@ -1171,7 +1174,7 @@ function TopModulePills({
   const active = groups.find(isGroupActive);
   // Module with pages → its pages as pills. Single-page entries (Dashboard, Tasks …) →
   // the personal "Menu" set as pills, like the reference's Dashboard · Analytics · Invoice row.
-  const MENU_KEYS = ["dashboard", "tasks", "my-attendance", "my-inventory", "training"];
+  const MENU_KEYS = ["dashboard", "morning-brief", "tasks", "my-attendance", "my-inventory", "training"];
   const menuPills = groups
     .filter((g) => MENU_KEYS.includes(g.key) && g.to && !g.children?.length)
     .map((g) => ({ to: g.to as string, label: g.label }));
