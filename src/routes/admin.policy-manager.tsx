@@ -1,4 +1,4 @@
-import { FormToggle } from "@/components/FormField";
+import { FormField, FormToggle } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -12,7 +12,6 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -526,41 +525,34 @@ function PolicyFormDialog({
           <DialogDescription>Policy details, validity and the master policy document.</DialogDescription>
         </DialogHeader>
         <div className="grid max-h-[65vh] gap-4 overflow-y-auto py-2 pr-1">
-          <div className="grid gap-2">
-            <Label>Policy name</Label>
+          <FormField label="Policy name">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Policy Staff" />
-          </div>
+          </FormField>
           <div className="grid gap-2 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label>Provider</Label>
+            <FormField label="Provider">
               <Input value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="e.g. The New India Assurance" />
-            </div>
-            <div className="grid gap-2">
-              <Label>Policy number</Label>
+            </FormField>
+            <FormField label="Policy number">
               <Input value={policyNumber} onChange={(e) => setPolicyNumber(e.target.value)} placeholder="215037/51/26/000084" />
-            </div>
+            </FormField>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label>Start date</Label>
+            <FormField label="Start date">
               <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-            </div>
-            <div className="grid gap-2">
-              <Label>End date</Label>
+            </FormField>
+            <FormField label="End date">
               <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-            </div>
+            </FormField>
           </div>
-          <div className="grid gap-2">
-            <Label>Description</Label>
+          <FormField label="Description">
             <Textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="e.g. Addition / Deletion in existing Policy"
               rows={3}
             />
-          </div>
-          <div className="grid gap-2">
-            <Label>Master policy document</Label>
+          </FormField>
+          <FormField label="Master policy document">
             <div className="flex items-center gap-3 rounded-lg border border-border px-3 py-2">
               <input
                 id="policy-doc"
@@ -595,7 +587,7 @@ function PolicyFormDialog({
                 <span className="text-xs text-muted-foreground">No document uploaded</span>
               )}
             </div>
-          </div>
+          </FormField>
           <div className="grid gap-2 sm:grid-cols-2">
             <AmountLakhField label="Sum assured" value={sumAssured} onChange={setSumAssured} />
             <AmountLakhField label="Additional cover" value={additionalCover} onChange={setAdditionalCover} />
@@ -668,8 +660,7 @@ function AmountLakhField({
   const display = value === null ? "" : String(value / factor);
 
   return (
-    <div className="grid gap-2">
-      <Label>{label}</Label>
+    <FormField label={label} hint={value === null ? "Not set" : `₹${value.toLocaleString("en-IN")}`}>
       <div className="flex gap-2">
         <Input
           type="number"
@@ -705,10 +696,7 @@ function AmountLakhField({
           </SelectContent>
         </Select>
       </div>
-      <p className="text-xs text-muted-foreground">
-        {value === null ? "Not set" : `₹${value.toLocaleString("en-IN")}`}
-      </p>
-    </div>
+    </FormField>
   );
 }
 

@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -22,7 +23,6 @@ import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
@@ -631,8 +631,7 @@ function LwfFormDialog({
           className="space-y-4"
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="lwf-state">State</Label>
+            <FormField label="State" htmlFor="lwf-state">
               <Input
                 id="lwf-state"
                 list="lwf-states-list"
@@ -646,9 +645,8 @@ function LwfFormDialog({
                   <option key={s} value={s} />
                 ))}
               </datalist>
-            </div>
-            <div className="space-y-2">
-              <Label>Frequency</Label>
+            </FormField>
+            <FormField label="Frequency">
               <Select
                 value={form.frequency}
                 onValueChange={(v) => set("frequency", v as Frequency)}
@@ -663,11 +661,10 @@ function LwfFormDialog({
                   <SelectItem value="yearly">Yearly</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </FormField>
           </div>
 
-          <div className="space-y-2">
-            <Label>Deduction months</Label>
+          <FormField label="Deduction months" hint="Select deduction months.">
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
               {MONTH_NAMES.map((name, idx) => {
                 const m = idx + 1;
@@ -688,14 +685,10 @@ function LwfFormDialog({
                 );
               })}
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              Select deduction months.
-            </p>
-          </div>
+          </FormField>
 
           <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-2">
-              <Label htmlFor="lwf-emp">Employee contribution (₹)</Label>
+            <FormField label="Employee contribution (₹)" htmlFor="lwf-emp">
               <Input
                 id="lwf-emp"
                 type="number"
@@ -703,9 +696,8 @@ function LwfFormDialog({
                 value={form.employeeContribution}
                 onChange={(e) => set("employeeContribution", e.target.value)}
               />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="lwf-emr">Employer contribution (₹)</Label>
+            </FormField>
+            <FormField label="Employer contribution (₹)" htmlFor="lwf-emr">
               <Input
                 id="lwf-emr"
                 type="number"
@@ -713,13 +705,12 @@ function LwfFormDialog({
                 value={form.employerContribution}
                 onChange={(e) => set("employerContribution", e.target.value)}
               />
-            </div>
-            <div className="space-y-2">
-              <Label>Total (₹)</Label>
+            </FormField>
+            <FormField label="Total (₹)">
               <div className="flex h-10 items-center rounded-md border border-border bg-secondary/30 px-3 font-mono font-semibold text-foreground">
                 ₹{total.toLocaleString("en-IN")}
               </div>
-            </div>
+            </FormField>
           </div>
 
           <div className="flex items-center justify-between rounded-lg border border-border bg-card p-3">
@@ -736,15 +727,14 @@ function LwfFormDialog({
             />
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="lwf-notes">Notes</Label>
+          <FormField label="Notes" htmlFor="lwf-notes">
             <Input
               id="lwf-notes"
               value={form.notes}
               onChange={(e) => set("notes", e.target.value)}
               placeholder="Optional notes / reference"
             />
-          </div>
+          </FormField>
 
           {error && <p className="text-xs font-medium text-destructive">{error}</p>}
 

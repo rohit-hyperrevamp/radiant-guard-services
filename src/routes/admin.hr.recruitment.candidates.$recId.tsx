@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,6 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { createNotification } from "@/lib/notifications";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -328,16 +328,16 @@ function ScheduleDialog({ candidate, roundNo, roundName, defaultInterviewer, onC
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Schedule round {roundNo}</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div className="space-y-1.5"><Label className="text-xs">Round name</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label className="text-xs">Date &amp; time *</Label><Input type="datetime-local" value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label className="text-xs">Mode</Label>
+          <FormField label="Round name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></FormField>
+          <FormField label="Date &amp; time" required><Input type="datetime-local" value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} /></FormField>
+          <FormField label="Mode">
             <Select value={f.mode} onValueChange={(v) => setF({ ...f, mode: v })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="in_person">In person</SelectItem><SelectItem value="phone">Phone</SelectItem><SelectItem value="video">Video</SelectItem></SelectContent>
             </Select>
-          </div>
-          <div className="space-y-1.5"><Label className="text-xs">{f.mode === "video" ? "Meeting link" : "Location"}</Label><Input value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label className="text-xs">Interviewer *</Label><EmployeePicker value={f.interviewer} onChange={(id) => setF({ ...f, interviewer: id })} /></div>
+          </FormField>
+          <FormField label={f.mode === "video" ? "Meeting link" : "Location"}><Input value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></FormField>
+          <FormField label="Interviewer" required><EmployeePicker value={f.interviewer} onChange={(id) => setF({ ...f, interviewer: id })} /></FormField>
         </div>
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={save}>{busy ? "Saving…" : "Schedule"}</Button></DialogFooter>
       </DialogContent>
@@ -375,9 +375,9 @@ function RescheduleDialog({ interview, candidate, onClose }: { interview: RecInt
         <DialogHeader><DialogTitle>Reschedule round {interview.round_no}</DialogTitle></DialogHeader>
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">Currently {fmtDateTime(interview.scheduled_at)}. The recruiter and interviewer will be notified.</p>
-          <div className="space-y-1.5"><Label>New date & time *</Label><Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></div>
-          <div className="space-y-1.5"><Label>Reason for reschedule *</Label><Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Client visit clashes with the slot" /></div>
-          <div className="space-y-1.5"><Label>Interviewer available on</Label><Input value={availability} onChange={(e) => setAvailability(e.target.value)} placeholder="e.g. Mon–Wed after 3 pm" /></div>
+          <FormField label="New date & time" required><Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></FormField>
+          <FormField label="Reason for reschedule" required><Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Client visit clashes with the slot" /></FormField>
+          <FormField label="Interviewer available on"><Input value={availability} onChange={(e) => setAvailability(e.target.value)} placeholder="e.g. Mon–Wed after 3 pm" /></FormField>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
@@ -404,7 +404,7 @@ function CloseDialog({ candidate, as, onClose }: { candidate: RecCandidate; as: 
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>{as === "rejected" ? "Reject candidate" : "Mark as withdrawn"}</DialogTitle></DialogHeader>
-        <div className="space-y-1.5"><Label className="text-xs">Reason *</Label><Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+        <FormField label="Reason" required><Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></FormField>
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button variant="destructive" onClick={save}>Confirm</Button></DialogFooter>
       </DialogContent>
     </Dialog>
@@ -450,21 +450,21 @@ function OfferDialog({ candidate, openingDefaults, masters, onClose }: { candida
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>Offer for {candidate.full_name}</DialogTitle></DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5"><Label className="text-xs">Monthly CTC (₹) *</Label><Input type="number" min={0} value={f.monthly_ctc} onChange={(e) => setF({ ...f, monthly_ctc: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label className="text-xs">Monthly gross (₹)</Label><Input type="number" min={0} value={f.monthly_gross} onChange={(e) => setF({ ...f, monthly_gross: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label className="text-xs">Date of joining *</Label><Input type="date" value={f.joining_date} onChange={(e) => setF({ ...f, joining_date: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label className="text-xs">App role</Label>
+          <FormField label="Monthly CTC (₹)" required><Input type="number" min={0} value={f.monthly_ctc} onChange={(e) => setF({ ...f, monthly_ctc: e.target.value })} /></FormField>
+          <FormField label="Monthly gross (₹)"><Input type="number" min={0} value={f.monthly_gross} onChange={(e) => setF({ ...f, monthly_gross: e.target.value })} /></FormField>
+          <FormField label="Date of joining" required><Input type="date" value={f.joining_date} onChange={(e) => setF({ ...f, joining_date: e.target.value })} /></FormField>
+          <FormField label="App role">
             <Select value={f.role_key || "none"} onValueChange={(v) => setF({ ...f, role_key: v === "none" ? "" : v })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="none">—</SelectItem>{(masters?.roles ?? []).filter((r) => r.key !== "super_admin").map((r) => <SelectItem key={r.key} value={r.key}>{r.name}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-          <div className="space-y-1.5"><Label className="text-xs">Designation *</Label>{sel("designation_id", masters?.designations ?? [])}</div>
-          <div className="space-y-1.5"><Label className="text-xs">Department *</Label>{sel("department_id", masters?.departments ?? [])}</div>
-          <div className="space-y-1.5"><Label className="text-xs">Branch</Label>{sel("branch_id", masters?.branches ?? [])}</div>
-          <div className="space-y-1.5"><Label className="text-xs">Reporting manager</Label><EmployeePicker value={f.reports_to} onChange={(id) => setF({ ...f, reports_to: id })} /></div>
-          <div className="space-y-1.5 sm:col-span-2"><Label className="text-xs">Home unit</Label><Input disabled value="Radiant Guards - Pune Office (non-billable)" /></div>
-          <div className="space-y-1.5 sm:col-span-2"><Label className="text-xs">Notes for HR Head</Label><Textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>
+          </FormField>
+          <FormField label="Designation" required>{sel("designation_id", masters?.designations ?? [])}</FormField>
+          <FormField label="Department" required>{sel("department_id", masters?.departments ?? [])}</FormField>
+          <FormField label="Branch">{sel("branch_id", masters?.branches ?? [])}</FormField>
+          <FormField label="Reporting manager"><EmployeePicker value={f.reports_to} onChange={(id) => setF({ ...f, reports_to: id })} /></FormField>
+          <FormField label="Home unit" className="sm:col-span-2"><Input disabled value="Radiant Guards - Pune Office (non-billable)" /></FormField>
+          <FormField label="Notes for HR Head" className="sm:col-span-2"><Textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>
         </div>
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={send}>{busy ? "Sending…" : "Send to HR Head"}</Button></DialogFooter>
       </DialogContent>

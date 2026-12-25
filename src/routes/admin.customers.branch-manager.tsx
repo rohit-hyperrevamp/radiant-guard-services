@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -390,8 +391,7 @@ function BranchFormDialog({
           className="modern-business-form"
         >
           <section className="modern-form-section grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="branch-code">Branch code</Label>
+            <FormField label="Branch code" htmlFor="branch-code">
               <Input
                 id="branch-code"
                 value={code}
@@ -403,9 +403,8 @@ function BranchFormDialog({
                 autoFocus
                 className="font-mono"
               />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="branch-state">State</Label>
+            </FormField>
+            <FormField label="State" htmlFor="branch-state">
               <Select
                 value={stateId}
                 onValueChange={(v) => {
@@ -430,7 +429,7 @@ function BranchFormDialog({
                   )}
                 </SelectContent>
               </Select>
-            </div>
+            </FormField>
           </section>
 
           <div className="modern-form-field">
@@ -445,14 +444,12 @@ function BranchFormDialog({
           </div>
 
           <section className="modern-form-section grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="branch-gstin">GSTIN</Label>
+            <FormField label="GSTIN" htmlFor="branch-gstin">
               <Input id="branch-gstin" value={gstin} maxLength={15} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="GST registration number" className="font-mono" />
-            </div>
-            <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="branch-gst-address">GST registered address</Label>
+            </FormField>
+            <FormField label="GST registered address" htmlFor="branch-gst-address" className="sm:col-span-2">
               <Textarea id="branch-gst-address" value={registeredAddress} onChange={(e) => setRegisteredAddress(e.target.value)} placeholder="Address shown on invoices" rows={3} />
-            </div>
+            </FormField>
           </section>
 
           <div className="rounded-xl border border-dashed border-border bg-secondary/40 p-3">

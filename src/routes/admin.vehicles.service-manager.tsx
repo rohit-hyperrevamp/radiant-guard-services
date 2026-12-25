@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,7 +12,6 @@ import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowAction
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -266,8 +266,7 @@ function AddServiceDialog({ vehicles, overview, onClose, onSaved }: {
           <DialogDescription>Saved records are kept forever as proof and cannot be deleted.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="grid gap-2 sm:col-span-2">
-            <Label>Vehicle *</Label>
+          <FormField label="Vehicle" required className="sm:col-span-2">
             <Select value={vehicleId} onValueChange={(v) => {
               setVehicleId(v);
               const ov = overview.get(v);
@@ -276,25 +275,24 @@ function AddServiceDialog({ vehicles, overview, onClose, onSaved }: {
               <SelectTrigger><SelectValue placeholder="Choose vehicle" /></SelectTrigger>
               <SelectContent>{vehicles.map((v) => <SelectItem key={v.id} value={v.id}>{vehicleLabel(v)}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-          <div className="grid gap-2"><Label>Service date *</Label><Input type="date" max={indiaToday()} value={date} onChange={(e) => setDate(e.target.value)} /></div>
-          <div className="grid gap-2">
-            <Label>Odometer km *</Label>
+          </FormField>
+          <FormField label="Service date" required><Input type="date" max={indiaToday()} value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
+          <FormField label="Odometer km" required>
             <Input inputMode="numeric" value={km} onChange={(e) => {
               setKm(e.target.value.replace(/\D/g, ""));
               const ov = overview.get(vehicleId);
               if (ov?.service_interval_km && e.target.value) setNextKm(String(Number(e.target.value.replace(/\D/g, "")) + ov.service_interval_km));
             }} />
             {latest != null && <p className={lower ? "text-xs text-warning" : "text-xs text-muted-foreground"}>{lower ? `Lower than the last reading (${latest.toLocaleString("en-IN")} km) — check the number.` : `Last reading ${latest.toLocaleString("en-IN")} km`}</p>}
-          </div>
-          <div className="grid gap-2 sm:col-span-2"><Label>Odometer photo * (proof)</Label><Input type="file" accept="image/*" capture="environment" onChange={(e) => setOdoPhoto(e.target.files?.[0] ?? null)} /></div>
-          <div className="grid gap-2"><Label>Workshop</Label><Input value={workshop} onChange={(e) => setWorkshop(e.target.value)} /></div>
-          <div className="grid gap-2"><Label>Cost (₹)</Label><Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></div>
-          <div className="grid gap-2 sm:col-span-2"><Label>Invoice photo (optional)</Label><Input type="file" accept="image/*,application/pdf" onChange={(e) => setInvoice(e.target.files?.[0] ?? null)} /></div>
-          <div className="grid gap-2 sm:col-span-2"><Label>Work done</Label><Textarea rows={2} value={workDone} onChange={(e) => setWorkDone(e.target.value)} placeholder="e.g. Oil change, brake pads" /></div>
-          <div className="grid gap-2"><Label>Next service at km</Label><Input inputMode="numeric" value={nextKm} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setNextKm(e.target.value.replace(/\D/g, ""))} /></div>
-          <div className="grid gap-2"><Label>Next service by date</Label><Input type="date" value={nextDate} onChange={(e) => setNextDate(e.target.value)} /></div>
-          <div className="grid gap-2 sm:col-span-2"><Label>Notes</Label><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+          </FormField>
+          <FormField label="Odometer photo * (proof)" className="sm:col-span-2"><Input type="file" accept="image/*" capture="environment" onChange={(e) => setOdoPhoto(e.target.files?.[0] ?? null)} /></FormField>
+          <FormField label="Workshop"><Input value={workshop} onChange={(e) => setWorkshop(e.target.value)} /></FormField>
+          <FormField label="Cost (₹)"><Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></FormField>
+          <FormField label="Invoice photo" optional className="sm:col-span-2"><Input type="file" accept="image/*,application/pdf" onChange={(e) => setInvoice(e.target.files?.[0] ?? null)} /></FormField>
+          <FormField label="Work done" className="sm:col-span-2"><Textarea rows={2} value={workDone} onChange={(e) => setWorkDone(e.target.value)} placeholder="e.g. Oil change, brake pads" /></FormField>
+          <FormField label="Next service at km"><Input inputMode="numeric" value={nextKm} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setNextKm(e.target.value.replace(/\D/g, ""))} /></FormField>
+          <FormField label="Next service by date"><Input type="date" value={nextDate} onChange={(e) => setNextDate(e.target.value)} /></FormField>
+          <FormField label="Notes" className="sm:col-span-2"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></FormField>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={save.isPending}>Cancel</Button>

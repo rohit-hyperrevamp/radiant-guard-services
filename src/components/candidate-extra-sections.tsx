@@ -1,9 +1,9 @@
+import { FormField } from "@/components/FormField";
 import { todayIST } from "@/lib/contract-renewals";
 import { Plus, Trash2 } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { SensitiveInput, SensitiveValue } from "@/components/SensitiveValue";
@@ -72,18 +72,6 @@ export function SectionHeader({ title, desc }: { title: string; desc?: string })
   );
 }
 
-export function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
-  return (
-    <div className="modern-form-field">
-      <Label className="font-medium text-foreground">
-        {label} {required && <span className="text-rose-500">*</span>}
-      </Label>
-      {children}
-    </div>
-  );
-}
-
-
 type SetSection = (k: string, v: any) => void;
 type SetField = (k: string, v: any) => void;
 
@@ -101,17 +89,17 @@ export function PhysicalSection({ form, setSection, set }: { form: any; setSecti
           ["Waist (in cm)", "waist"],
           ["Shoe (in cm)", "shoe"],
         ].map(([label, key]) => (
-          <Field key={key} label={label}>
+          <FormField key={key} label={label}>
             <Input
               type="number"
               value={ph[key] ?? ""}
               onChange={(e) => setSection("physical_health", { [key]: e.target.value })}
             />
-          </Field>
+          </FormField>
         ))}
       </div>
       <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
-        <Field label="Blood Group" required>
+        <FormField label="Blood Group" required>
           <Select
             value={ph.blood_group ?? ""}
             onValueChange={(v) => setSection("physical_health", { blood_group: v })}
@@ -121,7 +109,7 @@ export function PhysicalSection({ form, setSection, set }: { form: any; setSecti
               {BLOOD_GROUPS.map((bg) => <SelectItem key={bg} value={bg}>{bg}</SelectItem>)}
             </SelectContent>
           </Select>
-        </Field>
+        </FormField>
       </div>
       {set && (
         <div className="modern-form-toggle mt-6">
@@ -170,21 +158,21 @@ export function ComplianceSection({
     <div>
       <SectionHeader title="Compliance" desc="Statutory contributions applicable to the candidate" />
       <div className="space-y-3">
-        <Field label="Does the candidate have a UAN?" required>
+        <FormField label="Does the candidate have a UAN?" required>
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" variant={hasUan ? "default" : "outline"} onClick={() => setSection("compliance", { has_uan: true })}>Yes</Button>
             <Button type="button" variant={hasUan === false ? "default" : "outline"} onClick={() => setSection("compliance", { has_uan: false, uan: "", uan_missing_since: c.uan_missing_since || todayIST() })}>No</Button>
           </div>
-        </Field>
+        </FormField>
         {hasUan ? (
-          <Field label="UAN (Universal Account Number)" required>
+          <FormField label="UAN (Universal Account Number)" required>
             <SensitiveInput field="uan" subject={subject} value={c.uan ?? ""} inputProps={{ format: "uan" }}
               onChange={(v) => setSection("compliance", { uan: v, has_uan: true })} />
             <p className="mt-1 text-[11px] text-muted-foreground">
               12 digits and must start with 1.
               {c.uan && !/^1\d{11}$/.test(String(c.uan).trim()) ? <span className="ml-1 font-medium text-rose-500">Invalid UAN</span> : null}
             </p>
-          </Field>
+          </FormField>
         ) : (
           <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">UAN can be added later and is due within seven days of onboarding.</p>
         )}
@@ -193,7 +181,7 @@ export function ComplianceSection({
         {toggleRow("Employees' State Insurance (ESIC)", "Enable ESIC coverage", esic, (v) => setSection("compliance", { esic_enabled: v }))}
         {esic && (
           <div className="ml-3 space-y-3 border-l-2 border-primary/30 pl-4">
-            <Field label="ESIC Branch" required>
+            <FormField label="ESIC Branch" required>
               {branches.length === 0 ? (
                 <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
                   No ESIC branches found. Please add branches in{" "}
@@ -219,11 +207,11 @@ export function ComplianceSection({
                   </SelectContent>
                 </Select>
               )}
-            </Field>
-            <Field label="ESIC Number">
+            </FormField>
+            <FormField label="ESIC Number">
               <SensitiveInput field="esic_number" subject={subject} value={c.esic_number ?? ""} inputProps={{ format: "esic" }}
                 onChange={(v) => setSection("compliance", { esic_number: v })} />
-            </Field>
+            </FormField>
           </div>
         )}
         {toggleRow("Professional Tax (PT)", "Apply Professional Tax deduction", pt, (v) => setSection("compliance", { pt_enabled: v }))}
@@ -815,15 +803,15 @@ export function OtherSection({ form, setSection }: { form: any; setSection: SetS
     <div>
       <SectionHeader title="Other Info" desc="Additional candidate-related notes" />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Field label="Marital Anniversary"><Input type="date" value={o.anniversary ?? ""} onChange={(e) => setSection("other_info", { anniversary: e.target.value })} /></Field>
-        <Field label="Spouse Name"><Input value={o.spouse_name ?? ""} onChange={(e) => setSection("other_info", { spouse_name: e.target.value })} /></Field>
-        <Field label="Father's Name"><Input value={o.father_name ?? ""} onChange={(e) => setSection("other_info", { father_name: e.target.value })} /></Field>
-        <Field label="Mother's Name"><Input value={o.mother_name ?? ""} onChange={(e) => setSection("other_info", { mother_name: e.target.value })} /></Field>
-        <Field label="Vehicle Number"><Input value={o.vehicle_number ?? ""} onChange={(e) => setSection("other_info", { vehicle_number: e.target.value })} /></Field>
-        <Field label="Driving License"><Input value={o.driving_license ?? ""} onChange={(e) => setSection("other_info", { driving_license: e.target.value })} /></Field>
+        <FormField label="Marital Anniversary"><Input type="date" value={o.anniversary ?? ""} onChange={(e) => setSection("other_info", { anniversary: e.target.value })} /></FormField>
+        <FormField label="Spouse Name"><Input value={o.spouse_name ?? ""} onChange={(e) => setSection("other_info", { spouse_name: e.target.value })} /></FormField>
+        <FormField label="Father's Name"><Input value={o.father_name ?? ""} onChange={(e) => setSection("other_info", { father_name: e.target.value })} /></FormField>
+        <FormField label="Mother's Name"><Input value={o.mother_name ?? ""} onChange={(e) => setSection("other_info", { mother_name: e.target.value })} /></FormField>
+        <FormField label="Vehicle Number"><Input value={o.vehicle_number ?? ""} onChange={(e) => setSection("other_info", { vehicle_number: e.target.value })} /></FormField>
+        <FormField label="Driving License"><Input value={o.driving_license ?? ""} onChange={(e) => setSection("other_info", { driving_license: e.target.value })} /></FormField>
       </div>
       <div className="mt-4">
-        <Field label="Additional Notes"><Textarea rows={4} value={o.notes ?? ""} onChange={(e) => setSection("other_info", { notes: e.target.value })} /></Field>
+        <FormField label="Additional Notes"><Textarea rows={4} value={o.notes ?? ""} onChange={(e) => setSection("other_info", { notes: e.target.value })} /></FormField>
       </div>
     </div>
   );
@@ -863,7 +851,7 @@ export function ListSection({
             <div key={item.id ?? i} className="rounded-md border p-3">
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {fields.map((f) => (
-                  <Field key={f.key} label={f.label}>
+                  <FormField key={f.key} label={f.label}>
                     <Input
                       type={f.type ?? "text"}
                       value={item[f.key] ?? ""}
@@ -873,7 +861,7 @@ export function ListSection({
                         onChange(copy);
                       }}
                     />
-                  </Field>
+                  </FormField>
                 ))}
               </div>
               <div className="mt-2 text-right">
@@ -938,27 +926,27 @@ export function IdentificationSection({ form, set, setSection, hideWeapon = fals
           {proofs.map((p, i) => (
             <div key={p.id ?? i} className="rounded-md border p-3">
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <Field label="Document Type">
+                <FormField label="Document Type">
                   <Select value={p.type ?? ""} onValueChange={(v) => { const copy = [...proofs]; copy[i] = { ...copy[i], type: v }; set("identification_proofs", copy); }}>
                     <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
                     <SelectContent>
                       {ID_PROOF_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
                     </SelectContent>
                   </Select>
-                </Field>
-                <Field label="Document Number">
+                </FormField>
+                <FormField label="Document Number">
                   <Input value={p.number ?? ""} onChange={(e) => { const copy = [...proofs]; copy[i] = { ...copy[i], number: e.target.value }; set("identification_proofs", copy); }} />
-                </Field>
-                <Field label="Issued By">
+                </FormField>
+                <FormField label="Issued By">
                   <Input value={p.issued_by ?? ""} onChange={(e) => { const copy = [...proofs]; copy[i] = { ...copy[i], issued_by: e.target.value }; set("identification_proofs", copy); }} />
-                </Field>
-                <Field label="Valid Until">
+                </FormField>
+                <FormField label="Valid Until">
                   <Input type="date" value={p.valid_until ?? ""} onChange={(e) => { const copy = [...proofs]; copy[i] = { ...copy[i], valid_until: e.target.value }; set("identification_proofs", copy); }} />
-                </Field>
+                </FormField>
                 <div className="md:col-span-2">
-                  <Field label="File URL">
+                  <FormField label="File URL">
                     <Input value={p.url ?? ""} placeholder="https://..." onChange={(e) => { const copy = [...proofs]; copy[i] = { ...copy[i], url: e.target.value }; set("identification_proofs", copy); }} />
-                  </Field>
+                  </FormField>
                 </div>
               </div>
               <div className="mt-2 text-right">
@@ -982,10 +970,10 @@ export function IdentificationSection({ form, set, setSection, hideWeapon = fals
         </div>
         {weapon.has_weapon && (
           <div className="grid grid-cols-1 gap-3 rounded-md border p-3 md:grid-cols-3">
-            <Field label="UAN Number"><Input value={weapon.uan ?? ""} placeholder="Unique Arms Number" onChange={(e) => setSection("other_info", { weapon_license: { ...weapon, uan: e.target.value } })} /></Field>
-            <Field label="License Number"><Input value={weapon.number ?? ""} onChange={(e) => setSection("other_info", { weapon_license: { ...weapon, number: e.target.value } })} /></Field>
-            <Field label="Valid Until"><Input type="date" value={weapon.valid_until ?? ""} onChange={(e) => setSection("other_info", { weapon_license: { ...weapon, valid_until: e.target.value } })} /></Field>
-            <Field label="Valid Area"><Input placeholder="e.g. Delhi NCR" value={weapon.valid_area ?? ""} onChange={(e) => setSection("other_info", { weapon_license: { ...weapon, valid_area: e.target.value } })} /></Field>
+            <FormField label="UAN Number"><Input value={weapon.uan ?? ""} placeholder="Unique Arms Number" onChange={(e) => setSection("other_info", { weapon_license: { ...weapon, uan: e.target.value } })} /></FormField>
+            <FormField label="License Number"><Input value={weapon.number ?? ""} onChange={(e) => setSection("other_info", { weapon_license: { ...weapon, number: e.target.value } })} /></FormField>
+            <FormField label="Valid Until"><Input type="date" value={weapon.valid_until ?? ""} onChange={(e) => setSection("other_info", { weapon_license: { ...weapon, valid_until: e.target.value } })} /></FormField>
+            <FormField label="Valid Area"><Input placeholder="e.g. Delhi NCR" value={weapon.valid_area ?? ""} onChange={(e) => setSection("other_info", { weapon_license: { ...weapon, valid_area: e.target.value } })} /></FormField>
           </div>
         )}
       </div>

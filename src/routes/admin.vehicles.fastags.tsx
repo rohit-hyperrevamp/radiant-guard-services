@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
@@ -14,7 +15,6 @@ import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -482,49 +482,44 @@ function FastTagFormDialog({ open, onOpenChange, title, initial, vehicles, onSub
           <DialogDescription>FastTag account linked to a vehicle. The FastTag number is the vehicle's registration number.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-2 sm:grid-cols-2">
-          <div className="grid gap-2 sm:col-span-2">
-            <Label>Vehicle *</Label>
+          <FormField label="Vehicle" required className="sm:col-span-2">
             <Select value={vehicleId} onValueChange={setVehicleId}>
               <SelectTrigger><SelectValue placeholder="Select vehicle" /></SelectTrigger>
               <SelectContent>{vehicles.map((v) => <SelectItem key={v.id} value={v.id}>{v.vehicle_number}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-          <div className="grid gap-2 sm:col-span-2">
-            <Label>FastTag No. (auto = Vehicle Number)</Label>
+          </FormField>
+          <FormField label="FastTag No. (auto = Vehicle Number)" className="sm:col-span-2">
             <Input value={selectedVehicle?.vehicle_number ?? ""} readOnly disabled placeholder="Select a vehicle first" className="font-mono" />
-          </div>
-          <div className="grid gap-2">
-            <Label>Bank</Label>
+          </FormField>
+          <FormField label="Bank">
             <Select value={bankName} onValueChange={setBankName}>
               <SelectTrigger><SelectValue placeholder="Select bank" /></SelectTrigger>
               <SelectContent>{BANKS.map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-          <div className="grid gap-2"><Label>Wallet / Account Number</Label><Input value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} /></div>
-          <div className="grid gap-2"><Label>Balance (₹)</Label><Input type="number" step="0.01" value={balance} onChange={(e) => setBalance(e.target.value)} /></div>
-          <div className="grid gap-2"><Label>Issued Date</Label><Input type="date" value={issuedDate} onChange={(e) => setIssuedDate(e.target.value)} /></div>
-          <div className="grid gap-2"><Label>Expiry Date</Label><Input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} /></div>
-          <div className="grid gap-2">
-            <Label>Status</Label>
+          </FormField>
+          <FormField label="Wallet / Account Number"><Input value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} /></FormField>
+          <FormField label="Balance (₹)"><Input type="number" step="0.01" value={balance} onChange={(e) => setBalance(e.target.value)} /></FormField>
+          <FormField label="Issued Date"><Input type="date" value={issuedDate} onChange={(e) => setIssuedDate(e.target.value)} /></FormField>
+          <FormField label="Expiry Date"><Input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} /></FormField>
+          <FormField label="Status">
             <Select value={status} onValueChange={setStatus}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{STATUS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
+          </FormField>
 
           <div className="sm:col-span-2 mt-2 border-t border-border pt-3 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">FastTag Portal Login</div>
-          <div className="grid gap-2">
-            <Label>Login Type</Label>
+          <FormField label="Login Type">
             <Select value={loginType} onValueChange={setLoginType}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{LOGIN_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-          <div className="grid gap-2"><Label>Registered Email</Label><Input type="email" value={registeredEmail} onChange={(e) => setRegisteredEmail(e.target.value)} placeholder="name@company.com" /></div>
-          <div className="grid gap-2"><Label>Login ID</Label><Input value={loginId} onChange={(e) => setLoginId(e.target.value)} placeholder="Username / Customer ID" /></div>
-          <div className="grid gap-2"><Label>Password</Label><Input type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} autoComplete="new-password" /></div>
+          </FormField>
+          <FormField label="Registered Email"><Input type="email" value={registeredEmail} onChange={(e) => setRegisteredEmail(e.target.value)} placeholder="name@company.com" /></FormField>
+          <FormField label="Login ID"><Input value={loginId} onChange={(e) => setLoginId(e.target.value)} placeholder="Username / Customer ID" /></FormField>
+          <FormField label="Password"><Input type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} autoComplete="new-password" /></FormField>
 
-          <div className="grid gap-2 sm:col-span-2"><Label>Notes</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} /></div>
+          <FormField label="Notes" className="sm:col-span-2"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} /></FormField>
           <div className="modern-form-toggle sm:col-span-2">
             <div><div className="text-sm font-medium">Enabled</div></div>
             <Switch checked={enabled} onCheckedChange={setEnabled} />

@@ -1,4 +1,4 @@
-import { FormToggle } from "@/components/FormField";
+import { FormField, FormToggle } from "@/components/FormField";
 import { LongText } from "@/components/LongText";
 import { ScrollingText } from "@/components/ScrollingText";
 import { matchesSearch } from "@/lib/search-match";
@@ -18,7 +18,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SimpleFormulaEditor } from "@/components/formula/SimpleFormulaEditor";
 import { ApplyToContractsDialog, FormulaScopeDialog, type ScopeChoice } from "@/components/formula/MasterChangeDialogs";
@@ -800,14 +799,12 @@ function CostComponentDialog({
         </DialogHeader>
 
         <div className="grid gap-4 py-2">
-          <div className="grid gap-2">
-            <Label>Name</Label>
+          <FormField label="Name">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. EPF Employer Contribution" />
-          </div>
+          </FormField>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label>Calculation Type</Label>
+            <FormField label="Calculation Type">
               <Select value={calcType} onValueChange={(v) => setCalcType(v as "percentage" | "fixed")}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -815,18 +812,16 @@ function CostComponentDialog({
                   <SelectItem value="fixed">Amount typed on each contract (or per duty)</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label>State</Label>
+            </FormField>
+            <FormField label="State">
               <Select value={state} onValueChange={setState}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {stateOptions.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label>Employee / Employer</Label>
+            </FormField>
+            <FormField label="Employee / Employer">
               <Select value={party} onValueChange={(v) => setParty(v as PartyKind)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -835,25 +830,22 @@ function CostComponentDialog({
                   <SelectItem value="both">Both</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label>Sort Order</Label>
+            </FormField>
+            <FormField label="Sort Order">
               <Input type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
-            </div>
+            </FormField>
           </div>
 
           {calcType === "percentage" ? (
             <SimpleFormulaEditor key={initial?.id ?? "new"} value={formulaCfg} onChange={setFormulaCfg} payItems={baseLabels} />
           ) : (
             <div className="grid gap-3">
-              <div className="grid gap-2">
-                <Label>Fixed Amount (₹) — optional, can be entered later</Label>
+              <FormField label="Fixed Amount (₹)" optional hint="Can be entered later.">
                 <Input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Manual entry" />
-              </div>
+              </FormField>
 
               <div className="rounded-lg border border-border p-3 space-y-3">
-                <div className="grid gap-2">
-                  <Label>Fixed Amount Formula</Label>
+                <FormField label="Fixed Amount Formula" hint="Per-Duty divides the amount by your chosen day basis (e.g. amount ÷ 26 or ÷ days-in-month), then multiplies by the sum of the duty buckets you pick below.">
                   <Select value={fixedCalcMethod} onValueChange={(v) => setFixedCalcMethod(v as FixedCalcMethod)}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -861,14 +853,10 @@ function CostComponentDialog({
                       <SelectItem value="per_duty">Per-Duty Proration — amount ÷ divisor × selected duties</SelectItem>
                     </SelectContent>
                   </Select>
-                  <p className="text-[11px] text-muted-foreground">
-                    Per-Duty divides the amount by your chosen day basis (e.g. amount ÷ 26 or ÷ days-in-month), then multiplies by the sum of the duty buckets you pick below.
-                  </p>
-                </div>
+                </FormField>
 
                 {fixedCalcMethod === "per_duty" && (
-                  <div className="grid gap-2">
-                    <Label>Divisor (day basis)</Label>
+                  <FormField label="Divisor (day basis)">
                     <Select value={fixedDutyDivisor} onValueChange={(v) => setFixedDutyDivisor(v as FixedDutyDivisor)}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -877,12 +865,11 @@ function CostComponentDialog({
                         ))}
                       </SelectContent>
                     </Select>
-                  </div>
+                  </FormField>
                 )}
 
                 {fixedCalcMethod === "per_duty" && (
-                  <div className="grid gap-2">
-                    <Label>Duty Buckets in &quot;Total Duties&quot;</Label>
+                  <FormField label="Duty Buckets in &quot;Total Duties&quot;">
                     <div className="flex flex-wrap gap-2">
                       {FIXED_DUTY_BUCKETS.map((b) => {
                         const active = fixedDutyComponents.includes(b.value);
@@ -916,32 +903,26 @@ function CostComponentDialog({
                             .join(" + ")
                         : "P + PH + other paid days — nothing ticked counts every regular paid duty"})
                     </div>
-                  </div>
+                  </FormField>
                 )}
               </div>
             </div>
           )}
 
 
-          <div className="grid gap-2">
-            <Label>Description (optional)</Label>
+          <FormField label="Description" optional hint="Shown in the Description column. When empty, the system describes the formula automatically.">
             <Input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Leave blank to auto-generate from the formula"
             />
-            <p className="text-xs text-muted-foreground">
-              Shown in the Description column. When empty, the system describes the formula automatically.
-            </p>
-          </div>
+          </FormField>
 
-          <div className="grid gap-2">
-            <Label>Notes (optional)</Label>
+          <FormField label="Notes" optional>
             <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Internal note" />
-          </div>
+          </FormField>
 
-          <div className="grid gap-2">
-            <Label>Deduction Calculation Type</Label>
+          <FormField label="Deduction Calculation Type" hint="Applies only when this component is used as a deduction or employee/employer contribution.">
             <Select
               value={deductionCalcType}
               onValueChange={(v) => setDeductionCalcType(v as "earned_salary" | "fixed_amount")}
@@ -952,10 +933,7 @@ function CostComponentDialog({
                 <SelectItem value="fixed_amount">Fixed Amount — deduct full amount regardless of attendance</SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-[11px] text-muted-foreground">
-              Applies only when this component is used as a deduction or employee/employer contribution.
-            </p>
-          </div>
+          </FormField>
 
 
           {preview && (

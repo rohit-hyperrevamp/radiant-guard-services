@@ -1,5 +1,6 @@
 // "Payment from the client" on an invoice (final or arrears): record the money received with its proof;
 // once it covers the total the invoice shows "Paid — complete" (the loop from invoice to money is closed).
+import { FormField } from "@/components/FormField";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -7,7 +8,6 @@ import { CheckCircle2, CircleDollarSign, Loader2, Paperclip, Plus, Trash2 } from
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { openFileInViewer } from "@/components/FileViewer";
@@ -156,20 +156,19 @@ function RecordPaymentDialog({ finalInvoiceId, arrearsInvoiceId, invoiceNo, due,
         </DialogHeader>
         <div className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5"><Label htmlFor="pay-amt">Amount received *</Label><Input id="pay-amt" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
-            <div className="space-y-1.5"><Label htmlFor="pay-tds">TDS kept by client</Label><Input id="pay-tds" inputMode="decimal" value={tds} onChange={(e) => setTds(e.target.value)} /></div>
+            <FormField label="Amount received" required htmlFor="pay-amt"><Input id="pay-amt" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></FormField>
+            <FormField label="TDS kept by client" htmlFor="pay-tds"><Input id="pay-tds" inputMode="decimal" value={tds} onChange={(e) => setTds(e.target.value)} /></FormField>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5"><Label htmlFor="pay-on">Received on *</Label><Input id="pay-on" type="date" max={todayIst()} value={on} onChange={(e) => setOn(e.target.value)} /></div>
-            <div className="space-y-1.5"><Label htmlFor="pay-ref">UTR / cheque no.</Label><Input id="pay-ref" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="e.g. UTR 1234…" /></div>
+            <FormField label="Received on" required htmlFor="pay-on"><Input id="pay-on" type="date" max={todayIst()} value={on} onChange={(e) => setOn(e.target.value)} /></FormField>
+            <FormField label="UTR / cheque no." htmlFor="pay-ref"><Input id="pay-ref" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="e.g. UTR 1234…" /></FormField>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pay-proof">Payment proof *</Label>
+          <FormField label="Payment proof" required htmlFor="pay-proof">
             <label htmlFor="pay-proof" className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm hover:bg-muted/50">
               <Paperclip className="h-4 w-4" /> {file ? file.name : "Choose a PDF or photo"}
             </label>
             <input id="pay-proof" type="file" accept="application/pdf,image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          </div>
+          </FormField>
           {covers ? (
             <div className="flex items-center gap-2 rounded-lg bg-emerald-500/10 p-2 text-sm text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="h-4 w-4" /> This covers the invoice — it will show as Paid, complete.</div>
           ) : (
@@ -178,7 +177,7 @@ function RecordPaymentDialog({ finalInvoiceId, arrearsInvoiceId, invoiceNo, due,
               <span>Client will not pay the rest — close this invoice as fully paid</span>
             </label>
           )}
-          <div className="space-y-1.5"><Label htmlFor="pay-note">Note{!covers && closeShort ? " *" : ""}</Label><Input id="pay-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" /></div>
+          <FormField label="Note" required={!covers && closeShort} htmlFor="pay-note"><Input id="pay-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" /></FormField>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>

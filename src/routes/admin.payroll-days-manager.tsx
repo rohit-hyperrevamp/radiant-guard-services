@@ -1,4 +1,4 @@
-import { FormToggle } from "@/components/FormField";
+import { FormField, FormToggle } from "@/components/FormField";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -26,7 +26,6 @@ import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -721,23 +720,20 @@ function PayrollDayBaseFormDialog({
         </DialogHeader>
         <div className="-mx-6 grid flex-1 gap-4 overflow-y-auto px-6 py-2">
           <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-2">
-              <Label>Name *</Label>
+            <FormField label="Name" required>
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Fixed 26 Days" />
-            </div>
-            <div className="grid gap-2">
-              <Label>Code *</Label>
+            </FormField>
+            <FormField label="Code" required>
               <Input
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
                 placeholder="FIXED_26"
                 className="font-mono"
               />
-            </div>
+            </FormField>
           </div>
 
-          <div className="grid gap-2">
-            <Label>Calculation method *</Label>
+          <FormField label="Calculation method" required>
             <Select value={method} onValueChange={(v) => setMethod(v as Method)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -749,11 +745,10 @@ function PayrollDayBaseFormDialog({
                 <SelectItem value="actual_minus_days">Actual days minus a fixed count (e.g. Days Minus Four)</SelectItem>
               </SelectContent>
             </Select>
-          </div>
+          </FormField>
 
           {method === "actual_minus_days" && (
-            <div className="grid gap-2">
-              <Label>Days to subtract *</Label>
+            <FormField label="Days to subtract" required hint="Actual days of the period minus this number — 4 gives 27 / 26 / 25 / 24 for a 31 / 30 / 29 / 28-day period.">
               <Input
                 type="number"
                 min={1}
@@ -761,16 +756,11 @@ function PayrollDayBaseFormDialog({
                 value={fixedDays}
                 onChange={(e) => setFixedDays(e.target.value)}
               />
-              <p className="text-xs text-muted-foreground">
-                Actual days of the period minus this number — 4 gives 27 / 26 / 25 / 24 for a
-                31 / 30 / 29 / 28-day period.
-              </p>
-            </div>
+            </FormField>
           )}
 
           {method === "fixed_days" && (
-            <div className="grid gap-2">
-              <Label>Fixed days *</Label>
+            <FormField label="Fixed days" required hint="Salary will always be divided by this number (e.g. 26).">
               <Input
                 type="number"
                 min={1}
@@ -779,15 +769,11 @@ function PayrollDayBaseFormDialog({
                 value={fixedDays}
                 onChange={(e) => setFixedDays(e.target.value)}
               />
-              <p className="text-xs text-muted-foreground">
-                Salary will always be divided by this number (e.g. 26).
-              </p>
-            </div>
+            </FormField>
           )}
 
           {method === "actual_minus_weekly_off" && (
-            <div className="grid gap-2">
-              <Label>Weekly off day *</Label>
+            <FormField label="Weekly off day" required hint="Salary ÷ (actual days of month − occurrences of this weekday).">
               <Select value={weeklyOffDay} onValueChange={setWeeklyOffDay}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -796,15 +782,11 @@ function PayrollDayBaseFormDialog({
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">
-                Salary ÷ (actual days of month − occurrences of this weekday).
-              </p>
-            </div>
+            </FormField>
           )}
 
           {method === "custom_weekdays" && (
-            <div className="grid gap-2">
-              <Label>Working weekdays *</Label>
+            <FormField label="Working weekdays" required>
               <div className="flex flex-wrap gap-2">
                 {WEEKDAYS.map((d, idx) => {
                   const checked = includedWeekdays.includes(idx);
@@ -892,18 +874,17 @@ function PayrollDayBaseFormDialog({
                   </div>
                 );
               })()}
-            </div>
+            </FormField>
           )}
 
-          <div className="grid gap-2">
-            <Label>Description</Label>
+          <FormField label="Description">
             <Textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Optional notes shown next to this option in dropdowns."
               rows={2}
             />
-          </div>
+          </FormField>
 
           <div className="grid grid-cols-2 gap-3">
             <FormToggle label="Default" hint="Pre-selected in forms" checked={isDefault} onChange={setIsDefault} />

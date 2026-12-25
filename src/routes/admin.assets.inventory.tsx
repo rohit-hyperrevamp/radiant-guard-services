@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
@@ -545,16 +546,16 @@ function AssetInventoryPage() {
             <DialogDescription>Only the house number is required; add the rest when you have it.</DialogDescription>
           </DialogHeader>
           <form onSubmit={onSubmit} className="modern-form-section grid gap-4 sm:grid-cols-2">
-            <Field label="House number *">
+            <FormField label="House number" required>
               <Input value={form.house_number} onChange={(e) => setForm({ ...form, house_number: e.target.value })} required placeholder="e.g. A-101, Plot 12" />
-            </Field>
-            <Field label="Name / nickname">
+            </FormField>
+            <FormField label="Name / nickname">
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Riverside Villa" />
-            </Field>
-            <Field label="Owner">
+            </FormField>
+            <FormField label="Owner">
               <Input value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })} placeholder="Owning company or person" />
-            </Field>
-            <Field label="Type">
+            </FormField>
+            <FormField label="Type">
               <Select value={form.configuration || "Other"} onValueChange={(v) => setForm({ ...form, configuration: v })}>
                 <SelectTrigger>
                   <SelectValue />
@@ -567,45 +568,45 @@ function AssetInventoryPage() {
                   ))}
                 </SelectContent>
               </Select>
-            </Field>
-            <Field label="Carpet area (sqft)">
+            </FormField>
+            <FormField label="Carpet area (sqft)">
               <Input type="number" min={0} value={form.carpet_area_sqft ?? ""} onChange={(e) => setForm({ ...form, carpet_area_sqft: e.target.value ? Number(e.target.value) : null })} />
-            </Field>
-            <Field label="Property tax ID">
+            </FormField>
+            <FormField label="Property tax ID">
               <Input value={form.property_tax_id} onChange={(e) => setForm({ ...form, property_tax_id: e.target.value })} />
-            </Field>
-            <Field label="Address line 1" className="sm:col-span-2">
+            </FormField>
+            <FormField label="Address line 1" className="sm:col-span-2">
               <Input value={form.address1} onChange={(e) => setForm({ ...form, address1: e.target.value })} />
-            </Field>
-            <Field label="Address line 2" className="sm:col-span-2">
+            </FormField>
+            <FormField label="Address line 2" className="sm:col-span-2">
               <Input value={form.address2} onChange={(e) => setForm({ ...form, address2: e.target.value })} />
-            </Field>
-            <Field label="City">
+            </FormField>
+            <FormField label="City">
               <Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} list="asset-city-list" />
               <datalist id="asset-city-list">
                 {cities.map((c) => (
                   <option key={c} value={c} />
                 ))}
               </datalist>
-            </Field>
-            <Field label="State">
+            </FormField>
+            <FormField label="State">
               <Input value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />
-            </Field>
-            <Field label="Pincode">
+            </FormField>
+            <FormField label="Pincode">
               <Input inputMode="numeric" maxLength={6} value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value.replace(/\D/g, "") })} />
-            </Field>
-            <Field label="Purchase date">
+            </FormField>
+            <FormField label="Purchase date">
               <Input type="date" max={today} value={form.purchase_date ?? ""} onChange={(e) => setForm({ ...form, purchase_date: e.target.value || null })} />
-            </Field>
-            <Field label="Purchase value (₹)">
+            </FormField>
+            <FormField label="Purchase value (₹)">
               <Input type="number" min={0} value={form.purchase_value ?? ""} onChange={(e) => setForm({ ...form, purchase_value: e.target.value ? Number(e.target.value) : null })} />
-            </Field>
-            <Field label="Current value (₹)">
+            </FormField>
+            <FormField label="Current value (₹)">
               <Input type="number" min={0} value={form.current_value ?? ""} onChange={(e) => setForm({ ...form, current_value: e.target.value ? Number(e.target.value) : null })} />
-            </Field>
-            <Field label="Notes" className="sm:col-span-2">
+            </FormField>
+            <FormField label="Notes" className="sm:col-span-2">
               <Textarea rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-            </Field>
+            </FormField>
             <div className="flex items-center gap-3 sm:col-span-2">
               <Switch checked={form.enabled} onCheckedChange={(v) => setForm({ ...form, enabled: v })} id="property-enabled" />
               <Label htmlFor="property-enabled" className="text-sm">
@@ -819,11 +820,3 @@ function PropertyDetailDialog({
   );
 }
 
-function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
-  return (
-    <div className={`modern-form-field ${className ?? ""}`}>
-      <Label className="font-medium text-foreground">{label}</Label>
-      {children}
-    </div>
-  );
-}

@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { useMemo, useState } from "react";
@@ -504,16 +505,14 @@ function WorkflowManagerPage() {
           </DialogHeader>
           {draft && (
             <div className="space-y-3">
-              <div>
-                <Label className="text-xs">Step name</Label>
+              <FormField label="Step name">
                 <Input
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                   placeholder="Operations Manager review"
                 />
-              </div>
-              <div>
-                <Label className="text-xs">Approver roles (everyone with any of these roles)</Label>
+              </FormField>
+              <FormField label="Approver roles" hint="Everyone with any of these roles can approve.">
                 <div className="flex flex-wrap gap-1.5">
                   {roles.map((r) => {
                     const on = stepRoles(draft).includes(r.key);
@@ -529,9 +528,8 @@ function WorkflowManagerPage() {
                     );
                   })}
                 </div>
-              </div>
-              <div>
-                <Label className="text-xs">Or only these designations (optional — follows the position, not the person)</Label>
+              </FormField>
+              <FormField label="Or only these designations" optional hint="Follows the position, not the person.">
                 <div className="mb-2 flex flex-wrap gap-1">
                   {(draft.approver_designation_ids ?? []).map((id) => (
                     <Badge key={id} variant="secondary" className="cursor-pointer" onClick={() =>
@@ -552,9 +550,8 @@ function WorkflowManagerPage() {
                     ))}
                   </div>
                 )}
-              </div>
-              <div>
-                <Label className="text-xs">Department (optional — with designations: only that position in this department)</Label>
+              </FormField>
+              <FormField label="Department" optional hint="With designations: only that position in this department.">
                 <Select
                   value={draft.approver_department_id ?? "none"}
                   onValueChange={(v) => setDraft({ ...draft, approver_department_id: v === "none" ? null : v })}
@@ -565,9 +562,8 @@ function WorkflowManagerPage() {
                     {departments.map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
-              </div>
-              <div>
-                <Label className="text-xs">Or only these people (optional)</Label>
+              </FormField>
+              <FormField label="Or only these people" optional>
                 <div className="mb-2 flex flex-wrap gap-1">
                   {(draft.approver_candidate_ids ?? []).map((id) => (
                     <Badge key={id} variant="secondary" className="cursor-pointer" onClick={() =>
@@ -588,23 +584,21 @@ function WorkflowManagerPage() {
                     ))}
                   </div>
                 )}
-              </div>
-              <div>
-                <Label className="text-xs">Action label</Label>
+              </FormField>
+              <FormField label="Action label">
                 <Input
                   value={draft.action_label}
                   onChange={(e) => setDraft({ ...draft, action_label: e.target.value })}
                   placeholder="Approve"
                 />
-              </div>
-              <div>
-                <Label className="text-xs">Description</Label>
+              </FormField>
+              <FormField label="Description">
                 <Textarea
                   value={draft.description}
                   onChange={(e) => setDraft({ ...draft, description: e.target.value })}
                   rows={3}
                 />
-              </div>
+              </FormField>
               <div className="flex items-center gap-2">
                 <Switch
                   checked={draft.is_active}

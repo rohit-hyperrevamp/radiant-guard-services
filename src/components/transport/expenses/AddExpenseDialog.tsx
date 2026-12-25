@@ -1,5 +1,6 @@
 // Office "Add expense" form for Fuel & Expenses. Proof photos go to the private
 // transport-files bucket; the row stores the PATH (signed on view), never a URL.
+import { FormField } from "@/components/FormField";
 import { todayIST } from "@/lib/contract-renewals";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronsUpDown, MapPin, Upload, X, Wrench, Droplets, ParkingCircle, Receipt, FileText, Tag, Fuel } from "lucide-react";
@@ -333,8 +334,7 @@ export function AddExpenseDialog({
 
           {/* Category select shown only for non-fuel expenses */}
           {!isFuel && (
-            <div>
-              <Label>Category *</Label>
+            <FormField label="Category" required>
               <Select value={expenseType} onValueChange={setExpenseType}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select category" />
@@ -353,13 +353,12 @@ export function AddExpenseDialog({
                   })}
                 </SelectContent>
               </Select>
-            </div>
+            </FormField>
           )}
 
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label>Vehicle *</Label>
+            <FormField label="Vehicle" required>
               <Popover open={vehOpen} onOpenChange={setVehOpen}>
                 <PopoverTrigger asChild>
                   <Button
@@ -402,10 +401,9 @@ export function AddExpenseDialog({
                   </Command>
                 </PopoverContent>
               </Popover>
-            </div>
+            </FormField>
             {isFuel && (
-              <div>
-                <Label>Fuel Type</Label>
+              <FormField label="Fuel Type">
                 <Select value={fuelType} onValueChange={setFuelType}>
                   <SelectTrigger>
                     <SelectValue />
@@ -418,18 +416,15 @@ export function AddExpenseDialog({
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </FormField>
             )}
-            <div>
-              <Label>Date</Label>
+            <FormField label="Date">
               <Input type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} />
-            </div>
-            <div>
-              <Label>Time</Label>
+            </FormField>
+            <FormField label="Time">
               <Input type="time" value={entryTime} onChange={(e) => setEntryTime(e.target.value)} />
-            </div>
-            <div>
-              <Label>Odometer (km){isFuel ? " *" : ""}</Label>
+            </FormField>
+            <FormField label="Odometer (km)" required={isFuel}>
               <Input
                 type="number"
                 inputMode="numeric"
@@ -443,9 +438,8 @@ export function AddExpenseDialog({
                   Last recorded: {minOdo.toLocaleString()} km
                 </p>
               )}
-            </div>
-            <div>
-              <Label>Payment Mode</Label>
+            </FormField>
+            <FormField label="Payment Mode">
               <Select value={paymentMode} onValueChange={setPaymentMode}>
                 <SelectTrigger>
                   <SelectValue />
@@ -458,11 +452,10 @@ export function AddExpenseDialog({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </FormField>
             {isFuel && (
               <>
-                <div>
-                  <Label>Quantity ({fuelType === "CNG" ? "kg" : "L"})</Label>
+                <FormField label={`Quantity (${fuelType === "CNG" ? "kg" : "L"})`}>
                   <Input
                     type="number"
                     inputMode="decimal"
@@ -473,9 +466,8 @@ export function AddExpenseDialog({
                     }}
                     placeholder="0.00"
                   />
-                </div>
-                <div>
-                  <Label>Rate (₹ per unit)</Label>
+                </FormField>
+                <FormField label="Rate (₹ per unit)">
                   <Input
                     type="number"
                     inputMode="decimal"
@@ -486,7 +478,7 @@ export function AddExpenseDialog({
                     }}
                     placeholder="0.00"
                   />
-                </div>
+                </FormField>
               </>
             )}
             <div className={isFuel ? "sm:col-span-2" : ""}>
@@ -502,29 +494,24 @@ export function AddExpenseDialog({
           </div>
 
           {!isFuel && (
-            <div>
-              <Label>Description *</Label>
+            <FormField label="Description" required>
               <Input
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="e.g. Brake pad replacement, exterior wash"
               />
-            </div>
+            </FormField>
           )}
 
-          <div>
-            <Label>
-              Tags <span className="text-xs text-muted-foreground">(comma-separated)</span>
-            </Label>
+          <FormField label="Tags" hint="Separate with commas.">
             <Input
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
               placeholder="urgent, warranty, vendor-xyz"
             />
-          </div>
+          </FormField>
 
-          <div>
-            <Label>Location</Label>
+          <FormField label="Location">
             <div className="flex gap-2">
               <Input
                 value={locationText}
@@ -547,41 +534,35 @@ export function AddExpenseDialog({
                 </button>
               </div>
             )}
-          </div>
+          </FormField>
 
           {isFuel ? (
-            <div className="space-y-2">
-              <Label>
-                Photos{" "}
-                <span className="text-xs text-muted-foreground">
+            <FormField label={<>Photos{" "}<span className="text-xs text-muted-foreground">
                   (odometer, pump, receipt required · filling optional)
-                </span>
-              </Label>
+                </span></>}>
               <div className="grid gap-3 sm:grid-cols-4">
                 <FileTile label="Odometer *" file={odoFile} onChange={setOdoFile} />
                 <FileTile label="Pump / clients *" file={pumpFile} onChange={setPumpFile} />
                 <FileTile label="Receipt *" file={receiptFile} onChange={setReceiptFile} />
                 <FileTile label="Filling (optional)" file={fillingFile} onChange={setFillingFile} />
               </div>
-            </div>
+            </FormField>
           ) : (
-            <div>
-              <Label>Receipt photo (optional)</Label>
+            <FormField label="Receipt photo" optional>
               <div className="mt-1">
                 <FileTile label="Receipt / proof" file={receiptFile} onChange={setReceiptFile} />
               </div>
-            </div>
+            </FormField>
           )}
 
-          <div>
-            <Label>Notes</Label>
+          <FormField label="Notes">
             <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Optional remarks"
               rows={2}
             />
-          </div>
+          </FormField>
         </div>
 
         <DialogFooter>

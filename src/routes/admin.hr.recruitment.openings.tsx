@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,7 +11,6 @@ import { ScrollingText } from "@/components/ScrollingText";
 import { EmployeePicker } from "@/components/EmployeePicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -200,48 +200,48 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>{opening ? "Edit opening" : "New opening"}</DialogTitle></DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5 sm:col-span-2"><Label className="text-xs">Title <span aria-hidden="true" className="text-destructive">*</span></Label><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. HR Executive – Pune" /></div>
-          <div className="space-y-1.5"><Label className="text-xs">Designation</Label>{sel("designation_id", masters?.designations ?? [], "Select designation")}</div>
-          <div className="space-y-1.5"><Label className="text-xs">Department</Label>{sel("department_id", masters?.departments ?? [], "Select department")}</div>
-          <div className="space-y-1.5"><Label className="text-xs">Branch</Label>{sel("branch_id", masters?.branches ?? [], "Select branch")}</div>
-          <div className="space-y-1.5"><Label className="text-xs">Positions</Label><Input type="number" min={1} value={f.positions} onChange={(e) => setF({ ...f, positions: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label className="text-xs">Salary from (monthly ₹)</Label><Input type="number" min={0} value={f.salary_min} onChange={(e) => setF({ ...f, salary_min: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label className="text-xs">Salary to (monthly ₹)</Label><Input type="number" min={0} value={f.salary_max} onChange={(e) => setF({ ...f, salary_max: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label className="text-xs">Status</Label>
+          <FormField label="Title" required className="sm:col-span-2"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. HR Executive – Pune" /></FormField>
+          <FormField label="Designation">{sel("designation_id", masters?.designations ?? [], "Select designation")}</FormField>
+          <FormField label="Department">{sel("department_id", masters?.departments ?? [], "Select department")}</FormField>
+          <FormField label="Branch">{sel("branch_id", masters?.branches ?? [], "Select branch")}</FormField>
+          <FormField label="Positions"><Input type="number" min={1} value={f.positions} onChange={(e) => setF({ ...f, positions: e.target.value })} /></FormField>
+          <FormField label="Salary from (monthly ₹)"><Input type="number" min={0} value={f.salary_min} onChange={(e) => setF({ ...f, salary_min: e.target.value })} /></FormField>
+          <FormField label="Salary to (monthly ₹)"><Input type="number" min={0} value={f.salary_max} onChange={(e) => setF({ ...f, salary_max: e.target.value })} /></FormField>
+          <FormField label="Status">
             <Select value={f.status} onValueChange={(v) => setF({ ...f, status: v })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="open">Open</SelectItem><SelectItem value="on_hold">On hold</SelectItem><SelectItem value="closed">Closed</SelectItem></SelectContent>
             </Select>
-          </div>
-          <div className="space-y-1.5"><Label className="text-xs">Workforce</Label>
+          </FormField>
+          <FormField label="Workforce">
             <Select value={f.workforce_class} onValueChange={(v) => setF({ ...f, workforce_class: v as "blue_collar" | "white_collar" })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="blue_collar">Blue collar</SelectItem><SelectItem value="white_collar">White collar</SelectItem></SelectContent>
             </Select>
-          </div>
-          <div className="space-y-1.5"><Label className="text-xs">Billable or non-billable? *</Label>
+          </FormField>
+          <FormField label="Billable or non-billable?" required>
             <Select value={f.billing_class || undefined} onValueChange={(v) => setF({ ...f, billing_class: v as "billable" | "non_billable" })}>
               <SelectTrigger className={f.billing_class ? "" : "border-amber-400"}><SelectValue placeholder="Choose…" /></SelectTrigger>
               <SelectContent><SelectItem value="billable">Billable — works at a client site</SelectItem><SelectItem value="non_billable">Non-billable — internal Radiant staff</SelectItem></SelectContent>
             </Select>
-          </div>
-          <div className="space-y-1.5"><Label className="text-xs">Interview rounds</Label>
+          </FormField>
+          <FormField label="Interview rounds">
             <Select value={String(rounds.length)} onValueChange={(v) => setCount(Number(v))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{[1, 2, 3].map((n) => <SelectItem key={n} value={String(n)}>{n} round{n > 1 ? "s" : ""}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
+          </FormField>
           <div className="space-y-2 sm:col-span-2">
             {rounds.map((r, i) => (
               <div key={i} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-2">
-                <div className="space-y-1.5"><Label className="text-xs">Round {i + 1} name</Label>
-                  <Input value={r.name} onChange={(e) => setRounds(rounds.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} /></div>
-                <div className="space-y-1.5"><Label className="text-xs">Default interviewer</Label>
-                  <EmployeePicker value={r.default_interviewer_id} onChange={(id) => setRounds(rounds.map((x, j) => j === i ? { ...x, default_interviewer_id: id } : x))} /></div>
+                <FormField label={`Round ${i + 1} name`}>
+                  <Input value={r.name} onChange={(e) => setRounds(rounds.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} /></FormField>
+                <FormField label="Default interviewer">
+                  <EmployeePicker value={r.default_interviewer_id} onChange={(id) => setRounds(rounds.map((x, j) => j === i ? { ...x, default_interviewer_id: id } : x))} /></FormField>
               </div>
             ))}
           </div>
-          <div className="space-y-1.5 sm:col-span-2"><Label className="text-xs">Job description</Label><Textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></div>
+          <FormField label="Job description" className="sm:col-span-2"><Textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></FormField>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>

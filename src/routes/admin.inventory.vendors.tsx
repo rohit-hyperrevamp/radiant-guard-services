@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { rankBySearch } from "@/lib/search-match";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -387,23 +388,23 @@ function VendorFormDialog({ open, onOpenChange, title, initial, onSubmit }: { op
         <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>Vendor profile.</DialogDescription></DialogHeader>
         <div className="modern-form-section max-h-[60vh] overflow-y-auto">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-2"><Label>Name *</Label><Input value={p.name} onChange={(e) => set("name", e.target.value)} /></div>
-            <div className="grid gap-2"><Label>Contact Person</Label><Input value={p.contact_person} onChange={(e) => set("contact_person", e.target.value)} /></div>
-            <div className="grid gap-2"><Label>Phone</Label><Input format="mobile" value={p.phone} onChange={(e) => set("phone", e.target.value)} /></div>
-            <div className="grid gap-2"><Label>Email</Label><Input value={p.email} onChange={(e) => set("email", e.target.value)} /></div>
-            <div className="grid gap-2"><Label>GSTIN <span className="text-destructive">*</span></Label><Input format="gstin" value={p.gstin} onChange={(e) => {
+            <FormField label="Name" required><Input value={p.name} onChange={(e) => set("name", e.target.value)} /></FormField>
+            <FormField label="Contact Person"><Input value={p.contact_person} onChange={(e) => set("contact_person", e.target.value)} /></FormField>
+            <FormField label="Phone"><Input format="mobile" value={p.phone} onChange={(e) => set("phone", e.target.value)} /></FormField>
+            <FormField label="Email"><Input value={p.email} onChange={(e) => set("email", e.target.value)} /></FormField>
+            <FormField label="GSTIN" required><Input format="gstin" value={p.gstin} onChange={(e) => {
               const g = e.target.value.toUpperCase();
               set("gstin", g);
               // GSTIN starts with the state code — fill State when it is still empty.
               const st = gstinStateName(g);
               if (!p.state && st && INDIAN_STATES_AND_UTS.includes(st)) set("state", st);
-            }} placeholder="27ABCDE1234F1Z5" /></div>
-            <div className="grid gap-2"><Label>PAN <span className="text-destructive">*</span></Label><Input format="pan" value={p.pan} onChange={(e) => set("pan", e.target.value.toUpperCase())} placeholder="ABCDE1234F" /></div>
+            }} placeholder="27ABCDE1234F1Z5" /></FormField>
+            <FormField label="PAN" required><Input format="pan" value={p.pan} onChange={(e) => set("pan", e.target.value.toUpperCase())} placeholder="ABCDE1234F" /></FormField>
           </div>
-          <div className="grid gap-2"><Label>Address</Label><Input value={p.address1} onChange={(e) => set("address1", e.target.value)} /></div>
+          <FormField label="Address"><Input value={p.address1} onChange={(e) => set("address1", e.target.value)} /></FormField>
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="grid gap-2"><Label>City</Label><Input value={p.city} onChange={(e) => set("city", e.target.value)} /></div>
-            <div className="grid gap-2"><Label>State</Label>
+            <FormField label="City"><Input value={p.city} onChange={(e) => set("city", e.target.value)} /></FormField>
+            <FormField label="State">
               <Select value={p.state || undefined} onValueChange={(v) => set("state", v)}>
                 <SelectTrigger aria-label="State"><SelectValue placeholder="Pick state" /></SelectTrigger>
                 <SelectContent searchable searchPlaceholder="Search states…">
@@ -411,11 +412,11 @@ function VendorFormDialog({ open, onOpenChange, title, initial, onSubmit }: { op
                   {INDIAN_STATES_AND_UTS.map((st) => <SelectItem key={st} value={st}>{st}</SelectItem>)}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="grid gap-2"><Label>Pincode</Label><Input format="pincode" value={p.pincode} onChange={(e) => set("pincode", e.target.value)} /></div>
+            </FormField>
+            <FormField label="Pincode"><Input format="pincode" value={p.pincode} onChange={(e) => set("pincode", e.target.value)} /></FormField>
           </div>
           <PaymentTermsField value={p.payment_terms} onChange={(v) => set("payment_terms", v)} />
-          <div className="grid gap-2"><Label>Notes</Label><Textarea rows={2} value={p.notes} onChange={(e) => set("notes", e.target.value)} /></div>
+          <FormField label="Notes"><Textarea rows={2} value={p.notes} onChange={(e) => set("notes", e.target.value)} /></FormField>
           <div className="modern-form-toggle"><div className="text-sm font-medium">Enabled</div><Switch checked={p.enabled} onCheckedChange={(v) => set("enabled", v)} /></div>
         </div>
         <DialogFooter>
@@ -465,35 +466,32 @@ function PaymentTermsField({ value, onChange }: { value: string; onChange: (v: s
         </div>
       </div>
       {mode === "single" ? (
-        <div className="grid gap-1">
-          <Label className="text-xs text-muted-foreground">Net days</Label>
+        <FormField label="Net days">
           <Select value={from} onValueChange={(v) => apply("single", v, v)}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               {NET_DAY_OPTIONS.map((d) => <SelectItem key={d} value={d}>{d === "0" ? "Due on receipt" : `Net ${d}`}</SelectItem>)}
             </SelectContent>
           </Select>
-        </div>
+        </FormField>
       ) : (
         <div className="grid grid-cols-2 gap-2">
-          <div className="grid gap-1">
-            <Label className="text-xs text-muted-foreground">From (days)</Label>
+          <FormField label="From (days)">
             <Select value={from} onValueChange={(v) => apply("window", v, to)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 {NET_DAY_OPTIONS.filter((d) => d !== "0").map((d) => <SelectItem key={d} value={d}>Net {d}</SelectItem>)}
               </SelectContent>
             </Select>
-          </div>
-          <div className="grid gap-1">
-            <Label className="text-xs text-muted-foreground">To (days)</Label>
+          </FormField>
+          <FormField label="To (days)">
             <Select value={to} onValueChange={(v) => apply("window", from, v)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 {NET_DAY_OPTIONS.filter((d) => d !== "0" && Number(d) > Number(from)).map((d) => <SelectItem key={d} value={d}>Net {d}</SelectItem>)}
               </SelectContent>
             </Select>
-          </div>
+          </FormField>
         </div>
       )}
       <div className="text-[11px] text-muted-foreground">Stored as: <span className="font-mono text-foreground">{formatPaymentTerms(mode, from, to)}</span></div>

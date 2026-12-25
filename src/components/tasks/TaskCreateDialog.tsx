@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -28,26 +29,6 @@ const db = supabase as unknown as {
     a?: Record<string, unknown>,
   ) => Promise<{ data: unknown; error: { message: string } | null }>;
 };
-
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs font-medium text-muted-foreground">{label}</span>
-        {hint && <span className="text-[11px] text-muted-foreground">{hint}</span>}
-      </div>
-      {children}
-    </div>
-  );
-}
 
 export function TaskCreateDialog({
   departments,
@@ -133,22 +114,22 @@ export function TaskCreateDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-5">
-          <Field label="What needs to be done?">
+          <FormField label="What needs to be done?">
             <Input
               placeholder="e.g. Send October attendance of Andheri site"
               value={title}
               maxLength={200}
               onChange={(e) => setTitle(e.target.value)}
             />
-          </Field>
-          <Field label="Details" hint="optional">
+          </FormField>
+          <FormField label="Details" optional>
             <Textarea
               placeholder="Steps, links, who to contact…"
               rows={3}
               value={desc}
               onChange={(e) => setDesc(e.target.value)}
             />
-          </Field>
+          </FormField>
           <TaskRecipients
             departments={departments}
             departmentIds={departmentIds}
@@ -157,7 +138,7 @@ export function TaskCreateDialog({
             onEmployeesChange={setEmployeeIds}
           />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Complete by">
+            <FormField label="Complete by">
               <div className="grid grid-cols-[minmax(0,1fr)_8.75rem] gap-2">
                 <Input
                   type="date"
@@ -215,8 +196,8 @@ export function TaskCreateDialog({
               {pastDue && (
                 <p className="text-[11px] text-destructive">This time has already passed.</p>
               )}
-            </Field>
-            <Field label="Priority">
+            </FormField>
+            <FormField label="Priority">
               <div className="grid grid-cols-4 gap-1 rounded-full bg-secondary p-1" role="radiogroup" aria-label="Priority">
                 {PRIORITIES.map((p) => (
                   <button
@@ -239,10 +220,10 @@ export function TaskCreateDialog({
                   </button>
                 ))}
               </div>
-            </Field>
+            </FormField>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Labels" hint="optional">
+            <FormField label="Labels" optional>
               <LabelPicker
                 value={labels}
                 onChange={setLabels}
@@ -250,7 +231,7 @@ export function TaskCreateDialog({
                 me={me}
                 disabled={saving}
               />
-            </Field>
+            </FormField>
             <TaskPeoplePicker
               label="Keep informed (optional)"
               placeholder="Nobody else"
@@ -259,9 +240,9 @@ export function TaskCreateDialog({
               exclude={employeeIds}
             />
           </div>
-          <Field label="Files for the team" hint="optional">
+          <FormField label="Files for the team" optional>
             <TaskFilePicker value={files} onChange={setFiles} disabled={saving} />
-          </Field>
+          </FormField>
         </div>
         <DialogFooter className="gap-2">
           <Button variant="ghost" onClick={onClose} disabled={saving}>

@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -11,7 +12,6 @@ import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -237,8 +237,7 @@ function RolesManagerPage() {
           </DialogHeader>
           {editing && (
             <div className="space-y-4">
-              <div>
-                <Label>Role name</Label>
+              <FormField label="Role name">
                 <Input
                   value={editing.name}
                   onChange={(e) => {
@@ -248,9 +247,8 @@ function RolesManagerPage() {
                   }}
                   placeholder="e.g. Regional Manager"
                 />
-              </div>
-              <div>
-                <Label>Role key</Label>
+              </FormField>
+              <FormField label="Role key" hint="Used internally; cannot be changed after creation.">
                 <Input
                   value={editing.key}
                   onChange={(e) => setEditing({ ...editing, key: slugify(e.target.value) })}
@@ -258,24 +256,21 @@ function RolesManagerPage() {
                   className="font-mono"
                   placeholder="regional_manager"
                 />
-                <p className="mt-1 text-xs text-muted-foreground">Used internally; cannot be changed after creation.</p>
-              </div>
-              <div>
-                <Label>Description</Label>
+              </FormField>
+              <FormField label="Description">
                 <Textarea
                   value={editing.description}
                   onChange={(e) => setEditing({ ...editing, description: e.target.value })}
                   rows={3}
                 />
-              </div>
-              <div>
-                <Label>Sort order</Label>
+              </FormField>
+              <FormField label="Sort order">
                 <Input
                   type="number"
                   value={editing.sort_order}
                   onChange={(e) => setEditing({ ...editing, sort_order: Number(e.target.value) })}
                 />
-              </div>
+              </FormField>
             </div>
           )}
           <DialogFooter>

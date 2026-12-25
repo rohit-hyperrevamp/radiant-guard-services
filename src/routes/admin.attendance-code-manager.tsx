@@ -11,12 +11,11 @@ import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
-import { FormToggle } from "@/components/FormField";
+import { FormField, FormToggle } from "@/components/FormField";
 import { PageHeader } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -444,18 +443,15 @@ function CodeFormDialog({
         </DialogHeader>
         <div className="grid gap-4 py-2">
           <div className="grid grid-cols-3 gap-3">
-            <div className="grid gap-2">
-              <Label>Code</Label>
+            <FormField label="Code">
               <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="P" maxLength={6} />
-            </div>
-            <div className="col-span-2 grid gap-2">
-              <Label>Label</Label>
+            </FormField>
+            <FormField label="Label" className="col-span-2">
               <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Present" />
-            </div>
+            </FormField>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-2">
-              <Label>Colour</Label>
+            <FormField label="Colour">
               <div className="flex items-center gap-2">
                 <input
                   type="color"
@@ -465,14 +461,12 @@ function CodeFormDialog({
                 />
                 <Input value={color} onChange={(e) => setColor(e.target.value)} className="font-mono" />
               </div>
-            </div>
-            <div className="grid gap-2">
-              <Label>Sort order</Label>
+            </FormField>
+            <FormField label="Sort order">
               <Input type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
-            </div>
+            </FormField>
           </div>
-          <div className="grid gap-2">
-            <Label>Day value</Label>
+          <FormField label="Day value" hint="Fractional day this code contributes to payable days. Half-Day = 0.5, full day = 1, unpaid absence = 0.">
             <Input
               type="number"
               step="0.25"
@@ -482,14 +476,10 @@ function CodeFormDialog({
               onChange={(e) => setDayValue(e.target.value)}
               placeholder="1.0 (HD=0.5, WO/A=0)"
             />
-            <p className="text-xs text-muted-foreground">
-              Fractional day this code contributes to payable days. Half-Day = 0.5, full day = 1, unpaid absence = 0.
-            </p>
-          </div>
-          <div className="grid gap-2">
-            <Label>Description</Label>
+          </FormField>
+          <FormField label="Description">
             <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder="Optional description" />
-          </div>
+          </FormField>
           <div className="grid gap-2 rounded-lg border border-border p-3">
             <FormToggle label="Counts as present" hint="Adds to payable day count" checked={countsPresent} onChange={setCountsPresent} />
             <FormToggle label="Paid" hint="Day is paid in payroll" checked={isPaid} onChange={setIsPaid} />

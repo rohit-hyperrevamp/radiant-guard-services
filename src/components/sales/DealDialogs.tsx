@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 // Deal-page dialogs. Each one is a single step of the deal with one obvious button; every save is
@@ -20,7 +21,7 @@ import {
   type CrmLead, type CrmQuote, type CrmQuoteLine, type CrmRequirement, type RateStructure, type RateTemplate,
 } from "@/lib/crm";
 import { printProposal, proposalMailto, proposalTotal, proposalWhatsApp, type ProposalDoc } from "@/lib/crm-proposal";
-import { Field } from "@/components/sales/sales-ui";
+
 import { cn } from "@/lib/utils";
 import { ResourceFormDialog, contractResourceToRow, mapContractResourceRow, settleSalaryLines, useAllowanceTypes, type ContractResource } from "@/routes/admin.contracts.client-contracts";
 import { errorMessage, errorText } from "@/lib/form-copy";
@@ -137,25 +138,25 @@ export function ProposalEditorDialog({
                   )}
                 </div>
                 <div className="grid gap-2 sm:grid-cols-6">
-                  <Field label="Designation" className="sm:col-span-3">
+                  <FormField label="Designation" className="sm:col-span-3">
                     <Select value={l.designation_id || undefined} onValueChange={(v) => upd(l.key, { designation_id: v, structure: null, source_resource_id: null })}>
                       <SelectTrigger><SelectValue placeholder="Choose designation" /></SelectTrigger>
                       <SelectContent className="max-h-72">{(designations.data ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
                     </Select>
-                  </Field>
-                  <Field label="Site (if more than one)" className="sm:col-span-3"><Input value={l.site_name} placeholder="e.g. Main gate, Warehouse 2" onChange={(e) => upd(l.key, { site_name: e.target.value })} /></Field>
-                  <Field label="People"><Input inputMode="numeric" value={l.quantity} onChange={(e) => upd(l.key, { quantity: e.target.value.replace(/\D/g, "") })} /></Field>
-                  <Field label="Shift">
+                  </FormField>
+                  <FormField label="Site (if more than one)" className="sm:col-span-3"><Input value={l.site_name} placeholder="e.g. Main gate, Warehouse 2" onChange={(e) => upd(l.key, { site_name: e.target.value })} /></FormField>
+                  <FormField label="People"><Input inputMode="numeric" value={l.quantity} onChange={(e) => upd(l.key, { quantity: e.target.value.replace(/\D/g, "") })} /></FormField>
+                  <FormField label="Shift">
                     <Select value={l.shift_hours} onValueChange={(v) => upd(l.key, { shift_hours: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent><DutyHoursSelectItems current={l.shift_hours} /></SelectContent>
                     </Select>
-                  </Field>
+                  </FormField>
                   {/* One number for the client: the monthly price per person. Salary and the pay
                       breakdown are worked out later by the contracts team in the rate card. */}
-                  <Field label="Price per person / month (₹)" className="sm:col-span-4">
+                  <FormField label="Price per person / month (₹)" className="sm:col-span-4">
                     <Input inputMode="decimal" placeholder="What we charge the client for one person" value={l.billing_rate} disabled={fromCard} onChange={(e) => upd(l.key, { billing_rate: e.target.value.replace(/[^\d.]/g, "") })} />
-                  </Field>
+                  </FormField>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                   <Button type="button" size="sm" variant={built ? "outline" : "default"} className="h-8 rounded-full" onClick={() => setBuilding(l)}>
@@ -184,8 +185,8 @@ export function ProposalEditorDialog({
           })}
           <Button variant="outline" size="sm" onClick={() => setLines([...rows, blankLine(rows.at(-1)?.site_name ?? "")])}><Plus className="mr-1 h-4 w-4" /> Add line</Button>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Valid until (optional)"><Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></Field>
-            <Field label="Note on the proposal (optional)"><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+            <FormField label="Valid until" optional><Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></FormField>
+            <FormField label="Note on the proposal" optional><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></FormField>
           </div>
           <p className="text-xs text-muted-foreground">
             A structure built here (or a rate card copied from an existing contract) goes onto the new contract exactly as saved —
@@ -381,9 +382,9 @@ export function ClientAnswerDialog({ quote, onClose }: { quote: CrmQuote; onClos
             <XCircle className="mb-1 h-5 w-5 text-amber-600" /><div className="font-medium">Asked for changes</div>
           </button>
         </div>
-        <Field label={answer === "changes" ? "What do they want changed? (needed)" : "Note (optional)"}>
+        <FormField label={answer === "changes" ? "What do they want changed?" : "Note"} required={answer === "changes"} optional>
           <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
+        </FormField>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button data-no-confirm="true" onClick={() => save.mutate()} disabled={!answer || (answer === "changes" && !note.trim()) || save.isPending}>Save</Button>
@@ -553,20 +554,20 @@ export function ContractDraftDialog({
                 </div>
               ) : null}
               {orgMode === "existing" ? (
-                <Field label="Organisation *">
+                <FormField label="Organisation" required>
                   <Picker items={orgs.data ?? []} value={customerId} onChange={(id) => { pickOrg(id); }} placeholder={orgs.isLoading ? "Loading…" : "Search by name or ORG code"} />
-                </Field>
+                </FormField>
               ) : (
                 <div className="space-y-3">
                   <CodeBadge label="Organisation code" code={codes.data ? `ORG${codes.data.org_next}` : "ORG…"} />
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Organisation name *" className="sm:col-span-2"><Input value={org.name} onChange={(e) => setOrg({ ...org, name: e.target.value })} /></Field>
-                    <Field label="GSTIN"><Input value={org.gstin} onChange={(e) => setOrg({ ...org, gstin: e.target.value.toUpperCase() })} /></Field>
-                    <Field label="PAN"><Input value={org.pan} onChange={(e) => setOrg({ ...org, pan: e.target.value.toUpperCase() })} /></Field>
-                    <Field label="Billing address" className="sm:col-span-2"><Input value={org.address} onChange={(e) => setOrg({ ...org, address: e.target.value })} /></Field>
-                    <Field label="City"><Input value={org.city} onChange={(e) => setOrg({ ...org, city: e.target.value })} /></Field>
-                    <Field label="State"><Input value={org.state} onChange={(e) => setOrg({ ...org, state: e.target.value })} /></Field>
-                    <Field label="Pincode"><Input inputMode="numeric" value={org.pincode} onChange={(e) => setOrg({ ...org, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></Field>
+                    <FormField label="Organisation name" required className="sm:col-span-2"><Input value={org.name} onChange={(e) => setOrg({ ...org, name: e.target.value })} /></FormField>
+                    <FormField label="GSTIN"><Input value={org.gstin} onChange={(e) => setOrg({ ...org, gstin: e.target.value.toUpperCase() })} /></FormField>
+                    <FormField label="PAN"><Input value={org.pan} onChange={(e) => setOrg({ ...org, pan: e.target.value.toUpperCase() })} /></FormField>
+                    <FormField label="Billing address" className="sm:col-span-2"><Input value={org.address} onChange={(e) => setOrg({ ...org, address: e.target.value })} /></FormField>
+                    <FormField label="City"><Input value={org.city} onChange={(e) => setOrg({ ...org, city: e.target.value })} /></FormField>
+                    <FormField label="State"><Input value={org.state} onChange={(e) => setOrg({ ...org, state: e.target.value })} /></FormField>
+                    <FormField label="Pincode"><Input inputMode="numeric" value={org.pincode} onChange={(e) => setOrg({ ...org, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></FormField>
                   </div>
                 </div>
               )}
@@ -597,25 +598,25 @@ export function ContractDraftDialog({
                       </button>
                     </div>
                     {existing ? (
-                      <Field label="Site *">
+                      <FormField label="Site" required>
                         <Picker items={unitOpts} value={s.unit_id} onChange={(id) => updSite(i, { unit_id: id })} disabled={!customerId}
                           placeholder={customerId ? `Choose the site (${unitOpts.length} without a live contract)` : "Choose the organisation first"} />
-                      </Field>
+                      </FormField>
                     ) : (
                       <div className="space-y-3">
                         <CodeBadge label="Client code" code={siteCodes[i]} />
                         <div className="grid gap-3 sm:grid-cols-2">
-                          <Field label="Site name *" className="sm:col-span-2"><Input value={s.name} onChange={(e) => updSite(i, { name: e.target.value })} /></Field>
-                          <Field label="Site address" className="sm:col-span-2"><Input value={s.address} onChange={(e) => updSite(i, { address: e.target.value })} /></Field>
-                          <Field label="City"><Input value={s.city} onChange={(e) => updSite(i, { city: e.target.value })} /></Field>
-                          <Field label="State"><Input value={s.state} onChange={(e) => updSite(i, { state: e.target.value })} /></Field>
-                          <Field label="Pincode"><Input inputMode="numeric" value={s.pincode} onChange={(e) => updSite(i, { pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></Field>
-                          <Field label="Our branch">
+                          <FormField label="Site name" required className="sm:col-span-2"><Input value={s.name} onChange={(e) => updSite(i, { name: e.target.value })} /></FormField>
+                          <FormField label="Site address" className="sm:col-span-2"><Input value={s.address} onChange={(e) => updSite(i, { address: e.target.value })} /></FormField>
+                          <FormField label="City"><Input value={s.city} onChange={(e) => updSite(i, { city: e.target.value })} /></FormField>
+                          <FormField label="State"><Input value={s.state} onChange={(e) => updSite(i, { state: e.target.value })} /></FormField>
+                          <FormField label="Pincode"><Input inputMode="numeric" value={s.pincode} onChange={(e) => updSite(i, { pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></FormField>
+                          <FormField label="Our branch">
                             <Select value={s.branch_id || undefined} onValueChange={(v) => updSite(i, { branch_id: v })}>
                               <SelectTrigger><SelectValue placeholder="Choose branch" /></SelectTrigger>
                               <SelectContent>{(branches.data ?? []).map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent>
                             </Select>
-                          </Field>
+                          </FormField>
                         </div>
                       </div>
                     )}
@@ -627,17 +628,17 @@ export function ContractDraftDialog({
 
           {stepKey === "contract" ? (
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Agreement / contract start *"><Input type="date" value={c.start} onChange={(e) => setC({ ...c, start: e.target.value })} /></Field>
-              <Field label="Agreement / contract end"><Input type="date" value={c.end} onChange={(e) => setC({ ...c, end: e.target.value })} /></Field>
-              <Field label="Payroll window *"><OptSelect value={c.window} onChange={(v) => setC({ ...c, window: v })} opts={windows.data ?? []} placeholder="Choose" /></Field>
-              <Field label="GST">
+              <FormField label="Agreement / contract start" required><Input type="date" value={c.start} onChange={(e) => setC({ ...c, start: e.target.value })} /></FormField>
+              <FormField label="Agreement / contract end"><Input type="date" value={c.end} onChange={(e) => setC({ ...c, end: e.target.value })} /></FormField>
+              <FormField label="Payroll window" required><OptSelect value={c.window} onChange={(v) => setC({ ...c, window: v })} opts={windows.data ?? []} placeholder="Choose" /></FormField>
+              <FormField label="GST">
                 <Select value={c.gst} onValueChange={(v) => setC({ ...c, gst: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent><SelectItem value="csgst">CGST + SGST (same state)</SelectItem><SelectItem value="igst">IGST (other state)</SelectItem><SelectItem value="none">No GST</SelectItem></SelectContent>
                 </Select>
-              </Field>
-              <Field label="Billing type (optional)"><OptSelect value={c.billing} onChange={(v) => setC({ ...c, billing: v })} opts={billing.data ?? []} placeholder="Choose" /></Field>
-              <Field label="Service (optional)"><OptSelect value={c.service} onChange={(v) => setC({ ...c, service: v })} opts={services.data ?? []} placeholder="Choose" /></Field>
+              </FormField>
+              <FormField label="Billing type" optional><OptSelect value={c.billing} onChange={(v) => setC({ ...c, billing: v })} opts={billing.data ?? []} placeholder="Choose" /></FormField>
+              <FormField label="Service" optional><OptSelect value={c.service} onChange={(v) => setC({ ...c, service: v })} opts={services.data ?? []} placeholder="Choose" /></FormField>
               <p className="text-xs text-muted-foreground sm:col-span-2">Rates and designations come from the accepted proposal v{quote.version} — nothing to type again.</p>
             </div>
           ) : null}
@@ -723,7 +724,7 @@ export function SubmitDialog({ lead, onClose }: { lead: CrmLead; onClose: () => 
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md">
         <DialogHeader><DialogTitle>Send to leadership</DialogTitle><DialogDescription>They will see the accepted proposal and the contract draft.</DialogDescription></DialogHeader>
-        <Field label="Message (optional)"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything leadership should know" /></Field>
+        <FormField label="Message" optional><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything leadership should know" /></FormField>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={() => send.mutate()} disabled={send.isPending}><Send className="mr-1.5 h-4 w-4" /> Send</Button>

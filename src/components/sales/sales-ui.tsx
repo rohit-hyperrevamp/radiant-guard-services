@@ -1,11 +1,11 @@
 // Shared Sales & Marketing pieces: who am I, stages, owner picker, "log a call", lost, alerts.
+import { FormField } from "@/components/FormField";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -40,15 +40,6 @@ export function StageBadge({ stage, fallback }: { stage: CrmStage | undefined; f
     <span className={cn("inline-flex max-w-full truncate rounded-full px-2 py-0.5 text-xs font-medium", stageTone(stage))}>
       {stage?.label ?? fallback ?? "—"}
     </span>
-  );
-}
-
-export function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
-  return (
-    <div className={cn("min-w-0 space-y-1.5", className)}>
-      <Label className="text-xs text-muted-foreground">{label}</Label>
-      {children}
-    </div>
   );
 }
 
@@ -95,7 +86,7 @@ export function LogActivityDialog({ lead, open, onOpenChange }: { lead: Pick<Crm
           <DialogDescription>{lead.company_name}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
-          <Field label="What did you do?">
+          <FormField label="What did you do?">
             <div className="flex flex-wrap gap-1.5">
               {ACTIVITY_KINDS.map((k) => (
                 <button key={k.value} type="button" onClick={() => setKind(k.value)}
@@ -104,9 +95,9 @@ export function LogActivityDialog({ lead, open, onOpenChange }: { lead: Pick<Crm
                 </button>
               ))}
             </div>
-          </Field>
+          </FormField>
           {kind !== "note" && (
-            <Field label="How did it go?">
+            <FormField label="How did it go?">
               <div className="grid grid-cols-2 gap-1.5">
                 {OUTCOMES.map((x) => (
                   <button key={x.value} type="button" onClick={() => setOutcome(x.value)}
@@ -116,14 +107,14 @@ export function LogActivityDialog({ lead, open, onOpenChange }: { lead: Pick<Crm
                   </button>
                 ))}
               </div>
-            </Field>
+            </FormField>
           )}
-          <Field label={o?.needsNote ? "Why? (needed)" : kind === "note" ? "Note" : "Note (optional)"}>
+          <FormField label={o?.needsNote ? "Why?" : "Note"} required={!!o?.needsNote} optional={kind !== "note"}>
             <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did the client say?" />
-          </Field>
-          <Field label={o?.needsDate ? "Next call / meeting (needed)" : "Next follow-up (optional)"}>
+          </FormField>
+          <FormField label={o?.needsDate ? "Next call / meeting" : "Next follow-up"} required={!!o?.needsDate} optional>
             <Input type="datetime-local" value={next} min={localInput(new Date())} onChange={(e) => setNext(e.target.value)} />
-          </Field>
+          </FormField>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -149,13 +140,13 @@ export function LostDialog({ lead, open, onOpenChange }: { lead: Pick<CrmLead, "
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader><DialogTitle>Mark as lost</DialogTitle><DialogDescription>{lead.company_name}</DialogDescription></DialogHeader>
-        <Field label="Why was it lost?">
+        <FormField label="Why was it lost?">
           <Select value={reason || undefined} onValueChange={setReason}>
             <SelectTrigger><SelectValue placeholder="Choose a reason" /></SelectTrigger>
             <SelectContent>{(reasons.data ?? []).map((r) => <SelectItem key={r.id} value={r.label}>{r.label}</SelectItem>)}</SelectContent>
           </Select>
-        </Field>
-        <Field label="More detail (optional)"><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        </FormField>
+        <FormField label="More detail" optional><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button variant="destructive" disabled={!reason || save.isPending} onClick={() => save.mutate()}>Mark lost</Button>

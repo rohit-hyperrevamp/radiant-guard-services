@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Check, ChevronsUpDown, MapPin, Plus } from "lucide-react";
@@ -5,7 +6,6 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -94,15 +94,6 @@ export function Picker<T extends { id: string; code: string; name: string }>({
         </Command>
       </PopoverContent>
     </Popover>
-  );
-}
-
-function F({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
-  return (
-    <div className={cn("space-y-1.5", className)}>
-      <Label className="text-xs font-medium text-muted-foreground">{label}</Label>
-      {children}
-    </div>
   );
 }
 
@@ -198,13 +189,13 @@ export function useOrgUnitChain(initial?: Partial<OrgUnitValue> & { orgName?: st
           <Picker items={orgs} value={customerId} onChange={(id) => { setCustomerId(id); setUnitId(null); }} placeholder={orgsQ.isLoading ? "Loading…" : "Select organization"} />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
-            <F label="Organization name *" className="sm:col-span-2"><Input value={org.name} onChange={(e) => setOrg({ ...org, name: e.target.value })} /></F>
-            <F label="PAN"><Input value={org.pan} onChange={(e) => setOrg({ ...org, pan: e.target.value.toUpperCase() })} /></F>
-            <F label="GSTIN"><Input value={org.gst} onChange={(e) => setOrg({ ...org, gst: e.target.value.toUpperCase() })} /></F>
-            <F label="Billing address" className="sm:col-span-2"><Input value={org.address} onChange={(e) => setOrg({ ...org, address: e.target.value })} /></F>
-            <F label="City"><Input value={org.city} onChange={(e) => setOrg({ ...org, city: e.target.value })} /></F>
-            <F label="State"><Input value={org.state} onChange={(e) => setOrg({ ...org, state: e.target.value })} /></F>
-            <F label="Pincode"><Input value={org.pincode} inputMode="numeric" onChange={(e) => setOrg({ ...org, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></F>
+            <FormField label="Organization name" required className="sm:col-span-2"><Input value={org.name} onChange={(e) => setOrg({ ...org, name: e.target.value })} /></FormField>
+            <FormField label="PAN"><Input value={org.pan} onChange={(e) => setOrg({ ...org, pan: e.target.value.toUpperCase() })} /></FormField>
+            <FormField label="GSTIN"><Input value={org.gst} onChange={(e) => setOrg({ ...org, gst: e.target.value.toUpperCase() })} /></FormField>
+            <FormField label="Billing address" className="sm:col-span-2"><Input value={org.address} onChange={(e) => setOrg({ ...org, address: e.target.value })} /></FormField>
+            <FormField label="City"><Input value={org.city} onChange={(e) => setOrg({ ...org, city: e.target.value })} /></FormField>
+            <FormField label="State"><Input value={org.state} onChange={(e) => setOrg({ ...org, state: e.target.value })} /></FormField>
+            <FormField label="Pincode"><Input value={org.pincode} inputMode="numeric" onChange={(e) => setOrg({ ...org, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></FormField>
           </div>
         )}
       </section>
@@ -227,19 +218,19 @@ export function useOrgUnitChain(initial?: Partial<OrgUnitValue> & { orgName?: st
           </>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
-            <F label="Unit name *" className="sm:col-span-2"><Input value={unit.name} onChange={(e) => setUnit({ ...unit, name: e.target.value })} placeholder="e.g. Chakan Warehouse" /></F>
-            <F label="Site address" className="sm:col-span-2"><Input value={unit.address} onChange={(e) => setUnit({ ...unit, address: e.target.value })} /></F>
-            <F label="City"><Input value={unit.city} onChange={(e) => setUnit({ ...unit, city: e.target.value })} /></F>
-            <F label="State"><Input value={unit.state} onChange={(e) => setUnit({ ...unit, state: e.target.value })} /></F>
-            <F label="Pincode"><Input value={unit.pincode} inputMode="numeric" onChange={(e) => setUnit({ ...unit, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></F>
-            <F label="Branch">
+            <FormField label="Unit name" required className="sm:col-span-2"><Input value={unit.name} onChange={(e) => setUnit({ ...unit, name: e.target.value })} placeholder="e.g. Chakan Warehouse" /></FormField>
+            <FormField label="Site address" className="sm:col-span-2"><Input value={unit.address} onChange={(e) => setUnit({ ...unit, address: e.target.value })} /></FormField>
+            <FormField label="City"><Input value={unit.city} onChange={(e) => setUnit({ ...unit, city: e.target.value })} /></FormField>
+            <FormField label="State"><Input value={unit.state} onChange={(e) => setUnit({ ...unit, state: e.target.value })} /></FormField>
+            <FormField label="Pincode"><Input value={unit.pincode} inputMode="numeric" onChange={(e) => setUnit({ ...unit, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></FormField>
+            <FormField label="Branch">
               <Select value={unit.branchId || undefined} onValueChange={(v) => setUnit({ ...unit, branchId: v })}>
                 <SelectTrigger className="h-10"><SelectValue placeholder="Select branch" /></SelectTrigger>
                 <SelectContent>{(branchesQ.data ?? []).map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent>
               </Select>
-            </F>
-            <F label="Latitude"><Input value={unit.latitude} onChange={(e) => setUnit({ ...unit, latitude: e.target.value })} /></F>
-            <F label="Longitude"><Input value={unit.longitude} onChange={(e) => setUnit({ ...unit, longitude: e.target.value })} /></F>
+            </FormField>
+            <FormField label="Latitude"><Input value={unit.latitude} onChange={(e) => setUnit({ ...unit, latitude: e.target.value })} /></FormField>
+            <FormField label="Longitude"><Input value={unit.longitude} onChange={(e) => setUnit({ ...unit, longitude: e.target.value })} /></FormField>
             <div className="sm:col-span-2">
               <Button type="button" size="sm" variant="outline" onClick={captureGps}><MapPin className="mr-1.5 h-3.5 w-3.5" /> Use my current location</Button>
               <p className="mt-1 text-xs text-muted-foreground">The location is used for attendance geofencing at this site.</p>

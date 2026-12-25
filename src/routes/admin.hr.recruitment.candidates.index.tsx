@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { matchesSearch } from "@/lib/search-match";
 import { useDeferredValue, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -8,7 +9,6 @@ import { PageHeader, PageStat } from "@/components/PageHeader";
 import { ScrollingText } from "@/components/ScrollingText";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -205,29 +205,29 @@ function AddCandidateDialog({ open, onOpenChange, openings }: { open: boolean; o
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>Add candidate</DialogTitle></DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <F label="Full name *"><Input value={f.full_name} onChange={set("full_name")} /></F>
-          <F label="Applied for (opening) *">
+          <FormField label="Full name" required><Input value={f.full_name} onChange={set("full_name")} /></FormField>
+          <FormField label="Applied for (opening)" required>
             <Select value={f.opening_id} onValueChange={(v) => setF({ ...f, opening_id: v })}>
               <SelectTrigger><SelectValue placeholder={openings.length ? "Select opening" : "Create an opening first"} /></SelectTrigger>
               <SelectContent>{openings.filter((o) => o.status === "open").map((o) => <SelectItem key={o.id} value={o.id}>{o.title}</SelectItem>)}</SelectContent>
             </Select>
-          </F>
-          <F label="Mobile"><Input inputMode="numeric" maxLength={10} value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value.replace(/\D/g, "") })} /></F>
-          <F label="Email"><Input type="email" value={f.email} onChange={set("email")} /></F>
-          <F label="Current location"><Input value={f.current_location} onChange={set("current_location")} /></F>
-          <F label="Experience (years)"><Input type="number" min={0} value={f.experience_years} onChange={set("experience_years")} /></F>
-          <F label="Current CTC (monthly ₹)"><Input type="number" min={0} value={f.current_ctc} onChange={set("current_ctc")} /></F>
-          <F label="Expected CTC (monthly ₹)"><Input type="number" min={0} value={f.expected_ctc} onChange={set("expected_ctc")} /></F>
-          <F label="Notice period (days)"><Input type="number" min={0} value={f.notice_days} onChange={set("notice_days")} /></F>
-          <F label="Source">
+          </FormField>
+          <FormField label="Mobile"><Input inputMode="numeric" maxLength={10} value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value.replace(/\D/g, "") })} /></FormField>
+          <FormField label="Email"><Input type="email" value={f.email} onChange={set("email")} /></FormField>
+          <FormField label="Current location"><Input value={f.current_location} onChange={set("current_location")} /></FormField>
+          <FormField label="Experience (years)"><Input type="number" min={0} value={f.experience_years} onChange={set("experience_years")} /></FormField>
+          <FormField label="Current CTC (monthly ₹)"><Input type="number" min={0} value={f.current_ctc} onChange={set("current_ctc")} /></FormField>
+          <FormField label="Expected CTC (monthly ₹)"><Input type="number" min={0} value={f.expected_ctc} onChange={set("expected_ctc")} /></FormField>
+          <FormField label="Notice period (days)"><Input type="number" min={0} value={f.notice_days} onChange={set("notice_days")} /></FormField>
+          <FormField label="Source">
             <Select value={f.source} onValueChange={(v) => setF({ ...f, source: v })}>
               <SelectTrigger><SelectValue placeholder="Select source" /></SelectTrigger>
               <SelectContent>{SOURCES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
             </Select>
-          </F>
-          <F label="Referred by"><Input value={f.referred_by} onChange={set("referred_by")} /></F>
-          <F label="Resume (PDF/DOC/image)"><Input type="file" accept=".pdf,.doc,.docx,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></F>
-          <div className="sm:col-span-2"><F label="Notes"><Textarea rows={3} value={f.notes} onChange={set("notes")} /></F></div>
+          </FormField>
+          <FormField label="Referred by"><Input value={f.referred_by} onChange={set("referred_by")} /></FormField>
+          <FormField label="Resume (PDF/DOC/image)"><Input type="file" accept=".pdf,.doc,.docx,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></FormField>
+          <div className="sm:col-span-2"><FormField label="Notes"><Textarea rows={3} value={f.notes} onChange={set("notes")} /></FormField></div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -238,6 +238,3 @@ function AddCandidateDialog({ open, onOpenChange, openings }: { open: boolean; o
   );
 }
 
-function F({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="space-y-1.5"><Label className="text-xs">{label}</Label>{children}</div>;
-}

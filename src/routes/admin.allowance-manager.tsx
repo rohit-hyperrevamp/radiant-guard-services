@@ -1,4 +1,4 @@
-import { FormToggle } from "@/components/FormField";
+import { FormField, FormToggle } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -14,7 +14,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SimpleFormulaEditor } from "@/components/formula/SimpleFormulaEditor";
 import { ApplyToContractsDialog, FormulaScopeDialog, type ScopeChoice } from "@/components/formula/MasterChangeDialogs";
@@ -653,39 +652,34 @@ function AllowanceFormDialog({
           <DialogDescription>Used as an earning component in payroll.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-2">
-          <div className="grid gap-2">
-            <Label>Name</Label>
+          <FormField label="Name">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. HRA" />
-          </div>
-          <div className="grid gap-2">
-            <Label>Earning Type</Label>
+          </FormField>
+          <FormField label="Earning Type">
             <Input
               value={earningType}
               onChange={(e) => setEarningType(e.target.value)}
               placeholder="e.g. House Rent Allowance"
             />
-          </div>
+          </FormField>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label>Display Name</Label>
+            <FormField label="Display Name">
               <Input
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="HRA"
               />
-            </div>
-            <div className="grid gap-2">
-              <Label>Short Name</Label>
+            </FormField>
+            <FormField label="Short Name">
               <Input
                 value={shortName}
                 onChange={(e) => setShortName(e.target.value)}
                 placeholder="HRA"
               />
-            </div>
+            </FormField>
           </div>
 
-          <div className="grid gap-2">
-            <Label>How is this amount calculated?</Label>
+          <FormField label="How is this amount calculated?" hint="Pick &quot;Formula&quot; to compute this allowance from Basic, DA, Gross, or any custom expression — works for things like HRA = (Basic + DA) × 12%.">
             <Select value={mode} onValueChange={(v) => setMode(v as "manual" | "formula")}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -693,10 +687,7 @@ function AllowanceFormDialog({
                 <SelectItem value="formula">Worked out automatically (percentage or formula)</SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-[11px] text-muted-foreground">
-              Pick &quot;Formula&quot; to compute this allowance from Basic, DA, Gross, or any custom expression — works for things like HRA = (Basic + DA) × 12%.
-            </p>
-          </div>
+          </FormField>
 
           {mode === "formula" && (
             <SimpleFormulaEditor key={initial?.id ?? "new"} value={formulaCfg} onChange={setFormulaCfg} payItems={baseLabels ?? []} />
@@ -704,14 +695,11 @@ function AllowanceFormDialog({
 
           {mode === "manual" && (
             <div className="rounded-lg border border-border p-3 space-y-3">
-              <div className="grid gap-2">
-                <Label>Default Amount (₹) — optional</Label>
+              <FormField label="Default Amount (₹)" optional hint="Used only as a preview baseline below. The actual amount is entered per contract.">
                 <Input type="number" value={defaultAmount} onChange={(e) => setDefaultAmount(e.target.value)} placeholder="e.g. 12.50" />
-                <p className="text-[11px] text-muted-foreground">Used only as a preview baseline below. The actual amount is entered per contract.</p>
-              </div>
+              </FormField>
 
-              <div className="grid gap-2">
-                <Label>Fixed Amount Formula</Label>
+              <FormField label="Fixed Amount Formula" hint="Per-Duty divides the amount by your chosen day basis (e.g. amount ÷ 26 or ÷ days-in-month), then multiplies by the sum of the duty buckets you pick below. Use this for LWF, bonus, ex-gratia and similar items that prorate by attendance.">
                 <Select value={fixedCalcMethod} onValueChange={(v) => setFixedCalcMethod(v as FixedCalcMethod)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -719,15 +707,11 @@ function AllowanceFormDialog({
                     <SelectItem value="per_duty">Per-Duty Proration — amount ÷ divisor × selected duties</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-[11px] text-muted-foreground">
-                  Per-Duty divides the amount by your chosen day basis (e.g. amount ÷ 26 or ÷ days-in-month), then multiplies by the sum of the duty buckets you pick below. Use this for LWF, bonus, ex-gratia and similar items that prorate by attendance.
-                </p>
-              </div>
+              </FormField>
 
               {fixedCalcMethod === "per_duty" && (
                 <>
-                  <div className="grid gap-2">
-                    <Label>Divisor (day basis)</Label>
+                  <FormField label="Divisor (day basis)">
                     <Select value={fixedDutyDivisor} onValueChange={(v) => setFixedDutyDivisor(v as FixedDutyDivisor)}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -736,9 +720,8 @@ function AllowanceFormDialog({
                         ))}
                       </SelectContent>
                     </Select>
-                  </div>
-                  <div className="grid gap-2">
-                    <Label>Duty Buckets in &quot;Total Duties&quot;</Label>
+                  </FormField>
+                  <FormField label="Duty Buckets in &quot;Total Duties&quot;">
                     <div className="flex flex-wrap gap-2">
                       {FIXED_DUTY_BUCKETS.map((b) => {
                         const active = fixedDutyComponents.includes(b.value);
@@ -772,7 +755,7 @@ function AllowanceFormDialog({
                             .join(" + ")
                         : "select duties"})
                     </div>
-                  </div>
+                  </FormField>
                 </>
               )}
             </div>
