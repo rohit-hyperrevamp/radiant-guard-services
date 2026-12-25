@@ -1,12 +1,15 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { CalendarX2, ClipboardCheck, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { AssignDutyDialog, type AssignDutyPrefill } from "@/components/duty/AssignDutyDialog";
+import { FreePeople } from "@/components/duty/FreePeople";
 import { cn } from "@/lib/utils";
 import { istTimeLabel } from "@/lib/workday";
+import { todayIST } from "@/lib/duty-assignments";
 import { ABSENCES_KEY, fetchAbsences, handleAbsence, type AbsenceRow } from "@/lib/shift-start";
 
 const OUTCOME: Record<NonNullable<AbsenceRow["outcome"]>, string> = { working: "Asked to work", leave: "Leave", absent: "Absent" };
@@ -34,6 +37,7 @@ export function AbsencesCard({ whenAsked = false }: { whenAsked?: boolean }) {
     },
     onError: (e: Error) => toast.error(e.message),
   });
+  const [cover, setCover] = useState<AssignDutyPrefill | null>(null);
   const rows = q.data ?? [];
   if (!rows.length || (whenAsked && !search.absences)) return null;
   return (
@@ -65,9 +69,18 @@ export function AbsencesCard({ whenAsked = false }: { whenAsked?: boolean }) {
                 </Button>
               )}
             </div>
+            {r.unit_id && r.outcome !== "working" && r.notice_date >= todayIST() && (
+              <FreePeople
+                unitId={r.unit_id}
+                from={r.notice_date}
+                leaveOut={r.candidate_id}
+                onPick={(p) => setCover({ person: p, site: { unit_id: r.unit_id!, code: r.unit_code, name: r.unit_name, org: null }, from: r.notice_date })}
+              />
+            )}
           </li>
         ))}
       </ul>
+      <AssignDutyDialog open={!!cover} prefill={cover} onOpenChange={(o) => { if (!o) setCover(null); }} />
     </div>
   );
 }
