@@ -19,6 +19,7 @@ import {
   Workflow,
   TrendingUp,
   Receipt,
+  PencilLine,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -40,6 +41,7 @@ const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   hire_request: UserPlus,
   rate_revision: TrendingUp,
   arrears: Receipt,
+  contract_edit: PencilLine,
   notification: Bell,
 };
 

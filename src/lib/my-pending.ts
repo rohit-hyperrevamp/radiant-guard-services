@@ -20,6 +20,7 @@ export type MyPendingKind =
   | "travel"
   | "rate_revision"
   | "arrears"
+  | "contract_edit"
   | "notification";
 
 export type MyPendingSeverity = "high" | "normal" | "low";
@@ -61,6 +62,7 @@ export const MY_PENDING_GROUPS: { kind: string; label: string }[] = [
   { kind: "task", label: "Tasks" },
   { kind: "sales", label: "Sales" },
   { kind: "rate_revision", label: "Rate revisions" },
+  { kind: "contract_edit", label: "Contracts you may edit" },
   { kind: "arrears", label: "Arrears to settle" },
   { kind: "transport", label: "Transport claims" },
   { kind: "travel", label: "Travel claims" },
