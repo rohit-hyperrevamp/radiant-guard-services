@@ -340,6 +340,21 @@ function callNames(n: Node, out: Set<string>) {
   else if (n.type === "unary") callNames(n.arg, out);
 }
 
+/** How many values each function needs: [least, most]. */
+const ARG_COUNT: Record<string, [number, number]> = { min: [1, Infinity], max: [1, Infinity], round: [1, 2], floor: [1, 1], ceil: [1, 1], if: [2, 3] };
+
+/** First function written with too few or too many values, e.g. min() or floor(1, 2). */
+function wrongArgs(n: Node): string | null {
+  if (n.type === "bin") return wrongArgs(n.left) ?? wrongArgs(n.right);
+  if (n.type === "unary") return wrongArgs(n.arg);
+  if (n.type !== "call") return null;
+  const [least, most] = ARG_COUNT[n.name] ?? [0, Infinity];
+  if (n.args.length < least) return `"${n.name}" needs ${least === 1 ? "a value" : `${least} values`} inside its brackets`;
+  if (n.args.length > most) return `"${n.name}" takes ${most === 1 ? "only one value" : `at most ${most} values`}`;
+  for (const a of n.args) { const w = wrongArgs(a); if (w) return w; }
+  return null;
+}
+
 export function validateExpression(expr: string): { ok: true } | { ok: false; error: string } {
   try {
     const ast = new Parser(tokenize(expr)).parse();
@@ -347,6 +362,10 @@ export function validateExpression(expr: string): { ok: true } | { ok: false; er
     callNames(ast, names);
     const bad = [...names].filter((n) => !FUNCTION_SET.has(n));
     if (bad.length) return { ok: false, error: `Unknown function ${bad.map((b) => `"${b}"`).join(", ")} — use min, max, round, floor, ceil or if` };
+    const args = wrongArgs(ast);
+    if (args) return { ok: false, error: args };
+    const number = /\d*\.\d*\.[\d.]*/.exec(expr);
+    if (number) return { ok: false, error: `"${number[0]}" is not a number` };
     return { ok: true };
   }
   catch (e) { return { ok: false, error: errorText(e, "Invalid expression") }; }

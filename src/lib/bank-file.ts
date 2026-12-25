@@ -63,7 +63,7 @@ export function blockedReason(p: BankPerson): string | null {
   if (!(p.net_pay > 0)) return "Nothing to pay (net pay is zero or less)";
   if (!p.account_number && !p.ifsc) return "No bank details";
   if (!p.account_number) return "No bank account number";
-  if (!/^[0-9A-Za-z]{6,20}$/.test(p.account_number)) return "Bank account number looks wrong";
+  if (!/^[0-9A-Za-z]{6,20}$/.test(p.account_number) || /^0+$/.test(p.account_number)) return "Bank account number looks wrong";
   if (!p.ifsc) return "No IFSC";
   if (!IFSC_RE.test(p.ifsc)) return "IFSC looks wrong";
   return null;

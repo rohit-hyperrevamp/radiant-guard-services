@@ -650,8 +650,18 @@ function PayrollUnitPage() {
     setSlipBusy(null);
   };
 
+  /** What will really be paid: held people are left out. */
+  const payableNet = rows.reduce((s, r) => (r.wages && !holdDraft.has(r.id) ? s + (Number(r.wages.netPay) || 0) : s), 0);
+
   const downloadAllSlips = async () => {
-    const list = rows.filter((r) => r.wages);
+    // A processed slip already covers the whole person: one slip each, even with two roles at this site.
+    const processed = new Set(snapshots.map((s) => s.candidate_id));
+    const seen = new Set<string>();
+    const list = rows.filter((r) => {
+      if (!r.wages || (processed.has(r.id) && seen.has(r.id))) return false;
+      seen.add(r.id);
+      return true;
+    });
     if (list.length === 0) return;
     setSlipBusy("__all__");
     // Retry goes on from the slip that failed: the ones before it are already downloaded.
@@ -959,7 +969,7 @@ function PayrollUnitPage() {
         `Payroll processed — ${res.processed} employee${res.processed === 1 ? "" : "s"} paid (${fmtINR(res.netTotal)}). ` +
           `${res.deductionRows} deduction, ${res.employerRows} employer contribution and ${res.additionRows} add-on lines posted.` +
           (res.held ? ` ${res.held} on hold.` : "") +
-          " Bank disbursement is not integrated yet — mark the transfer in your bank portal.",
+          " Next: make the payment file in Payroll › Bank file.",
         { duration: 8000 },
       );
     },
@@ -1703,11 +1713,12 @@ function PayrollUnitPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 rounded-2xl border border-border/60 bg-muted/30 p-3 text-sm">
-            <ProcessLineItem label="Employees to be paid" value={String(rows.filter((r) => r.wages && !holdDraft.has(r.id)).length)} />
+            <ProcessLineItem label="Employees to be paid" value={String(new Set(rows.filter((r) => r.wages && !holdDraft.has(r.id)).map((r) => r.id)).size)} />
             <ProcessLineItem label="On hold (excluded)" value={String(holdDraft.size)} />
             <ProcessLineItem label="Deductions → Deductions ledger" value={fmtINR(totals.deductions)} />
             <ProcessLineItem label="Employer contributions → Employer contributions ledger" value={fmtINR(totals.employerContrib)} />
-            <ProcessLineItem label="Net payable" value={fmtINR(totals.net)} strong />
+            <ProcessLineItem label="Net payable" value={fmtINR(payableNet)} strong />
+            {holdDraft.size > 0 && <ProcessLineItem label="Held back" value={fmtINR(totals.net - payableNet)} />}
           </div>
           {holdDraft.size > 0 && (
             <Textarea
@@ -1718,7 +1729,7 @@ function PayrollUnitPage() {
             />
           )}
           <p className="text-xs text-muted-foreground">
-            Bank disbursement is not integrated yet — record the actual transfer in your bank portal. Salary slips for
+            After this, make the payment file in Payroll › Bank file. Salary slips for
             this unit will show <span className="font-semibold text-foreground">Paid</span> once processed.
           </p>
           <div className="flex justify-end gap-2 pt-1">

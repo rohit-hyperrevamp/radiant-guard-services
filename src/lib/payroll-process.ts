@@ -144,6 +144,8 @@ function buildSnapshots(args: {
       recoveries: [...(prev.recoveries ?? []), ...(r.recoveries ?? [])],
     });
   }
+  // Adding decimals leaves tails like 12300.300000000001; drop them, keep every real digit.
+  const exact = (n: number) => Number(n.toFixed(6));
   const payload = [...byCandidate.values()].map((r) => ({
     payroll_run_id: args.runId,
     unit_id: args.unitId,
@@ -153,14 +155,14 @@ function buildSnapshots(args: {
     full_name: r.name ?? "",
     paid_days: Number(r.paidDays) || 0,
     ed_days: Number(r.edDays) || 0,
-    gross: Number(r.gross) || 0,
-    total_deductions: (r.deductions ?? []).reduce((s, d) => s + (Number(d.amount) || 0), 0),
+    gross: exact(Number(r.gross) || 0),
+    total_deductions: exact((r.deductions ?? []).reduce((s, d) => s + (Number(d.amount) || 0), 0)),
     // Reliever / management fee lines are flagged billing add-ons: kept as a record, never in the total.
-    total_employer: (r.employerContributions ?? []).filter((d) => !isBillingAddOn(d)).reduce(
+    total_employer: exact((r.employerContributions ?? []).filter((d) => !isBillingAddOn(d)).reduce(
       (s, d) => s + (Number(d.amount) || 0),
       0,
-    ),
-    net_pay: Number(r.netPay) || 0,
+    )),
+    net_pay: exact(Number(r.netPay) || 0),
     earnings: r.earnings ?? [],
     deductions: r.deductions ?? [],
     employer_contributions: r.employerContributions ?? [],
