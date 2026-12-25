@@ -69,6 +69,10 @@ export function blockedReason(p: BankPerson): string | null {
   return null;
 }
 
+/** People with pay due who cannot be paid because their bank details are missing or wrong (held people are not counted). */
+export const missingBankDetails = (people: readonly BankPerson[]): number =>
+  people.filter((p) => !p.held && p.net_pay > 0 && blockedReason(p) !== null).length;
+
 /** "1,850.50" → 1850.5; anything that is not a plain amount with at most 2 decimals → NaN. */
 export function parseAmount(text: string): number {
   const t = text.replace(/[,\s₹]/g, "");
