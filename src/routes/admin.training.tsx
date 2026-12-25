@@ -8,6 +8,7 @@ import { PageHeader, PageStat } from "@/components/PageHeader";
 import { InsightStrip } from "@/components/viz/InsightStrip";
 import { topBreakdown } from "@/lib/insight-parts";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { confirmAction } from "@/components/ConfirmProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -163,6 +164,16 @@ function RoleModules({ role, modules, onBack }: { role: Role; modules: TrainingM
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const askToDelete = async (m: TrainingModule) => {
+    const ok = await confirmAction({
+      title: `Delete "${m.title}"?`,
+      description: "The document is removed for everyone.",
+      confirmText: "Delete",
+      destructive: true,
+    });
+    if (ok) remove.mutate(m);
+  };
+
   const open = (m: TrainingModule) => setPreview(m);
 
   return (
@@ -205,7 +216,7 @@ function RoleModules({ role, modules, onBack }: { role: Role; modules: TrainingM
                 <td className="p-2"><Switch checked={m.is_active} onCheckedChange={() => toggle.mutate(m)} /></td>
                 <td className="p-2 text-right whitespace-nowrap">
                   <Button size="sm" variant="outline" onClick={() => open(m)}><ExternalLink className="mr-1 h-4 w-4" />Open</Button>
-                  <Button size="sm" variant="ghost" onClick={() => { if (confirm(`Delete "${m.title}"?`)) remove.mutate(m); }}>
+                  <Button size="sm" variant="ghost" onClick={() => void askToDelete(m)}>
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </td>
