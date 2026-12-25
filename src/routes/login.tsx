@@ -623,7 +623,7 @@ function LoginPage() {
                       >
                         ← Change number
                       </button>
-                      <button
+                      {codeLength ? null : <button
                         type="button"
                         disabled={resendIn > 0 || sending}
                         onClick={() => sendOtp()}
@@ -631,10 +631,10 @@ function LoginPage() {
                       >
                         {resendIn > 0
                           ? `Resend in ${formatWait(resendIn)}`
-                          : codeLength || (officeCode && !otpRequestId)
+                          : officeCode && !otpRequestId
                             ? "Get an SMS code"
                             : "Resend OTP"}
-                      </button>
+                      </button>}
                     </div>
                   </div>
                 )}

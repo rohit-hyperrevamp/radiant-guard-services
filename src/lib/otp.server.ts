@@ -244,15 +244,20 @@ export type LoginMethod = { method: "otp" } | { method: "code"; length: number }
  * Any lookup problem falls back to SMS OTP, never to an open door.
  */
 export async function loginMethodFor(phone: string): Promise<LoginMethod> {
-  try {
-    const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
-    const { data, error } = await supabaseAdmin.rpc("login_code_info" as never, { _mobile: phone } as never);
-    const info = data as unknown as { method?: string; length?: number } | null;
-    if (error || info?.method !== "code" || ![4, 6, 8].includes(Number(info.length))) return { method: "otp" };
-    return { method: "code", length: Number(info.length) };
-  } catch {
-    return { method: "otp" };
+  // Asked twice before falling back, so one slow moment never sends somebody an SMS.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
+      const { data, error } = await supabaseAdmin.rpc("login_code_info" as never, { _mobile: phone } as never);
+      if (error) continue;
+      const info = data as unknown as { method?: string; length?: number } | null;
+      if (info?.method !== "code" || ![4, 6, 8].includes(Number(info.length))) return { method: "otp" };
+      return { method: "code", length: Number(info.length) };
+    } catch {
+      /* ask once more */
+    }
   }
+  return { method: "otp" };
 }
 
 /** The message for a refused login code, or null when the code is right. Checked and locked in the database. */

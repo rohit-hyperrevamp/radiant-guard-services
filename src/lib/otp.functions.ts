@@ -35,7 +35,11 @@ export const sendLoginOtp = createServerFn({ method: "POST" })
     await assertRegisteredPhone(data.phone);
     if (!fixedCodeFor(data.phone)) {
       const login = await loginMethodFor(data.phone);
-      if (login.method === "code") return { mode: "sms", officeCode: false, codeLength: login.length };
+      if (login.method === "code") {
+        // `officeCode: true` is for apps opened before login codes existed: their old screen then asks for
+        // the last 4 digits and sends no SMS. The present screen reads `codeLength` first.
+        return { mode: "sms", officeCode: login.length === 4, codeLength: login.length };
+      }
     }
     const mode = await resolveOtpMode(data.phone);
     return {
@@ -47,9 +51,13 @@ export const sendLoginOtp = createServerFn({ method: "POST" })
 
 export const resendLoginOtp = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({ phone: z.string().regex(/^\d{10}$/) }).parse(input))
-  .handler(async ({ data }): Promise<{ mode: OtpMode }> => {
-    const { resolveOtpMode, assertRegisteredPhone } = await import("@/lib/otp.server");
+  .handler(async ({ data }): Promise<{ mode: OtpMode; codeLength?: number | null }> => {
+    const { resolveOtpMode, assertRegisteredPhone, loginMethodFor, fixedCodeFor } = await import("@/lib/otp.server");
     await assertRegisteredPhone(data.phone);
+    if (!fixedCodeFor(data.phone) && (await loginMethodFor(data.phone)).method === "code") {
+      // Login codes are on: no SMS, also for a screen opened before they were (it shows this message).
+      throw new Error("SMS codes are off now. Log in with your login code. If the old screen stays, close the app fully and open it again.");
+    }
     const mode = await resolveOtpMode(data.phone);
     return { mode };
   });
@@ -76,6 +84,7 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
       officeCodeCandidate,
       logOfficeCodeLogin,
       checkLoginCode,
+      loginMethodFor,
     } = await import("@/lib/otp.server");
     const { mintPhoneSession, superAdminPhone } = await import("@/lib/phone-session.server");
 
@@ -92,14 +101,18 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
       throw new Error(message);
     };
 
+    // Login codes on: a code typed on an older open screen (no `loginCode` flag) is still the login code.
+    const useLoginCode =
+      !fixed && !data.accessToken && (data.loginCode || (await loginMethodFor(data.phone)).method === "code");
+
     // TEMPORARY office sign-in: last 4 digits of the mobile, office staff on office internet only.
     const officeId =
-      !fixed && !data.loginCode && !data.accessToken && data.otp === data.phone.slice(-4)
+      !fixed && !useLoginCode && !data.accessToken && data.otp === data.phone.slice(-4)
         ? await officeCodeCandidate(data.phone)
         : null;
     if (fixed) {
       if (data.otp !== fixed) fail("Wrong code. Please try again.");
-    } else if (data.loginCode) {
+    } else if (useLoginCode) {
       // The database counts and locks wrong codes for every server together.
       const refused = await checkLoginCode(data.phone, data.otp);
       if (refused) throw new Error(refused);
