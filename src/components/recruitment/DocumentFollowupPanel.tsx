@@ -1,4 +1,5 @@
 import { dateRangeLabel } from "@/lib/date-range-label";
+import { CardInfo } from "@/components/WhyHint";
 import { MiniDotMatrix } from "@/components/charts/MiniViz";
 import { useDeferredValue, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -63,7 +64,7 @@ export function DocumentFollowupPanel({ compact = false, tile = false, initialTy
   if (tile) return <div className="@container relative h-full min-w-0"><Button asChild variant="ghost" data-panel className="dashboard-summary-tile group h-full w-full min-w-0 items-stretch justify-start overflow-hidden rounded-[var(--r-card)] bg-card p-3 text-left shadow-none transition-transform hover:-translate-y-0.5 hover:bg-card sm:p-5">
     <Link to="/admin/hr/recruitment/documents" search={{type:"all",overdue:false}} aria-label="Employee documents — view pending files">
       <span className="flex h-full w-full min-w-0 flex-col">
-        <span className="flex items-start justify-between gap-2"><span className="min-w-0"><span className="dashboard-tile-title block truncate font-display text-[13px] font-medium text-foreground sm:text-[15px]" title="Employee documents">Documents</span><span className="mt-0.5 block truncate text-[11px] sm:text-xs">{q.isLoading?<span className="text-muted-foreground">Loading…</span>:q.error?<span className="text-muted-foreground">Overview unavailable</span>:<span className={overdueCount>0?"text-destructive":"text-muted-foreground"}>{overdueCount.toLocaleString("en-IN")} overdue</span>}</span></span><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-card text-foreground ring-1 ring-border sm:h-10 sm:w-10"><ArrowRight className="h-3.5 w-3.5 -rotate-45 sm:h-4 sm:w-4"/></span></span>
+        <span className="flex items-start justify-between gap-2"><span className="min-w-0"><span className="dashboard-tile-title block truncate font-display text-[13px] font-medium text-foreground sm:text-[15px]" title="Employee documents">Documents<CardInfo k="document_followup" /></span><span className="mt-0.5 block truncate text-[11px] sm:text-xs">{q.isLoading?<span className="text-muted-foreground">Loading…</span>:q.error?<span className="text-muted-foreground">Overview unavailable</span>:<span className={overdueCount>0?"text-destructive":"text-muted-foreground"}>{overdueCount.toLocaleString("en-IN")} overdue</span>}</span></span><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-card text-foreground ring-1 ring-border sm:h-10 sm:w-10"><ArrowRight className="h-3.5 w-3.5 -rotate-45 sm:h-4 sm:w-4"/></span></span>
         {!q.isLoading&&!q.error&&<span className="mt-3 block"><MiniDotMatrix filled={overdueCount} total={Math.max(peopleCount,overdueCount)} cols={14} rows={1} tone="red" label={`${overdueCount} overdue of ${peopleCount}`}/></span>}<strong className="display-num mt-auto block text-[28px] text-foreground sm:text-[38px]">{q.isLoading||q.error ? "—" : peopleCount.toLocaleString("en-IN")}</strong>
         
       </span>
@@ -71,7 +72,7 @@ export function DocumentFollowupPanel({ compact = false, tile = false, initialTy
   </Button><Link to="/admin/hr/recruitment/documents" search={{type:"all",overdue:false,status:"exits"}} title="Pending exit documents & details" style={{ position: "absolute", right: 16, bottom: 16, margin: 0 }} className="z-10 hidden items-center gap-1 rounded-full bg-secondary @[15rem]:inline-flex px-2.5 py-1 text-[11px] font-medium leading-none text-foreground transition-colors hover:bg-secondary/70">Exits <span className="tabular-nums">{q.isLoading||q.error?"—":exitCount.toLocaleString("en-IN")}</span><ArrowRight className="h-3 w-3"/></Link></div>;
   if (compact) return <section className="space-y-3 border-t border-border pt-4" aria-label="Recruitment document overview">
     <header className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="flex items-center gap-2 text-sm font-semibold"><FileClock className="h-4 w-4 text-primary"/>Employee documents</h3>
+      <h3 className="flex items-center gap-2 text-sm font-semibold"><FileClock className="h-4 w-4 text-primary"/><span>Employee documents<CardInfo k="document_followup" /></span></h3>
       <Button asChild variant="outline" size="sm"><Link to="/admin/hr/recruitment/documents" search={{type:"all",overdue:false}}>View documents<ArrowRight className="ml-2 h-4 w-4"/></Link></Button>
     </header>
     {q.isLoading ? <p className="text-sm text-muted-foreground">Loading document overview…</p> : q.error ? <p className="text-sm text-destructive">Document overview unavailable.</p> : <>

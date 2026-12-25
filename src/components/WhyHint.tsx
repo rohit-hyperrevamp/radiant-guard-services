@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { CARD_HELP, helpAsWhy, pageHelp, type CardKey } from "@/lib/card-help";
 import type { Why } from "@/lib/why";
 import { cn } from "@/lib/utils";
 
@@ -7,6 +8,8 @@ const TONE = {
   info: "bg-sky-500/15 text-sky-700 hover:bg-sky-500/25 dark:text-sky-300",
   warn: "bg-amber-500/20 text-amber-800 hover:bg-amber-500/30 dark:text-amber-300",
   stop: "bg-red-500/15 text-red-700 hover:bg-red-500/25 dark:text-red-300",
+  /** Explains a card: takes the card's own ink, stays faint until the card is hovered (styles.css). */
+  quiet: "bg-[color-mix(in_srgb,currentColor_14%,transparent)] text-inherit before:!-inset-[13px]",
 } as const;
 
 /**
@@ -16,7 +19,7 @@ const TONE = {
  * clickable tile, row or link.
  */
 /** `glyph="i"` = the same pop-up as an explanation of an option ("how it works"), not a warning. */
-export function WhyHint({ why, className, glyph = "!" }: { why: Why | null | undefined; className?: string; glyph?: "!" | "i" }) {
+export function WhyHint({ why, className, glyph = "!", quiet = false }: { why: Why | null | undefined; className?: string; glyph?: "!" | "i"; quiet?: boolean }) {
   const [open, setOpen] = useState(false);
   const pinned = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -38,8 +41,12 @@ export function WhyHint({ why, className, glyph = "!" }: { why: Why | null | und
           role="button"
           tabIndex={0}
           data-why
-          aria-label={`${glyph === "i" ? "How it works" : "Why"}: ${why.title}`}
+          data-card-info={quiet ? "" : undefined}
+          aria-label={`${quiet ? "What is this" : glyph === "i" ? "How it works" : "Why"}: ${why.title}`}
           {...hover}
+          // Keyboard focus opens it, moving on closes it; a tap or click never counts as focus here.
+          onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) later(true, 120); }}
+          onBlur={() => { if (!pinned.current) later(false, 0); }}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -56,7 +63,7 @@ export function WhyHint({ why, className, glyph = "!" }: { why: Why | null | und
           }}
           className={cn(
             "relative ml-1 inline-grid h-[18px] w-[18px] shrink-0 cursor-help select-none place-items-center rounded-full align-middle text-[11px] font-bold leading-none transition-colors before:absolute before:-inset-2 print:hidden",
-            TONE[why.tone ?? "warn"],
+            quiet ? TONE.quiet : TONE[why.tone ?? "warn"],
             className,
           )}
         >
@@ -67,17 +74,30 @@ export function WhyHint({ why, className, glyph = "!" }: { why: Why | null | und
         align="start"
         {...hover}
         onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => e.preventDefault()}
         onClick={(e) => e.stopPropagation()}
         className="w-80 max-w-[calc(100vw-2rem)] space-y-2 whitespace-normal text-left text-[13px] font-normal normal-case leading-snug tracking-normal"
       >
         <div className="text-sm font-semibold text-foreground">{why.title}</div>
         {lines.map((l) => <p key={l} className="text-muted-foreground">{l}</p>)}
+        {why.facts?.map((f) => (
+          <p key={f.label} className="text-muted-foreground"><span className="font-semibold text-foreground">{f.label}: </span>{f.text}</p>
+        ))}
         {why.fix ? (
-          <p className="border-t border-border/60 pt-2 text-foreground"><span className="font-semibold">What to do: </span>{why.fix}</p>
+          <p className="border-t border-border/60 pt-2 text-foreground"><span className="font-semibold">{why.fixLabel ?? "What to do"}: </span>{why.fix}</p>
         ) : null}
       </PopoverContent>
     </Popover>
   );
+}
+
+/**
+ * "What is this?" beside a card's title. Words come from `src/lib/card-help.ts`: pass the card's key,
+ * or `page` for the text of a list page. Draws nothing when there is no text.
+ */
+export function CardInfo({ k, page, className }: { k?: CardKey; page?: string; className?: string }) {
+  const help = k ? CARD_HELP[k] : page ? pageHelp(page) : null;
+  return help ? <WhyHint quiet glyph="i" className={className} why={helpAsWhy(help)} /> : null;
 }
 
 /** Beside a figure that shows "—": stays quiet while loading, explains itself if the figure has not come. */

@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { CardInfo } from "@/components/WhyHint";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ClipboardList } from "lucide-react";
 import { pollMs } from "@/lib/device-perf";
@@ -54,7 +55,7 @@ export function TasksSummaryTile({ summary }: { summary: { mine: Sum; created: S
       <div className="flex items-center justify-between gap-2">
         <span className="dashboard-tile-title flex items-center gap-1.5 font-display text-[13px] font-medium text-foreground sm:text-[15px]">
           <ClipboardList className="h-3.5 w-3.5 shrink-0" />
-          Tasks
+          <span>Tasks<CardInfo k="tasks" /></span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
           {mineTotal > 0 && (

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, MapPin, Network, RotateCcw, Shield, Users, ZoomIn, ZoomOut } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -308,7 +309,7 @@ export function OperationsOrgTree() {
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/50 px-4 py-4 sm:flex sm:flex-wrap sm:justify-between sm:px-5">
         <div className="min-w-0">
           <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
-            Organizational tree
+            <span>Organizational tree<CardInfo k="org_tree" /></span>
           </div>
           <h3 className="mt-0.5 flex items-center gap-2 font-display text-[17px] font-medium text-foreground">
             <Network className="h-4 w-4 text-muted-foreground" />

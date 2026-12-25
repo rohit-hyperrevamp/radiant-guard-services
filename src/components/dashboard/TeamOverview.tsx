@@ -1,4 +1,6 @@
 import { Link } from "@tanstack/react-router";
+import type { CardKey } from "@/lib/card-help";
+import { CardInfo } from "@/components/WhyHint";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Building2, CalendarCheck, FileSignature, MapPin, Users } from "lucide-react";
 import { SlitDial } from "@/components/viz/Viz";
@@ -23,6 +25,7 @@ export function pfEsicDue(today = new Date()) {
 }
 
 const fmt = (v: number | undefined | null) => (v == null ? "—" : v.toLocaleString("en-IN"));
+const TILE_HELP: Record<string, CardKey> = { orgs: "orgs", clients: "units", contracts: "contracts", employees: "emp", pay: "hr_month" };
 const pct = (done: number, all: number) => (all ? Math.round((done / all) * 100) : 0);
 
 /**
@@ -62,7 +65,7 @@ export function TeamOverview({ team, stages, monthLabel }: { team: "hr" | "finan
             )}
           >
             <div className="flex items-center justify-between gap-2 text-sm font-medium">
-              <span className="flex min-w-0 items-center gap-2"><t.icon className="h-4 w-4 shrink-0 opacity-80" /><span className="truncate">{t.label}</span></span>
+              <span className="flex min-w-0 items-center gap-2"><t.icon className="h-4 w-4 shrink-0 opacity-80" /><span className="truncate">{t.label}</span><CardInfo k={TILE_HELP[t.key]} className="ml-0" /></span>
               <ArrowUpRight className="h-4 w-4 shrink-0 opacity-50 transition-opacity group-hover:opacity-100" />
             </div>
             <div className="mt-auto flex items-end justify-between gap-2 pt-3">
@@ -132,7 +135,7 @@ function StatusBoard({ team, stages, monthLabel }: { team: "hr" | "finance"; sta
   return (
     <div className="rounded-[var(--r-card)] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
       <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold">Work status{monthLabel ? ` · ${monthLabel}` : ""}</h2>
+        <h2 className="text-base font-semibold">Work status{monthLabel ? ` · ${monthLabel}` : ""}<CardInfo k="work_status" /></h2>
         <span className="text-xs text-muted-foreground">Client sites by stage</span>
       </div>
       <div className={cn("grid grid-cols-1 gap-4 sm:gap-6", shown.length === 3 ? "md:grid-cols-3" : shown.length === 2 ? "md:grid-cols-2" : "")}>

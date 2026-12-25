@@ -1,4 +1,5 @@
 import type * as React from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, FileText, Printer, Users } from "lucide-react";
@@ -103,7 +104,7 @@ function BreakdownCard({
     <div className={cn(card, "flex h-full flex-col", rows.length > 1 && "min-h-[300px]")}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-normal text-foreground">Workflow Breakdown</h2>
+          <h2 className="text-lg font-normal text-foreground">Workflow Breakdown<CardInfo k="workflow" /></h2>
           <div className="mt-2 display-num text-[32px] leading-none text-foreground">
             {loading ? "…" : sites.toLocaleString("en-IN")}{" "}
             <span className="text-base font-normal text-muted-foreground">sites</span>
@@ -206,6 +207,7 @@ function BarsCard({
       <div className="flex items-start justify-between gap-3">
         <h2 className="text-lg font-normal text-foreground">
           {showInvoice ? "Billing vs Payroll" : "Payroll"}
+          <CardInfo k={showInvoice ? "billing_vs_payroll" : "payroll_so_far"} />
         </h2>
         <ArrowChip to={showInvoice ? "/admin/invoice" : "/admin/payroll"} label="Open register" />
       </div>
@@ -283,6 +285,7 @@ function GaugeCard({
       <div className="flex items-start justify-between gap-3">
         <h2 className="text-lg font-normal text-foreground">
           {showInvoice ? "Profit Margin" : "Payroll Completion"}
+          <CardInfo k={showInvoice ? "profit_margin" : "payroll_completion"} />
         </h2>
         <ArrowChip to={showInvoice ? "/admin/invoice" : "/admin/payroll"} label="Open details" />
       </div>
@@ -395,6 +398,7 @@ export function DashboardBento({
           <br />
           <span className="font-normal text-white/80">due in </span>
           <span className="font-medium">60 days</span>
+          <CardInfo k="renewals" />
         </div>
         <RingDial
           value={renewals ?? 0}
@@ -436,7 +440,7 @@ export function DashboardBento({
         <span className="text-sm leading-tight text-muted-foreground">
           Active
           <br />
-          employees
+          employees<CardInfo k="emp" />
         </span>
       </div>
       <div className="display-num relative mt-auto pt-3 text-[30px] text-foreground">
@@ -491,7 +495,7 @@ export function DashboardBento({
       <span className="relative mt-auto inline-flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-white/80">
         Track and print
       </span>
-      <span className="relative mt-2 text-[20px] font-medium leading-tight text-white">Payroll Register</span>
+      <span className="relative mt-2 text-[20px] font-medium leading-tight text-white">Payroll Register<CardInfo k="payroll_register" /></span>
     </Link>
   );
 

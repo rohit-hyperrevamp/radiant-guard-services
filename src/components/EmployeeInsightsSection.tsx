@@ -1,4 +1,5 @@
 import * as React from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { UserMinus, ShieldAlert, UserCheck, Users, UserPlus, RefreshCw, ArrowRight } from "lucide-react";
@@ -137,7 +138,7 @@ export function EmployeeInsightsSection({ showRecruitment = false, showHiring = 
     <section className="w-full overflow-hidden rounded-[var(--r-card)] bg-card p-4 sm:p-6">
       <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-medium tracking-[-0.01em] text-foreground">People</h2>
+          <h2 className="text-xl font-medium tracking-[-0.01em] text-foreground">People<CardInfo k="employee_insights" /></h2>
           <p className="mt-0.5 text-[13px] text-muted-foreground">{showHiring ? "Workforce, joiners and exits at a glance" : "Workforce, exits and milestones at a glance"}</p>
         </div>
         <Link

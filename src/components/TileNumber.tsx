@@ -7,8 +7,11 @@ export function TileNumber({
   children,
   className,
   variant = "number",
+  after,
 }: {
   children: ReactNode;
+  /** Sits right after the text and is measured with it (the small "i" of a tile). */
+  after?: ReactNode;
   className?: string;
   variant?: "number" | "label";
 }) {
@@ -69,6 +72,7 @@ export function TileNumber({
         ) : (
           children
         )}
+        {after}
       </span>
     </span>
   );

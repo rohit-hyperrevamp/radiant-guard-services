@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AlertTriangle, ChevronDown, ChevronRight, MapPin, Radio, Send, Shield } from "lucide-react";
@@ -165,7 +166,7 @@ export function AdminFieldOfficerUnitsCard() {
             Field officers &amp; units
           </div>
           <h3 className="mt-0.5 font-display text-base font-bold tracking-tight text-foreground">
-            Deployed roster
+            Deployed roster<CardInfo k="officer_units" />
           </h3>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary ring-1 ring-primary/20">

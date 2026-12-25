@@ -1,4 +1,5 @@
 import { matchesSearch } from "@/lib/search-match";
+import { CardInfo } from "@/components/WhyHint";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -267,7 +268,7 @@ export function HrMonthCard({ due }: { due: { label: string; days: number; wages
   const p = useClientPayDates();
   return (
     <div className="rounded-[var(--r-outer)] bg-card p-4 shadow-sm ring-1 ring-border/50">
-      <div className="text-base font-semibold">This month</div>
+      <div className="text-base font-semibold">This month<CardInfo k="hr_month" /></div>
       <div className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Next pay dates · all clients</div>
       <ul className="mt-1.5 divide-y divide-border/60">
         {!p.loaded && <li className="py-2 text-sm text-muted-foreground">Loading…</li>}

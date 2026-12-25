@@ -1,4 +1,5 @@
 import { pollMs } from "@/lib/device-perf";
+import { CardInfo } from "@/components/WhyHint";
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -88,7 +89,7 @@ export function AdminVisitProgressCard() {
             Site visits
           </div>
           <h3 className="mt-0.5 font-display text-[17px] font-medium text-foreground">
-            Completed vs in-progress · {range.label}
+            Completed vs in-progress · {range.label}<CardInfo k="visit_progress" />
           </h3>
         </div>
         <FieldSenseRangeFilter

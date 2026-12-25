@@ -2,6 +2,7 @@
 // what is still to come after an invoice is generated — client payment pending / part paid / complete,
 // and invoices whose real invoice copy is not attached yet. Reads the same rows as the invoice page.
 import { useMemo, useState } from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, CircleDollarSign, FileWarning } from "lucide-react";
@@ -49,7 +50,7 @@ export function InvoicePaymentBoard() {
   return (
     <section className="rounded-3xl border border-border/60 bg-card p-4 sm:p-5" data-invoice-payments>
       <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Invoices generated</p>
-      <h3 className="mt-0.5 text-base font-semibold">Payment and paperwork pending</h3>
+      <h3 className="mt-0.5 text-base font-semibold">Payment and paperwork pending<CardInfo k="invoice_payments" /></h3>
       {q.isError ? (
         <p className="mt-4 rounded-xl border border-dashed border-destructive/40 px-3 py-4 text-center text-xs text-destructive">
           Could not load the payments. <button type="button" className="font-semibold underline" onClick={() => void q.refetch()}>Try again</button>

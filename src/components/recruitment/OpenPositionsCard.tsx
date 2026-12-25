@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { useQuery } from "@tanstack/react-query";
 import { BriefcaseBusiness, UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -43,7 +44,7 @@ export function OpenPositionsCard() {
         </span>
         <div>
           <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Hiring</div>
-          <h2 className="text-base font-bold text-foreground">Open positions</h2>
+          <h2 className="text-base font-bold text-foreground">Open positions<CardInfo k="open_positions" /></h2>
         </div>
         <span className="ml-auto rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
           {((n) => `${n.toLocaleString("en-IN")} ${n === 1 ? "opening" : "openings"}`)(q.data.reduce((s, p) => s + (Number(p.positions) || 0), 0))}

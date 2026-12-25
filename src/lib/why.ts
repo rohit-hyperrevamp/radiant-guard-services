@@ -12,6 +12,10 @@ export type Why = {
   fix?: string;
   /** info = correct by rule, warn = check it, stop = blocks work. */
   tone?: "info" | "warn" | "stop";
+  /** Short labelled facts under the reason ("Where it comes from"). */
+  facts?: { label: string; text: string }[];
+  /** Words before `fix`; "What to do" when omitted. */
+  fixLabel?: string;
 };
 
 type Line = { name: string; amount?: number | string | null; capAmount?: unknown };

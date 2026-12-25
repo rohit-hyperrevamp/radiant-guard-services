@@ -1,4 +1,5 @@
 import { FormField } from "@/components/FormField";
+import { CardInfo } from "@/components/WhyHint";
 import { useDeferredValue, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, UserPlus, UserRoundPen, X } from "lucide-react";
@@ -54,7 +55,7 @@ export function HireRequestCard({ defaultDesignation }: { defaultDesignation?: s
         <div className="flex items-center gap-3">
           <span className="grid h-10 w-10 place-items-center rounded-2xl bg-brand-soft text-accent"><UserPlus className="h-5 w-5" /></span>
           <div>
-            <h2 className="text-base font-medium">Request people for my team</h2>
+            <h2 className="text-base font-medium">Request people for my team<CardInfo k="hire_requests" /></h2>
             <p className="text-[12px] text-muted-foreground">Recruitment reviews every request, Leadership approves the offer, then the person joins and can log in.</p>
           </div>
         </div>

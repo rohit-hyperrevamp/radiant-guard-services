@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { CardInfo } from "@/components/WhyHint";
 import { ArrowUpRight } from "lucide-react";
 import { CardGeometry } from "@/components/Gauge";
 import { DotMatrix, NEGATIVE, PAGE, SlitBar } from "@/components/viz/Viz";
@@ -43,7 +44,7 @@ export function AttendanceTodayCard({ className }: { className?: string } = {}) 
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-60 motion-reduce:hidden" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
             </span>
-            Today&apos;s attendance
+            <span>Today&apos;s attendance<CardInfo k="attendance_today" /></span>
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">Live across the people you can see</p>
         </div>

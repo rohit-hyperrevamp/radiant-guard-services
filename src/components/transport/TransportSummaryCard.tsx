@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { CardInfo } from "@/components/WhyHint";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Car } from "lucide-react";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
@@ -31,7 +32,7 @@ export function TransportSummaryCard() {
     <section aria-label={TRANSPORT.module} className="@container min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
       <header className="mb-3 flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
-          <Car className="h-4 w-4 text-muted-foreground" aria-hidden /> {TRANSPORT.module}
+          <Car className="h-4 w-4 text-muted-foreground" aria-hidden /> <span>{TRANSPORT.module}<CardInfo k="transport" /></span>
         </h2>
         <Link to="/admin/vehicles" className="inline-flex items-center gap-1 text-[13px] text-accent hover:underline">
           Open <ArrowRight className="h-3.5 w-3.5" />

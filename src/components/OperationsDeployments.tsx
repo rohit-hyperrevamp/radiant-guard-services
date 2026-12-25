@@ -1,4 +1,5 @@
 import { useManagerFieldOfficerScope } from "@/lib/use-manager-scope";
+import { CardInfo } from "@/components/WhyHint";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Repeat, Search } from "lucide-react";
@@ -215,7 +216,7 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
               Deployments
             </div>
             <h3 className="mt-0.5 font-display text-[17px] font-medium text-foreground">
-              {view === "unit" ? "By client site" : "By employee"}
+              {view === "unit" ? "By client site" : "By employee"}<CardInfo k="fo_mapping" />
             </h3>
           </div>
           <div role="tablist" aria-label="Deployment view" className="inline-flex rounded-full bg-secondary p-1 text-[12px] font-medium">

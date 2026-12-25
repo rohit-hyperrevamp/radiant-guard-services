@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { pollMs } from "@/lib/device-perf";
 import { attachModernBasemap } from "@/lib/modern-map";
 import { Link } from "@tanstack/react-router";
@@ -310,7 +311,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
             Radar
           </div>
           <h3 className="mt-0.5 font-display text-[17px] font-medium text-foreground">
-            Field team live now
+            Field team live now<CardInfo k="radar" />
           </h3>
         </div>
         {!expanded && (

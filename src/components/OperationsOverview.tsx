@@ -1,4 +1,5 @@
 import { useDeferredValue, useMemo, useState } from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Building2, ChevronLeft, ChevronRight, MapPinned, Search } from "lucide-react";
@@ -188,7 +189,7 @@ export function OperationsClientLocations({ data }: { data?: OperationsOverviewD
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">Client footprint</div>
           <h3 className="mt-0.5 flex items-center gap-2 font-display text-[17px] font-medium text-foreground">
-            <MapPinned className="h-4 w-4 text-muted-foreground" /> Active sites by {mode}
+            <MapPinned className="h-4 w-4 text-muted-foreground" /> <span>Active sites by {mode}<CardInfo k="client_locations" /></span>
           </h3>
         </div>
         <div className="inline-flex rounded-lg border border-border/60 bg-background p-0.5 text-[11px] font-semibold">

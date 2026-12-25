@@ -1,4 +1,5 @@
 import { matchesSearch } from "@/lib/search-match";
+import { CardInfo } from "@/components/WhyHint";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -194,7 +195,7 @@ export function TeamClientsCard() {
   return (
     <div className="space-y-4">
       {(teamQ.isLoading || mates.length > 0) && <div className="rounded-2xl border border-border bg-card p-4">
-        <div className="mb-3 text-sm font-semibold">My team ({mates.length}) <span className="font-normal text-xs text-muted-foreground">— tap a person to see their clients</span></div>
+        <div className="mb-3 text-sm font-semibold">My team ({mates.length})<CardInfo k="team_clients" /> <span className="font-normal text-xs text-muted-foreground">— tap a person to see their clients</span></div>
         {teamQ.isLoading ? <div className="text-xs text-muted-foreground">Loading team…</div> : mates.length === 0 && <div className="text-xs text-muted-foreground">Nobody reports to you yet.</div>}
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {mates.map((m, i) => {

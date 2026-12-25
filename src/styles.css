@@ -3616,3 +3616,20 @@ html.lenis body {
   from, 95% { box-shadow: -10px 0 10px -10px rgb(0 0 0 / 0.18); }
   to { box-shadow: none; }
 }
+
+/* The round "!" and "i" (WhyHint): always an 18px circle; the finger's target is the invisible margin
+   around it, not a stretched button (the 44px touch rule had drawn tall ovals on phones). */
+[data-why] {
+  min-height: 0 !important;
+  max-width: none !important;
+  border-radius: 9999px !important;
+  white-space: nowrap;
+}
+/* One "i" per page: the insight band has it, else the title. */
+main:has([data-band-info]) [data-title-info] { display: none; }
+[data-card-info] { opacity: 0.6; transition: opacity 0.15s ease; }
+@media (hover: hover) and (pointer: fine) {
+  [data-card-info] { opacity: 0.4; }
+  :is(section, article, a, button, .tile, .page-hero, [data-card]):hover [data-card-info] { opacity: 0.75; }
+}
+[data-card-info]:is(:hover, :focus-visible, [data-state="open"]) { opacity: 1 !important; }

@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { CardInfo } from "@/components/WhyHint";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Scale } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -42,7 +43,7 @@ export function CasesSummaryTile({ summary }: { summary: { total: number; open: 
       <div className="flex items-center justify-between gap-2">
         <span className="dashboard-tile-title flex items-center gap-1.5 font-display text-[13px] font-medium text-foreground sm:text-[15px]">
           <Scale className="h-3.5 w-3.5 shrink-0" />
-          Case Desk
+          <span>Case Desk<CardInfo k="cases" /></span>
         </span>
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-card text-foreground shadow-sm ring-1 ring-border/60 sm:h-9 sm:w-9">
           <ArrowUpRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />

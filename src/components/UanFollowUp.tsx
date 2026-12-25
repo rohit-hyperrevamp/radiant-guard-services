@@ -1,3 +1,4 @@
+import { CardInfo } from "@/components/WhyHint";
 import { pollMs } from "@/lib/device-perf";
 import { MiniDotMatrix } from "@/components/charts/MiniViz";
 import { TileNumber } from "@/components/TileNumber";
@@ -110,7 +111,7 @@ export function UanFollowUp({
         )}
       >
         <div className="min-w-0">
-          <TileNumber variant="label" className="dashboard-tile-title text-foreground">
+          <TileNumber variant="label" after={<CardInfo k="uan" />} className="dashboard-tile-title text-foreground">
             UAN follow-up
           </TileNumber>
           <TileNumber variant="label" className="mt-1 text-[11px] text-muted-foreground">
