@@ -22,6 +22,15 @@ export type SheetRef = { unitId: string; periodStart: string; periodEnd: string 
 export const sheetKeyOf = (s: SheetRef) => `${s.unitId}|${s.periodStart}|${s.periodEnd}`;
 
 export type UploadIssue = { title: string; detail: string };
+/** Somebody on the sheet who is not in the records: their marks wait here until a person creates or finds them. */
+export type MissingSheetPerson = {
+  id: string;
+  name: string;
+  code: string | null;
+  designationId: string | null;
+  reliever: boolean;
+  rows: Array<{ entry_date: string; code: string; ot_hours: number }>;
+};
 export type UploadStep = { label: string; /** Finished steps out of `total`. */ done: number; total: number; saving?: boolean };
 
 export type UploadIO = {
@@ -33,6 +42,7 @@ export type UploadIO = {
   assertSameUser: () => Promise<void>;
   report: (source: string, issues: UploadIssue[]) => void;
   unclear: (cellKeys: Iterable<string>) => void;
+  missing: (people: MissingSheetPerson[]) => void;
   editedMeanwhile: (candidateId: string, date: string) => boolean;
 };
 export type UploadTask = { run: (io: UploadIO) => Promise<string> };
@@ -58,7 +68,7 @@ export type UploadJob = SheetRef & {
   mayHaveSaved: boolean;
   canRetry: boolean;
 };
-export type SheetUploadResult = { jobId: string; source: string; issues: UploadIssue[]; unclear: ReadonlySet<string>; summary: string | null };
+export type SheetUploadResult = { jobId: string; source: string; issues: UploadIssue[]; unclear: ReadonlySet<string>; summary: string | null; missing?: MissingSheetPerson[] };
 
 /** The upload was stopped on purpose (another person signed in): nothing more may be written. */
 export class UploadStopped extends Error {}
@@ -229,6 +239,10 @@ export class AttendanceUploads {
   markChecked(key: string) {
     this.setResult(key, (r) => r && { ...r, issues: [] });
   }
+  /** This person is on the sheet now (created, or found in the records). */
+  missingDone(key: string, id: string) {
+    this.setResult(key, (r) => r && { ...r, missing: r.missing?.filter((p) => p.id !== id) });
+  }
   clearUnclear(key: string) {
     this.setResult(key, (r) => r && { ...r, unclear: new Set() });
   }
@@ -327,12 +341,21 @@ export class AttendanceUploads {
       releaseSaveTurn,
       assertSameUser: () => this.assertOwner(live),
       report: (source, issues) => {
-        if (!live.dropped) this.setResult(key, (r) => ({ jobId: id, source, issues, unclear: r?.unclear ?? new Set(), summary: null }));
+        if (!live.dropped) this.setResult(key, (r) => ({ jobId: id, source, issues, unclear: r?.unclear ?? new Set(), summary: null, missing: r?.jobId === id ? r.missing : undefined }));
+      },
+      missing: (people) => {
+        if (live.dropped || !people.length) return;
+        this.setResult(key, (r) => {
+          // Reading a page again gives the same people once, with their latest marks.
+          const mine = new Map((r?.jobId === id ? r.missing ?? [] : []).map((p) => [p.id, p]));
+          for (const p of people) mine.set(p.id, p);
+          return { jobId: id, source: r?.source || "sheet", issues: r?.issues ?? [], unclear: r?.unclear ?? new Set(), summary: null, missing: [...mine.values()] };
+        });
       },
       unclear: (cells) => {
         const add = Array.from(cells);
         if (live.dropped || !add.length) return;
-        this.setResult(key, (r) => ({ jobId: id, source: r?.source ?? "sheet", issues: r?.issues ?? [], summary: r?.summary ?? null, unclear: new Set([...(r?.unclear ?? []), ...add]) }));
+        this.setResult(key, (r) => ({ jobId: id, source: r?.source ?? "sheet", issues: r?.issues ?? [], missing: r?.jobId === id ? r.missing : undefined, summary: r?.summary ?? null, unclear: new Set([...(r?.unclear ?? []), ...add]) }));
       },
       // Asked before every write, so it is also the last stop for an upload whose owner signed out.
       editedMeanwhile: (candidateId, date) => {
@@ -349,7 +372,7 @@ export class AttendanceUploads {
       if (live.dropped) return;
       if (isImage) this.deps.recordSeconds((this.deps.now() - startedAt) / 1000 / Math.max(1, spec.pages));
       live.spec = null; // lets the photos go
-      this.setResult(key, (r) => ({ jobId: id, source: r?.source ?? "sheet", issues: r?.issues ?? [], unclear: r?.unclear ?? new Set(), summary }));
+      this.setResult(key, (r) => ({ jobId: id, source: r?.source ?? "sheet", issues: r?.issues ?? [], unclear: r?.unclear ?? new Set(), summary, missing: r?.jobId === id ? r.missing : undefined }));
       patch({ status: "done", step: "Done", progress: 1, summary });
       if (isOpen()) {
         this.deps.toast.success(summary);

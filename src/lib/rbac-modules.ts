@@ -123,6 +123,7 @@ export const RBAC_MODULES: ModuleDef[] = [
     icon: UserPlus,
     subModules: [
       { key: "create",    label: "Add / onboard employees (Edit)",   path: "/admin/employees#create",    icon: UserPlus },
+      { key: "create_from_attendance", label: "Create employee button on attendance (Edit). Turn off for every role once everyone is in the system", path: "/admin/employees#create-from-attendance", icon: UserPlus },
       { key: "edit",      label: "Edit employee details (Edit)",     path: "/admin/employees#edit",      icon: Users },
       { key: "wages",     label: "Salary / wages (View / Edit)",     path: "/admin/employees#wages",     icon: Wallet },
       { key: "offboard",  label: "Offboard employees (Edit)",        path: "/admin/employees#offboard",  icon: LogOut },

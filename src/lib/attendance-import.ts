@@ -27,7 +27,7 @@ import {
   type ImportedCell,
 } from "@/lib/attendance-sheet-people";
 import type { UploadIO, UploadIssue, UploadTask } from "@/lib/attendance-uploads";
-import { UploadStopped } from "@/lib/attendance-uploads";
+import { UploadStopped, type MissingSheetPerson } from "@/lib/attendance-uploads";
 import { roundDutyDays } from "@/lib/duty-days";
 import { errorText } from "@/lib/form-copy";
 import { networkErrorMessage, withNetworkRetry } from "@/lib/net-retry";
@@ -87,7 +87,24 @@ export type AttendanceImportContext = Readonly<{
   unitPhDayValue: number | null;
   woAsPresent: boolean;
   rights: SheetRights;
+  /** False: people not in the records are listed for "Create employee" instead of being added silently. */
+  createMissing?: boolean;
 }>;
+
+/** One waiting person per name, ID and role on the sheet. */
+const missingId = (name: string, code: string | null, designationId: string | null) =>
+  `${name.toLowerCase().replace(/[^a-z0-9]/g, "")}|${code ?? ""}|${designationId ?? ""}`;
+/** The same person listed twice (two photos of one row, a second line) waits once, with all their marks. */
+function mergeMissing(list: MissingSheetPerson[]): MissingSheetPerson[] {
+  const by = new Map<string, MissingSheetPerson>();
+  for (const p of list) {
+    const had = by.get(p.id);
+    if (!had) by.set(p.id, { ...p, rows: [...p.rows] });
+    else had.rows = [...new Map([...had.rows, ...p.rows].map((r) => [r.entry_date, r])).values()];
+  }
+  return [...by.values()];
+}
+const notInRecords = (n: number) => `${n} ${n === 1 ? "person" : "people"} on the sheet ${n === 1 ? "is" : "are"} not in our records yet`;
 
 /** One page of the sheet to read. */
 export type SheetPage = { name: string; dataUrl: string; /** Untouched photo, read when the cleaned one gives nothing. */ fallback?: string };
@@ -104,6 +121,7 @@ type ImportHooks = {
   saving: () => Promise<void>;
   report: (source: string, issues: UploadIssue[]) => void;
   unclear: (keys: Iterable<string>) => void;
+  missing: (people: MissingSheetPerson[]) => void;
   editedMeanwhile: (candidateId: string, date: string) => boolean;
   keptEdit: (candidateId: string, date: string) => void;
   warn: (issue: UploadIssue) => void;
@@ -239,7 +257,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
   const importSheetPeopleWithoutRoster = async (
     sheetImage: string,
     onlyNames?: string[],
-  ): Promise<{ cells: number; created: number; mapped: number; people: number; unmatched: string[]; flagged: number; nameMismatches: NameCheck[] }> => {
+  ): Promise<{ missing: number; cells: number; created: number; mapped: number; people: number; unmatched: string[]; flagged: number; nameMismatches: NameCheck[] }> => {
     const canonicalCode = new Map<string, string>();
     for (const c of codes) canonicalCode.set(c.code.toUpperCase(), c.code);
     const validDates = new Set(periodCells.map((c) => c.date));
@@ -275,6 +293,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
       rows: Array<{ entry_date: string; code: string; ot_hours: number }>;
       designationId: string | null;
       reasons: string[];
+      missing?: { name: string; code: string | null };
       resolved?: Awaited<ReturnType<typeof resolveSheetPersonForUnit>>;
       done?: boolean;
     };
@@ -325,6 +344,8 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
         createdBy,
         allowPostingChanges: importChangesPostings,
         onUnmatched: (reason) => it.reasons.push(reason),
+        createMissing: ctx.createMissing,
+        onMissing: (person) => { it.missing = person; },
       });
     const rowsFor = (it: SheetItem) => {
       const resolved = it.resolved!;
@@ -400,6 +421,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
     for (const it of items) {
       unmatched.push(...it.reasons);
       const resolved = it.resolved;
+      if (it.missing) continue;
       if (!resolved) {
         if (it.emp.name && !unmatched.some((u) => u.startsWith(it.emp.name))) unmatched.push(it.emp.name);
         continue;
@@ -419,6 +441,16 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
       cells += it.rows.length;
     }
 
+    const missing = mergeMissing(items.filter((it) => it.missing).map((it) => ({
+      id: missingId(it.missing!.name, it.missing!.code, it.designationId),
+      name: it.missing!.name,
+      code: it.missing!.code,
+      designationId: it.designationId,
+      reliever: looksLikeRelieverText(it.emp.name, it.emp.designation_name),
+      rows: it.rows,
+    })));
+    io.missing(missing);
+
     await removeReplacedEntries({ unitId, periodStart, periodEnd, written, coveredDates });
     // The sheet's ID decided who each row is; flag rows whose written name (or ID)
     // is not that employee's, so a person checks them.
@@ -437,7 +469,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
     await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
     if (unclearKeys.size) io.unclear(unclearKeys);
     const flagged = new Set(Array.from(unclearKeys, (k) => k.split("|").slice(0, 2).join("|") + "|" + k.split("|").pop())).size;
-    return { cells, created, mapped, people, unmatched, flagged, nameMismatches };
+    return { missing: missing.length, cells, created, mapped, people, unmatched, flagged, nameMismatches };
   };
 
   const processAttendanceImage = async (sheetImage: string): Promise<string> => {
@@ -490,10 +522,14 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
         // Nobody mapped yet — read the people straight off the sheet, map /
         // create them, then save their attendance.
         const auto = await importSheetPeopleWithoutRoster(sheetImage);
+        if (!auto.people && auto.missing) {
+          io.report("photo", auto.unmatched.length ? [{ title: `${auto.unmatched.length} row${auto.unmatched.length === 1 ? "" : "s"} not saved`, detail: `These rows matched no single employee: ${nameList(auto.unmatched)}.` }] : []);
+          return `${notInRecords(auto.missing)}. Nothing was marked yet`;
+        }
         if (!auto.people) {
           throw new Error("No employee rows were detected on that sheet");
         }
-        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}${auto.nameMismatches.length ? ` · ${auto.nameMismatches.length} name${auto.nameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}`;
+        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}${auto.nameMismatches.length ? ` · ${auto.nameMismatches.length} name${auto.nameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}${auto.missing ? ` · ${notInRecords(auto.missing)}` : ""}`;
         io.report("photo", [
           ...(auto.nameMismatches.length ? [nameMismatchIssue(auto.nameMismatches)] : []),
           ...(auto.created ? [{ title: `${auto.created} new employee${auto.created === 1 ? "" : "s"} created`, detail: "People on the sheet who were not in the system were added. Confirm the names and IDs." }] : []),
@@ -669,12 +705,16 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
           sheetImage,
           result.unmatched_names.length ? result.unmatched_names : undefined,
         );
+        if (!auto.people && auto.missing) {
+          io.report("photo", auto.unmatched.length ? [{ title: `${auto.unmatched.length} row${auto.unmatched.length === 1 ? "" : "s"} not saved`, detail: `These rows matched no single employee: ${nameList(auto.unmatched)}.` }] : []);
+          return `${notInRecords(auto.missing)}. Nothing was marked yet`;
+        }
         if (!auto.people) {
           throw new Error(
             "No employee rows could be read from that sheet. Retake the photo in better light and try again.",
           );
         }
-        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}${auto.nameMismatches.length ? ` · ${auto.nameMismatches.length} name${auto.nameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}`;
+        const autoSummary = `${auto.cells} cell${auto.cells === 1 ? "" : "s"} auto-filled for ${auto.people} ${auto.people === 1 ? "person" : "people"}${auto.mapped ? ` · mapped ${auto.mapped} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.flagged ? ` · ${auto.flagged} flagged for review (the sheet's P total says more days were worked)` : ""}${auto.nameMismatches.length ? ` · ${auto.nameMismatches.length} name${auto.nameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}${auto.missing ? ` · ${notInRecords(auto.missing)}` : ""}`;
         await queryClient.invalidateQueries({ queryKey: entriesQK });
         await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
         io.report("photo", [
@@ -779,7 +819,8 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
             };
           }),
       );
-      let auto: { cells: number; created: number; mapped: number; people: number; unmatched: string[]; flagged: number; nameMismatches: NameCheck[] } = {
+      let auto: { missing: number; cells: number; created: number; mapped: number; people: number; unmatched: string[]; flagged: number; nameMismatches: NameCheck[] } = {
+        missing: 0,
         nameMismatches: [],
         flagged: 0,
         cells: 0,
@@ -791,9 +832,9 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
       if (result.unmatched_names.length) {
         auto = await importSheetPeopleWithoutRoster(sheetImage, result.unmatched_names);
       }
-      const stillUnmatched = Math.max(0, result.unmatched_names.length - auto.people);
+      const stillUnmatched = Math.max(0, result.unmatched_names.length - auto.people - auto.missing);
       const nameMismatchAll = [...musterNameMismatches, ...auto.nameMismatches];
-      const summary = `${confidentCount + auto.cells} cell${confidentCount + auto.cells === 1 ? "" : "s"} auto-filled · ${uncertainCount + auto.flagged} flagged for review${nameMismatchAll.length ? ` · ${nameMismatchAll.length} name${nameMismatchAll.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}${totalsMismatchPairs.size ? ` · ${totalsMismatchPairs.size} row${totalsMismatchPairs.size === 1 ? "" : "s"} marked for totals review` : ""}${auto.mapped ? ` · mapped ${auto.mapped} employee${auto.mapped === 1 ? "" : "s"} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${stillUnmatched ? ` · ${stillUnmatched} unmatched row${stillUnmatched === 1 ? "" : "s"}` : ""}`;
+      const summary = `${confidentCount + auto.cells} cell${confidentCount + auto.cells === 1 ? "" : "s"} auto-filled · ${uncertainCount + auto.flagged} flagged for review${nameMismatchAll.length ? ` · ${nameMismatchAll.length} name${nameMismatchAll.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}${totalsMismatchPairs.size ? ` · ${totalsMismatchPairs.size} row${totalsMismatchPairs.size === 1 ? "" : "s"} marked for totals review` : ""}${auto.mapped ? ` · mapped ${auto.mapped} employee${auto.mapped === 1 ? "" : "s"} to this unit` : ""}${auto.created ? ` · created ${auto.created} new employee${auto.created === 1 ? "" : "s"}` : ""}${auto.missing ? ` · ${notInRecords(auto.missing)}` : ""}${stillUnmatched ? ` · ${stillUnmatched} unmatched row${stillUnmatched === 1 ? "" : "s"}` : ""}`;
       {
         const chk = check;
         for (const n of result.sheet_names ?? []) {
@@ -1234,6 +1275,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
         isReliever: boolean;
         rows: Array<{ entry_date: string; code: string; ot_hours: number }>;
       }> = [];
+      const missingPeople: MissingSheetPerson[] = [];
       let autoCreated = 0;
       let autoMapped = 0;
       if (parseFailures.length) {
@@ -1254,7 +1296,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
         // Resolve 4 at a time; rows sharing a code/name (the same person listed
         // twice) stay in one lane, in sheet order. Results are applied below in
         // sheet order exactly as the one-by-one loop did.
-        const outcomes: Array<{ reasons: string[]; resolved?: Awaited<ReturnType<typeof resolveSheetPersonForUnit>>; failed?: boolean }> =
+        const outcomes: Array<{ reasons: string[]; missing?: { name: string; code: string | null }; resolved?: Awaited<ReturnType<typeof resolveSheetPersonForUnit>>; failed?: boolean }> =
           pendingPeople.map(() => ({ reasons: [] }));
         await runInLanes(sharedTokenLanes(pendingPeople.map((p) => p.tokens)), 4, async (i) => {
           const person = pendingPeople[i]!;
@@ -1274,6 +1316,8 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
               createdBy,
               allowPostingChanges: importChangesPostings,
               onUnmatched: (reason) => out.reasons.push(reason),
+              createMissing: ctx.createMissing,
+              onMissing: (found) => { out.missing = found; },
             });
           } catch {
             out.failed = true;
@@ -1285,6 +1329,14 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
           try {
             if (out.failed) throw new Error("unresolved");
             const resolved = out.resolved ?? null;
+            if (out.missing) {
+              const name = person.sheetName ?? out.missing.name;
+              missingPeople.push({
+                id: missingId(name, out.missing.code, person.designationId),
+                name, code: out.missing.code, designationId: person.designationId, reliever: person.isReliever, rows: person.rows,
+              });
+              continue;
+            }
             if (!resolved) {
               if (person.label && !unmatchedNames.some((u) => u.startsWith(person.label))) {
                 unmatchedNames.push(person.label);
@@ -1322,6 +1374,12 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
         }
       }
 
+      const missing = mergeMissing(missingPeople);
+      io.missing(missing);
+      if (missing.length && byPair.size === 0 && autoPairs.length === 0) {
+        io.report("file", unmatchedNames.length ? [{ title: `${unmatchedNames.length} name${unmatchedNames.length === 1 ? "" : "s"} not matched`, detail: `Could not tie these rows to an employee: ${nameList(unmatchedNames)}.` }] : []);
+        return `${notInRecords(missing.length)}. Nothing was marked yet`;
+      }
       if (filled === 0 || (byPair.size === 0 && autoPairs.length === 0)) {
         throw new Error("No valid employee attendance rows were read. Existing attendance was not replaced.");
       }
@@ -1412,7 +1470,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
       }
 
       const excelNameMismatches = await recordNameChecks(excelNameChecks);
-      const summary = `${filled} cell${filled === 1 ? "" : "s"} imported from ${uploadFile.name}${excelNameMismatches.length ? ` · ${excelNameMismatches.length} name${excelNameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}${autoMapped ? ` · mapped ${autoMapped} employee${autoMapped === 1 ? "" : "s"} to this unit` : ""}${autoCreated ? ` · created ${autoCreated} new employee${autoCreated === 1 ? "" : "s"}` : ""}${clearedStale ? ` · cleared ${clearedStale} stale entr${clearedStale === 1 ? "y" : "ies"}` : ""}${secondaryDesigRowCount ? ` · ${secondaryDesigRowCount} row${secondaryDesigRowCount === 1 ? "" : "s"} on secondary designation` : ""}${unmatchedNames.length ? ` · ${unmatchedNames.length} unmatched row${unmatchedNames.length === 1 ? "" : "s"}` : ""}${designationsNotOnContract.size ? ` · ${designationsNotOnContract.size} designation${designationsNotOnContract.size === 1 ? "" : "s"} not on contract` : ""}`;
+      const summary = `${filled} cell${filled === 1 ? "" : "s"} imported from ${uploadFile.name}${excelNameMismatches.length ? ` · ${excelNameMismatches.length} name${excelNameMismatches.length === 1 ? "" : "s"} not matching the sheet (marked !)` : ""}${autoMapped ? ` · mapped ${autoMapped} employee${autoMapped === 1 ? "" : "s"} to this unit` : ""}${autoCreated ? ` · created ${autoCreated} new employee${autoCreated === 1 ? "" : "s"}` : ""}${clearedStale ? ` · cleared ${clearedStale} stale entr${clearedStale === 1 ? "y" : "ies"}` : ""}${secondaryDesigRowCount ? ` · ${secondaryDesigRowCount} row${secondaryDesigRowCount === 1 ? "" : "s"} on secondary designation` : ""}${missing.length ? ` · ${notInRecords(missing.length)}` : ""}${unmatchedNames.length ? ` · ${unmatchedNames.length} unmatched row${unmatchedNames.length === 1 ? "" : "s"}` : ""}${designationsNotOnContract.size ? ` · ${designationsNotOnContract.size} designation${designationsNotOnContract.size === 1 ? "" : "s"} not on contract` : ""}`;
       {
         const issues: { title: string; detail: string }[] = [];
         // Client / site check: codes printed in the sheet's header rows must
@@ -1532,6 +1590,7 @@ export function createAttendanceUploadTask(captured: AttendanceImportContext, so
         report: (_source, issues) => { last = issues; publish(); },
         warn: (issue) => { extra.push(issue); if (last.length) publish(); },
         unclear: io.unclear,
+        missing: io.missing,
         editedMeanwhile: io.editedMeanwhile,
         keptEdit: (candidateId, date) => kept.add(`${candidateId}|${date}`),
       };

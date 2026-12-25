@@ -51,11 +51,14 @@ export function RehireRequestDialog({
   match,
   onOpenChange,
   onSubmitted,
+  confirmed = false,
 }: {
   open: boolean;
   match: ExistingCandidateMatch | null;
   onOpenChange: (v: boolean) => void;
   onSubmitted?: () => void;
+  /** The person already chose "Send for rehire": go straight to the details. */
+  confirmed?: boolean;
 }) {
   const [stage, setStage] = useState<"confirm" | "docs">("confirm");
   const [resignation, setResignation] = useState<File | null>(null);
@@ -73,7 +76,13 @@ export function RehireRequestDialog({
     enabled: open && !!match?.id,
     queryFn: () => fetchRehireBlockReason(match!.id),
   });
-  const blockReason = blockQ.data ?? null;
+  // Somebody still working is never rehired: that would make a second record of them.
+  const stillHere = !!match && match.status !== "inactive";
+  const blockReason = blockQ.data ?? (stillHere
+    ? ["active", "approved"].includes(match!.status ?? "")
+      ? "This person is already working with us. Open their record instead of adding them again."
+      : "This person is already being added. Open their entry in New joiners."
+    : null);
 
   const unitsQ = useQuery({
     queryKey: ["rehire", "units-lite"],
@@ -180,7 +189,8 @@ export function RehireRequestDialog({
 
   useEffect(() => {
     if (!open) reset();
-  }, [open]);
+    else if (confirmed) setStage("docs");
+  }, [open, confirmed]);
 
   // Pre-select the unit the person previously worked at when it's in reach.
   useEffect(() => {
@@ -248,7 +258,7 @@ export function RehireRequestDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-amber-500" />
-            This Aadhaar already exists
+            {match?.aadhaar_number ? "This Aadhaar already exists" : "Already in our records"}
           </DialogTitle>
           <DialogDescription>
             {match?.full_name || "This person"} is already in the system as{" "}
@@ -269,7 +279,7 @@ export function RehireRequestDialog({
           </p>
         )}
 
-        {stage === "docs" && (
+        {stage === "docs" && !blockReason && (
           <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
             <p className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
               {docSummary}

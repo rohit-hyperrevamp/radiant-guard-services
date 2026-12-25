@@ -46,8 +46,11 @@ export function EmployeeRowActions({
   statusDisabled,
   onEnableRehire,
   onView,
+  primary,
 }: {
   id: string;
+  /** The one thing waiting on this row, e.g. "Make regular". */
+  primary?: { label: string; onClick: () => void };
   /** Read-only view (preferred). Without it the eye opens the full profile page, which is read-only until Edit. */
   onView?: () => void;
   canEdit: boolean;
@@ -77,6 +80,11 @@ export function EmployeeRowActions({
           aria-label={statusLabel}
           className="mr-1"
         />
+      )}
+      {primary && (
+        <Button type="button" size="sm" variant="outline" className="mr-1 h-8 rounded-full px-3 text-xs max-md:h-11" disabled={opening} onClick={primary.onClick}>
+          {primary.label}
+        </Button>
       )}
       {opening && (
         <Loader2
