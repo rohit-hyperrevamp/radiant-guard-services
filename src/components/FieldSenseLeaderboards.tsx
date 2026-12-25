@@ -402,7 +402,7 @@ function Leaderboard<T>({
   const top = rows.slice(0, 8);
   return (
     <div className="rounded-2xl border border-border/60 bg-card p-3 shadow-sm">
-      <div className={`mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.22em] ${LB_TONES[tone]}`}>
+      <div className={`mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] ${LB_TONES[tone]}`}>
         {accent}
         {title}
         <span className="text-muted-foreground">({rows.length})</span>
@@ -431,7 +431,7 @@ function Leaderboard<T>({
                 </div>
                 <div className="flex items-baseline gap-1 tabular-nums">
                   <span className="font-display text-base font-bold text-foreground">{item.metric}</span>
-                  <span className="text-[10px] font-semibold uppercase text-muted-foreground">{item.metricLabel}</span>
+                  <span className="text-[11px] font-semibold uppercase text-muted-foreground">{item.metricLabel}</span>
                 </div>
               </li>
             );

@@ -433,7 +433,7 @@ function PtRegisterPage() {
               <header className="flex items-center justify-between gap-2 border-b border-border/60 bg-background/40 px-3 py-2">
                 <div className="flex items-center gap-2">
                   <h2 className="text-[13px] font-semibold">{g.state}</h2>
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
                     {g.count} employees
                   </span>
                 </div>
@@ -442,7 +442,7 @@ function PtRegisterPage() {
 
               <table className="w-full text-[12px]">
                 <thead>
-                  <tr className="border-b border-border/60 text-[10px] uppercase tracking-wider text-muted-foreground">
+                  <tr className="border-b border-border/60 text-[11px] uppercase tracking-wider text-muted-foreground">
                     <th className="px-3 py-2 text-left font-semibold">Slab band</th>
                     <th className="px-3 py-2 text-left font-semibold">Applies to</th>
                     <th className="px-3 py-2 text-right font-semibold">Rate / month</th>
@@ -505,7 +505,7 @@ function PtRegisterPage() {
                                         <span className="block truncate text-[12px] font-medium">
                                           {r.name}
                                         </span>
-                                        <span className="block truncate text-[10px] text-muted-foreground">
+                                        <span className="block truncate text-[11px] text-muted-foreground">
                                           {r.code} · {r.unit} · {r.gender}
                                         </span>
                                       </span>

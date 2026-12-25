@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { CardInfo } from "@/components/WhyHint";
 import { Battery, BatteryCharging, ExternalLink, MapPin, Radio, Signal, Wifi } from "lucide-react";
 import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
@@ -83,7 +84,7 @@ export function LiveFieldOfficersCard() {
         <div className="min-w-0">
           <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground/75">Live now</div>
           <h3 className="mt-0.5 text-lg font-normal leading-tight text-foreground">
-            Field officers on duty
+            Field officers on duty<CardInfo k="live_people" />
           </h3>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-400">
@@ -140,7 +141,7 @@ export function LiveFieldOfficersCard() {
                     <ExternalLink className="h-2.5 w-2.5 opacity-80" />
                   </a>
                 ) : (
-                  <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     no gps
                   </span>
                 )}

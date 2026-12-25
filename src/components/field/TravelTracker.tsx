@@ -321,7 +321,7 @@ export function TravelTracker() {
             <RouteIcon className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+            <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">
               Travel
             </div>
             <h2 className="text-sm font-bold text-foreground sm:text-base">

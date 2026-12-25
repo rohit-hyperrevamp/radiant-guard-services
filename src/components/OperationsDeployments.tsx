@@ -1,4 +1,5 @@
 import { useManagerFieldOfficerScope } from "@/lib/use-manager-scope";
+import { CardInfo } from "@/components/WhyHint";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Repeat, Search } from "lucide-react";
@@ -211,11 +212,11 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
       <header className="space-y-3 border-b border-border/50 px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
               Deployments
             </div>
             <h3 className="mt-0.5 font-display text-[17px] font-medium text-foreground">
-              {view === "unit" ? "By client site" : "By employee"}
+              {view === "unit" ? "By client site" : "By employee"}<CardInfo k="fo_mapping" />
             </h3>
           </div>
           <div role="tablist" aria-label="Deployment view" className="inline-flex rounded-full bg-secondary p-1 text-[12px] font-medium">
@@ -257,7 +258,7 @@ export function OperationsDeployments({ teamOnly = false }: { teamOnly?: boolean
                     : undefined
                 }
               >
-                <span className="text-[10px] font-medium tabular-nums text-foreground">
+                <span className="text-[11px] font-medium tabular-nums text-foreground">
                   {totalUnits ? `${Math.round((100 * (totalUnits - unassigned)) / totalUnits)}%` : "—"}
                 </span>
               </SlitRing>

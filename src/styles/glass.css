@@ -461,7 +461,9 @@ nav[data-glass="dock"] [data-m3-indicator][data-active="true"] {
 nav[data-glass="dock"] [data-m3-dest] { padding: 0 !important; color: var(--muted-foreground); transition: color 0.25s ease; }
 nav[data-glass="dock"] [data-m3-dest][aria-current="page"],
 nav[data-glass="dock"] [data-m3-dest][aria-expanded="true"] { color: var(--accent); }
-nav[data-glass="dock"] [data-m3-dest] [data-m3-label] { font-size: 10.5px !important; font-weight: 500; letter-spacing: 0.01em; color: inherit !important; }
+/* The whole word always shows ("Attendance", not "Attendan…"): no side padding, no cut, same weight when
+   chosen (colour and the lens mark it). Five cells on a 360px phone are 64px wide; the word is about 62px. */
+nav[data-glass="dock"] [data-m3-dest] [data-m3-label] { font-size: 11px !important; font-weight: 500 !important; letter-spacing: 0 !important; padding-inline: 0 !important; max-width: none; overflow: visible; text-overflow: clip; color: inherit !important; }
 nav[data-glass="dock"] [data-m3-dest] [data-m3-indicator] { color: inherit !important; }
 nav[data-glass="dock"] [data-m3-dest]:active [data-m3-indicator] { transform: scale(0.84); }
 

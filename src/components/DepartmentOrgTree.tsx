@@ -1,3 +1,4 @@
+import { CardInfo } from "@/components/WhyHint";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Network, RotateCcw, Users, ZoomIn, ZoomOut } from "lucide-react";
@@ -97,7 +98,7 @@ function LevelRow({
     <div className="pt-6 first:pt-0">
       <div className="mb-2 flex items-center gap-3">
         <span className="h-px flex-1 bg-border/60" />
-        <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">{label}</span>
+        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">{label}</span>
         <span className="h-px flex-1 bg-border/60" />
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-2">
@@ -107,7 +108,7 @@ function LevelRow({
             <div key={person.id} className="min-w-0">
               <PersonCard person={person} emphasis={emphasis} />
               {manager && (
-                <div className="mt-1 truncate text-center text-[9px] text-muted-foreground">
+                <div className="mt-1 truncate text-center text-[11px] text-muted-foreground">
                   Reports to {manager.full_name ?? "—"}
                 </div>
               )}
@@ -188,7 +189,7 @@ export function DepartmentOrgTree({
     <section className="rounded-2xl border border-border/60 bg-card/90 shadow-sm sm:rounded-3xl">
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/50 px-4 py-3 sm:flex sm:flex-wrap sm:justify-between">
         <div className="min-w-0">
-          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">Organizational tree</div>
+          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Organizational tree<CardInfo k="org_tree" /></div>
           <h3 className="mt-0.5 flex items-center gap-2 font-display text-base font-bold tracking-tight text-foreground">
             <Network className="h-4 w-4 text-muted-foreground" />
             {title}
@@ -208,7 +209,7 @@ export function DepartmentOrgTree({
             <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={() => changeZoom(-1)} disabled={zoom === ZOOM_LEVELS[0]} aria-label="Zoom out organizational tree" title="Zoom out">
               <ZoomOut className="h-3.5 w-3.5" />
             </Button>
-            <span className="w-9 text-center text-[10px] tabular-nums">{zoom}%</span>
+            <span className="w-9 text-center text-[11px] tabular-nums">{zoom}%</span>
             <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={() => changeZoom(1)} disabled={zoom === ZOOM_LEVELS[ZOOM_LEVELS.length - 1]} aria-label="Zoom in organizational tree" title="Zoom in">
               <ZoomIn className="h-3.5 w-3.5" />
             </Button>
@@ -246,7 +247,7 @@ export function DepartmentOrgTree({
 
         {unattached.length > 0 && (
           <div className="mt-4 rounded-xl border border-dashed border-border/70 bg-muted/30 p-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
               Not attached to a reporting line
             </div>
             <div className="mt-1.5 flex flex-wrap gap-1.5">

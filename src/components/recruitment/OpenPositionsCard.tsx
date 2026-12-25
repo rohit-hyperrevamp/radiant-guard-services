@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { useQuery } from "@tanstack/react-query";
 import { BriefcaseBusiness, UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -42,8 +43,8 @@ export function OpenPositionsCard() {
           <BriefcaseBusiness className="h-5 w-5" />
         </span>
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Hiring</div>
-          <h2 className="text-base font-bold text-foreground">Open positions</h2>
+          <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Hiring</div>
+          <h2 className="text-base font-bold text-foreground">Open positions<CardInfo k="open_positions" /></h2>
         </div>
         <span className="ml-auto rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
           {((n) => `${n.toLocaleString("en-IN")} ${n === 1 ? "opening" : "openings"}`)(q.data.reduce((s, p) => s + (Number(p.positions) || 0), 0))}
@@ -56,7 +57,7 @@ export function OpenPositionsCard() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-foreground">{p.title}</span>
                 {p.billing_class && (
-                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${p.billing_class === "non_billable" ? "bg-violet-500/10 text-violet-700 dark:text-violet-300" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"}`}>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${p.billing_class === "non_billable" ? "bg-violet-500/10 text-violet-700 dark:text-violet-300" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"}`}>
                     {p.billing_class === "non_billable" ? "Internal staff" : "Client site"}
                   </span>
                 )}

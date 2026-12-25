@@ -68,6 +68,62 @@ export function Fact({ label, children, className }: { label: string; children: 
   );
 }
 
+export type FactRow = { label: string; node: ReactNode; wide?: boolean };
+const filled = (r: FactRow) => r.node != null && r.node !== false && !(typeof r.node === "string" && !r.node.trim());
+
+/** Card for one part of a person's record: icon, title, then flush fact strips and lists (profile, employee view). */
+export function RecordPanel({ title, icon: Icon, action, children, className }: {
+  title: string; icon: LucideIcon; action?: ReactNode; children: ReactNode; className?: string;
+}) {
+  return (
+    <section className={cn("min-w-0 overflow-hidden rounded-[var(--r-card)] border border-border/60 bg-card", className)}>
+      <header className="flex min-h-14 items-center gap-3 px-4 py-2.5">
+        <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"><Icon className="h-4 w-4" /></span>
+        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight">{title}</h2>
+        {action}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/** A titled part inside a RecordPanel. */
+export function PanelPart({ title, action, children, className }: { title?: string; action?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn("border-t border-border/60 px-4 py-3", className)}>
+      {title || action ? (
+        <div className="mb-2 flex items-center justify-between gap-2">
+          {title ? <h3 className="text-xs font-medium text-muted-foreground">{title}</h3> : <span />}
+          {action}
+        </div>
+      ) : null}
+      {children}
+    </div>
+  );
+}
+
+/** Two facts a row with hairlines, only what is filled in; a last single fact takes the whole row. */
+export function PanelFacts({ title, rows }: { title?: string; rows: FactRow[] }) {
+  const shown = rows.filter(filled);
+  if (!shown.length) return null;
+  const narrow = shown.filter((r) => !r.wide);
+  const lone = narrow.length % 2 ? narrow[narrow.length - 1] : null;
+  const ordered = [...narrow, ...shown.filter((r) => r.wide)];
+  return (
+    <div className="border-t border-border/60">
+      {title ? <h3 className="px-4 pt-3 text-xs font-medium text-muted-foreground">{title}</h3> : null}
+      <dl className="grid grid-cols-2">
+        {ordered.map((r, i) => (
+          <Fact key={r.label} label={r.label}
+            className={cn("border-border/60", r.wide || r === lone ? "col-span-2" : i % 2 === 0 && "border-r", (r.wide ? i > 0 : i > 1) && "border-t")}>
+            {r.node}
+          </Fact>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 const TILE = {
   slate: { glow: "from-slate-400/15", icon: "bg-slate-500/15 text-slate-600 dark:text-slate-300", bar: "bg-slate-400" },
   blue: { glow: "from-blue-500/20", icon: "bg-blue-500/15 text-blue-600 dark:text-blue-300", bar: "bg-blue-500" },

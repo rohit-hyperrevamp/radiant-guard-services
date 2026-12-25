@@ -99,7 +99,7 @@ export function DashTileHeader({
           {label}
         </TileNumber>
         {sub && (
-          <div className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-muted-foreground sm:mt-1 sm:text-[11px]">
+          <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground sm:mt-1">
             {sub}
           </div>
         )}
@@ -163,7 +163,7 @@ export function DashStatusBreakdown({
         {parts.map((p) => {
           const body = (
             <>
-              <div className="flex items-center gap-1 text-[9px] text-muted-foreground sm:text-[10px]">
+              <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
                 <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", DOT[p.tone])} />
                 <span className="min-w-0 leading-[1.15]" title={p.label}>{p.label}</span>
               </div>

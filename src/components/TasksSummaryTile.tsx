@@ -1,4 +1,6 @@
+import { Fragment } from "react";
 import { Link } from "@tanstack/react-router";
+import { CardInfo } from "@/components/WhyHint";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ClipboardList } from "lucide-react";
 import { pollMs } from "@/lib/device-perf";
@@ -54,7 +56,7 @@ export function TasksSummaryTile({ summary }: { summary: { mine: Sum; created: S
       <div className="flex items-center justify-between gap-2">
         <span className="dashboard-tile-title flex items-center gap-1.5 font-display text-[13px] font-medium text-foreground sm:text-[15px]">
           <ClipboardList className="h-3.5 w-3.5 shrink-0" />
-          Tasks
+          <span>Tasks<CardInfo k="tasks" /></span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
           {mineTotal > 0 && (
@@ -68,13 +70,23 @@ export function TasksSummaryTile({ summary }: { summary: { mine: Sum; created: S
         </span>
       </div>
       <div className="mt-auto flex min-w-0 items-end gap-6">
-      <div className="grid min-w-0 flex-1 grid-cols-[minmax(42px,1.25fr)_repeat(4,minmax(0,1fr))] items-center gap-x-1 gap-y-1.5 text-center sm:gap-y-2 @xl:max-w-[440px]">
+      {/* Narrow square (two per row on a phone): one line per state, so every word stays readable. */}
+      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-x-3 pt-1 text-[11px] leading-4 text-muted-foreground @min-[15rem]:hidden">
+        <span /><span className="text-right">Mine</span><span className="text-right">Created</span>
+        {([["Open", "open"], ["Done", "completed"], ["No reply", "notResponded"], ["Overdue", "overdue"]] as const).map(([label, key]) => (
+          <Fragment key={key}>
+            <span>{label}</span>
+            {rows.map((r) => <span key={r.label} className="text-right text-[13px] font-medium tabular-nums text-foreground">{r.counts?.[key] ?? 0}</span>)}
+          </Fragment>
+        ))}
+      </div>
+      <div className="hidden min-w-0 flex-1 grid-cols-[minmax(42px,1.25fr)_repeat(4,minmax(0,1fr))] items-center gap-x-1 gap-y-1.5 text-center @min-[15rem]:grid sm:gap-y-2 @xl:max-w-[440px]">
         <span />
         {["Open", "Done", "No reply", "Overdue"].map((label) => (
           <TileNumber
             variant="label"
             key={label}
-            className="text-[9px] leading-tight text-muted-foreground sm:text-[11px]"
+            className="text-[11px] leading-tight text-muted-foreground"
           >
             {label}
           </TileNumber>
@@ -95,7 +107,7 @@ export function TasksSummaryTile({ summary }: { summary: { mine: Sum; created: S
                   {total > 0 ? `${Math.round((100 * done) / total)}%` : "—"}
                 </span>
               </SlitRing>
-              <span className="text-[10px] text-muted-foreground">{label} done</span>
+              <span className="text-[11px] text-muted-foreground">{label} done</span>
             </div>
           );
         })}
@@ -109,7 +121,7 @@ function TaskRow({ label, counts }: { label: string; counts: Sum | undefined }) 
     <>
       <TileNumber
         variant="label"
-        className="text-left text-[9px] leading-tight text-muted-foreground sm:text-[10px]"
+        className="text-left text-[11px] leading-tight text-muted-foreground"
       >
         {label}
       </TileNumber>

@@ -22,7 +22,7 @@ export function MyDutiesCard() {
           return (
             <li key={d.id}>
               <button type="button" onClick={() => setOpen(d)} className="flex w-full items-center gap-3 py-3 text-left">
-                <span className={cn("flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl text-[10px] font-semibold leading-tight",
+                <span className={cn("flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl text-[11px] font-semibold leading-tight",
                   now ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground")}>
                   <span className="text-base leading-none">{new Date(`${d.duty_date}T00:00:00`).getDate()}</span>
                   {new Date(`${d.duty_date}T00:00:00`).toLocaleDateString(`${lang}-IN`, { month: "short" })}

@@ -1,4 +1,4 @@
-import { LateFigureHint } from "@/components/WhyHint";
+import { CardInfo, LateFigureHint } from "@/components/WhyHint";
 import { WorkTeamMap } from '@/components/WorkTeamMap';
 import { OfflineWait, RecoveryLoader, useErrorRecovery } from "@/components/ErrorRecovery";
 import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
@@ -46,6 +46,7 @@ import {
   Car,
 } from "lucide-react";
 
+import { tileHelpKey, type CardKey } from "@/lib/card-help";
 import { PageHeader } from "@/components/PageHeader";
 import { DriverHome } from "@/components/DriverHome";
 import { TransportSummaryCard } from "@/components/transport/TransportSummaryCard";
@@ -349,7 +350,7 @@ function FinanceReportBar({
           <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             Finance · {monthLabel} · {windowLabel}
           </div>
-          <h2 className="text-base font-semibold">{commercial ? <>Payroll, invoice &amp; profit</> : "Payroll"}</h2>
+          <h2 className="text-base font-semibold">{commercial ? <>Payroll, invoice &amp; profit</> : "Payroll"}<CardInfo k="commercial" /></h2>
           <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {noSites ? (
               <span>No sites fall in this payroll window for {monthLabel}.</span>
@@ -1399,7 +1400,8 @@ function DashboardPage() {
               />
             ))
           : tiles.map((t, i) => (
-              <TileToneContext.Provider key={t.key} value={heroTone(t.key, i, opsFocus)}>
+              <TileHelpContext.Provider key={t.key} value={tileHelpKey(t.key)}>
+              <TileToneContext.Provider value={heroTone(t.key, i, opsFocus)}>
               <motion.div
                 className={`flex min-w-0 flex-col [&>*]:flex-1 [&>div]:flex [&>div]:flex-col [&>div>*]:flex-1 ${tileSpans[i] ?? ""}`}
                 initial={{ opacity: 0, y: 10 }}
@@ -1409,6 +1411,7 @@ function DashboardPage() {
                 {t.node}
               </motion.div>
               </TileToneContext.Provider>
+              </TileHelpContext.Provider>
             ))}
         {/* document_followup_summary is the slowest read on the page; on the
             main dashboard it is a deferred tile inside the ordered list. */}
@@ -1437,7 +1440,7 @@ function DashboardPage() {
                 <ChevronRight className="h-3.5 w-3.5" />
                 <span className="text-foreground">{MONTH_NAMES[month]} {year}</span>
                 {isCurrent && (
-                  <span className="rounded-full bg-ink px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink-foreground">
+                  <span className="rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-semibold text-ink-foreground">
                     Current
                   </span>
                 )}
@@ -1685,7 +1688,7 @@ function StageHeroCard({
       </div>
       <div className="relative min-w-0">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="text-lg font-normal text-foreground">{title}</h2>
+          <h2 className="text-lg font-normal text-foreground">{title}<CardInfo k="stage_payroll" /></h2>
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-foreground ring-1 ring-border">
             <ArrowUpRight className="h-4 w-4" />
           </span>
@@ -1815,7 +1818,7 @@ function ReadinessCard({
   return (
     <section aria-label="Readiness" className="@container relative overflow-hidden rounded-[var(--r-card)] bg-card p-4 sm:p-5">
       <CardGeometry />
-      <h2 className="relative mb-3 text-lg font-normal text-foreground">Ready vs open — this period</h2>
+      <h2 className="relative mb-3 text-lg font-normal text-foreground">Ready vs open — this period<CardInfo k="readiness" /></h2>
       <div className={`relative grid gap-2 sm:gap-3 ${rows.length === 3 ? "grid-cols-3" : rows.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
         {rows.map((r) => {
           const total = r.done + r.open;
@@ -1935,7 +1938,7 @@ function LivePeopleCard({
       }
     >
       <Link to="/admin/field-sense" className={box}>
-        <div className="text-xs text-muted-foreground">Field officers live</div>
+        <div className="text-xs text-muted-foreground">Field officers live<CardInfo k="live_people" /></div>
         <div className="flex items-center justify-between gap-2">
           <div className={figure}>{liveOfficers}</div>
           <span className="relative flex h-2 w-2" aria-hidden>
@@ -1985,6 +1988,8 @@ const ACCENT_BAR: Record<Accent, string> = {
 /** Hero tone for the lead tiles (reference: one ink panel, one Radiant-blue panel). */
 type TileTone = "glass" | "ink" | "brand";
 const TileToneContext = React.createContext<TileTone>("glass");
+/** The "What is this?" text of the tile being drawn. */
+const TileHelpContext = React.createContext<CardKey | undefined>(undefined);
 
 /** Re-theme everything inside a hero tile by overriding the semantic colour variables. */
 const HERO_VARS = {
@@ -2062,17 +2067,19 @@ function TileHeader({
 }) {
   void Icon;
   void accent;
+  const help = React.useContext(TileHelpContext);
   return (
     <div className="relative flex items-start justify-between gap-2 sm:gap-3">
       <div className="min-w-0">
         <TileNumber
           variant="label"
           className="dashboard-tile-title font-display text-[13px] font-medium leading-tight text-foreground sm:text-[15px]"
+          after={help && <CardInfo k={help} />}
         >
           {label}
         </TileNumber>
         {sub && (
-          <div className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-muted-foreground sm:mt-1 sm:text-[11px]">
+          <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground sm:mt-1">
             {sub}
           </div>
         )}
@@ -2098,7 +2105,7 @@ function TileHeader({
 
 function TileLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative mt-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+    <div className="relative mt-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
       {children}
     </div>
   );
@@ -2208,7 +2215,7 @@ function DualTile({
           {display}
         </TileNumber>
         <div className="dashboard-tile-secondary min-w-0 flex flex-col items-end text-right">
-          <span className="w-full leading-tight text-[9px] uppercase tracking-[0.08em] text-muted-foreground sm:text-[10px] sm:tracking-[0.1em]">
+          <span className="w-full leading-tight text-[11px] tracking-normal text-muted-foreground">
             {secondaryLabel}
           </span>
           <span className="mt-0.5 flex w-full min-w-0 items-center gap-1 font-display text-xs font-medium text-foreground sm:text-sm">
@@ -2295,7 +2302,7 @@ function StatusTile({
         <div className={`dashboard-tile-breakdown grid min-w-0 gap-x-3 gap-y-1.5 ${cols === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
           {parts.map((x) => (
             <div key={x.l} className={cn("min-w-0", cols === 4 && "flex items-center justify-between gap-2")}>
-              <div className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground sm:text-[11px]">
+              <div className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: x.c }} />
                 <span className="truncate">{x.l}</span>
               </div>

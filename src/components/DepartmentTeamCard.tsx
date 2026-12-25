@@ -1,4 +1,5 @@
 import { useDeferredValue, useState } from 'react';
+import { CardInfo } from "@/components/WhyHint";
 import { Users, UserCheck, UserX, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useDepartmentTeam } from '@/lib/department-team';
 import { indiaDate } from '@/lib/work-location';
@@ -24,7 +25,7 @@ export function DepartmentTeamCard() {
   if (!canWidget('my_team') || (!summary.error && !summary.data?.isHead)) return null;
   const totals = { all: summary.data?.total, present: summary.data?.present, absent: summary.data?.absent };
   return <section aria-label="My Team" className="my-4 min-w-0 space-y-3">
-    <header className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-semibold"><Users className="h-5 w-5 text-primary" />My Team</h2><span className="text-xs text-muted-foreground">{summary.data?.departments.join(', ')} · {indiaDate()}</span></header>
+    <header className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-semibold"><Users className="h-5 w-5 text-primary" /><span>My Team<CardInfo k="my_team" /></span></h2><span className="text-xs text-muted-foreground">{summary.data?.departments.join(', ')} · {indiaDate()}</span></header>
     {summary.error ? <p role="alert" className="text-sm text-destructive">My Team attendance could not load.</p> : <div className="grid grid-cols-3 gap-3">{(Object.keys(labels) as Filter[]).map(f => {
       const Icon = f === 'all' ? Users : f === 'present' ? UserCheck : UserX;
       return <Button key={f} variant="outline" data-panel="true" className="h-auto min-w-0 flex-col items-start gap-2 p-3 text-left sm:p-4" onClick={() => { setFilter(f); setSearch(''); setPage(0); setOpen(true); }}>

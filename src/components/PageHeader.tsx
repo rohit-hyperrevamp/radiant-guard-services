@@ -1,4 +1,4 @@
-import { LateFigureHint } from "@/components/WhyHint";
+import { CardInfo, LateFigureHint } from "@/components/WhyHint";
 import { Children, cloneElement, Fragment, isValidElement, useEffect, useId, useRef, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { chrome, useMobileApp } from "@/components/mobile/mobile-app";
@@ -106,6 +106,7 @@ export function PageHeader({
               className="font-display text-[28px] font-medium leading-[1.15] tracking-[-0.02em] text-foreground"
             >
               {title}
+              <TitleInfo />
             </h1>
             {description && (
               <p className="mt-1 truncate text-[14px] leading-5 text-muted-foreground">{description}</p>
@@ -138,12 +139,13 @@ export function PageHeader({
             )}
             <div className="min-w-0">
               {eyebrow && (
-                <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-accent/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-accent sm:hidden">
+                <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-accent/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-accent sm:hidden">
                   {eyebrow}
                 </div>
               )}
               <h1 className="font-display text-[20px] font-medium leading-tight tracking-[-0.025em] text-foreground sm:truncate sm:text-[30px] sm:leading-[1.1]">
                 {title}
+                <TitleInfo />
               </h1>
               {crumbs && dedupeCrumbs([...crumbs, { label: title }]).length > 1 && (
                 <nav aria-label="Breadcrumb" className="mt-1.5 hidden items-center gap-1.5 text-[13px] text-muted-foreground sm:flex">
@@ -184,6 +186,12 @@ export function PageHeader({
       </div>
     </div>
   );
+}
+
+/** "What is this page?" beside the title — only while the page has no insight band carrying it (styles.css). */
+function TitleInfo() {
+  const page = useRouterState({ select: (s) => s.location.pathname });
+  return <span data-title-info className="font-sans tracking-normal"><CardInfo page={page} className="ml-2 -translate-y-px" /></span>;
 }
 
 /** "Organizations › Organizations › Organizations" → "Organizations": drop repeated neighbours. */
@@ -272,14 +280,16 @@ function InsightBand({ kpis, compact = false }: { kpis: ReactNode; compact?: boo
       ))}
     </div>
   );
+  // A plain block when there is nothing to open: a switched-off button would also block the "i" inside it.
+  const Lead: React.ElementType = lead.onClick ? "button" : "div";
   const leadBlock = (
-    <button type="button" disabled={!lead.onClick} onClick={lead.onClick} className="min-w-0 text-left disabled:cursor-default">
-      <div className="text-[13px] font-medium text-white/70 sm:text-[14px]">{lead.label}</div>
+    <Lead {...(lead.onClick ? { type: "button", onClick: lead.onClick } : {})} className="min-w-0 text-left">
+      <div data-band-info className="text-[13px] font-medium text-white/70 sm:text-[14px]">{lead.label}<CardInfo page={pathname} /></div>
       <TileNumber className="mt-1 block whitespace-nowrap font-display text-[34px] font-medium leading-none tabular-nums text-white sm:text-[46px]">
         {lead.value}
       </TileNumber>
       {lead.sub && <div className="mt-1.5 truncate text-[12px] text-white/60">{lead.sub}</div>}
-    </button>
+    </Lead>
   );
   const hero = radial ? (
     <div className={cn("page-hero flex min-w-0 items-stretch gap-4 p-4 sm:p-6", compact ? "min-h-[150px]" : "min-h-[176px] lg:col-span-5")}>
@@ -361,7 +371,7 @@ function BandStat({ s, max, color, of }: { s: StatProps; max: number; color: str
         <TileNumber className="min-w-0 whitespace-nowrap font-display text-[26px] font-medium leading-none tabular-nums text-foreground sm:text-[32px]">
           {s.value}
         </TileNumber>
-        {s.trend && <span className="shrink-0 rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">{s.trend.delta}</span>}
+        {s.trend && <span className="shrink-0 rounded-full bg-secondary px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">{s.trend.delta}</span>}
       </div>
       {Number.isFinite(n) && (
         <div className="flex items-center gap-2">
@@ -467,7 +477,7 @@ export function PageStat({
         {trend && (
           <span
             className={cn(
-              "shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset tabular-nums",
+              "shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset tabular-nums",
               trendCls,
             )}
           >

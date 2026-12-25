@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -43,7 +44,7 @@ export function DutyShortfallCard({
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             Duties · {monthLabel}
           </p>
-          <h3 className="mt-0.5 text-base font-semibold">Sites short on duty</h3>
+          <h3 className="mt-0.5 text-base font-semibold">Sites short on duty<CardInfo k="duty_shortfall" /></h3>
           <p className="text-xs text-muted-foreground">
             Actual duties {Math.round(DUTY_SHORT_THRESHOLD * 100)}% or more below the agreement
             (running periods count the days passed so far).

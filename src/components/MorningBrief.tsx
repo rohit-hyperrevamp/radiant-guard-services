@@ -1,6 +1,7 @@
 // Morning brief page body (widget dashboard::w_morning_brief): four sections, each a short list of plain
 // lines with one figure and one link. Data and rules: src/lib/use-morning-brief.ts, src/lib/morning-brief.ts.
 import { useState, type ReactNode } from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -538,7 +539,7 @@ function BriefCard() {
         <Sunrise className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold">Morning brief</span>
+        <span className="block text-sm font-semibold">Morning brief<CardInfo k="morning_brief" /></span>
         <span className="block text-xs text-muted-foreground sm:truncate">
           What is late, which money is stuck, who must act and what may go wrong soon
         </span>

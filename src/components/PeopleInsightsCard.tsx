@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { CardInfo } from "@/components/WhyHint";
 import { Cake, Gift, PartyPopper, ShieldAlert } from "lucide-react";
 import type {
   BirthdayEntry,
@@ -39,7 +40,7 @@ function Avatar({ src, name }: { src: string | null; name: string }) {
     );
   }
   return (
-    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent/15 text-[10px] font-bold text-accent ring-1 ring-inset ring-accent/20">
+    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent/15 text-[11px] font-bold text-accent ring-1 ring-inset ring-accent/20">
       {initials(name)}
     </span>
   );
@@ -64,10 +65,10 @@ export function PeopleInsightsCard(props: Variant & { isLoading?: boolean }) {
           <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground/75">
             {meta.subtitle}
           </div>
-          <div className="text-lg font-normal leading-tight text-foreground">{meta.title}</div>
+          <div className="text-lg font-normal leading-tight text-foreground">{meta.title}{kind !== "sixty-plus" && <CardInfo k="people_insights" />}</div>
         </div>
         {props.items.length > 0 && (
-          <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent/15 px-1.5 text-[10px] font-bold text-accent ring-1 ring-inset ring-accent/20">
+          <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent/15 px-1.5 text-[11px] font-bold text-accent ring-1 ring-inset ring-accent/20">
             {props.items.length}
           </span>
         )}
@@ -106,7 +107,7 @@ export function PeopleInsightsCard(props: Variant & { isLoading?: boolean }) {
                     <div className="flex items-center gap-1.5 truncate text-[13px] font-medium text-foreground">
                       <span className="truncate">{item.full_name}</span>
                       {isToday && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-inset ring-emerald-500/25 dark:text-emerald-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-inset ring-emerald-500/25 dark:text-emerald-300">
                           <Gift className="h-2.5 w-2.5" />
                           {kind === "birthdays" ? "Birthday" : "Anniversary"}
                         </span>

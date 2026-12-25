@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -120,7 +121,7 @@ export function MyPendingItems({ className }: { className?: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <Inbox className="h-4 w-4 text-accent" />
-          My pending
+          <span className="flex items-center">My pending<CardInfo k="my_pending" /></span>
           {total > 0 && (
             <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{total}</span>
           )}
@@ -144,7 +145,7 @@ export function MyPendingItems({ className }: { className?: string }) {
                 <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   <Icon className="h-3.5 w-3.5" />
                   <span className="truncate">{g.label}</span>
-                  <span className={cn("rounded-full px-1.5 py-px text-[10px] normal-case", g.high > 0 ? "bg-destructive/10 text-destructive" : "bg-muted")}>{g.total}</span>
+                  <span className={cn("rounded-full px-1.5 py-px text-[11px] normal-case", g.high > 0 ? "bg-destructive/10 text-destructive" : "bg-muted")}>{g.total}</span>
                 </div>
                 <ul className="space-y-0.5">
                   {shown.map((i) => {

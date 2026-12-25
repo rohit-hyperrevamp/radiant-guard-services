@@ -1,4 +1,5 @@
 import { pollMs } from "@/lib/device-perf";
+import { CardInfo } from "@/components/WhyHint";
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -84,11 +85,11 @@ export function AdminVisitProgressCard() {
     <section className="@container rounded-[var(--r-card)] bg-card">
       <header className="space-y-3 px-4 pt-4 sm:px-5">
         <div className="min-w-0">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             Site visits
           </div>
           <h3 className="mt-0.5 font-display text-[17px] font-medium text-foreground">
-            Completed vs in-progress · {range.label}
+            Completed vs in-progress · {range.label}<CardInfo k="visit_progress" />
           </h3>
         </div>
         <FieldSenseRangeFilter
@@ -121,7 +122,7 @@ export function AdminVisitProgressCard() {
                   : undefined
               }
             >
-              <span className="text-[10px] font-medium tabular-nums text-foreground">
+              <span className="text-[11px] font-medium tabular-nums text-foreground">
                 {rows.length ? `${Math.round((100 * completed.length) / rows.length)}%` : "—"}
               </span>
             </SlitRing>

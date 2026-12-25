@@ -1,4 +1,5 @@
 import { MiniDotMatrix } from "@/components/charts/MiniViz";
+import { CardInfo } from "@/components/WhyHint";
 import { TileNumber } from "@/components/TileNumber";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -191,7 +192,7 @@ export function ContractDesignationFollowUp({
         )}
       >
         <div className="min-w-0">
-          <TileNumber variant="label" className="dashboard-tile-title text-foreground">
+          <TileNumber variant="label" after={<CardInfo k="contract_designations" />} className="dashboard-tile-title text-foreground">
             Contract designation
           </TileNumber>
           <TileNumber variant="label" className="mt-1 text-[11px] text-muted-foreground">

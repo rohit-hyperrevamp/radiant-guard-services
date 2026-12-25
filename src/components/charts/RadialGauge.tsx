@@ -82,7 +82,7 @@ export function RadialGauge({
         <div className="font-display text-2xl font-bold tabular-nums tracking-tight text-foreground">
           {Math.round(animated)}<span className="text-xl text-muted-foreground">%</span>
         </div>
-        {label && <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">{label}</div>}
+        {label && <div className="mt-0.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{label}</div>}
         {sublabel && <div className="mt-0.5 text-[11px] text-muted-foreground/80">{sublabel}</div>}
       </div>
     </div>

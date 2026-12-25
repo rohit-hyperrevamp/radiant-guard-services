@@ -1,4 +1,5 @@
 import { useCurrentPermissions } from "@/lib/rbac";
+import { CardInfo } from "@/components/WhyHint";
 import { MiniSegBar } from "@/components/charts/MiniViz";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -85,7 +86,7 @@ export function ClientContractPortfolioCard() {
     <div className="rounded-[var(--r-card)] bg-card p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-medium tracking-[-0.01em] text-foreground">Client Contracts</h2>
+          <h2 className="text-xl font-medium tracking-[-0.01em] text-foreground">Client Contracts<CardInfo k="contract_portfolio" /></h2>
           <p className="mt-0.5 text-[13px] text-muted-foreground">
             Portfolio health. Tap a figure to open the register filtered.
           </p>

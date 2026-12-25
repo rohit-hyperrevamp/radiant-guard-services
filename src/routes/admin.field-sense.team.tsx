@@ -327,7 +327,7 @@ function MyTeamPage() {
 
       {/* Table */}
       <section className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
-        <div className="hidden grid-cols-[minmax(160px,1.4fr)_minmax(160px,1.4fr)_minmax(120px,1fr)_100px_100px_110px_100px_44px] items-center gap-3 border-b border-border/60 bg-muted/40 px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground md:grid">
+        <div className="hidden grid-cols-[minmax(160px,1.4fr)_minmax(160px,1.4fr)_minmax(120px,1fr)_100px_100px_110px_100px_44px] items-center gap-3 border-b border-border/60 bg-muted/40 px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground md:grid">
           <div>Name</div>
           <div>Location</div>
           <div>Status</div>
@@ -432,7 +432,7 @@ function TeamRow({ row }: { row: Row }) {
           <Link {...linkProps} className="block truncate text-[13px] font-semibold text-foreground hover:underline">
             {row.full_name}
           </Link>
-          <div className="truncate font-mono text-[10px] text-muted-foreground">{row.employee_code ?? "—"}{row.state ? ` · ${row.state}` : ""}</div>
+          <div className="truncate font-mono text-[11px] text-muted-foreground">{row.employee_code ?? "—"}{row.state ? ` · ${row.state}` : ""}</div>
         </div>
       </div>
 

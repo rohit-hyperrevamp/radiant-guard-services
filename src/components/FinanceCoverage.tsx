@@ -1,4 +1,5 @@
-import { WhyHint } from "@/components/WhyHint";
+import { CardInfo, WhyHint } from "@/components/WhyHint";
+import type { CardKey } from "@/lib/card-help";
 import { whyNoTotal } from "@/lib/why";
 import { StripedProgress, StripedSplitBar } from "@/components/charts/ReferenceBars";
 import { financeProfit, financeLossReason, financeSummaryAmount } from "@/lib/finance-totals";
@@ -245,7 +246,9 @@ function CoverageCard({
   icons,
   strengthOf,
   series = "ink",
+  help,
 }: {
+  help: CardKey;
   series?: "ink" | "blue";
   eyebrow: string;
   title: string;
@@ -287,7 +290,7 @@ function CoverageCard({
     <div className="flex h-full flex-col rounded-[var(--r-card)] bg-card p-5 sm:p-6" title={eyebrow}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-medium leading-tight text-foreground">{title}</h2>
+          <h2 className="text-lg font-medium leading-tight text-foreground">{title}<CardInfo k={help} /></h2>
           <p className="mt-1 line-clamp-2 text-[13px] text-muted-foreground">{description}</p>
         </div>
         <Button
@@ -523,7 +526,7 @@ function CharterDialog({
                       </div>
                       <div className="flex shrink-0 items-center gap-3 text-sm tabular-nums">
                         <div className="text-right">
-                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
                             Committed
                           </div>
                           <div className="whitespace-nowrap font-semibold">
@@ -531,7 +534,7 @@ function CharterDialog({
                           </div>
                         </div>
                         <div className="text-right">
-                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
                             Actual MTD
                           </div>
                           <div
@@ -603,6 +606,7 @@ export function PayrollCoverageCard({ rows }: { rows: UnitFinanceRow[] }) {
   const billable = rows.filter((r) => !r.internal);
   return (
     <CoverageCard
+      help="payroll_coverage"
       eyebrow="Payroll"
       title="Committed vs Actual Payroll"
       description="Contracted payroll cost against payroll earned so far this month."
@@ -621,6 +625,7 @@ export function InvoiceCoverageCard({ rows }: { rows: UnitFinanceRow[] }) {
   const billable = rows.filter((r) => !r.internal);
   return (
     <CoverageCard
+      help="invoice_coverage"
       eyebrow="Invoice"
       title="Committed vs Actual Invoice"
       description="Contracted billing value against invoice earned so far this month."
@@ -845,7 +850,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-medium leading-tight text-foreground">
-            Client Profitability
+            Client Profitability<CardInfo k="profitability" />
           </h2>
           <p className="mt-1 text-[13px] text-muted-foreground">
             {scopedRows.length} clients with invoice generated · {totals.ready} ready · {totals.open} awaiting updated

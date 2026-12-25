@@ -1,22 +1,24 @@
 // Main-dashboard cards for Sales: leadership's team view (dashboard::w_sales, needs view_all)
 // and a rep's own "today" card (dashboard::w_sales_mine). Each renders nothing when empty.
 import { useMemo } from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { BellRing, Handshake } from "lucide-react";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { fetchLeads, fetchQuotes, fmtDate, inr, QK, type CrmQuote } from "@/lib/crm";
+import type { CardKey } from "@/lib/card-help";
 import { staleReasons } from "@/lib/crm-insights";
 import { AcknowledgeButton, useCrmMe, useMyOpenAlerts, useStages } from "@/components/sales/sales-ui";
 
-function Shell({ eyebrow, title, badge, children }: { eyebrow: string; title: string; badge?: string; children: React.ReactNode }) {
+function Shell({ eyebrow, title, badge, help, children }: { eyebrow: string; help: CardKey; title: string; badge?: string; children: React.ReactNode }) {
   return (
     <section className="rounded-3xl border border-border/70 bg-card p-5 shadow-sm">
       <div className="mb-3 flex items-center gap-3">
         <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><Handshake className="h-5 w-5" /></span>
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{eyebrow}</div>
-          <h2 className="text-base font-bold text-foreground">{title}</h2>
+          <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{eyebrow}</div>
+          <h2 className="text-base font-bold text-foreground">{title}<CardInfo k={help} /></h2>
         </div>
         {badge && <span className="ml-auto rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">{badge}</span>}
       </div>
@@ -62,7 +64,7 @@ export function SalesTeamCard() {
     </Link>
   );
   return (
-    <Shell eyebrow="Sales" title="Sales team" badge={`${s.open} open`}>
+    <Shell help="sales" eyebrow="Sales" title="Sales team" badge={`${s.open} open`}>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {tile("Open prospects", s.open, `${inr(s.openValue)} / month`, { tab: "pipeline" })}
         {tile("Won this month", s.won, `${inr(s.wonValue)} / month`, { tab: "won" })}
@@ -89,7 +91,7 @@ export function MySalesCard() {
   }, [leads, stages.byKey, myId]);
   if (!myId || !ready || (due.length === 0 && alerts.length === 0)) return null;
   return (
-    <Shell eyebrow="Sales" title="My follow-ups today" badge={`${due.length} due`}>
+    <Shell help="sales_mine" eyebrow="Sales" title="My follow-ups today" badge={`${due.length} due`}>
       {alerts.length > 0 && (
         <ul className="mb-2 space-y-2">
           {alerts.map((a) => (

@@ -358,7 +358,7 @@ function GpaipRegisterPage() {
         <div className="overflow-x-auto rounded-2xl border border-border/60 bg-card/80 backdrop-blur">
           <table className="w-full min-w-[900px] text-[12px]">
             <thead>
-              <tr className="border-b border-border/60 bg-background/40 text-[10px] uppercase tracking-wider text-muted-foreground">
+              <tr className="border-b border-border/60 bg-background/40 text-[11px] uppercase tracking-wider text-muted-foreground">
                 <th className="px-3 py-2 text-left font-semibold">Sr</th>
                 <th className="px-3 py-2 text-left font-semibold">Employee ID</th>
                 <th className="px-3 py-2 text-left font-semibold">Employee name</th>
@@ -388,7 +388,7 @@ function GpaipRegisterPage() {
                   <td className="px-3 py-2 tabular-nums">{addlCover}</td>
                   <td className="px-3 py-2 text-muted-foreground">{remarks || "—"}</td>
                   <td className="px-3 py-2">
-                    <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                       Active
                     </span>
                   </td>

@@ -427,7 +427,7 @@ export function KpiTile({
               </span>
             </SlitRing>
             {ring.label && (
-              <span className="mt-1 max-w-[80px] truncate text-[10px] text-muted-foreground">
+              <span className="mt-1 max-w-[80px] truncate text-[11px] text-muted-foreground">
                 {ring.label}
               </span>
             )}

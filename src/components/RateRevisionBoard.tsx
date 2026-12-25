@@ -4,6 +4,7 @@
 //    client arrears → Arrears invoice now | Add to next invoice; staff arrears → Paid separately | Add to next payroll.
 //    One way each: choosing one locks the other (database status).
 import { useEffect, useState } from "react";
+import { CardInfo } from "@/components/WhyHint";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -60,7 +61,7 @@ export function RateRevisionBoard({ openArrears }: { openArrears?: string | null
       <div className="flex items-center gap-2">
         <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-500/15 text-amber-600"><TrendingUp className="h-5 w-5" /></span>
         <div>
-          <h2 className="text-base font-semibold">Rate revisions & arrears</h2>
+          <h2 className="text-base font-semibold">Rate revisions & arrears<CardInfo k="rate_revisions" /></h2>
           <p className="text-xs text-muted-foreground">{revisions.length} in progress · {arrears.length} {arrears.length === 1 ? "client" : "clients"} with arrears to settle</p>
         </div>
       </div>
