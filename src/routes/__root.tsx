@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import mobileAppCss from "../styles/mobile-app.css?url";
 import overlaysCss from "../styles/overlays.css?url";
 import glassCss from "../styles/glass.css?url";
+import perfLiteCss from "../styles/perf-lite.css?url";
 
 declare const __STYLE_VERSION__: string;
 const v = (href: string) => `${href}${href.includes("?") ? "&" : "?"}v=${typeof __STYLE_VERSION__ === "string" ? __STYLE_VERSION__ : "dev"}`;
@@ -143,6 +144,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "stylesheet", href: v(overlaysCss) },
       { rel: "stylesheet", href: v(mobileAppCss) },
       { rel: "stylesheet", href: v(glassCss) },
+      // Weak devices only: no blur, no decorative motion (html[data-perf="lite"]).
+      { rel: "stylesheet", href: v(perfLiteCss) },
     ],
   }),
   shellComponent: RootShell,
