@@ -5,6 +5,7 @@ import { BellRing, CalendarClock, FileCheck2, Hourglass, Route as RouteIcon, Rot
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { isPendingLate } from "@/lib/pending-age";
 import { cn } from "@/lib/utils";
 
 export type PendingItem = {
@@ -79,7 +80,7 @@ export function PendingTracker({
   const [showAll, setShowAll] = useState(false);
   const rows = useMemo(() => (q.data ?? []).filter((i) => !filter || filter(i)), [q.data, filter]);
   const mine = rows.filter((r) => r.mine_to_act).length;
-  const late = rows.filter((r) => Date.now() - new Date(r.since).getTime() > 72 * 3_600_000).length;
+  const late = rows.filter((r) => isPendingLate(r.since)).length;
   const shown = showAll ? rows : rows.slice(0, limit);
 
   async function nudge(i: PendingItem) {

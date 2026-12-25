@@ -34,6 +34,8 @@ const searchSchema = z.object({
   year: z.coerce.number().optional().catch(undefined),
   status: z.string().optional(),
   dashboard: z.boolean().optional(),
+  // Employee ID: opens "more than 31 duties" on that person (Morning brief).
+  over: z.coerce.string().optional(),
 });
 
 export const Route = createFileRoute("/admin/attendance/")({
@@ -317,6 +319,7 @@ function AttendanceUnitsPage() {
               canSwitch("attendance", "compliance") ? (
                 <AttendanceComplianceBox
                   variant="tile"
+                  lookUp={search.over}
                   year={year}
                   monthIdx={monthIdx}
                   windowKey={selectedKey}

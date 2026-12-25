@@ -28,10 +28,15 @@ async function load() {
   return summariseInvoicePayments(invoices, links, payments, copies);
 }
 
+/** Shared by the dashboard card and the Morning brief, so both always show the same invoices. */
+export function useInvoicePaymentBoard(enabled = true) {
+  return useQuery({ queryKey: [INVOICE_PAYMENTS_QK, "board"], queryFn: load, enabled, staleTime: 60_000, refetchOnWindowFocus: true });
+}
+
 export function InvoicePaymentBoard() {
   const [view, setView] = useState<View>("pending");
   const [all, setAll] = useState(false);
-  const q = useQuery({ queryKey: [INVOICE_PAYMENTS_QK, "board"], queryFn: load, staleTime: 60_000, refetchOnWindowFocus: true });
+  const q = useInvoicePaymentBoard();
   const s = q.data;
   const rows = useMemo(() => (s ? (view === "pending" ? s.unpaid : view === "part" ? s.part : s.copyMissing) : []), [s, view]);
   const shown = all ? rows : rows.slice(0, 6);
