@@ -211,7 +211,6 @@ function AdditionList() {
                   name: i.addition_name,
                   calc: i.calculation_type,
                   amount: i.amount,
-                  installments: i.installments,
                   status: i.status,
                 })),
                 [
@@ -222,7 +221,6 @@ function AdditionList() {
                   { key: "name", header: "Addition Name" },
                   { key: "calc", header: "Calc Type" },
                   { key: "amount", header: "Amount" },
-                  { key: "installments", header: "Installments" },
                   { key: "status", header: "Status" },
                 ],
               )}
@@ -295,7 +293,6 @@ function AdditionList() {
                     <td data-label="Date" className="px-5 py-3 text-muted-foreground">{i.addition_date}</td>
                     <td data-label="Addition name" className="px-5 py-3">{i.addition_name}</td>
                     <td data-label="Amount" className="px-5 py-3 text-right tabular-nums">{fmtINR(Number(i.amount))}</td>
-                    <td data-label="Installments" className="px-5 py-3 text-right tabular-nums">{i.installments}</td>
                     <td data-label="Status" className="px-5 py-3">
                       <span className={
                         i.status === "active" ? "rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300"
@@ -388,7 +385,6 @@ function AdditionForm() {
   const [formula, setFormula] = useState("");
   const [baseAmount, setBaseAmount] = useState("");
   const [amount, setAmount] = useState<string>("");
-  const [installments, setInstallments] = useState<string>("1");
   const [includeInTotalDays, setIncludeInTotalDays] = useState(false);
   const [affectsDaysFor, setAffectsDaysFor] = useState<DayBucket[]>(["present"]);
   const [description, setDescription] = useState("");
@@ -423,7 +419,6 @@ function AdditionForm() {
     setDate(d.addition_date);
     setCalc(d.calculation_type);
     setAmount(String(d.amount));
-    setInstallments(String(d.installments));
     setDescription(d.description ?? "");
     setStatus(d.status);
     setEntryMode((d.entry_mode ?? "lumpsum") as EntryMode);
@@ -478,7 +473,6 @@ function AdditionForm() {
       if (!typeId) throw new Error("Select an addition type");
       const amt = computedAmount;
       if (!Number.isFinite(amt) || amt < 0) throw new Error("Enter a valid amount");
-      const inst = Math.max(1, parseInt(installments, 10) || 1);
       if (repeatMonthly && !unitId) throw new Error("Pick the site for a monthly allowance, so it is not paid at the guard's other sites");
       if (repeatMonthly && endDate && endDate < date) throw new Error("End date must be after the start date");
       const formulaOn = entryMode === "days_x_per_day" && useFormula;
@@ -494,7 +488,8 @@ function AdditionForm() {
         addition_date: date,
         calculation_type: calc,
         amount: amt,
-        installments: inst,
+        // An addition is paid in full once (or every month): parts were never paid out.
+        installments: 1,
         description: description.trim(),
         status,
         entry_mode: entryMode,
@@ -610,10 +605,6 @@ function AdditionForm() {
               <div className="grid gap-1.5">
                 <Label>* Addition Amount</Label>
                 <Input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
-              </div>
-              <div className="grid gap-1.5">
-                <Label>* Installments</Label>
-                <Input type="number" min="1" step="1" value={installments} onChange={(e) => setInstallments(e.target.value)} disabled={calc !== "lumpsum"} />
               </div>
             </>
           ) : (

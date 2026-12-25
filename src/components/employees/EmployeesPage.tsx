@@ -1466,7 +1466,8 @@ function InlinePicker({
   const visibleOptions = useMemo(() => {
     if (!open) return [];
     const test = compileSearch(deferredQuery);
-    return indexed.filter(({ hay }) => !test || test(hay)).slice(0, 60).map(({ option }) => option);
+    const matches = indexed.filter(({ hay }) => !test || test(hay)).map(({ option }) => option);
+    return rankBySearch(matches, deferredQuery, (o) => [o.label, o.id, o.hint]).slice(0, 60);
   }, [indexed, deferredQuery, open]);
   const current = value ? options.find((o) => o.id === value) : undefined;
   return (
@@ -1795,7 +1796,7 @@ function OperationalMappingPicker({
     const rows = customers.map((c) => ({ id: c.id, label: c.name }));
     rows.sort((a, b) => a.label.localeCompare(b.label));
     const needle = orgQuery.trim().toLowerCase();
-    return needle ? rows.filter((o) => o.label.toLowerCase().includes(needle)) : rows;
+    return needle ? rankBySearch(rows, needle, (o) => [o.label]) : rows;
   }, [customers, orgQuery]);
 
   // Units of the selected organizations are fetched directly (paginated) rather
@@ -1837,7 +1838,7 @@ function OperationalMappingPicker({
       }));
     rows.sort((a, b) => a.label.localeCompare(b.label));
     const needle = unitQuery.trim().toLowerCase();
-    return needle ? rows.filter((o) => `${o.label} ${o.sub}`.toLowerCase().includes(needle)) : rows;
+    return needle ? rankBySearch(rows, needle, (o) => [o.label, o.sub]) : rows;
   }, [orgUnits, orgNameById, unitQuery]);
 
   const toggleOrg = (o: { id: string; label: string }) => {
@@ -5887,7 +5888,7 @@ function ScopeAddDialog({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return allOptions;
-    return allOptions.filter((o) => o.label.toLowerCase().includes(q));
+    return rankBySearch(allOptions, q, (o) => [o.label]);
   }, [allOptions, search]);
   const toggleId = (id: string) => {
     setSelectedIds((prev) => {
