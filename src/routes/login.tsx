@@ -221,7 +221,7 @@ function LoginPage() {
       toast.success(
         result.mode === "sms"
           ? `OTP sent to +91 ••• ••• ${phone.slice(-4)}`
-          : "Enter your access code to continue",
+          : "Enter your code to continue",
       );
     } catch (err) {
       const message = errorText(err, "Could not send the code. Please try again.");
@@ -597,7 +597,7 @@ function LoginPage() {
                       ) : (
                         <p className="mt-3 text-center text-[13px] text-muted-foreground">
                           {codeLength
-                            ? `Your ${digits}-digit login code. Ask HR or your manager if you don't have it.`
+                            ? `Your ${digits}-digit login code. If you forgot it, ask your office to set a new one. You can change it in My Profile.`
                             : `Enter the ${digits}-digit code sent to your phone`}
                         </p>
                       )}

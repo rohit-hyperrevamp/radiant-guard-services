@@ -113,6 +113,23 @@ export async function fetchWorkflowSteps(workflowId: string): Promise<WorkflowSt
   return (data ?? []) as unknown as WorkflowStep[];
 }
 
+/** Active people this choice of approvers matches (the server's own step rule); null = could not check. */
+export async function countStepApprovers(c: {
+  roles: string[];
+  designations: string[];
+  department: string | null;
+  people: string[];
+}): Promise<number | null> {
+  const { data, error } = await supabase.rpc("workflow_choice_people" as never, {
+    _roles: c.roles,
+    _designations: c.designations,
+    _department: c.department,
+    _people: c.people,
+  } as never);
+  if (error) throw error;
+  return data as number | null;
+}
+
 export async function fetchRehireRequests(): Promise<RehireRequest[]> {
   const { data, error } = await supabase
     .from("rehire_requests")

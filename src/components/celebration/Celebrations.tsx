@@ -14,7 +14,7 @@ import type { DutyLang } from "@/lib/duty-words";
 import { cn } from "@/lib/utils";
 import { formatHoursMinutes, istTimeLabel } from "@/lib/workday";
 import {
-  CANT_COME_REASONS, loginCelebration, logoutCelebration, MY_SHIFT_START_KEY, sendCantCome, type CelebrationDetail,
+  absenceToldText, CANT_COME_REASONS, loginCelebration, logoutCelebration, MY_SHIFT_START_KEY, sendCantCome, type CelebrationDetail,
 } from "@/lib/shift-start";
 
 /**
@@ -179,9 +179,10 @@ export function ShiftStartScreen({
   const now = Date.now();
   const greet = loginCelebration(firstName, now, lang);
   const send = useMutation({
-    mutationFn: () => (preview ? Promise.resolve() : sendCantCome(reason, note)),
-    onSuccess: () => {
-      toast.success(office ? "Sent to your manager" : t("sentToOfficer"));
+    mutationFn: () => (preview ? Promise.resolve(null) : sendCantCome(reason, note)),
+    onSuccess: (told) => {
+      if (told && !told.length) toast.warning(absenceToldText(told, lang), { duration: 10_000 });
+      else toast.success(office && !told ? "Sent to your manager" : absenceToldText(told, lang), { duration: 8_000 });
       void qc.invalidateQueries({ queryKey: MY_SHIFT_START_KEY });
       onLater();
     },

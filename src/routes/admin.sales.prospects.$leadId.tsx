@@ -27,6 +27,7 @@ import {
 import {
   ClientAnswerDialog, ContractDraftDialog, DealClientSetupDialog, DecideDialog, ProposalEditorDialog, proposalDoc, SendProposalDialog, SubmitDialog,
 } from "@/components/sales/DealDialogs";
+import { SiteReadyChecklist } from "@/components/sales/SiteReadyChecklist";
 import { cn } from "@/lib/utils";
 import { errorMessage, errorText } from "@/lib/form-copy";
 
@@ -97,6 +98,18 @@ function DealPage() {
     onSuccess: () => toast.success("Reminder sent to leadership"),
     onError: (e) => toast.error(errorText(e, "Could not remind")),
   });
+  // Rate card needed → one task to the contracts team with the draft's link; asked once while it is open.
+  const needsRates = step.title === "Rate card needed";
+  const askedQ = useQuery({
+    queryKey: ["crm", "rate-card-ask", leadId],
+    queryFn: () => crmRpc<RateCardAsk | null>("crm_rate_card_ask_state", { _lead: leadId }),
+    enabled: session && needsRates,
+  });
+  const askRates = useMutation({
+    mutationFn: () => crmRpc<RateCardAsk>("crm_ask_rate_card", { _lead: leadId }),
+    onSuccess: (r) => { qc.setQueryData(["crm", "rate-card-ask", leadId], r); toast.success(`Asked ${r.people.join(", ")}`); },
+    onError: (e) => toast.error(errorText(e, "Could not ask the contracts team")),
+  });
   const del = useMutation({
     mutationFn: async () => {
       const { error } = await crmDb.from("crm_leads").delete().eq("id", leadId);
@@ -116,6 +129,7 @@ function DealPage() {
   );
 
   const runStep = () => {
+    if (needsRates) return askRates.mutate();
     switch (step.action) {
       case "log": return setOpen("log");
       case "proposal": return setOpen("proposal");
@@ -144,7 +158,8 @@ function DealPage() {
 
       <NextStepCard
         step={step}
-        busy={reopen.isPending || remind.isPending}
+        busy={reopen.isPending || remind.isPending || askRates.isPending || (needsRates && (askedQ.isLoading || !!askedQ.data))}
+        asked={needsRates ? askedQ.data ?? null : null}
         onRun={runStep}
         approvalWaitingOn={pending ? approval?.waiting_on ?? [] : null}
         canRemind={pending && !!approval?.requested_by_me}
@@ -153,7 +168,10 @@ function DealPage() {
             {!closed && step.action !== "log" && (
               <Button variant="outline" size="sm" onClick={() => setOpen("log")}><PhoneCall className="mr-1.5 h-4 w-4" /> Log a call</Button>
             )}
-            {step.title === "Rate card needed" && (
+            {needsRates && (
+              <Button variant="outline" size="sm" onClick={() => setOpen("draft")}><RotateCcw className="mr-1.5 h-4 w-4" /> Build again</Button>
+            )}
+            {needsRates && (
               <Button variant="outline" size="sm" asChild>
                 <Link to="/admin/contracts/client-contracts" search={{ tab: "prospect", unit: drafts.find((d) => d.approval_status === "pending")?.unit_id ?? undefined }}><FileText className="mr-1.5 h-4 w-4" /> Open Client Contracts</Link>
               </Button>
@@ -169,6 +187,7 @@ function DealPage() {
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 lg:col-span-2">
+          {stage?.is_won && <SiteReadyChecklist leadId={leadId} />}
           <ProposalCard lead={lead} quotes={quotes} repName={repName} />
           {drafts.length > 0 && <DraftCard drafts={drafts} cur={cur} curLines={curLinesQ.data ?? []} onFill={closed ? undefined : setSetupUnit} />}
           <DetailsCard lead={lead} canAssign={!!me.data?.view_all} locked={!!stage?.is_won} />
@@ -202,11 +221,14 @@ const STEP_BUTTON: Record<NextStep["action"], string> = {
   submit: "Send to leadership", decide: "Approve or send back", wait: "Remind leadership", reopen: "Reopen", none: "",
 };
 
-function NextStepCard({ step, busy, onRun, extra, approvalWaitingOn, canRemind }: {
+type RateCardAsk = { asked_at: string; people: string[]; already?: boolean };
+
+function NextStepCard({ step, busy, onRun, extra, approvalWaitingOn, canRemind, asked }: {
+  asked?: RateCardAsk | null;
   step: NextStep; busy: boolean; onRun: () => void; extra: React.ReactNode; approvalWaitingOn: string[] | null; canRemind: boolean;
 }) {
   const Icon = step.tone === "done" ? CheckCircle2 : step.tone === "wait" ? Hourglass : step.tone === "bad" ? RotateCcw : BellRing;
-  const label = step.title === "Rate card needed" ? "Build again" : STEP_BUTTON[step.action];
+  const label = step.title === "Rate card needed" ? (asked ? "Contracts team asked" : "Ask contracts team") : STEP_BUTTON[step.action];
   const showButton = step.action !== "none" && (step.action !== "wait" || canRemind);
   return (
     <section data-panel className={cn("rounded-3xl border p-4 sm:p-5",
@@ -217,6 +239,7 @@ function NextStepCard({ step, busy, onRun, extra, approvalWaitingOn, canRemind }
           <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Next step</div>
           <h2 className="text-lg font-semibold text-foreground">{step.title}</h2>
           <p className="text-sm text-muted-foreground">{step.hint}</p>
+          {asked && <p className="text-xs text-muted-foreground">Asked {asked.people.join(", ")} on {fmtDate(asked.asked_at)}. You can ask again if they close the task.</p>}
           {approvalWaitingOn && approvalWaitingOn.length > 0 && <p className="text-xs text-muted-foreground">Waiting on: {approvalWaitingOn.join(", ")}</p>}
         </div>
         {showButton && <Button size="lg" className="w-full sm:w-auto" disabled={busy} onClick={onRun}>{label}</Button>}

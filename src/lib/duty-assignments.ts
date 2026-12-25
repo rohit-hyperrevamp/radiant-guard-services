@@ -46,6 +46,21 @@ const rpc = async <T,>(fn: string, args: Record<string, unknown>): Promise<T> =>
 };
 
 export const searchDutyPeople = (q: string) => rpc<DutyPerson[]>("duty_assign_people", { _q: q });
+/** Someone free to cover a duty: tier 1 = relieved at this site lately, 2 = posted there, 3 = another site in the same city. */
+export type FreePerson = DutyPerson & { tier: 1 | 2 | 3; days_here: number; days_all: number };
+export const fetchFreePeople = (unitId: string, from: string, to?: string) =>
+  rpc<FreePerson[]>("duty_free_people", { _unit: unitId, _from: from, _to: to ?? from });
+
+/** Why this person is suggested, in a few words. */
+export function freePersonReason(p: Pick<FreePerson, "tier" | "days_here" | "home_code">): string {
+  if (p.tier === 1) return `worked here ${p.days_here} ${p.days_here === 1 ? "day" : "days"} this month`;
+  if (p.tier === 2) return "posted here";
+  return p.home_code ? `same city, from ${p.home_code}` : "same city";
+}
+/** The first few to show, never the person who cannot come. The server's order is kept. */
+export const topFreePeople = (rows: FreePerson[], leaveOut: string | null, max = 3) =>
+  rows.filter((p) => p.candidate_id !== leaveOut).slice(0, max);
+
 export const searchDutySites = (q: string) => rpc<DutySite[]>("duty_assign_sites", { _q: q });
 export const fetchDutySiteRoles = (unitId: string) => rpc<DutyRole[]>("duty_assign_site_roles", { _unit: unitId });
 export const fetchDuties = (mode: "mine" | "sent") => rpc<DutyRow[]>("duty_assignments_list", { _mode: mode });

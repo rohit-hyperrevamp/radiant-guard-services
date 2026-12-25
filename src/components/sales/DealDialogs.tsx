@@ -635,7 +635,7 @@ export function ContractDraftDialog({
               <Field label="GST">
                 <Select value={c.gst} onValueChange={(v) => setC({ ...c, gst: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="csgst">CGST + SGST (same state)</SelectItem><SelectItem value="igst">IGST (other state)</SelectItem><SelectItem value="none">No GST</SelectItem></SelectContent>
+                  <SelectContent><SelectItem value="csgst">CGST + SGST (same state)</SelectItem><SelectItem value="igst">IGST (other state)</SelectItem><SelectItem value="igst_always">Always IGST</SelectItem><SelectItem value="none">No GST</SelectItem></SelectContent>
                 </Select>
               </Field>
               <Field label="Billing type (optional)"><OptSelect value={c.billing} onChange={(v) => setC({ ...c, billing: v })} opts={billing.data ?? []} placeholder="Choose" /></Field>

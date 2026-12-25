@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx-js-style";
-import { approvedLines, BANK_FILE_HEADER, bankFileAoa, bankFileName, bankTotal, bankWorkbook, buildBankLines, parseAmount, sharedAccounts, type BankPerson } from "./bank-file";
+import { approvedLines, BANK_FILE_HEADER, bankFileAoa, bankFileName, bankTotal, bankWorkbook, buildBankLines, missingBankDetails, parseAmount, sharedAccounts, type BankPerson } from "./bank-file";
 
 const person = (over: Partial<BankPerson> = {}): BankPerson => ({
   run_id: "r1", unit_id: "u1", unit_code: "CLI1", unit_name: "Sample Logistics Pvt. Ltd. Gate No - 3", period_end: "2026-11-30",
@@ -42,6 +42,11 @@ describe("bank file", () => {
     const p = person({ file_at: "2026-12-20T10:00:00Z" });
     expect(buildBankLines([p], {})[0].include).toBe(false);
     expect(buildBankLines([p], { "r1|c1": { include: true } })[0].include).toBe(true);
+  });
+
+  it("counts people whose bank details are missing, not held or unpaid ones", () => {
+    expect(missingBankDetails([person(), person({ account_number: "" }), person({ ifsc: "BAD" }),
+      person({ account_number: "", held: true }), person({ account_number: "", net_pay: 0 })])).toBe(2);
   });
 
   it("asks for a reason when the amount is changed and refuses a bad amount", () => {

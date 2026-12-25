@@ -43,6 +43,7 @@ import { ReviseRatesDialog, SendToClientWizard } from "@/components/sales/RateRe
 import { errorText } from "@/lib/form-copy";
 import { computeRevisionArrears, summariseArrears, type RevisionArrears, type RoleArrears } from "@/lib/rate-revision-backdate";
 import type { RoleCompare } from "@/lib/rate-revision-compare";
+import { SiteReadyChecklist } from "@/components/sales/SiteReadyChecklist";
 import { cn } from "@/lib/utils";
 
 
@@ -323,6 +324,13 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
       />
 
       <div className={cn("space-y-5", onBack ? "px-5 pb-6 pt-4 sm:px-6" : "pt-1")}>
+      {askToEdit && contract && edit?.granted_until && !edit.direct ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-inner)] border border-accent/40 bg-accent/10 px-4 py-3">
+          <p className="text-sm font-medium">Leadership allowed you to edit this contract until {fmtDate(edit.granted_until)}.</p>
+          <Button size="sm" className="rounded-full" onClick={() => setEditingContract(true)}><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit now</Button>
+        </div>
+      ) : null}
+      {mode !== "review" ? <SiteReadyChecklist unitId={unitId} hideWhenReady /> : null}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <MetricTile loading={loadingFigures} icon={Users} tone="slate" label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "designation" : "designations"}`} />
         <MetricTile loading={loadingFigures} icon={IndianRupee} tone="blue" label="Billing / month" value={inr(totalsNow.billing)} sub="what the client pays" />
