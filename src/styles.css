@@ -2905,7 +2905,8 @@ html body :is(td, .list-row, [data-col="actions"], [data-col="employee-actions"]
   border: 0 !important;
 }
 @media (min-width: 640px) {
-  [data-slot="dialog-content"]:has(input, textarea, [role="combobox"]):not([data-dialog-size="document"]):not(.candidate-wizard-page):not(:has(> .guided-form)) {
+  [data-slot="dialog-content"]:has(input, textarea, [role="combobox"]):not([data-dialog-size="document"]):not(.candidate-wizard-page):not(:has(> .guided-form)):not(:is([class*="max-w-md"], [class*="max-w-sm"]):not(:has(table, [class*="grid-cols-2"], [class*="grid-cols-3"]))) {
+    /* A short one-column form that asks for a small box (max-w-sm / max-w-md) keeps it. */
     width: min(calc(100vw - 2rem), 56rem);
     max-width: min(calc(100vw - 2rem), 56rem);
   }

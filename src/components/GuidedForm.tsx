@@ -133,7 +133,7 @@ export function GuidedForm({
   if (closeGuardRef) closeGuardRef.current = () => void requestCancel();
 
   return (
-    <div className="guided-form flex h-full min-h-0 flex-col lg:grid lg:grid-cols-[17.5rem_minmax(0,1fr)]">
+    <div data-own-close-guard={closeGuardRef ? "" : undefined} className="guided-form flex h-full min-h-0 flex-col lg:grid lg:grid-cols-[17.5rem_minmax(0,1fr)]">
       <aside className="guided-steps hidden min-h-0 flex-col justify-between border-r border-border/60 px-5 py-6 lg:flex">
         <div className="flex min-h-0 flex-1 flex-col">
           <p className="text-xs font-semibold text-muted-foreground">Setup</p>

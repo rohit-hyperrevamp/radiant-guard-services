@@ -3,6 +3,7 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
+import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { confirmAction } from "@/components/ConfirmProvider";
@@ -20,6 +21,8 @@ type DirtyCtx = {
   disabled: boolean;
   markDirty: () => void;
   markPristine: () => void;
+  /** Would closing now lose typed work? Set by the open DialogContent. */
+  losesWork: () => boolean;
 };
 const DialogDirtyContext = React.createContext<DirtyCtx | null>(null);
 
@@ -33,12 +36,33 @@ export const DialogDirtyGuardOff = ({ children }: { children: React.ReactNode })
         disabled: true,
         markDirty: () => {},
         markPristine: () => {},
+        losesWork: () => false,
       }}
     >
       {children}
     </DialogDirtyContext.Provider>
   );
 };
+
+const askDiscard = () =>
+  confirmAction({
+    title: "Discard unsaved changes?",
+    description: "Any information you've entered will be lost.",
+    confirmText: "Discard",
+    cancelText: "Keep editing",
+    destructive: true,
+  });
+
+const SAVE_RX = /^(save|update|create|add|submit|confirm|apply|generate|send|sign|assign|book|issue|record|finish|done)\b/i;
+const LEAVE_RX = /^(cancel|close)$/i;
+/** Boxes that only narrow a list are not work that can be lost. */
+const FILTER_FIELD = 'input[type="search"], [role="searchbox"], input[placeholder^="Search" i], input[placeholder^="Filter" i], [data-no-dirty] *';
+/** Forms with their own "Close without saving?" prompt: never ask twice. */
+const OWN_GUARD = "[data-own-close-guard], .candidate-wizard-page";
+const buttonText = (b: Element | null) => (b?.textContent ?? "").replace(/\s+/g, " ").trim();
+/** A bare <button> is type "submit" by default; it only submits inside a form. */
+const submits = (b: HTMLButtonElement) => b.type === "submit" && !!b.form;
+const successCount = () => toast.getHistory().filter((t) => "type" in t && t.type === "success").length;
 
 type DialogRootProps = React.ComponentProps<typeof DialogPrimitive.Root>;
 
@@ -56,6 +80,7 @@ const Dialog = ({ onOpenChange, open, defaultOpen, children, ...props }: DialogR
     markPristine: () => {
       dirtyRef.current = false;
     },
+    losesWork: () => dirtyRef.current,
   });
 
   const handleOpenChange = React.useCallback(
@@ -65,17 +90,11 @@ const Dialog = ({ onOpenChange, open, defaultOpen, children, ...props }: DialogR
         onOpenChange?.(true);
         return;
       }
-      if (!dirtyRef.current || ctxRef.current.disabled) {
+      if (ctxRef.current.disabled || !ctxRef.current.losesWork()) {
         onOpenChange?.(false);
         return;
       }
-      void confirmAction({
-        title: "Discard unsaved changes?",
-        description: "Any information you've entered will be lost.",
-        confirmText: "Discard",
-        cancelText: "Keep editing",
-        destructive: true,
-      }).then((ok) => {
+      void askDiscard().then((ok) => {
         if (ok) {
           dirtyRef.current = false;
           onOpenChange?.(false);
@@ -180,7 +199,6 @@ const DialogContent = React.forwardRef<
   DialogContentProps
 >(({ className, overlayClassName, responsive, size = "standard", children, ...props }, ref) => {
   const [contentElement, setContentElement] = React.useState<HTMLElement | null>(null);
-  const [pristine, setPristine] = React.useState(true);
   const dirtyCtx = React.useContext(DialogDirtyContext);
 
   const handleRef = React.useCallback(
@@ -195,71 +213,75 @@ const DialogContent = React.forwardRef<
     [ref],
   );
 
+  // Unsaved-changes guard, the same for every way out (X, Cancel, Esc, click outside, swipe down).
+  // Pressing Save does not count as saved: only a success message after it does, so a refused save keeps the work.
   React.useEffect(() => {
     if (!contentElement || !dirtyCtx || dirtyCtx.disabled) return;
+    let savePressedAt: number | null = null;
+    let leaving = false;
     dirtyCtx.reset();
-    setPristine(true);
     requestAnimationFrame(() => contentElement.scrollTo?.({ top: 0, left: 0 }));
-    const SAVE_RX = /^(save|update|create|submit|confirm|apply|generate|send|sign|next|continue|finish|done)\b/i;
-    const ACTION_RX = /^(approve|reject|decline|acknowledge|enable|open)\b/i;
 
-    const markDirty = (e: Event) => {
-      if (!(e as UIEvent).isTrusted) return;
-      if (!dirtyCtx.dirtyRef.current) {
-        dirtyCtx.dirtyRef.current = true;
-        setPristine(false);
-      }
+    const touch = () => {
+      dirtyCtx.dirtyRef.current = true;
+      savePressedAt = null;
     };
-    const markPristine = () => {
+    const clean = () => {
       dirtyCtx.reset();
-      setPristine(true);
+      savePressedAt = null;
     };
-    const closeDialog = () => {
-      markPristine();
-      requestAnimationFrame(() => {
-        contentElement.querySelector<HTMLButtonElement>('[data-dialog-close]')?.click();
-      });
+    dirtyCtx.markDirty = touch;
+    dirtyCtx.markPristine = clean;
+    dirtyCtx.losesWork = () => {
+      if (!dirtyCtx.dirtyRef.current) return false;
+      if (savePressedAt !== null && successCount() > savePressedAt) return false;
+      if (contentElement.querySelector(OWN_GUARD)) return false;
+      // A view with filters has nothing to lose; a form has something to save.
+      return [...contentElement.querySelectorAll("button")].some((b) => submits(b) || SAVE_RX.test(buttonText(b)));
     };
-    dirtyCtx.markDirty = () => {
-      if (!dirtyCtx.dirtyRef.current) {
-        dirtyCtx.dirtyRef.current = true;
-      }
-      setPristine(false);
+
+    const onEdit = (e: Event) => {
+      if (!e.isTrusted) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.matches?.(FILTER_FIELD)) return;
+      touch();
     };
-    dirtyCtx.markPristine = markPristine;
     const onClick = (e: Event) => {
+      if (leaving) return;
       const btn = (e.target as HTMLElement | null)?.closest?.("button") as HTMLButtonElement | null;
       if (!btn) return;
-      const txt = (btn.textContent || "").trim();
-      if (txt === "Close" || txt === "Cancel") closeDialog();
-      if (ACTION_RX.test(txt)) { markPristine(); return; }
-      if (btn.type === "submit" || SAVE_RX.test(txt)) markPristine();
+      const text = buttonText(btn);
+      // Only the form's own Cancel leaves the form; a small box inside it handles its own Cancel.
+      if (LEAVE_RX.test(text) && !btn.hasAttribute("data-dialog-close") && btn.closest("[data-slot='dialog-footer']") && dirtyCtx.losesWork()) {
+        e.preventDefault();
+        e.stopPropagation();
+        void askDiscard().then((ok) => {
+          if (!ok) return;
+          clean();
+          leaving = true;
+          btn.click();
+          leaving = false;
+        });
+        return;
+      }
+      if (submits(btn) || SAVE_RX.test(text)) savePressedAt = successCount();
+    };
+    const onSubmit = () => {
+      savePressedAt ??= successCount();
     };
 
-    const scan = () => {
-      contentElement.querySelectorAll("button").forEach((b) => {
-        const txt = (b.textContent || "").trim();
-        const isSave = !ACTION_RX.test(txt) && (b.type === "submit" || SAVE_RX.test(txt));
-        if (isSave) b.setAttribute("data-save-intent", "true");
-        else b.removeAttribute("data-save-intent");
-      });
-    };
-    scan();
-    const mo = new MutationObserver(scan);
-    mo.observe(contentElement, { childList: true, subtree: true, characterData: true });
-
-    contentElement.addEventListener("input", markDirty, true);
-    contentElement.addEventListener("change", markDirty, true);
+    contentElement.addEventListener("input", onEdit, true);
+    contentElement.addEventListener("change", onEdit, true);
     contentElement.addEventListener("click", onClick, true);
-    contentElement.addEventListener("submit", markPristine, true);
+    contentElement.addEventListener("submit", onSubmit, true);
     return () => {
       dirtyCtx.markDirty = () => { dirtyCtx.dirtyRef.current = true; };
       dirtyCtx.markPristine = () => { dirtyCtx.reset(); };
-      mo.disconnect();
-      contentElement.removeEventListener("input", markDirty, true);
-      contentElement.removeEventListener("change", markDirty, true);
+      dirtyCtx.losesWork = () => dirtyCtx.dirtyRef.current;
+      contentElement.removeEventListener("input", onEdit, true);
+      contentElement.removeEventListener("change", onEdit, true);
       contentElement.removeEventListener("click", onClick, true);
-      contentElement.removeEventListener("submit", markPristine, true);
+      contentElement.removeEventListener("submit", onSubmit, true);
     };
   }, [contentElement, dirtyCtx]);
 
@@ -271,7 +293,6 @@ const DialogContent = React.forwardRef<
           data-slot="dialog-content"
           data-dialog-size={size}
           ref={handleRef}
-          data-pristine={pristine ? "true" : "false"}
           className={cn(
             "dialog-content-centered fixed inset-x-0 bottom-0 z-[100] grid grid-cols-[minmax(0,1fr)] h-auto max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain gap-4 rounded-t-[var(--r-outer)] border-x-0 border-b-0 border-t border-border/60 bg-popover text-popover-foreground px-5 pt-7 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl data-[state=open]:animate-slide-in-from-bottom data-[state=closed]:animate-slide-out-to-bottom sm:left-[50%] sm:top-[50%] sm:bottom-auto sm:h-auto sm:w-[calc(100vw-2rem)] sm:max-w-lg sm:max-h-[calc(100dvh-3rem)] sm:gap-5 sm:rounded-[var(--r-outer)] sm:border sm:p-6 sm:shadow-[0_24px_60px_-15px_rgba(15,23,42,0.25)] sm:data-[state=open]:animate-dialog-in sm:data-[state=closed]:animate-dialog-out",
             responsive && "dialog-responsive",
