@@ -83,7 +83,6 @@ interface SpeechRecognitionLike {
   stop: () => void;
 }
 import { z } from "zod";
-import * as XLSX from "xlsx";
 import { requestExport } from "@/lib/csv-export";
 import { supabase } from "@/integrations/supabase/client";
 import { getReference } from "@/lib/reference-data";
@@ -1003,6 +1002,7 @@ function MusterRollPage() {
           images.push(...(await pdfToImageFiles(file)));
         } else if (/^image\//i.test(f.mime) || /\.(png|jpe?g|jfif|webp)$/i.test(f.name)) images.push(file);
         else {
+          const XLSX = await import("xlsx");
           const wb = XLSX.read(f.bytes);
           for (const tab of wb.SheetNames)
             checks.push(

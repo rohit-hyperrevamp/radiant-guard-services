@@ -21,8 +21,9 @@ import {
   CelebrationHost,
   EndSoonBanner,
   ShiftSoonBanner,
+  shiftScreens,
   ShiftStartScreen,
-} from "@/components/celebration/Celebrations";
+} from "@/components/celebration/CelebrationHost";
 import {
   endPhase,
   endPromptDue,
@@ -31,7 +32,7 @@ import {
   officeOvertimeMs,
 } from "@/lib/office-hours";
 import { CelebrationPreview } from "@/components/celebration/CelebrationPreview";
-import { DutyAlertPreview } from "@/components/duty/DutyAlert";
+import { DutyAlertPreview } from "@/components/duty/DutyAlertPreview";
 import {
   fetchMyShiftStart,
   minutesToStart,
@@ -73,6 +74,7 @@ const COMPACT_KEY = "radiant.workday.timer-compact";
  */
 export function WorkDayCompanion({ mobile }: { mobile: boolean }) {
   const wd = useMyWorkday();
+  shiftScreens.useReady();
   // "View as user" must never start someone else's work day from the admin's browser.
   const [impersonating, setImpersonating] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);

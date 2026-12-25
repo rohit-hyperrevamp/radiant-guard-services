@@ -31,7 +31,7 @@ import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
 import { DashboardShell } from "@/components/LiveFeed";
 import { TasksSummaryTile, useTaskSummary } from "@/components/TasksSummaryTile";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
-import { MyDutiesCard } from "@/components/duty/DutyAlert";
+import { MyDutiesCard } from "@/components/duty/MyDutiesCard";
 import { MyPendingItems } from "@/components/MyPendingItems";
 import { RingDial } from "@/components/Gauge";
 import { CardFill } from "@/components/ModuleDashKit";

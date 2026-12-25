@@ -26,10 +26,10 @@ import { ContractCopySection } from "@/components/ContractCopySection";
 import { ClientAgreementDetails } from "@/components/ClientAgreementDetails";
 import { ResourceRateRevisions } from "@/components/ResourceRateRevisions";
 import { useCrmMe } from "@/components/sales/sales-ui";
-import {
-  ContractEditDialogById, ResourceFormDialog, mapContractResourceRow, salaryEsicInput, salaryLinesFromJson, settleSalaryLines, useAllowanceTypes,
-  type ContractResource, type SalarySettled,
-} from "@/routes/admin.contracts.client-contracts";
+import { ContractEditDialogById } from "@/components/contracts/ContractFormDialog";
+import { ResourceFormDialog, salaryEsicInput } from "@/components/contracts/ResourceFormDialog";
+import { mapContractResourceRow, salaryLinesFromJson, settleSalaryLines, type ContractResource, type SalarySettled } from "@/lib/contract-lines";
+import { useAllowanceTypes } from "@/lib/contract-masters";
 import { contractBillingTotals } from "@/lib/contract-rate-display";
 import { isBillingAddOn, isMgmtFeeLine } from "@/lib/contract-billing-addons";
 import { standardPayItemName } from "@/lib/pay-item-names";

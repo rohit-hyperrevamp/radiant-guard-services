@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ThumbsUp } from "lucide-react";
 
 /** What was just completed (owner 23-Dec): attendance / payroll approved, invoice generated, employee created. */
@@ -51,7 +50,6 @@ type Shown = Detail & {
  */
 export function ApprovalCelebrationHost() {
   const [d, setD] = useState<Shown | null>(null);
-  const reduce = useReducedMotion();
   useEffect(() => {
     const on = (e: Event) => {
       const detail = (e as CustomEvent<Detail>).detail;
@@ -70,7 +68,7 @@ export function ApprovalCelebrationHost() {
   }, []);
   useEffect(() => {
     if (!d) return;
-    const t = window.setTimeout(() => setD(null), 1600);
+    const t = window.setTimeout(() => setD(null), 1850);
     return () => window.clearTimeout(t);
   }, [d]);
   if (typeof document === "undefined") return null;
@@ -83,44 +81,26 @@ export function ApprovalCelebrationHost() {
         height: Math.max(d.rect.height, 32),
         borderRadius: d.radius,
       }
-    : { bottom: 96, left: "50%", x: "-50%", height: 44, paddingInline: 18, borderRadius: 9999 };
+    : { bottom: 96, left: "50%", translate: "-50% 0", height: 44, paddingInline: 18, borderRadius: 9999 };
+  // The motion is plain CSS (overlays.css): this sits in the shell of every page.
   return createPortal(
-    <AnimatePresence>
-      {d ? (
-        <motion.div
-          key={d.n}
-          role="status"
-          aria-live="polite"
-          title={d.sub}
-          data-approval-celebration={d.kind}
-          className="pointer-events-none fixed z-[2147483000] flex items-center justify-center gap-1.5 bg-emerald-600 text-sm font-semibold text-white shadow-lg shadow-emerald-900/20"
-          style={style}
-          initial={{ opacity: 0, scale: reduce ? 1 : 0.92 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, transition: { duration: 0.25 } }}
-          transition={{ type: "spring", stiffness: 420, damping: 26 }}
-        >
-          {!reduce ? (
-            <motion.span
-              aria-hidden
-              className="absolute inset-0 rounded-[inherit] ring-2 ring-emerald-400"
-              initial={{ opacity: 0.8, scale: 1 }}
-              animate={{ opacity: 0, scale: 1.35 }}
-              transition={{ duration: 0.7, ease: "easeOut" }}
-            />
-          ) : null}
-          <motion.span
-            className="flex"
-            initial={reduce ? false : { scale: 0, rotate: -35 }}
-            animate={{ scale: 1, rotate: 0 }}
-            transition={{ type: "spring", stiffness: 500, damping: 14, delay: 0.05 }}
-          >
-            <ThumbsUp className="h-4 w-4" strokeWidth={2.4} />
-          </motion.span>
-          {(d.rect?.width ?? 200) >= 96 ? <span>{label}</span> : null}
-        </motion.div>
-      ) : null}
-    </AnimatePresence>,
+    d ? (
+      <div
+        key={d.n}
+        role="status"
+        aria-live="polite"
+        title={d.sub}
+        data-approval-celebration={d.kind}
+        className="pointer-events-none fixed z-[2147483000] flex items-center justify-center gap-1.5 bg-emerald-600 text-sm font-semibold text-white shadow-lg shadow-emerald-900/20"
+        style={style}
+      >
+        <span aria-hidden data-approval-ring className="absolute inset-0 rounded-[inherit] ring-2 ring-emerald-400" />
+        <span data-approval-thumb className="flex">
+          <ThumbsUp className="h-4 w-4" strokeWidth={2.4} />
+        </span>
+        {(d.rect?.width ?? 200) >= 96 ? <span>{label}</span> : null}
+      </div>
+    ) : null,
     document.body,
   );
 }

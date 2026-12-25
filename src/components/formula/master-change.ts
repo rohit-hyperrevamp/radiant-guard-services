@@ -24,7 +24,7 @@ import {
   type BenefitItem,
   type ContractResource,
   type ResourceComponent,
-} from "@/routes/admin.contracts.client-contracts";
+} from "@/lib/contract-lines";
 
 export type MasterKind = "cost" | "allowance";
 export type MasterFormula = {

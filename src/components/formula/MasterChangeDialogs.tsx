@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useAllowanceTypes } from "@/routes/admin.contracts.client-contracts";
+import { useAllowanceTypes } from "@/lib/contract-masters";
 import { errorText } from "@/lib/form-copy";
 import { formulaInWords, revisionItem, roleWithMaster, useMasterUsage, type MasterFormula, type RoleUsage } from "@/components/formula/master-change";
 

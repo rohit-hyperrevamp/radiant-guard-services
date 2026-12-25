@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeBaseComponents, normalizeFormulaLineBases } from "./base-components";
-import { computeBenefitAmount, type BenefitItem } from "@/routes/admin.contracts.client-contracts";
+import { computeBenefitAmount, type BenefitItem } from "@/lib/contract-lines";
 
 // A plain name copied with object spread is split into letters — the shape
 // that crashed the contract line editor (CLI1897) and zeroed payroll bases.

@@ -9,7 +9,7 @@ import {
   settleStepEmployer,
   settleStepOverlay,
   type BenefitItem,
-} from "@/routes/admin.contracts.client-contracts";
+} from "@/lib/contract-lines";
 import { contractMonthlyBilling } from "./contract-rate-display";
 
 // The contract resource list shows contractMonthlyBilling of the saved lines (what invoices

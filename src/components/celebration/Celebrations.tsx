@@ -14,16 +14,8 @@ import type { DutyLang } from "@/lib/duty-words";
 import { cn } from "@/lib/utils";
 import { formatHoursMinutes, istTimeLabel } from "@/lib/workday";
 import {
-  CANT_COME_REASONS, loginCelebration, logoutCelebration, MY_SHIFT_START_KEY, onCelebration, sendCantCome, type CelebrationDetail,
+  CANT_COME_REASONS, loginCelebration, logoutCelebration, MY_SHIFT_START_KEY, sendCantCome, type CelebrationDetail,
 } from "@/lib/shift-start";
-
-/** Listens for log in / log out and shows the full-screen celebration (owner 16-Dec). */
-export function CelebrationHost() {
-  const [d, setD] = useState<CelebrationDetail | null>(null);
-  useEffect(() => onCelebration(setD), []);
-  if (!d) return null;
-  return d.kind === "in" ? <LoginCelebration d={d} onClose={() => setD(null)} /> : <LogoutCelebration d={d} onClose={() => setD(null)} />;
-}
 
 /**
  * Theme window (owner 16-Dec): blurred scrim, one solid card in the app's own colours — an ink
@@ -80,7 +72,7 @@ function istDayLabelSafe(ms: number, lang: DutyLang): string {
   return new Date(ms).toLocaleDateString(`${lang}-IN`, { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
 }
 
-function LoginCelebration({ d, onClose }: { d: Extract<CelebrationDetail, { kind: "in" }>; onClose: () => void }) {
+export function LoginCelebration({ d, onClose }: { d: Extract<CelebrationDetail, { kind: "in" }>; onClose: () => void }) {
   const at = Date.parse(d.checkInAt) || Date.now();
   const { lang, t } = useDutyLanguage();
   const c = loginCelebration(d.firstName, at, lang);
@@ -102,7 +94,7 @@ function LoginCelebration({ d, onClose }: { d: Extract<CelebrationDetail, { kind
   );
 }
 
-function LogoutCelebration({ d, onClose }: { d: Extract<CelebrationDetail, { kind: "out" }>; onClose: () => void }) {
+export function LogoutCelebration({ d, onClose }: { d: Extract<CelebrationDetail, { kind: "out" }>; onClose: () => void }) {
   const { lang, t } = useDutyLanguage();
   const c = logoutCelebration(d.firstName, d.workedMs, d.shiftHours, lang);
   return (

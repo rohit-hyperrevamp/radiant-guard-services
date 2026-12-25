@@ -20,7 +20,7 @@ import {
   Moon,
   Sun,
 } from "lucide-react";
-import logo from "@/assets/radiant-logo-v2.png";
+import logo from "@/assets/radiant-logo-192.png.asset.json";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -205,7 +205,7 @@ function ThemeButton() {
 function Logo() {
   return (
     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-white shadow-sm ring-1 ring-black/5">
-      <img src={logo} alt="Radiant Guard Services" className="h-7 w-7 object-contain" />
+      <img src={logo.url} alt="Radiant Guard Services" className="h-7 w-7 object-contain" />
     </span>
   );
 }

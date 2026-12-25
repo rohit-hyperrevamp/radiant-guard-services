@@ -4,6 +4,7 @@ import { routeTree } from "./routeTree.gen";
 import { PageSkeleton } from "@/components/Skeletons";
 
 import { takeAttempt } from "@/lib/error-recovery";
+import { quietImportRunning } from "@/lib/quiet-import";
 
 // Same budget as the root error screen: at most 2 quiet reloads in 2 minutes.
 const STALE_BUILD_RELOAD_KEY = "radiant.stale-build-reloads";
@@ -11,6 +12,8 @@ const STALE_BUILD_RELOAD_KEY = "radiant.stale-build-reloads";
 if (typeof window !== "undefined") {
   window.addEventListener("vite:preloadError", (event) => {
     event.preventDefault();
+    // Fetched ahead of time only: it is tried again when it is really needed.
+    if (quietImportRunning()) return;
     if (!takeAttempt(window.sessionStorage, STALE_BUILD_RELOAD_KEY, 2, 120_000, Date.now())) return;
     window.location.reload();
   });

@@ -3,7 +3,7 @@ import { applyBillingAddOnRule } from "./contract-line-override";
 import { hydrateFormulasWith } from "./contract-hydrate";
 import { refreshBillingAddOns } from "./contract-billing-addons";
 import { contractMonthlyBilling } from "./contract-rate-display";
-import { computeBenefitAmount, type BenefitItem } from "@/routes/admin.contracts.client-contracts";
+import { computeBenefitAmount, type BenefitItem } from "@/lib/contract-lines";
 
 type FeeLine = Parameters<typeof applyBillingAddOnRule>[0] & {
   costComponentId: string;

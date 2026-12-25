@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  moveLineToSection,
-  salaryLinesFromBilling,
-  settleSalaryLines,
-  type BenefitItem,
-  type ResourceComponent,
-} from "@/routes/admin.contracts.client-contracts";
+import { moveLineToSection, salaryLinesFromBilling, settleSalaryLines, type BenefitItem, type ResourceComponent } from "@/lib/contract-lines";
 import { computeWages } from "./payroll-calc";
 import { deferredEarned, payoutCycleOf, salaryLinesToJson, toSalaryRow } from "./salary-structure";
 

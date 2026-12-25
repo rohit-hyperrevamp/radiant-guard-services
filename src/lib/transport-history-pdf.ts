@@ -1,5 +1,4 @@
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
+import type { jsPDF } from "jspdf";
 import logo from "@/assets/radiant-logo-v2.png";
 import { transportFileUrl } from "@/lib/transport";
 import { historyTotals, type HistoryDay } from "@/lib/spend-history";
@@ -64,11 +63,12 @@ const MAX_PROOF_PHOTOS = 120;
  * are listed so nothing is silently missing.
  */
 type DocCtx = {
-  doc: jsPDF; W: number; H: number; M: number;
+  doc: jsPDF; autoTable: typeof import("jspdf-autotable").default; W: number; H: number; M: number;
   header: () => void; footer: () => void; newPage: () => number;
 };
 
 async function startDoc(title: string, subtitle: string, section: string, orientation: "portrait" | "landscape" = "portrait"): Promise<DocCtx> {
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const doc = new jsPDF({ orientation, unit: "pt", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
@@ -110,7 +110,7 @@ async function startDoc(title: string, subtitle: string, section: string, orient
   };
   const newPage = () => { doc.addPage(); header(); return 76; };
   header();
-  return { doc, W, H, M, header, footer, newPage };
+  return { doc, autoTable, W, H, M, header, footer, newPage };
 }
 
 export type ProofRef = { caption: string; value: string };
@@ -174,7 +174,7 @@ export async function downloadProofRegisterPdf(opts: {
 }): Promise<void> {
   const ctx = await startDoc(opts.title, opts.subtitle, opts.title, "landscape");
   const proofs: ProofRef[] = [];
-  autoTable(ctx.doc, {
+  ctx.autoTable(ctx.doc, {
     startY: 74,
     margin: { left: ctx.M, right: ctx.M, top: 76 },
     head: [[...opts.head.map(ascii), "Proof"]],
@@ -203,7 +203,7 @@ export async function downloadTransportHistoryPdf(opts: {
   progress?: ExportProgress;
 }): Promise<void> {
   const ctx = await startDoc(opts.title, `${opts.periodLabel} · ${dateLabel(opts.from)} to ${dateLabel(opts.to)}`, "Expense & travel history");
-  const { doc, W, H, M, header } = ctx;
+  const { doc, autoTable, W, H, M, header } = ctx;
   const newPage = ctx.newPage;
   let y = 78;
 

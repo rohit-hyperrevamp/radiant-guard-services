@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  contractEditorTotals,
-  salaryLinesFromBilling,
-  settleSalaryLines,
-  type BenefitItem,
-  type ResourceComponent,
-} from "@/routes/admin.contracts.client-contracts";
+import { contractEditorTotals, salaryLinesFromBilling, settleSalaryLines, type BenefitItem, type ResourceComponent } from "@/lib/contract-lines";
 import { groupPeriodicLines } from "@/components/PeriodicPayPanel";
 import { withSalaryCopyOfBilling, deferredEarned, payoutCycleOf, salaryLinesToJson, salaryStructureOf, toSalaryRow } from "./salary-structure";
 
