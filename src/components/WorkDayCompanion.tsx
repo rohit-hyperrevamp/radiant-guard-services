@@ -39,6 +39,8 @@ import {
   shiftPhase,
 } from "@/lib/shift-start";
 import { useSelfPunch } from "@/lib/use-self-punch";
+import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
+import { DutyPreviewContext, useDutyLanguage } from "@/lib/duty-language";
 import { readImpersonation } from "@/lib/impersonation";
 import { istDateOf } from "@/lib/self-attendance";
 import { cn } from "@/lib/utils";
@@ -84,10 +86,10 @@ export function WorkDayCompanion({ mobile }: { mobile: boolean }) {
   }, []);
   // ?preview=start|soon|in|out|ot|duty|presence|presence-done shows the screens with sample data (nothing is saved) — for review and training videos.
   if (preview && ["start", "soon", "in", "out", "ot"].includes(preview))
-    return <CelebrationPreview kind={preview} />;
-  if (preview === "duty") return <DutyAlertPreview />;
+    return <SampleScreen><CelebrationPreview kind={preview} /></SampleScreen>;
+  if (preview === "duty") return <SampleScreen><DutyAlertPreview /></SampleScreen>;
   if (preview === "presence" || preview === "presence-done")
-    return <PresenceCheckPreview done={preview === "presence-done"} />;
+    return <SampleScreen><PresenceCheckPreview done={preview === "presence-done"} /></SampleScreen>;
   if (impersonating || !wd.data?.eligible || !wd.data.candidate_id) return null;
   return (
     <>
@@ -102,8 +104,14 @@ export function WorkDayCompanion({ mobile }: { mobile: boolean }) {
   );
 }
 
+/** Sample screens show the guard's view, English / हिंदी switch included, whoever opens them. */
+const SampleScreen = ({ children }: { children: React.ReactNode }) => (
+  <DutyPreviewContext.Provider value={true}>{children}</DutyPreviewContext.Provider>
+);
+
 function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId: string }) {
   const sp = useSelfPunch({ candidateId });
+  const { lang, t } = useDutyLanguage();
   const wd = sp.workday;
   const skew = wd?.skewMs ?? 0;
   const { punch, state } = sp;
@@ -225,7 +233,13 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
       ? new Date(punch.check_in_at).getTime() + sp.shiftHours * 3_600_000
       : null;
   const unitName = (sp.allowedUnits ?? []).find((u) => u.id === punch?.unit_id)?.name ?? null;
-  const otLabel = overtime >= 60_000 ? `+${formatHoursMinutes(overtime)} overtime` : null;
+  const workedText = formatHoursMinutes(worked, lang);
+  const otLabel =
+    overtime >= 60_000 ? t("overtimePlus", { time: formatHoursMinutes(overtime, lang) }) : null;
+  const shiftDone = t(otLabel ? "shiftCompleteOt" : "shiftComplete", {
+    hours: sp.shiftHours,
+    overtime: otLabel ?? "",
+  }).split("{worked}");
 
   const chip = (
     <Popover>
@@ -234,7 +248,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
           <button
             type="button"
             data-no-pill
-            aria-label={`Work timer ${formatClock(worked)}${otLabel ? `, ${otLabel}` : ""}`}
+            aria-label={`${t("workTimer", { time: formatClock(worked) })}${otLabel ? `, ${otLabel}` : ""}`}
             className={cn(
               "inline-flex shrink-0 items-center gap-2 rounded-full bg-[rgb(var(--tint-emerald))] font-medium text-emerald-800 outline-none ring-1 ring-emerald-500/25 transition hover:ring-emerald-500/50 focus-visible:ring-2 focus-visible:ring-ring dark:text-emerald-300",
               mobile ? "h-8 px-2.5 text-[12px]" : "h-11 px-4 text-[13px]",
@@ -249,7 +263,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
             </span>
             {otLabel && !compact && (
               <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-amber-800 dark:text-amber-300">
-                +{formatHoursMinutes(overtime)} OT
+                +{formatHoursMinutes(overtime, lang)} OT
               </span>
             )}
           </button>
@@ -257,20 +271,20 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
           <button
             type="button"
             data-no-pill
-            aria-label={`Work day complete, ${formatHoursMinutes(worked)}`}
+            aria-label={t("workDayComplete", { time: workedText })}
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-secondary font-medium text-foreground outline-none transition hover:bg-secondary/70 focus-visible:ring-2 focus-visible:ring-ring",
               mobile ? "h-8 px-2.5 text-[12px]" : "h-11 px-4 text-[13px]",
             )}
           >
             <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            <span className="tabular-nums">{formatHoursMinutes(worked)}</span>
+            <span className="tabular-nums">{workedText}</span>
           </button>
         ) : (
           <button
             type="button"
             data-no-pill
-            aria-label="Start duty"
+            aria-label={t("startDuty")}
             data-topbar-login
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent font-medium text-accent-foreground outline-none transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring",
@@ -282,16 +296,17 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
             ) : (
               <LogIn className="h-4 w-4" />
             )}
-            Start duty
+            {t("startDuty")}
           </button>
         )}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[min(320px,calc(100vw-24px))] rounded-[var(--r-card)] p-4">
+        <DutyLanguageSwitch className="mb-3" />
         {state === "in" ? (
           <div className="space-y-3">
             <div>
               <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-                Working today
+                {t("workingToday")}
               </div>
               <div className="mt-1 font-display text-3xl font-medium tabular-nums text-foreground">
                 {formatClock(worked)}
@@ -304,14 +319,14 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
             </div>
             <dl className="grid grid-cols-2 gap-2 text-[12px]">
               <div className="rounded-xl bg-secondary/60 p-2">
-                <dt className="text-muted-foreground">Duty started</dt>
+                <dt className="text-muted-foreground">{t("dutyStarted")}</dt>
                 <dd className="mt-0.5 font-medium tabular-nums text-foreground">
                   {punch?.check_in_at ? istTimeLabel(punch.check_in_at) : "—"}
                 </dd>
               </div>
               <div className="rounded-xl bg-secondary/60 p-2">
                 <dt className="text-muted-foreground">
-                  {officeEnd ? "Office ends" : `${sp.shiftHours}h shift ends`}
+                  {officeEnd ? "Office ends" : t("shiftEnds", { hours: sp.shiftHours })}
                 </dt>
                 <dd className="mt-0.5 font-medium tabular-nums text-foreground">
                   {shiftEnd ? istTimeLabel(shiftEnd) : "—"}
@@ -330,14 +345,14 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
               ) : (
                 <LogOut className="h-4 w-4" />
               )}
-              End duty
+              {t("endDuty")}
             </Button>
             <div className="flex items-center justify-between gap-2 text-[12px]">
               <Link
                 to="/admin/my-attendance"
                 className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
               >
-                <CalendarClock className="h-3.5 w-3.5" /> My attendance
+                <CalendarClock className="h-3.5 w-3.5" /> {t("myAttendance")}
               </Link>
               <button
                 type="button"
@@ -346,19 +361,19 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
                 className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
               >
                 <ChevronsLeftRight className="h-3.5 w-3.5" />{" "}
-                {compact ? "Full timer" : "Compact timer"}
+                {t(compact ? "fullTimer" : "compactTimer")}
               </button>
             </div>
           </div>
         ) : state === "done" ? (
           <div className="space-y-2">
             <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-              Today
+              {t("today")}
             </div>
             <p className="text-[14px] text-foreground">
               {punch?.check_in_at ? istTimeLabel(punch.check_in_at) : "—"} –{" "}
               {punch?.check_out_at ? istTimeLabel(punch.check_out_at) : "—"} ·{" "}
-              <span className="font-medium tabular-nums">{formatHoursMinutes(worked)}</span>
+              <span className="font-medium tabular-nums">{workedText}</span>
             </p>
             {otLabel && (
               <p className="text-[13px] tabular-nums text-amber-700 dark:text-amber-300">
@@ -369,12 +384,12 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
               to="/admin/my-attendance"
               className="inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:underline"
             >
-              <CalendarClock className="h-3.5 w-3.5" /> My attendance
+              <CalendarClock className="h-3.5 w-3.5" /> {t("myAttendance")}
             </Link>
           </div>
         ) : (
           <div className="space-y-3">
-            <p className="text-[14px] text-foreground">You have not started duty today.</p>
+            <p className="text-[14px] text-foreground">{t("notStartedToday")}</p>
             <Button
               className="h-11 w-full rounded-full"
               disabled={sp.loggingIn}
@@ -385,7 +400,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
               ) : (
                 <LogIn className="h-4 w-4" />
               )}
-              Start duty
+              {t("startDuty")}
             </Button>
           </div>
         )}
@@ -441,7 +456,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
             <Timer className="h-7 w-7" />
           </div>
           <DialogTitle className="font-display text-2xl font-medium text-foreground">
-            {officeEnd ? "Your duty time is over" : "Are you still working?"}
+            {officeEnd ? "Your duty time is over" : t("stillWorkingTitle")}
           </DialogTitle>
           <DialogDescription className="text-[15px] text-muted-foreground">
             {officeEnd ? (
@@ -455,20 +470,15 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
               </>
             ) : (
               <>
-                Your {sp.shiftHours}-hour shift is complete — you have worked{" "}
-                <span className="font-medium tabular-nums text-foreground">
-                  {formatHoursMinutes(worked)}
-                </span>
-                .
-                {otLabel
-                  ? ` Time after the shift counts as overtime (${otLabel}).`
-                  : " Time after the shift counts as overtime."}
+                {shiftDone[0]}
+                <span className="font-medium tabular-nums text-foreground">{workedText}</span>
+                {shiftDone[1]}
               </>
             )}
           </DialogDescription>
           <div className="grid gap-2">
             <Button className="h-12 w-full rounded-full" onClick={keepWorking}>
-              {officeEnd ? "Continue working (overtime)" : "Yes, I'm still working"}
+              {officeEnd ? "Continue working (overtime)" : t("stillWorkingYes")}
             </Button>
             <Button
               variant="outline"
@@ -485,9 +495,10 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
               ) : (
                 <LogOut className="h-4 w-4" />
               )}
-              {officeEnd ? "End duty" : "End duty now"}
+              {t(officeEnd ? "endDuty" : "endDutyNow")}
             </Button>
           </div>
+          <DutyLanguageSwitch className="mx-auto" />
         </DialogContent>
       </Dialog>
 

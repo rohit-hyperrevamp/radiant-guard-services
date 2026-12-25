@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, BookOpen, BriefcaseBusiness, Monitor, PlayCircle, Smartphone, CalendarCheck, ChevronLeft, Download, FileSignature, FileText, Footprints, Library, Loader2, Package, Radio, RefreshCw, Scale, Shield, Truck, UserPlus, Users, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { saveLang, useSavedLang } from "@/lib/duty-language";
+import type { DutyLang } from "@/lib/duty-words";
 import { Button } from "@/components/ui/button";
 import { FilePreview } from "@/components/FileViewer";
 import { cn } from "@/lib/utils";
@@ -43,11 +45,9 @@ type TrainingModule = {
   duration_seconds?: number | null;
 };
 
-type Lang = "en" | "hi";
-const LANG_KEY = "radiant.training.lang";
 const PLATFORM_KEY = "radiant.training.platform";
 /** The file, title and summary for the chosen language — English when no Hindi copy exists. */
-const inLang = (m: TrainingModule, lang: Lang) => {
+const inLang = (m: TrainingModule, lang: DutyLang) => {
   const hi = lang === "hi" && !!m.file_path_hi;
   return {
     hi,
@@ -93,8 +93,7 @@ function MyTrainingPage() {
   // Step-by-step guides open one step at a time; other documents open whole.
   const [stepMode, setStepMode] = useState(true);
   const [downloading, setDownloading] = useState(false);
-  const [lang, setLangState] = useState<Lang>(() => (typeof window !== "undefined" && window.localStorage.getItem(LANG_KEY) === "hi" ? "hi" : "en"));
-  const setLang = (l: Lang) => { setLangState(l); try { window.localStorage.setItem(LANG_KEY, l); } catch { /* private mode */ } };
+  const lang = useSavedLang();
 
   // Phone app videos vs computer guides: phones open on the app videos, the choice is kept.
   const mobileApp = useMobileApp();
@@ -326,8 +325,8 @@ function MyTrainingPage() {
                   <div className="flex shrink-0 items-center gap-1">
                     {selected.file_path_hi && (
                       <div className="flex rounded-full bg-muted p-0.5" role="group" aria-label="Language">
-                        <Button variant={lang === "en" ? "default" : "ghost"} size="sm" className="h-7 rounded-full px-2.5 text-xs" aria-pressed={lang === "en"} onClick={() => setLang("en")}>English</Button>
-                        <Button variant={lang === "hi" ? "default" : "ghost"} size="sm" className="h-7 rounded-full px-2.5 text-xs" aria-pressed={lang === "hi"} onClick={() => setLang("hi")}>हिंदी</Button>
+                        <Button variant={lang === "en" ? "default" : "ghost"} size="sm" className="h-7 rounded-full px-2.5 text-xs" aria-pressed={lang === "en"} onClick={() => saveLang("en")}>English</Button>
+                        <Button variant={lang === "hi" ? "default" : "ghost"} size="sm" className="h-7 rounded-full px-2.5 text-xs" aria-pressed={lang === "hi"} onClick={() => saveLang("hi")}>हिंदी</Button>
                       </div>
                     )}
                     <div className={cn("hidden rounded-full bg-muted p-0.5", !selectedVideo && "sm:flex")} role="group" aria-label="Reading mode">
@@ -399,7 +398,7 @@ function MyTrainingPage() {
           onPrev={selectedIndex > 0 ? () => goTo(selectedIndex - 1) : undefined}
           onNext={selectedIndex >= 0 && selectedIndex < visibleModules.length - 1 ? () => goTo(selectedIndex + 1) : undefined}
           lang={lang}
-          onLang={setLang}
+          onLang={saveLang}
           hasHindi={!!selected.file_path_hi}
           onDownload={() => void downloadPdf(selected)}
           downloading={downloading}

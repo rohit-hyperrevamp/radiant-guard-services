@@ -33,6 +33,7 @@ import {
 } from "@/lib/workday";
 import { MY_WORKDAY_KEY, shiftHoursForPunch, useMyWorkday } from "@/lib/my-workday";
 import { errorText } from "@/lib/form-copy";
+import { useDutyLanguage } from "@/lib/duty-language";
 
 /**
  * The one self-attendance log in / log out flow (location rule, Face ID, GPS geofence,
@@ -161,6 +162,7 @@ export function useSelfPunch({
   proximityThresholdM?: number;
 }) {
   const qc = useQueryClient();
+  const { lang, t } = useDutyLanguage();
   const ruleQ = useQuery({
     queryKey: ["my-attendance-location-rule", candidateId],
     enabled: !!candidateId,
@@ -306,25 +308,26 @@ export function useSelfPunch({
         ? earlyLogoutWarning(
             workedMs(punch.check_in_at, null, Date.now()),
             shiftHoursForPunch(workdayQ.data, punch.unit_id),
+            lang,
           )
         : null;
     if (early) {
       return confirmAction({
         title: early.title,
         description: `${early.description} (${istTimeLabel(Date.now())} · ${location})`,
-        confirmText: `End duty — mark ${early.code}`,
-        cancelText: "Keep working",
+        confirmText: t("endAndMark", { code: early.code }),
+        cancelText: t("keepWorking"),
         tone: "warning",
       });
     }
     return confirmAction({
-      title: action === "in" ? "Start duty now?" : "End duty now?",
-      description:
-        action === "in"
-          ? `${istTimeLabel(Date.now())} · ${location}. Today is marked P now; end duty when your work is over.`
-          : `${istTimeLabel(Date.now())} · ${location}. This ends your work day.`,
-      confirmText: action === "in" ? "Start duty" : "End duty",
-      cancelText: "Not now",
+      title: t(action === "in" ? "startNowAsk" : "endNowAsk"),
+      description: t(action === "in" ? "startNowText" : "endNowText", {
+        time: istTimeLabel(Date.now()),
+        place: location,
+      }),
+      confirmText: t(action === "in" ? "startDuty" : "endDuty"),
+      cancelText: t("notNow"),
     });
   };
 
@@ -343,23 +346,31 @@ export function useSelfPunch({
     const status = attendancePositionStatus(distance, geo.accuracy, proximityThresholdM);
     if (status === "uncertain") {
       throw new Error(
-        `Your device's location is not precise enough to confirm you are at ${unitName} (reported accuracy ±${Math.round(geo.accuracy)}m). Enable precise location and retry, or use your phone with GPS on. The office limit remains ${proximityThresholdM}m.`,
+        t("notPrecise", {
+          place: unitName,
+          accuracy: Math.round(geo.accuracy),
+          limit: proximityThresholdM,
+        }),
       );
     }
     if (status === "outside") {
       throw new Error(
-        `Your device reports ${formatDistance(distance)} from ${unitName} (accuracy ±${Math.round(geo.accuracy)}m). You must be within ${proximityThresholdM}m. If you are already there, enable precise location and retry or use your phone with GPS on.`,
+        t("tooFar", {
+          distance: formatDistance(distance),
+          place: unitName,
+          accuracy: Math.round(geo.accuracy),
+          limit: proximityThresholdM,
+        }),
       );
     }
   };
 
   const showPunchError = (action: "in" | "out", error: unknown) =>
     confirmAction({
-      title: action === "in" ? "Could not start duty" : "Could not end duty",
+      title: t(action === "in" ? "couldNotStart" : "couldNotEnd"),
       description:
-        punchErrorMessage(error) ??
-        `${action === "in" ? "Starting" : "Ending"} duty could not be completed.`,
-      confirmText: "Got it",
+        punchErrorMessage(error) ?? t(action === "in" ? "startNotDone" : "endNotDone"),
+      confirmText: t("gotIt"),
       hideCancel: true,
       tone: "warning",
     });
@@ -419,9 +430,9 @@ export function useSelfPunch({
     )
       return;
     void notifySaved({
-      title: `Duty started at ${istTimeLabel(row.check_in_at ?? Date.now())}`,
-      description: `${firstName ? `Have a great day, ${firstName}!` : "Have a great day!"} · ${location}`,
-      actionText: "Thanks",
+      title: t("dutyStartedAt", { time: istTimeLabel(row.check_in_at ?? Date.now()) }),
+      description: `${firstName ? t("haveGreatDayName", { name: firstName }) : t("haveGreatDay")} · ${location}`,
+      actionText: t("thanks"),
     });
   };
 
@@ -431,7 +442,7 @@ export function useSelfPunch({
       const skipConfirm = opts?.skipConfirm === true;
       let face = false;
       if (selfieRequired && isNativePlatform()) {
-        face = await verifyFaceForAttendance("Start duty");
+        face = await verifyFaceForAttendance(t("startDuty"));
       }
       // On the site's office internet the location is optional (desktops without GPS).
       const onNet = await officeNetworkUnits();
@@ -452,9 +463,7 @@ export function useSelfPunch({
       if (gated) {
         const units = allowedUnits ?? [];
         if (units.length === 0)
-          throw new Error(
-            "No site is mapped to you for attendance. Ask your admin to map your site.",
-          );
+          throw new Error(t("noSiteMapped"));
         const withDist = units
           .map((u) => ({
             unit: u,
@@ -481,8 +490,9 @@ export function useSelfPunch({
         if (!skipConfirm && !(await confirmPunch("in", only.unit.name))) return null;
         return { row: await performCheckIn(only.unit.id, geo, face), location: only.unit.name };
       }
-      if (!skipConfirm && !(await confirmPunch("in", "Current GPS location"))) return null;
-      return { row: await performCheckIn(null, geo, face), location: "Current GPS location" };
+      const here = t("currentLocation");
+      if (!skipConfirm && !(await confirmPunch("in", here))) return null;
+      return { row: await performCheckIn(null, geo, face), location: here };
     },
     onSuccess: (res) => {
       if (!res) return; // waiting for the person to pick a unit, or cancelled
@@ -523,10 +533,10 @@ export function useSelfPunch({
     mutationFn: async () => {
       if (!punch?.id) throw new Error("You have not started duty yet.");
       if (openVisitQ.data?.id)
-        throw new Error("Complete your active client visit before ending duty.");
+        throw new Error(t("closeVisitFirst"));
       let face = false;
       if (selfieRequired && isNativePlatform()) {
-        face = await verifyFaceForAttendance("End duty");
+        face = await verifyFaceForAttendance(t("endDuty"));
       }
       // Office network: same rule as log in — no location fix needed on the site's office internet.
       const onNet = await officeNetworkUnits();
@@ -569,7 +579,7 @@ export function useSelfPunch({
                 ) ?? Number.POSITIVE_INFINITY,
             }))
             .sort((a, b) => a.distance - b.distance)[0];
-      if (!(await confirmPunch("out", nearest?.unit.name ?? "Current GPS location"))) return null;
+      if (!(await confirmPunch("out", nearest?.unit.name ?? t("currentLocation")))) return null;
       const photo = selfieRequired ? await takeSelfie("out", geo) : null;
       return await checkOut(punch.id, geo, face, photo);
     },
@@ -588,8 +598,8 @@ export function useSelfPunch({
       });
       if (!shown)
         void notifySaved({
-          ...logoutSummary(firstName, worked, overtimeMs(worked, shift)),
-          actionText: "Done",
+          ...logoutSummary(firstName, worked, overtimeMs(worked, shift), lang),
+          actionText: t("done"),
         });
       refresh();
     },

@@ -5,7 +5,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useDeferredValue, useMemo, useState } from "react";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { Coins, Download, Edit2, Plus, Search, Trash2, ChevronLeft, ChevronsUpDown, Check, X } from "lucide-react";
+import { Coins, Download, Edit2, Plus, Trash2, ChevronLeft, ChevronsUpDown, Check, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
@@ -14,6 +14,7 @@ import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { PayrollTabs } from "@/components/PayrollTabs";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { SearchSelect } from "@/components/SearchSelect";
 import { DeductionAttendanceWarning } from "@/components/DeductionAttendanceWarning";
 import { Button } from "@/components/ui/button";
@@ -521,6 +522,40 @@ function DeductionList() {
         title="Deductions"
         description="Every deduction head — recorded, auto-generated and contract/statutory — as its own line item, per employee."
         crumbs={[{ label: "Payroll", to: "/admin/payroll" }, { label: "Deductions" }]}
+        actions={
+          <>
+            <Button variant="outline" disabled={filtered.length === 0} className="rounded-full"
+              onClick={() => downloadCsv(
+                `deductions-${start}-to-${end}`,
+                filtered.map((r) => ({
+                  employee_code: r.employeeCode,
+                  employee: r.employee,
+                  unit: r.unitName,
+                  designation: r.designation,
+                  head: r.head,
+                  source: r.sourceLabel,
+                  date: r.date,
+                  amount: r.amount,
+                  status: r.status,
+                })),
+                [
+                  { key: "employee_code", header: "Emp Code" },
+                  { key: "employee", header: "Employee" },
+                  { key: "unit", header: "Client" },
+                  { key: "designation", header: "Designation" },
+                  { key: "head", header: "Deduction Head" },
+                  { key: "source", header: "Source" },
+                  { key: "date", header: "Date / Period" },
+                  { key: "amount", header: "Amount" },
+                  { key: "status", header: "Status" },
+                ],
+              )}
+            ><Download className="mr-1.5 h-4 w-4" /> Export</Button>
+            <Button onClick={() => navigate({ to: "/admin/deductions", search: { mode: "create" } })} className="rounded-full">
+              <Plus className="mr-1.5 h-4 w-4" /> Add Deduction
+            </Button>
+          </>
+        }
         kpis={
           <>
             <PageStat
@@ -530,8 +565,9 @@ function DeductionList() {
               active={headFilter === "all"}
               onClick={() => setHeadFilter("all")}
             />
-            {(byHead.length > 4
-              ? [...byHead.slice(0, 3), { name: "Other heads", amount: byHead.slice(3).reduce((t, h) => t + h.amount, 0) }]
+            {/* Four tiles at most; every head and its amount is a tab below. */}
+            {(byHead.length > 3
+              ? [...byHead.slice(0, 2), { name: "Other heads", amount: byHead.slice(2).reduce((t, h) => t + h.amount, 0) }]
               : byHead
             ).map((h) => (
               <PageStat
@@ -547,10 +583,24 @@ function DeductionList() {
         }
       />
 
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-4 lg:max-w-4xl">
-          <div className="grid gap-1.5">
-            <Label className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Client</Label>
+      <RegisterCard
+        title="Deductions register"
+        subtitle={`Total ${fmtINR(total)} · ${dateRangeLabel(start, end)}`}
+        tabs={
+          heads.length > 0 && (
+            <RegisterTabs
+              label="Deduction head"
+              value={headFilter}
+              onChange={(v) => setHeadFilter(headFilter === v ? "all" : v)}
+              items={[
+                { value: "all", label: "All heads" },
+                ...byHead.map((h) => ({ value: h.name, label: `${h.name} · ${fmtINR(h.amount)}` })),
+              ]}
+            />
+          )
+        }
+        filters={
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,20rem)_10rem_8rem]">
             <SearchSelect
               value={effectiveUnitId}
               onChange={setUnitId}
@@ -559,137 +609,53 @@ function DeductionList() {
               searchPlaceholder="Search client…"
               emptyText="No client found."
               ariaLabel="Select client"
+              className="h-10 rounded-full"
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Month</Label>
             <Select value={String(monthIdx)} onValueChange={(v) => setMonthIdx(Number(v))}>
-              <SelectTrigger className="h-10 rounded-lg"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Month" className="h-10 w-full rounded-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {MONTHS.map((m, i) => <SelectItem key={m} value={String(i)}>{m}</SelectItem>)}
               </SelectContent>
             </Select>
-          </div>
-          <div className="grid gap-1.5">
-            <Label className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Year</Label>
             <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
-              <SelectTrigger className="h-10 rounded-lg"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Year" className="h-10 w-full rounded-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {[year - 2, year - 1, year, year + 1].map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
-          <div className="grid gap-1.5">
-            <Label className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Resource</Label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search employee…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
-            </div>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <Button onClick={() => navigate({ to: "/admin/deductions", search: { mode: "create" } })} className="h-10 rounded-lg">
-            <Plus className="mr-1.5 h-4 w-4" /> Add Deduction
-          </Button>
-          <Button variant="outline" disabled={filtered.length === 0} className="h-10 rounded-lg"
-            onClick={() => downloadCsv(
-              `deductions-${start}-to-${end}`,
-              filtered.map((r) => ({
-                employee_code: r.employeeCode,
-                employee: r.employee,
-                unit: r.unitName,
-                designation: r.designation,
-                head: r.head,
-                source: r.sourceLabel,
-                date: r.date,
-                amount: r.amount,
-                status: r.status,
-              })),
-              [
-                { key: "employee_code", header: "Emp Code" },
-                { key: "employee", header: "Employee" },
-                { key: "unit", header: "Client" },
-                { key: "designation", header: "Designation" },
-                { key: "head", header: "Deduction Head" },
-                { key: "source", header: "Source" },
-                { key: "date", header: "Date / Period" },
-                { key: "amount", header: "Amount" },
-                { key: "status", header: "Status" },
-              ],
-            )}
-          ><Download className="mr-1.5 h-4 w-4" /> Export</Button>
-        </div>
-      </div>
-
-      {heads.length > 0 && (
-        <div className="mb-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setHeadFilter("all")}
-            className={cn(
-              "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
-              headFilter === "all" ? "border-primary bg-primary text-primary-foreground" : "border-border/60 bg-background text-muted-foreground hover:bg-muted",
-            )}
-          >
-            All heads
-          </button>
-          {byHead.map((h) => (
-            <button
-              key={h.name}
-              type="button"
-              onClick={() => setHeadFilter(headFilter === h.name ? "all" : h.name)}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition-colors",
-                headFilter === h.name ? "border-primary bg-primary text-primary-foreground" : "border-border/60 bg-background hover:bg-muted",
-              )}
-            >
-              <span className="font-medium uppercase tracking-[0.1em]">{h.name}</span>
-              <span className="font-semibold tabular-nums">{fmtINR(h.amount)}</span>
-            </button>
-          ))}
-          <span className="inline-flex items-center gap-2 rounded-full bg-foreground px-3 py-1.5 text-xs text-background">
-            <span className="font-medium uppercase tracking-[0.1em]">Total</span>
-            <span className="font-semibold tabular-nums">{fmtINR(total)}</span>
-          </span>
-        </div>
-      )}
-
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="border-b border-border bg-accent/10 px-5 py-2.5 text-xs">
-          <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">{filtered.length}</span>
-          <span className="ml-2 uppercase tracking-[0.14em] text-muted-foreground">
-            Line {filtered.length === 1 ? "item" : "items"} · {dateRangeLabel(start, end)}
-          </span>
-        </div>
-        <div className="overflow-x-auto">
+        }
+        search={<RegisterSearch value={q} onChange={setQ} placeholder="Search employee, head or designation…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} line ${filtered.length === 1 ? "item" : "items"} · ${dateRangeLabel(start, end)}`}
+      >
+        <div className="overflow-x-clip">
           <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            <thead className="border-b border-border text-left text-[12px] font-medium text-muted-foreground">
               <tr>
-                <th className="px-5 py-3">Employee</th>
-                <th className="px-5 py-3">Designation</th>
-                <th className="px-5 py-3">Deduction Head</th>
-                <th className="px-5 py-3">Source</th>
-                <th className="px-5 py-3">Date / Period</th>
-                <th className="px-5 py-3 text-right">Amount</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
+                <th className="px-5 py-3.5 font-medium">Employee</th>
+                <th className="px-5 py-3.5 font-medium">Designation</th>
+                <th className="px-5 py-3.5 font-medium">Deduction Head</th>
+                <th className="px-5 py-3.5 font-medium">Source</th>
+                <th className="px-5 py-3.5 font-medium">Date / Period</th>
+                <th className="px-5 py-3.5 text-right font-medium">Amount</th>
+                <th className="px-5 py-3.5 font-medium">Status</th>
+                <th className="px-5 py-3.5 text-right font-medium" data-col="actions">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {pg.pageRows.map((r) => (
-                <tr key={r.key} className="hover:bg-secondary/30">
-                  <td className="px-5 py-3">
-                    <div className="font-medium">{r.employee}</div>
-                    <div className="font-mono text-[11px] text-muted-foreground">{r.employeeCode}</div>
+                <tr key={r.key} className="hover:bg-secondary/70">
+                  <td data-label="Employee" className="px-5 py-3">
+                    <RegisterNameCell name={r.employee} secondary={r.employeeCode} />
                   </td>
-                  <td className="px-5 py-3 text-muted-foreground">{r.designation}</td>
-                  <td className="px-5 py-3">
+                  <td data-label="Designation" className="px-5 py-3 text-muted-foreground">{r.designation}</td>
+                  <td data-label="Deduction head" className="px-5 py-3">
                     <span className="inline-flex items-center gap-1.5 font-medium">
                       <Coins className="h-3.5 w-3.5 text-muted-foreground" />
                       {r.head}
                     </span>
                   </td>
-                  <td className="px-5 py-3">
+                  <td data-label="Source" className="px-5 py-3">
                     <span className={cn(
                       "rounded-md px-2 py-0.5 text-[11px] font-semibold",
                       r.source === "contract"
@@ -697,11 +663,11 @@ function DeductionList() {
                         : "bg-secondary text-muted-foreground",
                     )}>{r.sourceLabel}</span>
                   </td>
-                  <td className="px-5 py-3 text-muted-foreground">{r.date}</td>
-                  <td className={cn("px-5 py-3 text-right tabular-nums", r.amount < 0 && "font-semibold text-destructive")}>
+                  <td data-label="Date / period" className="px-5 py-3 text-muted-foreground">{r.date}</td>
+                  <td data-label="Amount" className={cn("px-5 py-3 text-right tabular-nums", r.amount < 0 && "font-semibold text-destructive")}>
                     {fmtINR(r.amount)}
                   </td>
-                  <td className="px-5 py-3">
+                  <td data-label="Status" className="px-5 py-3">
                     <span className={
                       r.status === "active" ? "rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300"
                       : r.status === "paused" ? "rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300"
@@ -709,14 +675,16 @@ function DeductionList() {
                       : "rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground"
                     }>{r.status}</span>
                   </td>
-                  <td className="px-5 py-3 text-right">
+                  <td data-label="Actions" className="px-5 py-3 text-right" data-col="actions">
                     {r.record ? (
-                      <div className="inline-flex gap-1">
+                      <div className="inline-flex items-center gap-1">
                         <RecordViewButton record={r.record} title="Deduction details" />
-                        <Link to="/admin/deductions" search={{ mode: "edit", id: r.record.id }}>
-                          <Button size="sm" variant="ghost" className="h-8 w-8 p-0"><Edit2 className="h-4 w-4" /></Button>
-                        </Link>
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:text-destructive" onClick={() => setDeleting(r.record!)}><Trash2 className="h-4 w-4" /></Button>
+                        <RowActionsMenu
+                          actions={[
+                            { label: "Edit", icon: Edit2, onClick: () => navigate({ to: "/admin/deductions", search: { mode: "edit", id: r.record!.id } }) },
+                            { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(r.record!) },
+                          ]}
+                        />
                       </div>
                     ) : (
                       <span className="text-[11px] text-muted-foreground">Auto</span>
@@ -733,9 +701,9 @@ function DeductionList() {
               )}
             </tbody>
           </table>
-          <DataPagination {...pg} />
         </div>
-      </div>
+        <DataPagination {...pg} />
+      </RegisterCard>
 
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>

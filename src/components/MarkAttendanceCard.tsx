@@ -17,6 +17,8 @@ import {
 import { isNativePlatform } from "@/lib/native";
 import { cn } from "@/lib/utils";
 import { attendancePositionStatus } from "@/lib/attendance-position";
+import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
+import { useDutyLanguage } from "@/lib/duty-language";
 import { useSelfPunch, type AllowedUnit } from "@/lib/use-self-punch";
 import { useNow } from "@/lib/my-workday";
 import { formatClock, formatHoursMinutes, overtimeMs, workedMs } from "@/lib/workday";
@@ -94,10 +96,11 @@ function MapLink({
   );
 }
 function LiveTelemetryStrip({ punch }: { punch: SelfPunch }) {
+  const { t } = useDutyLanguage();
   const url = mapsUrl(punch.last_lat ?? punch.check_in_lat, punch.last_lng ?? punch.check_in_lng);
   const seen = punch.last_seen_at ? new Date(punch.last_seen_at) : null;
   const secs = seen ? Math.max(0, Math.round((Date.now() - seen.getTime()) / 1000)) : null;
-  const seenLabel = secs == null ? "waiting…" : secs < 60 ? `${secs}s ago` : `${Math.round(secs / 60)}m ago`;
+  const seenLabel = secs == null ? t("waiting") : secs < 60 ? t("secondsAgo", { n: secs }) : t("minutesAgo", { n: Math.round(secs / 60) });
   const bat = punch.battery_pct;
   const batTone = bat == null ? "text-muted-foreground" : bat <= 20 ? "text-rose-600 dark:text-rose-400" : bat <= 40 ? "text-amber-600 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400";
   const net = punch.network_type;
@@ -110,15 +113,15 @@ function LiveTelemetryStrip({ punch }: { punch: SelfPunch }) {
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
             <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
           </span>
-          LIVE · {seenLabel}
+          {t("live")} · {seenLabel}
         </span>
         <span className={cn("inline-flex items-center gap-1", batTone)}>
           {punch.battery_charging ? <BatteryCharging className="h-3.5 w-3.5" /> : <Battery className="h-3.5 w-3.5" />}
-          {bat == null ? "Battery n/a" : `${bat}%${punch.battery_charging ? " ⚡" : ""}`}
+          {bat == null ? t("batteryUnknown") : `${bat}%${punch.battery_charging ? " ⚡" : ""}`}
         </span>
         <span className="inline-flex items-center gap-1 text-foreground">
           <NetIcon className="h-3.5 w-3.5" />
-          {net ?? "Network n/a"}
+          {net ?? t("networkUnknown")}
         </span>
       </div>
       {url && (
@@ -129,7 +132,7 @@ function LiveTelemetryStrip({ punch }: { punch: SelfPunch }) {
           className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
         >
           <MapPin className="h-4 w-4" />
-          View live location
+          {t("viewLiveLocation")}
           <ExternalLink className="h-3 w-3 opacity-80" />
         </a>
       )}
@@ -161,13 +164,15 @@ export function MarkAttendanceCard({
   allowedUnits?: AllowedUnit[];
   proximityThresholdM?: number;
 }) {
+  const { lang, t } = useDutyLanguage();
   const sp = useSelfPunch({ candidateId, allowedUnits: allowedUnitsProp, proximityThresholdM: proximityProp });
   const { punch, state, allowedUnits, gated, proximityThresholdM, locState, askingLoc } = sp;
   // Ticks every second while on duty; elapsed time always comes from the saved punch.
   const now = useNow(state === "in", sp.workday?.skewMs ?? 0);
   const worked = workedMs(punch?.check_in_at, punch?.check_out_at, now);
   const overtime = overtimeMs(worked, sp.shiftHours);
-  const duration = punch?.check_in_at ? (state === "in" ? formatClock(worked) : formatHoursMinutes(worked)) : "";
+  const duration = punch?.check_in_at ? (state === "in" ? formatClock(worked) : formatHoursMinutes(worked, lang)) : "";
+  const overtimeText = formatHoursMinutes(overtime, lang);
   // Phones / the app (owner 16-Dec): the floating button is the attendance punch — tap, selfie + location, done.
   const mobileApp = useMobileApp();
   const mobileAppFlag = mobileApp;
@@ -180,9 +185,9 @@ export function MarkAttendanceCard({
   });
   useExplicitFab(
     state === "idle"
-      ? { label: "Start duty", icon: LogIn, onClick: () => sp.logIn(), disabled: !candidateId || sp.loggingIn || locState === "unavailable" }
+      ? { label: t("startDuty"), icon: LogIn, onClick: () => sp.logIn(), disabled: !candidateId || sp.loggingIn || locState === "unavailable" }
       : state === "in"
-        ? { label: "End duty", icon: LogOut, onClick: () => sp.logOut(), disabled: sp.loggingOut || locState === "unavailable" }
+        ? { label: t("endDuty"), icon: LogOut, onClick: () => sp.logOut(), disabled: sp.loggingOut || locState === "unavailable" }
         : undefined,
     mobileApp && !!candidateId,
   );
@@ -207,28 +212,29 @@ export function MarkAttendanceCard({
             <Fingerprint className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Today</div>
-            <h3 className="mt-0.5 text-lg font-bold text-foreground sm:text-xl">My attendance</h3>
+            <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{t("today")}</div>
+            <h3 className="mt-0.5 text-lg font-bold text-foreground sm:text-xl">{t("myAttendance")}</h3>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {isNativePlatform() ? "Biometric and GPS check." : "GPS check. Biometric is available in the app."}
+              {t(isNativePlatform() ? "checkInApp" : "checkOnWeb")}
             </p>
           </div>
         </div>
         <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1", pillClass)}>
           {state === "done" ? (
-            <><CheckCircle2 className="h-3.5 w-3.5" /> Completed</>
+            <><CheckCircle2 className="h-3.5 w-3.5" /> {t("completed")}</>
           ) : state === "in" ? (
-            <><Clock className="h-3.5 w-3.5" /> On duty <span className="tabular-nums">{duration ? `· ${duration}` : ""}</span>{overtime >= 60_000 ? <span className="tabular-nums"> · +{formatHoursMinutes(overtime)} OT</span> : null}</>
+            <><Clock className="h-3.5 w-3.5" /> {t("onDuty")} <span className="tabular-nums">{duration ? `· ${duration}` : ""}</span>{overtime >= 60_000 ? <span className="tabular-nums"> · +{overtimeText} OT</span> : null}</>
           ) : (
-            <><Fingerprint className="h-3.5 w-3.5" /> Not marked</>
+            <><Fingerprint className="h-3.5 w-3.5" /> {t("notMarked")}</>
           )}
         </span>
       </div>
+      <DutyLanguageSwitch className="mt-3" />
 
       <div className={cn("mt-3 grid gap-2 sm:mt-4 sm:gap-3", simple ? "grid-cols-3" : "grid-cols-2")}>
         <div className="rounded-xl border border-border/50 bg-background/40 p-2.5">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Duty started{punch && punch.punch_date !== istDateOf() ? " · yesterday" : ""}
+            {t(punch && punch.punch_date !== istDateOf() ? "dutyStartedYesterday" : "dutyStarted")}
           </div>
           <div className="mt-0.5 font-display text-base font-bold tabular-nums text-foreground sm:text-lg">
             {timeStr(punch?.check_in_at ?? null)}
@@ -240,7 +246,7 @@ export function MarkAttendanceCard({
           )}
         </div>
         <div className="rounded-xl border border-border/50 bg-background/40 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Duty ended</div>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("dutyEnded")}</div>
           <div className="mt-0.5 font-display text-base font-bold tabular-nums text-foreground sm:text-lg">
             {timeStr(punch?.check_out_at ?? null)}
           </div>
@@ -252,9 +258,9 @@ export function MarkAttendanceCard({
         </div>
         {simple && (
           <div className="rounded-xl border border-border/50 bg-background/40 p-2.5">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Hours</div>
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("hours")}</div>
             <div className="mt-0.5 font-display text-base font-bold tabular-nums text-foreground sm:text-lg">{duration || "—"}</div>
-            {overtime >= 60_000 && <div className="mt-1 text-[11px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">+{formatHoursMinutes(overtime)} overtime</div>}
+            {overtime >= 60_000 && <div className="mt-1 text-[11px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">{t("overtimePlus", { time: overtimeText })}</div>}
           </div>
         )}
       </div>
@@ -277,7 +283,7 @@ export function MarkAttendanceCard({
           >
             {deviated ? <AlertTriangle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
             <span className="min-w-0 flex-1 truncate">
-              {deviated ? "Location deviation" : "Same location"} · in → out is {formatDistance(dist)}
+              {t(deviated ? "locationDeviation" : "sameLocation", { distance: formatDistance(dist) })}
             </span>
           </div>
         );
@@ -287,10 +293,10 @@ export function MarkAttendanceCard({
         <div className="mt-3 rounded-xl border border-border/50 bg-background/40 p-2.5">
           <div className="flex items-center justify-between">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Assigned unit{(allowedUnits?.length ?? 0) > 1 ? "s" : ""} · reference location
+              {t((allowedUnits?.length ?? 0) > 1 ? "assignedUnits" : "assignedUnit")}
             </div>
             <span className="text-[10px] font-semibold text-muted-foreground">
-              within {proximityThresholdM}m
+              {t("withinMetres", { metres: proximityThresholdM })}
             </span>
           </div>
           <ul className="mt-1.5 space-y-1.5">
@@ -317,7 +323,7 @@ export function MarkAttendanceCard({
                     {hasCoords ? (
                       <MapLink lat={u.latitude} lng={u.longitude} />
                     ) : (
-                      <div className="text-[10px] italic text-muted-foreground">No coordinates set</div>
+                      <div className="text-[10px] italic text-muted-foreground">{t("noCoordinates")}</div>
                     )}
                   </div>
                   {d != null && (
@@ -330,8 +336,8 @@ export function MarkAttendanceCard({
                       )}
                     >
                       {attendancePositionStatus(d, punch?.last_accuracy ?? punch?.check_in_accuracy ?? 0, proximityThresholdM) === "uncertain"
-                        ? "Location uncertain"
-                        : `${formatDistance(d)} away`}
+                        ? t("locationUncertain")
+                        : t("distanceAway", { distance: formatDistance(d) })}
                     </span>
                   )}
                 </li>
@@ -347,9 +353,7 @@ export function MarkAttendanceCard({
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2.5">
           <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />
           <p className="min-w-0 flex-1 text-[11px] font-semibold text-destructive">
-            {locState === "unavailable"
-              ? "Location is not available on this device — attendance needs GPS."
-              : "Location (GPS) is off. Attendance cannot be marked until you turn it on."}
+            {t(locState === "unavailable" ? "locationUnavailable" : "locationOff")}
           </p>
           {locState !== "unavailable" && (
             <Button
@@ -360,7 +364,7 @@ export function MarkAttendanceCard({
               onClick={() => void sp.enableLocation()}
             >
               {askingLoc ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MapPin className="h-3.5 w-3.5" />}
-              Turn on GPS
+              {t("turnOnGps")}
             </Button>
           )}
         </div>
@@ -375,7 +379,7 @@ export function MarkAttendanceCard({
             onClick={() => sp.logIn()}
           >
             {sp.loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-            Start duty
+            {t("startDuty")}
           </Button>
         )}
         {state === "in" && (
@@ -386,12 +390,12 @@ export function MarkAttendanceCard({
             onClick={() => sp.logOut()}
           >
             {sp.loggingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
-            End duty
+            {t("endDuty")}
           </Button>
         )}
         {state === "done" && (
           <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2.5 text-center text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-            Attendance recorded for today · {duration}{overtime >= 60_000 ? ` · ${formatHoursMinutes(overtime)} overtime` : ""}
+            {t(overtime >= 60_000 ? "recordedTodayOt" : "recordedToday", { time: duration, overtime: overtimeText })}
           </div>
         )}
       </div>

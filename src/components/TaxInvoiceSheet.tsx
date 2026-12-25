@@ -1,7 +1,7 @@
-import { toast } from "sonner";
 import { useRef } from "react";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { escapeHtml, printDocument } from "@/lib/print-document";
 import logo from "@/assets/radiant-logo-v2.png";
 
 export type TaxInvoiceLine = {
@@ -106,12 +106,7 @@ export function TaxInvoiceSheet({ data }: { data: TaxInvoiceData }) {
   const print = () => {
     const html = sheetRef.current?.innerHTML;
     if (!html) return;
-    const w = window.open("", "_blank", "width=1000,height=1300");
-    if (!w) {
-      toast.error("Allow pop-ups to print the invoice");
-      return;
-    }
-    w.document.write(`<!doctype html><html><head><title>${data.invoiceNumber}</title>
+    void printDocument(`Invoice ${data.invoiceNumber}`, () => `<!doctype html><html><head><title>${escapeHtml(data.invoiceNumber)}</title>
       <style>
         *{box-sizing:border-box;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;}
         body{margin:16px;color:#111;font-size:11px;}
@@ -124,9 +119,6 @@ export function TaxInvoiceSheet({ data }: { data: TaxInvoiceData }) {
         img{max-height:56px;}
         @page{size:A4;margin:10mm;}
       </style></head><body>${html}</body></html>`);
-    w.document.close();
-    w.focus();
-    w.print();
   };
 
   const c = data.company;

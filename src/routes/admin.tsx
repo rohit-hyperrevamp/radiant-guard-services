@@ -92,6 +92,7 @@ import { useLiveLocationBeacon } from "@/lib/use-live-location-beacon";
 import { SaveConfirmGuard } from "@/components/SaveConfirmGuard";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { RoutePermissionGuard } from "@/components/RoutePermissionGuard";
+import { currentNavPath } from "@/lib/current-nav-path";
 import { RBAC_MODULES } from "@/lib/rbac-modules";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
@@ -1095,14 +1096,17 @@ function AdminLayout() {
         const bottomLeafKeys = new Set(
           bottomItems.filter((b) => !visibleGroups.find((g) => g.key === b.key)?.children?.length).map((b) => b.key),
         );
-        const toMoreGroup = (g: GroupItem) => ({
-          key: g.key,
-          label: g.label,
-          icon: g.icon,
-          to: g.to,
-          active: isGroupActive(g),
-          children: g.children?.map((c) => ({ key: c.to, label: c.label, icon: c.icon, to: c.to, search: c.search, active: isActive(c.to) })),
-        });
+        const toMoreGroup = (g: GroupItem) => {
+          const currentChild = currentNavPath((g.children ?? []).map((c) => c.to), isActive);
+          return {
+            key: g.key,
+            label: g.label,
+            icon: g.icon,
+            to: g.to,
+            active: isGroupActive(g),
+            children: g.children?.map((c) => ({ key: c.to, label: c.label, icon: c.icon, to: c.to, search: c.search, active: c.to === currentChild })),
+          };
+        };
         const usedKeys = new Set<string>();
         const moreSections: MoreSection[] = NAV_SECTIONS.map((sec) => {
           const groupsIn = visibleGroups.filter((g) => sec.keys.includes(g.key));
@@ -1184,11 +1188,11 @@ function TopModulePills({
         : [];
   if (items.length === 0) return <div className="min-w-0 flex-1" />;
   // Longest matching path wins so "/admin/attendance" does not also light up on a child page.
-  const current = [...items].sort((a, b) => b.to.length - a.to.length).find((i) => isActive(i.to));
+  const current = currentNavPath(items.map((i) => i.to), isActive);
   return (
     <nav aria-label={active ? t(active.label) : "Module"} className="scrollbar-hide flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-48px),transparent)]">
       {items.map((i) => {
-        const on = current?.to === i.to;
+        const on = current === i.to;
         return (
           <Link
             key={i.to}
@@ -1222,6 +1226,7 @@ function SidebarGroup({
   const [open, setOpen] = useState(groupActive);
   const Icon = group.icon;
   const t = useT();
+  const currentChild = currentNavPath((group.children ?? []).map((c) => c.to), isActive);
 
   useEffect(() => {
     if (groupActive) setOpen(true);
@@ -1336,7 +1341,7 @@ function SidebarGroup({
       {open && (
         <div className="mt-0.5 ml-[22px] space-y-0.5 border-l border-border pl-3">
           {group.children.map((c) => {
-            const a = isActive(c.to);
+            const a = c.to === currentChild;
             return (
               <Link
                 key={c.to}
@@ -1372,6 +1377,7 @@ function MobileGroup({
   const [open, setOpen] = useState(false);
   const Icon = group.icon;
   const t = useT();
+  const currentChild = currentNavPath((group.children ?? []).map((c) => c.to), isActive);
   if (!group.children || group.children.length === 0) {
     return (
       <Link
@@ -1431,7 +1437,7 @@ function MobileGroup({
       {open && (
         <div className="mt-1 space-y-0.5 pl-4">
           {group.children.map((c) => {
-            const a = isActive(c.to);
+            const a = c.to === currentChild;
             return (
               <Link
                 key={c.to}
@@ -1480,6 +1486,7 @@ function CollapsedGroupPopover({
 }) {
   const [open, setOpen] = useState(false);
   const t = useT();
+  const currentChild = currentNavPath((group.children ?? []).map((c) => c.to), isActive);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cancelClose = () => {
@@ -1535,7 +1542,7 @@ function CollapsedGroupPopover({
           </div>
           <div className="space-y-0.5">
             {group.children.map((c) => {
-              const a = isActive(c.to);
+              const a = c.to === currentChild;
               return (
                 <Link
                   key={c.to}

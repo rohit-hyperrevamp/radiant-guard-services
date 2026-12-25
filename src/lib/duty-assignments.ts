@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { dutyText, type DutyLang } from "@/lib/duty-words";
 
 /**
  * Duty assignments (owner 16-Dec): a field officer sends an employee (or themself) to a client site for
@@ -63,11 +64,11 @@ export const cancelDuty = (id: string) => rpc<void>("duty_assignment_cancel", { 
 export const markDutyFollowed = (id: string) => rpc<void>("duty_assignment_mark_followed", { _id: id });
 
 /** "Thu 17 Dec" or "17 Dec – 19 Dec · 3 days". */
-export function dutyDatesLabel(from: string, to: string): string {
+export function dutyDatesLabel(from: string, to: string, lang: DutyLang = "en"): string {
   const f = (d: string, wd = false) =>
-    new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(wd ? { weekday: "short" } : {}) });
+    new Date(`${d}T00:00:00`).toLocaleDateString(`${lang}-IN`, { day: "numeric", month: "short", ...(wd ? { weekday: "short" } : {}) });
   if (!to || to === from) return f(from, true);
-  return `${f(from)} – ${f(to)} · ${dutyDays(from, to)} days`;
+  return `${f(from)} – ${f(to)} · ${dutyText(lang, "days", { n: dutyDays(from, to) })}`;
 }
 export function dutyDays(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;

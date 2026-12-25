@@ -5,6 +5,8 @@
  * the browser never stops the timer.
  */
 
+import { dutyText, type DutyLang } from "@/lib/duty-words";
+
 const IST_OFFSET_MS = 330 * 60_000;
 const HOUR_MS = 3_600_000;
 
@@ -73,11 +75,12 @@ export function formatClock(ms: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-/** "8h 12m", "1h 05m", "45m". */
-export function formatHoursMinutes(ms: number): string {
+/** "8h 12m", "1h 05m", "45m" — "8 घं 12 मि" in Hindi. */
+export function formatHoursMinutes(ms: number, lang: DutyLang = "en"): string {
   const mins = Math.max(0, Math.floor(ms / 60_000));
   const h = Math.floor(mins / 60);
   const m = mins % 60;
+  if (lang === "hi") return h ? `${h} घं ${String(m).padStart(2, "0")} मि` : `${m} मि`;
   if (!h) return `${m}m`;
   return `${h}h ${String(m).padStart(2, "0")}m`;
 }
@@ -170,11 +173,14 @@ export function writeStillWorking(key: string, state: StillWorkingState): void {
 }
 
 /** Thank-you line after logging out. */
-export function logoutSummary(firstName: string, worked: number, overtime: number): { title: string; description: string } {
+export function logoutSummary(firstName: string, worked: number, overtime: number, lang: DutyLang = "en"): { title: string; description: string } {
   const who = firstName ? `, ${firstName}` : "";
   return {
-    title: `Thank you for today${who}!`,
-    description: `You worked ${formatHoursMinutes(worked)}${overtime >= 60_000 ? ` (including ${formatHoursMinutes(overtime)} overtime)` : ""}. Great job.`,
+    title: `${dutyText(lang, "thankYouTitle")}${who}!`,
+    description: dutyText(lang, overtime >= 60_000 ? "workedLineOt" : "workedLine", {
+      time: formatHoursMinutes(worked, lang),
+      overtime: formatHoursMinutes(overtime, lang),
+    }),
   };
 }
 
@@ -183,19 +189,16 @@ export function logoutSummary(firstName: string, worked: number, overtime: numbe
  * what the day becomes if they still log out — same rule as the database (`sync_self_punch_to_attendance_entry`):
  * full shift = P, half or more = HD, less = A. Null once the shift is complete.
  */
-export function earlyLogoutWarning(worked: number, shiftHours: number): { remainingMinutes: number; code: "HD" | "A"; title: string; description: string } | null {
+export function earlyLogoutWarning(worked: number, shiftHours: number, lang: DutyLang = "en"): { remainingMinutes: number; code: "HD" | "A"; title: string; description: string } | null {
   const shift = (shiftHours > 0 ? shiftHours : 8) * HOUR_MS;
   if (worked >= shift) return null;
   const remainingMinutes = Math.max(1, Math.ceil((shift - worked) / 60_000));
   const code = worked >= shift / 2 ? "HD" : "A";
-  const left = formatHoursMinutes(remainingMinutes * 60_000);
+  const left = formatHoursMinutes(remainingMinutes * 60_000, lang);
   return {
     remainingMinutes,
     code,
-    title: "Your duty is not complete yet",
-    description:
-      code === "HD"
-        ? `Work ${left} more to complete your ${shiftHours || 8}-hour duty. If you end duty now, today will be marked HD (half day).`
-        : `Work ${left} more to complete your ${shiftHours || 8}-hour duty. If you end duty now, today will be marked A (absent) — less than half the duty is done.`,
+    title: dutyText(lang, "notCompleteTitle"),
+    description: dutyText(lang, code === "HD" ? "notCompleteHalf" : "notCompleteAbsent", { left, hours: shiftHours || 8 }),
   };
 }

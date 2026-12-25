@@ -2878,7 +2878,6 @@ html body :is(td, .list-row, [data-col="actions"], [data-col="employee-actions"]
 .digital-selection { fill: transparent; }
 .digital-selection.digital-blank { fill: var(--document-edit); }
 .digital-selection.digital-selected { fill: var(--document-selected); stroke: var(--ring); stroke-width: .5; }
-.digital-print-frame { position: fixed; width: 0; height: 0; right: 0; bottom: 0; border: 0; visibility: hidden; }
 
 /* Digital statutory forms: paper replicas, so ink and paper colours are intentionally fixed. */
 .stat-sheet { position: relative; flex: none; overflow: hidden; background: #fff; color: #000; box-shadow: 0 1px 6px rgb(0 0 0 / 0.18); }
