@@ -477,7 +477,7 @@ function ReturnDialog({ open, onOpenChange, preset, vendors, items, warehouses, 
               </div>
             );
           })}
-          <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => setLines((ls) => [...ls, { key: uid(), item_id: "", size_value: "", qty: 0 }])}><Plus className="h-4 w-4" />Add another item</Button>
+          <Button type="button" variant="outline" size="sm" className="rounded-full" data-no-confirm="true" onClick={() => setLines((ls) => [...ls, { key: uid(), item_id: "", size_value: "", qty: 0 }])}><Plus className="h-4 w-4" />Add another item</Button>
         </div>
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Back</Button>

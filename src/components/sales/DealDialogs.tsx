@@ -183,7 +183,7 @@ export function ProposalEditorDialog({
               </div>
             );
           })}
-          <Button variant="outline" size="sm" onClick={() => setLines([...rows, blankLine(rows.at(-1)?.site_name ?? "")])}><Plus className="mr-1 h-4 w-4" /> Add line</Button>
+          <Button variant="outline" size="sm" data-no-confirm="true" onClick={() => setLines([...rows, blankLine(rows.at(-1)?.site_name ?? "")])}><Plus className="mr-1 h-4 w-4" /> Add line</Button>
           <div className="grid gap-3 sm:grid-cols-2">
             <FormField label="Valid until" optional><Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></FormField>
             <FormField label="Note on the proposal" optional><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></FormField>

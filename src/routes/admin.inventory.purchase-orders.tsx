@@ -750,7 +750,7 @@ function PoFormDialog({
                   </div>
                 );
               })}
-              <Button type="button" variant="outline" className="w-full rounded-full sm:w-auto" onClick={() => setLines((ls) => [...ls, blankLine()])}>
+              <Button type="button" variant="outline" className="w-full rounded-full sm:w-auto" data-no-confirm="true" onClick={() => setLines((ls) => [...ls, blankLine()])}>
                 <Plus className="h-4 w-4" />Add another item
               </Button>
               {!items.length && <p className="text-sm text-muted-foreground">No products yet. Add products first in Products.</p>}

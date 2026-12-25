@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ConfirmProvider";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Plus, Trash2 } from "lucide-react";
@@ -9,18 +10,18 @@ import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormField, useFormErrors } from "@/components/FormField";
+import { FormFooter } from "@/components/FormFooter";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { errorMessage, errorText } from "@/lib/form-copy";
+import { errorText } from "@/lib/form-copy";
 
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -200,7 +201,7 @@ export function ClientHolidaysSection() {
                   </td>
                   <td className="py-2 pr-3">
                     <Switch
-                      aria-label="Enabled"
+                      aria-label={`${r.name} on ${fmtDate(r.holiday_date)} enabled`}
                       checked={r.enabled}
                       disabled={toggle.isPending}
                       onCheckedChange={() => toggle.mutate(r)}
@@ -211,8 +212,17 @@ export function ClientHolidaysSection() {
                       variant="ghost"
                       size="sm"
                       disabled={remove.isPending}
-                      onClick={() => remove.mutate(r.id)}
-                      aria-label="Remove client holiday"
+                      onClick={async () => {
+                        const client = (r.customer_id && customerName.get(r.customer_id)) || "this client";
+                        const ok = await confirmAction({
+                          title: `Remove ${r.name}?`,
+                          description: `${fmtDate(r.holiday_date)} is no longer a holiday for ${client}. Attendance credit for that day changes.`,
+                          confirmText: "Remove holiday",
+                          destructive: true,
+                        });
+                        if (ok) remove.mutate(r.id);
+                      }}
+                      aria-label={`Remove ${r.name} on ${fmtDate(r.holiday_date)}`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -268,7 +278,16 @@ function AddClientHolidayDialog({
         : [],
     [customers, deferredCustomer],
   );
+  const [failed, setFailed] = useState<string | null>(null);
+  const form = useFormErrors({
+    date: !date && "Choose the date",
+    name: !name.trim() && "Enter the holiday name",
+    client: !customerId && "Choose the client",
+    sites: !!customerId && !picked.size && "Choose at least one site",
+  });
   const reset = () => {
+    form.reset();
+    setFailed(null);
     setDate("");
     setName("");
     setCustomerQuery("");
@@ -276,8 +295,8 @@ function AddClientHolidayDialog({
     setPicked(new Set());
   };
   const save = async () => {
-    if (!date || !name.trim()) return toast.error("Enter the date and holiday name");
-    if (!picked.size) return toast.error("Pick at least one site");
+    if (!form.check()) return;
+    setFailed(null);
     setSaving(true);
     try {
       const { error } = await db.from("client_holidays").insert({
@@ -292,7 +311,7 @@ function AddClientHolidayDialog({
       reset();
       onOpenChange(false);
     } catch (e) {
-      toast.error(errorMessage(e));
+      setFailed(errorText(e, "Could not add the holiday"));
     } finally {
       setSaving(false);
     }
@@ -314,21 +333,18 @@ function AddClientHolidayDialog({
         </DialogHeader>
         <div className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label>Date</Label>
+            <FormField label="Date" required error={form.errors.date}>
               <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-            </div>
-            <div>
-              <Label>Holiday</Label>
+            </FormField>
+            <FormField label="Holiday" required error={form.errors.name}>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Ganesh Chaturthi"
               />
-            </div>
+            </FormField>
           </div>
-          <div>
-            <Label>Client</Label>
+          <FormField label="Client" required error={form.errors.client}>
             {customerId ? (
               <div className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm">
                 <span className="truncate">{customers.find((c) => c.id === customerId)?.name}</span>
@@ -371,16 +387,14 @@ function AddClientHolidayDialog({
                 ) : null}
               </>
             )}
-          </div>
+          </FormField>
           {customerId ? (
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <Label>
-                  Sites ({picked.size} of {clientUnits.length})
-                </Label>
+            <FormField label={`Sites (${picked.size} of ${clientUnits.length})`} required error={form.errors.sites}>
+              <div className="flex justify-end">
                 <Button
                   variant="ghost"
                   size="sm"
+                  data-no-confirm="true"
                   onClick={() =>
                     setPicked(
                       picked.size === clientUnits.length
@@ -409,17 +423,17 @@ function AddClientHolidayDialog({
                   </label>
                 ))}
               </div>
-            </div>
+            </FormField>
           ) : null}
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button disabled={saving} onClick={() => void save()}>
-            {saving ? "Saving…" : "Add holiday"}
-          </Button>
-        </DialogFooter>
+        <FormFooter
+          onCancel={() => onOpenChange(false)}
+          onSubmit={() => void save()}
+          submitLabel="Add holiday"
+          confirms={form.valid}
+          saving={saving}
+          error={failed}
+        />
       </DialogContent>
     </Dialog>
   );

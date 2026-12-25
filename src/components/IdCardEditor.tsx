@@ -63,6 +63,7 @@ function LineList({
         type="button"
         variant="outline"
         size="sm"
+        data-no-confirm="true"
         className="h-7 w-fit text-xs"
         onClick={() => onChange([...lines, ""])}
       >
