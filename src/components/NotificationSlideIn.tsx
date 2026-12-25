@@ -4,7 +4,7 @@
 // it reads the same cached list as the bell (["notifications","mine"], polled every minute), so no extra
 // requests. Owner 24-Dec: the card shows only the headline + site; click = pop-up with the full details, and
 // "Open page" there goes to the page. Notices of the same step (many sites) share one card and one pop-up list.
-// × or 12 seconds slides it out (hover pauses). Up to three cards, newest on top.
+// × or 7 seconds slides it out (hover pauses). Up to three cards, newest on top.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,7 +25,7 @@ function loadShown(): Set<string> {
 function saveShown(ids: Set<string>) {
   try { localStorage.setItem(SHOWN_KEY, JSON.stringify([...ids].slice(-200))); } catch { /* storage full / private mode */ }
 }
-const SHOW_MS = 12_000;
+const SHOW_MS = 7_000;
 const MAX = 3;
 /** Length of the slide-out (matches .notice-slot in glass.css). */
 const OUT_MS = 280;

@@ -801,6 +801,15 @@ function AdminLayout() {
           >
             {themeMounted && theme === "dark" ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
           </button>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("radiant:help-open"))}
+            aria-label="Help — find a training guide"
+            title="Help"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-secondary text-foreground transition hover:bg-secondary/70"
+          >
+            <CircleHelp className="h-[18px] w-[18px]" />
+          </button>
           <NotificationBell triggerClassName="relative inline-grid h-11 w-11 shrink-0 aspect-square place-items-center rounded-full bg-secondary text-foreground outline-none transition hover:bg-secondary/70 focus-visible:ring-2 focus-visible:ring-ring" />
           <div className="ml-2">
               <DropdownMenu>

@@ -157,9 +157,10 @@ export async function notifyAdmins(input: {
   entityType?: string;
   entityId?: string;
 }) {
-  const ids = await getAdminUserIds();
+  // Nobody is told about what they just did themselves.
+  const [actor, admins] = await Promise.all([currentUserId(), getAdminUserIds()]);
+  const ids = admins.filter((id) => id !== actor);
   if (ids.length === 0) return;
-  const actor = await currentUserId();
   const rows = ids.map((uid) => ({
     id: newNotificationId(),
     user_id: uid,

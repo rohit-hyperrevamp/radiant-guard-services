@@ -89,21 +89,21 @@ export function HelpFinder({ mobile = false, inMenu = false }: { mobile?: boolea
       {open && (
         <div aria-hidden="true" data-testid="help-finder-scrim" className="modal-scrim fixed inset-0 z-40 animate-in fade-in-0" onClick={() => setOpen(false)} />
       )}
-      {/* Fixed wrapper: global button styles set position: relative on buttons. */}
-      {!(mobile && inMenu && !open) && (
+      {/* Computers open help from the top bar: a floating "?" sat on top of row buttons (payroll Reject, list menus). */}
+      {mobile && !(inMenu && !open) && (
       <div
-        data-help-button className={cn("fixed z-[41]", mobile ? "left-4" : "bottom-6 right-6")}
-        style={mobile ? { bottom: "calc(env(safe-area-inset-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 14px)" } : undefined}
+        data-help-button className="fixed left-4 z-[41]"
+        style={{ bottom: "calc(env(safe-area-inset-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 14px)" }}
       >
         <button
           type="button"
           aria-label={open ? "Close help" : "Help — find a training guide"}
           data-testid="help-finder-button"
           onClick={() => setOpen((v) => !v)}
-          data-glass={mobile ? "pill" : undefined}
+          data-glass="pill"
           className={cn(
             "grid place-items-center rounded-full outline-none transition-transform hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring",
-            mobile ? "relative h-11 w-11 text-foreground shadow-[var(--glass-shadow)]" : "h-12 w-12 bg-primary text-primary-foreground shadow-lg",
+            "relative h-11 w-11 text-foreground shadow-[var(--glass-shadow)]",
           )}
         >
           {open ? <X className="h-5 w-5" /> : <CircleHelp className="h-6 w-6" />}
@@ -118,7 +118,7 @@ export function HelpFinder({ mobile = false, inMenu = false }: { mobile?: boolea
           data-testid="help-finder"
           className={cn(
             "fixed z-[41] flex max-h-[70dvh] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[var(--r-outer)] border border-border/60 bg-card text-foreground shadow-2xl",
-            mobile ? "inset-x-3 w-auto" : "bottom-[84px] right-6",
+            mobile ? "inset-x-3 w-auto" : "right-6 top-[92px]",
           )}
           style={mobile ? { bottom: "calc(env(safe-area-inset-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 74px)" } : undefined}
         >
@@ -136,6 +136,11 @@ export function HelpFinder({ mobile = false, inMenu = false }: { mobile?: boolea
                 {step === "department" ? "We'll find the right training guide" : departmentName ?? "All departments"}
               </div>
             </div>
+            {!mobile && (
+              <button type="button" aria-label="Close help" onClick={() => setOpen(false)} className="grid h-8 w-8 place-items-center rounded-full hover:bg-muted">
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
 
           {step === "department" ? (
