@@ -178,7 +178,7 @@ export function MarkAttendanceCard({
   const mobileAppFlag = mobileApp;
   // While this card offers the punch as the FAB, the top bar's own "Log in" button is redundant.
   useEffect(() => {
-    if (!mobileAppFlag || !candidateId || state !== "idle") return;
+    if (!mobileAppFlag || compact || !candidateId || state !== "idle") return;
     const root = document.documentElement;
     root.dataset.punchOnPage = "true";
     return () => { delete root.dataset.punchOnPage; };
@@ -189,7 +189,8 @@ export function MarkAttendanceCard({
       : state === "in"
         ? { label: t("endDuty"), icon: LogOut, onClick: () => sp.logOut(), disabled: sp.loggingOut || locState === "unavailable" }
         : undefined,
-    mobileApp && !!candidateId,
+    // Compact (My Profile): the top bar keeps the button, so nothing floats over the page.
+    mobileApp && !compact && !!candidateId,
   );
 
   const pillClass =

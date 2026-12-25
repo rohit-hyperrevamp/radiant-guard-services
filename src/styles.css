@@ -3235,7 +3235,8 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 [data-page-identity="my-attendance"] { --page-h: 186; }
 [data-page-identity="payroll"]       { --page-h: 292; }
 [data-page-identity="invoice"]       { --page-h: 62; --page-c: 0.15; }
-[data-page-identity="people"]        { --page-h: 18; }
+/* Red is kept for problems only: a module colour must never look like an alarm. */
+[data-page-identity="people"]        { --page-h: 205; --page-c: 0.13; }
 [data-page-identity="org"]           { --page-h: 268; }
 [data-page-identity="contracts"]     { --page-h: 222; }
 [data-page-identity="inventory"]     { --page-h: 45; }
@@ -3244,7 +3245,7 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 [data-page-identity="compliance"]    { --page-h: 240; --page-c: 0.12; }
 [data-page-identity="field"]         { --page-h: 145; }
 [data-page-identity="training"]      { --page-h: 88; --page-c: 0.15; }
-[data-page-identity="sales"]         { --page-h: 0; }
+[data-page-identity="sales"]         { --page-h: 318; }
 [data-page-identity="notifications"] { --page-h: 248; }
 [data-page-identity="profile"]       { --page-h: 280; --page-c: 0.12; }
 [data-page-identity] {

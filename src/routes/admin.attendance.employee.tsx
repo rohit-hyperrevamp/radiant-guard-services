@@ -84,7 +84,7 @@ function EmployeeAttendanceLookupPage() {
         eyebrow="Attendance"
         icon={UserRound}
         description="One person, all sites, one sheet: regular and OT duties."
-        crumbs={[{ label: "Attendance", to: "/admin/attendance" }, { label: "By employee" }]}
+        crumbs={[{ label: "Attendance", to: "/admin/attendance" }]}
       />
       <AttendanceViewSwitch active="employee" month={month} />
 

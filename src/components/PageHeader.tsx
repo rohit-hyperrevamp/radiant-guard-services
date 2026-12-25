@@ -254,10 +254,11 @@ function InsightBand({ kpis, compact = false }: { kpis: ReactNode; compact?: boo
   // Only tiles counted in the same thing share the chart (never rupees beside a head count).
   const series: VizSeries[] = sameKind(stats)
     .map((s) => ({ label: s.label, value: s.stat.n, color: isNegativeLabel(s.label) ? NEGATIVE : undefined }));
-  // The lead is a total when it covers the rest (Total / Active / Inactive): chart the parts.
+  // The lead is a total when the rest add up to it (Total / Active / Inactive): chart the parts. Merely being the
+  // biggest is not enough: "Present 21, Absent 1" would draw a chart of absences only.
   const leadN = readStat(lead.value)?.n ?? Number.NaN;
   const restSum = series.slice(1).reduce((t, x) => t + Math.max(0, x.value), 0);
-  const leadIsTotal = Number.isFinite(leadN) && series[0]?.label === lead.label && series.length > 2 && leadN >= restSum * 0.98 && leadN > 0;
+  const leadIsTotal = Number.isFinite(leadN) && series[0]?.label === lead.label && series.length > 2 && leadN >= restSum * 0.98 && leadN > 0 && (leadN <= restSum * 1.02 || /^(total|all)\b/i.test(lead.label));
   const parts = leadIsTotal ? series.slice(1) : series;
   const chartSeries = parts.some((p) => p.value > 0) ? parts : series;
   const maxFor = (s: StatProps) => {
