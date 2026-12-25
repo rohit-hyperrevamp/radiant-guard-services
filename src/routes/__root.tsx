@@ -32,6 +32,8 @@ import { createPortalCache } from "@/lib/portal-cache";
 import { supabase } from "@/integrations/supabase/client";
 import { setPushRouter } from "@/lib/push-deeplink";
 import { checkEmploymentAccess } from "@/lib/auth";
+import { changedTables, frameBatch, labelTable } from "@/lib/dom-batch";
+import { watchEmployment } from "@/lib/employment-watch";
 
 import { NativeAppLock } from "@/components/NativeAppLock";
 import { ImpersonationBanner } from "@/components/ImpersonationControls";
@@ -261,32 +263,17 @@ function StaffRoot() {
 
   // One device-level check, never a per-page/per-row subscription.
   useEffect(() => {
-    let checking = false;
     let disposed = false;
-    const check = async () => {
-      if (checking || disposed || document.visibilityState !== "visible") return;
-      checking = true;
-      try {
-        const allowed = await checkEmploymentAccess();
-        if (!allowed && !disposed) {
-          queryClient.clear();
-          window.location.replace("/login");
-        }
-      } catch { /* Network failures never force sign-out. */ }
-      finally { checking = false; }
-    };
-    void check();
-    const timer = window.setInterval(() => void check(), 60_000);
-    const onResume = () => void check();
-    window.addEventListener("focus", onResume);
-    window.addEventListener("online", onResume);
-    document.addEventListener("visibilitychange", onResume);
+    const stop = watchEmployment(async () => {
+      const allowed = await checkEmploymentAccess();
+      if (!allowed && !disposed) {
+        queryClient.clear();
+        window.location.replace("/login");
+      }
+    });
     return () => {
       disposed = true;
-      clearInterval(timer);
-      window.removeEventListener("focus", onResume);
-      window.removeEventListener("online", onResume);
-      document.removeEventListener("visibilitychange", onResume);
+      stop();
     };
   }, [queryClient]);
 
@@ -331,28 +318,35 @@ function StaffRoot() {
     };
 
     promote(document.body);
+    const batch = frameBatch<Element>((changed) => {
+      changed.forEach((el) => {
+        if (el.isConnected) promote(el);
+      });
+    });
+    const retitled = frameBatch<HTMLElement>((changed) =>
+      changed.forEach((el) => {
+        if (el.hasAttribute("data-no-tip")) {
+          el.removeAttribute("title");
+          el.removeAttribute("data-tip");
+          return;
+        }
+        const t = el.getAttribute("title");
+        if (t) {
+          el.setAttribute("data-tip", t);
+          el.removeAttribute("title");
+        }
+        // NOTE: do not remove data-tip when title disappears — our own
+        // promotion removes title and would otherwise wipe the tooltip.
+      }),
+    );
     const obs = new MutationObserver((muts) => {
       // The element under the tooltip was removed (menu closed, row re-rendered): no mouseout fires.
       if (current && !current.isConnected) hide();
       for (const m of muts) {
         m.addedNodes.forEach((n) => {
-          if (n.nodeType === 1) promote(n as Element);
+          if (n.nodeType === 1) batch.add(n as Element);
         });
-        if (m.type === "attributes" && m.target.nodeType === 1) {
-          const el = m.target as HTMLElement;
-          if (el.hasAttribute("data-no-tip")) {
-            el.removeAttribute("title");
-            el.removeAttribute("data-tip");
-            continue;
-          }
-          const t = el.getAttribute("title");
-          if (t) {
-            el.setAttribute("data-tip", t);
-            el.removeAttribute("title");
-          }
-          // NOTE: do not remove data-tip when title disappears — our own
-          // promotion removes title and would otherwise wipe the tooltip.
-        }
+        if (m.type === "attributes" && m.target.nodeType === 1) retitled.add(m.target as HTMLElement);
       }
     });
     obs.observe(document.body, {
@@ -477,6 +471,8 @@ function StaffRoot() {
 
     return () => {
       obs.disconnect();
+      batch.stop();
+      retitled.stop();
       document.removeEventListener("mouseover", onOver, true);
       document.removeEventListener("mouseout", onOut, true);
       document.removeEventListener("focusin", onOver, true);
@@ -490,36 +486,15 @@ function StaffRoot() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const labelTables = (root: ParentNode = document) => {
-      root.querySelectorAll<HTMLTableElement>("table.ios-table").forEach((table) => {
-        const headers = Array.from(table.querySelectorAll<HTMLTableCellElement>("thead th")).map((th) =>
-          (th.textContent ?? "").replace(/\s+/g, " ").trim(),
-        );
-        table.querySelectorAll<HTMLTableRowElement>("tbody tr").forEach((row) => {
-          Array.from(row.children).forEach((cell, index) => {
-            if (!(cell instanceof HTMLTableCellElement)) return;
-            if (cell.colSpan > 1) return;
-            const label = headers[index] ?? "";
-            if (label) cell.setAttribute("data-label", label);
-          });
-        });
-      });
-    };
-
-    labelTables();
-    const tableObserver = new MutationObserver((mutations) => {
-      for (const mutation of mutations) {
-        mutation.addedNodes.forEach((node) => {
-          if (node.nodeType === 1) labelTables(node as Element);
-        });
-        if (mutation.type === "childList" && mutation.target.nodeType === 1) {
-          labelTables(mutation.target as Element);
-        }
-      }
-    });
+    document.querySelectorAll<HTMLTableElement>("table.ios-table").forEach(labelTable);
+    const batch = frameBatch<HTMLTableElement>((tables) => tables.forEach(labelTable));
+    const tableObserver = new MutationObserver((mutations) => batch.add(...changedTables(mutations, "table.ios-table")));
     tableObserver.observe(document.body, { childList: true, subtree: true });
 
-    return () => tableObserver.disconnect();
+    return () => {
+      tableObserver.disconnect();
+      batch.stop();
+    };
   }, []);
 
   return (
