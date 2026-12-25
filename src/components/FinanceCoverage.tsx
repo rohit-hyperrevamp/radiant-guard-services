@@ -932,7 +932,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
             {
               label: "Profit",
               value: totals.profit,
-              sub: `${totals.margin.toFixed(1)}% margin`,
+              sub: `${totals.ready > 0 ? `${totals.margin.toFixed(1)}%` : "—"} margin`,
               icon: PiggyBank,
               cls: totals.profit < 0 ? "text-destructive" : "text-success",
             },
