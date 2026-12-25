@@ -34,6 +34,7 @@ import {
   payrollWindowLabel,
   type PayrollWindow,
 } from "@/lib/payroll-period";
+import { useAuth } from "@/lib/auth";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
@@ -60,8 +61,10 @@ function useMyWork() {
 export function useMyBrief() {
   const session = useHasSupabaseSession();
   const { can, canAction, canExplicit, canWidget, isLoading } = useCurrentPermissions();
-  const { candidateId, isFieldOfficer } = useCurrentUserRole();
-  const on = session && !isLoading && !!candidateId;
+  const { user } = useAuth();
+  const { candidateId, isFieldOfficer, isLoading: roleLoading } = useCurrentUserRole();
+  // The Super Admin has no employee id here; the brief still works from their access.
+  const on = session && !!user && !isLoading && !roleLoading;
   const today = indiaToday();
   const months = useMemo(() => briefMonths(today), [today]);
   const work = useMyWork();
@@ -88,18 +91,20 @@ export function useMyBrief() {
     staleTime: 10 * 60_000,
   });
   const ownQ = useQuery({
-    queryKey: ["my-brief", "own-sites", candidateId],
+    queryKey: ["my-brief", "own-sites", user?.phone, candidateId],
     enabled: siteWork,
     staleTime: 5 * 60_000,
     queryFn: async () => {
       const [scope, managed] = await Promise.all([
         db.rpc("current_user_ops_scope"),
-        db
-          .from("units")
-          .select("id")
-          .eq("status", "active")
-          .or(`payroll_manager_id.eq.${candidateId},compliance_manager_id.eq.${candidateId}`)
-          .limit(1000),
+        candidateId
+          ? db
+              .from("units")
+              .select("id")
+              .eq("status", "active")
+              .or(`payroll_manager_id.eq.${candidateId},compliance_manager_id.eq.${candidateId}`)
+              .limit(1000)
+          : { data: [], error: null },
       ]);
       const error = scope.error ?? managed.error;
       if (error) throw new Error(error.message);

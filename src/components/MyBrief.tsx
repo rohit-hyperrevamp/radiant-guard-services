@@ -96,6 +96,13 @@ export function MyBrief() {
             Try again
           </button>
         </p>
+      ) : b.finding.loading ? (
+        <p
+          role="status"
+          className="rounded-2xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground"
+        >
+          Finding your sites…
+        </p>
       ) : parts.length > 0 ? (
         <Section
           id="brief-sites"
