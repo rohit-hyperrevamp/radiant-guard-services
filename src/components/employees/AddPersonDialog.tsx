@@ -402,7 +402,7 @@ export function AddPersonDialog({
                 <Button type="button" variant="ghost" className="h-11" disabled={saving} onClick={() => setStep("choose")}><ArrowLeft /> Back</Button>
                 <Button type="submit" className="h-11" disabled={saving}>
                   {saving && <Loader2 className="animate-spin" />}
-                  {saving ? "Saving…" : sheet ? "Create and put on sheet" : "Add temporary employee"}
+                  {saving ? "Saving…" : sheet ? "Create and put on sheet" : "Add person"}
                 </Button>
               </DialogFooter>
             </form>

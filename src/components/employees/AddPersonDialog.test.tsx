@@ -97,7 +97,7 @@ it("temporary asks for mobile and photo before saving", async () => {
   show();
   await typeAadhaar();
   await press(/Temporary/);
-  await press("Add temporary employee");
+  await press("Add person");
   expect(text()).toContain("Take a photo of the person");
   expect(text()).toContain("Enter the mobile number");
   expect(api.create).not.toHaveBeenCalled();

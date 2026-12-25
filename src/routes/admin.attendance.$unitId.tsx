@@ -48,6 +48,7 @@ import {
   FileSpreadsheet,
   Image as ImageIcon,
   Trash2,
+  ChevronDown,
   Search,
   History as HistoryIcon,
   GitCompare,
@@ -457,6 +458,7 @@ function MusterRollPage() {
     [unit],
   );
   const [phEmpOpen, setPhEmpOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   // Single holiday dates the user switched PH off for, as "candidateId|YYYY-MM-DD".
   const phDayOff = useMemo(
     () => new Set(((unit as { ph_excluded_days?: string[] | null } | null | undefined)?.ph_excluded_days ?? []).map(String)),
@@ -4829,7 +4831,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             disabled={!canMark || phToggle.isPending}
             title={phEnabled ? "Public holiday credit is ON for this client — tap to turn off" : "Public holiday credit is OFF for this client — tap to turn on"}
             onClick={() => phToggle.mutate(!phEnabled)}
-            className="col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm sm:col-span-1"
+            className={cn("col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm max-sm:order-3 sm:col-span-1", !toolsOpen && "max-sm:hidden")}
           >
             <span className="truncate">PH: {phEnabled ? "On" : "Off"}</span>
           </Button>
@@ -4838,7 +4840,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             disabled={!canMark || !phEnabled}
             title="Turn public holiday credit off or on for individual employees"
             onClick={() => setPhEmpOpen(true)}
-            className="col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm sm:col-span-1"
+            className={cn("col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm max-sm:order-3 sm:col-span-1", !toolsOpen && "max-sm:hidden")}
           >
             <span className="truncate">PH by employee{phExcluded.size ? ` (${phExcluded.size} off)` : ""}</span>
           </Button>
@@ -4880,17 +4882,21 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               setMapAs("regular");
               setMapSlot({ designationId: null, designationName: "" });
             }}
-            className="col-span-3 h-10 min-w-0 shrink-0 rounded-full sm:col-span-1 sm:rounded-xl"
+            className="col-span-4 h-10 min-w-0 shrink-0 rounded-full max-sm:order-1 sm:col-span-1 sm:rounded-xl"
           >
             <Plus className="mr-2 h-4 w-4 shrink-0" />
             <span className="truncate">Add employee</span>
+          </Button>
+          {/* Phones: only what is used every day stays out; the rest opens here, delete with its name on it. */}
+          <Button variant="outline" aria-expanded={toolsOpen} onClick={() => setToolsOpen((o) => !o)} className="col-span-2 h-10 min-w-0 rounded-full max-sm:order-2 sm:hidden">
+            {toolsOpen ? "Less" : "More"} <ChevronDown className={cn("ml-1 h-4 w-4 transition-transform", toolsOpen && "rotate-180")} />
           </Button>
           <Button
             variant="outline"
             onClick={handleExportAttendance}
             disabled={isLoading || musterRows.length === 0}
             title="Export or print — PDF with the proof sheet, PDF, Excel or Print"
-            className={cn("h-10 min-w-0 shrink-0 rounded-full sm:col-span-1 sm:rounded-xl", editable ? "col-span-2" : "col-span-3")}
+            className={cn("h-10 min-w-0 shrink-0 rounded-full max-sm:order-3 sm:col-span-1 sm:rounded-xl", editable ? "col-span-3" : "col-span-6", !toolsOpen && "max-sm:hidden")}
           >
             <Download className="mr-2 h-4 w-4 shrink-0" />
             <span className="truncate">Export</span>
@@ -4898,18 +4904,18 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           {/* A locked sheet shows no delete control at all (owner 16-Dec: no dead buttons). */}
           {editable && <Button
             variant="outline"
-            size="icon"
             onClick={handleClearAll}
             disabled={!editable || clearingAll}
             title={editable ? "Delete every attendance entry on this sheet" : "Sheet locked"}
             style={{ ["--row-action" as string]: "var(--destructive)" }}
-            className="col-span-1 h-10 w-full shrink-0 rounded-full text-destructive hover:text-destructive sm:w-10 sm:rounded-xl"
+            className={cn("col-span-3 h-10 w-full shrink-0 rounded-full text-destructive hover:text-destructive max-sm:order-3 sm:col-span-1 sm:w-10 sm:rounded-xl sm:px-0", !toolsOpen && "max-sm:hidden")}
           >
             {clearingAll ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Trash2 className="h-4 w-4" />
             )}
+            <span className="ml-2 truncate sm:hidden">Delete all</span>
           </Button>}
         </div>
       </div>
