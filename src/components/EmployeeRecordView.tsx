@@ -184,18 +184,35 @@ export function EmployeeRecordView({
   return (
     <Dialog open={!!candidateId} onOpenChange={(o) => !o && close()}>
       <DialogContent data-record-view="" className="gap-0">
-        <DialogHeader className="sticky top-0 z-10 space-y-0 border-b border-border/70 bg-card px-5 py-4 pr-16 text-left sm:px-6 sm:pr-16">
-          <div className="flex min-w-0 items-center gap-3">
+        <DialogHeader className="!mb-0 z-10 sm:sticky sm:top-0 space-y-0 border-b border-border/70 bg-card px-5 py-4 pr-16 text-left sm:px-6 sm:pr-16">
+          <div className="flex min-w-0 flex-wrap items-center gap-3 sm:flex-nowrap">
+            <div className="flex min-w-0 grow basis-56 items-center gap-3">
             {r ? <EmployeeAvatar id={r.id} photoUrl={r.photo_url as string | null} thumbUrl={r.photo_thumb_url as string | null} className="h-12 w-12 shrink-0" fallbackToPhoto /> : null}
             <div className="min-w-0 flex-1">
               <DialogTitle className="flex min-w-0 items-center gap-2 text-lg leading-tight">
                 <span className="truncate">{r ? r.full_name || "Unnamed" : "Employee details"}</span>
                 {r ? <Badge variant="secondary" className="shrink-0 capitalize">{r.status === "approved" ? "active" : r.status ?? "—"}</Badge> : null}
               </DialogTitle>
-              <DialogDescription className="mt-0.5 truncate text-xs">
+              <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
                 {r ? [code.code ? `${code.label} ${code.code}` : "", q.data?.designation, q.data?.unit].filter(Boolean).join(" · ") : "Read-only view"}
-              </DialogDescription>
+              </p>
+              <DialogDescription className="sr-only">Read-only employee record</DialogDescription>
             </div>
+            </div>
+            {r ? (
+              <div className="flex shrink-0 items-center gap-2 max-sm:w-full">
+                <Button variant="outline" size="sm" asChild className="gap-1">
+                  <Link to="/admin/candidates/$id/details" params={{ id: r.id }} search={{ section: "basic" }}>
+                    <ExternalLink className="h-4 w-4" /> Full profile
+                  </Link>
+                </Button>
+                {onEdit && !canDecide ? (
+                  <Button size="sm" className="gap-1" data-no-confirm="true" onClick={() => { onEdit(r); close(); }}>
+                    {r.status === "rejected" ? <><Undo2 className="h-4 w-4" /> Fix &amp; resubmit</> : <><Edit2 className="h-4 w-4" /> Edit</>}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </DialogHeader>
 
@@ -225,20 +242,7 @@ export function EmployeeRecordView({
 
         </div>
 
-        <DialogFooter className="sticky bottom-0 z-10 flex-wrap gap-2 border-t border-border/70 bg-card px-5 py-3 sm:px-6">
-          <Button variant="outline" onClick={close} data-no-confirm="true">Close</Button>
-          {r && (
-            <Button variant="ghost" asChild className="gap-1">
-              <Link to="/admin/candidates/$id/details" params={{ id: r.id }} search={{ section: "basic" }}>
-                <ExternalLink className="h-4 w-4" /> Full profile
-              </Link>
-            </Button>
-          )}
-          {r && onEdit && !canDecide && (
-            <Button variant="outline" className="gap-1" data-no-confirm="true" onClick={() => { onEdit(r); close(); }}>
-              {r.status === "rejected" ? <><Undo2 className="h-4 w-4" /> Fix &amp; resubmit</> : <><Edit2 className="h-4 w-4" /> Edit</>}
-            </Button>
-          )}
+        {canDecide ? <DialogFooter className="sticky bottom-0 z-10 flex-wrap gap-2 border-t border-border/70 bg-card px-5 py-3 sm:px-6">
           {r && canDecide && review && (
             sendingBack ? (
               <Button variant="destructive" className="gap-1" disabled={review.busy || !reason.trim()} data-force-enabled="true"
@@ -259,7 +263,7 @@ export function EmployeeRecordView({
               </>
             )
           )}
-        </DialogFooter>
+        </DialogFooter> : null}
       </DialogContent>
     </Dialog>
   );
