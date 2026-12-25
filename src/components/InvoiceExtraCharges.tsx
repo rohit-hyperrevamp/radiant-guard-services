@@ -41,6 +41,8 @@ export type InvoiceExtraCharge = {
   /** Custom base for percent lines; null = designation lines subtotal. */
   baseOverride: number | null;
   amount: number;
+  /** Made by an approved attendance correction: keeps the closed invoice at the amount billed, so nobody edits it. */
+  locked?: boolean;
 };
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -72,6 +74,7 @@ function mapRow(r: Row): InvoiceExtraCharge {
     quantity,
     rate,
     perLabel: String(r.per_label ?? "Duty"),
+    locked: Boolean(r.correction_id),
     enabled: r.enabled !== false,
     sortOrder: Number(r.sort_order) || 0,
     calcMode: r.calc_mode === "percent" ? "percent" : "amount",
@@ -203,7 +206,12 @@ export function InvoiceExtraChargesCard({
       </div>
 
       <div className="mt-4 space-y-2">
-        {charges.map((c) => (
+        {charges.map((c) => c.locked ? (
+          <div key={c.id} className="flex items-center justify-between gap-3 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+            <span className="min-w-0">{c.description}</span>
+            <span className="shrink-0 font-semibold tabular-nums">{fmtINR(c.amount)}</span>
+          </div>
+        ) : (
           <div key={c.id} className="grid grid-cols-1 items-center gap-2 md:grid-cols-12">
             <Input
               className="md:col-span-4"

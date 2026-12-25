@@ -91,16 +91,26 @@ export function ArrearsInvoiceDialog({ invoiceId, onClose }: { invoiceId: string
     },
   });
   const inv = q.data;
+  // The difference of a corrected attendance is not a rate revision: say so on the paper.
+  const fixQ = useQuery({
+    queryKey: [ARREARS_INVOICES_QK, "corrections", invoiceId],
+    queryFn: async (): Promise<string[]> => {
+      const { data, error } = await db.from("contract_rate_arrears").select("*").eq("arrears_invoice_id", invoiceId);
+      if (error) throw new Error(error.message);
+      return ((data ?? []) as { id: string; correction_id?: string | null }[]).filter((r) => r.correction_id).map((r) => r.id);
+    },
+  });
+  const fixes = fixQ.data ?? [];
   const sup = useSupplyFor(inv?.unit_id);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const sheet: TaxInvoiceData | null = inv && sup.ready ? {
+  const sheet: TaxInvoiceData | null = inv && sup.ready && fixQ.isFetched ? {
     invoiceNumber: inv.invoice_no,
     invoiceDate: dmy(inv.invoice_date),
     periodLabel: inv.lines.length ? `${dmy(inv.lines[0].period_start)} To ${dmy(inv.lines[inv.lines.length - 1].period_end)}` : "",
-    banner: "Arrears — rate revision",
+    banner: inv.lines.length > 0 && inv.lines.every((l) => fixes.includes(l.id)) ? "Attendance correction" : "Arrears — rate revision",
     company: {
       name: sup.org?.company_name ?? "", registeredAddress: sup.branch?.registeredAddress ?? sup.org?.registered_address ?? "",
       corporateAddress: sup.branch?.corporateAddress ?? sup.org?.corporate_address ?? "", gstin: sup.branch?.gstin ?? sup.org?.company_gstin ?? "",
@@ -116,7 +126,7 @@ export function ArrearsInvoiceDialog({ invoiceId, onClose }: { invoiceId: string
     },
     lines: inv.lines.map((l) => ({
       id: l.id,
-      description: `Arrears for ${day(l.period_start)} to ${day(l.period_end)}${l.role ? ` (${l.role})` : ""} — rate revision`,
+      description: `Arrears for ${day(l.period_start)} to ${day(l.period_end)}${l.role ? ` (${l.role})` : ""} — ${fixes.includes(l.id) ? "attendance correction" : "rate revision"}`,
       hsnSac: "998525", quantityLabel: "1", rate: Number(l.amount), per: "Lump sum", amount: Number(l.amount),
     })),
     totalQuantityLabel: "",

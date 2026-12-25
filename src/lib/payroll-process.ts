@@ -735,7 +735,7 @@ export async function fetchRunSnapshots(runId: string) {
     supabase
       .from("payroll_run_snapshots" as never)
       .select(
-        "candidate_id, version, employee_code, full_name, paid_days, ed_days, gross, total_deductions, total_employer, net_pay, earnings, deductions, employer_contributions, additions, on_hold, posted_at",
+        "candidate_id, version, employee_code, full_name, paid_days, ed_days, gross, total_deductions, total_employer, net_pay, earnings, deductions, employer_contributions, additions, deferred, recoveries, on_hold, posted_at",
       )
       .eq("payroll_run_id", runId)
       .order("version", { ascending: true })
@@ -757,6 +757,8 @@ export async function fetchRunSnapshots(runId: string) {
     deductions: ProcessLine[];
     employer_contributions: ProcessLine[];
     additions: ProcessLine[];
+    deferred?: ProcessableRow["deferred"] | null;
+    recoveries?: ProcessableRow["recoveries"] | null;
     on_hold: boolean;
     posted_at: string;
   }>;

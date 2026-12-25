@@ -106,7 +106,7 @@ export function PendingArrearsPanel({ unitId, start, end, canEdit, finalised }: 
               </Button>
             )}
           </div>
-          <p className="mt-1 text-xs opacity-80">A rate change for these months was approved after they were closed. The closed invoices keep their amounts; add the difference here, or bill it on a separate arrears invoice.</p>
+          <p className="mt-1 text-xs opacity-80">A rate change or an attendance correction for these months was approved after they were closed. The closed invoices keep their amounts; add the difference here, or bill it on a separate arrears invoice.</p>
           <div className="mt-2 divide-y divide-amber-500/30 rounded-lg border border-amber-500/40 bg-white/70 dark:bg-black/20">
             {pending.map((r) => (
               <div key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
@@ -156,7 +156,7 @@ export function PendingArrearsPanel({ unitId, start, end, canEdit, finalised }: 
             <DialogTitle>Make a separate arrears invoice?</DialogTitle>
             <DialogDescription>
               {separateFor ? `${day(separateFor.period_start)} – ${day(separateFor.period_end)} · ${money(separateFor.amount)} + GST. ` : ""}
-              It gets its own number (ARR/…), prints with an “Arrears — rate revision” banner, and these arrears stop showing as pending.
+              It gets its own number (ARR/…), prints with an “Arrears” banner, and these arrears stop showing as pending.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

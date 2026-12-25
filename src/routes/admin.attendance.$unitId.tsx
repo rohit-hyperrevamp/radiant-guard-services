@@ -160,6 +160,7 @@ import { RoleScoreboard, RoleScoreChips } from "@/components/attendance/RoleScor
 import { useExplicitFab } from "@/components/mobile/MobileActions";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { CorrectionButton, CorrectionHistory } from "@/components/AttendanceCorrection";
 import {
   AttendanceCardSection,
   loadAttendanceProofFiles,
@@ -5305,6 +5306,9 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               ) : null}
             </>
           )}
+          {status === "approved" && !amendmentOpen && !amendmentSubmitted && (
+            <CorrectionButton unitId={unitId} start={periodStart} end={periodEnd} siteLabel={[unit?.code, unit?.name].filter(Boolean).join(" ")} />
+          )}
           {/* Payroll already paid this period — amend instead of reopen. */}
           {status === "approved" && payrollProcessed && !amendmentActive && canAmend && !invoiceLock && (
             <Button size="sm" variant="outline" onClick={() => setAmendOpen(true)}>
@@ -5357,7 +5361,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             {status === "submitted"
               ? "Reject it to allow further edits."
               : invoiceLock
-                ? `Invoice ${invoiceLock} is generated for this period. Use Reopen above with a reason: once leadership approves, the invoice, payroll and attendance open together.`
+                ? `Invoice ${invoiceLock} is generated for this period. If the client sent corrected attendance, use “Client sent a correction” above. To open everything instead, use Reopen with a reason.`
               : payrollProcessed
                 ? "Payroll for this period is processed — start an amendment to correct it; the paid sheet is kept as a version."
                 : "To change it, use Reopen above and give a reason."}
@@ -5488,6 +5492,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           }
         />
       ) : null}
+
+      {unitId ? <CorrectionHistory unitId={unitId} start={periodStart} end={periodEnd} /> : null}
 
       {/* Version history + change log */}
       {(versions.length > 0 || amendmentActive) && (

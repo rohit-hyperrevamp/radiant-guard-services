@@ -237,7 +237,9 @@ export async function fetchBatchRevisions(inputs: PromiseLike<Pick<PeriodInputs,
   return rows.sort((a, b) => (s(a.id) < s(b.id) ? -1 : s(a.id) > s(b.id) ? 1 : 0));
 }
 
-export async function loadInvoiceUnitsBulk(periods: Map<string, UnitPeriod>, db = supabase, context?: FinanceSharedContext | null): Promise<{ units: Map<string, BulkInvoiceUnit>; resources: Row[]; revisions: RateRevisionRow[] | null }> {
+export async function loadInvoiceUnitsBulk(periods: Map<string, UnitPeriod>, db = supabase, context?: FinanceSharedContext | null,
+  /** What-if runs (attendance corrections): change the attendance read; the rows carry their own Extra Duty origin. */
+  opts?: { mapInputs?: (inputs: PeriodInputs) => PeriodInputs }): Promise<{ units: Map<string, BulkInvoiceUnit>; resources: Row[]; revisions: RateRevisionRow[] | null }> {
   const unitIds = [...periods.keys()];
   const units = new Map<string, BulkInvoiceUnit>();
   if (!unitIds.length) return { units, resources: [], revisions: null };
@@ -248,7 +250,7 @@ export async function loadInvoiceUnitsBulk(periods: Map<string, UnitPeriod>, db 
   // The register's shared reads, when made through this client and covering this batch.
   const sc = contextCovers(context, db, minStart, maxEnd) ? context : null;
 
-  const inputsP = fetchPeriodInputs(periods, db);
+  const inputsP = fetchPeriodInputs(periods, db).then((i) => (opts?.mapInputs ? opts.mapInputs(i) : i));
   const [inputs, billingTypes, additionRows, deductionRows, revisions] = await Promise.all([
     inputsP,
     // Browser client: the shared session-cached master. Other clients (server, tests): read directly.
@@ -283,7 +285,7 @@ export async function loadInvoiceUnitsBulk(periods: Map<string, UnitPeriod>, db 
   const wholeEdUnits = [...periodContract].filter(([, c]) => c.invoice_whole_ed_day_rate === true).map(([u]) => u);
   const [resources, edOrigins] = await Promise.all([
     fetchContractResources(contractIds, db),
-    wholeEdUnits.length ? fetchExtraDutyOrigins(wholeEdUnits, minStart, maxEnd, db) : Promise.resolve([]),
+    wholeEdUnits.length && !opts?.mapInputs ? fetchExtraDutyOrigins(wholeEdUnits, minStart, maxEnd, db) : Promise.resolve([]),
   ]);
   if (edOrigins.length) {
     for (const unitId of wholeEdUnits) {

@@ -1428,6 +1428,9 @@ export async function computePayrollUnitsTotals(
   opts?: {
     mapRevisions?: (revisions: RateRevisionRow[]) => RateRevisionRow[];
     onRows?: (unitId: string, rows: PayrollUnitRow[], blockedReason: string | null) => void;
+    /** Attendance corrections: the proposed days instead of the saved ones. */
+    mapInputs?: (inputs: import("@/lib/invoice-engine-bulk").PeriodInputs) => import("@/lib/invoice-engine-bulk").PeriodInputs;
+    mapDutyFeed?: (feed: DutyFeed) => DutyFeed;
   },
 ): Promise<Map<string, PayrollUnitTotals>> {
   const out = new Map<string, PayrollUnitTotals>();
@@ -1463,7 +1466,7 @@ export async function computePayrollUnitsTotals(
     getReference<AnyRow>(name).then((rows) => rows.filter(keep).map(pickCols(cols)) as unknown as T[]);
   const direct = <T,>(q: PromiseLike<{ data: unknown; error: { message: string } | null }>) =>
     Promise.resolve(q).then((r) => { if (r.error) throw r.error; return (r.data ?? []) as T[]; });
-  const inputsP = bulk.fetchPeriodInputs(periods, db);
+  const inputsP = bulk.fetchPeriodInputs(periods, db).then((i) => (opts?.mapInputs ? opts.mapInputs(i) : i));
   const [holidays, clientHolidays, esiRoundUp, ptSlabs, pincodeRanges, lwfRows, inputs, revisions, masters, codes, addTypes, pdbs, desigs, additions, deductions] = await Promise.all([
     sc ? fsc.contextCopy(sc.holidays) : fetchEnabledPublicHolidaysWith(db),
     sc ? fsc.contextCopy(sc.clientHolidays) : fetchClientHolidaysWith(db),
@@ -1602,7 +1605,10 @@ export async function computePayrollUnitsTotals(
       for (const e of x.src.entries) set.add(s(e.candidate_id));
       need.set(m, set);
     }
-    for (const [m, ids2] of need) dutyFeeds.set(m, await fetchDutyFeed([...ids2], `${m}-01`, db));
+    for (const [m, ids2] of need) {
+      const feed = await fetchDutyFeed([...ids2], `${m}-01`, db);
+      dutyFeeds.set(m, opts?.mapDutyFeed ? opts.mapDutyFeed(feed) : feed);
+    }
   }
 
   const PT_RE = PT_COMPONENT_RE;

@@ -99,6 +99,8 @@ export type ArrearsRow = {
   billed_note: string;
   arrears_invoice_id?: string | null;
   deferrals: { invoice_period_end: string; reason: string; at: string }[];
+  /** Set when the difference comes from corrected attendance, not from a rate change. */
+  correction_id?: string | null;
 };
 
 /** Arrears that belong on this invoice period: pending ones from earlier months, and ones already added to it. */
@@ -131,7 +133,7 @@ export type PayArrearsLine = {
 };
 
 type PersonPay = { code: string; name: string; gross: number; ded: number; net: number; er: number; heads: Map<string, { side: "deduction" | "employer"; amount: number }> };
-type WageRowLike = {
+export type WageRowLike = {
   id: string;
   name?: string;
   employeeCode?: string | null;
@@ -141,7 +143,7 @@ type WageRowLike = {
   };
 };
 
-function payByPerson(rows: WageRowLike[]): Map<string, PersonPay> {
+export function payByPerson(rows: WageRowLike[]): Map<string, PersonPay> {
   const out = new Map<string, PersonPay>();
   for (const r of rows) {
     if (!r.wages) continue;

@@ -1,3 +1,4 @@
+import { CorrectionApproval } from "@/components/AttendanceCorrection";
 import { formatDate, formatMoney } from "@/lib/format";
 import { reopenOpens, type ReopenTarget } from "@/lib/period-reopen";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
@@ -338,7 +339,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
               <div className="font-medium">{by?.full_name ?? "—"} {by?.employee_code ? `(${by.employee_code})` : ""}</div>
               <div className="text-xs text-muted-foreground">{[by?.designation, by?.department].filter(Boolean).join(" · ")}</div>
             </div>
-            {r.workflow_key !== "contract_rate_backdate" && r.workflow_key !== "period_reopen" && !wide && <div className="rounded-xl bg-secondary/50 p-3">
+            {r.workflow_key !== "contract_rate_backdate" && r.workflow_key !== "period_reopen" && r.workflow_key !== "attendance_correction" && !wide && <div className="rounded-xl bg-secondary/50 p-3">
               <div className="text-xs text-muted-foreground">For employee</div>
               <div className="font-medium">{target?.full_name ?? r.payload?.employee_name ?? "—"} {target?.employee_code ? `(${target.employee_code})` : r.payload?.employee_code ? `(${r.payload.employee_code})` : ""}</div>
               <div className="text-xs text-muted-foreground">{[target?.designation, target?.department].filter(Boolean).join(" · ")}</div>
@@ -348,6 +349,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
             : r.workflow_key === "contract_rate_revision_approval" ? <RevisionApprovalSummary payload={r.payload} reason={r.reason} />
             : r.reason && <div><span className="text-muted-foreground">{r.workflow_key === "contract_rate_backdate" ? "Reason: " : "Note: "}</span>{r.reason}</div>}
           {r.workflow_key === "period_reopen" && <ReopenSummary payload={r.payload as ReopenPayload} approved={r.status === "approved"} />}
+          {r.workflow_key === "attendance_correction" && <CorrectionApproval payload={r.payload as Record<string, unknown> | null} canAct={canAct} />}
           {r.workflow_key === "contract_rate_backdate" && <RateChangeSummary payload={r.payload} />}
           {r.workflow_key === "recruitment_onboarding" && <OfferSummary req={r} />}
           {r.workflow_key === "sales_deal_approval" && <DealSummary payload={r.payload} entityId={r.entity_id} />}
