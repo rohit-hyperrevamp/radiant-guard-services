@@ -5,7 +5,7 @@ import masters from "../backups/cli3619-used-formula-masters-20261124.json";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
-import { computeBenefitAmount, type BenefitItem, type ResourceComponent } from "../../src/routes/admin.contracts.client-contracts";
+import { computeBenefitAmount, type BenefitItem, type ResourceComponent } from "../../src/lib/contract-lines";
 import { computeWages, unknownFormulaVariables, type ContractResourceLike } from "../../src/lib/payroll-calc";
 import { contractMonthlyBilling } from "../../src/lib/contract-rate-display";
 import { hydrateFormulasWith, type FormulaMaster } from "../../src/lib/contract-hydrate";
