@@ -60,14 +60,14 @@ export function MobileTopBar({
             <img src={logoSrc} alt="Radiant" className="h-8 w-8 object-contain" />
           </Link>
         )}
-        <div className="relative min-w-0 flex-1 overflow-hidden">
+        <div data-m3-appbar-text className="relative min-w-0 flex-1 overflow-hidden">
           <div
             data-m3-appbar-brand
             data-hidden={shownTitle ? "true" : "false"}
             aria-hidden={shownTitle ? true : undefined}
             className="truncate font-display text-[18px] font-medium leading-tight text-foreground"
           >
-            {showBack ? "" : "Radiant"}
+            <span>{showBack ? "" : "Radiant"}</span>
           </div>
           <div
             data-m3-appbar-title

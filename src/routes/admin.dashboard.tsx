@@ -1461,13 +1461,14 @@ function DashboardPage() {
             </div>
           </div>
 
-          {teamOverview && <TeamOverview team={teamOverview} stages={data ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} />}
+          {teamOverview && <TeamOverview team={teamOverview} stages={data && lifecycleCounts ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} />}
           {!opsFocus && !teamOverview && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}
-              sheet={can("attendance") && data ? data.sheetCounts : null}
-              run={can("payroll") && data ? data.runCounts : null}
-              invoice={can("invoice") && data ? data.invoiceCounts : null}
+              loading={!lifecycleCounts && !lifecycleQuery.isError && windowUnitIds.size > 0 && (can("attendance") || can("payroll") || can("invoice"))}
+              sheet={can("attendance") ? (lifecycleCounts?.sheetCounts ?? null) : null}
+              run={can("payroll") ? (lifecycleCounts?.runCounts ?? null) : null}
+              invoice={can("invoice") ? (lifecycleCounts?.invoiceCounts ?? null) : null}
               // The Employees tile below already carries the headcount; the bento shows it only
               // for people who do not get that tile (no duplicate, no lonely stretched card).
               employees={can("employees") && canWidget("emp") ? null : (data?.employees ?? null)}

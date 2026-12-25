@@ -4,9 +4,9 @@ import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, Download, Search } from "lucide-react";
+import { ChevronDown, Download } from "lucide-react";
 import { PageInsights, PageStat } from "@/components/PageHeader";
-import { InsightStrip } from "@/components/viz/InsightStrip";
+import { RegisterCard, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { CharterPagination } from "@/components/CharterPagination";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -599,13 +599,13 @@ export function AttendanceCharter({
   return (
     <div className="space-y-4">
       {/* Insight band: sheets by stage as the attendance dot matrix (tap a stage to filter),
-          then the charter's organisations and clients in one strip. */}
+          with the number of organisations under the total. */}
       <div className="space-y-3">
         <PageInsights className="!mb-3">
           <PageStat
             label="Attendance"
             value={countsLoading ? "—" : fmt(total)}
-            sub="sites in this payroll window"
+            sub={`${fmt(organizationCount ?? new Set(units.map((u) => u.customer_name)).size)} organizations · this payroll window`}
           />
           {(
             [
@@ -628,94 +628,37 @@ export function AttendanceCharter({
           ))}
           {extraTiles}
         </PageInsights>
-        <InsightStrip
-          items={[
-            {
-              label: "Organizations",
-              value: fmt(organizationCount ?? new Set(units.map((u) => u.customer_name)).size),
-              sub: "clients on this charter",
-              to: "/admin/customers/customer-manager",
-            },
-            { label: "Clients", value: fmt(matchedUnits.length), sub: "sites being marked", to: "/admin/customers/unit-manager" },
-          ]}
-        />
       </div>
 
-      {/* Site list */}
-      <div className="rounded-[var(--r-card)] bg-card p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-medium leading-tight text-foreground">
-              Attendance Charter
-            </h2>
-            <p className="mt-1 text-[13px] text-muted-foreground">
-              {countsLoading
-                ? "Loading sites…"
-                : `${fmt(total)} sites · ${fmt(sheets.approved)} approved · ${fmt(sheets.submitted)} submitted · ${fmt(sheets.open)} open${sheets.rejected ? ` (${fmt(sheets.rejected)} rejected)` : ""}`}
-            </p>
-          </div>
+      {/* Site list: the same register card as Payroll and Invoice (phones: search, Filters sheet, list). */}
+      <RegisterCard
+        title="Attendance Charter"
+        subtitle={
+          countsLoading
+            ? "Loading sites…"
+            : `${fmt(total)} sites · ${fmt(sheets.approved)} approved · ${fmt(sheets.submitted)} submitted · ${fmt(sheets.open)} open${sheets.rejected ? ` (${fmt(sheets.rejected)} rejected)` : ""}`
+        }
+        actions={
           <Button variant="outline" size="sm" onClick={openExportPicker}>
             <Download className="mr-1.5 h-4 w-4" />
             Export
           </Button>
-        </div>
-
-        {onStatusFilterChange && (
-          <div
-            className="scrollbar-hide -mx-1 mt-4 flex gap-1.5 overflow-x-auto px-1"
-            role="tablist"
-            aria-label="Attendance status"
-          >
-            {statusTabs.map((t) => (
-              <button
-                key={t.value}
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === t.value}
-                onClick={() => onStatusFilterChange(t.value)}
-                className={cn(
-                  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] transition-colors",
-                  statusFilter === t.value
-                    ? "bg-accent text-white"
-                    : "bg-secondary text-foreground hover:bg-secondary/70",
-                )}
-              >
-                {t.label}
-                {t.count != null && !countsLoading && (
-                  <span
-                    className={cn(
-                      "tabular-nums",
-                      statusFilter === t.value ? "text-white/80" : "text-muted-foreground",
-                    )}
-                  >
-                    {fmt(t.count)}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {filters && <div className="mt-4">{filters}</div>}
-
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <div className="relative w-full min-w-0 sm:w-80">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(e) => onQueryChange(e.target.value)}
-              placeholder="Search site, client or guard…"
-              className="h-10 rounded-full pl-10"
+        }
+        tabs={
+          onStatusFilterChange ? (
+            <RegisterTabs
+              label="Attendance status"
+              value={statusFilter}
+              onChange={(v) => onStatusFilterChange(v as AttendanceStatusFilter)}
+              items={statusTabs.map((t) => ({ ...t, count: countsLoading ? null : t.count }))}
             />
-          </div>
-          <span className="ml-auto text-[13px] tabular-nums text-muted-foreground">
-            {loading
-              ? ""
-              : `${fmt(filteredUnits.length)} site${filteredUnits.length === 1 ? "" : "s"}`}
-          </span>
-        </div>
-
-        <div className="pnl-table mt-4 overflow-hidden rounded-[var(--r-card)] border border-border">
+          ) : undefined
+        }
+        filters={filters}
+        search={<RegisterSearch value={query} onChange={onQueryChange} placeholder="Search site, client or guard…" />}
+        count={loading ? "" : `${fmt(filteredUnits.length)} site${filteredUnits.length === 1 ? "" : "s"}`}
+      >
+        <div className="pnl-table">
           <div className="hidden grid-cols-[minmax(0,1fr)_110px_64px_120px_170px_44px] items-center gap-4 border-b border-border px-5 py-3.5 text-[12px] font-medium text-muted-foreground sm:grid">
             <span>Site</span>
             <span>Contract</span>
@@ -988,17 +931,14 @@ export function AttendanceCharter({
             </div>
           )}
         </div>
-
-        <div className="mt-4">
-          <CharterPagination
-            page={safePage}
-            pageCount={pageCount}
-            total={filteredUnits.length}
-            pageSize={PAGE_SIZE}
-            onPageChange={setPage}
-          />
-        </div>
-      </div>
+      </RegisterCard>
+      <CharterPagination
+        page={safePage}
+        pageCount={pageCount}
+        total={filteredUnits.length}
+        pageSize={PAGE_SIZE}
+        onPageChange={setPage}
+      />
 
       <Dialog open={exportOpen} onOpenChange={(o) => !exporting && setExportOpen(o)}>
         <DialogContent className="sm:max-w-lg">

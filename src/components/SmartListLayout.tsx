@@ -45,7 +45,7 @@ export function SmartListLayout() {
         if (excluded.test(window.location.pathname) || table.closest('[role="dialog"], form') || table.hasAttribute("data-payroll-register") || (table.hasAttribute("data-stable-directory") && !document.documentElement.hasAttribute("data-mobile-app"))) return;
         const header = table.tHead?.rows[0];
         const body = table.tBodies[0];
-        if (!header || !body || header.cells.length < 4 || table.querySelector('input:not([type="checkbox"]), textarea, select')) return;
+        if (!header || !body || header.cells.length < (phone ? 2 : 4) || table.querySelector('input:not([type="checkbox"]), textarea, select')) return;
         const shell = table.parentElement;
         if (!shell) return;
         if (!observed.has(shell)) { observed.add(shell); resize.observe(shell); }
