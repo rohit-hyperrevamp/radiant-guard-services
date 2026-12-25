@@ -428,6 +428,7 @@ function AdminLayout() {
         pathname === "/admin/profile" ||
         pathname === "/admin/my-attendance" ||
         pathname === "/admin/my-training" ||
+        pathname === "/admin/morning-brief" ||
         pathname === "/admin/notifications" ||
         pathname.startsWith("/admin/my-inventory/") ||
         pathname.startsWith("/admin/notifications/");
@@ -623,13 +624,18 @@ function AdminLayout() {
   ];
 
   const visibleGroups: GroupItem[] = (() => {
-    if (isDriver && !isSuperAdmin) return driverGroups;
-    if (isGuard) return guardGroups;
+    // Everyone has their own brief: right after the dashboard on the short menus too.
+    const withBrief = (list: GroupItem[], at = 1): GroupItem[] =>
+      canWidget("my_brief")
+        ? [...list.slice(0, at), { key: "morning-brief", label: "My Brief", icon: Sunrise, to: "/admin/morning-brief", activePrefixes: ["/admin/morning-brief"] }, ...list.slice(at)]
+        : list;
+    if (isDriver && !isSuperAdmin) return withBrief(driverGroups);
+    if (isGuard) return withBrief(guardGroups);
     if (isControlCenterRole) {
       const children = controlCenterRadarChildren.filter(
         (item) => !item.sub || canSub("field_sense", item.sub),
       );
-      return [
+      return withBrief([
         {
           key: "field-sense",
           label: "Radar",
@@ -639,17 +645,17 @@ function AdminLayout() {
           module: "field_sense",
         } satisfies GroupItem,
         { key: "training", label: "Training", icon: GraduationCap, to: "/admin/my-training", activePrefixes: ["/admin/my-training"] },
-      ];
+      ]);
     }
     if (isInventoryOnly) {
-      return filteredInventoryChildren.map<GroupItem>((c, idx) => ({
+      return withBrief(filteredInventoryChildren.map<GroupItem>((c, idx) => ({
         key: c.to,
         label: c.label,
         icon: c.icon,
         to: c.to,
         activePrefixes: [c.to],
         exact: idx === 0,
-      }));
+      })));
     }
     const base = groups
       .filter((g) => {
@@ -662,7 +668,7 @@ function AdminLayout() {
         // the operations team (their scope is sites, visits and deployments).
         // Staff Attendance (live board of everyone) follows the "Live now" dashboard switch, so teams that
         // only need their own attendance (HR, Finance) do not get it — Access Control decides.
-        if (g.key === "morning-brief") return canWidgetGranted("morning_brief");
+        if (g.key === "morning-brief") return canWidgetGranted("morning_brief") || canWidget("my_brief");
         if (g.key === "live-staff") return isSuperAdmin || canWidget("live_people");
         if (g.key === "compliance") {
           if (isFieldOfficer || (roleKey && OPERATIONS_ROLES.has(roleKey))) return false;
@@ -688,6 +694,7 @@ function AdminLayout() {
         return true;
       })
       .map((g) => {
+        if (g.key === "morning-brief" && !canWidgetGranted("morning_brief")) return { ...g, label: "My Brief" };
         if (g.key === "inventory") return { ...g, children: filteredInventoryChildren };
         if (g.key === "field-sense" && g.children) {
           let kids = g.children;

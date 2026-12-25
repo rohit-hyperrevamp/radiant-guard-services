@@ -35,7 +35,7 @@ const FIGURE: Record<BriefTone, string> = {
   plain: "text-foreground",
 };
 
-function LineRow({ line }: { line: BriefLine }) {
+export function LineRow({ line }: { line: BriefLine }) {
   return (
     <li>
       <Link
@@ -72,7 +72,7 @@ function LineRow({ line }: { line: BriefLine }) {
 }
 
 /** The first few rows, then "Show all" (long lists open a hundred at a time so the page stays quick). */
-function ShortList<T>({
+export function ShortList<T>({
   items,
   children,
 }: {
@@ -105,7 +105,7 @@ function ShortList<T>({
 
 type GroupState = { loading: boolean; error: boolean; retry: () => void };
 
-function Group({
+export function Group({
   title,
   figure,
   state,
@@ -164,7 +164,7 @@ function Group({
   );
 }
 
-function Section({
+export function Section({
   id,
   title,
   summary,
@@ -366,7 +366,7 @@ export function MorningBrief() {
             state={money.notInvoiced}
             isEmpty={money.notInvoiced.lines.length === 0}
             empty="Every approved site has its invoice."
-            note={gaps ? `The amount leaves out ${gaps}.` : undefined}
+            note={gaps ? `Not in this amount: ${gaps}.` : undefined}
           >
             <ShortList items={money.notInvoiced.lines}>{row}</ShortList>
           </Group>
