@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Clock3,
   CreditCard,
-  Fingerprint,
   Fuel,
   MapPin,
   Phone,
@@ -293,7 +292,6 @@ export function DriverHome() {
 
   const [panel, setPanel] = useState<Panel>(null);
   const [highlightTrip, setHighlightTrip] = useState<string | null>(null);
-  const attendanceRef = useRef<HTMLDivElement>(null);
   const expensesRef = useRef<HTMLDivElement>(null);
 
   const vehiclesQ = useQuery({ queryKey: ["driver-vehicles", me.id], enabled: !!me.id, queryFn: fetchMyVehicles });
@@ -402,12 +400,11 @@ export function DriverHome() {
 
   const manager = managersQ.data?.[0];
 
-  const tiles: Array<{ key: Exclude<Panel, null> | "attendance"; label: string; icon: React.ReactNode; badge?: number }> = [
+  const tiles: Array<{ key: Exclude<Panel, null>; label: string; icon: React.ReactNode; badge?: number }> = [
     { key: "fuel", label: "Fuel fill-up", icon: <Fuel className="h-7 w-7" /> },
     { key: "fastag", label: TRANSPORT.fastag, icon: <CreditCard className="h-7 w-7" /> },
     { key: "other", label: "Other expense", icon: <Receipt className="h-7 w-7" /> },
     { key: "trips", label: "My trips", icon: <Route className="h-7 w-7" />, badge: waiting },
-    { key: "attendance", label: "Attendance", icon: <Fingerprint className="h-7 w-7" /> },
   ];
 
   return (
@@ -442,14 +439,8 @@ export function DriverHome() {
           <button
             key={t.key}
             type="button"
-            onClick={() => {
-              if (t.key === "attendance") attendanceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-              else setPanel(t.key);
-            }}
-            className={cn(
-              "relative flex min-h-[104px] flex-col items-center justify-center gap-2 rounded-2xl border border-border/60 bg-card p-3 text-center text-base font-semibold shadow-sm active:scale-[0.98]",
-              t.key === "attendance" && "col-span-2 min-h-[72px] flex-row",
-            )}
+            onClick={() => setPanel(t.key)}
+            className="relative flex min-h-[104px] flex-col items-center justify-center gap-2 rounded-2xl border border-border/60 bg-card p-3 text-center text-base font-semibold shadow-sm active:scale-[0.98]"
           >
             <span className="text-primary">{t.icon}</span>
             {t.label}
@@ -472,9 +463,7 @@ export function DriverHome() {
         </button>
       )}
 
-      <div ref={attendanceRef} className="scroll-mt-20">
-        <MarkAttendanceCard candidateId={me.id} compact />
-      </div>
+      <MarkAttendanceCard candidateId={me.id} compact />
 
       <div ref={expensesRef} className="scroll-mt-20">
         <Section title="My expenses" icon={<Wallet className="h-5 w-5" />}>

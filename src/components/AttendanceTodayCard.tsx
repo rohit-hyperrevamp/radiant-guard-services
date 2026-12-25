@@ -17,6 +17,8 @@ export function AttendanceTodayCard({ className }: { className?: string } = {}) 
   if (!canWidget("attendance_today")) return null;
   // Not allowed to load (no Dashboard access): hide instead of showing "…" forever.
   if (q.isPending && q.fetchStatus === "idle") return null;
+  // Only yourself in view (a sales person, say): My attendance already says it.
+  if (q.data && q.data.total <= 1) return null;
   const total = q.data?.total ?? 0;
   const present = q.data?.present;
   const number = (n: number | undefined) => (q.error ? "—" : n === undefined ? "…" : n.toLocaleString("en-IN"));

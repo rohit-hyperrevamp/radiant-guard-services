@@ -6,6 +6,7 @@ import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { fetchTodayPunch, pushTelemetry, readBattery, readNetworkType, distanceMeters } from "@/lib/self-attendance";
 import { insertTrackPoint } from "@/lib/field-visits";
 import { REALTIME_THROTTLE_MS } from "@/lib/dashboard-realtime";
+import { readImpersonation } from "@/lib/impersonation";
 
 /** How often (ms) we push the officer's position while on duty. */
 const BEACON_INTERVAL_MS = 30_000; // twice a minute
@@ -34,6 +35,8 @@ export function useLiveLocationBeacon() {
 
   useEffect(() => {
     if (!eligible || !candidateId) return;
+    // "View as user": the admin's own position must never be saved as this person's.
+    if (readImpersonation()) return;
     const employeeId = candidateId;
     punchRef.current = null; lastRef.current = null;
     if (typeof navigator === "undefined" || !navigator.geolocation) return;

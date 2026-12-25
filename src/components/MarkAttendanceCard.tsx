@@ -320,11 +320,7 @@ export function MarkAttendanceCard({
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[12px] font-semibold text-foreground">{u.name}</div>
-                    {hasCoords ? (
-                      <MapLink lat={u.latitude} lng={u.longitude} />
-                    ) : (
-                      <div className="text-[10px] italic text-muted-foreground">{t("noCoordinates")}</div>
-                    )}
+                    {hasCoords && <MapLink lat={u.latitude} lng={u.longitude} />}
                   </div>
                   {d != null && (
                     <span
@@ -371,7 +367,8 @@ export function MarkAttendanceCard({
       )}
 
       <div className="mt-3 sm:mt-4">
-        {state === "idle" && (
+        {/* Phones: the floating button is the punch — one Start / End duty on the screen, not two. */}
+        {state === "idle" && !mobileApp && (
           <Button
             className="h-11 w-full rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-sm sm:h-12"
             style={{ width: "100%" }}
@@ -382,7 +379,7 @@ export function MarkAttendanceCard({
             {t("startDuty")}
           </Button>
         )}
-        {state === "in" && (
+        {state === "in" && !mobileApp && (
           <Button
             className="h-11 w-full rounded-xl bg-emerald-600 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600/90 sm:h-12"
             style={{ width: "100%" }}
