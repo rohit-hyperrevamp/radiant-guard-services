@@ -9,7 +9,9 @@ import { computePayrollUnitRows, prefetchPayrollUnit, takePayrollPrefetch, type 
 import { runExport, type ExportProgress } from "@/lib/export-progress";
 import { saveWorkbook } from "@/lib/save-file";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
-import { isBillingAddOn, isPlacedAsOrdinaryLine } from "@/lib/contract-billing-addons";
+import { isBillingAddOn, isPlacedAsOrdinaryLine, legacyAddOnTotal } from "@/lib/contract-billing-addons";
+import { useCorrectionState } from "@/lib/attendance-correction-api";
+import { keepPaidPayslips } from "@/lib/attendance-correction";
 import { TempIdNotice } from "@/components/TempIdNotice";
 import { InvoiceAttendanceCard } from "@/components/AttendanceCardSection";
 import { withContractEdRule } from "@/lib/ed-rule";
@@ -103,13 +105,6 @@ const searchSchema = z.object({
   candidate: z.string().optional(),
   registers: z.union([z.string(), z.number(), z.boolean()]).optional(),
 });
-
-/** Billing add-ons an old snapshot still counted inside total_employer (new ones are flagged and excluded). */
-function legacyAddOnTotal(lines: unknown): number {
-  return ((lines ?? []) as { name?: string; amount?: number; billing_add_on?: boolean }[])
-    .filter((l) => !l.billing_add_on && isBillingAddOn(l))
-    .reduce((s, l) => s + (Number(l.amount) || 0), 0);
-}
 
 export const Route = createFileRoute("/admin/payroll/$unitId")({
   validateSearch: (s) => searchSchema.parse(s),
@@ -710,6 +705,12 @@ function PayrollUnitPage() {
   });
   const lastSnapshotVersion = snapshots.reduce((m, s) => Math.max(m, Number(s.version) || 0), 0);
   const amendmentPending = amendmentStatus === "approved" && sheetVersion > lastSnapshotVersion;
+  // A client correction carries the decision for each guard who was paid too much: take it back, or leave it.
+  const correctionQ = useCorrectionState(amendmentPending ? unitId : null, start, end);
+  const correction = correctionQ.data?.corrections?.find((c) => c.status === "approved" && c.new_version === sheetVersion) ?? null;
+  const correctionUnknown = amendmentPending && (!correctionQ.isFetched || correctionQ.isError || correctionQ.data?.can_view === false);
+  const guardChoices = correction?.guard_choices;
+  const leaveIds = useMemo(() => new Set(Object.entries(guardChoices ?? {}).filter(([, v]) => v === "leave").map(([id]) => id)), [guardChoices]);
 
   const buildPayloadRows = () =>
     rows
@@ -830,7 +831,14 @@ function PayrollUnitPage() {
       });
     }
     const out: AmendmentDelta[] = [];
+    // Taken off the sheet by a client correction with "take it back": his whole payslip here is the difference.
+    for (const [candidateId, choice] of Object.entries(guardChoices ?? {})) {
+      const p = prev.get(candidateId);
+      if (choice === "recover" && p && !live.has(candidateId))
+        live.set(candidateId, { code: p.employee_code, name: p.full_name, after: { paidDays: 0, edDays: 0, gross: 0, totalDeductions: 0, totalEmployer: 0, netPay: 0 }, earnings: [], deductions: [], employer: [] });
+    }
     for (const [candidateId, l] of live) {
+      if (leaveIds.has(candidateId)) continue;
       const p = prev.get(candidateId);
       // Untouched people join only for a statutory-only correction (PF/ESIC/PT/LWF fixed
       // after the run was paid, wages exactly as processed) — never for a wage change.
@@ -878,7 +886,7 @@ function PayrollUnitPage() {
       });
     }
     return out;
-  }, [amendmentPending, lastSnapshotVersion, snapshots, rows, amendedCandidateIds]);
+  }, [amendmentPending, lastSnapshotVersion, snapshots, rows, amendedCandidateIds, guardChoices, leaveIds]);
 
 
 
@@ -896,7 +904,7 @@ function PayrollUnitPage() {
         periodEnd: end,
         version: sheetVersion,
         deltas: amendmentDeltas,
-        rows: buildPayloadRows(),
+        rows: keepPaidPayslips(buildPayloadRows(), snapshots.filter((s) => Number(s.version) === lastSnapshotVersion), leaveIds),
         heldCandidateIds: Array.from(holdDraft),
       });
       void logActivity({
@@ -1600,7 +1608,8 @@ function PayrollUnitPage() {
               size="sm"
               className="bg-indigo-600 hover:bg-indigo-700"
               onClick={() => setAmendReviewOpen(true)}
-              disabled={processAmendment.isPending || isLoading || hasPayrollExceptions || rows.length === 0}
+              disabled={processAmendment.isPending || isLoading || hasPayrollExceptions || rows.length === 0 || correctionUnknown}
+              title={correctionUnknown ? "Reading what was decided for the guards on the client correction" : undefined}
             >
               <Banknote className="mr-1.5 h-4 w-4" /> Review &amp; process amendment v{sheetVersion}
             </Button>
@@ -1632,6 +1641,12 @@ function PayrollUnitPage() {
               contribution registers stay correct. Their earlier pay sheet stays intact as v{lastSnapshotVersion}.
             </DialogDescription>
           </DialogHeader>
+          {correction ? (
+            <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs">
+              Client correction {correction.correction_no}: {correction.reason}
+              {leaveIds.size ? ` · ${leaveIds.size} guard${leaveIds.size === 1 ? "" : "s"} paid too much: decided to leave it, so nothing is taken back.` : ""}
+            </p>
+          ) : null}
           {amendmentDeltas.length === 0 ? (
             <p className="text-sm text-muted-foreground">No money changed — nothing to post.</p>
           ) : (
@@ -1711,10 +1726,10 @@ function PayrollUnitPage() {
             <Button
               className="bg-indigo-600 hover:bg-indigo-700"
               onClick={() => processAmendment.mutate()}
-              disabled={processAmendment.isPending || hasPayrollExceptions || amendmentDeltas.length === 0}
+              disabled={processAmendment.isPending || hasPayrollExceptions || correctionUnknown || (amendmentDeltas.length === 0 && !correction)}
             >
               {processAmendment.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-              Post difference for {amendmentDeltas.length} employee{amendmentDeltas.length === 1 ? "" : "s"}
+              {amendmentDeltas.length === 0 ? "Finish — nothing to post" : `Post difference for ${amendmentDeltas.length} employee${amendmentDeltas.length === 1 ? "" : "s"}`}
             </Button>
           </DialogFooter>
         </DialogContent>

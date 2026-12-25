@@ -12,7 +12,9 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 import { computeDashboardUnitFinance } from "./dashboard-finance";
 import { computePayrollUnitsTotals } from "./payroll-engine";
-import { additionsForPeriod, deductionsForPeriod, fetchAllRevisions, fetchBatchRevisions } from "./invoice-engine-bulk";
+import { additionsForPeriod, deductionsForPeriod, fetchAllRevisions, fetchBatchRevisions, loadInvoiceUnitsBulk } from "./invoice-engine-bulk";
+import { computeInvoiceUnit } from "./invoice-engine";
+import { withPreview, type MusterEntry, type Preview } from "./attendance-correction";
 import {
   contextAdditions,
   contextDeductions,
@@ -320,5 +322,33 @@ describe("realtime never refetches every site's rate cards or whole live batches
     expect(realtimeKeyMatches(["finance-charter-live-site", "u1", "2026-09-01", "2026-09-30", 0], ["all"])).toBe(false);
     expect(realtimeKeyMatches(["finance-charter-saved-totals-v5", "u1:2026-09-01:2026-09-30"], t)).toBe(true);
     expect(realtimeKeyMatches(["finance-charter-breakdown", "u1", "2026-09-01", "2026-09-30"], t)).toBe(true);
+  });
+});
+
+describe("attendance correction: the what-if is the engines' own result", () => {
+  it("gives exactly the invoice and payroll of the corrected days before they are saved", async () => {
+    const toEntries = (): MusterEntry[] => ATT.u1.map(([cid, did, off, code, ot]) => ({
+      candidate_id: cid, designation_id: did, shift_hours: 8, is_reliever: false, entry_date: `2026-09-${String(off + 1).padStart(2, "0")}`, code, ot_hours: ot,
+    }));
+    const { invoiceGlobals } = await loadFinanceSharedContext({ minStart: "2026-08-26", maxEnd: "2026-09-30" }, fakeDb().db as never);
+    const money = async (mapInputs?: Parameters<typeof withPreview>[0] extends infer I ? (i: I) => I : never) => {
+      const db = fakeDb().db as never;
+      const unit = (await loadInvoiceUnitsBulk(batches[0], db, null, mapInputs ? { mapInputs } : undefined)).units.get("u1")!;
+      return stable({ inv: computeInvoiceUnit(unit.data, structuredClone(invoiceGlobals)), pay: await computePayrollUnitsTotals(batches[0], db, null, undefined, mapInputs ? { mapInputs } : undefined) });
+    };
+    const saved = ATT.u1;
+    const before = await money();
+    // The client: c1 was absent on the 1st, worked the 4th; c3, who was not on the sheet, worked the 5th.
+    ATT.u1 = [["c1", "d1", 0, "A", 0], ["c1", "d1", 1, "P", 0], ["c1", "d1", 2, "A", 0], ["c1", "d1", 3, "P", 0], ["c2", "d2", 3, "P", 0], ["c3", "d1", 4, "P", 0], ["c2", "d2", 14, "P", 0]];
+    LINKS.u1.push(["u1", "c3", null]);
+    const after = toEntries();
+    let real;
+    try { real = await money(); } finally { ATT.u1 = saved; LINKS.u1.pop(); }
+    const preview: Preview = { print: "", before: toEntries(), after, changed: [], side: [], people: [], links: [{ unit_id: "u1", candidate_id: "c3", shift_hours: null }] };
+    const whatIf = await money((i) => withPreview(i, "u1", preview));
+    expect(whatIf).toEqual(real);
+    expect(whatIf.inv).not.toEqual(before.inv);
+    expect(whatIf.pay).not.toEqual(before.pay);
+    expect(await money((i) => i)).toEqual(before);
   });
 });

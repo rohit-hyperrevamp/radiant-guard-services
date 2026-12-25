@@ -254,3 +254,10 @@ export function applyCtcPass<T extends { name?: unknown; amount?: unknown }>(
     shouldCompute(b) && isMgmtFeeLine(b) ? { ...b, amount: compute(b, [...ctcBase.filter((x) => !isMgmtFeeLine(x)), ...relievers]) } : b,
   );
 }
+
+/** Billing add-ons an old snapshot still counted inside total_employer (new ones are flagged and excluded). */
+export function legacyAddOnTotal(lines: unknown): number {
+  return ((lines ?? []) as { name?: string; amount?: number; billing_add_on?: boolean }[])
+    .filter((l) => !l.billing_add_on && isBillingAddOn(l))
+    .reduce((s, l) => s + (Number(l.amount) || 0), 0);
+}

@@ -7,6 +7,7 @@ import { runExport, type ExportProgress } from "@/lib/export-progress";
 import { unitPartyName } from "@/lib/unit-alias";
 import { TempIdNotice } from "@/components/TempIdNotice";
 import { InvoiceAttendanceCard } from "@/components/AttendanceCardSection";
+import { CorrectionButton, CorrectionHistory } from "@/components/AttendanceCorrection";
 import { resolveContractDesignation } from "@/lib/designation-match";
 import { mergePayItems } from "@/lib/pay-item-names";
 import { formatDutyQty, roundDutyDays } from "@/lib/duty-days";
@@ -1176,6 +1177,9 @@ function PayrollUnitPage() {
           {finalisedParts.length > 0 && can("invoice", "edit") && (
             <ReopenRequest target="invoice" unitId={unitId} start={start} end={end} invoiceNo={finalisedParts.map((fp) => fp.invoice.invoice_no).join(" + ")} />
           )}
+          {sheet?.status === "approved" && (
+            <CorrectionButton unitId={unitId} start={start} end={end} siteLabel={[unit?.code, unit?.name].filter(Boolean).join(" ")} />
+          )}
           {canFinaliseInvoice && pendingParts.length > 0 && (generateTargets.length > 0 || finalisedParts.length === 0) && (
             <Button
               size="sm"
@@ -1202,6 +1206,8 @@ function PayrollUnitPage() {
       {/* Period documents: the client's attendance card and real invoice always sit side by side,
           each showing "not attached" when missing, so every invoice page has the same layout. */}
       <PendingArrearsPanel unitId={unitId} start={start} end={end} canEdit={canFinaliseInvoice} finalised={finalisedParts.length > 0 && pendingParts.length === 0} />
+
+      <CorrectionHistory unitId={unitId} start={start} end={end} />
 
       <div className="grid gap-3 md:grid-cols-2">
       <InvoiceAttendanceCard unitId={unitId} periodStart={start} periodEnd={end} />
