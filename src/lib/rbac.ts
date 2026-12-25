@@ -59,8 +59,12 @@ export async function saveRolePermissions(
   roleKey: string,
   rows: PermissionRow[],
 ): Promise<void> {
-  // One database step: a failed save never leaves the role without its access.
+  // Replace all rows for the role in one shot — simplest & matches editor UX.
+  const del = await supabase.from("role_permissions").delete().eq("role_key", roleKey);
+  if (del.error) throw del.error;
+  if (rows.length === 0) return;
   const payload = rows.map((r) => ({
+    role_key: roleKey,
     module_key: r.module_key,
     sub_module_key: r.sub_module_key ?? "",
     can_view: r.can_view,
@@ -68,8 +72,8 @@ export async function saveRolePermissions(
     can_delete: r.can_delete,
     can_approve: r.can_approve,
   }));
-  const { error } = await supabase.rpc("save_role_permissions" as never, { _role_key: roleKey, _rows: payload } as never);
-  if (error) throw error;
+  const ins = await supabase.from("role_permissions").insert(payload);
+  if (ins.error) throw ins.error;
 }
 
 // Enforce action implications: edit ⇒ view, delete ⇒ edit+view, approve ⇒ view.
@@ -376,20 +380,25 @@ export async function fetchOverrides(scope: OverrideScope, scopeId: string, depa
 }
 
 export async function saveOverrides(scope: OverrideScope, scopeId: string, rows: PermissionRow[], departmentId: string | null = null): Promise<void> {
-  const { error } = await supabase.rpc("save_access_overrides" as never, {
-    _scope: scope,
-    _scope_id: scopeId,
-    _department_id: departmentId,
-    _rows: rows.map((r) => ({
+  let dq = supabase.from("access_overrides" as never).delete().eq("scope_type", scope).eq("scope_id", scopeId);
+  if (scope !== "employee") dq = departmentId ? dq.eq("department_id", departmentId) : dq.is("department_id", null);
+  const del = await dq;
+  if (del.error) throw del.error;
+  if (!rows.length) return;
+  const ins = await supabase.from("access_overrides" as never).insert(
+    rows.map((r) => ({
+      scope_type: scope,
+      scope_id: scopeId,
+      department_id: departmentId,
       module_key: r.module_key,
       sub_module_key: r.sub_module_key ?? "",
       can_view: r.can_view,
       can_edit: r.can_edit,
       can_delete: r.can_delete,
       can_approve: r.can_approve,
-    })),
-  } as never);
-  if (error) throw error;
+    })) as never,
+  );
+  if (ins.error) throw ins.error;
 }
 
 // ---------------- Per-person (employee scope) overrides ----------------
