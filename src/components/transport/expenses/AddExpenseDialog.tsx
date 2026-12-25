@@ -1,6 +1,7 @@
 // Office "Add expense" form for Fuel & Expenses. Proof photos go to the private
 // transport-files bucket; the row stores the PATH (signed on view), never a URL.
-import { FormField } from "@/components/FormField";
+import { FormFooter } from "@/components/FormFooter";
+import { FormField, useFormErrors } from "@/components/FormField";
 import { todayIST } from "@/lib/contract-renewals";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronsUpDown, MapPin, Upload, X, Wrench, Droplets, ParkingCircle, Receipt, FileText, Tag, Fuel } from "lucide-react";
@@ -15,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { errorText } from "@/lib/form-copy";
@@ -95,7 +96,7 @@ export function AddExpenseDialog({
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [fillingFile, setFillingFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  
+  const [failed, setFailed] = useState<string | null>(null);
   const [vehOpen, setVehOpen] = useState(false);
 
   useEffect(() => {
@@ -149,6 +150,8 @@ export function AddExpenseDialog({
   }
 
   function reset() {
+    form.reset();
+    setFailed(null);
     setExpenseType("fuel");
     setVehicleId("");
     setOdometer("");
@@ -188,34 +191,22 @@ export function AddExpenseDialog({
     return uploadTransportFile(file, label, { kind: "vehicle", vehicleId, folder: "expenses" });
   }
 
+  const missingPhotos = isFuel && !editing
+    ? [!odoFile && "odometer", !pumpFile && "pump", !receiptFile && "receipt"].filter(Boolean)
+    : [];
+  const form = useFormErrors({
+    vehicle: !vehicleId && "Choose the vehicle",
+    odometer: isFuel && (!odometer
+      ? "Enter the odometer reading"
+      : minOdo > 0 && Number(odometer) < minOdo && `Must be at least ${minOdo.toLocaleString("en-IN")} km, the last recorded reading`),
+    amount: !amount && "Enter the amount",
+    description: !isFuel && !description.trim() && "Say what this expense was for",
+    photos: missingPhotos.length > 0 && `Add the ${missingPhotos.join(", ").replace(/, ([^,]*)$/, " and $1")} photo${missingPhotos.length > 1 ? "s" : ""}`,
+  });
+
   async function handleSave() {
-    if (!vehicleId) {
-      toast.error("Select a vehicle");
-      return;
-    }
-    if (!amount) {
-      toast.error("Enter amount");
-      return;
-    }
-    if (isFuel) {
-      if (!odometer) {
-        toast.error("Enter odometer reading");
-        return;
-      }
-      if (minOdo > 0 && Number(odometer) < minOdo) {
-        toast.error(
-          `Odometer must be at least ${minOdo.toLocaleString()} km (last recorded reading)`,
-        );
-        return;
-      }
-      if (!editing && (!odoFile || !pumpFile || !receiptFile)) {
-        toast.error("Upload odometer, pump and receipt photos (filling photo optional)");
-        return;
-      }
-    } else if (!description.trim()) {
-      toast.error("Add a short description for this expense");
-      return;
-    }
+    if (!form.check()) return;
+    setFailed(null);
     setBusy(true);
     try {
       const [odoUrl, pumpUrl, receiptUrl, fillingUrl] = await Promise.all([
@@ -282,7 +273,7 @@ export function AddExpenseDialog({
       reset();
       onOpenChange(false);
     } catch (e) {
-      toast.error(errorText(e, "Failed to save"));
+      setFailed(errorText(e, "Could not save the expense"));
     } finally {
       setBusy(false);
     }
@@ -299,7 +290,7 @@ export function AddExpenseDialog({
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {editing ? "Edit" : "Add"} {isFuel ? "Fuel" : "Expense"} Entry
+            {editing ? "Edit" : "Add"} {isFuel ? "fuel" : "expense"}
           </DialogTitle>
         </DialogHeader>
 
@@ -358,7 +349,7 @@ export function AddExpenseDialog({
 
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Vehicle" required>
+            <FormField label="Vehicle" required error={form.errors.vehicle}>
               <Popover open={vehOpen} onOpenChange={setVehOpen}>
                 <PopoverTrigger asChild>
                   <Button
@@ -424,20 +415,15 @@ export function AddExpenseDialog({
             <FormField label="Time">
               <Input type="time" value={entryTime} onChange={(e) => setEntryTime(e.target.value)} />
             </FormField>
-            <FormField label="Odometer (km)" required={isFuel}>
+            <FormField label="Odometer (km)" required={isFuel} error={form.errors.odometer} hint={minOdo > 0 && `Last recorded: ${minOdo.toLocaleString("en-IN")} km`}>
               <Input
                 type="number"
                 inputMode="numeric"
                 min={minOdo || undefined}
                 value={odometer}
                 onChange={(e) => setOdometer(e.target.value)}
-                placeholder={minOdo > 0 ? `≥ ${minOdo.toLocaleString()}` : "e.g. 43250"}
+                placeholder={minOdo > 0 ? `≥ ${minOdo.toLocaleString("en-IN")}` : "e.g. 43250"}
               />
-              {minOdo > 0 && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Last recorded: {minOdo.toLocaleString()} km
-                </p>
-              )}
             </FormField>
             <FormField label="Payment Mode">
               <Select value={paymentMode} onValueChange={setPaymentMode}>
@@ -481,8 +467,7 @@ export function AddExpenseDialog({
                 </FormField>
               </>
             )}
-            <div className={isFuel ? "sm:col-span-2" : ""}>
-              <Label>Amount (₹) *</Label>
+            <FormField label="Amount (₹)" required error={form.errors.amount} className={isFuel ? "sm:col-span-2" : ""}>
               <Input
                 type="number"
                 inputMode="decimal"
@@ -490,11 +475,11 @@ export function AddExpenseDialog({
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
               />
-            </div>
+            </FormField>
           </div>
 
           {!isFuel && (
-            <FormField label="Description" required>
+            <FormField label="Description" required error={form.errors.description}>
               <Input
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -527,6 +512,7 @@ export function AddExpenseDialog({
                 <MapPin className="h-3 w-3" /> {geo.lat}, {geo.lng}
                 <button
                   type="button"
+                  aria-label="Remove location"
                   className="ml-1 text-destructive"
                   onClick={() => setGeo(null)}
                 >
@@ -537,21 +523,17 @@ export function AddExpenseDialog({
           </FormField>
 
           {isFuel ? (
-            <FormField label={<>Photos{" "}<span className="text-xs text-muted-foreground">
-                  (odometer, pump, receipt required · filling optional)
-                </span></>}>
+            <FormField label="Photos" required={!editing} error={form.errors.photos}>
               <div className="grid gap-3 sm:grid-cols-4">
-                <FileTile label="Odometer *" file={odoFile} onChange={setOdoFile} />
-                <FileTile label="Pump / clients *" file={pumpFile} onChange={setPumpFile} />
-                <FileTile label="Receipt *" file={receiptFile} onChange={setReceiptFile} />
-                <FileTile label="Filling (optional)" file={fillingFile} onChange={setFillingFile} />
+                <FileTile label="Odometer" required={!editing} file={odoFile} onChange={setOdoFile} />
+                <FileTile label="Pump / clients" required={!editing} file={pumpFile} onChange={setPumpFile} />
+                <FileTile label="Receipt" required={!editing} file={receiptFile} onChange={setReceiptFile} />
+                <FileTile label="Filling" optional file={fillingFile} onChange={setFillingFile} />
               </div>
             </FormField>
           ) : (
             <FormField label="Receipt photo" optional>
-              <div className="mt-1">
-                <FileTile label="Receipt / proof" file={receiptFile} onChange={setReceiptFile} />
-              </div>
+              <FileTile label="Receipt / proof" file={receiptFile} onChange={setReceiptFile} />
             </FormField>
           )}
 
@@ -565,14 +547,14 @@ export function AddExpenseDialog({
           </FormField>
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={handleSave} disabled={busy}>
-            {busy ? "Saving…" : "Save Entry"}
-          </Button>
-        </DialogFooter>
+        <FormFooter
+          onCancel={() => onOpenChange(false)}
+          onSubmit={() => void handleSave()}
+          submitLabel={editing ? "Save changes" : "Add expense"}
+          confirms={form.valid}
+          saving={busy}
+          error={failed}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -580,10 +562,14 @@ export function AddExpenseDialog({
 
 function FileTile({
   label,
+  required,
+  optional,
   file,
   onChange,
 }: {
   label: string;
+  required?: boolean;
+  optional?: boolean;
   file: File | null;
   onChange: (f: File | null) => void;
 }) {
@@ -591,7 +577,11 @@ function FileTile({
   const previewUrl = useMemo(() => (file ? URL.createObjectURL(file) : ""), [file]);
   return (
     <div className="rounded-lg border border-dashed border-border bg-muted/20 p-2">
-      <Label className="text-xs">{label}</Label>
+      <Label className="text-xs">
+        {label}
+        {required && <span aria-hidden="true" className="ml-0.5 text-destructive">*</span>}
+        {optional && <span className="font-normal text-muted-foreground"> (optional)</span>}
+      </Label>
       <input
         ref={ref}
         type="file"
@@ -611,6 +601,7 @@ function FileTile({
             <div className="truncate text-xs">{file.name}</div>
             <button
               type="button"
+              aria-label={`Remove ${label} photo`}
               className="text-xs text-destructive hover:underline"
               onClick={() => onChange(null)}
             >
@@ -621,6 +612,7 @@ function FileTile({
       ) : (
         <button
           type="button"
+          aria-label={`Add ${label} photo`}
           onClick={() => ref.current?.click()}
           className={cn(
             "mt-2 flex h-14 w-full items-center justify-center gap-2 rounded border border-border bg-card text-xs text-muted-foreground hover:bg-accent/5",

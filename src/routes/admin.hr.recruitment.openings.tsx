@@ -1,4 +1,5 @@
-import { FormField } from "@/components/FormField";
+import { FormFooter } from "@/components/FormFooter";
+import { FormField, useFormErrors } from "@/components/FormField";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,7 +13,7 @@ import { EmployeePicker } from "@/components/EmployeePicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { logActivity } from "@/lib/activity-log";
 import { confirmAction } from "@/components/ConfirmProvider";
@@ -131,6 +132,7 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
   const initialRounds = [...(opening?.rec_opening_rounds ?? [])].sort((a, b) => a.round_no - b.round_no).map((r) => ({ name: r.name, default_interviewer_id: r.default_interviewer_id ?? "" }));
   const [rounds, setRounds] = useState<RoundDraft[]>(initialRounds.length ? initialRounds : [{ name: "HR Screening", default_interviewer_id: "" }]);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const DEFAULT_NAMES = ["HR Screening", "Technical / Functional", "Final"];
 
   function setCount(n: number) {
@@ -139,14 +141,19 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
     setRounds(next.slice(0, n));
   }
 
+  const salaryMin = Number(f.salary_min || 0);
+  const salaryMax = Number(f.salary_max || 0);
+  const form = useFormErrors<string>({
+    title: !f.title.trim() && "Enter a title",
+    salary_min: salaryMin < 0 && "Salary cannot be negative",
+    salary_max: salaryMax < 0 ? "Salary cannot be negative" : salaryMax > 0 && salaryMin > salaryMax && "Must not be less than salary from",
+    billing_class: !f.billing_class && "Choose billable (client site) or non-billable (internal staff)",
+    ...Object.fromEntries(rounds.map((r, i) => [`round${i}`, !r.name.trim() && "Name this round"])),
+  });
+
   async function save() {
-    if (!f.title.trim()) return toast.error("Enter a title");
-    if (rounds.some((r) => !r.name.trim())) return toast.error("Name every round");
-    if (!f.billing_class) return toast.error("Choose billable (client site) or non-billable (internal staff)");
-    const salaryMin = Number(f.salary_min || 0);
-    const salaryMax = Number(f.salary_max || 0);
-    if (salaryMin < 0 || salaryMax < 0) return toast.error("Salary cannot be negative");
-    if (salaryMax > 0 && salaryMin > salaryMax) return toast.error("Salary from cannot be more than salary to");
+    if (!form.check()) return;
+    setFailed(null);
     if (opening && rounds.length < initialRounds.length) {
       const removed = initialRounds.slice(rounds.length).map((r) => r.name).join(", ");
       const ok = await confirmAction({
@@ -184,7 +191,7 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
       onClose();
     } catch (e) {
       console.error("[Recruitment] opening save failed:", e);
-      toast.error(plainDbError((e as Error).message, "opening"));
+      setFailed(plainDbError((e as Error).message, "opening"));
     } finally { setBusy(false); }
   }
 
@@ -200,13 +207,13 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>{opening ? "Edit opening" : "New opening"}</DialogTitle></DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <FormField label="Title" required className="sm:col-span-2"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. HR Executive – Pune" /></FormField>
+          <FormField label="Title" required error={form.errors.title} className="sm:col-span-2"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. HR Executive – Pune" /></FormField>
           <FormField label="Designation">{sel("designation_id", masters?.designations ?? [], "Select designation")}</FormField>
           <FormField label="Department">{sel("department_id", masters?.departments ?? [], "Select department")}</FormField>
           <FormField label="Branch">{sel("branch_id", masters?.branches ?? [], "Select branch")}</FormField>
           <FormField label="Positions"><Input type="number" min={1} value={f.positions} onChange={(e) => setF({ ...f, positions: e.target.value })} /></FormField>
-          <FormField label="Salary from (monthly ₹)"><Input type="number" min={0} value={f.salary_min} onChange={(e) => setF({ ...f, salary_min: e.target.value })} /></FormField>
-          <FormField label="Salary to (monthly ₹)"><Input type="number" min={0} value={f.salary_max} onChange={(e) => setF({ ...f, salary_max: e.target.value })} /></FormField>
+          <FormField label="Salary from (monthly ₹)" error={form.errors.salary_min}><Input type="number" min={0} value={f.salary_min} onChange={(e) => setF({ ...f, salary_min: e.target.value })} /></FormField>
+          <FormField label="Salary to (monthly ₹)" error={form.errors.salary_max}><Input type="number" min={0} value={f.salary_max} onChange={(e) => setF({ ...f, salary_max: e.target.value })} /></FormField>
           <FormField label="Status">
             <Select value={f.status} onValueChange={(v) => setF({ ...f, status: v })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -219,9 +226,9 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
               <SelectContent><SelectItem value="blue_collar">Blue collar</SelectItem><SelectItem value="white_collar">White collar</SelectItem></SelectContent>
             </Select>
           </FormField>
-          <FormField label="Billable or non-billable?" required>
+          <FormField label="Billable or non-billable?" required error={form.errors.billing_class}>
             <Select value={f.billing_class || undefined} onValueChange={(v) => setF({ ...f, billing_class: v as "billable" | "non_billable" })}>
-              <SelectTrigger className={f.billing_class ? "" : "border-amber-400"}><SelectValue placeholder="Choose…" /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder="Choose…" /></SelectTrigger>
               <SelectContent><SelectItem value="billable">Billable — works at a client site</SelectItem><SelectItem value="non_billable">Non-billable — internal Radiant staff</SelectItem></SelectContent>
             </Select>
           </FormField>
@@ -234,7 +241,7 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
           <div className="space-y-2 sm:col-span-2">
             {rounds.map((r, i) => (
               <div key={i} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-2">
-                <FormField label={`Round ${i + 1} name`}>
+                <FormField label={`Round ${i + 1} name`} required error={form.errors[`round${i}`]}>
                   <Input value={r.name} onChange={(e) => setRounds(rounds.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} /></FormField>
                 <FormField label="Default interviewer">
                   <EmployeePicker value={r.default_interviewer_id} onChange={(id) => setRounds(rounds.map((x, j) => j === i ? { ...x, default_interviewer_id: id } : x))} /></FormField>
@@ -243,10 +250,14 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
           </div>
           <FormField label="Job description" className="sm:col-span-2"><Textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></FormField>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={busy} onClick={save}>{busy ? "Saving…" : opening ? "Save changes" : "Create opening"}</Button>
-        </DialogFooter>
+        <FormFooter
+          onCancel={onClose}
+          onSubmit={() => void save()}
+          submitLabel={opening ? "Save changes" : "Add opening"}
+          confirms={form.valid}
+          saving={busy}
+          error={failed}
+        />
       </DialogContent>
     </Dialog>
   );

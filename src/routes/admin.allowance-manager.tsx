@@ -1,4 +1,5 @@
-import { FormField, FormToggle } from "@/components/FormField";
+import { FormFooter } from "@/components/FormFooter";
+import { FormField, FormToggle, useFormErrors } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -31,7 +32,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -624,7 +624,12 @@ function AllowanceFormDialog({
   const [fixedDutyDivisor, setFixedDutyDivisor] = useState<FixedDutyDivisor>("base_days");
   const [defaultAmount, setDefaultAmount] = useState<string>("");
 
+  const [failed, setFailed] = useState<string | null>(null);
+  const form = useFormErrors({ name: !name.trim() && "Enter the name" });
+
   useResetOnOpen(open, () => {
+    setFailed(null);
+    form.reset();
     setName(initial?.name ?? "");
     setEarningType(initial?.earning_type ?? "");
     setDisplayName(initial?.display_name ?? "");
@@ -644,6 +649,35 @@ function AllowanceFormDialog({
     setDefaultAmount("");
   });
 
+  const submit = async () => {
+    if (!form.check()) return;
+    setFailed(null);
+    setSaving(true);
+    const ser = mode === "formula" && formulaCfg ? serializeFormulaConfig(formulaCfg) : null;
+    const err = await onSubmit({
+      name,
+      earning_type: earningType,
+      display_name: displayName,
+      short_name: shortName,
+      is_default: isDefault,
+      enabled,
+      calc_type: mode === "formula" ? "percentage" : "fixed",
+      percentage: 0,
+      base_components: [],
+      cap_amount: null,
+      include_in_ot: includeInOt,
+      formula_mode: ser ? ser.mode : "preset",
+      formula_expression: ser ? ser.expression : null,
+      fixed_calc_method: fixedCalcMethod,
+      fixed_duty_components: fixedDutyComponents,
+      fixed_duty_divisor: fixedDutyDivisor,
+    });
+    setSaving(false);
+    if (err === false) return;
+    if (err) setFailed(err);
+    else onOpenChange(false);
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
@@ -652,7 +686,7 @@ function AllowanceFormDialog({
           <DialogDescription>Used as an earning component in payroll.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-2">
-          <FormField label="Name">
+          <FormField label="Name" required error={form.errors.name}>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. HRA" />
           </FormField>
           <FormField label="Earning Type">
@@ -767,42 +801,14 @@ function AllowanceFormDialog({
 
           <FormToggle label="Include in Extra Duty Calculation" hint="If off, this allowance is excluded from the extra duty base amount" checked={includeInOt} onChange={setIncludeInOt} />
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            disabled={saving}
-            onClick={async () => {
-              setSaving(true);
-              const ser = mode === "formula" && formulaCfg ? serializeFormulaConfig(formulaCfg) : null;
-              const err = await onSubmit({
-                name,
-                earning_type: earningType,
-                display_name: displayName,
-                short_name: shortName,
-                is_default: isDefault,
-                enabled,
-                calc_type: mode === "formula" ? "percentage" : "fixed",
-                percentage: 0,
-                base_components: [],
-                cap_amount: null,
-                include_in_ot: includeInOt,
-                formula_mode: ser ? ser.mode : "preset",
-                formula_expression: ser ? ser.expression : null,
-                fixed_calc_method: fixedCalcMethod,
-                fixed_duty_components: fixedDutyComponents,
-                fixed_duty_divisor: fixedDutyDivisor,
-              });
-              setSaving(false);
-              if (err === false) return;
-              if (err) toast.error(err);
-              else onOpenChange(false);
-            }}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
+        <FormFooter
+          onCancel={() => onOpenChange(false)}
+          onSubmit={() => void submit()}
+          submitLabel={initial ? "Save changes" : "Add allowance"}
+          confirms={form.valid}
+          saving={saving}
+          error={failed}
+        />
       </DialogContent>
     </Dialog>
   );

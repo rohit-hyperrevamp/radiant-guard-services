@@ -1,4 +1,5 @@
-import { FormField } from "@/components/FormField";
+import { FormFooter } from "@/components/FormFooter";
+import { FormField, useFormErrors } from "@/components/FormField";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -276,16 +277,17 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
 
   const sites = (places?.units ?? []).filter((u) => (!customerId || u.customer_id === customerId) && matchesSearch(siteSearch, [u.name, u.code]));
 
+  const form = useFormErrors({
+    to: !toLoc.trim() && "Enter where the trip goes",
+    date: !date && "Choose the date",
+    start: !start && "Enter the start time",
+    end: !!end && !!start && end <= start && "End time must be after the start time",
+    driver: !driverId ? "Choose the driver" : chosenDriver?.busy_with ? `The driver is on another trip: ${chosenDriver.busy_with}` : null,
+    vehicle: !vehicleId ? "Choose the vehicle" : chosenVehicle?.busy_with ? `The vehicle is on another trip: ${chosenVehicle.busy_with}` : null,
+  });
+
   const save = useMutation({
     mutationFn: async () => {
-      if (!driverId) throw new Error("Choose the driver");
-      if (!vehicleId) throw new Error("Choose the vehicle");
-      if (!toLoc.trim()) throw new Error("Enter where the trip goes");
-      if (!date) throw new Error("Choose the date");
-      if (!start) throw new Error("Enter the start time");
-      if (end && end <= start) throw new Error("End time must be after the start time");
-      if (chosenDriver?.busy_with) throw new Error(`The driver is on another trip: ${chosenDriver.busy_with}`);
-      if (chosenVehicle?.busy_with) throw new Error(`The vehicle is on another trip: ${chosenVehicle.busy_with}`);
       const row = {
         driver_id: driverId, vehicle_id: vehicleId, trip_date: date, start_time: start, end_time: end || null,
         purpose_kind: purposeKind, purpose: purpose.trim(), customer_id: customerId || null, unit_id: unitId || null,
@@ -303,7 +305,6 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
       void logActivity({ module: "Trips", action: initial.id ? "reassign" : "create", entityType: "driver_trips", entityId: initial.id, entityLabel: toLoc.trim(), details: { trip_date: date, start_time: start, vehicle_id: vehicleId, driver_id: driverId } });
     },
     onSuccess: () => { toast.success("Trip booked — the driver has been told"); onSaved(); onClose(); },
-    onError: (e) => toast.error(errorText(e, "Trip could not be booked")),
   });
 
   const driverNote = (d: { present: boolean | null; busy_with: string | null }) =>
@@ -347,13 +348,13 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
             </Select>
           </FormField>
           <FormField label="From"><Input value={fromLoc} onChange={(e) => setFromLoc(e.target.value)} placeholder="e.g. Head office" /></FormField>
-          <FormField label="To" required><Input value={toLoc} onChange={(e) => setToLoc(e.target.value)} placeholder="Where the trip goes" /></FormField>
-          <FormField label="Date" required><Input type="date" min={indiaToday()} value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
+          <FormField label="To" required error={form.errors.to}><Input value={toLoc} onChange={(e) => setToLoc(e.target.value)} placeholder="Where the trip goes" /></FormField>
+          <FormField label="Date" required error={form.errors.date}><Input type="date" min={indiaToday()} value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
           <div className="grid grid-cols-2 gap-2">
-            <FormField label="Start time" required><Input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></FormField>
-            <FormField label="End time"><Input type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></FormField>
+            <FormField label="Start time" required error={form.errors.start}><Input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></FormField>
+            <FormField label="End time" optional error={form.errors.end}><Input type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></FormField>
           </div>
-          <FormField label="Driver" required>
+          <FormField label="Driver" required error={form.errors.driver}>
             <Select value={driverId} onValueChange={setDriverId}>
               <SelectTrigger><SelectValue placeholder={optionsQ.isLoading ? "Checking who is free…" : "Choose driver"} /></SelectTrigger>
               <SelectContent>
@@ -364,9 +365,9 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
                 ))}
               </SelectContent>
             </Select>
-            {chosenDriver && <p className={chosenDriver.present ? "text-xs text-muted-foreground" : "text-xs text-warning"}>{driverNote(chosenDriver)}</p>}
+            {chosenDriver && !form.errors.driver && <p className={chosenDriver.present ? "text-xs text-muted-foreground" : "text-xs text-warning"}>{driverNote(chosenDriver)}</p>}
           </FormField>
-          <FormField label="Vehicle" required>
+          <FormField label="Vehicle" required error={form.errors.vehicle}>
             <Select value={vehicleId} onValueChange={setVehicleId}>
               <SelectTrigger><SelectValue placeholder="Choose vehicle" /></SelectTrigger>
               <SelectContent>
@@ -377,16 +378,20 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
                 ))}
               </SelectContent>
             </Select>
-            {chosenVehicle?.busy_with && <p className="text-xs text-destructive">On another trip: {chosenVehicle.busy_with}</p>}
+            {chosenVehicle?.busy_with && !form.errors.vehicle && <p className="text-xs text-destructive">On another trip: {chosenVehicle.busy_with}</p>}
           </FormField>
           <FormField label="Passengers" className="sm:col-span-2"><Input value={passengers} onChange={(e) => setPassengers(e.target.value)} placeholder="Names of people travelling" /></FormField>
           <FormField label="Notes for the driver" className="sm:col-span-2"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></FormField>
         </div>
         {optionsQ.error && <p className="text-sm text-destructive">Could not check who is free. Try again.</p>}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={save.isPending}>Cancel</Button>
-          <Button onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? "Booking…" : "Book trip"}</Button>
-        </DialogFooter>
+        <FormFooter
+          onCancel={onClose}
+          onSubmit={() => form.check() && save.mutate()}
+          submitLabel={initial.id ? "Reassign trip" : "Book trip"}
+          confirms={form.valid}
+          saving={save.isPending}
+          error={save.error && errorText(save.error, "Trip could not be booked")}
+        />
       </DialogContent>
     </Dialog>
   );

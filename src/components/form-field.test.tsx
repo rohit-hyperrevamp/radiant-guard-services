@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/RecordViewButton", () => ({ RecordViewButton: () => null }));
-import { FormField, FormToggle } from "./FormField";
+import { FormField, FormToggle, useFormErrors } from "./FormField";
 import { FormFooter } from "./FormFooter";
 import { MasterFormDialog } from "./MasterFormDialog";
 import { SearchSelect } from "./SearchSelect";
@@ -138,5 +138,37 @@ describe("MasterFormDialog", () => {
     await click(button("Save changes"));
     expect(save).toHaveBeenCalledWith({ name: "Mango", code: "a", enabled: false });
     expect(q("[role=alert]").textContent).toBe("That name is taken");
+  });
+});
+
+describe("useFormErrors", () => {
+  it("shows every error after the first try, then drops each as its field is right", async () => {
+    const saved = vi.fn();
+    let setName: (v: string) => void = () => {};
+    function Form() {
+      const [name, set] = useState("");
+      setName = set;
+      const form = useFormErrors({ name: !name && "Enter the name", date: "Choose the date" });
+      return (
+        <>
+          <FormField label="Name" required error={form.errors.name}><Input defaultValue="" /></FormField>
+          <FormField label="Date" required error={form.errors.date}><Input defaultValue="" /></FormField>
+          <button type="button" onClick={() => form.check() && saved()}>Go</button>
+        </>
+      );
+    }
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<Form />));
+    expect(host.textContent).not.toContain("Enter the name");
+    await act(async () => host.querySelector("button")!.click());
+    expect(host.querySelectorAll("[data-field-error]")).toHaveLength(2);
+    expect(saved).not.toHaveBeenCalled();
+    await act(async () => setName("Test"));
+    expect(host.textContent).not.toContain("Enter the name");
+    expect(host.textContent).toContain("Choose the date");
+    await act(async () => root.unmount());
+    host.remove();
   });
 });

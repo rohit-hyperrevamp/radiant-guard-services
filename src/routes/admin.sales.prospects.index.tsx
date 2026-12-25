@@ -1,4 +1,6 @@
-import { FormField } from "@/components/FormField";
+import { FormFooter } from "@/components/FormFooter";
+import { FormField, useFormErrors } from "@/components/FormField";
+import { StateSelect } from "@/components/StateSelect";
 import { todayIST } from "@/lib/contract-renewals";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { useDeferredValue, useMemo, useState } from "react";
@@ -14,7 +16,7 @@ import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { downloadCsv } from "@/lib/csv-export";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { useSessionState } from "@/lib/use-session-state";
@@ -285,20 +287,20 @@ function NewLeadDialog({ viewAll, meId, onClose, onCreated }: { viewAll: boolean
       _requirements: reqs.filter((r) => r.designation_id).map((r) => ({ ...r, quantity: Number(r.quantity) || 1, shift_hours: Number(r.shift_hours) || 8 })),
     }),
     onSuccess: (id) => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Prospect added — leadership has been told"); onClose(); onCreated(String(id)); },
-    onError: (e) => toast.error(errorText(e, "Could not add")),
   });
+  const form = useFormErrors({ company_name: f.company_name.trim().length < 2 && "Enter the client or company name" });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto sm:max-w-xl">
         <DialogHeader><DialogTitle>New prospect</DialogTitle><DialogDescription>Who is the client, and what do they need?</DialogDescription></DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <FormField label="Client / company name" className="sm:col-span-2"><Input value={f.company_name} onChange={set("company_name")} autoFocus /></FormField>
+          <FormField label="Client / company name" required className="sm:col-span-2" error={form.errors.company_name}><Input value={f.company_name} onChange={set("company_name")} autoFocus /></FormField>
           <FormField label="Contact person"><Input value={f.contact_name} onChange={set("contact_name")} /></FormField>
           <FormField label="Phone"><Input inputMode="tel" value={f.contact_phone} onChange={set("contact_phone")} /></FormField>
           <FormField label="Email" className="sm:col-span-2"><Input type="email" value={f.contact_email} onChange={set("contact_email")} /></FormField>
           <FormField label="Address" className="sm:col-span-2"><Input value={f.address} onChange={set("address")} /></FormField>
           <FormField label="City"><Input value={f.city} onChange={set("city")} /></FormField>
-          <FormField label="State"><Input value={f.state} onChange={set("state")} /></FormField>
+          <FormField label="State"><StateSelect value={f.state} onChange={(state) => setF({ ...f, state })} /></FormField>
           <FormField label="Where did it come from?">
             <Select value={f.source || undefined} onValueChange={(v) => setF({ ...f, source: v })}>
               <SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
@@ -321,15 +323,19 @@ function NewLeadDialog({ viewAll, meId, onClose, onCreated }: { viewAll: boolean
                 <SelectTrigger aria-label="Shift"><SelectValue /></SelectTrigger>
                 <SelectContent><DutyHoursSelectItems current={r.shift_hours} unit=" h" /></SelectContent>
               </Select>
-              <Input className="col-span-2 sm:col-span-4" placeholder="Special asks (optional)" value={r.notes} onChange={(e) => updReq(i, { notes: e.target.value })} />
+              <Input className="col-span-2 sm:col-span-4" aria-label="Special asks" placeholder="Special asks (optional)" value={r.notes} onChange={(e) => updReq(i, { notes: e.target.value })} />
             </div>
           ))}
           <Button variant="outline" size="sm" data-no-confirm="true" onClick={() => setReqs([...reqs, { ...blankReq(), site_name: reqs.at(-1)?.site_name ?? "" }])}><Plus className="mr-1 h-4 w-4" /> Add designation</Button>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={f.company_name.trim().length < 2 || create.isPending} onClick={() => create.mutate()}>{create.isPending ? "Saving…" : "Add prospect"}</Button>
-        </DialogFooter>
+        <FormFooter
+          onCancel={onClose}
+          onSubmit={() => form.check() && create.mutate()}
+          submitLabel="Add prospect"
+          confirms={form.valid}
+          saving={create.isPending}
+          error={create.error && errorText(create.error, "Could not add the prospect")}
+        />
       </DialogContent>
     </Dialog>
   );

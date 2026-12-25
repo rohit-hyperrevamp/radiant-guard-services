@@ -1,15 +1,14 @@
-import { FormField } from "@/components/FormField";
+import { FormFooter } from "@/components/FormFooter";
+import { FormField, useFormErrors } from "@/components/FormField";
 import { useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -20,6 +19,7 @@ const PRIORITY_DOT: Record<string, string> = { low: "bg-priority-low", medium: "
 import { LabelPicker } from "@/components/tasks/TaskLabels";
 import { TaskFilePicker, removeTaskFiles, uploadTaskFiles } from "@/components/tasks/TaskFiles";
 import type { PendingDocument } from "@/lib/named-documents";
+import { errorText } from "@/lib/form-copy";
 import { quickDue } from "@/lib/task-ui";
 import { cn } from "@/lib/utils";
 
@@ -56,15 +56,17 @@ export function TaskCreateDialog({
   const due = dueDate ? new Date(`${dueDate}T${dueTime || "18:00"}`) : null;
   const pastDue = !!due && due.getTime() <= Date.now();
 
+  const [failed, setFailed] = useState<string | null>(null);
+  const form = useFormErrors({
+    title: !title.trim() && "Say what needs to be done",
+    people: !employeeIds.length && "Choose who should do this task",
+    due: pastDue && "This time has already passed — choose a later one",
+    files: files.some((d) => !d.title.trim()) && "Enter a name for every file",
+  });
+
   const save = async () => {
-    if (!title.trim()) return toast.error("Add a task title");
-    if (!employeeIds.length) return toast.error("Choose who should do this task");
-    if (pastDue) return toast.error("The due time has already passed — choose a later time");
-    if (files.some((d) => !d.title.trim())) return toast.error("Enter a name for every file");
-    if (!me)
-      return toast.error(
-        "Your employee profile isn't linked to this login, so tasks can't be assigned from it",
-      );
+    if (!form.check()) return;
+    setFailed(null);
     setSaving(true);
     const { data, error } = await db.rpc("create_task_group", {
       _title: title.trim(),
@@ -78,7 +80,7 @@ export function TaskCreateDialog({
     });
     if (error) {
       setSaving(false);
-      return toast.error(error.message);
+      return setFailed(errorText(error, "Could not assign the task"));
     }
     const groupId = typeof data === "string" ? data : null;
     if (groupId && files.length) {
@@ -114,7 +116,7 @@ export function TaskCreateDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-5">
-          <FormField label="What needs to be done?">
+          <FormField label="What needs to be done?" required error={form.errors.title}>
             <Input
               placeholder="e.g. Send October attendance of Andheri site"
               value={title}
@@ -136,9 +138,10 @@ export function TaskCreateDialog({
             onDepartmentsChange={setDepartmentIds}
             employeeIds={employeeIds}
             onEmployeesChange={setEmployeeIds}
+            error={form.errors.people}
           />
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Complete by">
+            <FormField label="Complete by" error={pastDue && "This time has already passed — choose a later one"}>
               <div className="grid grid-cols-[minmax(0,1fr)_8.75rem] gap-2">
                 <Input
                   type="date"
@@ -193,9 +196,6 @@ export function TaskCreateDialog({
                   No due date
                 </button>
               </div>
-              {pastDue && (
-                <p className="text-[11px] text-destructive">This time has already passed.</p>
-              )}
             </FormField>
             <FormField label="Priority">
               <div className="grid grid-cols-4 gap-1 rounded-full bg-secondary p-1" role="radiogroup" aria-label="Priority">
@@ -240,25 +240,19 @@ export function TaskCreateDialog({
               exclude={employeeIds}
             />
           </div>
-          <FormField label="Files for the team" optional>
+          <FormField label="Files for the team" optional error={form.errors.files}>
             <TaskFilePicker value={files} onChange={setFiles} disabled={saving} />
           </FormField>
         </div>
-        <DialogFooter className="gap-2">
-          <Button variant="ghost" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            onClick={save}
-            disabled={saving || !title.trim() || !employeeIds.length || pastDue}
-          >
-            {saving
-              ? "Assigning…"
-              : employeeIds.length > 1
-                ? `Assign to ${employeeIds.length} people`
-                : "Assign task"}
-          </Button>
-        </DialogFooter>
+        <FormFooter
+          onCancel={onClose}
+          onSubmit={() => void save()}
+          submitLabel={employeeIds.length > 1 ? `Assign to ${employeeIds.length} people` : "Assign task"}
+          disabledReason={!me && "Your employee profile isn't linked to this login, so tasks can't be assigned from it."}
+          confirms={form.valid}
+          saving={saving}
+          error={failed}
+        />
       </DialogContent>
     </Dialog>
   );

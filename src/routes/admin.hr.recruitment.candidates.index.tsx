@@ -1,4 +1,6 @@
-import { FormField } from "@/components/FormField";
+import { errorText } from "@/lib/form-copy";
+import { FormFooter } from "@/components/FormFooter";
+import { FormField, useFormErrors } from "@/components/FormField";
 import { matchesSearch } from "@/lib/search-match";
 import { useDeferredValue, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -10,7 +12,7 @@ import { ScrollingText } from "@/components/ScrollingText";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { downloadCsv } from "@/lib/csv-export";
 import { logActivity } from "@/lib/activity-log";
@@ -171,13 +173,19 @@ function AddCandidateDialog({ open, onOpenChange, openings }: { open: boolean; o
   const blank = { full_name: "", mobile: "", email: "", current_location: "", experience_years: "", current_ctc: "", expected_ctc: "", notice_days: "", source: "", referred_by: "", opening_id: "", notes: "" };
   const [f, setF] = useState(blank);
   const [file, setFile] = useState<File | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
+  const form = useFormErrors({
+    full_name: !f.full_name.trim() && "Enter the candidate's name",
+    mobile: !!f.mobile && !/^\d{10}$/.test(f.mobile) && "Mobile must be 10 digits",
+    opening_id: !f.opening_id && "Choose the opening they applied for",
+  });
+
   async function save() {
-    if (!f.full_name.trim()) return toast.error("Enter the candidate's name");
-    if (f.mobile && !/^\d{10}$/.test(f.mobile)) return toast.error("Mobile must be 10 digits");
-    if (!f.opening_id) return toast.error("Pick the opening they applied for");
+    if (!form.check()) return;
+    setFailed(null);
     setBusy(true);
     try {
       const op = openings.find((o) => o.id === f.opening_id);
@@ -193,10 +201,10 @@ function AddCandidateDialog({ open, onOpenChange, openings }: { open: boolean; o
       void logActivity({ module: REC_MODULE, action: "create", entityType: "rec_candidates", entityId: data.id, entityLabel: `${data.code} ${f.full_name}` });
       await qc.invalidateQueries({ queryKey: ["rec"] });
       toast.success(`${data.code} added`);
-      setF(blank); setFile(null); onOpenChange(false);
+      setF(blank); setFile(null); form.reset(); onOpenChange(false);
       navigate({ to: "/admin/hr/recruitment/candidates/$recId", params: { recId: data.id } });
     } catch (e) {
-      toast.error((e as Error).message);
+      setFailed(errorText(e, "Could not add the candidate"));
     } finally { setBusy(false); }
   }
 
@@ -205,14 +213,14 @@ function AddCandidateDialog({ open, onOpenChange, openings }: { open: boolean; o
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>Add candidate</DialogTitle></DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <FormField label="Full name" required><Input value={f.full_name} onChange={set("full_name")} /></FormField>
-          <FormField label="Applied for (opening)" required>
+          <FormField label="Full name" required error={form.errors.full_name}><Input value={f.full_name} onChange={set("full_name")} /></FormField>
+          <FormField label="Applied for (opening)" required error={form.errors.opening_id}>
             <Select value={f.opening_id} onValueChange={(v) => setF({ ...f, opening_id: v })}>
               <SelectTrigger><SelectValue placeholder={openings.length ? "Select opening" : "Create an opening first"} /></SelectTrigger>
               <SelectContent>{openings.filter((o) => o.status === "open").map((o) => <SelectItem key={o.id} value={o.id}>{o.title}</SelectItem>)}</SelectContent>
             </Select>
           </FormField>
-          <FormField label="Mobile"><Input inputMode="numeric" maxLength={10} value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value.replace(/\D/g, "") })} /></FormField>
+          <FormField label="Mobile" error={form.errors.mobile}><Input inputMode="numeric" maxLength={10} value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value.replace(/\D/g, "") })} /></FormField>
           <FormField label="Email"><Input type="email" value={f.email} onChange={set("email")} /></FormField>
           <FormField label="Current location"><Input value={f.current_location} onChange={set("current_location")} /></FormField>
           <FormField label="Experience (years)"><Input type="number" min={0} value={f.experience_years} onChange={set("experience_years")} /></FormField>
@@ -229,10 +237,14 @@ function AddCandidateDialog({ open, onOpenChange, openings }: { open: boolean; o
           <FormField label="Resume (PDF/DOC/image)"><Input type="file" accept=".pdf,.doc,.docx,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></FormField>
           <div className="sm:col-span-2"><FormField label="Notes"><Textarea rows={3} value={f.notes} onChange={set("notes")} /></FormField></div>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button disabled={busy} onClick={save}>{busy ? "Saving…" : "Add candidate"}</Button>
-        </DialogFooter>
+        <FormFooter
+          onCancel={() => onOpenChange(false)}
+          onSubmit={() => void save()}
+          submitLabel="Add candidate"
+          confirms={form.valid}
+          saving={busy}
+          error={failed}
+        />
       </DialogContent>
     </Dialog>
   );

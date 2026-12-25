@@ -22,7 +22,7 @@ type TextField<V> = {
 export type MasterFormSlot<V> = {
   values: V;
   set: (patch: Partial<V>) => void;
-  errors: Partial<Record<keyof V & string, string>>;
+  errors: Partial<Record<keyof V & string, string | false | null>>;
 };
 
 /**
@@ -68,7 +68,15 @@ export function MasterFormDialog<V extends MasterValues>({
   const [failed, setFailed] = useState<string | null>(null);
   const [wasOpen, setWasOpen] = useState(false);
   const [editing, setEditing] = useState(editingNow); // kept while the pop-up fades out
-  const { errors, check, clear } = useFormErrors<keyof V & string>();
+
+  const nameLabel = name.label ?? "Name";
+  const codeLabel = code?.label ?? "Code";
+  const lower = (label: string) => (/^[A-Z]{2}/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1));
+  const { errors, valid, check, reset } = useFormErrors<string>({
+    ...validate?.(values),
+    name: !name.optional && !values.name.trim() && `Enter the ${lower(nameLabel)}`,
+    code: !!code && !code.optional && !values.code?.trim() && `Enter the ${lower(codeLabel)}`,
+  });
 
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -76,29 +84,20 @@ export function MasterFormDialog<V extends MasterValues>({
       setEditing(editingNow);
       setValues(initial);
       setFailed(null);
-      clear();
+      reset();
     }
   }
 
   const set = (patch: Partial<V>) => {
     setValues((now) => ({ ...now, ...patch }));
     setFailed(null);
-    clear(...(Object.keys(patch) as (keyof V & string)[]));
   };
   // Generic V: these keys are guaranteed by MasterValues.
   const patch = (p: Partial<MasterValues>) => set(p as Partial<V>);
   const hintOf = (field: TextField<V>) => (typeof field.hint === "function" ? field.hint(values) : field.hint);
-  const nameLabel = name.label ?? "Name";
-  const codeLabel = code?.label ?? "Code";
-  const lower = (label: string) => (/^[A-Z]{2}/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1));
 
   const submit = async () => {
-    const own = validate?.(values) ?? {};
-    const required = {
-      name: !name.optional && !values.name.trim() && `Enter the ${lower(nameLabel)}`,
-      code: !!code && !code.optional && !values.code?.trim() && `Enter the ${lower(codeLabel)}`,
-    };
-    if (!check({ ...own, ...required } as Partial<Record<keyof V & string, string | false>>)) return;
+    if (!check()) return;
     setSaving(true);
     setFailed(null);
     const reason = await onSubmit(values);
@@ -135,7 +134,7 @@ export function MasterFormDialog<V extends MasterValues>({
               />
             </FormField>
           )}
-          {extra?.({ values, set, errors })}
+          {extra?.({ values, set, errors: errors as MasterFormSlot<V>["errors"] })}
           {details && (
             <FormField label="Description" optional>
               <Textarea rows={3} value={values.description ?? ""} placeholder={details.placeholder} onChange={(e) => patch({ description: e.target.value })} />
@@ -152,6 +151,7 @@ export function MasterFormDialog<V extends MasterValues>({
           onCancel={() => onOpenChange(false)}
           onSubmit={() => void submit()}
           submitLabel={editing ? "Save changes" : `Add ${noun}`}
+          confirms={valid}
           saving={saving}
           error={failed}
         />

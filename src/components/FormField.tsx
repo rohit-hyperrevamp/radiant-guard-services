@@ -134,29 +134,26 @@ export function showFirstError() {
 type Errors<K extends string> = Partial<Record<K, string | false | null | undefined>>;
 
 /**
- * Errors shown under their own fields, all at once:
- *   const form = useFormErrors<"name" | "date">();
- *   if (!form.check({ name: !name.trim() && "Enter the name" })) return;
+ * Errors shown under their own fields, all at once and only after the first try to save:
+ *   const form = useFormErrors({ name: !name.trim() && "Enter the name" });
+ *   const save = () => { if (!form.check()) return; … };
  *   <FormField label="Name" required error={form.errors.name}>
- * Clear one as soon as the person edits that field.
+ * Worked out on every render, so each message goes away as soon as its field is right.
  */
-export function useFormErrors<K extends string>() {
-  const [errors, setErrors] = React.useState<Partial<Record<K, string>>>({});
-  const check = React.useCallback((found: Errors<K>) => {
-    const next = Object.fromEntries(Object.entries(found).filter(([, message]) => message)) as Partial<Record<K, string>>;
-    setErrors(next);
-    if (Object.keys(next).length === 0) return true;
-    showFirstError();
-    return false;
-  }, []);
-  const clear = React.useCallback((...keys: K[]) => {
-    setErrors((now) => {
-      if (keys.length === 0) return {};
-      if (!keys.some((key) => now[key])) return now;
-      const next = { ...now };
-      for (const key of keys) delete next[key];
-      return next;
-    });
-  }, []);
-  return { errors, check, clear };
+export function useFormErrors<K extends string>(found: Errors<K>) {
+  const [shown, setShown] = React.useState(false);
+  const valid = !Object.values(found).some(Boolean);
+  return {
+    valid,
+    errors: (shown ? found : {}) as Errors<K>,
+    /** True when the form can be saved; otherwise shows the errors and goes to the first one. */
+    check: () => {
+      if (valid) return true;
+      setShown(true);
+      showFirstError();
+      return false;
+    },
+    /** Start again without messages (the form was reopened). */
+    reset: () => setShown(false),
+  };
 }

@@ -1,3 +1,4 @@
+import { StateSelect } from "@/components/StateSelect";
 import { FormField } from "@/components/FormField";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -349,14 +350,14 @@ function DetailsCard({ lead, canAssign, locked }: { lead: CrmLead; canAssign: bo
     <section className="rounded-2xl border border-border bg-card p-4">
       <h2 className="mb-3 text-sm font-semibold">Client details</h2>
       <fieldset disabled={locked} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <FormField label="Company" className="sm:col-span-2"><Input value={f.company_name} onChange={set("company_name")} /></FormField>
+        <FormField label="Company" required className="sm:col-span-2" error={f.company_name.trim().length < 2 && "Enter the company name"}><Input value={f.company_name} onChange={set("company_name")} /></FormField>
         <FormField label="Contact person"><Input value={f.contact_name} onChange={set("contact_name")} /></FormField>
         <FormField label="Their designation"><Input value={f.contact_title} onChange={set("contact_title")} /></FormField>
         <FormField label="Phone"><Input inputMode="tel" value={f.contact_phone} onChange={set("contact_phone")} /></FormField>
         <FormField label="Email"><Input type="email" value={f.contact_email} onChange={set("contact_email")} /></FormField>
         <FormField label="Address" className="sm:col-span-2"><Input value={f.address} onChange={set("address")} /></FormField>
         <FormField label="City"><Input value={f.city} onChange={set("city")} /></FormField>
-        <FormField label="State"><Input value={f.state} onChange={set("state")} /></FormField>
+        <FormField label="State"><StateSelect value={f.state ?? ""} onChange={(state) => setF({ ...f, state })} disabled={locked} /></FormField>
         <FormField label="Pincode"><Input inputMode="numeric" value={f.pincode} onChange={set("pincode")} /></FormField>
         <FormField label="GSTIN"><Input value={f.gstin} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase() })} /></FormField>
         <FormField label="Source">

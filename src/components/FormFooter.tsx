@@ -29,7 +29,7 @@ export function FormFooter({
   destructive?: boolean;
   /** Extra buttons on the left, e.g. "Delete". */
   start?: React.ReactNode;
-  /** false = this action asks its own question, so skip the shared "Save changes?" one. */
+  /** false = skip the shared "Save changes?" question: the action asks its own, or the form still has errors to show. */
   confirms?: boolean;
 }) {
   const reasonId = React.useId();

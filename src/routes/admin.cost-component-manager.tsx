@@ -1,4 +1,5 @@
-import { FormField, FormToggle } from "@/components/FormField";
+import { FormFooter } from "@/components/FormFooter";
+import { FormField, FormToggle, useFormErrors } from "@/components/FormField";
 import { LongText } from "@/components/LongText";
 import { ScrollingText } from "@/components/ScrollingText";
 import { matchesSearch } from "@/lib/search-match";
@@ -35,7 +36,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -754,7 +754,12 @@ function CostComponentDialog({
   const [saving, setSaving] = useState(false);
   const [formulaCfg, setFormulaCfg] = useState<FormulaConfig | null>(null);
 
+  const [failed, setFailed] = useState<string | null>(null);
+  const form = useFormErrors({ name: !name.trim() && "Enter the name" });
+
   useResetOnOpen(open, () => {
+    setFailed(null);
+    form.reset();
     setName(initial?.name ?? "");
     setCalcType(initial?.calc_type ?? "percentage");
     setAmount(initial?.amount != null ? String(initial.amount) : "");
@@ -790,6 +795,39 @@ function CostComponentDialog({
     : "";
 
 
+  const submit = async () => {
+    if (!form.check()) return;
+    setFailed(null);
+    setSaving(true);
+    const ser = calcType === "percentage" && formulaCfg ? serializeFormulaConfig(formulaCfg) : null;
+    const err = await onSubmit({
+      name,
+      calc_type: calcType,
+      percentage: 0,
+      base_components: [],
+      cap_amount: null,
+      cap_flat_amount: null,
+      amount: amount ? Number(amount) : null,
+      state: state || "N/A",
+      party,
+      description,
+      notes,
+      enabled,
+      sort_order: Number(sortOrder) || 0,
+      deduction_calc_type: deductionCalcType,
+      fixed_calc_method: fixedCalcMethod,
+      fixed_duty_components: fixedDutyComponents,
+      fixed_duty_divisor: fixedDutyDivisor,
+      formula_mode: ser ? ser.mode : "preset",
+      formula_expression: ser ? ser.expression : null,
+    });
+
+    setSaving(false);
+    if (err === false) return;
+    if (err) setFailed(err);
+    else onOpenChange(false);
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
@@ -799,7 +837,7 @@ function CostComponentDialog({
         </DialogHeader>
 
         <div className="grid gap-4 py-2">
-          <FormField label="Name">
+          <FormField label="Name" required error={form.errors.name}>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. EPF Employer Contribution" />
           </FormField>
 
@@ -947,44 +985,14 @@ function CostComponentDialog({
 
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
-          <Button
-            disabled={saving}
-            onClick={async () => {
-              setSaving(true);
-              const ser = calcType === "percentage" && formulaCfg ? serializeFormulaConfig(formulaCfg) : null;
-              const err = await onSubmit({
-                name,
-                calc_type: calcType,
-                percentage: 0,
-                base_components: [],
-                cap_amount: null,
-                cap_flat_amount: null,
-                amount: amount ? Number(amount) : null,
-                state: state || "N/A",
-                party,
-                description,
-                notes,
-                enabled,
-                sort_order: Number(sortOrder) || 0,
-                deduction_calc_type: deductionCalcType,
-                fixed_calc_method: fixedCalcMethod,
-                fixed_duty_components: fixedDutyComponents,
-                fixed_duty_divisor: fixedDutyDivisor,
-                formula_mode: ser ? ser.mode : "preset",
-                formula_expression: ser ? ser.expression : null,
-              });
-
-              setSaving(false);
-              if (err === false) return;
-              if (err) toast.error(err);
-              else onOpenChange(false);
-            }}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
+        <FormFooter
+          onCancel={() => onOpenChange(false)}
+          onSubmit={() => void submit()}
+          submitLabel={initial ? "Save changes" : "Add item"}
+          confirms={form.valid}
+          saving={saving}
+          error={failed}
+        />
       </DialogContent>
     </Dialog>
   );
