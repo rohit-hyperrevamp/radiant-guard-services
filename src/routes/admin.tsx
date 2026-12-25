@@ -392,6 +392,7 @@ function AdminLayout() {
     { prefix: "/admin/department-manager", module: "control_center" },
     { prefix: "/admin/platform-settings", module: "control_center" },
     { prefix: "/admin/login-codes", module: "control_center" },
+    { prefix: "/admin/client-logins", module: "control_center" },
     { prefix: "/admin/cost-component-manager", module: "control_center" },
     { prefix: "/admin/ex-service-manager", module: "control_center" },
     { prefix: "/admin/offboarding-reason-manager", module: "control_center" },

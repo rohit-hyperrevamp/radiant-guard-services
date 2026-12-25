@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useFileViewer } from "@/components/FileViewer";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { AttendanceReviewNote } from "@/components/AttendanceReviewNote";
+import { ClientReviewBadge } from "@/components/ClientReviewBadge";
 import { errorText } from "@/lib/form-copy";
 
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -511,6 +512,7 @@ export function AttendanceCardSection({
           ))}
         </div>
       )}
+      <ClientReviewBadge unitId={unitId} periodStart={periodStart} periodEnd={periodEnd} />
       <AttendanceReviewNote unitId={unitId} periodStart={periodStart} periodEnd={periodEnd} />
     </div>
   );
@@ -608,6 +610,7 @@ export function InvoiceAttendanceCard({
           ))}
         </div>
       )}
+      <ClientReviewBadge unitId={unitId} periodStart={periodStart} periodEnd={periodEnd} />
       <AttendanceReviewNote unitId={unitId} periodStart={periodStart} periodEnd={periodEnd} />
     </div>
   );

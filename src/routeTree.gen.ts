@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as ClientRouteImport } from './routes/client'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
 import { Route as PrivacypolicyRouteImport } from './routes/privacypolicy'
@@ -28,6 +29,7 @@ import { Route as AdminAttendanceCodeManagerRouteImport } from './routes/admin.a
 import { Route as AdminBillingTypeManagerRouteImport } from './routes/admin.billing-type-manager'
 import { Route as AdminCaseTypeManagerRouteImport } from './routes/admin.case-type-manager'
 import { Route as AdminCasesRouteImport } from './routes/admin.cases'
+import { Route as AdminClientLoginsRouteImport } from './routes/admin.client-logins'
 import { Route as AdminCompanyDocumentsRouteImport } from './routes/admin.company-documents'
 import { Route as AdminComplianceRouteImport } from './routes/admin.compliance'
 import { Route as AdminComplianceGpaipRegisterRouteImport } from './routes/admin.compliance-gpaip-register'
@@ -182,6 +184,11 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ClientRoute = ClientRouteImport.update({
+  id: '/client',
+  path: '/client',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -267,6 +274,11 @@ const AdminCaseTypeManagerRoute = AdminCaseTypeManagerRouteImport.update({
 const AdminCasesRoute = AdminCasesRouteImport.update({
   id: '/cases',
   path: '/cases',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminClientLoginsRoute = AdminClientLoginsRouteImport.update({
+  id: '/client-logins',
+  path: '/client-logins',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminCompanyDocumentsRoute = AdminCompanyDocumentsRouteImport.update({
@@ -1032,6 +1044,7 @@ const AdminHrRecruitmentCandidatesRecIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/client': typeof ClientRoute
   '/login': typeof LoginRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/privacypolicy': typeof PrivacypolicyRoute
@@ -1049,6 +1062,7 @@ export interface FileRoutesByFullPath {
   '/admin/billing-type-manager': typeof AdminBillingTypeManagerRoute
   '/admin/case-type-manager': typeof AdminCaseTypeManagerRoute
   '/admin/cases': typeof AdminCasesRoute
+  '/admin/client-logins': typeof AdminClientLoginsRoute
   '/admin/company-documents': typeof AdminCompanyDocumentsRoute
   '/admin/compliance': typeof AdminComplianceRoute
   '/admin/compliance-gpaip-register': typeof AdminComplianceGpaipRegisterRoute
@@ -1196,6 +1210,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/client': typeof ClientRoute
   '/login': typeof LoginRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/privacypolicy': typeof PrivacypolicyRoute
@@ -1212,6 +1227,7 @@ export interface FileRoutesByTo {
   '/admin/billing-type-manager': typeof AdminBillingTypeManagerRoute
   '/admin/case-type-manager': typeof AdminCaseTypeManagerRoute
   '/admin/cases': typeof AdminCasesRoute
+  '/admin/client-logins': typeof AdminClientLoginsRoute
   '/admin/company-documents': typeof AdminCompanyDocumentsRoute
   '/admin/compliance': typeof AdminComplianceRoute
   '/admin/compliance-gpaip-register': typeof AdminComplianceGpaipRegisterRoute
@@ -1355,6 +1371,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/client': typeof ClientRoute
   '/login': typeof LoginRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/privacypolicy': typeof PrivacypolicyRoute
@@ -1372,6 +1389,7 @@ export interface FileRoutesById {
   '/admin/billing-type-manager': typeof AdminBillingTypeManagerRoute
   '/admin/case-type-manager': typeof AdminCaseTypeManagerRoute
   '/admin/cases': typeof AdminCasesRoute
+  '/admin/client-logins': typeof AdminClientLoginsRoute
   '/admin/company-documents': typeof AdminCompanyDocumentsRoute
   '/admin/compliance': typeof AdminComplianceRoute
   '/admin/compliance-gpaip-register': typeof AdminComplianceGpaipRegisterRoute
@@ -1521,6 +1539,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/client'
     | '/login'
     | '/privacy-policy'
     | '/privacypolicy'
@@ -1538,6 +1557,7 @@ export interface FileRouteTypes {
     | '/admin/billing-type-manager'
     | '/admin/case-type-manager'
     | '/admin/cases'
+    | '/admin/client-logins'
     | '/admin/company-documents'
     | '/admin/compliance'
     | '/admin/compliance-gpaip-register'
@@ -1685,6 +1705,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
+    | '/client'
     | '/login'
     | '/privacy-policy'
     | '/privacypolicy'
@@ -1701,6 +1722,7 @@ export interface FileRouteTypes {
     | '/admin/billing-type-manager'
     | '/admin/case-type-manager'
     | '/admin/cases'
+    | '/admin/client-logins'
     | '/admin/company-documents'
     | '/admin/compliance'
     | '/admin/compliance-gpaip-register'
@@ -1843,6 +1865,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/client'
     | '/login'
     | '/privacy-policy'
     | '/privacypolicy'
@@ -1860,6 +1883,7 @@ export interface FileRouteTypes {
     | '/admin/billing-type-manager'
     | '/admin/case-type-manager'
     | '/admin/cases'
+    | '/admin/client-logins'
     | '/admin/company-documents'
     | '/admin/compliance'
     | '/admin/compliance-gpaip-register'
@@ -2008,6 +2032,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
+  ClientRoute: typeof ClientRoute
   LoginRoute: typeof LoginRoute
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
   PrivacypolicyRoute: typeof PrivacypolicyRoute
@@ -2040,6 +2065,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/client': {
+      id: '/client'
+      path: '/client'
+      fullPath: '/client'
+      preLoaderRoute: typeof ClientRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -2159,6 +2191,13 @@ declare module '@tanstack/react-router' {
       path: '/cases'
       fullPath: '/admin/cases'
       preLoaderRoute: typeof AdminCasesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/client-logins': {
+      id: '/admin/client-logins'
+      path: '/client-logins'
+      fullPath: '/admin/client-logins'
+      preLoaderRoute: typeof AdminClientLoginsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/company-documents': {
@@ -3385,6 +3424,7 @@ interface AdminRouteChildren {
   AdminBillingTypeManagerRoute: typeof AdminBillingTypeManagerRoute
   AdminCaseTypeManagerRoute: typeof AdminCaseTypeManagerRoute
   AdminCasesRoute: typeof AdminCasesRoute
+  AdminClientLoginsRoute: typeof AdminClientLoginsRoute
   AdminCompanyDocumentsRoute: typeof AdminCompanyDocumentsRoute
   AdminComplianceRoute: typeof AdminComplianceRoute
   AdminComplianceGpaipRegisterRoute: typeof AdminComplianceGpaipRegisterRoute
@@ -3474,6 +3514,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminBillingTypeManagerRoute: AdminBillingTypeManagerRoute,
   AdminCaseTypeManagerRoute: AdminCaseTypeManagerRoute,
   AdminCasesRoute: AdminCasesRoute,
+  AdminClientLoginsRoute: AdminClientLoginsRoute,
   AdminCompanyDocumentsRoute: AdminCompanyDocumentsRoute,
   AdminComplianceRoute: AdminComplianceRoute,
   AdminComplianceGpaipRegisterRoute: AdminComplianceGpaipRegisterRoute,
@@ -3555,6 +3596,7 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
+  ClientRoute: ClientRoute,
   LoginRoute: LoginRoute,
   PrivacyPolicyRoute: PrivacyPolicyRoute,
   PrivacypolicyRoute: PrivacypolicyRoute,
