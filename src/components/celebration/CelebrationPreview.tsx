@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { CelebrationHost, ShiftSoonBanner, ShiftStartScreen } from "@/components/celebration/Celebrations";
+import { CelebrationHost, ShiftSoonBanner, ShiftStartScreen } from "@/components/celebration/CelebrationHost";
 import { announceCelebration } from "@/lib/shift-start";
 
 /** Review only (`?preview=start|soon|in|out|ot`): the real screens with sample data; nothing is saved or sent. */

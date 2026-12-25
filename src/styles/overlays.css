@@ -275,3 +275,25 @@
   /* A still, full-width pale bar: "working", without pretending to know how far. */
   [data-export-bar][data-known="false"] > span { width: 100%; animation: none; opacity: 0.35; }
 }
+
+/* Approval feedback on the pressed button: a small spring in, a soft ring, a thumbs up that settles, fade out. */
+[data-approval-celebration] {
+  animation: approval-in 0.32s cubic-bezier(0.34, 1.4, 0.64, 1) both, approval-out 0.25s ease 1.6s forwards;
+}
+[data-approval-ring] { animation: approval-ring 0.7s ease-out both; }
+[data-approval-thumb] { animation: approval-thumb 0.6s ease-in-out 0.05s both; }
+@keyframes approval-in { from { opacity: 0; scale: 0.92; } to { opacity: 1; scale: 1; } }
+@keyframes approval-out { to { opacity: 0; } }
+@keyframes approval-ring { from { opacity: 0.8; scale: 1; } to { opacity: 0; scale: 1.35; } }
+@keyframes approval-thumb {
+  0% { scale: 0; rotate: -35deg; }
+  25% { scale: 1.32; rotate: 11deg; }
+  49% { scale: 0.9; rotate: -3deg; }
+  74% { scale: 1.03; rotate: 1deg; }
+  100% { scale: 1; rotate: 0deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-approval-celebration] { animation: approval-out 0.25s ease 1.6s forwards; }
+  [data-approval-ring] { display: none; }
+  [data-approval-thumb] { animation: none; }
+}
