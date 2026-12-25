@@ -166,6 +166,8 @@ export function useCurrentPermissions(): {
   canSub: SubPermCheck;
   canAction: ActionPermCheck;
   canWidget: (widgetKey: string) => boolean;
+  /** Leadership-only widget: only an Access Control row (View) shows it — the "admin" role included. */
+  canWidgetGranted: (widgetKey: string) => boolean;
   canExport: (moduleKey: string) => boolean;
   /** Explicit-grant switch: only an Access Control row (View) allows it. */
   canExplicit: (moduleKey: string, subKey: string) => boolean;
@@ -310,6 +312,10 @@ export function useCurrentPermissions(): {
     return r ? r.can_view : true;
   };
 
+  // Leadership-only widgets (e.g. the Morning brief): no row = hidden, and the "admin" role needs its row too.
+  const canWidgetGranted = (widgetKey: string) =>
+    (isSuperAdmin && !isAdminRoleOnly) || map.get(`dashboard::w_${widgetKey}`)?.can_view === true;
+
   // Export: explicit <module>::export row wins, else follows module View.
   const canExport = (moduleKey: string) => {
     if (full(moduleKey)) return true;
@@ -349,6 +355,7 @@ export function useCurrentPermissions(): {
     canSub,
     canAction,
     canWidget,
+    canWidgetGranted,
     canExport,
     canExplicit,
     canSwitch,
