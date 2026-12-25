@@ -11,6 +11,7 @@ import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
+import { FormToggle } from "@/components/FormField";
 import { PageHeader } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
@@ -283,6 +284,7 @@ function AttendanceCodeManagerPage() {
                   <td data-label="Status" className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={`${i.code} ${i.label} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -298,13 +300,14 @@ function AttendanceCodeManagerPage() {
                     <div className="inline-flex gap-1">
                       <RecordViewButton
                         record={i}
+                        name={`${i.code} ${i.label}`}
                         title="Attendance Code details"
                         onEdit={() => setEditing(i)}
                       />
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={() => setEditing(i)} aria-label="Edit">
+                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={() => setEditing(i)} aria-label={`Edit ${i.code} ${i.label}`}>
                         <Edit2 className="h-4 w-4" />
                       </Button>
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={() => setDeleting(i)} aria-label="Delete">
+                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={() => setDeleting(i)} aria-label={`Delete ${i.code} ${i.label}`}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
@@ -488,10 +491,10 @@ function CodeFormDialog({
             <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder="Optional description" />
           </div>
           <div className="grid gap-2 rounded-lg border border-border p-3">
-            <ToggleRow label="Counts as present" hint="Adds to payable day count" checked={countsPresent} onChange={setCountsPresent} />
-            <ToggleRow label="Paid" hint="Day is paid in payroll" checked={isPaid} onChange={setIsPaid} />
-            <ToggleRow label="Is leave" hint="Deducts from leave balance" checked={isLeave} onChange={setIsLeave} />
-            <ToggleRow label="Enabled" hint="Show in attendance dropdowns" checked={enabled} onChange={setEnabled} />
+            <FormToggle label="Counts as present" hint="Adds to payable day count" checked={countsPresent} onChange={setCountsPresent} />
+            <FormToggle label="Paid" hint="Day is paid in payroll" checked={isPaid} onChange={setIsPaid} />
+            <FormToggle label="Is leave" hint="Deducts from leave balance" checked={isLeave} onChange={setIsLeave} />
+            <FormToggle label="Enabled" hint="Show in attendance dropdowns" checked={enabled} onChange={setEnabled} />
           </div>
         </div>
         <DialogFooter>
@@ -522,18 +525,6 @@ function CodeFormDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function ToggleRow({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <div className="flex items-center justify-between">
-      <div>
-        <div className="text-sm font-medium">{label}</div>
-        <div className="text-xs text-muted-foreground">{hint}</div>
-      </div>
-      <Switch checked={checked} onCheckedChange={onChange} />
-    </div>
   );
 }
 

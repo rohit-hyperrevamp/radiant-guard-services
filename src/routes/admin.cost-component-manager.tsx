@@ -1,3 +1,4 @@
+import { FormToggle } from "@/components/FormField";
 import { LongText } from "@/components/LongText";
 import { ScrollingText } from "@/components/ScrollingText";
 import { matchesSearch } from "@/lib/search-match";
@@ -571,6 +572,7 @@ function CostComponentManagerPage() {
                   <td className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={`${i.name} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -586,16 +588,17 @@ function CostComponentManagerPage() {
                     <div className="inline-flex gap-1">
                       <RecordViewButton
                         record={i}
+                        name={i.name}
                         title="Cost Component details"
                         onEdit={() => setEditing(i)}
                       />
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={() => setApplyFor(masterOf(i))} aria-label="Contracts using it" title="Contracts using it">
+                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={() => setApplyFor(masterOf(i))} aria-label={`Contracts using ${i.name}`} title="Contracts using it">
                         <Users className="h-4 w-4" />
                       </Button>
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={() => setEditing(i)} aria-label="Edit">
+                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={() => setEditing(i)} aria-label={`Edit ${i.name}`}>
                         <Edit2 className="h-4 w-4" />
                       </Button>
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={() => setDeleting(i)} aria-label="Delete">
+                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={() => setDeleting(i)} aria-label={`Delete ${i.name}`}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
@@ -962,13 +965,7 @@ function CostComponentDialog({
             </div>
           )}
 
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Active</div>
-              <div className="text-xs text-muted-foreground">Available for selection</div>
-            </div>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-          </div>
+          <FormToggle label="Active" hint="Available for selection" checked={enabled} onChange={setEnabled} />
 
         </div>
 

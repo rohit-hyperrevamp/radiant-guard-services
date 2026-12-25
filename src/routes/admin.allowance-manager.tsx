@@ -1,3 +1,4 @@
+import { FormToggle } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -389,6 +390,7 @@ function AllowanceManagerPage() {
                   <td className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={`${i.display_name || i.name} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -405,6 +407,7 @@ function AllowanceManagerPage() {
                     <div className="inline-flex gap-1">
                       <RecordViewButton
                         record={i}
+                        name={i.display_name || i.name}
                         title="Allowance details"
                         onEdit={() => setEditing(i)}
                       />
@@ -413,7 +416,7 @@ function AllowanceManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                         onClick={() => setApplyFor(allowanceMaster(i))}
-                        aria-label="Contracts using it"
+                        aria-label={`Contracts using ${i.display_name || i.name}`}
                         title="Contracts using it"
                       >
                         <Users className="h-4 w-4" />
@@ -423,7 +426,7 @@ function AllowanceManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                         onClick={() => setEditing(i)}
-                        aria-label="Edit"
+                        aria-label={`Edit ${i.display_name || i.name}`}
                       >
                         <Edit2 className="h-4 w-4" />
                       </Button>
@@ -432,7 +435,7 @@ function AllowanceManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                         onClick={() => setDeleting(i)}
-                        aria-label="Delete"
+                        aria-label={`Delete ${i.display_name || i.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -776,28 +779,10 @@ function AllowanceFormDialog({
           )}
 
 
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Default</div>
-              <div className="text-xs text-muted-foreground">Auto-included for new employees</div>
-            </div>
-            <Switch checked={isDefault} onCheckedChange={setIsDefault} />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Enabled</div>
-              <div className="text-xs text-muted-foreground">Show in dropdowns</div>
-            </div>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-          </div>
+          <FormToggle label="Default" hint="Auto-included for new employees" checked={isDefault} onChange={setIsDefault} />
+          <FormToggle label="Enabled" hint="Show in dropdowns" checked={enabled} onChange={setEnabled} />
 
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Include in Extra Duty Calculation</div>
-              <div className="text-xs text-muted-foreground">If off, this allowance is excluded from the extra duty base amount</div>
-            </div>
-            <Switch checked={includeInOt} onCheckedChange={setIncludeInOt} />
-          </div>
+          <FormToggle label="Include in Extra Duty Calculation" hint="If off, this allowance is excluded from the extra duty base amount" checked={includeInOt} onChange={setIncludeInOt} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>

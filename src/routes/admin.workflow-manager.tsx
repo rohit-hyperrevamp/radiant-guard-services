@@ -332,6 +332,7 @@ function WorkflowManagerPage() {
                     <Label className="text-xs text-muted-foreground">Enabled</Label>
                     <Switch
                       checked={active.is_active}
+                      aria-label={`${active.name} enabled`}
                       onCheckedChange={(v) => toggleWorkflow.mutate({ wf: active, value: v })}
                     />
                   </div>
@@ -352,14 +353,14 @@ function WorkflowManagerPage() {
                         <p className="truncate text-[13px] text-muted-foreground">{approverLabel(s)}</p>
                         {s.description && <p className="mt-0.5 line-clamp-2 text-[12px] text-muted-foreground">{s.description}</p>}
                       </div>
-                      <Switch checked={s.is_active} aria-label={s.is_active ? "Step on" : "Step off"} onCheckedChange={(v) => toggleStep(s, v)} />
+                      <Switch checked={s.is_active} aria-label={`${s.name} active`} onCheckedChange={(v) => toggleStep(s, v)} />
                     </div>
                     <div className="flex items-center gap-2 pl-10">
                       <span className="mr-auto truncate rounded-full bg-secondary px-2.5 py-1 text-[12px] font-medium text-foreground/80">{s.action_label || "Approve"}</span>
-                      <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full bg-secondary" disabled={idx === 0} onClick={() => move.mutate({ index: idx, dir: -1 })} aria-label="Move up"><ArrowUp className="h-4 w-4" /></Button>
-                      <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full bg-secondary" disabled={idx === steps.length - 1} onClick={() => move.mutate({ index: idx, dir: 1 })} aria-label="Move down"><ArrowDown className="h-4 w-4" /></Button>
-                      <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full bg-secondary" onClick={() => editStep(s)} aria-label="Edit"><Edit2 className="h-4 w-4" /></Button>
-                      <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full bg-secondary text-destructive" onClick={() => void deleteStep(s)} aria-label="Delete"><Trash2 className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full bg-secondary" disabled={idx === 0} onClick={() => move.mutate({ index: idx, dir: -1 })} aria-label={`Move ${s.name} up`}><ArrowUp className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full bg-secondary" disabled={idx === steps.length - 1} onClick={() => move.mutate({ index: idx, dir: 1 })} aria-label={`Move ${s.name} down`}><ArrowDown className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full bg-secondary" onClick={() => editStep(s)} aria-label={`Edit ${s.name}`}><Edit2 className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full bg-secondary text-destructive" onClick={() => void deleteStep(s)} aria-label={`Delete ${s.name}`}><Trash2 className="h-4 w-4" /></Button>
                     </div>
                   </li>
                 ))}
@@ -392,6 +393,7 @@ function WorkflowManagerPage() {
                         <td className="px-5 py-3">
                           <Switch
                             checked={s.is_active}
+                            aria-label={`${s.name} active`}
                             onCheckedChange={(v) =>
                               saveStep.mutate({
                                 id: s.id,
@@ -417,7 +419,7 @@ function WorkflowManagerPage() {
                               className="h-8 w-8 p-0"
                               disabled={idx === 0}
                               onClick={() => move.mutate({ index: idx, dir: -1 })}
-                              aria-label="Move up"
+                              aria-label={`Move ${s.name} up`}
                             >
                               <ArrowUp className="h-4 w-4" />
                             </Button>
@@ -427,11 +429,11 @@ function WorkflowManagerPage() {
                               className="h-8 w-8 p-0"
                               disabled={idx === steps.length - 1}
                               onClick={() => move.mutate({ index: idx, dir: 1 })}
-                              aria-label="Move down"
+                              aria-label={`Move ${s.name} down`}
                             >
                               <ArrowDown className="h-4 w-4" />
                             </Button>
-                            <RecordViewButton record={s} title="Workflow step details" />
+                            <RecordViewButton record={s} name={s.name} title="Workflow step details" />
                             <Button
                               size="sm"
                               variant="ghost"
@@ -451,7 +453,7 @@ function WorkflowManagerPage() {
                                   is_active: s.is_active,
                                 })
                               }
-                              aria-label="Edit"
+                              aria-label={`Edit ${s.name}`}
                             >
                               <Edit2 className="h-4 w-4" />
                             </Button>
@@ -468,7 +470,7 @@ function WorkflowManagerPage() {
                                 });
                                 if (ok) removeStep.mutate(s);
                               }}
-                              aria-label="Delete"
+                              aria-label={`Delete ${s.name}`}
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -606,6 +608,7 @@ function WorkflowManagerPage() {
               <div className="flex items-center gap-2">
                 <Switch
                   checked={draft.is_active}
+                  aria-label="Active"
                   onCheckedChange={(v) => setDraft({ ...draft, is_active: v })}
                 />
                 <Label className="text-xs">Active</Label>

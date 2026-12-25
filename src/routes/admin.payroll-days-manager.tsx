@@ -1,3 +1,4 @@
+import { FormToggle } from "@/components/FormField";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -533,6 +534,7 @@ function PayrollDaysManagerPage() {
                     <td className="px-5 py-3">
                       <Switch
                         checked={i.enabled}
+                        aria-label={`${i.name} enabled`}
                         onCheckedChange={(v) =>
                           toggleMut.mutate(
                             { id: i.id, enabled: v },
@@ -549,6 +551,7 @@ function PayrollDaysManagerPage() {
                       <div className="inline-flex gap-1">
                         <RecordViewButton
                           record={i}
+                          name={i.name}
                           title="Payroll Day details"
                           onEdit={() => setEditing(i)}
                         />
@@ -557,7 +560,7 @@ function PayrollDaysManagerPage() {
                           variant="ghost"
                           className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                           onClick={() => setEditing(i)}
-                          aria-label="Edit"
+                          aria-label={`Edit ${i.name}`}
                         >
                           <Edit2 className="h-4 w-4" />
                         </Button>
@@ -566,7 +569,7 @@ function PayrollDaysManagerPage() {
                           variant="ghost"
                           className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                           onClick={() => setDeleting(i)}
-                          aria-label="Delete"
+                          aria-label={`Delete ${i.name}`}
                           disabled={i.isDefault}
                           title={i.isDefault ? "Cannot delete the default entry" : "Delete"}
                         >
@@ -812,6 +815,7 @@ function PayrollDayBaseFormDialog({
                     >
                       <Checkbox
                         checked={checked}
+                        aria-label={d}
                         onCheckedChange={() => toggleWeekday(idx)}
                       />
                       {WEEKDAY_SHORT[idx]}
@@ -902,20 +906,8 @@ function PayrollDayBaseFormDialog({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-              <div>
-                <div className="text-sm font-medium">Default</div>
-                <div className="text-xs text-muted-foreground">Pre-selected in forms</div>
-              </div>
-              <Switch checked={isDefault} onCheckedChange={setIsDefault} />
-            </div>
-            <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-              <div>
-                <div className="text-sm font-medium">Enabled</div>
-                <div className="text-xs text-muted-foreground">Show in dropdowns</div>
-              </div>
-              <Switch checked={enabled} onCheckedChange={setEnabled} />
-            </div>
+            <FormToggle label="Default" hint="Pre-selected in forms" checked={isDefault} onChange={setIsDefault} />
+            <FormToggle label="Enabled" hint="Show in dropdowns" checked={enabled} onChange={setEnabled} />
           </div>
         </div>
         <DialogFooter className="shrink-0 border-t pt-3">

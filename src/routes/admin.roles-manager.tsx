@@ -204,10 +204,11 @@ function RolesManagerPage() {
                 <div className="flex justify-end gap-1">
                   <RecordViewButton
                     record={r}
+                    name={r.name}
                     title="Role details"
                     onEdit={() => handleEdit(r)}
                   />
-                  <Button size="sm" variant="ghost" onClick={() => handleEdit(r)} title="Edit">
+                  <Button size="sm" variant="ghost" onClick={() => handleEdit(r)} title="Edit" aria-label={`Edit ${r.name}`}>
                     <Edit2 className="h-4 w-4" />
                   </Button>
                   <Button
@@ -216,6 +217,7 @@ function RolesManagerPage() {
                     onClick={() => handleDelete(r)}
                     disabled={r.is_system}
                     title={r.is_system ? "System role" : "Delete"}
+                    aria-label={`Delete ${r.name}`}
                     className="text-rose-500 hover:text-rose-600 disabled:opacity-30"
                   >
                     <Trash2 className="h-4 w-4" />

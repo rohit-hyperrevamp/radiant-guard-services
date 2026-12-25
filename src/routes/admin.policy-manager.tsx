@@ -1,3 +1,4 @@
+import { FormToggle } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -336,6 +337,7 @@ function PolicyManagerPage() {
                   <td className="px-5 py-3">
                     <Switch
                       checked={i.enabled}
+                      aria-label={`${i.name} enabled`}
                       onCheckedChange={(v) =>
                         toggleMut.mutate(
                           { id: i.id, enabled: v },
@@ -351,6 +353,7 @@ function PolicyManagerPage() {
                     <div className="inline-flex gap-1">
                       <RecordViewButton
                         record={i}
+                        name={i.name}
                         title="Policy details"
                         onEdit={() => setEditing(i)}
                       />
@@ -359,7 +362,7 @@ function PolicyManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                         onClick={() => setEditing(i)}
-                        aria-label="Edit"
+                        aria-label={`Edit ${i.name}`}
                       >
                         <Edit2 className="h-4 w-4" />
                       </Button>
@@ -368,7 +371,7 @@ function PolicyManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                         onClick={() => setDeleting(i)}
-                        aria-label="Delete"
+                        aria-label={`Delete ${i.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -597,20 +600,8 @@ function PolicyFormDialog({
             <AmountLakhField label="Sum assured" value={sumAssured} onChange={setSumAssured} />
             <AmountLakhField label="Additional cover" value={additionalCover} onChange={setAdditionalCover} />
           </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">TTD enabled</div>
-              <div className="text-xs text-muted-foreground">Temporary Total Disablement cover</div>
-            </div>
-            <Switch checked={ttdEnabled} onCheckedChange={setTtdEnabled} />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <div>
-              <div className="text-sm font-medium">Enabled</div>
-              <div className="text-xs text-muted-foreground">Active policy</div>
-            </div>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-          </div>
+          <FormToggle label="TTD enabled" hint="Temporary Total Disablement cover" checked={ttdEnabled} onChange={setTtdEnabled} />
+          <FormToggle label="Enabled" hint="Active policy" checked={enabled} onChange={setEnabled} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>

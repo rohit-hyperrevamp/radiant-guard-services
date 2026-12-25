@@ -361,6 +361,7 @@ function LwfManagerPage() {
                     <td className="px-5 py-3">
                       <Switch
                         checked={i.enabled}
+                        aria-label={`LWF ${i.state} enabled`}
                         onCheckedChange={(v) =>
                           toggleMut.mutate(
                             { id: i.id, enabled: v },
@@ -377,6 +378,7 @@ function LwfManagerPage() {
                       <div className="inline-flex gap-1">
                         <RecordViewButton
                           record={i}
+                          name={`LWF ${i.state}`}
                           title="Lwf details"
                           onEdit={() => setEditing(i)}
                         />
@@ -385,7 +387,7 @@ function LwfManagerPage() {
                           variant="ghost"
                           className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                           onClick={() => setEditing(i)}
-                          aria-label="Edit"
+                          aria-label={`Edit LWF ${i.state}`}
                         >
                           <Edit2 className="h-4 w-4" />
                         </Button>
@@ -394,7 +396,7 @@ function LwfManagerPage() {
                           variant="ghost"
                           className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                           onClick={() => setDeleting(i)}
-                          aria-label="Delete"
+                          aria-label={`Delete LWF ${i.state}`}
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -728,6 +730,7 @@ function LwfFormDialog({
               </div>
             </div>
             <Switch
+              aria-label="Enabled"
               checked={form.enabled}
               onCheckedChange={(v) => set("enabled", v)}
             />

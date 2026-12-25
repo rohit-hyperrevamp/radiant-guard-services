@@ -373,6 +373,7 @@ function ProfessionalTaxManagerPage() {
                     <div className="inline-flex gap-1">
                       <RecordViewButton
                         record={s}
+                        name={`${s.state} slab from ₹${s.salaryMin}`}
                         title="Professional Tax details"
                         onEdit={() => setEditing(s)}
                       />
@@ -381,7 +382,7 @@ function ProfessionalTaxManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                         onClick={() => setEditing(s)}
-                        aria-label="Edit"
+                        aria-label={`Edit ${s.state} slab from ₹${s.salaryMin}`}
                       >
                         <Edit2 className="h-4 w-4" />
                       </Button>
@@ -390,7 +391,7 @@ function ProfessionalTaxManagerPage() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                         onClick={() => setDeleting(s)}
-                        aria-label="Delete"
+                        aria-label={`Delete ${s.state} slab from ₹${s.salaryMin}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
