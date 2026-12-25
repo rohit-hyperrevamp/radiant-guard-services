@@ -219,7 +219,7 @@ export function AddPersonDialog({
       setSaving(false);
     }
   };
-  const useExisting = async (p: { id: string; full_name: string; employee_code: string | null }) => {
+  const placeExisting = async (p: { id: string; full_name: string; employee_code: string | null }) => {
     if (!designationId) return void toast.error("Choose the role first");
     setSaving(true);
     try {
@@ -301,7 +301,7 @@ export function AddPersonDialog({
                       })}>Send for rehire</Button>
                     )}
                     {sheet && result!.verdict === "active" && (
-                      <Button type="button" className="h-11" disabled={saving} onClick={() => void useExisting(person)}>
+                      <Button type="button" className="h-11" disabled={saving} onClick={() => void placeExisting(person)}>
                         {saving ? <Loader2 className="animate-spin" /> : <UserCheck />} Put on this sheet
                       </Button>
                     )}
@@ -367,7 +367,7 @@ export function AddPersonDialog({
                   {sameQ.data.map((p) => (
                     <div key={p.id} className="flex items-center justify-between gap-2">
                       <span className="min-w-0 truncate text-sm">{p.employee_code || "no ID"} · {p.last_site || "no site"} · {p.blocked ? "do not rehire" : p.working ? "working" : "left"}</span>
-                      {p.working && !p.blocked && <Button type="button" size="sm" variant="outline" className="h-11 shrink-0" disabled={saving} onClick={() => void useExisting(p)}>Use this person</Button>}
+                      {p.working && !p.blocked && <Button type="button" size="sm" variant="outline" className="h-11 shrink-0" disabled={saving} onClick={() => void placeExisting(p)}>Use this person</Button>}
                     </div>
                   ))}
                 </div>
