@@ -1,4 +1,4 @@
-import { applyWeeklyOffTopUp, codesWithPhValue, notCountedByLine, WEEKLY_OFF_CREDIT, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
+import { applyWeeklyOffTopUp, codesWithPhValue, notCountedByLine, presentCodeFor, WEEKLY_OFF_CREDIT, withWeeklyOffCredits, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { guardCountApplies } from "@/lib/guard-count-applies";
 import { checkedQueryData } from "@/lib/finance-source";
 import { applyGuardMonthLimits, countedEntries, countFor, countGuardDuties, fetchDutyFeed, presentValue, type DutyCode, type DutyFeed, type GuardCount } from "@/lib/guard-duty-count";
@@ -711,22 +711,13 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     if (topped.changed) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
     notCountedLine = notCountedByLine(topped.notCounted.filter((d) => !guardCounts.has(d.candidateId)));
     if (guardCounts.size) {
-      // A guard counted over all his sites: his own count replaces the site's rule. A Sunday the site
-      // credits him stays only at his main site, on a day he worked nowhere, while his 26 has room.
+      // A guard counted over all his sites: his own count (5th Sunday included) replaces the site's rule.
       const extra: typeof entries = [];
       for (const [id, g] of guardCounts) {
-        extra.push(...guardEntries.get(id)!);
-        if (g.mainUnitId !== unitId || g.base == null) continue;
-        const worked = new Set(g.rows.filter((r) => r.regular + r.overtime > 0).map((r) => r.date));
-        let room = Math.floor(g.base - g.regular + 1e-9);
-        for (const c of topped.credits) {
-          if (c.candidateId !== id || c.extraDuty || worked.has(c.date) || room <= 0) continue;
-          const credit = (topped.entries as unknown as (typeof entries[number] & { id?: string })[]).find((e) => e.id === `${WEEKLY_OFF_CREDIT}:${id}:${c.date}`);
-          if (!credit) continue;
-          for (let i = extra.length - 1; i >= 0; i--) if (extra[i].candidate_id === id && extra[i].entry_date === c.date) extra.splice(i, 1);
-          extra.push(credit);
-          room -= 1;
-        }
+        const mine = guardEntries.get(id)!;
+        const line = g.mainUnitId === unitId && g.sundays.length ? mine.find((e) => g.rows.some((r) => r.unitId === unitId && r.regular > 0 && r.date === e.entry_date)) : null;
+        const sundays = line ? g.sundays.map((date) => ({ candidateId: id, designationId: line.designation_id, date, extraDuty: false, shiftHours: (line as { shift_hours?: number | null }).shift_hours })) : [];
+        extra.push(...(withWeeklyOffCredits(mine as unknown as TopUpEntry[], sundays, presentCodeFor((codes ?? []) as TopUpCode[])) as unknown as typeof entries));
       }
       entries.splice(0, entries.length, ...entries.filter((e) => !guardCounts.has(e.candidate_id)), ...extra);
     }
@@ -1172,7 +1163,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       /** Fixed 26 — Sunday top-up: Present days above the fixed days, paid / billed as Extra Duty (OT). */
       notCounted: notCountedLine.get(`${p.candidateId}|${p.designationId ?? ""}`) ?? null,
       /** Duties counted over all the guard's sites (contract option), null = this site on its own. */
-      guardCount: guardCount ? { base: guardCount.base, regular: guardCount.regular, overtime: guardCount.overtime, sites: guardCount.siteOrder.length, isMain: guardCount.mainUnitId === unitId } : null,
+      guardCount: guardCount ? { base: guardCount.base, regular: guardCount.regular + guardCount.sundays.length, overtime: guardCount.overtime, sites: guardCount.siteOrder.length, isMain: guardCount.mainUnitId === unitId } : null,
       wages,
       // Earned share of periodic salary lines: kept on the payslip snapshot, paid at cycle end.
       recoveries: [] as RecoveryRecord[],

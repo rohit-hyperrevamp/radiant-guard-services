@@ -13,6 +13,8 @@ export type DutySheet = {
   together: boolean;
   /** With the option off: what it would be if all these sites counted together. */
   preview: { regular: number; overtime: number; base: number | null } | null;
+  /** 5th Sunday(s) paid as P, and regular duties at sites that do not count together. */
+  sundays: string[]; usedElsewhere: number;
   doubleDays: { date: string; sites: string[] }[];
 };
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
@@ -47,6 +49,8 @@ export function buildDutySheets(feed: DutyFeed, candidateId: string, codeList: D
         if (!counted) { regular += presentValue(r.code, codes); overtime += r.ot; }
       }
       if (counted) for (const r of counted) { regular += r.regular; overtime += r.overtime; }
+      // The 5th Sunday the main site pays as P is a paid regular day too.
+      if (counted && count!.mainUnitId === s.unitId) regular += count!.sundays.length;
       const names = [...new Set(mine.map((r) => feed.lines.find((l) => l.unitId === s.unitId && l.designationId === r.designationId)?.designation ?? ""))].filter(Boolean);
       return { unitId: s.unitId, code: s.code, name: s.name, designation: names.join(", "), on: s.on, isMain: (count ?? whatIf)?.mainUnitId === s.unitId, cells, duties: r4(duties), regular: r4(regular), overtime: r4(overtime) };
     }).sort((a, b) => Number(b.isMain) - Number(a.isMain) || b.duties - a.duties || a.code.localeCompare(b.code));
@@ -56,7 +60,7 @@ export function buildDutySheets(feed: DutyFeed, candidateId: string, codeList: D
     const main = built[0];
     const line = feed.lines.find((l) => l.unitId === main?.unitId);
     const regular = sum("regular"), overtime = sum("overtime");
-    const preview = !count && whatIf ? { regular: whatIf.regular, overtime: whatIf.overtime, base: whatIf.base } : null;
-    return { start, end, dates, sites: built, duties: sum("duties"), regular, overtime, base: count ? count.base : (whatIf?.base ?? line?.base ?? null), baseFrom: line?.days ?? null, together: !!count, preview, doubleDays };
+    const preview = !count && whatIf ? { regular: whatIf.regular + whatIf.sundays.length, overtime: whatIf.overtime, base: whatIf.base } : null;
+    return { start, end, dates, sites: built, duties: sum("duties"), regular, overtime, base: count ? count.base : (whatIf?.base ?? line?.base ?? null), baseFrom: line?.days ?? null, together: !!count, preview, doubleDays, sundays: count?.sundays ?? [], usedElsewhere: count?.usedElsewhere ?? 0 };
   });
 }

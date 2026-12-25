@@ -12,7 +12,7 @@
 // live alongside the manually-recorded / auto-generated (uniform, GPAIP,
 // recruitment fee) rows.
 
-import { applyWeeklyOffTopUp, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
+import { applyWeeklyOffTopUp, presentCodeFor, withWeeklyOffCredits, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { supabase } from "@/integrations/supabase/client";
 import { applyGuardMonthLimits, countedEntries, countFor, countGuardDuties, fetchDutyFeed, type DutyCode, type GuardCount } from "@/lib/guard-duty-count";
 import { guardCountApplies } from "@/lib/guard-count-applies";
@@ -271,7 +271,12 @@ export async function fetchLiveContractDeductions(args: {
       const g = countFor(counts, id, unitId, start, end);
       if (!g) continue;
       guardCounts.set(id, g);
-      const mine = countedEntries(markedEntries.filter((e) => e.candidate_id === id), g, unitId);
+      const line = markedEntries.find((e) => e.candidate_id === id);
+      const mine = withWeeklyOffCredits(
+        countedEntries(markedEntries.filter((e) => e.candidate_id === id), g, unitId) as unknown as TopUpEntry[],
+        g.mainUnitId === unitId ? g.sundays.map((date) => ({ candidateId: id, designationId: line?.designation_id ?? null, date, extraDuty: false })) : [],
+        presentCodeFor((codes ?? []) as TopUpCode[]),
+      ) as unknown as typeof entries;
       entries.splice(0, entries.length, ...entries.filter((e) => e.candidate_id !== id), ...mine);
     }
   }

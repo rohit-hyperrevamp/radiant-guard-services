@@ -43,6 +43,22 @@ describe("guard duty count over all sites", () => {
     const single = range(0, 30).map((i) => row("A", i));
     expect([got("26", single), got("month", single)]).toEqual([[26, 4], [30, 0]]);
   });
+  it("a site without the option keeps its regular duties, and they use up the guard's number first", () => {
+    const rows = [...range(0, 20).map((i) => row("OFF", i)), ...range(20, 30).map((i) => moved("B", i))];
+    expect(one(feed(rows, { on: ["B"], limit: "26" }))).toMatchObject({ regular: 6, overtime: 4, usedElsewhere: 20 });
+  });
+  it("a duty in the sheet's OT row stays OT; the same on a reliever line is his duty of the day", () => {
+    expect(one(feed([row("A", 0), row("A", 1, { code: "", ot: 1 }), row("B", 2, { code: "", ot: 1, isReliever: true })]))).toMatchObject({ regular: 2, overtime: 1 });
+  });
+  it("the 5th Sunday paid as P stays, and is part of his 26", () => {
+    // 21 Nov – 20 Dec 2026 has 5 Sundays (22, 29, 6, 13, 20): 25 working days worked at A, one Sunday at B.
+    const sunday = (i: number) => new Date(`${day(i)}T00:00:00Z`).getUTCDay() === 0;
+    const rows = [...range(0, 30).map((i) => (sunday(i) ? row("A", i, { code: "WO" }) : row("A", i))), moved("B", 1)];
+    const f = feed(rows); f.lines.forEach((l) => (l.fifthSunday = true));
+    const g = one(f)!;
+    expect([g.regular, g.sundays.length, g.overtime]).toEqual([25, 1, 1]);
+    expect(g.sundays).not.toContain(day(1));
+  });
   it("no duty is lost or invented", () => {
     const g = one(feed(owner))!;
     expect(g.regular + g.overtime).toBe(31);

@@ -39,9 +39,10 @@ export const DUTY_COUNT_HELP: Record<"section" | "invoice" | "guard" | "second" 
       "Each guard has his own 26 duties for the month (or the number you choose). His duties at all sites are added together. The site where he worked most fills first, then the next site.",
       "Example: 16 duties at site 1, 10 at site 2 and 5 at site 3. Salary = 16 + 10 = 26 regular and 5 OT. Each duty is paid at its own site's rate.",
       "When this is off, only his main site is regular: 16 regular + 15 OT.",
+      "A duty marked in the OT row, or on a weekly off, always stays OT.",
       "PF and ESIC limits are looked at for the full month, not once per site.",
     ],
-    fix: "Switch it on at every site that should count together. A site where it is off stays on its own.",
+    fix: "Switch it on at every site that should count together. Regular duties at a site where it is off stay there, but they use up his number first.",
     tone: "info",
   },
   limit: {

@@ -80,6 +80,8 @@ export function DutySheetView({ sheets, codes, name, onlyUnits }: { sheets: Duty
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {s.together ? (s.sites.length > 1 ? "Salary counts all these sites together." : "One site this month, counted up to the number chosen on the contract.") : s.sites.length > 1 ? "Salary counts each site on its own today." : "One site this month."}
                 {s.preview ? <> If counted together: <b className="text-foreground">{num(s.preview.regular)} regular + {num(s.preview.overtime)} OT</b>.</> : null}
+                {s.sundays.length ? <> 5th Sunday paid as P: {s.sundays.map(short).join(", ")}.</> : null}
+                {s.usedElsewhere ? <> {num(s.usedElsewhere)} regular duties at a site that does not count together are taken from his number first.</> : null}
                 <WhyHint why={DUTY_COUNT_HELP.guard} glyph="i" />
               </p>
             </div>

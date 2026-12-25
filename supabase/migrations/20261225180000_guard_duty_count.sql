@@ -93,7 +93,7 @@ begin
     ),
     lines as (select distinct unit_id, contract_id, designation_id, ps, pe from d),
     base as (
-      select l.unit_id, l.designation_id, x.name days_name,
+      select l.unit_id, l.designation_id, x.name days_name, coalesce(b.weekly_off_top_up and b.method = 'actual_minus_days', false) sun,
         case when b.weekly_off_top_up and b.method = 'actual_minus_days' then greatest((l.pe - l.ps + 1) - coalesce(b.fixed_days, 0), 0)
              when b.weekly_off_top_up then b.fixed_days
              else public.present_cap_for_period(b.id, l.ps, l.pe) end base
@@ -109,9 +109,10 @@ begin
       left join lateral (select b.name) x on true
     )
     select jsonb_build_object(
-      'sites', (select coalesce(jsonb_agg(jsonb_build_object('u', p.unit_id, 'code', u.code, 'name', u.name, 's', p.ps, 'e', p.pe, 'on', p.on_, 'sd', p.sd, 'lim', p.lim)), '[]'::jsonb)
+      'sites', (select coalesce(jsonb_agg(jsonb_build_object('u', p.unit_id, 'code', u.code, 'name', u.name, 's', p.ps, 'e', p.pe, 'on', p.on_, 'sd', p.sd, 'lim', p.lim,
+                  'ph', case when u.ph_enabled then u.ph_day_value else 0 end)), '[]'::jsonb)
                 from p join units u on u.id = p.unit_id where p.unit_id in (select unit_id from d)),
-      'lines', (select coalesce(jsonb_agg(jsonb_build_object('u', b.unit_id, 'd', b.designation_id, 'n', dg.name, 'base', b.base, 'days', b.days_name)), '[]'::jsonb)
+      'lines', (select coalesce(jsonb_agg(jsonb_build_object('u', b.unit_id, 'd', b.designation_id, 'n', dg.name, 'base', b.base, 'days', b.days_name, 'sun', b.sun)), '[]'::jsonb)
                 from base b left join designations dg on dg.id = b.designation_id),
       'rows', (select coalesce(jsonb_agg(jsonb_build_array(
                  d.candidate_id, d.unit_id, d.entry_date, d.designation_id, d.shift_hours, coalesce(d.code, ''), coalesce(d.ot_hours, 0),
