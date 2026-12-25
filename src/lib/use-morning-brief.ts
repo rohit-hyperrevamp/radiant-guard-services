@@ -3,7 +3,7 @@
  * saved finance totals, pending list, payment board, master counts, attendance compliance) and loads on
  * its own, so one slow read never holds the page. Lines are made in `morning-brief.ts`.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { COMPLIANCE_DUTY_LIMIT } from "@/components/AttendanceComplianceBox";
@@ -45,6 +45,7 @@ import {
 } from "@/lib/morning-brief";
 import {
   fetchPayrollWindowsByUnit,
+  prefetchActiveContractWindows,
   payrollWindowKey,
   payrollWindowLabel,
 } from "@/lib/payroll-period";
@@ -53,7 +54,7 @@ import { fetchAllPages } from "@/lib/supabase-batch";
 import { supabaseSessionReady, useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useAuth } from "@/lib/auth";
 import { useManagerFieldOfficerScope, useOperationalUnitScope } from "@/lib/use-manager-scope";
-import { PENDING_WINDOWS, useRegisterPeriods } from "@/lib/use-register-periods";
+import { PENDING_WINDOWS, prefetchSavedPeriods, useRegisterPeriods } from "@/lib/use-register-periods";
 import type { PayrollWindow } from "@/lib/payroll-period";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -113,6 +114,14 @@ export function useMorningBrief(enabled: boolean) {
     enabled: on,
     staleTime: 10 * 60_000,
   });
+  // The contract windows and the four months' saved sheet dates do not need the site list:
+  // read them beside it, not after it.
+  const listPending = on && unitsQ.data === undefined;
+  useEffect(() => {
+    if (!listPending) return;
+    prefetchActiveContractWindows();
+    for (const m of months) prefetchSavedPeriods(m.year, m.monthIdx);
+  }, [listPending, months]);
   const scope = useOperationalUnitScope();
   const sites = useMemo(() => {
     const all = clientSites(unitsQ.data?.units ?? []);
@@ -147,9 +156,10 @@ export function useMorningBrief(enabled: boolean) {
   const r3 = useRegisterPeriods(idsByMonth[3], months[3].year, months[3].monthIdx, windows, on);
   const registers = [r0, r1, r2, r3];
   const noSites = !!unitsQ.data && sites.length === 0;
-  const registerReady =
-    noSites ||
-    registers.every((r, i) => (idsByMonth[i].length === 0 ? !!windowsQ.data : !!r.statusesQ.data));
+  const monthReady = registers.map(
+    (r, i) => noSites || (idsByMonth[i].length === 0 ? !!windowsQ.data : !!r.statusesQ.data),
+  );
+  const registerReady = monthReady.every(Boolean);
   const registerRead: Read = {
     error: unitsQ.error ?? windowsQ.error ?? registers.find((r) => r.error)?.error ?? null,
     data: registerReady || undefined,
@@ -159,18 +169,21 @@ export function useMorningBrief(enabled: boolean) {
       registers.forEach((r) => void r.statusesQ.refetch());
     },
   };
-  const facts = useMemo<MonthFacts[]>(
+  // Each month's own reads start as soon as that month is known; the lines wait for all four.
+  const monthFacts = useMemo<(MonthFacts | null)[]>(
     () =>
-      registerReady
-        ? months.map((month, i) => ({
-            month,
-            periods: registers[i].periods,
-            statuses: registers[i].statusesQ.data ?? new Map(),
-          }))
-        : [],
+      months.map((month, i) =>
+        monthReady[i]
+          ? {
+              month,
+              periods: registers[i].periods,
+              statuses: registers[i].statusesQ.data ?? new Map(),
+            }
+          : null,
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
-      registerReady,
+      monthReady.join(),
       months,
       r0.periods,
       r1.periods,
@@ -182,20 +195,27 @@ export function useMorningBrief(enabled: boolean) {
       r3.statusesQ.data,
     ],
   );
+  const facts = useMemo<MonthFacts[]>(
+    () => (monthFacts.every((f) => f !== null) ? (monthFacts as MonthFacts[]) : []),
+    [monthFacts],
+  );
   const names = useMemo(() => new Map(sites.map((u) => [u.id, u.name || u.code])), [sites]);
   const siteName = useMemo(() => (id: string) => names.get(id) ?? "A client site", [names]);
 
   /* Late */
-  const lateIds = useMemo(() => facts.map((f) => lateSheetIds(f, today)), [facts, today]);
+  const lateIds = useMemo(
+    () => monthFacts.map((f) => (f ? lateSheetIds(f, today) : [])),
+    [monthFacts, today],
+  );
   const filledQs = useQueries({
     queries: months.map((m, i) => ({
       queryKey: ["attendance-filled-units", "brief", m.key, hash((lateIds[i] ?? []).join())],
-      enabled: on && show.attendance && registerReady,
+      enabled: on && show.attendance && monthReady[i],
       staleTime: FRESH,
       queryFn: () =>
         fetchFilledUnits(
           (lateIds[i] ?? []).map((id) => {
-            const p = facts[i].periods.get(id)!;
+            const p = monthFacts[i]!.periods.get(id)!;
             return { unit_id: id, start: p.start, end: p.end };
           }),
         ),
@@ -269,10 +289,10 @@ export function useMorningBrief(enabled: boolean) {
   /* Saved finance totals: every site this month (as the dashboard card), approved sites before it. */
   const financeQs = useQueries({
     queries: months.map((m, i) => {
-      const f = facts[i];
+      const f = monthFacts[i];
       const wanted = new Map(
         [...(f?.periods ?? [])].filter(
-          ([id]) => i === 0 || f.statuses.get(id)?.attendance === "approved",
+          ([id]) => i === 0 || f?.statuses.get(id)?.attendance === "approved",
         ),
       );
       return {
@@ -282,7 +302,7 @@ export function useMorningBrief(enabled: boolean) {
           m.key,
           hash([...wanted].map(([id, p]) => `${id}${p.start}${p.end}`).join()),
         ],
-        enabled: on && registerReady && (i === 0 ? money || show.short : money),
+        enabled: on && monthReady[i] && (i === 0 ? money || show.short : money),
         staleTime: 30_000,
         // Sites still being worked out arrive by themselves; blocked ones need a person, so they do not poll.
         refetchInterval: (q: { state: { data?: { calculating: number } } }) =>
@@ -317,19 +337,15 @@ export function useMorningBrief(enabled: boolean) {
 
   const boardQ = useInvoicePaymentBoard(on && money);
 
-  const rateQ = useQuery({
-    queryKey: [
-      "morning-brief",
-      "missing-rate",
-      months[0].key,
-      hash(registers.map((r) => r.periodKey).join()),
-    ],
-    enabled: on && money && registerReady,
+  const rateHitsQ = useQuery({
+    queryKey: ["morning-brief", "missing-rate-hits", months[0].key],
+    enabled: on && money,
     staleTime: FRESH,
     queryFn: async () => {
+      await supabaseSessionReady();
       const last = months[0],
         first = months[months.length - 1];
-      const hits = await fetchAllPages<{
+      return fetchAllPages<{
         unit_id: string;
         period_start: string;
         period_end: string;
@@ -344,6 +360,20 @@ export function useMorningBrief(enabled: boolean) {
           .order("period_start")
           .range(a, b),
       );
+    },
+  });
+  const rateQ = useQuery({
+    queryKey: [
+      "morning-brief",
+      "missing-rate",
+      months[0].key,
+      hash(registers.map((r) => r.periodKey).join()),
+      rateHitsQ.dataUpdatedAt,
+    ],
+    enabled: on && money && registerReady && !!rateHitsQ.data,
+    staleTime: FRESH,
+    queryFn: async () => {
+      const hits = rateHitsQ.data ?? [];
       const perMonth = await Promise.all(
         facts.map(async (f) => {
           const ids = new Map(
@@ -416,7 +446,7 @@ export function useMorningBrief(enabled: boolean) {
         due: board ? board.unpaidDue + board.partDue : 0,
       },
       missingRate: {
-        ...state(registerRead, rateQ),
+        ...state(registerRead, rateHitsQ, rateQ),
         lines: missingRateLines(rateQ.data ?? [], siteName),
       },
     },

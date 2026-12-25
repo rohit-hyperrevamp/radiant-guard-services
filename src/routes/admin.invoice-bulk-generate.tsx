@@ -8,6 +8,9 @@ import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { financeWindowOf, loadFinanceSharedContext } from "@/lib/finance-shared-context";
+import { fetchInChunks, mapPool } from "@/lib/supabase-batch";
+import { sitePeriodBatches } from "@/lib/site-period-batches";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { computeDashboardUnitFinance, type DashboardUnitFinance } from "@/lib/dashboard-finance";
 import { FINAL_INVOICE_QK, generateFinalInvoice, loadFinalInvoicesForUnits, unitPeriodKey } from "@/lib/final-invoice";
@@ -55,7 +58,10 @@ type Checked = QueueRow & {
 
 const tolerance = (v: number) => Math.min(50, Math.max(5, Math.abs(v) * 0.002));
 
-async function loadChecked(): Promise<Checked[]> {
+/** What the list shows while the amounts are still being worked out. */
+type Listed = QueueRow & { unit: UnitRow | null };
+
+async function loadChecked(onList: (rows: Listed[]) => void): Promise<Checked[]> {
   const { data: q, error } = await supabase
     .from("invoice_generate_queue" as never)
     .select("id, unit_id, period_start, period_end, expected_taxable, source, note, generated_invoice_nos")
@@ -65,36 +71,43 @@ async function loadChecked(): Promise<Checked[]> {
   const queue = (q ?? []) as unknown as QueueRow[];
   if (!queue.length) return [];
   const ids = queue.map((r) => r.unit_id);
-  const units = new Map<string, UnitRow>();
-  const sheets = new Map<string, string>();
-  for (let i = 0; i < ids.length; i += 150) {
-    const chunk = ids.slice(i, i + 150);
-    const [{ data: u }, { data: s }] = await Promise.all([
-      supabase.from("units").select("id, code, name, customer_id, billing_state").in("id", chunk),
-      supabase.from("attendance_sheets").select("unit_id, period_start, period_end, status").in("unit_id", chunk),
-    ]);
-    for (const x of (u ?? []) as unknown as UnitRow[]) units.set(x.id, x);
-    for (const x of (s ?? []) as unknown as { unit_id: string; period_start: string; period_end: string; status: string }[])
-      sheets.set(`${x.unit_id}|${x.period_start}|${x.period_end}`, x.status);
-  }
-  const finals = await loadFinalInvoicesForUnits(ids);
+  // Everything below is independent: read side by side, amounts in batches that share one fresh
+  // set of period-wide inputs. Any failed read stops the check, so nothing is ever issued on a gap.
+  const unitsP = fetchInChunks<UnitRow>(ids, (chunk, a, b) =>
+    supabase.from("units").select("id, code, name, customer_id, billing_state").in("id", chunk).order("id").range(a, b),
+  ).then((rows) => {
+    const units = new Map(rows.map((u) => [u.id, u]));
+    onList(queue.map((r) => ({ ...r, unit: units.get(r.unit_id) ?? null })));
+    return units;
+  });
+  type Sheet = { unit_id: string; period_start: string; period_end: string; status: string };
   // Pending arrears (approved closed-month rate changes) must be added on the site's invoice page first.
-  type PendingArrear = { period_end: string; amount: number; deferrals: { invoice_period_end: string }[] | null };
+  type PendingArrear = { unit_id: string; period_end: string; amount: number; deferrals: { invoice_period_end: string }[] | null };
+  const contextP = loadFinanceSharedContext(
+    financeWindowOf(new Map(queue.map((r) => [r.id, { start: r.period_start, end: r.period_end }])))!,
+  );
+  const [units, sheetRows, finals, arrearRows, engines] = await Promise.all([
+    unitsP,
+    fetchInChunks<Sheet>(ids, (chunk, a, b) =>
+      supabase.from("attendance_sheets").select("unit_id, period_start, period_end, status").in("unit_id", chunk).order("id").range(a, b),
+    ),
+    loadFinalInvoicesForUnits(ids),
+    fetchInChunks<PendingArrear>(ids, (chunk, a, b) =>
+      supabase.from("contract_rate_arrears" as never).select("unit_id, period_end, amount, deferrals").eq("status", "pending").in("unit_id", chunk).order("id").range(a, b),
+    ),
+    mapPool(sitePeriodBatches(queue, 25), 3, async (batch) => {
+      const context = await contextP;
+      const res = await computeDashboardUnitFinance(new Map(batch.map((r) => [r.unit_id, { start: r.period_start, end: r.period_end }])), undefined, context);
+      return batch.map((r) => [r.id, res.get(r.unit_id) ?? null] as const);
+    }),
+  ]);
+  const sheets = new Map(sheetRows.map((x) => [`${x.unit_id}|${x.period_start}|${x.period_end}`, x.status]));
   const arrears = new Map<string, PendingArrear[]>();
-  for (let i = 0; i < ids.length; i += 150) {
-    const { data: a } = await supabase.from("contract_rate_arrears" as never).select("unit_id, period_end, amount, deferrals").eq("status", "pending").in("unit_id", ids.slice(i, i + 150));
-    for (const x of (a ?? []) as unknown as (PendingArrear & { unit_id: string })[])
-      arrears.set(x.unit_id, [...(arrears.get(x.unit_id) ?? []), x]);
-  }
-  const engine = new Map<string, DashboardUnitFinance>();
-  for (let i = 0; i < queue.length; i += 25) {
-    const m = new Map(queue.slice(i, i + 25).map((r) => [r.unit_id, { start: r.period_start, end: r.period_end }]));
-    const res = await computeDashboardUnitFinance(m);
-    for (const [id, f] of res) engine.set(id, f);
-  }
+  for (const x of arrearRows) arrears.set(x.unit_id, [...(arrears.get(x.unit_id) ?? []), x]);
+  const engine = new Map(engines.flat());
   return queue.map((r) => {
     const unit = units.get(r.unit_id) ?? null;
-    const f = engine.get(r.unit_id) ?? null;
+    const f = engine.get(r.id) ?? null;
     const live = f ? Math.round(f.invoice_amount * 100) / 100 : null;
     const sheet = sheets.get(`${r.unit_id}|${r.period_start}|${r.period_end}`) ?? null;
     const parts = f?.parts.filter((p) => p.taxable > 0) ?? [];
@@ -122,14 +135,17 @@ function BulkGeneratePage() {
   const hasSession = useHasSupabaseSession();
   const qc = useQueryClient();
   const orgQ = useOrgSettings();
+  const [listed, setListed] = useState<Listed[]>([]);
   const checkQ = useQuery({
     queryKey: ["invoice-bulk-generate-check"],
     enabled: hasSession && isSuperAdmin,
     staleTime: 0,
     refetchOnWindowFocus: false,
-    queryFn: loadChecked,
+    queryFn: () => loadChecked(setListed),
   });
   const rows = checkQ.data ?? [];
+  // The list shows at once; amounts and "Ready" only once every check has answered.
+  const shown: (Listed & Partial<Checked>)[] = checkQ.data ?? listed;
   const ready = useMemo(() => rows.filter((r) => r.ready), [rows]);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState({ done: 0, failed: 0, total: 0 });
@@ -245,7 +261,7 @@ function BulkGeneratePage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {shown.map((r) => (
               <tr key={r.id} className="border-t align-top">
                 <td className="px-3 py-2">
                   <div className="font-medium">{r.unit?.code} · {r.unit?.name}</div>
@@ -261,7 +277,7 @@ function BulkGeneratePage() {
                 <td className="px-3 py-2">
                   {results[r.id]
                     ? <Badge variant={results[r.id].startsWith("Failed") ? "destructive" : "default"}>{results[r.id]}</Badge>
-                    : r.ready ? <Badge variant="secondary">Ready</Badge> : <span className="text-xs text-muted-foreground">{r.reason}</span>}
+                    : r.ready ? <Badge variant="secondary">Ready</Badge> : <span className="text-xs text-muted-foreground">{r.reason ?? "Checking…"}</span>}
                 </td>
               </tr>
             ))}
