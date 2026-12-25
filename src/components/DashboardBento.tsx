@@ -1,7 +1,7 @@
 import type * as React from "react";
 import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, ChevronDown, FileText, Printer, Users } from "lucide-react";
+import { ArrowUpRight, FileText, Printer, Users } from "lucide-react";
 
 import { CardGeometry, RingDial } from "@/components/Gauge";
 import { DotMatrix, PillBars, NEGATIVE, PAGE, PAGE_SOFT, SlitRing, SlitStack, shade } from "@/components/viz/Viz";
@@ -59,11 +59,14 @@ function BreakdownCard({
   sheet,
   run,
   invoice,
+  loading = false,
 }: {
   monthLabel: string;
   sheet: StatusCounts | null;
   run: StatusCounts | null;
   invoice: StatusCounts | null;
+  /** Counts still on their way: show that, never "0 sites". */
+  loading?: boolean;
 }) {
   const sum = (c: StatusCounts) => c.approved + c.pending + c.open + c.draft + c.processed;
   const rows = [
@@ -102,20 +105,24 @@ function BreakdownCard({
         <div className="min-w-0">
           <h2 className="text-lg font-normal text-foreground">Workflow Breakdown</h2>
           <div className="mt-2 display-num text-[32px] leading-none text-foreground">
-            {sites.toLocaleString("en-IN")}{" "}
+            {loading ? "…" : sites.toLocaleString("en-IN")}{" "}
             <span className="text-base font-normal text-muted-foreground">sites</span>
           </div>
-          <div className="mt-1 text-xs text-muted-foreground">Stage completion this period</div>
+          <div className="mt-1 text-xs text-muted-foreground">{loading ? "Counting this period…" : "Stage completion this period"}</div>
         </div>
         <div className="flex items-center gap-2">
           <span className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm text-foreground ring-1 ring-border">
-            {monthLabel} <ChevronDown className="h-4 w-4" />
+            {monthLabel}
           </span>
           <ArrowChip to="/admin/attendance" label="Open attendance" />
         </div>
       </div>
       <div className="relative mt-auto space-y-3 pt-5">
-        {rows.length === 0 ? (
+        {loading ? (
+          <div role="status" aria-label="Counting sites" className="space-y-3">
+            {[0, 1, 2].map((i) => <div key={i} className="h-[70px] animate-pulse rounded-[var(--r-inner)] bg-secondary/60" />)}
+          </div>
+        ) : rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">No workflow data for this period yet.</p>
         ) : (
           rows.map((r) => {
@@ -341,6 +348,7 @@ function GaugeCard({
 
 export function DashboardBento({
   monthLabel,
+  loading = false,
   sheet,
   run,
   invoice,
@@ -354,6 +362,8 @@ export function DashboardBento({
   showPayroll = true,
 }: {
   monthLabel: string;
+  /** Site counts still loading (the workflow card keeps its place). */
+  loading?: boolean;
   sheet: StatusCounts | null;
   run: StatusCounts | null;
   invoice: StatusCounts | null;
@@ -369,7 +379,7 @@ export function DashboardBento({
   showPayroll?: boolean;
 }) {
   // Each card appears only when its data module is visible; the grid closes up around hidden cards.
-  const showWorkflow = !!(sheet || run || invoice);
+  const showWorkflow = loading || !!(sheet || run || invoice);
   const showRenewals = renewals != null;
   // An employee count alone is not worth a row (the Employees tile below carries it).
   if (!showWorkflow && !showRenewals && !showPayroll && !showFinance) return null;
@@ -498,7 +508,7 @@ export function DashboardBento({
     <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-12">
       {showWorkflow && (
         <div className={cn("h-full min-w-0", sideCount > 0 ? "lg:col-span-7" : "lg:col-span-12")}>
-          <BreakdownCard monthLabel={monthLabel} sheet={sheet} run={run} invoice={invoice} />
+          <BreakdownCard monthLabel={monthLabel} loading={loading} sheet={sheet} run={run} invoice={invoice} />
         </div>
       )}
       {showWorkflow && sideCount > 0 && (

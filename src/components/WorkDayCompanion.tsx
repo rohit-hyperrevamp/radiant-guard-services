@@ -298,7 +298,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
             ) : (
               <LogIn className="h-4 w-4" />
             )}
-            {t("startDuty")}
+            <span data-topbar-login-text>{t("startDuty")}</span>
           </button>
         )}
       </PopoverTrigger>

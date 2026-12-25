@@ -22,6 +22,7 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
+import { readStat, sameKind } from "@/lib/stat-value";
 import { cn } from "@/lib/utils";
 import { useRouterState } from "@tanstack/react-router";
 import { pageIdentityFor } from "@/components/viz/page-identity";
@@ -210,14 +211,6 @@ function flattenKpis(kpis: ReactNode): ReactNode[] {
   return flat;
 }
 
-/** "1,580" → 1580, "₹2.4L" → 2.4, 12 → 12; anything else → NaN. */
-function statNumber(v: ReactNode): number {
-  if (typeof v === "number") return v;
-  if (typeof v !== "string") return Number.NaN;
-  const m = v.replace(/,/g, "").match(/-?\d+(\.\d+)?/);
-  return m ? Number(m[0]) : Number.NaN;
-}
-
 /**
  * Insight band: the page's signature chart (shape + colour from its page identity) on a deep
  * hero panel, with the remaining stats as compact tiles carrying slit bars. Every page shows
@@ -250,16 +243,22 @@ function InsightBand({ kpis, compact = false }: { kpis: ReactNode; compact?: boo
     );
   }
   const [lead, ...rest] = stats;
-  const series: VizSeries[] = stats
-    .map((s) => ({ label: s.label, value: statNumber(s.value), color: isNegativeLabel(s.label) ? NEGATIVE : undefined }))
-    .filter((s) => Number.isFinite(s.value));
+  // Only tiles counted in the same thing share the chart (never rupees beside a head count).
+  const series: VizSeries[] = sameKind(stats)
+    .map((s) => ({ label: s.label, value: s.stat.n, color: isNegativeLabel(s.label) ? NEGATIVE : undefined }));
   // The lead is a total when it covers the rest (Total / Active / Inactive): chart the parts.
-  const leadN = statNumber(lead.value);
+  const leadN = readStat(lead.value)?.n ?? Number.NaN;
   const restSum = series.slice(1).reduce((t, x) => t + Math.max(0, x.value), 0);
   const leadIsTotal = Number.isFinite(leadN) && series[0]?.label === lead.label && series.length > 2 && leadN >= restSum * 0.98 && leadN > 0;
   const parts = leadIsTotal ? series.slice(1) : series;
   const chartSeries = parts.some((p) => p.value > 0) ? parts : series;
-  const max = Math.max(1, ...series.map((s) => s.value));
+  const maxFor = (s: StatProps) => {
+    const kind = readStat(s.value)?.kind;
+    if (kind === "percent") return 100;
+    if (leadIsTotal && kind === readStat(lead.value)?.kind) return leadN;
+    return Math.max(1, ...stats.flatMap((x) => { const r = readStat(x.value); return r && r.kind === kind ? [r.n] : []; }));
+  };
+  const totalLabel = (s: StatProps) => (leadIsTotal && readStat(s.value)?.kind === readStat(lead.value)?.kind ? lead.label : undefined);
   const colorOf = (label: string, i: number) => (isNegativeLabel(label) ? NEGATIVE : shade(i, stats.length));
 
   const radial = identity.viz === "orbit" || identity.viz === "ring" || identity.viz === "dial";
@@ -312,7 +311,7 @@ function InsightBand({ kpis, compact = false }: { kpis: ReactNode; compact?: boo
     return (
       <>
         {hero}
-        {rest.map((s, i) => <BandStat key={`${s.label}-${i}`} s={s} max={leadIsTotal ? leadN : max} color={colorOf(s.label, i + 1)} of={leadIsTotal ? lead.label : undefined} />)}
+        {rest.map((s, i) => <BandStat key={`${s.label}-${i}`} s={s} max={maxFor(s)} color={colorOf(s.label, i + 1)} of={totalLabel(s)} />)}
         {others}
       </>
     );
@@ -324,7 +323,7 @@ function InsightBand({ kpis, compact = false }: { kpis: ReactNode; compact?: boo
     <div className="relative mt-3 grid grid-cols-1 gap-3 sm:mt-5 lg:grid-cols-12">
       {hero}
       <div className={cn("grid min-w-0 gap-3 lg:col-span-7", tiles === 1 ? "grid-cols-1" : cn("grid-cols-2", cols), "[&>*]:min-w-0 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2")}>
-        {rest.map((s, i) => <BandStat key={`${s.label}-${i}`} s={s} max={leadIsTotal ? leadN : max} color={colorOf(s.label, i + 1)} of={leadIsTotal ? lead.label : undefined} />)}
+        {rest.map((s, i) => <BandStat key={`${s.label}-${i}`} s={s} max={maxFor(s)} color={colorOf(s.label, i + 1)} of={totalLabel(s)} />)}
         {others}
       </div>
     </div>
@@ -332,7 +331,7 @@ function InsightBand({ kpis, compact = false }: { kpis: ReactNode; compact?: boo
 }
 
 function BandStat({ s, max, color, of }: { s: StatProps; max: number; color: string; of?: string }) {
-  const n = statNumber(s.value);
+  const n = readStat(s.value)?.n ?? Number.NaN;
   const Icon = s.icon ?? iconForStatLabel(s.label);
   const Wrapper: React.ElementType = s.onClick ? "button" : "div";
   return (
