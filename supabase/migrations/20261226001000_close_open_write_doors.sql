@@ -83,7 +83,7 @@ AS $$
   SELECT public.is_admin_user() OR (public.current_user_is_backoffice() AND CASE _kind
     WHEN 'site' THEN public.current_user_module_access('organizations','edit') OR public.current_user_module_access('contracts','edit')
                   OR public.current_user_module_access('sales_marketing','edit') OR public.current_user_module_access('attendance','edit')
-    ELSE public.current_user_can_process_payroll() OR public.current_user_module_access('attendance','edit') OR public.current_user_module_access('attendance','approve')
+    ELSE public.current_user_module_access('attendance','edit') OR public.current_user_module_access('attendance','approve')
       OR public.current_user_module_access('payroll','edit') OR public.current_user_module_access('payroll','approve')
       OR public.current_user_module_access('invoice','edit') OR public.current_user_module_access('invoice','approve')
       OR public.current_user_role_key() = 'field_officer' END);

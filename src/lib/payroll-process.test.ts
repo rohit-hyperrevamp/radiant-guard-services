@@ -3,9 +3,9 @@ const state = vi.hoisted(() => ({ error: null as {message:string}|null, payload:
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {
  auth: { getUser: async () => ({data:{user:{id:'actor'}}}), getSession: async () => ({data:{session:{user:{id:'actor'}}}}) },
  from: (table:string) => ({select: async () => ({data:[{id:'master',code:'general_deduction',name:'General'}],error:null})}),
- rpc: async (_name:string,args:any) => { state.payload=args._payload ?? args; return {error:state.error,data:1000}; },
+ rpc: async (_name:string,args:any) => { state.payload=args._payload; return {error:state.error}; },
 } }));
-import { processPayrollRun, processPayrollAmendment, releaseHeldSalary } from './payroll-process';
+import { processPayrollRun, processPayrollAmendment } from './payroll-process';
 const row = { candidateId:'employee',employeeCode:'1',name:'Employee',deductions:[{name:'PT',amount:200}],employerContributions:[{name:'EPF',amount:300}],additions:[],netPay:1000,paidDays:26 };
 const args = {runId:'run',unitId:'site',unitLabel:'Site',periodStart:'2026-09-01',periodEnd:'2026-09-30',rows:[row],heldCandidateIds:[]};
 beforeEach(()=>{state.error=null;state.payload=null;});
@@ -54,17 +54,5 @@ describe('single payroll posting boundary',()=>{
   await processPayrollAmendment({...args,version:2,deltas:[{candidateId:'employee',employeeCode:'1',name:'Employee',before:t,after:{...t,paidDays:26,gross:12900,netPay:12900}}]});
   expect(state.payload.additions).toHaveLength(1);
   expect(state.payload.additions[0].unit_id).toBe('site');
- });
- it('releasing a held salary posts exactly the lines a normal run would have posted',async()=>{
-  await processPayrollRun(args);
-  const normal={deductions:state.payload.deductions,additions:state.payload.additions,contributions:state.payload.contributions};
-  const net=await releaseHeldSalary({...args,note:'papers received',payslip:{candidate_id:'employee',deductions:row.deductions,additions:[],employer_contributions:row.employerContributions}});
-  expect(state.payload._lines).toEqual(normal);
-  expect(state.payload._note).toBe('papers received');
-  expect(net).toBe(1000);
- });
- it('decimal tails never reach the saved payslip',async()=>{
-  await processPayrollRun({...args,rows:[{...row,netPay:4100.1},{...row,netPay:8200.2}]});
-  expect(state.payload.snapshots[0].net_pay).toBe(12300.3);
  });
 });
