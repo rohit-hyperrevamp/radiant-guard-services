@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { openFileInViewer } from "@/components/FileViewer";
-import { INVOICE_PAYMENTS_QK, paymentStatus, useInvoicePayments, type InvoicePayment, type PaymentStatus } from "@/lib/invoice-payments";
+import { INVOICE_PAYMENTS_QK, overpaidBy, paymentStatus, useInvoicePayments, type InvoicePayment, type PaymentStatus } from "@/lib/invoice-payments";
 import { logActivity } from "@/lib/activity-log";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { notifyApprovers } from "@/lib/notifications";
@@ -115,6 +115,7 @@ function RecordPaymentDialog({ finalInvoiceId, arrearsInvoiceId, invoiceNo, due,
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState("");
   const covers = (Number(amount) || 0) + (Number(tds) || 0) >= due - 1;
+  const over = overpaidBy(due, Number(amount), Number(tds));
   const [closeShort, setCloseShort] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -122,6 +123,7 @@ function RecordPaymentDialog({ finalInvoiceId, arrearsInvoiceId, invoiceNo, due,
     if (!(Number(amount) > 0)) return toast.error("Enter the amount received");
     if (!file) return toast.error("Attach the payment proof (bank statement, UTR screenshot, cheque)");
     if (!covers && closeShort && !note.trim()) return toast.error("Write why it is closed on a short payment");
+    if (over && !note.trim()) return toast.error("More than the invoice: check the amount, or write why in the note");
     setBusy(true);
     const safe = file.name.replace(/[^\w.-]+/g, "_").slice(-80);
     const path = `payments/${finalInvoiceId ?? arrearsInvoiceId}/${Date.now()}-${safe}`;
@@ -169,7 +171,9 @@ function RecordPaymentDialog({ finalInvoiceId, arrearsInvoiceId, invoiceNo, due,
             </label>
             <input id="pay-proof" type="file" accept="application/pdf,image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </FormField>
-          {covers ? (
+          {over ? (
+            <div role="alert" className="rounded-lg bg-amber-500/10 p-2 text-sm text-amber-800 dark:text-amber-200">This is {money(over)} more than what is due ({money(due)}). Check the amount. If the client really paid more, write why in the note.</div>
+          ) : covers ? (
             <div className="flex items-center gap-2 rounded-lg bg-emerald-500/10 p-2 text-sm text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="h-4 w-4" /> This covers the invoice — it will show as Paid, complete.</div>
           ) : (
             <label className="flex items-start gap-2 rounded-lg bg-muted/50 p-2 text-sm">
@@ -177,7 +181,7 @@ function RecordPaymentDialog({ finalInvoiceId, arrearsInvoiceId, invoiceNo, due,
               <span>Client will not pay the rest — close this invoice as fully paid</span>
             </label>
           )}
-          <FormField label="Note" required={!covers && closeShort} htmlFor="pay-note"><Input id="pay-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" /></FormField>
+          <FormField label="Note" required={over > 0 || (!covers && closeShort)} htmlFor="pay-note"><Input id="pay-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" /></FormField>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>

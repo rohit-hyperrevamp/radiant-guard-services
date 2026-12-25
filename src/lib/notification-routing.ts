@@ -16,6 +16,10 @@ const REDIRECT_TYPES = new Set<string>([
   "attendance_pending_approval",
   "attendance_approved",
   "attendance_rejected",
+  // Hand-offs and reminders: straight to the sheet, or to the list when several sites are in one notice.
+  "attendance_submitted",
+  "payroll_pending",
+  "invoice_pending",
   "payroll_ready",
   "payroll_pending_approval",
   // Interviews: tap opens the interview / candidate straight away.
@@ -62,7 +66,7 @@ export function shouldRedirect(type: string | null | undefined): boolean {
   if (!type) return false;
   const t = type.toLowerCase();
   if (REDIRECT_TYPES.has(t)) return true;
-  if (t.startsWith("contract_expiry")) return true;
+  if (t.startsWith("contract_expiry") || t.startsWith("attendance_due")) return true;
   // Transport notices always open the exact trip / expense / request.
   if (t.startsWith("vehicles_") || t.startsWith("driver_trip") || t.startsWith("driver_expense") || t.startsWith("driver_fastag")) return true;
   if (t === "client_query" || t === "new_site" || t.startsWith("task:") || t.startsWith("own_")) return true;
