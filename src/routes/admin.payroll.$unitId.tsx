@@ -82,6 +82,7 @@ import {
   diffLines,
 
   type AmendmentDelta,
+  releaseHeldSalary,
 } from "@/lib/payroll-process";
 import { fetchPreviousAttendanceVersion, fetchLiveSnapshot, liveSnapshotFrom, diffAttendance } from "@/lib/attendance-versions";
 import { isStatutoryOnlyChange } from "@/lib/payroll-statutory-correction";
@@ -425,7 +426,8 @@ function PayrollUnitPage() {
       const { data, error } = await supabase
         .from("payroll_processing_holds" as never)
         .select("candidate_id")
-        .eq("payroll_run_id", run!.id);
+        .eq("payroll_run_id", run!.id)
+        .eq("status", "on_hold");
       if (error) throw error;
       return ((data ?? []) as unknown as { candidate_id: string }[]).map((h) => h.candidate_id);
     },
@@ -686,6 +688,22 @@ function PayrollUnitPage() {
     queryKey: snapshotsQK,
     enabled: !!run?.id,
     queryFn: () => fetchRunSnapshots(run!.id),
+  });
+  const [releaseId, setReleaseId] = useState<string | null>(null);
+  const [releaseNote, setReleaseNote] = useState("");
+  const releaseSlip = snapshots.filter((s) => s.candidate_id === releaseId).sort((a, b) => b.version - a.version)[0];
+  const releaseHold = useMutation({
+    mutationFn: () => releaseHeldSalary({
+      runId: run!.id, unitId, unitLabel: unit?.name ?? "", periodStart: start, periodEnd: end, note: releaseNote.trim(), payslip: releaseSlip!,
+    }),
+    onSuccess: (net) => {
+      toast.success(`Salary released: ${fmtINR(net)}. Next: make the payment file in Payroll › Bank file.`);
+      setReleaseId(null);
+      setReleaseNote("");
+      for (const key of [holdsQK, snapshotsQK, ["compliance-month-ledger"], ["admin", "employer-contributions"], ["admin", "deductions"], ["admin", "additions"], ["payroll-bank-file"]])
+        void queryClient.invalidateQueries({ queryKey: key });
+    },
+    onError: (e: unknown) => toast.error(asError(e, "The salary was not released").message, { duration: 12000 }),
   });
   const lastSnapshotVersion = snapshots.reduce((m, s) => Math.max(m, Number(s.version) || 0), 0);
   const amendmentPending = amendmentStatus === "approved" && sheetVersion > lastSnapshotVersion;
@@ -1704,6 +1722,24 @@ function PayrollUnitPage() {
       </Dialog>
 
 
+      <Dialog open={!!releaseId} onOpenChange={(o) => { if (!o) setReleaseId(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Release held salary</DialogTitle>
+            <DialogDescription>
+              {releaseSlip ? `${releaseSlip.full_name} · ${fmtINR(Number(releaseSlip.net_pay) || 0)}. It will then be ready to pay in Payroll › Bank file.` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea aria-label="Reason for releasing" value={releaseNote} onChange={(e) => setReleaseNote(e.target.value)} placeholder="Why is it released? (required)" rows={2} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReleaseId(null)}>Cancel</Button>
+            <Button onClick={() => releaseHold.mutate()} disabled={releaseHold.isPending || !releaseNote.trim() || !releaseSlip}>
+              {releaseHold.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Release salary
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={processOpen} onOpenChange={setProcessOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -1836,7 +1872,13 @@ function PayrollUnitPage() {
                     <td className="px-3 py-3">
                       {isProcessed ? (
                         holdDraft.has(r.id) ? (
-                          <PauseCircle className="h-4 w-4 text-amber-600" aria-label="On hold" />
+                          canProcess ? (
+                            <Button size="sm" variant="outline" className="h-8 gap-1.5 text-amber-700 dark:text-amber-300" onClick={() => setReleaseId(r.id)} aria-label={`Release the held salary of ${r.name}`}>
+                              <PauseCircle className="h-4 w-4" /> Release
+                            </Button>
+                          ) : (
+                            <PauseCircle className="h-4 w-4 text-amber-600" aria-label="On hold" />
+                          )
                         ) : (
                           <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-label="Paid" />
                         )

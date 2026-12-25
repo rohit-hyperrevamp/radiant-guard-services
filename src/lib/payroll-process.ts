@@ -216,33 +216,15 @@ async function savePosting(payload: Record<string, unknown>): Promise<void> {
   if (error) throw asError(error, "Payroll was not saved. No partial-save fallback was attempted");
 }
 
-export async function processPayrollRun(args: {
-  runId: string;
-  unitId: string;
-  unitLabel: string;
-  periodStart: string;
-  periodEnd: string;
-  rows: ProcessableRow[];
-  heldCandidateIds: string[];
-  holdReason?: string;
-  version?: number;
-  /** Caller check that must pass before saving (runs alongside the type reads). */
-  preflight?: Promise<unknown>;
-}): Promise<ProcessResult> {
-  const { runId, unitId, unitLabel, periodStart, periodEnd, rows } = args;
-  const lineKeys = new Set<string>();
-  for (const row of rows) {
-    if (row.calculationIssues?.some((i) => i.blocking)) throw new Error("Resolve saved contract exceptions before posting payroll");
-    if (row.payrollLineKey && lineKeys.has(row.payrollLineKey)) throw new Error("Duplicate payroll duty line; no payroll was posted");
-    if (row.payrollLineKey) lineKeys.add(row.payrollLineKey);
-  }
-  const held = new Set(args.heldCandidateIds);
-  const payable = rows.filter((r) => !held.has(r.candidateId));
+type PostingRun = { runId: string; unitId: string; unitLabel: string; periodStart: string; periodEnd: string };
 
-  const { uid, deductionTypes, additionTypes } = await loadPostingContext(args.preflight);
-  if (deductionTypes.length === 0) throw new Error("No deduction types configured");
-  if (additionTypes.length === 0) throw new Error("No addition types configured");
-
+/** The ledger lines a payslip posts: used when processing, and when a held salary is released later. */
+export function postingLines(
+  { runId, unitId, unitLabel, periodStart, periodEnd }: PostingRun,
+  payable: Pick<ProcessableRow, "candidateId" | "deductions" | "additions" | "employerContributions">[],
+  deductionTypes: PayrollType[],
+  additionTypes: PayrollType[],
+) {
   const ref = `payroll_run:${runId}`;
   const periodLabel = `${unitLabel} · ${periodStart} → ${periodEnd}`;
 
@@ -313,6 +295,38 @@ export async function processPayrollRun(args: {
     }
   }
 
+  return { deductionRows, additionRows, employerRows };
+}
+
+export async function processPayrollRun(args: {
+  runId: string;
+  unitId: string;
+  unitLabel: string;
+  periodStart: string;
+  periodEnd: string;
+  rows: ProcessableRow[];
+  heldCandidateIds: string[];
+  holdReason?: string;
+  version?: number;
+  /** Caller check that must pass before saving (runs alongside the type reads). */
+  preflight?: Promise<unknown>;
+}): Promise<ProcessResult> {
+  const { runId, unitId, unitLabel, periodStart, periodEnd, rows } = args;
+  const lineKeys = new Set<string>();
+  for (const row of rows) {
+    if (row.calculationIssues?.some((i) => i.blocking)) throw new Error("Resolve saved contract exceptions before posting payroll");
+    if (row.payrollLineKey && lineKeys.has(row.payrollLineKey)) throw new Error("Duplicate payroll duty line; no payroll was posted");
+    if (row.payrollLineKey) lineKeys.add(row.payrollLineKey);
+  }
+  const held = new Set(args.heldCandidateIds);
+  const payable = rows.filter((r) => !held.has(r.candidateId));
+
+  const { uid, deductionTypes, additionTypes } = await loadPostingContext(args.preflight);
+  if (deductionTypes.length === 0) throw new Error("No deduction types configured");
+  if (additionTypes.length === 0) throw new Error("No addition types configured");
+
+  const { deductionRows, additionRows, employerRows } = postingLines(args, payable, deductionTypes, additionTypes);
+
   const holdRows = Array.from(new Map(rows.map((r) => [r.candidateId, r])).values())
     .filter((r) => held.has(r.candidateId))
     .map((r) => ({
@@ -362,6 +376,30 @@ export async function processPayrollRun(args: {
     additionRows: additionRows.length,
     netTotal: Math.round(payable.reduce((s, r) => s + (Number(r.netPay) || 0), 0) * 100) / 100,
   };
+}
+
+/** Pay a held salary: posts the saved payslip's lines and lets the Bank file pay it. Returns the net pay. */
+export async function releaseHeldSalary(args: PostingRun & {
+  note: string;
+  payslip: { candidate_id: string; deductions: ProcessLine[]; additions: ProcessLine[]; employer_contributions: ProcessLine[] };
+}): Promise<number> {
+  const { deductionTypes, additionTypes } = await loadPostingContext();
+  if (!deductionTypes.length || !additionTypes.length) throw new Error("Deduction/addition types not configured");
+  const p = args.payslip;
+  const lines = postingLines(
+    args,
+    [{ candidateId: p.candidate_id, deductions: p.deductions ?? [], additions: p.additions ?? [], employerContributions: p.employer_contributions ?? [] }],
+    deductionTypes,
+    additionTypes,
+  );
+  const { data, error } = await supabase.rpc("payroll_release_hold" as never, {
+    _run: args.runId,
+    _candidate: p.candidate_id,
+    _note: args.note,
+    _lines: { deductions: lines.deductionRows, additions: lines.additionRows, contributions: lines.employerRows },
+  } as never);
+  if (error) throw asError(error, "The salary was not released");
+  return Number(data) || 0;
 }
 
 // ---------------------------------------------------------------------------
