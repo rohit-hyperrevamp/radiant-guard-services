@@ -292,6 +292,15 @@ export const DUTY_WORDS = {
     en: "Could not save the presence check. Try again.",
     hi: "मौजूदगी सेव नहीं हो पाई। फिर से कोशिश करें।",
   },
+
+  // ---- My attendance: days to check ----
+  daysToCheck: { en: "Days to check", hi: "इन दिनों की हाज़िरी जाँचें" },
+  daysToCheckHelp: {
+    en: "Ask your field officer about these days now, before the month closes.",
+    hi: "महीना बंद होने से पहले, अपने फ़ील्ड ऑफ़िसर से इन दिनों के बारे में पूछें।",
+  },
+  dayNotEnded: { en: "Duty was not ended", hi: "ड्यूटी खत्म नहीं की गई" },
+  dayNotCounted: { en: "You did duty, but it is not marked present", hi: "आपने ड्यूटी की, पर हाज़िरी नहीं लगी" },
 } as const satisfies Record<string, Words>;
 
 export type DutyKey = keyof typeof DUTY_WORDS;

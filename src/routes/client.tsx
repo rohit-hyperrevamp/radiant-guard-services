@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { pickKey, queryNote } from "@/lib/client-query-note";
+import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   QueryClient,
@@ -552,6 +553,17 @@ function SheetPage({
     queryFn: () => open(clientAttendance({ data: { unitId, start, end } })),
   });
   const gate = useGate(q, onSignedOut);
+  // Days the client tapped as wrong. A changed sheet starts clean: the taps belonged to the old one.
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const print = q.data?.fingerprint;
+  useEffect(() => setPicked(new Set()), [print]);
+  const toggle = (row: number, date: string) =>
+    setPicked((old) => {
+      const next = new Set(old);
+      const key = pickKey(row, date);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   if (gate || !q.data) return gate;
   const sheet = q.data;
   const tiles = [
@@ -579,9 +591,10 @@ function SheetPage({
           </div>
         ))}
       </dl>
-      <ReviewBox sheet={sheet} unitId={unitId} />
+      <ReviewBox sheet={sheet} unitId={unitId} picked={picked} onClear={() => setPicked(new Set())} />
       <section className="mt-4 rounded-[22px] bg-card p-4 sm:p-5">
         <h2 className="text-lg font-medium text-foreground">Day by day</h2>
+        <p className="mt-1 text-[13px] text-foreground">Something wrong? Tap that day to ask Radiant about it.</p>
         <p className="mt-1 text-[13px] text-muted-foreground">
           {sheet.codes
             .filter((c) => c.code)
@@ -591,10 +604,10 @@ function SheetPage({
         </p>
         <ul className="mt-2 divide-y divide-border lg:hidden">
           {sheet.rows.map((r, i) => (
-            <GuardCard key={i} row={r} dates={sheet.dates} />
+            <GuardCard key={i} row={r} dates={sheet.dates} picked={(d) => picked.has(pickKey(i, d))} onPick={(d) => toggle(i, d)} />
           ))}
         </ul>
-        <MusterTable sheet={sheet} />
+        <MusterTable sheet={sheet} picked={picked} onPick={toggle} />
         <p className="mt-3 text-[13px] text-muted-foreground">
           Totals count the marks shown here. Your invoice follows your contract, which can count
           weekly offs and extra duties differently.
@@ -609,7 +622,7 @@ const roleText = (r: ClientSheetRow) =>
     .filter(Boolean)
     .join(" · ");
 
-function GuardCard({ row, dates }: { row: ClientSheetRow; dates: string[] }) {
+function GuardCard({ row, dates, picked, onPick }: { row: ClientSheetRow; dates: string[]; picked: (date: string) => boolean; onPick: (date: string) => void }) {
   return (
     <li>
       <details className="group py-3">
@@ -638,11 +651,14 @@ function GuardCard({ row, dates }: { row: ClientSheetRow; dates: string[] }) {
         </p>
         <ol className="mt-2 grid grid-cols-7 gap-1.5">
           {dates.map((d, i) => (
-            <li
-              key={d}
-              aria-label={`${clientDate(d)}: ${row.marks[i] || "no mark"}${row.extra[i] ? `, ${row.extra[i]} extra` : ""}`}
-              className="rounded-xl bg-secondary/60 py-1.5 text-center"
-            >
+            <li key={d} className="flex">
+              <button
+                type="button"
+                aria-pressed={picked(d)}
+                aria-label={`${clientDate(d)}: ${row.marks[i] || "no mark"}${row.extra[i] ? `, ${row.extra[i]} extra` : ""}`}
+                onClick={() => onPick(d)}
+                className={cn("min-h-11 w-full rounded-xl bg-secondary/60 py-1.5 text-center", picked(d) && "bg-amber-500/20 ring-2 ring-amber-500")}
+              >
               <span className="block text-[11px] tabular-nums text-muted-foreground">
                 {Number(d.slice(8))}
               </span>
@@ -652,6 +668,7 @@ function GuardCard({ row, dates }: { row: ClientSheetRow; dates: string[] }) {
               {row.extra[i] > 0 && (
                 <span className="block text-[11px] font-medium text-accent">+{row.extra[i]}</span>
               )}
+              </button>
             </li>
           ))}
         </ol>
@@ -660,7 +677,7 @@ function GuardCard({ row, dates }: { row: ClientSheetRow; dates: string[] }) {
   );
 }
 
-function MusterTable({ sheet }: { sheet: ClientSheet }) {
+function MusterTable({ sheet, picked, onPick }: { sheet: ClientSheet; picked: ReadonlySet<string>; onPick: (row: number, date: string) => void }) {
   const cell = "border-b border-border px-1.5 py-2 text-center tabular-nums";
   const total = (t: ClientSheetRow["totals"]) => [
     t.present,
@@ -702,11 +719,19 @@ function MusterTable({ sheet }: { sheet: ClientSheet }) {
                 </span>
               </th>
               {r.marks.map((m, i) => (
-                <td key={i} className={cell}>
-                  {m || (r.extra[i] ? "" : "–")}
-                  {r.extra[i] > 0 && (
-                    <span className="block font-medium text-accent">+{r.extra[i]}</span>
-                  )}
+                <td key={i} className={cn(cell, "p-0")}>
+                  <button
+                    type="button"
+                    aria-pressed={picked.has(pickKey(n, sheet.dates[i]))}
+                    aria-label={`${r.name}, ${clientDate(sheet.dates[i])}: ${m || "no mark"}`}
+                    onClick={() => onPick(n, sheet.dates[i])}
+                    className={cn("min-h-9 w-full rounded-lg px-1 hover:bg-secondary", picked.has(pickKey(n, sheet.dates[i])) && "bg-amber-500/20 ring-2 ring-inset ring-amber-500")}
+                  >
+                    {m || (r.extra[i] ? "" : "–")}
+                    {r.extra[i] > 0 && (
+                      <span className="block font-medium text-accent">+{r.extra[i]}</span>
+                    )}
+                  </button>
                 </td>
               ))}
               {total(r.totals).map((v, i) => (
@@ -733,10 +758,13 @@ function MusterTable({ sheet }: { sheet: ClientSheet }) {
   );
 }
 
-function ReviewBox({ sheet, unitId }: { sheet: ClientSheet; unitId: string }) {
+function ReviewBox({ sheet, unitId, picked, onClear }: { sheet: ClientSheet; unitId: string; picked: ReadonlySet<string>; onClear: () => void }) {
   const qc = useQueryClient();
-  const [asking, setAsking] = useState(false);
+  const [wantsToAsk, setAsking] = useState(false);
+  const asking = wantsToAsk || picked.size > 0;
   const [note, setNote] = useState("");
+  const full = queryNote(sheet.rows, sheet.dates, picked, note);
+  const fits = full.length >= 3 && full.length <= CLIENT_NOTE_MAX;
   const send = useMutation({
     mutationFn: (status: "approved" | "query") =>
       open(
@@ -746,13 +774,14 @@ function ReviewBox({ sheet, unitId }: { sheet: ClientSheet; unitId: string }) {
             start: sheet.start,
             end: sheet.end,
             status,
-            note: status === "query" ? note.trim() : "",
+            note: status === "query" ? full : "",
             fingerprint: sheet.fingerprint,
           },
         }),
       ),
     onSuccess: () => {
       setAsking(false);
+      onClear();
       setNote("");
     },
     // Also after a refusal: the sheet may have changed, so show the present one.
@@ -782,15 +811,20 @@ function ReviewBox({ sheet, unitId }: { sheet: ClientSheet; unitId: string }) {
           className="mt-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (note.trim().length >= 3) send.mutate("query");
+            if (fits) send.mutate("query");
           }}
         >
+          {picked.size > 0 && (
+            <p className="mb-3 whitespace-pre-line break-words rounded-xl bg-amber-500/10 px-3 py-2 text-[13px] text-foreground">
+              {queryNote(sheet.rows, sheet.dates, picked, "")}
+            </p>
+          )}
           <label className="block text-[13px] font-medium text-foreground" htmlFor="client-note">
-            What should we check?
+            {picked.size > 0 ? "What is wrong? (you can leave this empty)" : "What should we check?"}
           </label>
           <Textarea
             id="client-note"
-            autoFocus
+            autoFocus={wantsToAsk}
             rows={3}
             maxLength={CLIENT_NOTE_MAX}
             value={note}
@@ -798,15 +832,21 @@ function ReviewBox({ sheet, unitId }: { sheet: ClientSheet; unitId: string }) {
             placeholder="For example: the guard on the 5th was absent"
             className="mt-2 text-[16px]"
           />
+          {full.length > CLIENT_NOTE_MAX && (
+            <p className="mt-2 text-[13px] text-destructive">Too many days for one query. Send some of them first.</p>
+          )}
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button type="submit" disabled={note.trim().length < 3 || send.isPending}>
+            <Button type="submit" disabled={!fits || send.isPending}>
               {send.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Send query
             </Button>
             <Button
               type="button"
               variant="outline"
-              onClick={() => setAsking(false)}
+              onClick={() => {
+                setAsking(false);
+                onClear();
+              }}
               disabled={send.isPending}
             >
               Cancel

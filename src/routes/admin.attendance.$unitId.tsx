@@ -1,3 +1,4 @@
+import { undoPlan, undoStillFits, type UndoStep } from "@/lib/attendance-undo";
 import { searchCandidates } from "@/lib/employee-search";
 import { useSettled } from "@/lib/use-register-rows";
 import { formatDate } from "@/lib/format";
@@ -3284,6 +3285,37 @@ function MusterRollPage() {
     return mm ? `${hh}h ${mm}m` : `${hh}h`;
   };
 
+  // Undo of the last marking: saved through the same writer, so locks and limits still apply. The ref always
+  // holds the page's present state, so a day changed since then is never overwritten.
+  const undoRef = useRef<(steps: UndoStep[]) => Promise<void>>(async () => undefined);
+  undoRef.current = async (steps) => {
+    if (blockedByUpload()) return;
+    if (!undoStillFits(steps, (key, date) => entryMap.get(`${key}|${date}`))) {
+      toast.error("These days were changed again, so nothing was undone.");
+      return;
+    }
+    const byLine = new Map<string, UndoStep[]>();
+    for (const s of steps) byLine.set(s.rowKey, [...(byLine.get(s.rowKey) ?? []), s]);
+    const touched: string[] = [];
+    try {
+      const writes: PreparedEntryWrite[] = [];
+      for (const [key, list] of byLine) {
+        const row = findRow(key);
+        if (!row) throw new Error("This person is no longer on the sheet, so nothing was undone.");
+        const write = prepareEntryWrite(row.candidateId, row.designationId, list.map((s) => ({ entry_date: s.date, ...s.before })), { variant: row.variant });
+        if (!write) continue;
+        writes.push(write);
+        touched.push(row.candidateId);
+      }
+      const { saved } = await saveEntryWrites(writes);
+      await applySavedEntries(saved, touched);
+      toast.success("Undone");
+    } catch (e) {
+      refreshEntriesForCandidates(touched);
+      toast.error(saveErrorMessage(e));
+    }
+  };
+
   const applyCodeToCells = async (
     cells: string[],
     code: string,
@@ -3296,6 +3328,7 @@ function MusterRollPage() {
       let blocked = 0;
       // Every line's cells are prepared first and saved in ONE upsert.
       const writes: PreparedEntryWrite[] = [];
+      const marks: Array<{ rowKey: string; date: string; before: EntryRow | undefined; asked: { code: string; ot_hours: number } }> = [];
       for (const [rowKey, dates] of grouped) {
         const row = findRow(rowKey);
         if (!row) continue;
@@ -3316,9 +3349,16 @@ function MusterRollPage() {
         if (write) {
           writes.push(write);
           touched.push(row.candidateId);
+          for (const c of write.capped)
+            marks.push({ rowKey: row.key, date: c.entry_date, before: entryMap.get(`${row.key}|${c.entry_date}`), asked: { code: c.code, ot_hours: c.ot_hours } });
         }
       }
       const { count: applied, saved } = await saveEntryWrites(writes);
+      const savedAt = new Map(saved.map((e) => [`${entryRowKey(e)}|${e.entry_date}`, e]));
+      const steps = undoPlan(
+        marks.map((m) => ({ ...m, saved: savedAt.get(`${m.rowKey}|${m.date}`) })),
+        writes.reduce((n, w) => n + w.convertedDays, 0),
+      );
       if (blocked > 0) {
         toast.error("Reliever lines are Extra Duty only — mark ED hours on the ED row instead");
       }
@@ -3329,7 +3369,10 @@ function MusterRollPage() {
       if (!preserveMobileSelection) setMobileSelectedRows(new Set());
       setSelAnchor(null);
       if (applied > 0) {
-        toast.success(`Applied ${code || "Clear"} to ${applied} cell${applied > 1 ? "s" : ""}`);
+        toast.success(
+          `Applied ${code || "Clear"} to ${applied} cell${applied > 1 ? "s" : ""}`,
+          steps ? { duration: 10_000, action: { label: "Undo", onClick: () => void undoRef.current(steps) } } : undefined,
+        );
       }
     } catch (e) {
       // The write may still have reached the database (e.g. a read-back
