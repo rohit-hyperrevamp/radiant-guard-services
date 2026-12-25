@@ -2,6 +2,7 @@ import * as React from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useFieldControl } from "@/components/ui/field-context";
 import {
   Command,
   CommandEmpty,
@@ -51,6 +52,7 @@ export function SearchSelect({
   id?: string;
   ariaLabel?: string;
 }) {
+  const field = useFieldControl({ id });
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
 
@@ -69,6 +71,7 @@ export function SearchSelect({
       <PopoverTrigger asChild>
         <Button
           id={id}
+          {...field}
           type="button"
           variant="outline"
           role="combobox"
@@ -76,7 +79,7 @@ export function SearchSelect({
           aria-label={ariaLabel}
           disabled={disabled}
           className={cn(
-            "h-10 w-full justify-between rounded-md border-input bg-background px-3 font-normal",
+            "h-10 w-full justify-between rounded-md border-input bg-background px-3 font-normal aria-invalid:border-destructive",
             selected?.highlight && "border-teal-500/60 bg-teal-50 text-teal-900 dark:bg-teal-500/15 dark:text-teal-100",
             className,
           )}

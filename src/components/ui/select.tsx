@@ -6,6 +6,7 @@ import { Check, ChevronDown, ChevronUp, Search } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { useDialogDirty, useDialogPortalContainer } from "@/components/ui/dialog";
+import { FieldControlContext, useFieldControl } from "@/components/ui/field-context";
 import { Input } from "@/components/ui/input";
 import { buildSearchHay, compileSearch, searchScore, searchTokens } from "@/lib/search-match";
 import { ScrollingText } from "@/components/ScrollingText";
@@ -73,22 +74,26 @@ const SelectValue = SelectPrimitive.Value;
 const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
->(({ className, children, ...props }, ref) => (
+>(({ className, children, ...props }, ref) => {
+  const field = useFieldControl(props);
+  return (
   <SelectPrimitive.Trigger
     data-slot="select-trigger"
     ref={ref}
     className={cn(
-      "flex h-10 w-full min-w-0 items-center justify-between gap-2 whitespace-nowrap rounded-full border border-border/80 bg-card px-3 py-1.5 text-base md:text-sm shadow-none transition-[border-color,box-shadow,background-color] duration-150 hover:border-accent/50 data-[placeholder]:text-muted-foreground focus:border-accent focus:bg-card focus:outline-none focus:ring-4 focus:ring-accent/10 disabled:cursor-not-allowed disabled:bg-muted/45 disabled:opacity-60 [&>span]:min-w-0 [&>span:first-child]:flex-1 [&>span:first-child]:overflow-hidden [&>span:first-child]:text-ellipsis [&>span:first-child]:text-left",
+      "flex h-10 w-full min-w-0 items-center justify-between gap-2 whitespace-nowrap rounded-full border border-border/80 bg-card px-3 py-1.5 text-base md:text-sm shadow-none transition-[border-color,box-shadow,background-color] duration-150 hover:border-accent/50 data-[placeholder]:text-muted-foreground focus:border-accent focus:bg-card focus:outline-none focus:ring-4 focus:ring-accent/10 aria-invalid:border-destructive disabled:cursor-not-allowed disabled:bg-muted/45 disabled:opacity-60 [&>span]:min-w-0 [&>span:first-child]:flex-1 [&>span:first-child]:overflow-hidden [&>span:first-child]:text-ellipsis [&>span:first-child]:text-left",
       className,
     )}
     {...props}
+    {...field}
   >
     {children}
     <SelectPrimitive.Icon asChild>
       <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
     </SelectPrimitive.Icon>
   </SelectPrimitive.Trigger>
-));
+  );
+});
 SelectTrigger.displayName = SelectPrimitive.Trigger.displayName;
 
 const SelectScrollUpButton = React.forwardRef<
@@ -163,6 +168,7 @@ const SelectContent = React.forwardRef<
           }
         }}
       >
+        <FieldControlContext.Provider value={null}>
         {showSearch && search && (
           <div className="shrink-0 border-b border-border/60 p-2">
             <div className="relative">
@@ -203,6 +209,7 @@ const SelectContent = React.forwardRef<
           {showSearch && !hasMatches && <p style={{ order: 100000 }} className="px-3 py-4 text-center text-sm text-muted-foreground" role="status">No matches.</p>}
         </SelectPrimitive.Viewport>
         <SelectScrollDownButton />
+        </FieldControlContext.Provider>
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   );
