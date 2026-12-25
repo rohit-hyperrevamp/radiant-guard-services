@@ -4,7 +4,7 @@ import { evaluateExpression, validateExpression } from "@/lib/formula-engine";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { TrendingUp, Download, Edit2, Plus, Search, Trash2, ChevronLeft, ChevronsUpDown, Check } from "lucide-react";
+import { TrendingUp, Download, Edit2, Plus, Trash2, ChevronLeft, ChevronsUpDown, Check } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages, fetchInChunks } from "@/lib/supabase-batch";
@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { PayrollTabs } from "@/components/PayrollTabs";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Switch } from "@/components/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -125,6 +126,14 @@ function useEmployees() {
   });
 }
 
+const STATUS_TABS = [
+  { key: "all", label: "All" },
+  { key: "active", label: "Active" },
+  { key: "paused", label: "Paused" },
+  { key: "completed", label: "Completed" },
+  { key: "cancelled", label: "Cancelled" },
+] as const;
+
 function AdditionList() {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -208,6 +217,9 @@ function AdditionList() {
 
   const pg = usePagination(filtered);
 
+  const countOf = (key: "all" | Status) =>
+    key === "all" ? items.length : items.filter((i) => i.status === key).length;
+
   return (
     <div>
       <PageHeader
@@ -215,26 +227,54 @@ function AdditionList() {
         title="Additions"
         description="Record and track employee additions (bonus, incentives, allowances, reimbursements) applied to payroll."
         crumbs={[{ label: "Payroll", to: "/admin/payroll" }, { label: "Additions" }]}
+        actions={
+          <>
+            <Button variant="outline" disabled={filtered.length === 0} className="rounded-full"
+              onClick={() => downloadCsv(
+                "additions",
+                filtered.map((i) => ({
+                  employee: empMap.get(i.candidate_id)?.full_name ?? "",
+                  employee_code: empMap.get(i.candidate_id)?.employee_code ?? "",
+                  type: typeMap.get(i.addition_type_id)?.name ?? "",
+                  date: i.addition_date,
+                  name: i.addition_name,
+                  calc: i.calculation_type,
+                  amount: i.amount,
+                  installments: i.installments,
+                  status: i.status,
+                })),
+                [
+                  { key: "employee", header: "Employee" },
+                  { key: "employee_code", header: "Emp Code" },
+                  { key: "type", header: "Type" },
+                  { key: "date", header: "Date" },
+                  { key: "name", header: "Addition Name" },
+                  { key: "calc", header: "Calc Type" },
+                  { key: "amount", header: "Amount" },
+                  { key: "installments", header: "Installments" },
+                  { key: "status", header: "Status" },
+                ],
+              )}
+            ><Download className="mr-1.5 h-4 w-4" /> Export</Button>
+            <Button onClick={() => navigate({ to: "/admin/additions", search: { mode: "create" } })} className="rounded-full">
+              <Plus className="mr-1.5 h-4 w-4" /> Add Addition
+            </Button>
+          </>
+        }
         kpis={
           <>
             <PageStat
               label="All additions"
-              value={items.length.toLocaleString("en-IN")}
+              value={countOf("all").toLocaleString("en-IN")}
               active={statusFilter === "all"}
               onClick={() => setStatusFilter("all")}
             />
-            {(
-              [
-                { key: "active", label: "Active" },
-                { key: "paused", label: "Paused" },
-                { key: "completed", label: "Completed" },
-                { key: "cancelled", label: "Cancelled" },
-              ] as const
-            ).map((p) => (
+            {/* Four tiles at most; Cancelled is the last tab below. */}
+            {STATUS_TABS.slice(1, 4).map((p) => (
               <PageStat
                 key={p.key}
                 label={p.label}
-                value={items.filter((i) => i.status === p.key).length.toLocaleString("en-IN")}
+                value={countOf(p.key).toLocaleString("en-IN")}
                 active={statusFilter === p.key}
                 onClick={() => setStatusFilter(statusFilter === p.key ? "all" : p.key)}
               />
@@ -243,74 +283,32 @@ function AdditionList() {
         }
       />
 
-      <div className="mobile-directory-toolbar mobile-glass-surface mb-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-card/70 p-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search employee, type, name…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
-          </div>
-          <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
-            <SelectTrigger className="h-10 w-40 rounded-lg"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="paused">Paused</SelectItem>
-              <SelectItem value="completed">Completed</SelectItem>
-              <SelectItem value="cancelled">Cancelled</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex gap-2">
-          <Button onClick={() => navigate({ to: "/admin/additions", search: { mode: "create" } })} className="h-10 rounded-lg">
-            <Plus className="mr-1.5 h-4 w-4" /> Add Addition
-          </Button>
-          <Button variant="outline" disabled={filtered.length === 0} className="h-10 rounded-lg"
-            onClick={() => downloadCsv(
-              "additions",
-              filtered.map((i) => ({
-                employee: empMap.get(i.candidate_id)?.full_name ?? "",
-                employee_code: empMap.get(i.candidate_id)?.employee_code ?? "",
-                type: typeMap.get(i.addition_type_id)?.name ?? "",
-                date: i.addition_date,
-                name: i.addition_name,
-                calc: i.calculation_type,
-                amount: i.amount,
-                installments: i.installments,
-                status: i.status,
-              })),
-              [
-                { key: "employee", header: "Employee" },
-                { key: "employee_code", header: "Emp Code" },
-                { key: "type", header: "Type" },
-                { key: "date", header: "Date" },
-                { key: "name", header: "Addition Name" },
-                { key: "calc", header: "Calc Type" },
-                { key: "amount", header: "Amount" },
-                { key: "installments", header: "Installments" },
-                { key: "status", header: "Status" },
-              ],
-            )}
-          ><Download className="mr-1.5 h-4 w-4" /> Export</Button>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="border-b border-border bg-accent/10 px-5 py-2.5 text-xs">
-          <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">{filtered.length}</span>
-          <span className="ml-2 uppercase tracking-[0.14em] text-muted-foreground">Total {filtered.length === 1 ? "row" : "rows"}</span>
-        </div>
+      <RegisterCard
+        title="Additions register"
+        subtitle="Bonus, incentives, allowances and reimbursements, newest first"
+        tabs={
+          <RegisterTabs
+            label="Addition status"
+            value={statusFilter}
+            onChange={(v) => setStatusFilter(v as typeof statusFilter)}
+            items={STATUS_TABS.map((t) => ({ value: t.key, label: t.label, count: countOf(t.key) }))}
+          />
+        }
+        search={<RegisterSearch value={q} onChange={setQ} placeholder="Search employee, type, name…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "addition" : "additions"}`}
+      >
         <div className="overflow-x-clip">
           <table className="ios-table w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            <thead className="border-b border-border text-left text-[12px] font-medium text-muted-foreground">
               <tr>
-                <th className="px-5 py-3">Employee</th>
-                <th className="px-5 py-3">Type</th>
-                <th className="px-5 py-3">Date</th>
-                <th className="px-5 py-3">Addition Name</th>
-                <th className="px-5 py-3 text-right">Amount</th>
-                <th className="px-5 py-3 text-right">Inst.</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
+                <th className="px-5 py-3.5 font-medium">Employee</th>
+                <th className="px-5 py-3.5 font-medium">Type</th>
+                <th className="px-5 py-3.5 font-medium">Date</th>
+                <th className="px-5 py-3.5 font-medium">Addition Name</th>
+                <th className="px-5 py-3.5 text-right font-medium">Amount</th>
+                <th className="px-5 py-3.5 text-right font-medium">Inst.</th>
+                <th className="px-5 py-3.5 font-medium">Status</th>
+                <th className="px-5 py-3.5 text-right font-medium" data-col="actions">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -318,17 +316,16 @@ function AdditionList() {
                 const emp = empMap.get(i.candidate_id);
                 const type = typeMap.get(i.addition_type_id);
                 return (
-                  <tr key={i.id} className="hover:bg-secondary/30">
-                    <td className="px-5 py-3">
-                      <div className="font-medium">{emp?.full_name ?? "—"}</div>
-                      <div className="font-mono text-[11px] text-muted-foreground">{emp?.employee_code}</div>
+                  <tr key={i.id} className="hover:bg-secondary/70">
+                    <td data-label="Employee" className="px-5 py-3">
+                      <RegisterNameCell name={emp?.full_name ?? "—"} secondary={emp?.employee_code} />
                     </td>
-                    <td className="px-5 py-3"><span className="inline-flex items-center gap-1.5"><TrendingUp className="h-3.5 w-3.5 text-muted-foreground" />{type?.name ?? "—"}</span></td>
-                    <td className="px-5 py-3 text-muted-foreground">{i.addition_date}</td>
-                    <td className="px-5 py-3">{i.addition_name}</td>
-                    <td className="px-5 py-3 text-right tabular-nums">{fmtINR(Number(i.amount))}</td>
-                    <td className="px-5 py-3 text-right tabular-nums">{i.installments}</td>
-                    <td className="px-5 py-3">
+                    <td data-label="Type" className="px-5 py-3"><span className="inline-flex items-center gap-1.5"><TrendingUp className="h-3.5 w-3.5 text-muted-foreground" />{type?.name ?? "—"}</span></td>
+                    <td data-label="Date" className="px-5 py-3 text-muted-foreground">{i.addition_date}</td>
+                    <td data-label="Addition name" className="px-5 py-3">{i.addition_name}</td>
+                    <td data-label="Amount" className="px-5 py-3 text-right tabular-nums">{fmtINR(Number(i.amount))}</td>
+                    <td data-label="Installments" className="px-5 py-3 text-right tabular-nums">{i.installments}</td>
+                    <td data-label="Status" className="px-5 py-3">
                       <span className={
                         i.status === "active" ? "rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300"
                         : i.status === "paused" ? "rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300"
@@ -336,13 +333,15 @@ function AdditionList() {
                         : "rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground"
                       }>{i.status}</span>
                     </td>
-                    <td className="px-5 py-3 text-right">
-                      <div className="inline-flex gap-1">
+                    <td data-label="Actions" className="px-5 py-3 text-right" data-col="actions">
+                      <div className="inline-flex items-center gap-1">
                         <RecordViewButton record={i} title="Addition details" />
-                        <Link to="/admin/additions" search={{ mode: "edit", id: i.id }}>
-                          <Button size="sm" variant="ghost" className="h-8 w-8 p-0"><Edit2 className="h-4 w-4" /></Button>
-                        </Link>
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:text-destructive" onClick={() => setDeleting(i)}><Trash2 className="h-4 w-4" /></Button>
+                        <RowActionsMenu
+                          actions={[
+                            { label: "Edit", icon: Edit2, onClick: () => navigate({ to: "/admin/additions", search: { mode: "edit", id: i.id } }) },
+                            { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -355,7 +354,7 @@ function AdditionList() {
           </table>
         </div>
         <DataPagination {...pg} />
-      </div>
+      </RegisterCard>
 
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>

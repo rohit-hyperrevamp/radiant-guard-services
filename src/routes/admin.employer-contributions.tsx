@@ -3,15 +3,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Download, Search } from "lucide-react";
+import { Building2, Download } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
-import { PageHeader, PageInsights, PageStat } from "@/components/PageHeader";
-import { InsightStrip } from "@/components/viz/InsightStrip";
+import { PageHeader, PageStat } from "@/components/PageHeader";
 import { PayrollTabs } from "@/components/PayrollTabs";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { downloadCsv } from "@/lib/csv-export";
 import { cn } from "@/lib/utils";
 import { useSessionState } from "@/lib/use-session-state";
@@ -161,6 +160,8 @@ function EmployerContributionsPage() {
     return Array.from(m, ([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
   }, [filtered]);
 
+  const employeeCount = new Set(filtered.map((r) => r.candidate_id)).size;
+
   return (
     <div className="page-shell">
       <PageHeader
@@ -172,7 +173,7 @@ function EmployerContributionsPage() {
         actions={
           <Button
             variant="outline"
-            size="sm"
+            className="rounded-full"
             onClick={() =>
               downloadCsv(
                 "employer-contributions",
@@ -193,110 +194,90 @@ function EmployerContributionsPage() {
             <Download className="mr-1.5 h-4 w-4" /> Export
           </Button>
         }
+        kpis={
+          <>
+            <PageStat
+              label="Total employer outgo"
+              value={fmtINR(total)}
+              sub={`${filtered.length} contributions · ${employeeCount} employees`}
+            />
+            {/* Four tiles at most; the heads line below carries the largest eight. */}
+            {(byHead.length > 3
+              ? [...byHead.slice(0, 2), { name: "Other heads", amount: byHead.slice(2).reduce((t, h) => t + h.amount, 0) }]
+              : byHead
+            ).map((h) => (
+              <PageStat key={h.name} label={h.name} value={fmtINR(h.amount)} />
+            ))}
+          </>
+        }
       />
 
-      {/* Insight band: employer outgo split by its largest heads (payroll waves), then counts. */}
-      <div className="mb-4 space-y-3">
-        <PageInsights className="!mb-3">
-          <PageStat label="Total employer outgo" value={fmtINR(total)} sub={`${filtered.length} contributions`} />
-          {(byHead.length > 4
-            ? [...byHead.slice(0, 3), { name: "Other heads", amount: byHead.slice(3).reduce((t, h) => t + h.amount, 0) }]
-            : byHead
-          ).map((h) => (
-            <PageStat key={h.name} label={h.name} value={fmtINR(h.amount)} />
-          ))}
-        </PageInsights>
-        <InsightStrip
-          items={[
-            { label: "Contributions", value: String(filtered.length) },
-            { label: "Employees", value: String(new Set(filtered.map((r) => r.candidate_id)).size) },
-            { label: "Heads", value: String(byHead.length) },
-          ]}
-        />
-      </div>
-
-      <div className="rounded-3xl border border-border/70 bg-card shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
-          <div className="flex flex-wrap gap-2">
-            {["all", ...frequencies].map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFreq(f)}
-                className={cn(
-                  "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
-                  freq === f
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border/60 bg-background text-muted-foreground hover:bg-muted",
-                )}
-              >
-                {f === "all" ? "All" : FREQ_LABEL[f] ?? f}
-              </button>
-            ))}
-          </div>
-          <div className="relative w-full md:w-80">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search employee, client or contribution…"
-              className="pl-9"
-            />
-          </div>
-        </div>
-
+      <RegisterCard
+        title="Employer contributions register"
+        subtitle={`${employeeCount.toLocaleString("en-IN")} employees · ${byHead.length} heads`}
+        tabs={
+          <RegisterTabs
+            label="Contribution frequency"
+            value={freq}
+            onChange={setFreq}
+            items={["all", ...frequencies].map((f) => ({
+              value: f,
+              label: f === "all" ? "All" : FREQ_LABEL[f] ?? f,
+              count: f === "all" ? rows.length : rows.filter((r) => r.frequency === f).length,
+            }))}
+          />
+        }
+        search={<RegisterSearch value={q} onChange={setQ} placeholder="Search employee, client or contribution…" />}
+        count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "contribution" : "contributions"}`}
+      >
         {byHead.length > 0 && (
-          <div className="flex flex-wrap gap-2 border-b border-border/60 px-4 py-3">
+          <div className="flex flex-wrap gap-2 border-b border-border px-5 py-3">
             {byHead.slice(0, 8).map((h) => (
-              <span
-                key={h.name}
-                className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-background px-3 py-1 text-xs"
-              >
+              <span key={h.name} className="inline-flex items-center gap-2 rounded-full bg-secondary px-3 py-1 text-xs">
                 <span className="text-muted-foreground">{h.name}</span>
-                <span className="font-semibold tabular-nums">{fmtINR(h.amount)}</span>
+                <span className="font-medium tabular-nums">{fmtINR(h.amount)}</span>
               </span>
             ))}
           </div>
         )}
-
-        <div className="overflow-x-auto">
-          <table className="ios-table min-w-[900px] table-auto text-sm whitespace-nowrap">
-            <thead className="border-b border-border/60 bg-secondary/40">
-              <tr className="text-left text-xs uppercase tracking-[0.16em] text-muted-foreground">
-                <th className="px-4 py-3 font-medium">Emp ID</th>
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Client</th>
-                <th className="px-4 py-3 font-medium">Contribution</th>
-                <th className="px-4 py-3 font-medium">Frequency</th>
-                <th className="px-4 py-3 font-medium">Period</th>
-                <th className="px-4 py-3 text-right font-medium">Amount</th>
-                <th className="px-4 py-3 font-medium">Status</th>
+        <div className="overflow-x-clip">
+          <table className="ios-table w-full text-sm">
+            <thead className="border-b border-border text-left text-[12px] font-medium text-muted-foreground">
+              <tr>
+                <th className="px-5 py-3.5 font-medium">Employee</th>
+                <th className="px-5 py-3.5 font-medium">Client</th>
+                <th className="px-5 py-3.5 font-medium">Contribution</th>
+                <th className="px-5 py-3.5 font-medium">Frequency</th>
+                <th className="px-5 py-3.5 font-medium">Period</th>
+                <th className="px-5 py-3.5 text-right font-medium">Amount</th>
+                <th className="px-5 py-3.5 font-medium">Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/50">
+            <tbody className="divide-y divide-border">
               {isLoading ? (
-                <tr><td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">Loading…</td></tr>
+                <tr><td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">Loading…</td></tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={7} className="px-5 py-12 text-center text-muted-foreground">
                     No employer contributions yet. They are parked here the moment a payroll run is processed.
                   </td>
                 </tr>
               ) : (
                 pg.pageRows.map((r) => (
-                  <tr key={r.id} className="hover:bg-muted/40">
-                    <td className="px-4 py-3 font-mono text-xs">{r.empCode || "—"}</td>
-                    <td className="px-4 py-3 font-medium">{r.empName}</td>
-                    <td className="px-4 py-3 text-muted-foreground">{r.unitName}</td>
-                    <td className="px-4 py-3">{r.contribution_name}</td>
-                    <td className="px-4 py-3 text-muted-foreground">{FREQ_LABEL[r.frequency] ?? r.frequency}</td>
-                    <td className="px-4 py-3 text-muted-foreground">
+                  <tr key={r.id} className="hover:bg-secondary/70">
+                    <td data-label="Employee" className="px-5 py-3">
+                      <RegisterNameCell name={r.empName} secondary={r.empCode || "—"} />
+                    </td>
+                    <td data-label="Client" className="px-5 py-3 text-muted-foreground">{r.unitName}</td>
+                    <td data-label="Contribution" className="px-5 py-3">{r.contribution_name}</td>
+                    <td data-label="Frequency" className="px-5 py-3 text-muted-foreground">{FREQ_LABEL[r.frequency] ?? r.frequency}</td>
+                    <td data-label="Period" className="px-5 py-3 text-muted-foreground">
                       {r.period_start && r.period_end ? `${r.period_start} → ${r.period_end}` : "—"}
                     </td>
-                    <td className={cn("px-4 py-3 text-right font-semibold tabular-nums", Number(r.amount) < 0 && "text-destructive")}>
+                    <td data-label="Amount" className={cn("px-5 py-3 text-right font-semibold tabular-nums", Number(r.amount) < 0 && "text-destructive")}>
                       {fmtINR(Number(r.amount) || 0)}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Status" className="px-5 py-3">
                       <span className="inline-flex rounded-full bg-violet-500/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">
                         {r.status}
                       </span>
@@ -308,16 +289,16 @@ function EmployerContributionsPage() {
             {filtered.length > 0 && (
               <tfoot className="border-t border-border/60 bg-secondary/30 text-sm font-semibold">
                 <tr>
-                  <td className="px-4 py-3" colSpan={6}>Total</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{fmtINR(total)}</td>
-                  <td className="px-4 py-3" />
+                  <td className="px-5 py-3" colSpan={5}>Total</td>
+                  <td className="px-5 py-3 text-right tabular-nums">{fmtINR(total)}</td>
+                  <td className="px-5 py-3" />
                 </tr>
               </tfoot>
             )}
           </table>
-          <DataPagination {...pg} />
         </div>
-      </div>
+        <DataPagination {...pg} />
+      </RegisterCard>
     </div>
   );
 }
