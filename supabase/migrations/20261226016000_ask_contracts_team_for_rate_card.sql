@@ -34,7 +34,8 @@ BEGIN
   WITH p AS (
     SELECT DISTINCT ON (c.id) c.id, c.full_name, coalesce(c.role_key, '') IN ('super_admin', 'admin', 'leadership') AS boss
       FROM public.user_ids_with_module_access('contracts', 'edit') u(user_id)
-      JOIN public.candidates c ON public.get_user_id_by_candidate_id(c.id) = u.user_id
+      JOIN auth.users au ON au.id = u.user_id
+      JOIN public.candidates c ON c.mobile = substring(au.email FROM 'phone-(\d+)@radiantguard\.local')
      WHERE c.status IN ('active', 'approved') AND c.is_enabled AND c.id IS DISTINCT FROM _me)
   SELECT array_agg(y.id) INTO _team FROM (
     SELECT p.id FROM p WHERE NOT p.boss OR NOT EXISTS (SELECT 1 FROM p q WHERE NOT q.boss) ORDER BY p.full_name LIMIT 5) y;
