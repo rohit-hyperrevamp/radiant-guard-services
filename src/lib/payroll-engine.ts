@@ -1,5 +1,7 @@
-import { applyWeeklyOffTopUp, codesWithPhValue, notCountedByLine, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
+import { applyWeeklyOffTopUp, codesWithPhValue, notCountedByLine, WEEKLY_OFF_CREDIT, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
+import { guardCountApplies } from "@/lib/guard-count-applies";
 import { checkedQueryData } from "@/lib/finance-source";
+import { applyGuardMonthLimits, countedEntries, countFor, countGuardDuties, fetchDutyFeed, presentValue, type DutyCode, type DutyFeed, type GuardCount } from "@/lib/guard-duty-count";
 import { applySavedPayrollMonthlyCaps, payrollLineSignature, type PayrollContractIssue } from "@/lib/payroll-contract-rules";
 import { isPayrollReconciliationItem } from "@/lib/payroll-reconciliation";
 /**
@@ -131,6 +133,8 @@ export type PayrollUnitSource = {
   employeeWages: AnyRow[];
   otherSitePt: Map<string, { gross: number; pt: number }>;
   ptAllocated: Map<string, number>;
+  /** Duties at every site of this month (bulk), for contracts that count a guard's duties over all sites. */
+  dutyFeed?: DutyFeed;
 };
 
 export type PeriodicHistory = { history: SnapshotHistory[]; manual: ManualPayout[] };
@@ -233,7 +237,7 @@ async function fetchContractLines(contractId: string): Promise<{ resources: Reco
  * waited for a real session first.
  */
 export function prefetchPayrollUnit(unitId: string, start: string, end: string) {
-  const periodContract = quiet(fetchPeriodContract<Record<string, unknown>>(unitId, start, end, "id, payroll_window_id, is_internal"));
+  const periodContract = quiet(fetchPeriodContract<Record<string, unknown>>(unitId, start, end, "id, payroll_window_id, is_internal, salary_guard_count_from"));
   const contractLines = quiet(periodContract.then(async (pc) => {
     const contractId = pc?.id;
     if (!contractId) return { resources: [] as Record<string, unknown>[], revisions: [] as RateRevisionRow[] | null };
@@ -373,6 +377,22 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
   const contractOnly = input.isBillable !== false && periodContract?.is_internal !== true;
   const contracts = periodContract ? [periodContract as any] : [];
   const contractId = contracts?.[0]?.id;
+
+  // Contract option (owner 25-Dec): a guard's regular duties are counted once over all his sites
+  // (16 + 10 + 5 = 26 regular + 5 OT). Off, or a guard at one site only = nothing below changes.
+  const guardCounts = new Map<string, GuardCount>();
+  const guardEntries = new Map<string, typeof entries>();
+  if (contractOnly && guardCountApplies(periodContract, start)) {
+    const here = Array.from(new Set(entries.map((e) => e.candidate_id)));
+    const feed = src?.dutyFeed ?? await fetchDutyFeed(here, end);
+    const counts = countGuardDuties(feed, (codes ?? []) as DutyCode[]);
+    for (const id of here) {
+      const g = countFor(counts, id, unitId, start, end);
+      if (!g) continue;
+      guardCounts.set(id, g);
+      guardEntries.set(id, countedEntries(entries.filter((e) => e.candidate_id === id), g, unitId));
+    }
+  }
 
   let resources: Record<string, unknown>[] = [];
   if (src) resources = contractId ? src.resources : [];
@@ -633,6 +653,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       if (primary) e.designation_id = primary;
     }
   }
+  for (const list of guardEntries.values()) for (const e of list) if (!e.designation_id) e.designation_id = primaryDesigByCandidate.get(e.candidate_id) ?? null;
 
   // Make sure we know the names of any designation_ids referenced by entries
   // that weren't in the roster's primary designation list.
@@ -688,7 +709,27 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       dayBaseColumn: "payroll_day_base_id",
     });
     if (topped.changed) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
-    notCountedLine = notCountedByLine(topped.notCounted);
+    notCountedLine = notCountedByLine(topped.notCounted.filter((d) => !guardCounts.has(d.candidateId)));
+    if (guardCounts.size) {
+      // A guard counted over all his sites: his own count replaces the site's rule. A Sunday the site
+      // credits him stays only at his main site, on a day he worked nowhere, while his 26 has room.
+      const extra: typeof entries = [];
+      for (const [id, g] of guardCounts) {
+        extra.push(...guardEntries.get(id)!);
+        if (g.mainUnitId !== unitId || g.base == null) continue;
+        const worked = new Set(g.rows.filter((r) => r.regular + r.overtime > 0).map((r) => r.date));
+        let room = Math.floor(g.base - g.regular + 1e-9);
+        for (const c of topped.credits) {
+          if (c.candidateId !== id || c.extraDuty || worked.has(c.date) || room <= 0) continue;
+          const credit = (topped.entries as unknown as (typeof entries[number] & { id?: string })[]).find((e) => e.id === `${WEEKLY_OFF_CREDIT}:${id}:${c.date}`);
+          if (!credit) continue;
+          for (let i = extra.length - 1; i >= 0; i--) if (extra[i].candidate_id === id && extra[i].entry_date === c.date) extra.splice(i, 1);
+          extra.push(credit);
+          room -= 1;
+        }
+      }
+      entries.splice(0, entries.length, ...entries.filter((e) => !guardCounts.has(e.candidate_id)), ...extra);
+    }
   }
 
   const issuesByShiftKey = new Map<string, PayrollContractIssue[]>();
@@ -1001,6 +1042,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       }
     }
     const isPrimary = carrierByCandidate.get(c.id) === pairKey(p.candidateId, p.designationId, p.shift);
+    const guardCount = guardCounts.get(c.id) ?? null;
     const candidateGender = ((c as unknown as { gender?: string | null }).gender ?? "").toString();
     const candidateIsDisabled = Boolean((c as unknown as { is_disabled?: boolean | null }).is_disabled);
 
@@ -1087,7 +1129,13 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       Object.assign(wages, applyEpfBreakdownToWageComputation(wages, { epfCapEnabled }));
     }
 
-
+    // Paid at several sites as one month: PF limit shared, once-a-month charges on the main site only.
+    if (wages && guardCount && contractResource) {
+      const codeMap = new Map(((codes ?? []) as DutyCode[]).map((x) => [String(x.code).trim(), x]));
+      const here = lineEntries.filter((e) => (e as { source?: string }).source !== WEEKLY_OFF_CREDIT).reduce((n, e) => n + presentValue(String(e.code ?? ""), codeMap), 0);
+      const notes = applyGuardMonthLimits(wages, contractResource, { share: guardCount.regular > 0 ? here / guardCount.regular : 0, isMain: guardCount.mainUnitId === unitId });
+      calculationIssues.push(...notes.map((detail) => ({ kind: "monthly_cap" as const, side: "deductions" as const, component: "All sites together", detail, blocking: false })));
+    }
 
 
     // Collapse variants like "HRA 5%" / "HRA 15%" into a single "HRA"
@@ -1123,6 +1171,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       totals,
       /** Fixed 26 — Sunday top-up: Present days above the fixed days, paid / billed as Extra Duty (OT). */
       notCounted: notCountedLine.get(`${p.candidateId}|${p.designationId ?? ""}`) ?? null,
+      /** Duties counted over all the guard's sites (contract option), null = this site on its own. */
+      guardCount: guardCount ? { base: guardCount.base, regular: guardCount.regular, overtime: guardCount.overtime, sites: guardCount.siteOrder.length, isMain: guardCount.mainUnitId === unitId } : null,
       wages,
       // Earned share of periodic salary lines: kept on the payslip snapshot, paid at cycle end.
       recoveries: [] as RecoveryRecord[],
@@ -1548,6 +1598,20 @@ export async function computePayrollUnitsTotals(
   const snapsByMonth = new Map(snaps);
   const allocsByMonth = new Map(allocs);
 
+  // Contracts that count a guard's duties over all his sites: every site's duties, one read per month.
+  const dutyFeeds = new Map<string, DutyFeed>();
+  {
+    const need = new Map<string, Set<string>>();
+    for (const x of prepared) {
+      if (!guardCountApplies(x.src.periodContract, x.start)) continue;
+      const m = x.end.slice(0, 7);
+      const set = need.get(m) ?? new Set<string>();
+      for (const e of x.src.entries) set.add(s(e.candidate_id));
+      need.set(m, set);
+    }
+    for (const [m, ids2] of need) dutyFeeds.set(m, await fetchDutyFeed([...ids2], `${m}-01`, db));
+  }
+
   const PT_RE = PT_COMPONENT_RE;
   const queue = [...prepared];
   const worker = async () => {
@@ -1597,7 +1661,7 @@ export async function computePayrollUnitsTotals(
         epfCapEnabled: (u?.epf_cap_enabled as boolean | null) ?? true,
         esiRoundUp, woAsPresent: Boolean(flags?.wo_as_present), unitPh, phConfig, ptSlabs, pincodeRanges, lwfRows,
         isBillable: !flags?.is_internal,
-      }, { ...x.src, employeeWages: x.rosterIds.flatMap((id) => wagesByCand.get(id) ?? []), otherSitePt, ptAllocated });
+      }, { ...x.src, employeeWages: x.rosterIds.flatMap((id) => wagesByCand.get(id) ?? []), otherSitePt, ptAllocated, dutyFeed: dutyFeeds.get(month) });
       const isBlocked = rows.some((r) => r.calculationIssues.some((i) => i.blocking));
       opts?.onRows?.(x.unitId, rows, isBlocked ? payrollBlockedReason(rows.flatMap((r) => r.calculationIssues.filter((i) => i.blocking))) : null);
       if (!isBlocked) out.set(x.unitId, payrollUnitTotals(rows));

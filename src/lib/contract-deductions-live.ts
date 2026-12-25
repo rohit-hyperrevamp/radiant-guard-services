@@ -14,6 +14,8 @@
 
 import { applyWeeklyOffTopUp, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { supabase } from "@/integrations/supabase/client";
+import { applyGuardMonthLimits, countedEntries, countFor, countGuardDuties, fetchDutyFeed, type DutyCode, type GuardCount } from "@/lib/guard-duty-count";
+import { guardCountApplies } from "@/lib/guard-count-applies";
 import { toSalaryRow } from "@/lib/salary-structure";
 import { hydrateFormulasFromMaster } from "@/lib/contract-hydrate";
 import { fetchAttendanceEntriesForPeriod } from "@/lib/attendance-fetch";
@@ -145,7 +147,7 @@ export async function fetchLiveContractDeductions(args: {
       supabase.from("attendance_codes").select("code, counts_as_present, is_paid, day_value").eq("enabled", true),
       supabase
         .from("client_contracts")
-        .select("id, contract_code")
+        .select("id, contract_code, is_internal, salary_guard_count_from" as never)
         .eq("unit_id", unitId)
         .eq("record_type", "client")
         .eq("status", "active")
@@ -163,8 +165,9 @@ export async function fetchLiveContractDeductions(args: {
 
   const entries = dropDaysAfterLeaving(savedEntries, roster);
 
-  const contractId = contracts?.[0]?.id as string | undefined;
-  const contractCode = (contracts?.[0]?.contract_code as string) || "—";
+  const contract = (contracts?.[0] ?? null) as unknown as Record<string, unknown> | null;
+  const contractId = contract?.id as string | undefined;
+  const contractCode = (contract?.contract_code as string) || "—";
   if (!contractId) return empty;
 
   const { data: savedResources } = await supabase
@@ -248,6 +251,7 @@ export async function fetchLiveContractDeductions(args: {
     }
   }
 
+  const markedEntries = entries.map((e) => ({ ...e }));
   // "Fixed 26 — Sunday top-up": same Sunday credits as the payroll engine.
   const topped = applyWeeklyOffTopUp(entries as unknown as TopUpEntry[], {
     periodDates,
@@ -257,6 +261,20 @@ export async function fetchLiveContractDeductions(args: {
     dayBaseColumn: "payroll_day_base_id",
   });
   if (topped.changed) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
+
+  // Contract option: duties counted over all the guard's sites (same count as the payroll engine).
+  const guardCounts = new Map<string, GuardCount>();
+  if (guardCountApplies(contract, start)) {
+    const here = Array.from(new Set(markedEntries.map((e) => e.candidate_id)));
+    const counts = countGuardDuties(await fetchDutyFeed(here, end), (codes ?? []) as DutyCode[]);
+    for (const id of here) {
+      const g = countFor(counts, id, unitId, start, end);
+      if (!g) continue;
+      guardCounts.set(id, g);
+      const mine = countedEntries(markedEntries.filter((e) => e.candidate_id === id), g, unitId);
+      entries.splice(0, entries.length, ...entries.filter((e) => e.candidate_id !== id), ...mine);
+    }
+  }
 
   const rows: LiveDeductionRow[] = [];
   for (const c of roster) {
@@ -288,6 +306,8 @@ export async function fetchLiveContractDeductions(args: {
     Object.assign(wages, applyPtToWageComputation(wages, ptResolved.amount));
     Object.assign(wages, applyLwfToWageComputation(wages, { employee: lwfEmployee, employer: lwfEmployer, applies: lwfApplies }));
     Object.assign(wages, applyEpfBreakdownToWageComputation(wages, { epfCapEnabled }));
+    const g = guardCounts.get(c.id);
+    if (g) applyGuardMonthLimits(wages, resource, { share: g.regular > 0 ? totals.pDays / g.regular : 0, isMain: g.mainUnitId === unitId });
 
     const lines = (mergeByCanonicalName(wages.deductions) as LiveDeductionLine[])
       .map((l) => ({ name: l.name, amount: Math.round((Number(l.amount) || 0) * 100) / 100 }))

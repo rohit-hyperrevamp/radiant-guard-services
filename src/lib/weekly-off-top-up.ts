@@ -69,6 +69,8 @@ export type TopUpRole = {
    * left over is billed as OT. The 5th Sunday goes to the post when all its working days were covered.
    */
   otAsPresent?: boolean;
+  /** Days choice without a Sunday rule (contract option on any billing days): posts are filled, no Sunday is added. */
+  noSundayCredit?: boolean;
 };
 
 export type WeeklyOffCredit = {
@@ -309,6 +311,23 @@ export function topUpBaseFor(method: unknown, fixedDays: unknown, periodDays: nu
   if (String(method ?? "") === "actual_minus_days") return periodDays > 0 ? Math.max(0, periodDays - n) : 0;
   return n;
 }
+/**
+ * Duties one post is worth in the period for any billing days choice (contract option "days × deployment
+ * first" from a date). Whole duties only: an average such as 30.4166 gives 30; never above the period.
+ */
+export function postDaysFor(b: Record<string, unknown>, periodDates: string[]): number {
+  const n = periodDates.length, fixed = Number(b.fixed_days) || 0;
+  const weekday = (d: string) => new Date(`${d.slice(0, 10)}T00:00:00Z`).getUTCDay();
+  const inc = Array.isArray(b.included_weekdays) ? (b.included_weekdays as unknown[]).map(Number) : null;
+  const days =
+    b.method === "actual_days" ? n
+    : b.method === "actual_minus_days" ? n - fixed
+    : b.method === "actual_minus_weekly_off" ? periodDates.filter((d) => weekday(d) !== (Number(b.weekly_off_day) || 0)).length
+    : b.method === "custom_weekdays" ? (inc?.length ? periodDates.filter((d) => inc.includes(weekday(d))).length : 0)
+    : b.method === "fixed_annual_average" ? (fixed || 30.4166)
+    : fixed;
+  return Math.max(0, Math.min(n, Math.floor(days + 1e-9)));
+}
 type ResourceRow = { designation_id?: unknown; quantity?: unknown } & Record<string, unknown>;
 
 /**
@@ -321,9 +340,12 @@ export function topUpRoles(
   dayBases: DayBaseRow[],
   dayBaseColumn: "payroll_day_base_id" | "billing_day_base_id",
   periodDays = 0,
-  opts: { mainFillsPosts?: boolean } = {},
+  /** `anyDaysDates`: the period's dates when the contract fills posts on every billing days choice. */
+  opts: { mainFillsPosts?: boolean; anyDaysDates?: string[]; /** Duties per deployed person chosen on the contract; null = each designation's billing days. */ perPost?: number | null } = {},
 ): Map<string, TopUpRole> {
   const flagged = new Map<string, number>();
+  const anyDays = opts.mainFillsPosts && dayBaseColumn === "billing_day_base_id" ? opts.anyDaysDates : undefined;
+  const noSunday = new Set<string>();
   for (const b of dayBases) {
     if (!b || b.weekly_off_top_up !== true) continue;
     const base = topUpBaseFor(b.method, b.fixed_days, periodDays);
@@ -331,6 +353,16 @@ export function topUpRoles(
   }
   const fill = new Set<string>();
   for (const b of dayBases) if (b && b.weekly_off_top_up === true && String(b.method ?? "") === "actual_minus_days") fill.add(String(b.id));
+  if (anyDays) {
+    for (const b of dayBases) {
+      if (!b) continue;
+      const id = String(b.id);
+      fill.add(id);
+      if (flagged.has(id) && (opts.perPost == null || opts.perPost === flagged.get(id))) continue;
+      const base = opts.perPost ?? postDaysFor(b as Record<string, unknown>, anyDays);
+      if (base > 0) { flagged.set(id, base); noSunday.add(id); }
+    }
+  }
   const roles = new Map<string, TopUpRole>();
   if (!flagged.size) return roles;
   for (const r of resources) {
@@ -343,7 +375,7 @@ export function topUpRoles(
     const byShift = { ...(cur?.postsByShift ?? {}) };
     if (Number.isFinite(sh) && sh > 0) byShift[String(sh)] = (byShift[String(sh)] ?? 0) + Math.max(0, Number(r.quantity) || 0);
     // OT marked on the sheet is never counted as a regular duty — not in payroll, not on the invoice (owner 23-Dec).
-    roles.set(did, { base, posts: (cur?.posts ?? 0) + Math.max(0, Number(r.quantity) || 0), ...(Object.keys(byShift).length ? { postsByShift: byShift } : {}), ...(fillPosts ? { fillPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts ? { sharedPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts && opts.mainFillsPosts ? { otAsPresent: true } : {}) });
+    roles.set(did, { base, posts: (cur?.posts ?? 0) + Math.max(0, Number(r.quantity) || 0), ...(Object.keys(byShift).length ? { postsByShift: byShift } : {}), ...(fillPosts ? { fillPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts ? { sharedPosts: true } : {}), ...(dayBaseColumn === "billing_day_base_id" && fillPosts && opts.mainFillsPosts ? { otAsPresent: true } : {}), ...(noSunday.has(String(r[dayBaseColumn] ?? "")) ? { noSundayCredit: true } : {}) });
   }
   for (const [did, r] of roles) if (r.posts < 1) roles.set(did, { ...r, posts: 1 });
   return roles;
@@ -474,7 +506,7 @@ export function fillPostsFirst<E extends TopUpEntry>(
     for (const pool of pools) {
     const belongs = (e: TopUpEntry) => (e.designation_id ?? null) === did && (pool.shift == null || shiftOfEntry(e) === pool.shift);
     const posts = Math.max(1, Math.round(Number(pool.posts) || 1));
-    const perPost = Math.max(0, base - workingDays);
+    const perPost = role.noSundayCredit ? 0 : Math.max(0, base - workingDays);
     type G = { id: string; list: E[]; present: number; ph: number; ot: number; days: number; regular: boolean; duty: Set<string>; off: Set<string> };
     const guards = new Map<string, G>();
     for (const e of out) {
@@ -629,9 +661,13 @@ export function applyWeeklyOffTopUp<E extends TopUpEntry>(
     dayBaseColumn: "payroll_day_base_id" | "billing_day_base_id";
     /** Contract switch invoice_main_fills_posts (billing only) — see TopUpRole.otAsPresent. */
     mainFillsPosts?: boolean;
+    /** Contract date `invoice_main_fills_from` covers this period: posts are filled on every billing days choice. */
+    anyBillingDays?: boolean;
+    /** With anyBillingDays: duties per deployed person chosen on the contract (26, 27, full month…). */
+    dutiesPerPost?: number | null;
   },
 ): { entries: E[]; credits: WeeklyOffCredit[]; notCounted: NotCountedDay[]; asPresent: NotCountedDay[]; changed: boolean } {
-  const roles = topUpRoles(opts.resources, opts.dayBases, opts.dayBaseColumn, opts.periodDates.length, { mainFillsPosts: opts.mainFillsPosts });
+  const roles = topUpRoles(opts.resources, opts.dayBases, opts.dayBaseColumn, opts.periodDates.length, { mainFillsPosts: opts.mainFillsPosts, ...(opts.anyBillingDays ? { anyDaysDates: opts.periodDates, perPost: opts.dutiesPerPost ?? null } : {}) });
   if (!roles.size) return { entries, credits: [], notCounted: [], asPresent: [], changed: false };
   const r = topUpWithRoles(entries, { periodDates: opts.periodDates, codes: opts.codes, roles });
   return { ...r, changed: r.credits.length > 0 || r.notCounted.length > 0 || r.asPresent.length > 0 || r.entries !== entries };

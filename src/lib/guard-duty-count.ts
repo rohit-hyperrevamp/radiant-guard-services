@@ -1,0 +1,241 @@
+// "Count the guard's duties across all his sites" (owner 25-Dec): one pot of regular duties per guard per
+// month (26, or whatever the contract's payroll days give). 16 + 10 + 5 duties at three sites = 26 regular,
+// paid at the sites that own them, + 5 OT. Contract option `salary_guard_count_from`; off = nothing here runs.
+// Pure: payroll, the employee duty sheet and the counter on the attendance sheet all read the same result.
+import { supabase } from "@/integrations/supabase/client";
+import { esiCeilingDecision, zeroEsiAboveCeiling, EXTRA_DUTY_COMPONENT_RE, type ContractResourceLike, type WageComputation } from "./payroll-calc";
+import { isMonthlyFlatPayrollLine } from "./payroll-contract-rules";
+import { dutyLimitFor, normalizeDutyLimit, type DutyLimit } from "./duty-limit";
+import { lineMonthlyLimit } from "./payroll-rate-segments";
+
+export type DutyRow = {
+  candidateId: string; unitId: string; date: string; designationId: string | null; shift: number | null;
+  /** As saved now (after the main-site rule). */
+  code: string; ot: number; isReliever: boolean;
+  /** As marked, before the main-site rule moved it to OT (null = never moved). */
+  origCode: string | null; origOt: number | null;
+  /** "Reliever (OT)" was chosen by hand for this guard at this site: stays OT. */
+  chosenOt: boolean;
+};
+export type DutySite = { unitId: string; code: string; name: string; start: string; end: string; on: boolean; secondDuty: "ot" | "regular"; /** Regular duties per guard chosen on the contract. */ limit?: DutyLimit };
+export type DutyLine = { unitId: string; designationId: string | null; designation: string | null; base: number | null; days: string | null };
+export type DutyFeed = { sites: DutySite[]; lines: DutyLine[]; rows: DutyRow[] };
+export type DutyCode = { code: string; counts_as_present?: boolean | null; day_value?: number | null };
+
+export type CountedRow = DutyRow & {
+  /** Regular / OT duties of this row under the count. */
+  regular: number; overtime: number;
+  /** What payroll reads instead of the saved mark. */
+  newCode: string; newOt: number;
+  /** Another site already holds this date's regular duty. */
+  secondDuty: boolean;
+};
+export type GuardCount = {
+  candidateId: string; start: string; end: string;
+  /** Regular duties one month allows; null = the contract has no such number, so nothing goes to OT for being above it. */
+  base: number | null;
+  /** Site that fills first (most duties); once-a-month charges stay here. */
+  mainUnitId: string;
+  siteOrder: string[];
+  regular: number; overtime: number;
+  rows: CountedRow[];
+};
+
+const r4 = (n: number) => Math.round(n * 10000) / 10000;
+const cents = (n: number) => Math.round(n * 100) / 100;
+const EPS = 1e-9;
+
+export function parseDutyFeed(raw: unknown): DutyFeed {
+  const x = (raw ?? {}) as { sites?: Record<string, unknown>[]; lines?: Record<string, unknown>[]; rows?: unknown[][] };
+  const num = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  return {
+    sites: (x.sites ?? []).map((s) => ({
+      unitId: String(s.u), code: String(s.code ?? ""), name: String(s.name ?? ""), start: String(s.s).slice(0, 10), end: String(s.e).slice(0, 10),
+      on: s.on === true, secondDuty: s.sd === "regular" ? "regular" : "ot", limit: normalizeDutyLimit(s.lim),
+    })),
+    lines: (x.lines ?? []).map((l) => ({ unitId: String(l.u), designationId: l.d ? String(l.d) : null, designation: l.n ? String(l.n) : null, base: num(l.base), days: l.days ? String(l.days) : null })),
+    rows: (x.rows ?? []).map((r) => ({
+      candidateId: String(r[0]), unitId: String(r[1]), date: String(r[2]).slice(0, 10), designationId: r[3] ? String(r[3]) : null, shift: num(r[4]),
+      code: String(r[5] ?? ""), ot: Number(r[6]) || 0, isReliever: r[7] === 1,
+      origCode: r[8] == null ? null : String(r[8]), origOt: r[9] == null ? null : Number(r[9]) || 0, chosenOt: r[10] === 1,
+    })),
+  };
+}
+
+/** Every duty of these people in each site's own salary period ending in the month of `periodEnd`. Throws; never guesses. */
+export async function fetchDutyFeed(candidateIds: string[], periodEnd: string, db: typeof supabase = supabase): Promise<DutyFeed> {
+  const ids = Array.from(new Set(candidateIds.filter(Boolean)));
+  const out: DutyFeed = { sites: [], lines: [], rows: [] };
+  for (let i = 0; i < ids.length; i += 1500) {
+    const { data, error } = await db.rpc("guard_month_duties" as never, { _cands: ids.slice(i, i + 1500), _month: `${periodEnd.slice(0, 7)}-01` } as never);
+    if (error) throw new Error(`Duties at other sites could not be read: ${error.message}`);
+    const f = parseDutyFeed(data);
+    const have = new Set(out.sites.map((s) => s.unitId));
+    out.sites.push(...f.sites.filter((s) => !have.has(s.unitId)));
+    const lines = new Set(out.lines.map((l) => `${l.unitId}|${l.designationId}`));
+    out.lines.push(...f.lines.filter((l) => !lines.has(`${l.unitId}|${l.designationId}`)));
+    out.rows.push(...f.rows);
+  }
+  return out;
+}
+
+export function presentValue(code: string, codes: Map<string, DutyCode>): number {
+  const c = codes.get(code.trim());
+  return c && c.counts_as_present ? (c.day_value == null || Number.isNaN(Number(c.day_value)) ? 1 : Number(c.day_value)) : 0;
+}
+
+/**
+ * Counts each guard who worked at two or more sites that have the option on, in the same salary period;
+ * and, when the contract names its own number (26, 27, full month…), the guards of one site too.
+ * Everyone else is left out of the result, so their salary is worked out exactly as before.
+ *
+ * Order: the site with most duties fills first, then the next, dates in order. One regular duty a day
+ * (a second duty the same day is OT unless every contract involved says otherwise). OT marked on a
+ * Present day, a worked weekly off and a hand-chosen "Reliever (OT)" stay OT. PH, leave, offs untouched.
+ */
+export function countGuardDuties(feed: DutyFeed, codeList: DutyCode[], opts: { assumeOn?: boolean } = {}): Map<string, GuardCount[]> {
+  const codes = new Map(codeList.map((c) => [String(c.code).trim(), c]));
+  const full = codes.has("P") ? "P" : codeList.find((c) => presentValue(c.code, codes) === 1)?.code ?? "P";
+  const half = codeList.find((c) => presentValue(c.code, codes) === 0.5)?.code ?? null;
+  const sites = new Map(feed.sites.map((s) => [s.unitId, s]));
+  const lineOf = new Map(feed.lines.map((l) => [`${l.unitId}|${l.designationId ?? ""}`, l]));
+  const groups = new Map<string, DutyRow[]>();
+  for (const r of feed.rows) {
+    const s = sites.get(r.unitId);
+    if (!s || !(s.on || opts.assumeOn)) continue;
+    const k = `${r.candidateId}|${s.start}|${s.end}`;
+    const list = groups.get(k);
+    if (list) list.push(r); else groups.set(k, [r]);
+  }
+  const out = new Map<string, GuardCount[]>();
+  for (const [key, list] of groups) {
+    const [candidateId, start, end] = key.split("|");
+    const items = list.map((r) => {
+      const code = r.origCode ?? r.code, ot = r.origOt ?? r.ot;
+      const marked = presentValue(code, codes);
+      // A line holding only OT (no mark) is that day's duty at this site: it may be the regular one.
+      const onlyOt = marked === 0 && code.trim() === "" && ot >= 1 - EPS;
+      return { r, code, ot, marked, can: r.chosenOt ? 0 : marked > 0 ? marked : onlyOt ? 1 : 0, duty: marked + ot };
+    });
+    const bySite = new Map<string, { duty: number; regularHere: boolean; first: string; line: Map<string, number> }>();
+    for (const x of items) {
+      if (x.duty <= 0) continue;
+      const s = bySite.get(x.r.unitId) ?? { duty: 0, regularHere: false, first: x.r.date, line: new Map() };
+      s.duty = r4(s.duty + x.duty);
+      if (!x.r.isReliever) s.regularHere = true;
+      if (x.r.date < s.first) s.first = x.r.date;
+      const d = x.r.designationId ?? "";
+      s.line.set(d, (s.line.get(d) ?? 0) + x.duty);
+      bySite.set(x.r.unitId, s);
+    }
+    if (!bySite.size) continue;
+    const order = [...bySite].sort(([ua, a], [ub, b]) =>
+      b.duty - a.duty || Number(b.regularHere) - Number(a.regularHere) || (a.first < b.first ? -1 : a.first > b.first ? 1 : ua < ub ? -1 : 1)).map(([u]) => u);
+    const main = bySite.get(order[0])!;
+    const mainRole = [...main.line].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? "";
+    // The number chosen on the main site's contract; "as in the designation" = its own payroll days.
+    const chosen = dutyLimitFor(sites.get(order[0])!.limit, Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1);
+    // One site and no number of its own: the designation's payroll days already do this job.
+    if (bySite.size < 2 && chosen == null) continue;
+    const base = chosen ?? lineOf.get(`${order[0]}|${mainRole}`)?.base ?? null;
+    const twicePerDay = order.every((u) => sites.get(u)!.secondDuty === "regular");
+    const rank = new Map(order.map((u, i) => [u, i]));
+    const sorted = [...items].sort((a, b) =>
+      (rank.get(a.r.unitId) ?? 99) - (rank.get(b.r.unitId) ?? 99) || (a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : 0) || b.marked - a.marked);
+    let left = base ?? Infinity;
+    const dayTaken = new Map<string, number>();
+    const done = new Map<DutyRow, CountedRow>();
+    let regular = 0, overtime = 0;
+    for (const x of sorted) {
+      const { r } = x;
+      const taken = dayTaken.get(r.date) ?? 0;
+      const dayRoom = twicePerDay ? Infinity : Math.max(0, 1 - taken);
+      const fits = Math.min(x.can, left, dayRoom);
+      // Whole marks only: a full day, or a half day when the half-day code exists.
+      const give = x.can > 0 && fits >= x.can - EPS ? x.can : fits >= 0.5 - EPS && x.can > 0.5 && half ? 0.5 : 0;
+      const over = r4(x.duty - give);
+      let newCode = x.code;
+      if (x.can > 0 && x.marked > 0) newCode = give === x.marked ? x.code : give === 0.5 && half ? half : "";
+      else if (x.can > 0 && give > 0) newCode = give === 0.5 && half ? half : full;
+      else if (x.marked > 0) newCode = ""; // hand-chosen reliever: all OT
+      done.set(r, { ...r, regular: give, overtime: over, newCode, newOt: over, secondDuty: x.duty > 0 && taken > 0 });
+      if (give > 0) dayTaken.set(r.date, taken + give);
+      left = r4(left - give); regular = r4(regular + give); overtime = r4(overtime + over);
+    }
+    const res: GuardCount = { candidateId, start, end, base, mainUnitId: order[0], siteOrder: order, regular, overtime, rows: list.map((r) => done.get(r)!) };
+    out.set(candidateId, [...(out.get(candidateId) ?? []), res]);
+  }
+  return out;
+}
+
+/** The guard's count for one site's period, or null when the option does not touch him there. */
+export function countFor(counts: Map<string, GuardCount[]> | null | undefined, candidateId: string, unitId: string, start: string, end: string): GuardCount | null {
+  return (counts?.get(candidateId) ?? []).find((g) => g.start === start && g.end === end && g.siteOrder.includes(unitId)) ?? null;
+}
+
+type Entry = { candidate_id: string; entry_date: string; designation_id?: string | null; shift_hours?: number | null; code?: string | null; ot_hours?: number | string | null };
+
+/** This site's saved entries re-read under the count. A saved duty the feed does not hold stops the calculation. */
+export function countedEntries<E extends Entry>(saved: E[], g: GuardCount, unitId: string): E[] {
+  const pool = g.rows.filter((r) => r.unitId === unitId);
+  return saved.map((e) => {
+    const same = (r: CountedRow, exact: boolean) =>
+      r.date === String(e.entry_date).slice(0, 10) && r.code === String(e.code ?? "") && Math.abs(r.ot - (Number(e.ot_hours) || 0)) < 1e-6 &&
+      (!exact || ((r.designationId ?? null) === (e.designation_id ?? null) && (r.shift ?? 0) === (Number(e.shift_hours) || 0)));
+    let i = pool.findIndex((r) => same(r, true));
+    if (i < 0) i = pool.findIndex((r) => same(r, false));
+    if (i < 0) {
+      if (!String(e.code ?? "").trim() && !(Number(e.ot_hours) > 0)) return e;
+      throw new Error("Attendance changed while the duties at all sites were being counted. Calculate again.");
+    }
+    const [r] = pool.splice(i, 1);
+    return { ...e, code: r.newCode, ot_hours: r.newOt };
+  });
+}
+
+const LWF_RE = /\blwf\b|labou?r\s*welfare/i;
+
+/**
+ * Month limits for a guard paid at several sites: each payslip carries its share (regular duties here ÷
+ * regular duties everywhere) of a monthly limit such as PF on ₹15,000, once-a-month charges stay on the
+ * main site's payslip, and the ESIC limit is tested on the full month's pay, not on this site's part.
+ */
+export function applyGuardMonthLimits(wages: WageComputation, resource: ContractResourceLike, a: { share: number; isMain: boolean }): string[] {
+  const notes: string[] = [];
+  const share = Math.min(1, Math.max(0, a.share));
+  for (const side of ["deductions", "employerContributions"] as const) {
+    wages[side] = wages[side].map((line) => {
+      if (!(line.amount > 0)) return line;
+      if (!a.isMain && (isMonthlyFlatPayrollLine(line) || LWF_RE.test(line.name))) {
+        notes.push(`${line.name}: charged once a month, on the main site's payslip.`);
+        return { ...line, amount: 0 };
+      }
+      const limit = lineMonthlyLimit(line);
+      if (limit > 0 && share < 1 && line.amount > limit * share + 0.005) {
+        notes.push(`${line.name}: monthly limit ₹${limit} shared over all sites; this site's part is ₹${cents(limit * share)}.`);
+        return { ...line, amount: cents(limit * share) };
+      }
+      return line;
+    });
+  }
+  if (share > 0 && share < 1) {
+    const regular = wages.components.filter((c) => !EXTRA_DUTY_COMPONENT_RE.test(c.name)).map((c) => ({ ...c, amount: (Number(c.amount) || 0) / share }));
+    const esi = esiCeilingDecision({
+      deductions: resource.deductions, employerContributions: resource.employerContributions, rateComponents: resource.components,
+      earnedComponents: regular, earnedGrossExcludingEd: cents(regular.reduce((x, c) => x + c.amount, 0)), savedContractOnly: true,
+    });
+    if (esi.above) {
+      const before = JSON.stringify([wages.deductions, wages.employerContributions]);
+      wages.deductions = zeroEsiAboveCeiling(wages.deductions);
+      wages.employerContributions = zeroEsiAboveCeiling(wages.employerContributions);
+      if (JSON.stringify([wages.deductions, wages.employerContributions]) !== before) notes.push(`ESIC: the full month's pay over all sites is above ₹${esi.ceiling}.`);
+    }
+  }
+  if (notes.length) {
+    wages.totalDeductions = cents(wages.deductions.reduce((n, x) => n + (Number(x.amount) || 0), 0));
+    wages.totalEmployerContributions = cents(wages.employerContributions.reduce((n, x) => n + (Number(x.amount) || 0), 0));
+    wages.netPay = Math.max(0, cents(wages.earnedGross - wages.totalDeductions));
+    wages.employerCost = cents(wages.earnedGross + wages.totalEmployerContributions);
+  }
+  return notes;
+}

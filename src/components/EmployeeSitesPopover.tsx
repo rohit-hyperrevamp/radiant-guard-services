@@ -171,6 +171,14 @@ export function EmployeeSitesPopover({
             </p>
           </>
         )}
+        <Link
+          to="/admin/attendance/employee"
+          search={{ employee: candidateId, month: (rows.find((r) => r.unit_id === unitId)?.period_end ?? month).slice(0, 7) }}
+          onClick={() => setOpen(false)}
+          className="mt-2 flex items-center justify-center gap-1 rounded-md bg-primary/10 px-2 py-1.5 text-xs font-semibold text-primary hover:bg-primary/15"
+        >
+          Open all sites in one sheet <ExternalLink className="h-3 w-3" />
+        </Link>
       </PopoverContent>
     </Popover>
   );

@@ -1,4 +1,8 @@
 import { WhyHint } from "@/components/WhyHint";
+import { DutyCountSection } from "@/components/contracts/DutyCountSection";
+import { postDaysFor } from "@/lib/weekly-off-top-up";
+import { dutyPeriodAt } from "@/lib/duty-period";
+import { dutyLimitLabel, normalizeDutyLimit } from "@/lib/duty-limit";
 import { ESIC_RE, whyEsicLimit, whyNoSalaryStructure } from "@/lib/why";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { normShift } from "@/lib/shift-resources";
@@ -273,6 +277,14 @@ type ClientContract = {
   /** Invoice: bill every whole Extra Duty day at the contract day rate (part-day hours stay at the ED rate). */
   invoiceWholeEdDayRate?: boolean;
   invoiceMainFillsPosts?: boolean;
+  /** First invoice period where "deployment first" works on any billing days choice (null = 5th Sunday choice only). */
+  invoiceMainFillsFrom?: string | null;
+  /** First salary period where a guard's regular duties are counted over all his sites (null = off). */
+  salaryGuardCountFrom?: string | null;
+  salaryGuardSecondDuty?: "ot" | "regular";
+  /** Regular duties per guard / per deployed person (see duty-limit). */
+  salaryDutyLimit?: string;
+  invoiceDutyLimit?: string;
   /** Rates by experience: attendance moves between each Regular/Increment role pair by the employee's service. */
   experienceRates?: boolean;
   /** Service up to this many months = Regular rate; beyond = Increment rate. */
@@ -697,6 +709,11 @@ function rowToContract(r: Record<string, unknown>): ClientContract {
     invoiceEdUnit: normalizeInvoiceEdUnit(r.invoice_ed_unit),
     invoiceWholeEdDayRate: r.invoice_whole_ed_day_rate === true,
     invoiceMainFillsPosts: r.invoice_main_fills_posts === true,
+    invoiceMainFillsFrom: r.invoice_main_fills_from ? String(r.invoice_main_fills_from).slice(0, 10) : null,
+    salaryGuardCountFrom: r.salary_guard_count_from ? String(r.salary_guard_count_from).slice(0, 10) : null,
+    salaryGuardSecondDuty: r.salary_guard_second_duty === "regular" ? "regular" : "ot",
+    salaryDutyLimit: normalizeDutyLimit(r.salary_duty_limit),
+    invoiceDutyLimit: normalizeDutyLimit(r.invoice_duty_limit),
     experienceRates: r.experience_rates === true,
     experienceMonths: Number(r.experience_months) > 0 ? Number(r.experience_months) : 12,
     salaryFillFromBilling: r.salary_fill_from_billing === true,
@@ -865,7 +882,7 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
           fetchRegisterPagesParallel((from, to, withCount) =>
             supabase
               .from("client_contracts" as never)
-              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_main_fills_posts,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
+              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_main_fills_posts,invoice_main_fills_from,salary_guard_count_from,salary_guard_second_duty,salary_duty_limit,invoice_duty_limit,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
               .order("created_at", { ascending: false })
               .order("id", { ascending: false })
               .range(from, to)
@@ -955,6 +972,11 @@ function useContracts({ load = true }: { load?: boolean } = {}) {
       invoice_ed_unit: normalizeInvoiceEdUnit(p.invoiceEdUnit),
       invoice_whole_ed_day_rate: p.invoiceWholeEdDayRate === true,
       invoice_main_fills_posts: p.invoiceMainFillsPosts === true,
+      invoice_main_fills_from: p.invoiceMainFillsPosts === true ? p.invoiceMainFillsFrom || null : null,
+      salary_guard_count_from: p.salaryGuardCountFrom || null,
+      salary_duty_limit: normalizeDutyLimit(p.salaryDutyLimit),
+      invoice_duty_limit: normalizeDutyLimit(p.invoiceDutyLimit),
+      salary_guard_second_duty: p.salaryGuardSecondDuty === "regular" ? "regular" : "ot",
       experience_rates: p.experienceRates === true,
       experience_months: Number(p.experienceMonths) > 0 ? Math.round(Number(p.experienceMonths)) : 12,
       salary_fill_from_billing: p.salaryFillFromBilling === true,
@@ -4517,6 +4539,8 @@ function ContractViewDialog({
           <ViewRow label="Renewals so far" value={String(contract.renewalCount ?? 0)} />
           <ViewRow label="GST option" value={gstOptionLabel(contract.gstOption)} />
           <ViewRow label="Week Off as Present" value={contract.woAsPresent ? "Yes" : "No"} />
+          <ViewRow label="Invoice: deployment first, rest OT" value={contract.invoiceMainFillsPosts ? (contract.invoiceMainFillsFrom ? `Yes, ${dutyLimitLabel(contract.invoiceDutyLimit).toLowerCase()} per person, from ${contract.invoiceMainFillsFrom}` : "Yes (5th Sunday days choice)") : "No"} />
+          <ViewRow label="Guard's duties counted at all sites" value={contract.salaryGuardCountFrom ? `Yes, ${dutyLimitLabel(contract.salaryDutyLimit).toLowerCase()} per guard, from ${contract.salaryGuardCountFrom}` : "No"} />
           <ViewRow
             label="Payroll window"
             value={payrollWindows.find((p) => p.id === contract.payrollWindowId)?.label ?? "—"}
@@ -4672,6 +4696,14 @@ function ContractFormDialog({
   const [woAsPresent, setWoAsPresent] = useState(false);
   const [invoiceWholeEdDayRate, setInvoiceWholeEdDayRate] = useState(false);
   const [invoiceMainFillsPosts, setInvoiceMainFillsPosts] = useState(false);
+  const [invoiceMainFillsFrom, setInvoiceMainFillsFrom] = useState("");
+  const [salaryGuardCountFrom, setSalaryGuardCountFrom] = useState("");
+  const [salaryGuardSecondDuty, setSalaryGuardSecondDuty] = useState<"ot" | "regular">("ot");
+  const [salaryDutyLimit, setSalaryDutyLimit] = useState("designation");
+  const [invoiceDutyLimit, setInvoiceDutyLimit] = useState("designation");
+  const dutyDesignations = useDesignations();
+  const dutyPayBases = usePayrollDayBases();
+  const dutyBillBases = useBillingDayBases();
   const [experienceRates, setExperienceRates] = useState(false);
   const [experienceMonths, setExperienceMonths] = useState("12");
   const [salaryFillFromBilling, setSalaryFillFromBilling] = useState(true);
@@ -4756,6 +4788,11 @@ function ContractFormDialog({
       setWoAsPresent(Boolean(editing.woAsPresent));
       setInvoiceWholeEdDayRate(editing.invoiceWholeEdDayRate === true);
       setInvoiceMainFillsPosts(editing.invoiceMainFillsPosts === true);
+      setInvoiceMainFillsFrom(editing.invoiceMainFillsFrom ?? "");
+      setSalaryGuardCountFrom(editing.salaryGuardCountFrom ?? "");
+      setSalaryGuardSecondDuty(editing.salaryGuardSecondDuty ?? "ot");
+      setSalaryDutyLimit(editing.salaryDutyLimit ?? "designation");
+      setInvoiceDutyLimit(editing.invoiceDutyLimit ?? "designation");
       setExperienceRates(editing.experienceRates === true);
       setExperienceMonths(String(editing.experienceMonths ?? 12));
       setSalaryFillFromBilling(editing.salaryFillFromBilling === true);
@@ -4783,7 +4820,7 @@ function ContractFormDialog({
       setBillingTypeId(""); setInvoiceEdMode("combined"); setInvoiceEdUnit(null);
       
       setGstOption("csgst"); setWoAsPresent(false);
-      setInvoiceWholeEdDayRate(false); setInvoiceMainFillsPosts(false); setInvoiceHourlyEdAsDays(false); setInvoicePerDutyLabel(false);
+      setInvoiceWholeEdDayRate(false); setInvoiceMainFillsPosts(false); setInvoiceMainFillsFrom(""); setSalaryGuardCountFrom(""); setSalaryGuardSecondDuty("ot"); setSalaryDutyLimit("designation"); setInvoiceDutyLimit("designation"); setInvoiceHourlyEdAsDays(false); setInvoicePerDutyLabel(false);
       setExperienceRates(false); setExperienceMonths("12"); setSalaryFillFromBilling(true);
       setInvoiceDoubleShift2x(false); setInvoiceDoubleShiftFrom(""); setInvoiceDoubleShiftUntil("");
       setApprovalValue(null);
@@ -4875,9 +4912,16 @@ function ContractFormDialog({
     ? `${selectedWindow.windowStartDay} – ${selectedWindow.windowEndDay}`
     : "—";
   const resourceSaveBypassEnabled = hasStagedResourceChanges || resourcesSnapshot !== savedResourcesSnapshot;
+  const dutyPeriod = dutyPeriodAt(new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10), selectedWindow?.windowStartDay, selectedWindow?.windowEndDay);
+  const dutyCountRoles = resources.map((r) => {
+    const pay = dutyPayBases.find((b) => b.id === r.payrollDayBaseId), bill = dutyBillBases.find((b) => b.id === r.billingDayBaseId);
+    const n = (b: typeof pay) => (b ? postDaysFor({ method: b.method, fixed_days: b.fixedDays, weekly_off_day: b.weeklyOffDay, included_weekdays: b.includedWeekdays }, dutyPeriod.dates) : null);
+    return { name: dutyDesignations.find((d) => d.id === r.designationId)?.name ?? "Designation", posts: r.quantity, payDays: pay?.name ?? "not set", billDays: bill?.name ?? "not set", payN: n(pay), billN: n(bill as typeof pay) };
+  });
   const steps: GuidedFormStep[] = [
     { key: "client", label: "Contract", caption: "Client, dates and approval" },
     { key: "payroll", label: "Payroll", caption: "Payroll window and billing type" },
+    { key: "duties", label: "Duty count", caption: "What is regular and what is OT" },
     { key: "gst", label: "GST", caption: "Review statutory details and GST mode" },
     { key: "resources", label: "Resources", caption: "Designations, wages and contract costing" },
     { key: "review", label: "Review", caption: "Check the contract before saving" },
@@ -4891,7 +4935,8 @@ function ContractFormDialog({
     if (key === "client" || key === "resources") return !validateStep(key);
     if (key === "payroll") return Boolean(payrollWindowId && billingTypeId);
     if (key === "gst") return Boolean(gstOption);
-    return steps.slice(0, 4).every((step) => isStepComplete(step.key));
+    if (key === "duties") return true;
+    return steps.slice(0, -1).every((step) => isStepComplete(step.key));
   };
   const requestStep = (key: string) => {
     // Everyone moves freely; incomplete earlier steps only show a notice.
@@ -4928,7 +4973,7 @@ function ContractFormDialog({
       startDate: submittedStartDate, endDate: submittedEndDate,
       expiryDate: submittedExpiryDate, originalStartDate: originalStartDate || submittedStartDate, renewalCount, description,
       serviceTypeId: serviceTypeId || null, payrollWindowId: payrollWindowId || null,
-      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, invoiceWholeEdDayRate, invoiceMainFillsPosts, experienceRates, experienceMonths: Number(experienceMonths) > 0 ? Number(experienceMonths) : 12, salaryFillFromBilling, invoiceHourlyEdAsDays, invoicePerDutyLabel, invoiceDoubleShift2x, invoiceDoubleShiftFrom: invoiceDoubleShiftFrom || null, invoiceDoubleShiftUntil: invoiceDoubleShiftUntil || null, gstOption, woAsPresent, status: editing?.status ?? "inactive",
+      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, invoiceWholeEdDayRate, invoiceMainFillsPosts, invoiceMainFillsFrom: invoiceMainFillsFrom || null, salaryGuardCountFrom: salaryGuardCountFrom || null, salaryGuardSecondDuty, salaryDutyLimit, invoiceDutyLimit, experienceRates, experienceMonths: Number(experienceMonths) > 0 ? Number(experienceMonths) : 12, salaryFillFromBilling, invoiceHourlyEdAsDays, invoicePerDutyLabel, invoiceDoubleShift2x, invoiceDoubleShiftFrom: invoiceDoubleShiftFrom || null, invoiceDoubleShiftUntil: invoiceDoubleShiftUntil || null, gstOption, woAsPresent, status: editing?.status ?? "inactive",
       approvalStatus: editing?.approvalStatus ?? "pending", prospectStage: editing?.prospectStage ?? "new",
       rejectionReason: editing?.rejectionReason ?? "", createdBy: editing?.createdBy ?? null,
       promotedAt: editing?.promotedAt ?? null,
@@ -5414,11 +5459,6 @@ function ContractFormDialog({
                   <div className="grid gap-2">
                     {([
                       {
-                        on: invoiceMainFillsPosts, set: setInvoiceMainFillsPosts,
-                        label: "Main invoice = days × deployment, rest OT",
-                        hint: "Designations on a \"Days minus 4 — 5th Sunday as P\" days choice: the main invoice bills each designation's days (26 in a 30-day month) × the number of people deployed, filled from every duty worked there (relievers and marked OT included); only what is left over goes to OT. Invoice only — payroll unchanged.",
-                      },
-                      {
                         on: invoiceWholeEdDayRate, set: setInvoiceWholeEdDayRate,
                         label: "Bill every whole Extra Duty day at the day rate",
                         hint: "Cap/reliever-moved P, reliever duties and worked weekly offs bill as extra duties at the contract day rate; only part-day extra hours use the Extra Duty rate. Invoice only — payroll unchanged.",
@@ -5517,6 +5557,27 @@ function ContractFormDialog({
           </Section>
           </div>
 
+          {/* How duties are counted */}
+          <div className={stepKey === "duties" ? "block" : "hidden"}>
+          <Section title="How duties are counted">
+            <DutyCountSection
+              value={{ invoiceFills: invoiceMainFillsPosts, invoiceFrom: invoiceMainFillsFrom, guardFrom: salaryGuardCountFrom, secondDuty: salaryGuardSecondDuty, guardLimit: salaryDutyLimit, invoiceLimit: invoiceDutyLimit, woAsPresent }}
+              onChange={(p) => {
+                if (p.invoiceFills !== undefined) setInvoiceMainFillsPosts(p.invoiceFills);
+                if (p.invoiceFrom !== undefined) setInvoiceMainFillsFrom(p.invoiceFrom);
+                if (p.guardFrom !== undefined) setSalaryGuardCountFrom(p.guardFrom);
+                if (p.guardLimit !== undefined) setSalaryDutyLimit(p.guardLimit);
+                if (p.invoiceLimit !== undefined) setInvoiceDutyLimit(p.invoiceLimit);
+                if (p.secondDuty !== undefined) setSalaryGuardSecondDuty(p.secondDuty);
+                if (p.woAsPresent !== undefined) setWoAsPresent(p.woAsPresent);
+              }}
+              roles={dutyCountRoles}
+              periodStart={dutyPeriod.start}
+              monthDays={dutyPeriod.dates.length}
+            />
+          </Section>
+          </div>
+
           {/* GST */}
           <div className={stepKey === "gst" ? "block" : "hidden"}>
           <Section title="GST">
@@ -5591,20 +5652,6 @@ function ContractFormDialog({
 
           {/* Resources */}
           <div className={stepKey === "resources" ? "block" : "hidden"}>
-            <label className="mb-4 flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm">
-              <input
-                type="checkbox"
-                checked={woAsPresent}
-                onChange={(e) => setWoAsPresent(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-accent"
-              />
-              <span>
-                <span className="font-medium">Count Week Off (WO) as Present days</span>
-                <span className="block text-xs text-muted-foreground">
-                  WO marked in attendance is paid and billed as a P day for this contract.
-                </span>
-              </span>
-            </label>
           <ResourcesSection
             resources={resources}
             payrollWindow={selectedWindow}
@@ -9812,7 +9859,7 @@ export function ContractEditDialogById({ contractId, onClose, onSaved }: { contr
     queryKey: ["contract-edit-one", contractId],
     queryFn: async (): Promise<ClientContract> => {
       const { data, error } = await supabase.from("client_contracts" as never)
-        .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_main_fills_posts,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at")
+        .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_main_fills_posts,invoice_main_fills_from,salary_guard_count_from,salary_guard_second_duty,salary_duty_limit,invoice_duty_limit,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at")
         .eq("id", contractId).single();
       if (error) throw error;
       const row = data as unknown as Record<string, unknown>;

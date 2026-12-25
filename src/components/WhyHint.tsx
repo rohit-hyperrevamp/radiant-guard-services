@@ -15,7 +15,8 @@ const TONE = {
  * links and dialogs (never opens the row behind it); a span, because it often sits inside a
  * clickable tile, row or link.
  */
-export function WhyHint({ why, className }: { why: Why | null | undefined; className?: string }) {
+/** `glyph="i"` = the same pop-up as an explanation of an option ("how it works"), not a warning. */
+export function WhyHint({ why, className, glyph = "!" }: { why: Why | null | undefined; className?: string; glyph?: "!" | "i" }) {
   const [open, setOpen] = useState(false);
   const pinned = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -37,7 +38,7 @@ export function WhyHint({ why, className }: { why: Why | null | undefined; class
           role="button"
           tabIndex={0}
           data-why
-          aria-label={`Why: ${why.title}`}
+          aria-label={`${glyph === "i" ? "How it works" : "Why"}: ${why.title}`}
           {...hover}
           onClick={(e) => {
             e.preventDefault();
@@ -59,7 +60,7 @@ export function WhyHint({ why, className }: { why: Why | null | undefined; class
             className,
           )}
         >
-          !
+          {glyph}
         </span>
       </PopoverTrigger>
       <PopoverContent

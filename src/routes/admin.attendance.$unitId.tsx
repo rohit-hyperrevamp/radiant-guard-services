@@ -18,6 +18,7 @@ import {
 } from "@/lib/attendance-name-check";
 import { UnitDesignationSelect } from "@/components/UnitDesignationSelect";
 import { EmployeeSitesPopover } from "@/components/EmployeeSitesPopover";
+import { GuardDutyChip, useGuardDutySheets } from "@/components/attendance/GuardDutyChip";
 import { nameCheckMessage, namesFromSheetRows, toCheck } from "@/lib/attendance-name-scan";
 import { MoveAttendanceBox } from "@/components/MoveAttendanceBox";
 import { NameMismatchFlag } from "@/components/NameMismatchFlag";
@@ -882,7 +883,7 @@ function MusterRollPage() {
   // that period. People appear only once they have attendance for these dates.
   const entriesQK = ["attendance-entries-v4", unitId, periodStart, periodEnd];
   const sheetKey = sheetKeyOf({ unitId, periodStart, periodEnd });
-  const { data: savedEntries = NO_ENTRIES, isSuccess: entriesLoaded } = useQuery({
+  const { data: savedEntries = NO_ENTRIES, isSuccess: entriesLoaded, dataUpdatedAt: entriesReadAt } = useQuery({
     queryKey: entriesQK,
     queryFn: async () => {
       return fetchAttendanceEntriesForPeriod({
@@ -2281,6 +2282,10 @@ function MusterRollPage() {
     () => new Map((unitDesigOptionsQ.data ?? []).map((d) => [d.id, d.name])),
     [unitDesigOptionsQ.data],
   );
+
+  // Guards who also work at another site this period: 26-counter and same-day warning beside the name.
+  const sheetPeople = useMemo(() => (unitIsNonBillable ? [] : savedEntries.map((e) => e.candidate_id)), [savedEntries, unitIsNonBillable]);
+  const guardDutySheets = useGuardDutySheets(sheetPeople, periodStart, periodEnd, entriesReadAt);
 
   // Derived list of muster rows: one per (candidate, designation, duty length, reliever)
   const musterRows = useMemo(() => {
@@ -4145,6 +4150,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                               >
                                 <span>{mr.emp.full_name || "—"}</span>
                               </EmployeeSitesPopover>
+                              <GuardDutyChip sheet={guardDutySheets.get(mr.candidateId)} />
                               {!unitIsNonBillable && (backOfficeBilledIds.has(mr.candidateId) || isNonBillableRoleKey(mr.emp.role_key)) ? (
                                 <span
                                   className="rounded-full bg-sky-100 px-1.5 py-px text-[10px] font-semibold text-sky-800 print:hidden dark:bg-sky-500/20 dark:text-sky-200"

@@ -1,3 +1,4 @@
+import { dutyLimitFor } from "@/lib/duty-limit";
 import { applyWeeklyOffTopUp, codesWithPhValue, notCountedByLine, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { checkedQueryData } from "@/lib/finance-source";
 import { isPayrollReconciliationItem } from "@/lib/payroll-reconciliation";
@@ -334,6 +335,9 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       dayBaseColumn: "billing_day_base_id",
       // Contract switch "Main invoice = days × deployment, rest OT" (owner 23-Dec, L&T).
       mainFillsPosts: periodContract?.invoice_main_fills_posts === true,
+      // …on every billing days choice for periods starting on/after this date (owner 25-Dec).
+      anyBillingDays: typeof periodContract?.invoice_main_fills_from === "string" && periodDates[0] >= periodContract.invoice_main_fills_from.slice(0, 10),
+      dutiesPerPost: dutyLimitFor(periodContract?.invoice_duty_limit, periodDates.length),
     });
     if (topped.changed) entries.splice(0, entries.length, ...(topped.entries as unknown as typeof entries));
     notCountedLine = notCountedByLine(topped.notCounted);
@@ -913,7 +917,7 @@ export async function loadInvoiceUnitData(unitId: string, start: string, end: st
   const attendedP = quiet(fetchAttendedCandidateIds(unitId, start, end, undefined, { entries: entriesP }));
   // WO-as-Present / exact-day-rate are read from this period's contract (the
   // one that prices the invoice), not whichever contract is active today.
-  const periodContractP = quiet(fetchPeriodContract<Row>(unitId, start, end, "id, payroll_window_id, billing_type_id, gst_option, wo_as_present, exact_day_rate, invoice_whole_ed_day_rate, invoice_main_fills_posts"));
+  const periodContractP = quiet(fetchPeriodContract<Row>(unitId, start, end, "id, payroll_window_id, billing_type_id, gst_option, wo_as_present, exact_day_rate, invoice_whole_ed_day_rate, invoice_main_fills_posts, invoice_main_fills_from, invoice_duty_limit"));
   const billingModeP = quiet(periodContractP.then(async (periodContract): Promise<InvoiceBillingMode> => {
     if (!periodContract?.billing_type_id) return "man_days";
     // billing_types is a master table: shared reference cache, matched by id.
