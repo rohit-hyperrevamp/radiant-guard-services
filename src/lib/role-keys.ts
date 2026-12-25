@@ -92,3 +92,12 @@ export function isFieldOfficerRole(role: string | null | undefined) {
 export function isGuardRole(role: string | null | undefined) {
   return !!role && GUARD_ROLES.has(role);
 }
+
+/** Roles only an admin may give (the database refuses everyone else). */
+const ADMIN_GIVEN_ROLES = new Set(["super_admin", "admin", "leadership"]);
+
+/** The roles this person may pick for someone; the role someone already holds stays visible. */
+export function grantableRoles<T extends { key: string }>(roles: readonly T[], myRole: string | null | undefined, current?: string | null): T[] {
+  if (myRole === "super_admin" || myRole === "admin") return [...roles];
+  return roles.filter((r) => !ADMIN_GIVEN_ROLES.has(r.key) || r.key === current);
+}

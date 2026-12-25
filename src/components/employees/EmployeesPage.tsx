@@ -1,3 +1,4 @@
+import { grantableRoles } from "@/lib/role-keys";
 import { WhyHint } from "@/components/WhyHint";
 import { whyNoMobile } from "@/lib/why";
 import { todayIST } from "@/lib/contract-renewals";
@@ -4455,7 +4456,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {rolesList.map((r) => (
+                    {grantableRoles(rolesList, roleKey, c.role_key).map((r) => (
                       <SelectItem key={r.key} value={r.key} className="text-xs">
                         {r.name}
                       </SelectItem>
@@ -4486,7 +4487,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                       <SelectValue placeholder="Map role" />
                     </SelectTrigger>
                     <SelectContent>
-                      {rolesList.map((r) => (
+                      {grantableRoles(rolesList, roleKey).map((r) => (
                         <SelectItem key={r.key} value={r.key} className="text-xs">
                           {r.name}
                         </SelectItem>
@@ -9086,7 +9087,7 @@ function CandidateWizard({
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="__none">— Select role —</SelectItem>
-                                {rolesList.map((r) => (
+                                {grantableRoles(rolesList, wizardRoleKey, form.role_key).map((r) => (
                                   <SelectItem key={r.key} value={r.key}>
                                     {r.name}
                                   </SelectItem>
