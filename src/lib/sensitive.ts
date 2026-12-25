@@ -37,6 +37,7 @@ const ALIASES: Record<string, SensitiveField> = {
   pan: "pan_number",
   pan_no: "pan_number",
   account_number: "bank_account_number",
+  bank_account: "bank_account_number",
   bank_account_no: "bank_account_number",
   ifsc: "bank_ifsc",
   ifsc_code: "bank_ifsc",

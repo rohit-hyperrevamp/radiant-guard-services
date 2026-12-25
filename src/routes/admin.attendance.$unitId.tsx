@@ -5649,7 +5649,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           <div className="ml-auto text-[11px] text-muted-foreground">
             {contractDesignations.length === 0
               ? "No contract resources mapped — add designations on the contract first."
-              : `${contractDesignations.length} designation(s) on contract`}
+              : `${contractDesignations.length} ${contractDesignations.length === 1 ? "designation" : "designations"} on contract`}
           </div>
         </div>
       </div>

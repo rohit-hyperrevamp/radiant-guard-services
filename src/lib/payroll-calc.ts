@@ -1772,8 +1772,8 @@ export function fmtINR(n: number): string {
     style: "currency",
     currency: "INR",
     // Show the exact contract figure: whole rupees only when the contract
-    // line is rounded off (or the value is whole), else up to 2 decimals.
-    minimumFractionDigits: 0,
+    // line is rounded off (or the value is whole), else both paise digits (₹10.30, never ₹10.3).
+    minimumFractionDigits: Math.round(n * 100) % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(n);
 }

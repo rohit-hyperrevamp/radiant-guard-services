@@ -1469,12 +1469,10 @@ function PayrollUnitPage() {
           <Stat label="Actual invoice" value={fmtINR(totals.actualTotal)} tone="emerald" />
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {/* Tiles stretch to close the last row, whatever the GST split. */}
+        <div className="mt-3 grid grid-cols-2 gap-3 md:flex md:flex-wrap md:[&>*]:min-w-[30%] md:[&>*]:flex-1">
           <Stat label="Additional charges" value={fmtINR(extrasTotal)} />
           <Stat label="Taxable value" value={fmtINR(taxableValue)} tone="emerald" />
-        </div>
-
-        <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
           {gstEnabled && (isIntraState ? <>
             <Stat label={`CGST @ ${GST_RATE / 2}%`} value={fmtINR(cgstAmount)} />
             <Stat label={`SGST @ ${GST_RATE / 2}%`} value={fmtINR(sgstAmount)} />
@@ -1514,7 +1512,7 @@ function PayrollUnitPage() {
                   <td className="px-4 py-3 text-right tabular-nums">{g.headcount}</td>
                   <td className="px-4 py-3 text-right font-semibold tabular-nums">{g.billedDays}</td>
                   <td className="px-4 py-3 text-right text-xs tabular-nums">{formatDutyQty(g.unitLabel === "hrs" ? g.billedHours : g.billedDays)} {g.unitLabel === "hrs" ? "hrs" : "days"}</td>
-                  <td className="px-4 py-3 text-right text-xs tabular-nums">₹{g.perHour.toFixed(2)} / {g.unitLabel === "hrs" ? "hour" : "day"}</td>
+                  <td className="px-4 py-3 text-right text-xs tabular-nums">{fmtINR(g.perHour)} / {g.unitLabel === "hrs" ? "hour" : "day"}</td>
                   <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{fmtINR(g.contracted)}</td>
                   <td className="px-4 py-3 text-right font-semibold tabular-nums text-emerald-700">{fmtINR(g.actual)}</td>
                 </tr>
