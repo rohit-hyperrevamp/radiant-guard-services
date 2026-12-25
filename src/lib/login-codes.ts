@@ -74,3 +74,34 @@ export function randomLoginCode(length: number, mobile: string | null): string {
     if (code.length === length && !weakLoginCode(code, mobile)) return code;
   }
 }
+
+/** Profile → Change my login code. `can_change` is false while SMS codes are used and for the Super Admin. */
+export type MyLoginCodeInfo = { can_change: boolean; length?: number; lengths?: number[]; own?: boolean; set_at?: string | null };
+export type LoginCodeResult = { status: "ok" | "wrong" | "locked" | "off"; left?: number };
+export const getMyLoginCodeInfo = () => call<MyLoginCodeInfo>("my_login_code_info");
+export const changeMyLoginCode = (current: string, next: string) =>
+  call<LoginCodeResult>("change_my_login_code", { _current: current, _new: next });
+
+export const codeLengthsText = (lengths: number[]) => `${lengths.join(" or ")} digits`;
+
+/** What is still wrong with the form, in words; null = ready to save. The database repeats every check. */
+export function myLoginCodeProblem(
+  f: { current: string; next: string; again: string },
+  info: Pick<MyLoginCodeInfo, "length" | "lengths">,
+  mobile: string | null,
+): string | null {
+  const lengths = info.lengths ?? [4, 6];
+  if (f.current.length !== (info.length ?? 4)) return `Enter your current ${info.length ?? 4}-digit code.`;
+  if (!lengths.includes(f.next.length)) return `The new code must be ${codeLengthsText(lengths)}.`;
+  if (weakLoginCode(f.next, mobile)) return `${weakLoginCode(f.next, mobile)} Choose another one.`;
+  if (f.next === f.current) return "The new code is the same as the current one.";
+  if (f.again !== f.next) return "Type the new code again — the two do not match.";
+  return null;
+}
+
+export function myLoginCodeRefused(r: LoginCodeResult): string | null {
+  if (r.status === "ok") return null;
+  if (r.status === "locked") return "Too many wrong tries. Please wait 15 minutes.";
+  if (r.status === "off") return "Login codes are switched off just now.";
+  return r.left ? `Your current code is wrong. ${r.left} ${r.left === 1 ? "try" : "tries"} left.` : "Your current code is wrong. Please wait 15 minutes.";
+}
