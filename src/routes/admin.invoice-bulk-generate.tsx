@@ -8,7 +8,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useCurrentPermissions } from "@/lib/rbac";
-import { financeWindowOf, loadFinanceSharedContext } from "@/lib/finance-shared-context";
 import { fetchInChunks, mapPool } from "@/lib/supabase-batch";
 import { sitePeriodBatches } from "@/lib/site-period-batches";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
@@ -71,8 +70,9 @@ async function loadChecked(onList: (rows: Listed[]) => void): Promise<Checked[]>
   const queue = (q ?? []) as unknown as QueueRow[];
   if (!queue.length) return [];
   const ids = queue.map((r) => r.unit_id);
-  // Everything below is independent: read side by side, amounts in batches that share one fresh
-  // set of period-wide inputs. Any failed read stops the check, so nothing is ever issued on a gap.
+  // Everything below is independent: read side by side, amounts in batches that each read their
+  // own fresh inputs, because invoices are issued from them. A failed read stops the check, so
+  // nothing is ever issued on a gap.
   const unitsP = fetchInChunks<UnitRow>(ids, (chunk, a, b) =>
     supabase.from("units").select("id, code, name, customer_id, billing_state").in("id", chunk).order("id").range(a, b),
   ).then((rows) => {
@@ -83,9 +83,6 @@ async function loadChecked(onList: (rows: Listed[]) => void): Promise<Checked[]>
   type Sheet = { unit_id: string; period_start: string; period_end: string; status: string };
   // Pending arrears (approved closed-month rate changes) must be added on the site's invoice page first.
   type PendingArrear = { unit_id: string; period_end: string; amount: number; deferrals: { invoice_period_end: string }[] | null };
-  const contextP = loadFinanceSharedContext(
-    financeWindowOf(new Map(queue.map((r) => [r.id, { start: r.period_start, end: r.period_end }])))!,
-  );
   const [units, sheetRows, finals, arrearRows, engines] = await Promise.all([
     unitsP,
     fetchInChunks<Sheet>(ids, (chunk, a, b) =>
@@ -96,8 +93,7 @@ async function loadChecked(onList: (rows: Listed[]) => void): Promise<Checked[]>
       supabase.from("contract_rate_arrears" as never).select("unit_id, period_end, amount, deferrals").eq("status", "pending").in("unit_id", chunk).order("id").range(a, b),
     ),
     mapPool(sitePeriodBatches(queue, 25), 3, async (batch) => {
-      const context = await contextP;
-      const res = await computeDashboardUnitFinance(new Map(batch.map((r) => [r.unit_id, { start: r.period_start, end: r.period_end }])), undefined, context);
+      const res = await computeDashboardUnitFinance(new Map(batch.map((r) => [r.unit_id, { start: r.period_start, end: r.period_end }])));
       return batch.map((r) => [r.id, res.get(r.unit_id) ?? null] as const);
     }),
   ]);
