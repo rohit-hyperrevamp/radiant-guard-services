@@ -165,13 +165,15 @@ const searchSchema = z.object({
   start: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
+    .optional()
+    .catch(undefined),
   end: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
+    .optional()
+    .catch(undefined),
   /** 1 = open "Scan attendance" on arrival (phone quick action). */
-  scan: z.coerce.number().optional(),
+  scan: z.coerce.number().optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/admin/attendance/$unitId")({

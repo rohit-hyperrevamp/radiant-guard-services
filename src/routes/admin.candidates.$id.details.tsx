@@ -14,6 +14,7 @@ import { logActivity } from "@/lib/activity-log";
 import { autoIssuePostingOrder } from "@/lib/posting-order-auto";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
 import {
   ArrowLeft,
   Save,
@@ -247,6 +248,7 @@ function CandidateDetailsPage() {
   const canEditEmployee = isSuperAdmin || canAction("employees", "edit", "edit");
   const [editing, setEditing] = useState(search.mode === "edit");
   const isEditing = editing && canEditEmployee && !editLocked;
+  useLeaveGuard(isEditing && dirty, "employee's details");
   const stopEditing = () => {
     if (dirty && data) setForm(normalizeCandidate(data));
     setEditing(false);
@@ -286,7 +288,7 @@ function CandidateDetailsPage() {
       void qc.invalidateQueries({ queryKey: ["candidate-details", id] });
       void qc.invalidateQueries({ queryKey: ["employee-record-view", id] });
       void qc.invalidateQueries({ queryKey: DOCUMENT_FOLLOWUP_QK });
-      if (closeAfter) navigate({ to: "/admin/employees" });
+      if (closeAfter) navigate({ to: "/admin/employees", ignoreBlocker: true });
     } catch (e: any) {
       toast.error(e.message || "Failed to save");
     } finally {
