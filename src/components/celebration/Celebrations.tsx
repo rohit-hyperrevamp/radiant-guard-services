@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Confetti } from "@/components/celebration/Confetti";
 import { CardGeometry } from "@/components/Gauge";
+import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
+import { useDutyLanguage } from "@/lib/duty-language";
+import type { DutyLang } from "@/lib/duty-words";
 import { cn } from "@/lib/utils";
 import { formatHoursMinutes, istTimeLabel } from "@/lib/workday";
 import {
@@ -27,6 +30,7 @@ export function CelebrationHost() {
  * `page-hero` panel on top (like the dashboard hero tiles) and plain card content below.
  */
 function Shell({ children, confetti, onClose }: { children: React.ReactNode; confetti?: boolean; onClose: () => void }) {
+  const { t } = useDutyLanguage();
   // Portal to <body>: the companion lives inside the top bar, whose stacking context would put the
   // dock and the floating button above a full-screen layer.
   if (typeof document === "undefined") return null;
@@ -37,10 +41,11 @@ function Shell({ children, confetti, onClose }: { children: React.ReactNode; con
         initial={{ opacity: 0, scale: 0.96, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: "spring", stiffness: 260, damping: 26 }}
         className="relative m-auto flex w-full max-w-md shrink-0 flex-col overflow-hidden rounded-[var(--r-outer)] bg-card text-card-foreground shadow-2xl ring-1 ring-border/60"
       >
-        <button type="button" onClick={onClose} aria-label="Close" className="absolute right-3 top-3 z-10 rounded-full bg-white/10 p-2 text-white/80 hover:bg-white/20">
+        <button type="button" onClick={onClose} aria-label={t("close")} className="absolute right-3 top-3 z-10 rounded-full bg-white/10 p-2 text-white/80 hover:bg-white/20">
           <X className="h-4 w-4" />
         </button>
         {children}
+        <DutyLanguageSwitch className="mx-auto mb-5" />
       </motion.div>
     </div>,
     document.body,
@@ -71,49 +76,51 @@ function Hero({ icon: Icon, eyebrow, title, sub, accent = "text-amber-300", spin
   );
 }
 
-function istDayLabelSafe(ms: number): string {
-  return new Date(ms).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
+function istDayLabelSafe(ms: number, lang: DutyLang): string {
+  return new Date(ms).toLocaleDateString(`${lang}-IN`, { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
 }
 
 function LoginCelebration({ d, onClose }: { d: Extract<CelebrationDetail, { kind: "in" }>; onClose: () => void }) {
   const at = Date.parse(d.checkInAt) || Date.now();
-  const c = loginCelebration(d.firstName, at);
+  const { lang, t } = useDutyLanguage();
+  const c = loginCelebration(d.firstName, at, lang);
   const ends = at + (d.shiftHours || 8) * 3_600_000;
-  useEffect(() => { const t = setTimeout(onClose, 12_000); return () => clearTimeout(t); }, [onClose]);
+  useEffect(() => { const timer = setTimeout(onClose, 12_000); return () => clearTimeout(timer); }, [onClose]);
   return (
     <Shell confetti onClose={onClose}>
-      <Hero icon={c.icon === "moon" ? Moon : Sun} spin={c.icon !== "moon"} eyebrow="Welcome to your duty" title={c.title} sub={istDayLabelSafe(at)} />
+      <Hero icon={c.icon === "moon" ? Moon : Sun} spin={c.icon !== "moon"} eyebrow={t("welcomeToDuty")} title={c.title} sub={istDayLabelSafe(at, lang)} />
       <div className="space-y-4 p-6">
         <p className="text-[15px] leading-relaxed text-foreground">{c.line}</p>
         <div className="grid grid-cols-2 gap-2">
-          <Stat icon={LogIn} label="Duty started" value={istTimeLabel(at)} />
-          <Stat icon={Clock} label={`${d.shiftHours || 8}h duty ends`} value={istTimeLabel(ends)} />
+          <Stat icon={LogIn} label={t("dutyStarted")} value={istTimeLabel(at)} />
+          <Stat icon={Clock} label={t("dutyEndsAt", { hours: d.shiftHours || 8 })} value={istTimeLabel(ends)} />
         </div>
         {d.location && <p className="flex items-center gap-1.5 truncate text-sm text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" /> {d.location}</p>}
-        <Button size="lg" onClick={onClose} className="h-12 w-full rounded-full">Okay</Button>
+        <Button size="lg" onClick={onClose} className="h-12 w-full rounded-full">{t("okay")}</Button>
       </div>
     </Shell>
   );
 }
 
 function LogoutCelebration({ d, onClose }: { d: Extract<CelebrationDetail, { kind: "out" }>; onClose: () => void }) {
-  const c = logoutCelebration(d.firstName, d.workedMs, d.shiftHours);
+  const { lang, t } = useDutyLanguage();
+  const c = logoutCelebration(d.firstName, d.workedMs, d.shiftHours, lang);
   return (
     <Shell confetti={c.celebrate} onClose={onClose}>
-      <Hero icon={c.celebrate ? Trophy : LogOut} eyebrow={c.celebrate ? "Duty complete" : "Duty ended"} title={c.title} accent={c.celebrate ? "text-amber-300" : "text-white/80"} />
+      <Hero icon={c.celebrate ? Trophy : LogOut} eyebrow={t(c.celebrate ? "dutyComplete" : "dutyEnded")} title={c.title} accent={c.celebrate ? "text-amber-300" : "text-white/80"} />
       <div className="space-y-4 p-6">
         <p className="text-[15px] leading-relaxed text-foreground">{c.line}</p>
         <div className="grid grid-cols-2 gap-2">
-          <Stat icon={LogIn} label="Came in" value={d.checkInAt ? istTimeLabel(d.checkInAt) : "—"} />
-          <Stat icon={LogOut} label="Went out" value={istTimeLabel(d.checkOutAt)} />
-          <Stat icon={Clock} label="Worked" value={formatHoursMinutes(d.workedMs)} />
-          <Stat icon={Trophy} label="Duties today" value={c.code === "P" ? String(c.duties) : c.code} sub={c.code === "P" ? (c.otDuties ? `P + ${c.otDuties} OT` : "P") : undefined} tone={c.otDuties ? "amber" : undefined} />
+          <Stat icon={LogIn} label={t("cameIn")} value={d.checkInAt ? istTimeLabel(d.checkInAt) : "—"} />
+          <Stat icon={LogOut} label={t("wentOut")} value={istTimeLabel(d.checkOutAt)} />
+          <Stat icon={Clock} label={t("worked")} value={formatHoursMinutes(d.workedMs, lang)} />
+          <Stat icon={Trophy} label={t("dutiesToday")} value={c.code === "P" ? String(c.duties) : c.code} sub={c.code === "P" ? (c.otDuties ? `P + ${c.otDuties} OT` : "P") : undefined} tone={c.otDuties ? "amber" : undefined} />
         </div>
         {c.overtimeMs >= 60_000 && (
-          <p className="rounded-2xl bg-[rgb(var(--tint-amber))] px-3 py-2 text-sm font-medium text-amber-800 dark:text-amber-300">+{formatHoursMinutes(c.overtimeMs)} overtime today</p>
+          <p className="rounded-2xl bg-[rgb(var(--tint-amber))] px-3 py-2 text-sm font-medium text-amber-800 dark:text-amber-300">{t("overtimeToday", { time: formatHoursMinutes(c.overtimeMs, lang) })}</p>
         )}
         {d.location && <p className="flex items-center gap-1.5 truncate text-sm text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" /> {d.location}</p>}
-        <Button size="lg" onClick={onClose} className="h-12 w-full rounded-full">{c.celebrate ? "Keep it up" : "Okay"}</Button>
+        <Button size="lg" onClick={onClose} className="h-12 w-full rounded-full">{t(c.celebrate ? "keepItUp" : "okay")}</Button>
       </div>
     </Shell>
   );
@@ -131,17 +138,18 @@ function Stat({ icon: Icon, label, value, sub, tone }: { icon: typeof Clock; lab
 
 /** "Duty starts in N minutes" strip (15 minutes before the start). */
 export function ShiftSoonBanner({ minutes, onLogIn, onClose, loggingIn }: { minutes: number; onLogIn: () => void; onClose: () => void; loggingIn?: boolean }) {
+  const { t } = useDutyLanguage();
   if (typeof document === "undefined") return null;
   return createPortal(
     <motion.div initial={{ y: -40, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
       className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[140] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink p-3 text-ink-foreground shadow-xl">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300"><BellRing className="h-5 w-5" /></span>
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-semibold">Your duty starts in {Math.max(1, Math.ceil(minutes))} min</div>
-        <div className="truncate text-xs opacity-75">Reach your post and start duty on time</div>
+        <div className="text-sm font-semibold">{t("startsInMinutes", { n: Math.max(1, Math.ceil(minutes)) })}</div>
+        <div className="truncate text-xs opacity-75">{t("reachPost")}</div>
       </div>
-      <Button size="sm" className="rounded-full" disabled={loggingIn} onClick={onLogIn}>{loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : "Start duty"}</Button>
-      <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-1 opacity-70"><X className="h-4 w-4" /></button>
+      <Button size="sm" className="rounded-full" disabled={loggingIn} onClick={onLogIn}>{loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : t("startDuty")}</Button>
+      <button type="button" aria-label={t("close")} onClick={onClose} className="rounded-full p-1 opacity-70"><X className="h-4 w-4" /></button>
     </motion.div>,
     document.body,
   );
@@ -172,58 +180,59 @@ export function ShiftStartScreen({
   firstName, start, unitName, minutesLate, onLogIn, loggingIn, onLater, preview, office,
 }: { office?: boolean; firstName: string; start: string | null; unitName?: string | null; minutesLate: number | null; onLogIn: () => void; loggingIn?: boolean; onLater: () => void; preview?: boolean }) {
   const qc = useQueryClient();
+  const { lang, t, choice } = useDutyLanguage();
   const [cant, setCant] = useState(false);
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const now = Date.now();
-  const greet = loginCelebration(firstName, now);
+  const greet = loginCelebration(firstName, now, lang);
   const send = useMutation({
     mutationFn: () => (preview ? Promise.resolve() : sendCantCome(reason, note)),
     onSuccess: () => {
-      toast.success(office ? "Sent to your manager" : "Sent to your field officer — they will call you");
+      toast.success(office ? "Sent to your manager" : t("sentToOfficer"));
       void qc.invalidateQueries({ queryKey: MY_SHIFT_START_KEY });
       onLater();
     },
     onError: (e: Error) => toast.error(e.message),
   });
   const startLabel = start ? istTimeLabel(Date.parse(`2000-01-01T${start}:00+05:30`)) : null;
-  const headline = minutesLate == null ? "Time to start your day" : minutesLate <= 1 ? "Your duty starts now" : `Your duty started ${formatHoursMinutes(minutesLate * 60_000)} ago`;
+  const headline = minutesLate == null ? t("timeToStart") : minutesLate <= 1 ? t("startsNow") : t("startedAgo", { time: formatHoursMinutes(minutesLate * 60_000, lang) });
   return (
     <Shell onClose={onLater}>
-      <Hero icon={greet.icon === "moon" ? Moon : Sun} spin={greet.icon !== "moon"} eyebrow={headline} title={greet.title} sub={istDayLabelSafe(now)} />
+      <Hero icon={greet.icon === "moon" ? Moon : Sun} spin={greet.icon !== "moon"} eyebrow={headline} title={greet.title} sub={istDayLabelSafe(now, lang)} />
       <div className="space-y-4 p-6">
         <div className="grid grid-cols-2 gap-2">
-          <Stat icon={Clock} label="Start time" value={startLabel ?? istTimeLabel(now)} />
-          <Stat icon={BellRing} label="Status" value={minutesLate == null || minutesLate <= 1 ? "Now" : `${minutesLate} min late`} tone={minutesLate != null && minutesLate > 1 ? "amber" : undefined} />
+          <Stat icon={Clock} label={t("startTime")} value={startLabel ?? istTimeLabel(now)} />
+          <Stat icon={BellRing} label={t("status")} value={minutesLate == null || minutesLate <= 1 ? t("now") : t("minutesLate", { n: minutesLate })} tone={minutesLate != null && minutesLate > 1 ? "amber" : undefined} />
         </div>
         {unitName && <p className="flex items-center gap-1.5 truncate text-sm text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" /> {unitName}</p>}
         {cant ? (
           <div className="space-y-2">
-            <p className="text-sm font-medium">Why can't you come today?</p>
+            <p className="text-sm font-medium">{t("whyCantCome")}</p>
             <div className="grid grid-cols-2 gap-2">
               {CANT_COME_REASONS.map((r) => (
                 <button key={r} type="button" onClick={() => setReason(r)}
                   className={cn("rounded-xl border px-2 py-2 text-left text-xs", reason === r ? "border-primary bg-primary/10 font-medium outline outline-2 outline-primary" : "hover:bg-secondary/50")}>
-                  {r}
+                  {choice(r)}
                 </button>
               ))}
             </div>
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Anything else (optional)" />
-            <p className="text-[11px] text-muted-foreground">{office ? "Your manager gets this. If you can come later, start duty when you arrive." : "Your field officer gets this and will call you. If they ask you to work, start duty from this app."}</p>
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder={t("anythingElse")} />
+            <p className="text-[11px] text-muted-foreground">{office ? "Your manager gets this. If you can come later, start duty when you arrive." : t("officerWillCall")}</p>
             <div className="flex gap-2">
-              <Button variant="outline" className="flex-1 rounded-full" onClick={() => setCant(false)}>Back</Button>
+              <Button variant="outline" className="flex-1 rounded-full" onClick={() => setCant(false)}>{t("back")}</Button>
               <Button className="flex-1 rounded-full" disabled={!reason || send.isPending} onClick={() => send.mutate()}>
-                {send.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} Send
+                {send.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} {t("send")}
               </Button>
             </div>
           </div>
         ) : (
           <div className="space-y-2">
             <Button size="lg" disabled={loggingIn} onClick={onLogIn} className="h-12 w-full rounded-full">
-              {loggingIn ? <Loader2 className="mr-1 h-5 w-5 animate-spin" /> : <LogIn className="mr-1 h-5 w-5" />} Start duty
+              {loggingIn ? <Loader2 className="mr-1 h-5 w-5 animate-spin" /> : <LogIn className="mr-1 h-5 w-5" />} {t("startDuty")}
             </Button>
-            <Button size="lg" variant="outline" onClick={() => setCant(true)} className="h-12 w-full rounded-full">I can't come today</Button>
-            <button type="button" onClick={onLater} className="w-full pt-1 text-sm text-muted-foreground hover:text-foreground">Not now</button>
+            <Button size="lg" variant="outline" onClick={() => setCant(true)} className="h-12 w-full rounded-full">{t("cantComeToday")}</Button>
+            <button type="button" onClick={onLater} className="w-full pt-1 text-sm text-muted-foreground hover:text-foreground">{t("notNow")}</button>
           </div>
         )}
       </div>

@@ -1,23 +1,25 @@
 import { Button } from "@/components/ui/button";
 import { formatDistance } from "@/lib/self-attendance";
 import type { SelfPunchController } from "@/lib/use-self-punch";
+import { useDutyLanguage } from "@/lib/duty-language";
 import { cn } from "@/lib/utils";
 
 /** "Where are you starting duty?" — shown when a person is mapped to more than one site. */
 export function SelfPunchUnitPicker({ picker }: { picker: SelfPunchController["picker"] }) {
+  const { t } = useDutyLanguage();
   if (!picker.open) return null;
   return (
     <div className="modal-scrim fixed inset-0 z-[120] flex items-end justify-center p-3 sm:items-center" onClick={picker.onClose}>
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Select unit"
+        aria-label={t("selectUnit")}
         className="w-full max-w-md rounded-2xl border border-border/60 bg-card p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">Select unit</div>
-        <h4 className="mt-0.5 font-display text-base font-bold text-foreground">Where are you starting duty?</h4>
-        <p className="mt-1 text-xs text-muted-foreground">Pick your unit. You must be within {picker.proximityThresholdM}m of it.</p>
+        <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">{t("selectUnit")}</div>
+        <h4 className="mt-0.5 font-display text-base font-bold text-foreground">{t("whereStarting")}</h4>
+        <p className="mt-1 text-xs text-muted-foreground">{t("pickUnit", { metres: picker.proximityThresholdM })}</p>
         <div className="mt-3 space-y-2">
           {picker.nearby.map((n) => {
             const inRange = n.distance <= picker.proximityThresholdM;
@@ -35,7 +37,7 @@ export function SelfPunchUnitPicker({ picker }: { picker: SelfPunchController["p
                 <span className="min-w-0 flex-1">
                   <span className="block line-clamp-2">{n.unit.name}</span>
                   <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    {n.unit.isPrimary ? "Primary" : "Extra duty"}
+                    {n.unit.isPrimary ? t("primary") : t("extraDuty")}
                   </span>
                 </span>
                 <span
@@ -44,14 +46,14 @@ export function SelfPunchUnitPicker({ picker }: { picker: SelfPunchController["p
                     inRange ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-amber-500/10 text-amber-700 dark:text-amber-400",
                   )}
                 >
-                  {n.distance < 0 ? "Sets location" : inRange ? formatDistance(n.distance) : `${formatDistance(n.distance)} away`}
+                  {n.distance < 0 ? t("setsLocation") : inRange ? formatDistance(n.distance) : t("distanceAway", { distance: formatDistance(n.distance) })}
                 </span>
               </button>
             );
           })}
         </div>
         <Button variant="ghost" className="mt-3 h-9 w-full text-xs" onClick={picker.onClose} disabled={picker.busy}>
-          Cancel
+          {t("cancel")}
         </Button>
       </div>
     </div>

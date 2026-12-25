@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { dutyText, type DutyKey, type DutyLang } from "@/lib/duty-words";
 
 /**
  * Shift start + celebrations (owner 16-Dec). Start time comes from the server (`my_shift_start_today`:
@@ -46,42 +47,38 @@ export function shiftPhase(nowMs: number, start: string | null | undefined): "id
   return "idle";
 }
 
-const MORNING = [
-  "Every shift you do keeps someone safe. Have a great day!",
-  "Stay alert, stay proud — you are the first line of trust.",
-  "A great day starts with you showing up. Well done!",
-  "Your discipline is your strength. Make today count.",
-];
-export function loginCelebration(firstName: string, nowMs: number, seed = nowMs): { title: string; line: string; icon: "sun" | "moon" } {
+const CHEERS: DutyKey[] = ["cheer1", "cheer2", "cheer3", "cheer4"];
+export function loginCelebration(firstName: string, nowMs: number, lang: DutyLang = "en"): { title: string; line: string; icon: "sun" | "moon" } {
   const h = new Date(nowMs + 330 * 60_000).getUTCHours();
   const who = firstName ? `, ${firstName}` : "";
-  const [greet, icon] = h < 12 ? ["Good morning", "sun"] : h < 17 ? ["Good afternoon", "sun"] : ["Good evening", "moon"];
-  return { title: `${greet}${who}!`, line: MORNING[Math.abs(Math.floor(seed / 60_000)) % MORNING.length], icon: icon as "sun" | "moon" };
+  const greet: DutyKey = h < 12 ? "goodMorning" : h < 17 ? "goodAfternoon" : "goodEvening";
+  const cheer = CHEERS[Math.abs(Math.floor(nowMs / 60_000)) % CHEERS.length];
+  return { title: `${dutyText(lang, greet)}${who}!`, line: dutyText(lang, cheer), icon: h < 17 ? "sun" : "moon" };
 }
 
 /**
  * Log-out summary: same day rule as the database (full shift = 1 duty P, every further half shift = +0.5 OT
  * duty; half or more = HD; less = A). The line grows with overtime.
  */
-export function logoutCelebration(firstName: string, workedMs: number, shiftHours: number): {
+export function logoutCelebration(firstName: string, workedMs: number, shiftHours: number, lang: DutyLang = "en"): {
   title: string; line: string; duties: number; otDuties: number; code: "P" | "HD" | "A"; celebrate: boolean; overtimeMs: number;
 } {
   const shift = (shiftHours > 0 ? shiftHours : 8) * 3_600_000;
   const who = firstName ? `, ${firstName}` : "";
   if (workedMs < shift) {
     const code = workedMs >= shift / 2 ? "HD" : "A";
-    return { title: `See you tomorrow${who}`, line: code === "HD" ? "Today counts as a half day. Rest well and come back strong." : "Today's duty was short. Talk to your field officer if something is wrong.", duties: code === "HD" ? 0.5 : 0, otDuties: 0, code, celebrate: false, overtimeMs: 0 };
+    return { title: `${dutyText(lang, "seeYouTomorrow")}${who}`, line: dutyText(lang, code === "HD" ? "halfDayLine" : "shortDutyLine"), duties: code === "HD" ? 0.5 : 0, otDuties: 0, code, celebrate: false, overtimeMs: 0 };
   }
   const ot = workedMs - shift;
   const otDuties = Math.floor(ot / (shift / 2)) * 0.5;
   const duties = 1 + otDuties;
   const otH = ot / 3_600_000;
   const line =
-    otDuties >= 1 ? `Double duty today — you are a champion! ${duties} duties done. 🏆`
-    : otDuties > 0 ? `You went the extra mile — +${otDuties} duty overtime. Superstar! 🌟`
-    : otH >= 1 ? `Extra ${Math.floor(otH)}h on top of your duty — thank you for going beyond! 💪`
-    : "Duty complete. Great job — keep it up! 👏";
-  return { title: `Congratulations${who}!`, line, duties, otDuties, code: "P", celebrate: true, overtimeMs: ot };
+    otDuties >= 1 ? dutyText(lang, "doubleDutyLine", { duties })
+    : otDuties > 0 ? dutyText(lang, "extraDutyLine", { duties: otDuties })
+    : otH >= 1 ? dutyText(lang, "extraHoursLine", { hours: Math.floor(otH) })
+    : dutyText(lang, "dutyCompleteLine");
+  return { title: `${dutyText(lang, "congratulations")}${who}!`, line, duties, otDuties, code: "P", celebrate: true, overtimeMs: ot };
 }
 
 /* ---- celebration bus: the punch hook announces, the companion shows the full screen ---- */
