@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import type { QueryClient } from "@tanstack/react-query";
 import { attendanceCardQueryKey, replaceAttendanceCard } from "@/components/AttendanceCardSection";
 import { supabase } from "@/integrations/supabase/client";
@@ -835,6 +834,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
   const processAttendanceExcel = async (uploadFile: File): Promise<string> => {
       await io.reading();
       const buf = await uploadFile.arrayBuffer();
+      const XLSX = await import("xlsx");
       const wb = XLSX.read(buf, { cellDates: true });
       // Workbooks often carry old months as extra tabs; use the tab with the most attendance marks.
       const tabCodes = new Set(codes.map((c: any) => String(c.code).trim().toUpperCase()));

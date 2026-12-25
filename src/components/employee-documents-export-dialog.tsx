@@ -1,6 +1,5 @@
 import { matchesSearch } from "@/lib/search-match";
 import { useDeferredValue, useMemo, useState } from "react";
-import { jsPDF } from "jspdf";
 import radiantLogo from "@/assets/radiant-logo-v2.png";
 
 import { toast } from "sonner";
@@ -247,6 +246,7 @@ export function EmployeeDocumentsExportDialog({
         .map((id) => rows.find((r) => r.id === id))
         .filter(Boolean) as Record<string, any>[];
 
+      const { jsPDF } = await import("jspdf");
       const doc = new jsPDF({ unit: "pt", format: "a4" });
       const pw = doc.internal.pageSize.getWidth();
       const ph = doc.internal.pageSize.getHeight();

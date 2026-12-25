@@ -3,7 +3,6 @@ import { runExport } from "@/lib/export-progress";
 import { saveWorkbook } from "@/lib/save-file";
 import { normalizeFormulaLineBases } from "@/lib/base-components";
 import { refreshBillingAddOns } from "@/lib/contract-billing-addons";
-import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { contractBillingTotals } from "@/lib/contract-rate-display";
@@ -41,6 +40,7 @@ export const exportContractToXlsx = (contract: ClientContract) =>
   });
 
 async function writeContractXlsx(contract: ClientContract): Promise<void> {
+  const XLSX = await import("xlsx");
   const { data: resData, error } = await supabase
     .from("contract_resources" as never)
     .select(
@@ -312,7 +312,8 @@ type ImportedContract = {
   resourceRows: Record<string, unknown>[];
 };
 
-function parseContractWorkbook(buf: ArrayBuffer): ImportedContract {
+async function parseContractWorkbook(buf: ArrayBuffer): Promise<ImportedContract> {
+  const XLSX = await import("xlsx");
   const wb = XLSX.read(buf, { type: "array" });
   const cSheet = wb.Sheets["Contract"];
   if (!cSheet) throw new Error("Workbook is missing a 'Contract' sheet");
@@ -395,7 +396,7 @@ export async function inspectContractWorkbook(buf: ArrayBuffer): Promise<{
   unitId: string;
   existing: { id: string; status: string; unitId: string } | null;
 }> {
-  const { contractRow } = parseContractWorkbook(buf);
+  const { contractRow } = await parseContractWorkbook(buf);
   const code = String(contractRow.contract_code ?? "").trim();
   if (!code) throw new Error("Missing contract_code in workbook");
   const unitId = String(contractRow.unit_id ?? "").trim();
@@ -425,7 +426,7 @@ export async function importContractFromXlsx(buf: ArrayBuffer): Promise<{
   action: "created" | "updated";
   contractCode: string;
 }> {
-  const { contractRow, resourceRows } = parseContractWorkbook(buf);
+  const { contractRow, resourceRows } = await parseContractWorkbook(buf);
   const code = String(contractRow.contract_code ?? "").trim();
   if (!code) throw new Error("Missing contract_code in workbook");
   const unitId = String(contractRow.unit_id ?? "").trim();

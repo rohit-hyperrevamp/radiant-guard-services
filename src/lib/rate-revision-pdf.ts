@@ -1,7 +1,5 @@
 // Rate revision › Send to client › attachment 1: "Rate comparison" PDF — for every revised role the line-by-line
 // Current rate | Revised rate | Difference (per person per month), then the monthly total for all roles.
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 import logo from "@/assets/radiant-logo-v2.png";
 import { compareTotals, type RoleCompare } from "./rate-revision-compare";
 
@@ -54,6 +52,7 @@ export async function rateComparisonPdf(input: {
   effectiveFrom: string;
   roles: RoleCompare[];
 }): Promise<Blob> {
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();

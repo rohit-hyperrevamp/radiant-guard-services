@@ -1,7 +1,6 @@
 import type { ExportProgress } from "@/lib/export-progress";
 import { saveFile } from "@/lib/save-file";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
+import type { jsPDF } from "jspdf";
 import type { DetailedVisit } from './visit-coverage';
 import { signedProofUrl } from './field-visits';
 
@@ -71,6 +70,7 @@ function fmtDur(a: string, b: string | null): string {
 }
 
 export async function generateReportPdf(input: ReportInput): Promise<void> {
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
@@ -241,6 +241,7 @@ export async function generateReportPdf(input: ReportInput): Promise<void> {
 /** Complete saved forms, with their original client photo and signature, one visit per section. */
 export async function buildEmployeeVisitPdf(name: string, code: string | null, start: string, end: string, visits: DetailedVisit[], progress?: ExportProgress): Promise<jsPDF> {
   if (!visits.length) throw new Error('No saved visit forms in this period');
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const doc = new jsPDF({unit:'pt',format:'a4'});
   for (let i=0; i<visits.length; i++) {
     const v=visits[i]; if (!v) continue;
