@@ -1,5 +1,8 @@
 import { grantableRoles } from "@/lib/role-keys";
 import { WhyHint } from "@/components/WhyHint";
+import { AddPersonDialog, type AddPersonPrefill } from "@/components/employees/AddPersonDialog";
+import { TEMPORARY_QK, checkPerson, employeeSection, fetchTemporaryPeople, isTempCode, personCheckText, requestMakeRegular, temporaryStateText, type EmployeeSection } from "@/lib/person-check";
+import { CameraCaptureDialog } from "@/components/CameraCaptureDialog";
 import { whyNoMobile } from "@/lib/why";
 import { todayIST } from "@/lib/contract-renewals";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
@@ -180,7 +183,7 @@ import { useSessionState } from "@/lib/use-session-state";
 import { errorText } from "@/lib/form-copy";
 
 
-export type EmployeesSearch = { tab?: "employee" | "candidate"; rehire?: string; edit?: string; mine?: 1; add?: 1 };
+export type EmployeesSearch = { tab?: "employee" | "candidate"; rehire?: string; edit?: string; review?: string; mine?: 1; add?: 1 };
 type JoinerApprovalState = {
   candidate_id: string; request_id: string; step_order: number; step_name: string | null; step_count: number;
   is_last: boolean; can_act: boolean; waiting_on: string[]; since: string; last_nudged_at: string | null;
@@ -2133,7 +2136,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   const routeSearch = useSearch({ strict: false }) as EmployeesSearch & { review?: string };
   const navigate = useNavigate();
   const [search, setSearch] = useSessionState("admin.employees:search", "");
-  const [empStatusTab, setEmpStatusTab] = useState<"active" | "inactive">("active");
+  const [empStatusTab, setEmpStatusTab] = useState<EmployeeSection>("active");
   const [filterOffboardReasonEarly, setFilterOffboardReasonEarly] = useSessionState("admin.employees:filterOffboardReasonEarly", false);
   const candidatesQuery = useCandidates(
     pageMode === "employees" && (empStatusTab === "inactive" || filterOffboardReasonEarly),
@@ -2182,6 +2185,19 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     "edit",
     isSuperAdmin || ["admin", "super_admin", "hr", "leadership"].includes(roleKey ?? ""),
   );
+  // Temporary people and what is still missing for each; null = the database has no temporary hiring yet.
+  const temporaryQ = useQuery({
+    queryKey: TEMPORARY_QK, enabled: can("employees", "view") || canAddEmployee, staleTime: 60_000, retry: 1, queryFn: fetchTemporaryPeople,
+  });
+  const temporaryPeople = temporaryQ.data ?? null;
+  const sectionOf = (c: CandidateListItem): EmployeeSection => {
+    const at = employeeSection(c);
+    return at !== "inactive" && !temporaryPeople ? "active" : at;
+  };
+  // Everyone is added through one start: Aadhaar check, then Regular or Temporary.
+  const [adding, setAdding] = useState<"billable" | "nonbillable" | null>(null);
+  const [wizardPrefill, setWizardPrefill] = useState<AddPersonPrefill | null>(null);
+  const [makingRegular, setMakingRegular] = useState(false);
   const canOffboard = canAction("employees", "offboard", "edit");
   // Edit buttons (row menu, record view, ?edit= links) follow Employees → Edit employee details.
   const canEditEmployees = isSuperAdmin || canAction("employees", "edit", "edit");
@@ -2802,10 +2818,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           // FO sees active employees only within his assigned units.
           if (!c.unit_id || !scopedUnitIdSet.has(c.unit_id)) return false;
         }
-        const isActive = c.is_enabled && c.status !== "inactive";
-        if (empStatusTab === "active" && !isActive) return false;
-        if (empStatusTab === "inactive" && isActive) return false;
-        return true;
+        return sectionOf(c) === empStatusTab;
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
@@ -2829,6 +2842,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       isFieldOfficer,
       scopedUnitIdSet,
       empStatusTab,
+      !temporaryPeople,
       mineScope.isScoped,
       mineScope.unitIds,
     ],
@@ -3055,6 +3069,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         (!isFieldOfficer || (!!c.unit_id && scopedUnitIdSet.has(c.unit_id))),
     );
     const empActive = employeeOnly.filter((c) => c.is_enabled && c.status !== "inactive").length;
+    const empTemporary = employeeOnly.filter((c) => sectionOf(c) === "temporary").length;
+    const empToComplete = employeeOnly.filter((c) => sectionOf(c) === "to_complete").length;
     // Inactive people load only when their tab opens — until then use the server count.
     const loadedInactive = employeeOnly.length - empActive;
     // The server count is company-wide, so scoped viewers only count what they have loaded.
@@ -3071,11 +3087,13 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       candRejected,
       empTotal,
       empActive,
+      empTemporary,
+      empToComplete,
       empInactive,
       empBillable,
       empNonBillable,
     };
-  }, [candidates, supersededEmployeeIds, rehireByCandidate, candidatesQuery.inactiveLoaded, candidatesQuery.inactiveCount, isFieldOfficer, scopedUnitIdSet, mineScope]);
+  }, [candidates, supersededEmployeeIds, rehireByCandidate, candidatesQuery.inactiveLoaded, candidatesQuery.inactiveCount, isFieldOfficer, scopedUnitIdSet, mineScope, !temporaryPeople]);
 
   const deleteMut = useMutation({
     mutationFn: async (c: CandidateListItem) => {
@@ -4117,7 +4135,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   const canEditInactiveProfile =
     isSuperAdmin || roleKey === "leadership" || roleKey === "super_admin" || isHrHead;
 
-  const openEditor = async (candidateId: string) => {
+  const openEditor = async (candidateId: string, forRegular = false) => {
     setOpeningCandidateId(candidateId);
     try {
       const { data, error } = await supabase
@@ -4138,6 +4156,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           ? "employee"
           : "candidate",
       );
+      setWizardPrefill(null);
+      setMakingRegular(forRegular);
       setEditing(record);
       setOpenWizard(true);
     } catch (e) {
@@ -4158,14 +4178,21 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeSearch.edit, routeSearch.review]);
 
-  // ?add=1 (field officer dashboard "Add employee") opens the joiner form straight away.
+  /** The full form for a new person, with what the first check already knows. */
+  const openNewForm = (mode: "candidate" | "employee", prefill: AddPersonPrefill | null) => {
+    setMakingRegular(false);
+    setWizardPrefill(prefill);
+    setEditing(null);
+    setWizardMode(mode);
+    setOpenWizard(true);
+  };
+
+  // ?add=1 (field officer dashboard "Add employee") starts adding a person straight away.
   const addOpenedRef = useRef(false);
   useEffect(() => {
     if (pageMode !== "joiners" || !routeSearch.add || !canAddEmployee || addOpenedRef.current) return;
     addOpenedRef.current = true;
-    setEditing(null);
-    setWizardMode("candidate");
-    setOpenWizard(true);
+    setAdding("billable");
     void navigate({ to: "/admin/hr/joiners", search: {} as never, replace: true });
   }, [pageMode, routeSearch.add, canAddEmployee]);
 
@@ -4175,6 +4202,12 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     editLocked={c.status === "inactive" && !canEditInactiveProfile}
     opening={openingCandidateId === c.id} hasExit={hasEmployeeOffboarding(c)}
     onEdit={() => void openEditor(c.id)}
+    primary={(() => {
+      const t = temporaryPeople?.get(c.id);
+      if (!t || sectionOf(c) === "inactive") return undefined;
+      if (t.request_id) return t.can_act ? { label: "Review", onClick: () => void navigate({ to: "/admin/approvals", search: { request: t.request_id } as never }) } : undefined;
+      return canAddEmployee && canEditEmployees ? { label: "Make regular", onClick: () => void openEditor(c.id, true) } : undefined;
+    })()}
     onSites={siteCountOf(c.id) > 1 ? () => { setSiteMapSearch(""); setSiteMapTarget(c); } : undefined}
     onEnableRehire={rehireByCandidate.get(c.id)?.isFinal && rehireByCandidate.get(c.id)?.canAct ? () => { const request = rehireByCandidate.get(c.id)?.request; if (request) setEnableRehireTarget(request); } : undefined}
     onPostings={() => setPostingsFor(c.id)}
@@ -4196,8 +4229,9 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     }}
   />;
 
+  const showNeeded = empStatusTab === "temporary" || empStatusTab === "to_complete";
   const renderRows = (rows: CandidateListItem[], mode: "employee" | "candidate") => {
-    const empCols = 3 + Object.values(columnsVisible).filter(Boolean).length;
+    const empCols = 3 + Object.values(columnsVisible).filter(Boolean).length + (showNeeded ? 1 : 0);
     const candCols = 7;
     if (isLoading) {
       const cols = mode === "employee" ? empCols : candCols;
@@ -4257,24 +4291,24 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                 <UserPlus className="h-6 w-6" />
               </span>
               <h3 className="mt-4 text-base font-semibold text-foreground">
-                {mode === "employee" ? "No employees yet" : "No candidates available"}
+                {mode !== "employee" ? "No joiners waiting"
+                  : empStatusTab === "temporary" ? "No temporary employees"
+                  : empStatusTab === "to_complete" ? "Nothing to complete" : "No employees yet"}
               </h3>
               <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
                 {mode === "employee"
-                  ? "Approved candidates will appear here with their Employee ID."
-                  : "Ready to onboard someone? Click Add Candidate to create a new profile."}
+                  ? empStatusTab === "temporary" ? "People added with only the basic details show here until they are made regular."
+                    : empStatusTab === "to_complete" ? "Regular people saved with some details missing show here."
+                    : "Approved joiners will appear here with their employee ID."
+                  : "Press Add a person to start. We first check if they are already in our records."}
               </p>
-              {mode === "candidate" && (
+              {mode === "candidate" && canAddEmployee && (
                 <Button
-                  className="mt-5 h-10 rounded-xl px-4 text-sm font-semibold"
-                  onClick={() => {
-                    setEditing(null);
-                    setWizardMode("candidate");
-                    setOpenWizard(true);
-                  }}
+                  className="mt-5 h-11 rounded-xl px-4 text-sm font-semibold"
+                  onClick={() => setAdding("billable")}
                 >
                   <Plus className="h-4 w-4" />
-                  Add Candidate
+                  Add a person
                 </Button>
               )}
             </div>
@@ -4300,6 +4334,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         !!c.onboarding_details?.pending_issuance_fo_id;
       const pendingIssuanceFoName = c.onboarding_details?.pending_issuance_fo_name;
       const rehire = rehireByCandidate.get(c.id);
+      const temporary = mode === "employee" && showNeeded ? temporaryPeople?.get(c.id) : undefined;
       return (
         <tr
           key={c.id}
@@ -4308,6 +4343,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             isDisabled && "opacity-60",
             (isPendingOffboarding || isPendingIssuance) &&
               "bg-amber-500/[0.04] hover:bg-amber-500/[0.07]",
+            mode === "employee" && empStatusTab === "to_complete" && "bg-orange-500/[0.08] hover:bg-orange-500/[0.12]",
           )}
         >
           <td data-label={mode === "employee" ? "Employee" : "Candidate"} className="px-5 py-3 align-middle">
@@ -4535,6 +4571,15 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
               />
             </td>
           )}
+          {mode === "employee" && showNeeded && (
+            <td data-label="Still needed" data-wrap="true" className="min-w-56 px-4 py-3 align-middle text-xs leading-relaxed">
+              {temporary ? (
+                <span className={temporary.request_id ? "text-sky-700 dark:text-sky-300" : temporary.missing.length || temporary.sent_back_note ? "font-medium text-orange-700 dark:text-orange-300" : "text-emerald-700 dark:text-emerald-300"}>
+                  {temporaryStateText(temporary)}
+                </span>
+              ) : "—"}
+            </td>
+          )}
           <td
             data-label="Status"
             className="whitespace-nowrap px-4 py-3 align-middle"
@@ -4745,6 +4790,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
               {mode === "employee" && columnsVisible.active && (
                 <th className="px-4 py-3.5 font-medium">Active</th>
               )}
+              {mode === "employee" && showNeeded && <th className="px-4 py-3.5 font-medium">Still needed</th>}
               <th className="px-4 py-3.5 font-medium" data-col="status">Status</th>
               <th className="px-5 py-3.5 text-right font-medium" data-col="employee-actions">Actions</th>
             </tr>
@@ -4773,7 +4819,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             {(tab === "employee"
               ? [
                   { label: "Total employees", value: stats.empTotal },
-                  { label: "Active", value: stats.empActive },
+                  { label: "Working now", value: stats.empActive },
                   { label: "Billable", value: stats.empBillable },
                   { label: "Non-billable", value: stats.empNonBillable },
                 ]
@@ -4919,11 +4965,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                       </DropdownMenuLabel>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
-                        onClick={() => {
-                          setEditing(null);
-                          setWizardMode("candidate");
-                          setOpenWizard(true);
-                        }}
+                        onClick={() => setAdding("billable")}
                         className="gap-2"
                       >
                         <Plus className="h-4 w-4" />
@@ -4936,11 +4978,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                       </DropdownMenuItem>
                       {canAddNonBillable && (
                         <DropdownMenuItem
-                          onClick={() => {
-                            setEditing(null);
-                            setWizardMode("employee");
-                            setOpenWizard(true);
-                          }}
+                          onClick={() => setAdding("nonbillable")}
                           className="gap-2"
                         >
                           <UserPlus className="h-4 w-4" />
@@ -4964,9 +5002,13 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
             <RegisterTabs
               label="Employee status"
               value={empStatusTab}
-              onChange={(v) => setEmpStatusTab(v as "active" | "inactive")}
+              onChange={(v) => setEmpStatusTab(v as EmployeeSection)}
               items={[
-                { value: "active", label: "Active", count: stats.empActive },
+                { value: "active", label: "Active", count: stats.empActive - stats.empTemporary - stats.empToComplete },
+                ...(temporaryPeople ? [
+                  { value: "temporary", label: "Temporary", count: stats.empTemporary },
+                  { value: "to_complete", label: "To complete", count: stats.empToComplete },
+                ] : []),
                 { value: "inactive", label: "Inactive", count: stats.empInactive },
               ]}
             />
@@ -5291,7 +5333,23 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         )}
       </RegisterCard>
 
+      <AddPersonDialog
+        open={!!adding}
+        onOpenChange={(o) => !o && setAdding(null)}
+        temporaryReady={adding === "billable" && !!temporaryPeople}
+        units={scopedUnitsForWizard}
+        onRegular={(prefill) => openNewForm(adding === "nonbillable" ? "employee" : "candidate", prefill)}
+        onOpenRecord={(person, how) => { if (how === "continue" && canEditEmployees && person.status !== "pending") void openEditor(person.id); else setViewingId(person.id); }}
+        onCreated={() => {
+          void qc.invalidateQueries({ queryKey: QK });
+          void qc.invalidateQueries({ queryKey: TEMPORARY_QK });
+          void qc.invalidateQueries({ queryKey: QK_CANDIDATE_UNITS });
+        }}
+      />
+
       <CandidateWizard
+        prefill={wizardPrefill}
+        makeRegular={makingRegular}
         open={openWizard}
         onOpenChange={(v) => {
           setOpenWizard(v);
@@ -6169,6 +6227,8 @@ function CandidateWizard({
   open,
   onOpenChange,
   editing,
+  prefill = null,
+  makeRegular = false,
   mode = "candidate",
   units,
   unitsLoading,
@@ -6190,6 +6250,10 @@ function CandidateWizard({
   open: boolean;
   onOpenChange: (o: boolean) => void;
   editing: Candidate | null;
+  /** What the "already in our records?" check knows about a new person. */
+  prefill?: AddPersonPrefill | null;
+  /** A temporary employee whose full form is being filled: checked like a new joiner, then sent for approval. */
+  makeRegular?: boolean;
   mode?: "candidate" | "employee";
   units: UnitLite[];
   unitsLoading: boolean;
@@ -6259,6 +6323,9 @@ function CandidateWizard({
   };
 
   const [initialUnitIds, setInitialUnitIds] = useState<string[]>([]);
+  // A temporary person's postings carry the duty length from the sheet; unchanged ones are left alone.
+  const savedPostingsRef = useRef("");
+  const postingsKey = (ids: string[], desig: Record<string, string | null>) => ids.map((id) => `${id}:${desig[id] ?? ""}`).join("|");
   // Non-billable employees: payroll home unit is the Radiant office (auto-set);
   // operational mappings (any client unit / organization) are stored separately.
   const [homeUnitId, setHomeUnitId] = useState<string>("");
@@ -6312,6 +6379,7 @@ function CandidateWizard({
   useEffect(() => {
     if (!open) return;
     setSaveError(null);
+    savedPostingsRef.current = "";
     lastAadhaarLookupRef.current = "";
     setRehireMatch(null);
     setRehireOpen(false);
@@ -6406,6 +6474,7 @@ function CandidateWizard({
         const desig: Record<string, string | null> = {};
         for (const r of rows) desig[r.unit_id] = r.designation_id ?? null;
         setInitialUnitIds(ids);
+        savedPostingsRef.current = postingsKey(ids, desig);
         if (isEmployeeMode && ids[0]) setHomeUnitId(ids[0]);
         setForm((f) => ({
           ...f,
@@ -6416,7 +6485,12 @@ function CandidateWizard({
       })();
     } else {
       setInitialUnitIds([]);
-      setForm(emptyForm());
+      setForm({
+        ...emptyForm(),
+        ...(prefill?.aadhaar ? { aadhaar_number: prefill.aadhaar } : {}),
+        ...(prefill?.mobile ? { mobile: prefill.mobile } : {}),
+        ...(prefill?.fullName ? { full_name: prefill.fullName } : {}),
+      });
       setDigilockerVerified(false);
       setOperationalMappings([]);
       setHomeUnitId(pickDefaultHomeUnit(nonBillableUnits));
@@ -6911,6 +6985,7 @@ function CandidateWizard({
 
   /** Replace the candidate's entries in candidate_units with the current form selection. */
   const syncCandidateUnits = async (candidateId: string) => {
+    if (isTempCode(editing?.employee_code) && savedPostingsRef.current && savedPostingsRef.current === postingsKey(form.unit_ids, form.unit_designations ?? {})) return;
     // Wipe existing rows then re-insert. Simpler & atomic enough for typical 1-5 units.
     const { error: deleteError } = await supabase
       .from("candidate_units" as never)
@@ -6975,6 +7050,13 @@ function CandidateWizard({
     const normalizedAadhaar = String(
       (payload as { aadhaar_number?: unknown }).aadhaar_number ?? "",
     ).replace(/\D/g, "");
+    if (editing && isTempCode(editing.employee_code) && wizardCanAction("employees", "create", "edit") && normalizedAadhaar.length === 12 && normalizedAadhaar !== String(editing.aadhaar_number ?? "").replace(/\D/g, "")) {
+      // The full form often brings the first Aadhaar of a temporary person: they may have worked here before.
+      const known = await checkPerson({ aadhaar: normalizedAadhaar, exclude: editing.id });
+      if (known.verdict !== "new") {
+        throw new Error(`${personCheckText(known).detail} Use that employee, and move this person's attendance with Change employee on the sheet.`);
+      }
+    }
     if (!editing && normalizedAadhaar.length === 12) {
       const existingCandidate = await findCandidateByAadhaar(normalizedAadhaar);
       if (existingCandidate) {
@@ -7222,7 +7304,7 @@ function CandidateWizard({
 
   const submit = async () => {
     setSaveError(null);
-    if (!isEditingEmployeeProfile) {
+    if (!isEditingEmployeeProfile || makeRegular) {
       if (!form.photo_url) return failValidation("Photograph is required");
       if (!digilockerVerified && (!form.aadhaar_image_url || !form.aadhaar_back_image_url))
         return failValidation(
@@ -7316,6 +7398,11 @@ function CandidateWizard({
           : "Candidate updated"
         : "Candidate submitted for approval";
       await persist(nextStatus, successMsg);
+      if (makeRegular && editing) {
+        await requestMakeRegular(editing.id);
+        toast.success(`${form.full_name || "This person"} sent for approval. Their attendance stays as it is.`);
+      }
+      if (editing && isTempCode(editing.employee_code)) void qc.invalidateQueries({ queryKey: TEMPORARY_QK });
       if (draftStorageKey) {
         try {
           window.localStorage.removeItem(draftStorageKey);
@@ -7541,6 +7628,9 @@ function CandidateWizard({
         return;
       }
       if (!parsed.form.full_name && !parsed.form.aadhaar_number && !parsed.form.mobile) return;
+      // The person was just checked: another person's half-filled form must not come back over them.
+      if (prefill?.aadhaar && parsed.form.aadhaar_number?.replace(/\D/g, "") !== prefill.aadhaar) return;
+      if (prefill?.mobile && !prefill.aadhaar && parsed.form.mobile !== prefill.mobile) return;
       setPendingDraft(parsed.form);
     } catch {
       /* noop */
@@ -9535,7 +9625,7 @@ function CandidateWizard({
                     className="col-span-2 h-11 min-w-0 rounded-full px-3 sm:order-last sm:col-span-1 sm:h-10 sm:flex-none sm:rounded-lg sm:px-4"
                   >
                     {submitting && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-                    {editing?.status === "rejected" ? "Submit again for approval" : editing ? "Save changes" : "Submit"}
+                    {makeRegular ? "Save and send for approval" : editing?.status === "rejected" ? "Submit again for approval" : editing ? "Save changes" : "Submit"}
                   </Button>
                 )}
                 {stepIndex > 0 && (
@@ -9847,205 +9937,6 @@ function UploadTile({
         />
       )}
     </div>
-  );
-}
-
-function CameraCaptureDialog({
-  open,
-  onOpenChange,
-  onCapture,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  onCapture: (file: File) => void;
-}) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
-  const [facing, setFacing] = useState<"user" | "environment">("user");
-
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    setError(null);
-    setReady(false);
-
-    (async () => {
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) {
-          throw new Error("Camera API not available in this browser");
-        }
-        if (!window.isSecureContext) {
-          throw new Error("Camera requires a secure (HTTPS) context.");
-        }
-        // On many Windows laptops / desktop webcams the `facingMode` constraint
-        // is not supported and getUserMedia rejects with OverconstrainedError.
-        // Try the preferred constraints first, then progressively relax.
-        const attempts: MediaStreamConstraints[] = [
-          {
-            video: {
-              facingMode: { ideal: facing },
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
-            },
-            audio: false,
-          },
-          { video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
-          { video: true, audio: false },
-        ];
-        let stream: MediaStream | null = null;
-        let lastErr: unknown = null;
-        for (const constraints of attempts) {
-          try {
-            stream = await navigator.mediaDevices.getUserMedia(constraints);
-            break;
-          } catch (err) {
-            lastErr = err;
-            const name = (err as { name?: string })?.name;
-            // Retry on constraint/availability failures — e.g. a phone-as-webcam
-            // disconnects (NotReadableError/AbortError) or doesn't match the
-            // requested facingMode (OverconstrainedError).
-            if (
-              name !== "OverconstrainedError" &&
-              name !== "ConstraintNotSatisfiedError" &&
-              name !== "NotFoundError" &&
-              name !== "NotReadableError" &&
-              name !== "AbortError"
-            ) {
-              throw err;
-            }
-          }
-        }
-        if (!stream) throw lastErr ?? new Error("Could not start camera");
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        streamRef.current = stream;
-        // The <video> element lives inside a Radix Dialog portal that mounts
-        // asynchronously — poll briefly for the ref before attaching the stream.
-        const attach = async () => {
-          for (let i = 0; i < 40; i++) {
-            if (cancelled) return;
-            const v = videoRef.current;
-            if (v) {
-              v.srcObject = stream;
-              v.onloadedmetadata = () => {
-                v.play().catch(() => {});
-                setReady(true);
-              };
-              try {
-                await v.play();
-              } catch {
-                /* autoplay may need user gesture */
-              }
-              if (v.readyState >= 1) setReady(true);
-              return;
-            }
-            await new Promise((r) => setTimeout(r, 50));
-          }
-        };
-        await attach();
-      } catch (e: unknown) {
-        const err = e as { name?: string; message?: string };
-        if (err.name === "NotAllowedError" || err.name === "SecurityError") {
-          setError(
-            "Camera permission denied. Click the camera icon in the browser address bar and allow access, then retry.",
-          );
-        } else if (err.name === "NotFoundError" || err.name === "OverconstrainedError") {
-          setError("No compatible camera found on this device.");
-        } else if (err.name === "NotReadableError") {
-          setError(
-            "Camera is in use by another application (e.g. Teams, Zoom). Close it and retry.",
-          );
-        } else {
-          setError(err.message || "Could not start camera");
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      const s = streamRef.current;
-      if (s) {
-        s.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
-      if (videoRef.current) videoRef.current.srcObject = null;
-    };
-  }, [open, facing]);
-
-  const snap = () => {
-    const video = videoRef.current;
-    if (!video || !ready) return;
-    const w = video.videoWidth || 1280;
-    const h = video.videoHeight || 720;
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, w, h);
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) return;
-        const file = new File([blob], `photo-${Date.now()}.jpg`, { type: "image/jpeg" });
-        onCapture(file);
-      },
-      "image/jpeg",
-      0.92,
-    );
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="z-[200] max-w-2xl sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Take Photograph</DialogTitle>
-          <DialogDescription>Position the subject and click Capture.</DialogDescription>
-        </DialogHeader>
-        <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-md bg-black">
-          <video
-            ref={videoRef}
-            playsInline
-            muted
-            autoPlay
-            className={`h-full w-full object-contain ${error ? "hidden" : ""}`}
-          />
-          {error && (
-            <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-rose-300">
-              {error}
-            </div>
-          )}
-          {!ready && !error && (
-            <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Starting camera…
-            </div>
-          )}
-        </div>
-
-        <DialogFooter className="gap-2 sm:justify-between">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}
-            disabled={!!error}
-          >
-            Switch camera ({facing === "user" ? "front" : "back"})
-          </Button>
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="button" onClick={snap} disabled={!ready || !!error}>
-              <Camera className="mr-1.5 h-4 w-4" /> Capture
-            </Button>
-          </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 

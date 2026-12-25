@@ -64,11 +64,15 @@ import { ReopenRequest } from "@/components/ReopenRequest";
 import { OFF_CONTRACT_EVENT, toast } from "@/lib/attendance-toast";
 import { createEntryWriter, entryRowKey, lineVariant, NULL_DESIG, parseVariant, rowKey, type AttendanceCode, type EntryRow, type PreparedEntryWrite, type UnitLine } from "@/lib/attendance-entry-writes";
 import { attendanceSheetEditable, createAttendanceUploadTask, saveSheetAsCard, type AttendanceImportContext } from "@/lib/attendance-import";
-import { attendanceUploads, sheetKeyOf, useAttendanceUploads, useSheetUploadResult } from "@/lib/attendance-uploads";
+import { attendanceUploads, sheetKeyOf, useAttendanceUploads, useSheetUploadResult, type MissingSheetPerson } from "@/lib/attendance-uploads";
 import { UploadProgress } from "@/components/attendance/AttendanceUploadTray";
 import { resolveContractDesignation } from "@/lib/designation-match";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { errorText } from "@/lib/form-copy";
+import { AddPersonDialog, type SheetPlace } from "@/components/employees/AddPersonDialog";
+import { MissingSheetPeople } from "@/components/attendance/MissingSheetPeople";
+import { fetchCreateFromAttendance, sheetStartDate } from "@/lib/person-check";
+import { ensureAttendanceUnitMapping } from "@/lib/attendance-sheet-people";
 
 /** Keyboard shortcuts in the "Mark attendance" pop-up. */
 const MARK_KEYS: Record<string, string> = { p: "P", a: "A", w: "WO", h: "HD", l: "L" };
@@ -2195,16 +2199,57 @@ function MusterRollPage() {
     await mapEmployeeToSlot({ id: newId!, full_name: name, designation_id: mapDesig ?? null });
   };
 
+  // "Create employee" on attendance: the owner turns it on or off in Access Control (Employees).
+  const createSwitchQK = ["create-from-attendance"];
+  const createSwitchQ = useQuery({ queryKey: createSwitchQK, staleTime: 5 * 60_000, queryFn: fetchCreateFromAttendance });
+  const canCreatePerson = createSwitchQ.data === "on";
+  /** Who is being created: from the search box, or a row of the scanned sheet. */
+  const [creating, setCreating] = useState<{ missing?: MissingSheetPerson; query?: string } | null>(null);
+  /** A sheet row whose person is known now: post them here and fill the days the sheet gave. */
+  const placeMissingPerson = async (missing: MissingSheetPerson, person: { id: string; full_name: string }, designationId: string) => {
+    if (attendanceUploads.activeFor(sheetKey)) throw new Error("A sheet is being read into this attendance. Wait for it to finish.");
+    // Never moves somebody's own site: only a missing link to this one is added.
+    const link = await ensureAttendanceUnitMapping(person.id, unitId, designationId, missing.reliever, false);
+    await entryWriter.upsertEntries(person.id, designationId, entryWriter.rowsForAttendanceRole(missing.rows, link.isReliever), { reliever: link.isReliever });
+    attendanceUploads.missingDone(sheetKey, missing.id);
+    setManualRosterIds((prev) => new Set(prev).add(person.id));
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: entriesQK }),
+      queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] }),
+    ]);
+    toast.success(`${person.full_name} is on the sheet with ${missing.rows.length} day${missing.rows.length === 1 ? "" : "s"}`);
+    logActivity({
+      module: "Attendance", action: "update", entityType: "muster_slot", entityId: person.id,
+      entityLabel: `${person.full_name} added from the scanned sheet (${missing.rows.length} days) @ ${unit?.name ?? unitId}`,
+    });
+  };
+  const createPlace: SheetPlace | undefined = !creating ? undefined : creating.missing ? {
+    unitId, siteName: unit?.name ?? "This site",
+    name: creating.missing.name, sheetCode: creating.missing.code,
+    designationId: creating.missing.designationId, reliever: creating.missing.reliever,
+    startDate: sheetStartDate(creating.missing.rows, periodStart, todayStr),
+    note: `${creating.missing.rows.length} day${creating.missing.rows.length === 1 ? "" : "s"} on the sheet will be filled in.`,
+    onPlace: (person, designationId) => placeMissingPerson(creating.missing!, person, designationId),
+  } : {
+    unitId, siteName: unit?.name ?? "This site",
+    ...(/\d/.test(creating.query ?? "") ? { sheetCode: creating.query } : { name: creating.query }),
+    designationId: mapDesig ?? mapSlot?.designationId ?? null,
+    shiftHours: desigHasBothShifts(mapDesig) ? mapShift : null,
+    reliever: mapAs === "reliever",
+    startDate: sheetStartDate([], periodStart, todayStr),
+    onPlace: (person, designationId) => mapEmployeeToSlot({ id: person.id, full_name: person.full_name, designation_id: designationId }, designationId),
+  };
+
   const mapEmployeeToSlot = async (cand: {
     id: string;
     full_name: string;
     designation_id: string | null;
-  }) => {
+  }, chosen?: string) => {
     if (!mapSlot) return;
     setMapSaving(true);
     try {
       const asReliever = mapAs === "reliever";
-      const designationId = mapDesig ?? mapSlot.designationId ?? cand.designation_id ?? null;
+      const designationId = chosen ?? mapDesig ?? mapSlot.designationId ?? cand.designation_id ?? null;
       const shiftHours = desigHasBothShifts(designationId) ? mapShift : null;
       const { data: existingLinks, error: linkError } = await supabase
         .from("candidate_units")
@@ -2833,6 +2878,7 @@ function MusterRollPage() {
   // Post-upload accuracy check: always asks the user to verify; lists every
   // spot where the read may not match the uploaded sheet.
   const verifyReport = uploadResult?.source ? uploadResult : null;
+  const missingPeople = uploadResult?.missing ?? [];
   const [verifyOpen, setVerifyOpen] = useState(false);
   verifyReportRef.current = verifyReport;
   // The open sheet shows its own results; its finished upload leaves the tray.
@@ -3059,7 +3105,7 @@ function MusterRollPage() {
    * Hand the chosen file to the background uploads. Everything the read needs — site, period, roster,
    * codes, contract roles — is fixed here, now; from this point it never looks at the open page.
    */
-  const startUpload = () => {
+  const startUpload = async () => {
     if (!editable || !canUpload) return void toast.error(canUpload ? "Sheet is locked" : "You do not have permission to upload attendance");
     if (!codes.length) return void toast.error("No attendance codes configured");
     if (!unit || !contractInfo || !rosterMapped || !shiftsLoaded || !entriesLoaded || !sheetLoaded)
@@ -3073,7 +3119,11 @@ function MusterRollPage() {
       fallback: useCleaned && p.originalDataUrl !== p.dataUrl ? p.originalDataUrl : undefined,
     }));
     if (isExcel ? !uploadFile : !pages.length) return void toast.error(isExcel ? "Choose a file first" : "Choose an image first");
+    // Older databases keep adding people straight from the sheet; otherwise a person decides ("Create employee").
+    const createMissing = await queryClient.fetchQuery({ queryKey: createSwitchQK, staleTime: 5 * 60_000, queryFn: fetchCreateFromAttendance })
+      .then((v) => v === "legacy", () => false);
     const context: AttendanceImportContext = {
+      createMissing,
       queryClient, unitId, unit, periodStart, periodEnd, periodCells, codes, contractDesignations, shiftMap, musterRows,
       rosterEmployees, entryMap, maxPDaysByDesignation, unitMaxPDays, unitPhDayValue, woAsPresent,
       contractId: contractInfo.contractId ?? null,
@@ -3905,6 +3955,11 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
   const verifyNotice = (
     <div className="print:hidden empty:hidden">
+            {!!missingPeople.length && (
+              <button type="button" onClick={() => setVerifyOpen(true)} className="mb-2 min-h-11 w-full rounded-md border border-orange-500/40 bg-orange-500/10 px-3 py-2 text-left text-xs font-medium text-orange-800 dark:text-orange-200">
+                {missingPeople.length} {missingPeople.length === 1 ? "person" : "people"} on the sheet {missingPeople.length === 1 ? "is" : "are"} not in our records — tap to see who
+              </button>
+            )}
             {verifyReport && (
               <button type="button" onClick={() => setVerifyOpen(true)} className={`w-full rounded-md border px-3 py-2 text-left text-xs font-medium ${verifyReport.issues.length ? "border-destructive/40 bg-destructive/10 text-destructive" : "border-primary/30 bg-primary/5 text-foreground"}`}>
                 {verifyReport.issues.length ? `⚠ ${verifyReport.issues.length} possible error${verifyReport.issues.length === 1 ? "" : "s"} — tap to review before submitting` : "Please verify the attendance against the sheet before submitting."}
@@ -3930,6 +3985,9 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     ))}
                   </ul>
                 )}
+                <MissingSheetPeople people={missingPeople} roleName={(id) => (id ? allDesigNames.get(id) : undefined)}
+                  onCreate={canCreatePerson && canMark ? (p) => setCreating({ missing: p }) : undefined}
+                  blocked={invoiceLock ? "This month's invoice is final, so the sheet cannot change." : !editable ? "Open the sheet for changes first." : processingOcr ? "Wait until the sheet is read." : null} />
                 <div className="flex justify-end gap-2 pt-2">
                   {!!verifyReport?.issues.length && (
                     <Button variant="outline" onClick={() => { attendanceUploads.markChecked(sheetKey); setVerifyOpen(false); toast.success("Marked as verified"); }}>
@@ -3940,6 +3998,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 </div>
               </DialogContent>
             </Dialog>
+            <AddPersonDialog open={!!creating} onOpenChange={(o) => !o && setCreating(null)} temporaryReady sheet={createPlace} />
     </div>
   );
 
@@ -6203,7 +6262,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             ) : mapFailed ? (
               <p className="p-3 text-xs text-destructive">Search did not load. Please try again.</p>
             ) : (mapResults ?? []).length === 0 ? (
-              <p className="p-3 text-xs text-muted-foreground">No matching employees.</p>
+              <p className="p-3 text-xs text-muted-foreground">Nobody found with this name, ID or mobile.</p>
             ) : (
               (mapResults ?? []).map((c) => {
                 const already = rosterIds.has(c.id);
@@ -6232,6 +6291,12 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               })
             )}
           </div>
+          {canCreatePerson && canMark && mapSearch.length >= 2 && !mapSearching && !mapFailed ? (
+            <Button type="button" variant={(mapResults ?? []).length ? "outline" : "default"} className="h-11 w-full rounded-full" disabled={mapSaving}
+              onClick={() => setCreating({ query: mapQuery.trim() })}>
+              {(mapResults ?? []).length ? "Not in this list? Create employee" : "Create employee"}
+            </Button>
+          ) : null}
           {canQuickCreate ? (
             quickOpen ? (
               <div className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3">
@@ -6339,7 +6404,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               </div>
             ) : (
               <Button type="button" variant="outline" className="w-full rounded-full" onClick={openQuickCreate}>
-                + Create new employee (ID and name only)
+                + Create with a known employee ID
               </Button>
             )
           ) : null}

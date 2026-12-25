@@ -360,6 +360,11 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
               Open the joiner's full details →
             </Link>
           )}
+          {r.workflow_key === "temporary_regularise" && r.entity_id && (
+            <Link to="/admin/employees" search={{ review: r.entity_id } as never} className="text-sm font-medium text-accent hover:underline">
+              Open this person's full details →
+            </Link>
+          )}
           {r.workflow_key === "employee_sensitive_view" && <SensitiveViewSummary req={r} isRequester={isRequester} />}
           {Object.keys(r.payload?.changes ?? {}).length > 0 && (
             <table className="w-full text-sm">

@@ -299,6 +299,9 @@ export async function resolveSheetPersonForUnit(opts: {
   allowPostingChanges?: boolean;
   /** Called (and null returned) when the row matches more than one employee. */
   onUnmatched?: (reason: string) => void;
+  /** False: never add an employee from a sheet; `onMissing` gets the person so somebody can decide. */
+  createMissing?: boolean;
+  onMissing?: (person: { name: string; code: string | null }) => void;
 }): Promise<ResolvedSheetPerson | null> {
   const { unitId, contractId, ref, joiningDate, createdBy } = opts;
   const allowPostingChanges = opts.allowPostingChanges !== false;
@@ -341,6 +344,10 @@ export async function resolveSheetPersonForUnit(opts: {
   const name = names[0];
   if (!name) return null;
   const employeeCode = codes[0] ?? null;
+  if (opts.createMissing === false) {
+    opts.onMissing?.({ name, code: employeeCode });
+    return null;
+  }
   const roleKey = (await roleKeyForDesignation(contractId, ref.designationId)) || "guard";
 
   const insertPayload = {

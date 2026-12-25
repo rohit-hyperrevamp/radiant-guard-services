@@ -27,6 +27,11 @@ vi.mock("@/integrations/supabase/client", () => {
     Object.assign(q, {
       select: chain(() => {}),
       order: chain(() => {}),
+      or: chain(() => {}),
+      ilike: chain(() => {}),
+      neq: chain(() => {}),
+      not: chain(() => {}),
+      limit: chain(() => {}),
       eq: chain((c: keyof Entry, v: unknown) => { eqs[c] = v; filters.push((r) => r[c] === v); }),
       in: chain((c: keyof Entry, v: unknown[]) => { filters.push((r) => v.includes(r[c])); }),
       gte: chain((c: "entry_date", v: string) => { filters.push((r) => r[c] >= v); }),
@@ -294,6 +299,32 @@ describe("Excel", () => {
     await settled(b);
     expect(saved("A").map((e) => [e.candidate_id, e.code])).toEqual([["1", "P"], ["1", "P"]]);
     expect(saved("B").map((e) => [e.candidate_id, e.code])).toEqual([["2", "A"], ["2", "P"]]);
+  });
+  it("never adds a person it does not know: their days wait for Create employee", async () => {
+    const { uploads, start, settled } = list();
+    const ctx = { ...context("A", ["1"], "2026-10-01", 2), createMissing: false };
+    const f = file([["ID", "Name", 1, 2], ["10001", "Person One", "P", "P"], ["99999", "Person New", "P", "A"]]);
+    const job = await settled(start(ctx, { kind: "excel", file: f, cardFiles: async () => [f] }));
+    expect(job.status).toBe("done");
+    expect(job.summary).toContain("1 person on the sheet is not in our records yet");
+    expect(saved("A").map((e) => e.candidate_id)).toEqual(["1", "1"]);
+    const result = () => uploads.getResults().get(sheetKeyOf(ctx))!;
+    expect(result().missing).toEqual([{
+      id: expect.any(String), name: "Person New", code: "99999", designationId: ROLE, reliever: false,
+      rows: [{ entry_date: "2026-10-01", code: "P", ot_hours: 0 }, { entry_date: "2026-10-02", code: "A", ot_hours: 0 }],
+    }]);
+    uploads.missingDone(sheetKeyOf(ctx), result().missing![0]!.id);
+    expect(result().missing).toEqual([]);
+  });
+  it("keeps the card and lists everyone when nobody on the sheet is known", async () => {
+    const { uploads, start, settled } = list();
+    const ctx = { ...context("A", ["1"], "2026-10-01", 2), createMissing: false };
+    const f = file([["ID", "Name", 1, 2], ["99998", "Person Newone", "P", "P"], ["99999", "Person Newtwo", "P", "P"]]);
+    const job = await settled(start(ctx, { kind: "excel", file: f, cardFiles: async () => [f] }));
+    expect(job.summary).toContain("2 people on the sheet are not in our records yet. Nothing was marked yet");
+    expect(uploads.getResults().get(sheetKeyOf(ctx))!.missing).toHaveLength(2);
+    expect(db.upserts).toEqual([]);
+    expect(db.cards).toHaveLength(1);
   });
   it("writes nothing when a cell cannot be read, and says which", async () => {
     const { uploads, start, settled } = list();
