@@ -6,6 +6,7 @@ import {
   HeadContent,
   Scripts,
   useRouter,
+  useRouterState,
 } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
@@ -35,6 +36,7 @@ import { NativeAppLock } from "@/components/NativeAppLock";
 import { ImpersonationBanner } from "@/components/ImpersonationControls";
 import { OfflineWait, useErrorRecovery } from "@/components/ErrorRecovery";
 import { startSmoothScroll } from "@/lib/smooth-scroll";
+import { isClientPortalPath } from "@/lib/client-portal-path";
 
 
 function NotFoundComponent() {
@@ -171,7 +173,13 @@ function RootShell({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** The client login (/client) gets none of the staff app: no staff session, cache, checks or menus. */
 function RootComponent() {
+  const clientPortal = useRouterState({ select: (s) => isClientPortalPath(s.location.pathname) });
+  return clientPortal ? <Outlet /> : <StaffRoot />;
+}
+
+function StaffRoot() {
   const { queryClient } = Route.useRouteContext();
   const [cacheReady, setCacheReady] = useState(false);
 
