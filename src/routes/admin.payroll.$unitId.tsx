@@ -25,7 +25,7 @@ import { PayArrearsPanel } from "@/components/PayArrearsPanel";
 import { PeriodicPayPanel } from "@/components/PeriodicPayPanel";
 import { UnappliedDeductionsBanner } from "@/components/UnappliedDeductionsBanner";
 import { AutoLinesPanel } from "@/components/AutoLinesPanel";
-import { ChevronLeft, Download, CheckCircle2, XCircle, Send, ChevronDown, ChevronUp, Banknote, PauseCircle, PlayCircle, FileText, Loader2, RotateCcw, Lock } from "lucide-react";
+import { ChevronLeft, Download, CheckCircle2, XCircle, Send, ChevronDown, ChevronUp, Banknote, PauseCircle, PlayCircle, FileText, Loader2, RotateCcw, Lock, Landmark } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -76,7 +76,6 @@ import {
   processPayrollRun,
   processPayrollAmendment,
   fetchRunSnapshots,
-  bankFilePayments,
   asError,
   diffLines,
 
@@ -91,10 +90,6 @@ import { downloadWageSlipPdf, type WageSlipData } from "@/lib/company-documents"
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
 import { errorText } from "@/lib/form-copy";
-
-// Company debit account for the NEFT bank upload file.
-// TODO: move to organisation settings instead of source code.
-const BANK_FILE_DEBIT_ACCOUNT = "007405004982";
 
 const searchSchema = z.object({
   start: z.string(),
@@ -583,54 +578,6 @@ function PayrollUnitPage() {
   // paid in this period. Once a run is processed the paid figures are frozen in
   // the v1 snapshot — a later attendance amendment is settled as an
   // arrear/recovery in the NEXT payroll, so it must NOT rewrite this slip.
-  // Bank file (NEFT upload) — available only once payroll is processed.
-  // Uses the first paid snapshot's net pay exactly as posted; leaves out people
-  // on hold, people with no posted snapshot, and no-bank / zero-salary rows.
-  const downloadBankFile = async (progress: ExportProgress) => {
-    const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-    const MONTH = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-    const pd = run?.payroll_processed_at ? new Date(run.payroll_processed_at) : new Date();
-    const dd = String(pd.getDate()).padStart(2, "0");
-    const payDate = `${dd}-${MON[pd.getMonth()]}-${pd.getFullYear()}`;
-    const fileDate = `${dd}${String(pd.getMonth() + 1).padStart(2, "0")}${pd.getFullYear()}`;
-    const [ey, em] = String(end).split("-").map(Number);
-    const monthLabel = `${MONTH[(em || 1) - 1]} ${ey}`;
-    const siteName = String(unit?.name || unit?.code || "").toUpperCase().trim();
-    const header = ["Debit Ac No","Beneficiary Ac No","Beneficiary Name","Amt","Pay Mod (I=FT, N=NEFT, R=RTGS)","Date (DD-MMM-YYYY)","IFSC","Payable Location","Print Location","Bene Mobile No.","Bene Email ID","Bene add1","Bene add2","Bene add3","Bene add4","Add Details 1","Add Details 2","Add Details 3","Add Details 4","Add Details 5","Remarks"];
-    const aoa: unknown[][] = [header];
-    let skipped = 0;
-    const bank = bankFilePayments(rows, snapshots, savedHolds);
-    for (const { row: r, net } of bank.payments) {
-      const acc = (r.bankAccountNumber || "").trim();
-      const ifsc = (r.bankIfsc || "").trim().toUpperCase();
-      if (!acc || !ifsc || net <= 0) { skipped++; continue; }
-      aoa.push([BANK_FILE_DEBIT_ACCOUNT, acc, (r.bankAccountHolder || r.name || "").toUpperCase(), net, "N", payDate, ifsc, "", "", "", "", siteName, String(r.employeeCode ?? ""), "", "", "", "", "", "", "", `Salary ${monthLabel}`]);
-    }
-    if (aoa.length === 1) { toast.error("No posted, unheld employees with bank details and salary to include."); return false; }
-    const XLSX = await import("xlsx-js-style");
-    const ws = XLSX.utils.aoa_to_sheet(aoa);
-    for (let i = 1; i < aoa.length; i++) {
-      for (const c of [0, 1, 12]) {
-        const cell = (ws as Record<string, { t?: string; z?: string; v?: unknown }>)[XLSX.utils.encode_cell({ r: i, c })];
-        if (cell) { cell.t = "s"; cell.z = "@"; cell.v = String(cell.v ?? ""); }
-      }
-    }
-    (ws as Record<string, unknown>)["!cols"] = header.map((h, i) => ({ wch: i === 11 ? 36 : Math.max(12, Math.min(h.length + 2, 22)) }));
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, `Bank Statement${MONTH[(em || 1) - 1]} - ${ey}`.slice(0, 31));
-    const safe = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "");
-    await progress.step("Saving the file");
-    await saveWorkbook(XLSX, wb, `RADGUSPL_RADGUSPLUPLD_${fileDate}_${unit?.code ?? ""}_${safe(siteName)}_${monthLabel.toUpperCase().replace(" ", "_")}.xlsx`);
-    void logActivity({ module: "Payroll", action: "export", entityType: "bank_file", entityLabel: String(unit?.code ?? unitId), details: { employees: aoa.length - 1, skipped, held: bank.held, unposted: bank.unposted } });
-    const leftOut = [
-      skipped ? `${skipped} with no bank details or zero salary` : "",
-      bank.held ? `${bank.held} on hold` : "",
-      bank.unposted ? `${bank.unposted} not yet posted` : "",
-    ].filter(Boolean).join(", ");
-    if (leftOut) toast.warning(`Left out of the bank file: ${leftOut}.`, { duration: 10_000 });
-    return `${aoa.length - 1} employee${aoa.length === 2 ? "" : "s"} in the file`;
-  };
-
   const buildSlip = (r: (typeof rows)[number]): WageSlipData => {
     const paid = snapshots
       .filter((s) => s.candidate_id === r.id)
@@ -1603,8 +1550,10 @@ function PayrollUnitPage() {
             </span>
           )}
           {isProcessed && canProcess && (
-            <Button size="sm" variant="outline" onClick={() => void runExport({ title: "Bank file" }, downloadBankFile)}>
-              <Download className="mr-1.5 h-4 w-4" /> Bank file
+            <Button asChild size="sm" variant="outline">
+              <Link to="/admin/payroll/bank-file" search={{ run: run!.id, month: end.slice(0, 7) }}>
+                <Landmark className="mr-1.5 h-4 w-4" /> Bank file
+              </Link>
             </Button>
           )}
           {amendmentPending && canProcess && (

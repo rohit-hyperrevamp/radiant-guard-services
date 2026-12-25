@@ -1,10 +1,13 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { CalendarDays, TrendingUp, TrendingDown, Building2, CalendarClock, HandCoins } from "lucide-react";
+import { CalendarDays, TrendingUp, TrendingDown, Building2, CalendarClock, HandCoins, Landmark } from "lucide-react";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { useCanProcessPayroll } from "@/lib/bank-file-api";
 import { cn } from "@/lib/utils";
 
 const tabs = [
   { to: "/admin/payroll", label: "Payroll", icon: CalendarDays },
+  // Only people who may process payroll (the same check the database makes).
+  { to: "/admin/payroll/bank-file", label: "Bank file", icon: Landmark, process: true },
   { to: "/admin/additions", label: "Additions", icon: TrendingUp },
   { to: "/admin/deductions", label: "Deductions", icon: TrendingDown },
   { to: "/admin/employer-contributions", label: "Employer Contributions", icon: Building2 },
@@ -17,8 +20,10 @@ const tabs = [
 export function PayrollTabs() {
   const location = useLocation();
   const { canExplicit, canSwitch } = useCurrentPermissions();
+  const canProcess = useCanProcessPayroll();
   const visible = tabs.filter(
     (t) =>
+      ("process" in t ? canProcess.data === true : true) &&
       ("sub" in t ? canExplicit("payroll", String(t.sub)) : true) &&
       ("switch" in t ? canSwitch("payroll", String(t.switch)) : true),
   );

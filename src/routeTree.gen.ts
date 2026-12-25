@@ -135,6 +135,7 @@ import { Route as AdminInvoiceIndexRouteImport } from './routes/admin.invoice.in
 import { Route as AdminInvoiceUnitIdRouteImport } from './routes/admin.invoice.$unitId'
 import { Route as AdminPayrollIndexRouteImport } from './routes/admin.payroll.index'
 import { Route as AdminPayrollUnitIdRouteImport } from './routes/admin.payroll.$unitId'
+import { Route as AdminPayrollBankFileRouteImport } from './routes/admin.payroll.bank-file'
 import { Route as AdminPayrollHeldPayRouteImport } from './routes/admin.payroll.held-pay'
 import { Route as AdminPayrollHistoryRouteImport } from './routes/admin.payroll.history'
 import { Route as AdminPayrollOwedToUsRouteImport } from './routes/admin.payroll.owed-to-us'
@@ -831,6 +832,11 @@ const AdminPayrollUnitIdRoute = AdminPayrollUnitIdRouteImport.update({
   path: '/$unitId',
   getParentRoute: () => AdminPayrollRoute,
 } as any)
+const AdminPayrollBankFileRoute = AdminPayrollBankFileRouteImport.update({
+  id: '/bank-file',
+  path: '/bank-file',
+  getParentRoute: () => AdminPayrollRoute,
+} as any)
 const AdminPayrollHeldPayRoute = AdminPayrollHeldPayRouteImport.update({
   id: '/held-pay',
   path: '/held-pay',
@@ -1163,6 +1169,7 @@ export interface FileRoutesByFullPath {
   '/admin/inventory/workflows': typeof AdminInventoryWorkflowsRoute
   '/admin/invoice/$unitId': typeof AdminInvoiceUnitIdRoute
   '/admin/payroll/$unitId': typeof AdminPayrollUnitIdRoute
+  '/admin/payroll/bank-file': typeof AdminPayrollBankFileRoute
   '/admin/payroll/held-pay': typeof AdminPayrollHeldPayRoute
   '/admin/payroll/history': typeof AdminPayrollHistoryRoute
   '/admin/payroll/owed-to-us': typeof AdminPayrollOwedToUsRoute
@@ -1323,6 +1330,7 @@ export interface FileRoutesByTo {
   '/admin/inventory/workflows': typeof AdminInventoryWorkflowsRoute
   '/admin/invoice/$unitId': typeof AdminInvoiceUnitIdRoute
   '/admin/payroll/$unitId': typeof AdminPayrollUnitIdRoute
+  '/admin/payroll/bank-file': typeof AdminPayrollBankFileRoute
   '/admin/payroll/held-pay': typeof AdminPayrollHeldPayRoute
   '/admin/payroll/history': typeof AdminPayrollHistoryRoute
   '/admin/payroll/owed-to-us': typeof AdminPayrollOwedToUsRoute
@@ -1490,6 +1498,7 @@ export interface FileRoutesById {
   '/admin/inventory/workflows': typeof AdminInventoryWorkflowsRoute
   '/admin/invoice/$unitId': typeof AdminInvoiceUnitIdRoute
   '/admin/payroll/$unitId': typeof AdminPayrollUnitIdRoute
+  '/admin/payroll/bank-file': typeof AdminPayrollBankFileRoute
   '/admin/payroll/held-pay': typeof AdminPayrollHeldPayRoute
   '/admin/payroll/history': typeof AdminPayrollHistoryRoute
   '/admin/payroll/owed-to-us': typeof AdminPayrollOwedToUsRoute
@@ -1658,6 +1667,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/workflows'
     | '/admin/invoice/$unitId'
     | '/admin/payroll/$unitId'
+    | '/admin/payroll/bank-file'
     | '/admin/payroll/held-pay'
     | '/admin/payroll/history'
     | '/admin/payroll/owed-to-us'
@@ -1818,6 +1828,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/workflows'
     | '/admin/invoice/$unitId'
     | '/admin/payroll/$unitId'
+    | '/admin/payroll/bank-file'
     | '/admin/payroll/held-pay'
     | '/admin/payroll/history'
     | '/admin/payroll/owed-to-us'
@@ -1984,6 +1995,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/workflows'
     | '/admin/invoice/$unitId'
     | '/admin/payroll/$unitId'
+    | '/admin/payroll/bank-file'
     | '/admin/payroll/held-pay'
     | '/admin/payroll/history'
     | '/admin/payroll/owed-to-us'
@@ -2935,6 +2947,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPayrollUnitIdRouteImport
       parentRoute: typeof AdminPayrollRoute
     }
+    '/admin/payroll/bank-file': {
+      id: '/admin/payroll/bank-file'
+      path: '/bank-file'
+      fullPath: '/admin/payroll/bank-file'
+      preLoaderRoute: typeof AdminPayrollBankFileRouteImport
+      parentRoute: typeof AdminPayrollRoute
+    }
     '/admin/payroll/held-pay': {
       id: '/admin/payroll/held-pay'
       path: '/held-pay'
@@ -3316,6 +3335,7 @@ const AdminInvoiceRouteWithChildren = AdminInvoiceRoute._addFileChildren(
 
 interface AdminPayrollRouteChildren {
   AdminPayrollUnitIdRoute: typeof AdminPayrollUnitIdRoute
+  AdminPayrollBankFileRoute: typeof AdminPayrollBankFileRoute
   AdminPayrollHeldPayRoute: typeof AdminPayrollHeldPayRoute
   AdminPayrollHistoryRoute: typeof AdminPayrollHistoryRoute
   AdminPayrollOwedToUsRoute: typeof AdminPayrollOwedToUsRoute
@@ -3324,6 +3344,7 @@ interface AdminPayrollRouteChildren {
 
 const AdminPayrollRouteChildren: AdminPayrollRouteChildren = {
   AdminPayrollUnitIdRoute: AdminPayrollUnitIdRoute,
+  AdminPayrollBankFileRoute: AdminPayrollBankFileRoute,
   AdminPayrollHeldPayRoute: AdminPayrollHeldPayRoute,
   AdminPayrollHistoryRoute: AdminPayrollHistoryRoute,
   AdminPayrollOwedToUsRoute: AdminPayrollOwedToUsRoute,
