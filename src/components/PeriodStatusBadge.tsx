@@ -97,3 +97,8 @@ export function MoneyStatusBadge({
     </span>
   );
 }
+
+/** Holds a status badge's place while the status is still being read — never a guessed status. */
+export function BadgePending() {
+  return <span role="img" aria-label="Loading status" className="inline-block h-6 w-24 animate-pulse rounded-full bg-secondary" />;
+}

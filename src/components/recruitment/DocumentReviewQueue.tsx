@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Eye, EyeOff, FileCheck2, Loader2, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { pollMs } from "@/lib/device-perf";
 import { Button } from "@/components/ui/button";
 import { FilePreview } from "@/components/FileViewer";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,7 +41,7 @@ export function DocumentReviewQueue() {
   const q = useQuery({
     queryKey: DOCUMENT_REVIEW_QK,
     enabled: session,
-    refetchInterval: 60_000,
+    refetchInterval: () => pollMs(60_000),
     queryFn: async () => {
       const { data, error } = await (recDb as any).rpc("document_review_items");
       if (error) throw error;

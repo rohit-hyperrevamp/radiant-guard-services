@@ -1,3 +1,4 @@
+import { pollMs } from "@/lib/device-perf";
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -51,7 +52,7 @@ export function AdminVisitProgressCard() {
 
   const q = useQuery({
     queryKey: ["admin-visit-progress", range.start, range.end],
-    refetchInterval: 30_000,
+    refetchInterval: () => pollMs(30_000),
     queryFn: async (): Promise<Row[]> => {
       const { data, error } = await supabase
         .from("field_visits" as never)

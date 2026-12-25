@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { pollMs } from "@/lib/device-perf";
 import { supabase } from '@/integrations/supabase/client';
 import { useHasSupabaseSession } from '@/lib/supabase-ready';
 import { useAuth } from '@/lib/auth';
@@ -11,7 +12,7 @@ export function useDepartmentTeam(search = '', filter = 'all', page = 0, date = 
   const ready = useHasSupabaseSession(); const { user } = useAuth(); const { canWidget, isLoading } = useCurrentPermissions();
   return useQuery({
     queryKey: ['department-team', user?.phone, date, search, filter, page], enabled: enabled && ready && !isLoading && canWidget('my_team'),
-    staleTime: 30_000, refetchInterval: date === indiaDate() ? 60_000 : false,
+    staleTime: 30_000, refetchInterval: () => (date === indiaDate() ? pollMs(60_000) : false),
     queryFn: async () => {
       const { data, error } = await supabase.rpc('dashboard_department_team' as never, { _date: date, _search: search, _filter: filter, _page: page } as never);
       if (error) throw error;

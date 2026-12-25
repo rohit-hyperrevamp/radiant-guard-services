@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Battery, BatteryCharging, ExternalLink, MapPin, Radio, Signal, Wifi } from "lucide-react";
+import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
 import { mapsUrl } from "@/lib/self-attendance";
 import { cn } from "@/lib/utils";
@@ -49,7 +50,7 @@ export function useLiveFieldOfficers(enabled = true) {
     queryKey: [LIVE_FIELD_OFFICERS_QK, today()],
     enabled,
     staleTime: 30_000,
-    refetchInterval: enabled ? 60_000 : false,
+    refetchInterval: () => (enabled ? pollMs(60_000) : false),
     placeholderData: (previous: LivePunch[] | undefined) => previous,
     queryFn: async (): Promise<LivePunch[]> => {
       const { data, error } = await supabase

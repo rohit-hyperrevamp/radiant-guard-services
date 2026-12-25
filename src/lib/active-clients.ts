@@ -6,6 +6,9 @@ import { activeClientIds } from "@/lib/client-visibility";
 /** Active unit ids are shared by every caller for five minutes. */
 export const ACTIVE_CLIENTS_TTL_MS = 5 * 60_000;
 
+/** Roughly how many active sites there are, so their pages load side by side. */
+const ACTIVE_CLIENTS_EXPECTED = 2000;
+
 type Entry = { owner: string | null; at: number; promise: Promise<Set<string>> };
 let entry: Entry | null = null;
 let watching = false;
@@ -41,6 +44,7 @@ async function loadActiveClientIds(): Promise<Set<string>> {
   const rows = await fetchAllPages<{ id: string; status: string }>((from, to) =>
     supabase.from("units").select("id,status").eq("status", "active")
       .order("id").range(from, to),
+    ACTIVE_CLIENTS_EXPECTED,
   );
   return activeClientIds(rows);
 }

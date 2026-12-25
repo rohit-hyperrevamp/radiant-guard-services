@@ -4,6 +4,7 @@ import { ListFilter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMobileApp } from "@/components/mobile/mobile-app";
+import { frameBatch } from "@/lib/dom-batch";
 
 type Detail = { label: string; value: string };
 type RowDetails = { host: HTMLElement; title: string; fields: Detail[] };
@@ -21,19 +22,23 @@ export function SmartListLayout() {
   useEffect(() => {
     const root = anchor.current?.closest("[data-admin-scroll]");
     if (!root) return;
-    let frame = 0;
+    // Only tables that changed are laid out again, once per frame; the others keep their rows.
+    const rowsByTable = new Map<HTMLTableElement, RowDetails[]>();
     const hosts = new Set<HTMLElement>();
     const observed = new Set<HTMLElement>();
-    const resize = new ResizeObserver(() => schedule());
+    const batch = frameBatch<HTMLTableElement>(refresh);
+    const resize = new ResizeObserver((entries) =>
+      entries.forEach((entry) => batch.add(...entry.target.querySelectorAll<HTMLTableElement>(":scope > table"))),
+    );
     const excluded = /\/(?:attendance|payroll|invoice)\/|bulk-rate-revision/;
     const avatars = new Set<HTMLElement>();
 
-    function refresh() {
-      frame = 0;
-      if (!root) return;
-      const next: RowDetails[] = [];
-      const tables = root.querySelectorAll<HTMLTableElement>("table");
+    function refresh(tables: Set<HTMLTableElement>) {
+      for (const table of rowsByTable.keys()) if (!table.isConnected) rowsByTable.delete(table);
       tables.forEach((table) => {
+        if (!table.isConnected) return;
+        const next: RowDetails[] = [];
+        rowsByTable.set(table, next);
         // Registers, calendars and editable calculation matrices are tools,
         // not directory lists. Never collapse their cells. The employee directory keeps its
         // own desktop layout but uses the shared phone list item in the app view.
@@ -143,20 +148,25 @@ export function SmartListLayout() {
           }
         });
       });
-      setRows(next);
+      setRows([...rowsByTable.values()].flat());
     }
-    function schedule() { if (!frame) frame = requestAnimationFrame(refresh); }
     const observer = new MutationObserver((records) => {
-      if (records.some((record) => {
+      records.forEach((record) => {
         const element = record.target instanceof Element ? record.target : record.target.parentElement;
-        if (element?.closest("[data-smart-details-host], [data-m3-avatar]")) return false;
+        if (element?.closest("[data-smart-details-host], [data-m3-avatar]")) return;
         const touched = [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)];
-        if (touched.length > 0 && touched.every((node) => node instanceof Element && node.hasAttribute("data-m3-avatar"))) return false;
-        return Boolean(element?.closest("table") || Array.from(record.addedNodes).some((node) => node instanceof Element && (node.matches("table") || node.querySelector("table"))));
-      })) schedule();
+        if (touched.length > 0 && touched.every((node) => node instanceof Element && node.hasAttribute("data-m3-avatar"))) return;
+        const own = element?.closest("table");
+        if (own) batch.add(own);
+        record.addedNodes.forEach((node) => {
+          if (!(node instanceof Element)) return;
+          if (node instanceof HTMLTableElement) batch.add(node);
+          batch.add(...node.querySelectorAll("table"));
+        });
+      });
     });
     observer.observe(root, { childList: true, subtree: true, characterData: true });
-    schedule();
+    batch.add(...root.querySelectorAll("table"));
     // Phone: tapping a list item runs its visible primary action (View / name link / Edit / details).
     const onRowTap = (event: Event) => {
       if (!phone) return;
@@ -168,7 +178,7 @@ export function SmartListLayout() {
     };
     root.addEventListener("click", onRowTap);
     return () => {
-      cancelAnimationFrame(frame);
+      batch.stop();
       observer.disconnect();
       resize.disconnect();
       root.removeEventListener("click", onRowTap);

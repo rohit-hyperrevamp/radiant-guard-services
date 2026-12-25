@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { useDropdownSearch } from "@/components/dropdown-search";
+import { capDropdownOptions, DROPDOWN_MORE_TEXT, useDropdownSearch } from "@/components/dropdown-search";
 
 export type MultiSelectOption = { value: string; label: string };
 
@@ -34,7 +34,7 @@ export function MultiSelectFilter({
   const [query, setQuery] = useState("");
 
   const selectedSet = useMemo(() => new Set(selected), [selected]);
-  const filtered = useDropdownSearch(options, query);
+  const { shown: filtered, more } = capDropdownOptions(useDropdownSearch(options, query), (o) => selectedSet.has(o.value));
 
   const toggle = (value: string) => {
     if (selectedSet.has(value)) onChange(selected.filter((v) => v !== value));
@@ -111,6 +111,7 @@ export function MultiSelectFilter({
               );
             })
           )}
+          {more && <p className="px-3 py-2 text-center text-xs text-muted-foreground">{DROPDOWN_MORE_TEXT}</p>}
         </div>
         {selected.length > 0 && (
           <div className="flex items-center justify-between border-t border-border/60 px-2 py-1.5">

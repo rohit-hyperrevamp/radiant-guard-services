@@ -2,6 +2,7 @@ import { useDeferredValue, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Building2, ChevronLeft, ChevronRight, MapPinned, Search } from "lucide-react";
+import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages } from "@/lib/supabase-batch";
 import { ROLE_KEYS } from "@/lib/role-keys";
@@ -143,7 +144,7 @@ export function useOperationsOverview(enabled = true) {
     // Session-gated: a token-less read returns zeros that would be cached.
     enabled: enabled && sessionReady && !managerScope.isLoading,
     staleTime: 60_000,
-    refetchInterval: enabled ? 60_000 : false,
+    refetchInterval: () => (enabled ? pollMs(60_000) : false),
     queryFn: () => loadOperationsOverview(scope),
   });
 }

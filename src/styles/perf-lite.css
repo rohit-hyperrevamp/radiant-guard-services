@@ -1,0 +1,123 @@
+/* Lighter app for weak devices — everything here is under html[data-perf="lite"], which
+ * src/lib/device-perf.ts sets by itself (Profile › Effects can override it). Loaded last.
+ *
+ * No live blur (surfaces become solid tokens, so both themes keep full contrast), a flat canvas,
+ * no decorative motion and one small shadow. Spinners, progress bars and countdowns keep moving. */
+
+html[data-perf="lite"] {
+  --glass-tint: var(--frame);
+  --glass-tint-strong: var(--frame);
+  --glass-blur: none;
+  --glass-sheen: none;
+  --glass-shadow: 0 1px 3px rgb(15 23 42 / 0.16);
+}
+html[data-perf="lite"].dark { --glass-shadow: 0 1px 3px rgb(0 0 0 / 0.5); }
+
+/* ---- No backdrop blur anywhere --------------------------------------------- */
+/* The repeated attribute outranks the !important rules in glass.css and mobile-app.css. */
+html[data-perf="lite"][data-perf="lite"][data-perf="lite"][data-perf="lite"][data-perf="lite"] *,
+html[data-perf="lite"] ::backdrop {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* ---- Solid surfaces where the blur used to carry the contrast --------------- */
+html[data-perf="lite"][data-perf="lite"][data-perf="lite"] :is(
+  [data-glass],
+  nav[data-bottom-nav][data-m3-nav][data-glass="dock"],
+  header[data-m3-appbar][data-scrolled="true"]
+) {
+  background: var(--frame) !important;
+}
+html[data-perf="lite"] nav[data-glass="dock"] [data-dock-lens] {
+  background: color-mix(in oklab, var(--accent) 16%, var(--card));
+  box-shadow: none;
+}
+html[data-perf="lite"][data-perf="lite"] [data-m3-fab] {
+  background: var(--accent) !important;
+  box-shadow: var(--glass-shadow) !important;
+}
+html[data-perf="lite"][data-perf="lite"] [data-sonner-toaster] [data-sonner-toast] {
+  background: var(--card) !important;
+  box-shadow: var(--glass-shadow) !important;
+}
+html[data-perf="lite"][data-perf="lite"] [data-sonner-toaster] [data-sonner-toast][data-type="success"] { background: color-mix(in oklab, #10b981 14%, var(--card)) !important; }
+html[data-perf="lite"][data-perf="lite"] [data-sonner-toaster] [data-sonner-toast][data-type="error"] { background: color-mix(in oklab, #ef4444 14%, var(--card)) !important; }
+html[data-perf="lite"][data-perf="lite"] [data-sonner-toaster] [data-sonner-toast][data-type="warning"] { background: color-mix(in oklab, #f59e0b 16%, var(--card)) !important; }
+html[data-perf="lite"][data-perf="lite"] [data-sonner-toaster] [data-sonner-toast][data-type="info"] { background: color-mix(in oklab, #3b82f6 12%, var(--card)) !important; }
+
+html[data-perf="lite"][data-perf="lite"] :is(
+  .notice-glass,
+  .glass,
+  .glass-strong,
+  .mobile-glass-surface,
+  .mobile-glass-control,
+  .mobile-glass-bar,
+  .rmap-switch,
+  [data-fab-item-label],
+  .backdrop-blur-xl[class*="bg-card/"],
+  .backdrop-blur-2xl[class*="bg-card/"],
+  .backdrop-blur-md[class*="bg-card/"],
+  .backdrop-blur[class*="bg-card/"]
+) {
+  background: var(--card) !important;
+}
+@media (max-width: 767px) {
+  html[data-perf="lite"][data-perf="lite"] .backdrop-blur-xl[class*="bg-popover/"] { background: var(--popover) !important; }
+  html[data-perf="lite"] [data-slot="dialog-content"]:has(form, input, textarea, [role="combobox"]):not([role="alertdialog"]) :is([data-slot="dialog-header"], [data-slot="dialog-footer"]),
+  html[data-perf="lite"] [data-slot="sheet-content"]:has(form) [data-slot="sheet-footer"] {
+    background: var(--card);
+  }
+}
+html[data-perf="lite"][data-perf="lite"] .backdrop-blur[class*="bg-background/"] { background: var(--background) !important; }
+html[data-perf="lite"] .notice-glass { border: 1px solid var(--border); }
+html[data-perf="lite"] .glass-dark { background: oklch(0.18 0.03 260); }
+
+/* Scrims without blur need a deeper dim so the page behind does not compete with the pop-up. */
+html[data-perf="lite"] :is(.modal-scrim, [data-fab-scrim]) { background: rgb(15 23 42 / 0.42); }
+html[data-perf="lite"].dark :is(.modal-scrim, [data-fab-scrim]) { background: rgb(0 0 0 / 0.72); }
+
+/* ---- Flat canvas, no drawn rims --------------------------------------------- */
+html[data-perf="lite"][data-perf="lite"] .app-canvas { background: var(--frame) !important; }
+html[data-perf="lite"] :is([data-glass], [data-m3-fab], .notice-glass)::after,
+html[data-perf="lite"] :is([data-glass], .notice-glass)::before { display: none; }
+
+/* ---- One small shadow -------------------------------------------------------- */
+html[data-perf="lite"][data-perf="lite"][data-perf="lite"] :is(
+  nav[data-bottom-nav][data-glass="dock"],
+  aside[data-glass="side"],
+  .notice-glass,
+  .notice-glass__icon,
+  .rmap-switch,
+  [data-fab-item-label],
+  [data-fab-item-icon]
+) {
+  box-shadow: var(--glass-shadow) !important;
+}
+
+/* ---- Decorative motion off (never spinners, progress or countdowns) ---------- */
+html[data-perf="lite"][data-perf="lite"] :is(
+  .aurora-blob,
+  .card-enter,
+  .page-enter,
+  .page-fade,
+  .reveal > *,
+  [data-login-rise] > *,
+  .tab-panel-in,
+  .viz-seg-s,
+  .viz-seg-b,
+  .viz-pop,
+  .viz-grow,
+  .viz-wipe,
+  .notice-glass,
+  .animate-ping,
+  .animate-slide-in-left,
+  .animate-slide-in-top,
+  .animate-slide-in-right-soft
+),
+html[data-perf="lite"][data-perf="lite"] .rmap-pin::before {
+  animation: none !important;
+}
+html[data-perf="lite"] .notice-glass__icon::after { display: none; }
+html[data-perf="lite"] .rmap-pin.is-online::before { transform: scale(1.35); opacity: 0.25; }
+html[data-perf="lite"] nav[data-glass="dock"] [data-dock-lens] { transition: opacity 0.2s ease; }

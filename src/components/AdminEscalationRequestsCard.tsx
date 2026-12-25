@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Clock, Radio, Send, Zap } from "lucide-react";
+import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
 import { listRecentRequestsAdmin, type FieldVisitRequest, type FieldVisitRequestPriority, type FieldVisitRequestStatus } from "@/lib/field-visit-requests";
 import { cn } from "@/lib/utils";
@@ -105,7 +106,7 @@ export function AdminEscalationRequestsCard() {
   const reqQ = useQuery({
     queryKey: ["admin-fvr-recent"],
     queryFn: () => listRecentRequestsAdmin(50),
-    refetchInterval: 20_000,
+    refetchInterval: () => pollMs(20_000),
   });
   const metaQ = useQuery({ queryKey: ["admin-fvr-meta"], queryFn: loadMeta, staleTime: 60_000 });
 

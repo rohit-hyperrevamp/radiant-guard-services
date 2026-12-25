@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Bell, CheckCheck, RotateCw, Sparkles } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { pollMs } from "@/lib/device-perf";
 import { cn } from "@/lib/utils";
 import { listMyNotifications, markAllRead, markNotificationRead, NOTIFICATIONS_POLL_MS, type Notification } from "@/lib/notifications";
 import { shouldRedirect } from "@/lib/notification-routing";
@@ -26,7 +27,7 @@ export function LiveFeed({ className }: { className?: string }) {
     queryFn: listMyNotifications,
     // Same key as the bell: one shared poll, no faster than once a minute.
     staleTime: NOTIFICATIONS_POLL_MS,
-    refetchInterval: NOTIFICATIONS_POLL_MS,
+    refetchInterval: () => pollMs(NOTIFICATIONS_POLL_MS),
   });
   const unread = items.filter((n) => !n.readAt).length;
   const featured = items[0];

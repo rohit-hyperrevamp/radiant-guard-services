@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { isLite } from "@/lib/device-perf";
 
 /**
  * Rolls the first number inside a formatted value up from zero ("₹14.36Cr", "1,580", "42%",
  * "-₹59.9K"), keeping its prefix, suffix, decimals and Indian digit grouping. Re-rolls from the
  * previous value when it changes. Text that isn't a plain number is shown as is.
- * Honours prefers-reduced-motion.
+ * Honours prefers-reduced-motion; weak devices show the number at once.
  */
 const NUM = /-?\d[\d,]*(?:\.\d+)?/;
 
@@ -29,7 +30,7 @@ function fmt(n: number, decimals: number, grouped: boolean) {
   return f.format(n);
 }
 
-const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const reduced = () => typeof window !== "undefined" && (isLite() || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 
 export function useRollingText(text: string, duration = 900): string {
   const target = parse(text);

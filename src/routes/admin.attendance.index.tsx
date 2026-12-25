@@ -2,7 +2,6 @@ import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSessionState } from "@/lib/use-session-state";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { ChevronRight, Search, X } from "lucide-react";
 
@@ -13,15 +12,11 @@ import { AttendanceCharter } from "@/components/AttendanceCharter";
 import { PayrollWindowPeriodPicker } from "@/components/PayrollWindowPeriodPicker";
 import { MonthYearPicker } from "@/components/MonthYearPicker";
 import {
-  CHARTER_UNITS_LITE_QK,
-  CHARTER_UNITS_QK,
   clientSites,
   ownSites,
-  fetchCharterUnits,
-  fetchCharterUnitsLite,
   filterCharterUnitsBySearch,
-  type CharterPageData,
   unitsCoveringMonth,
+  useCharterRoster,
 } from "@/lib/charter-units";
 import { usePayrollWindowSelection } from "@/lib/use-payroll-window-selection";
 import { AttendanceComplianceBox } from "@/components/AttendanceComplianceBox";
@@ -135,31 +130,7 @@ function AttendanceUnitsPage() {
     });
   }, [search.dashboard, search.month, search.year, search.window, search.status]);
 
-  // First paint from the lite roster (no guard names); the full roster (names
-  // for search) follows right after, or is used at once when already cached.
-  const queryClient = useQueryClient();
-  const [hadFull] = useState(
-    () => queryClient.getQueryData<CharterPageData>(CHARTER_UNITS_QK) !== undefined,
-  );
-  const liteQ = useQuery({
-    queryKey: CHARTER_UNITS_LITE_QK,
-    queryFn: fetchCharterUnitsLite,
-    enabled: !hadFull,
-    staleTime: 60_000,
-    // A failure here just hands over to the full roster below (which retries).
-    retry: false,
-  });
-  const fullQ = useQuery({
-    queryKey: CHARTER_UNITS_QK,
-    queryFn: fetchCharterUnits,
-    enabled: hadFull || liteQ.isFetched,
-    placeholderData: (prev) => prev,
-    staleTime: 60_000,
-    refetchOnMount: "always",
-  });
-  const data: CharterPageData | undefined = fullQ.data ?? liteQ.data;
-  const error = data ? null : (fullQ.error ?? null);
-  const isLoading = !data && !error;
+  const { data, isLoading, error } = useCharterRoster();
 
   const foScope = useOperationalUnitScope();
   const { canSwitch } = useCurrentPermissions();
@@ -218,16 +189,20 @@ function AttendanceUnitsPage() {
 
   // Shared search rules (src/lib/search-match.ts), deferred for large rosters.
   const deferredQ = useDeferredValue(q);
-  const filtered = useMemo(() => {
-    const byFilters = windowUnits.filter((u) => {
+  const filteredUnits = useMemo(
+    () => windowUnits.filter((u) => {
       if (orgFilter.length > 0 && !orgFilter.includes(u.customer_id || u.customer_name))
         return false;
       if (unitFilter.length > 0 && !unitFilter.includes(u.id)) return false;
       if (stateFilter.length > 0 && !stateFilter.includes(stOf(u))) return false;
       return true;
-    });
-    return filterCharterUnitsBySearch(byFilters, deferredQ);
-  }, [deferredQ, orgFilter, unitFilter, stateFilter, windowUnits]);
+    }),
+    [orgFilter, unitFilter, stateFilter, windowUnits],
+  );
+  const listedCount = useMemo(
+    () => filterCharterUnitsBySearch(filteredUnits, deferredQ).length,
+    [deferredQ, filteredUnits],
+  );
 
   const anyFilter =
     orgFilter.length > 0 ||
@@ -306,7 +281,7 @@ function AttendanceUnitsPage() {
           </div>
         ) : (
           <AttendanceCharter
-            units={filtered}
+            units={filteredUnits}
             monthIdx={monthIdx}
             year={year}
             query={q}
@@ -395,7 +370,7 @@ function AttendanceUnitsPage() {
                   <div className="flex items-center justify-between rounded-full bg-secondary px-4 py-1.5 text-xs text-muted-foreground">
                     <span>
                       Filtered to{" "}
-                      <span className="font-bold text-foreground">{filtered.length}</span> of{" "}
+                      <span className="font-bold text-foreground">{listedCount}</span> of{" "}
                       {windowUnits.length} units
                     </span>
                     <Button

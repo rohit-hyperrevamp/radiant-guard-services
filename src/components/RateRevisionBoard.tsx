@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, FileText, Loader2, Plus, Receipt, TrendingUp, Undo2, Wallet } from "lucide-react";
+import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -33,7 +34,7 @@ export function RateRevisionBoard({ openArrears }: { openArrears?: string | null
   const q = useQuery({
     queryKey: [BOARD_QK],
     enabled: session,
-    refetchInterval: 60_000,
+    refetchInterval: () => pollMs(60_000),
     queryFn: async (): Promise<{ revisions: BoardRevision[]; arrears: BoardArrears[] }> => {
       const { data, error } = await db.rpc("rate_revision_board");
       if (error) throw new Error(error.message);

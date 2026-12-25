@@ -1,6 +1,7 @@
 import { WhyHint } from "@/components/WhyHint";
 import { whyNoTotal } from "@/lib/why";
 import { useRegisterPeriods } from "@/lib/use-register-periods";
+import { useSettled } from "@/lib/use-register-rows";
 import { runExport } from "@/lib/export-progress";
 import { summarizeRegisterStatuses } from "@/lib/register-summary";
 import { allocateInvoiceEntries } from "@/lib/invoice-present-cap";
@@ -39,7 +40,7 @@ import {
   type RealtimeTarget,
   type PeriodStatus,
 } from "@/lib/period-status";
-import { MoneyStatusBadge } from "@/components/PeriodStatusBadge";
+import { BadgePending, MoneyStatusBadge } from "@/components/PeriodStatusBadge";
 import { InvoiceStageBadges } from "@/components/InvoiceStageBadges";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { filterCharterUnitsBySearch, type CharterUnitRow } from "@/lib/charter-units";
@@ -135,6 +136,9 @@ const PAGE_SIZE = 25;
 
 /** Stale sites per live-compute batch (= one invoice_period_entries batch). */
 const LIVE_BATCH_SIZE = 120;
+/** Searched sites whose amount is worked out at once instead of waiting for the batches. */
+const URGENT_SITES = 5;
+const NO_IDS: string[] = [];
 /** Live-compute batches in flight at once, across every register on the page. */
 const liveComputePool = createPool(3);
 
@@ -370,11 +374,10 @@ export function FinanceCharter({
   }, [cityOptions]);
 
 
-  // Search, then paginate, then load money for the visible page only. Contract
-  // rates, attendance entries and period statuses are all fetched for these 25
-  // units — never for the whole charter.
+  // Every read below is for the filtered sites WITHOUT the search: typing only picks
+  // rows from what is already loaded, so it never refetches or blanks a badge or amount.
   const deferredQuery = useDeferredValue(query);
-  const searchedUnits = useMemo(() => {
+  const scopeUnits = useMemo(() => {
     const stateSet = new Set(stateFilter.map((s) => s.toLowerCase()));
     const citySet = new Set(cityFilter.map((s) => s.toLowerCase()));
     const list = units.filter((u) => {
@@ -382,16 +385,22 @@ export function FinanceCharter({
       if (citySet.size && !citySet.has((u.client_city || u.billing_city || "").trim().toLowerCase())) return false;
       return true;
     });
-    list.sort((a, b) => (a.name || a.code).localeCompare(b.name || b.code));
-    // A–Z without a search; with one, the best match comes first and A–Z breaks ties.
-    return filterCharterUnitsBySearch(list, deferredQuery);
-  }, [units, deferredQuery, stateFilter, cityFilter]);
+    return list.sort((a, b) => (a.name || a.code).localeCompare(b.name || b.code));
+  }, [units, stateFilter, cityFilter]);
+  // A–Z without a search; with one, the best match comes first and A–Z breaks ties.
+  const searchedUnits = useMemo(() => filterCharterUnitsBySearch(scopeUnits, deferredQuery), [scopeUnits, deferredQuery]);
+  const searching = deferredQuery.trim() !== "";
+  // "Clients" tile and subtitle: every listed site before the state / city filter, as searched.
+  const listedCount = useMemo(
+    () => (searching ? filterCharterUnitsBySearch(units, deferredQuery).length : units.length),
+    [units, searching, deferredQuery],
+  );
 
   const [page, setPage] = useSessionState(`${mode}:page`, 0);
   // The stage tile reflects the whole charter, not just the visible page, so
   // windows and period statuses are also fetched (ids + status only — cheap)
-  // for every searched unit. This also lets status filtering happen before pagination.
-  const allUnitIds = useMemo(() => searchedUnits.map((u) => u.id), [searchedUnits]);
+  // for every filtered unit. This also lets status filtering happen before pagination.
+  const allUnitIds = useMemo(() => scopeUnits.map((u) => u.id), [scopeUnits]);
   const { can, canAction, isSuperAdmin } = useCurrentPermissions();
   const canFinalise = mode === "invoice" && (isSuperAdmin || canAction("invoice", "finalise", "edit"));
   // Every register period ends inside the viewed month: read only those finals.
@@ -423,13 +432,22 @@ export function FinanceCharter({
     () => (outsideContract.size ? searchedUnits.filter((u) => !outsideContract.has(u.id)) : searchedUnits),
     [searchedUnits, outsideContract],
   );
+  // Sites in this window and status, before the search: the money reads cover these.
+  const moneyUnits = useMemo(
+    () =>
+      scopeUnits.filter((unit) => {
+        if (outsideContract.has(unit.id)) return false;
+        if (statusFilter === "all") return true;
+        if (mode === "invoice") return matchesInvoiceStage(allStatusQ.data?.get(unit.id), statusFilter as InvoiceStageFilter);
+        return (allStatusQ.data?.get(unit.id)?.payroll ?? "open") === statusFilter;
+      }),
+    [allStatusQ.data, mode, scopeUnits, outsideContract, statusFilter],
+  );
   const matchedUnits = useMemo(() => {
     if (statusFilter === "all") return inWindowUnits;
-    return inWindowUnits.filter((unit) => {
-      if (mode === "invoice") return matchesInvoiceStage(allStatusQ.data?.get(unit.id), statusFilter as InvoiceStageFilter);
-      return (allStatusQ.data?.get(unit.id)?.payroll ?? "open") === statusFilter;
-    });
-  }, [allStatusQ.data, mode, inWindowUnits, statusFilter]);
+    const inStage = new Set(moneyUnits.map((u) => u.id));
+    return inWindowUnits.filter((unit) => inStage.has(unit.id));
+  }, [inWindowUnits, moneyUnits, statusFilter]);
   const pageCount = Math.max(1, Math.ceil(matchedUnits.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   useEffect(() => setPage(0), [query, statusFilter, stateFilter, cityFilter, units.length, monthIdx, year]);
@@ -438,7 +456,7 @@ export function FinanceCharter({
     [matchedUnits, safePage],
   );
   // Money tiles must cover every filtered site, not just the visible page.
-  const unitIds = useMemo(() => matchedUnits.map((u) => u.id), [matchedUnits]);
+  const unitIds = useMemo(() => moneyUnits.map((u) => u.id), [moneyUnits]);
 
   const periodsByUnit = useMemo(() => {
     const out = new Map<string, ReturnType<typeof payrollPeriodForMonth>>();
@@ -542,6 +560,7 @@ export function FinanceCharter({
   // Sites only ever join the live set (appended), so when a saved-totals refresh
   // turns a site current the earlier batches keep their keys and are not recomputed;
   // saved values win for that site anyway.
+  const liveDoneRef = useRef<ReadonlyMap<string, LiveResult>>(new Map());
   const liveTargetsRef = useRef<{ key: string; ids: string[] }>({ key: "", ids: [] });
   const liveTargets = useMemo(() => {
     const prev = liveTargetsRef.current.key === periodKey ? liveTargetsRef.current.ids : [];
@@ -587,6 +606,24 @@ export function FinanceCharter({
       return next;
     });
   };
+  // A searched site that still waits for its live amount goes ahead of the background batches.
+  const settledQuery = useSettled(deferredQuery, 500);
+  const urgentIds = useMemo(() => {
+    if (mode !== "invoice" || !settledQuery.trim() || settledQuery !== deferredQuery) return NO_IDS;
+    const stale = new Set(staleIds);
+    return pageUnits.filter((u) => stale.has(u.id)).slice(0, URGENT_SITES).map((u) => u.id);
+  }, [mode, settledQuery, deferredQuery, staleIds, pageUnits]);
+  const urgentQs = useQueries({
+    queries: urgentIds.map((id) => {
+      const p = plainPeriods.get(id);
+      return {
+        queryKey: ["finance-charter-live-urgent", id, p?.start, p?.end],
+        enabled: firstPaintDone && !!p && !liveDoneRef.current.has(id),
+        staleTime: 60_000,
+        queryFn: async () => computeRegisterLive(new Map([[id, p!]]), await getContext()),
+      };
+    }),
+  });
   const liveSiteEntries = useMemo(() => Object.entries(liveSiteRevs).filter(([id]) => plainPeriods.has(id)), [liveSiteRevs, plainPeriods]);
   const liveSiteQs = useQueries({
     queries: liveSiteEntries.map(([id, rev]) => {
@@ -601,6 +638,10 @@ export function FinanceCharter({
   });
   const liveByUnit = useMemo(() => {
     const out = new Map<string, LiveResult>();
+    urgentIds.forEach((id, i) => {
+      const data = urgentQs[i]?.data;
+      if (data) out.set(id, data);
+    });
     liveBatches.forEach((ids, i) => {
       const data = liveQs[i]?.data;
       if (data) for (const id of ids) out.set(id, data);
@@ -610,16 +651,21 @@ export function FinanceCharter({
       if (data) out.set(id, data);
     });
     return out;
-  }, [liveBatches, liveQs, liveSiteEntries, liveSiteQs]);
-  // Only sites still without a saved current total count as failed / updating.
+  }, [urgentIds, urgentQs, liveBatches, liveQs, liveSiteEntries, liveSiteQs]);
+  liveDoneRef.current = liveByUnit;
+  // Only listed sites still without a saved current total count as failed / updating.
+  const staleShown = useMemo(() => {
+    const shown = new Set(matchedUnits.map((u) => u.id));
+    return staleIds.filter((id) => shown.has(id));
+  }, [matchedUnits, staleIds]);
   const liveFailedIds = useMemo(() => {
-    const stale = new Set(staleIds);
+    const stale = new Set(staleShown);
     return liveBatches.flatMap((ids, i) => (liveQs[i]?.isError && !liveQs[i]?.data ? ids.filter((id) => stale.has(id)) : []));
-  }, [staleIds, liveBatches, liveQs]);
+  }, [staleShown, liveBatches, liveQs]);
   const updatingCount = useMemo(() => {
     const failed = new Set(liveFailedIds);
-    return staleIds.filter((id) => !liveByUnit.has(id) && !failed.has(id)).length;
-  }, [staleIds, liveByUnit, liveFailedIds]);
+    return staleShown.filter((id) => !liveByUnit.has(id) && !failed.has(id)).length;
+  }, [staleShown, liveByUnit, liveFailedIds]);
   const savedLoading = mode === "invoice" && moneyEnabled && !savedSettled;
 
   const allRows = useMemo(() => {
@@ -649,10 +695,10 @@ export function FinanceCharter({
         return {
           unit: u,
           finalInvoice: finalsQ.data?.get(unitPeriodKey(u.id, period.start, period.end)) ?? null,
-          contractCode: (mode === "invoice" ? finance?.contractCode ?? contractCodesQ.data?.get(u.id) : contractCodesQ.data?.get(u.id)) ?? u.contract_codes[0] ?? "—",
+          contractCode: (mode === "invoice" ? finance?.contractCode ?? contractCodesQ.data?.get(u.id) : contractCodesQ.data?.get(u.id)) ?? (contractCodesQ.isPending ? "…" : u.contract_codes[0] ?? "—"),
           // null until the rate cards load (Invoice), so the row never shows "/0".
           committed: mode === "invoice" && !finance ? null : finance?.committed ?? 0,
-          actual: u.security_guards.length,
+          actual: u.guard_count ?? u.security_guards.length,
           rates: finance?.rates ?? [],
           monthlyContracted,
           contractedMtd,
@@ -682,7 +728,7 @@ export function FinanceCharter({
             : null,
         };
       });
-  }, [periodsReady, matchedUnits, financeQ.data, contractCodesQ.data, allStatusQ.data, periodsByUnit, year, monthIdx, finalsQ.data, savedTotals, liveByUnit, mode, today]);
+  }, [periodsReady, matchedUnits, financeQ.data, contractCodesQ.data, contractCodesQ.isPending, allStatusQ.data, periodsByUnit, year, monthIdx, finalsQ.data, savedTotals, liveByUnit, mode, today]);
   const unavailableCount = useMemo(() => allRows.filter((r) => r.moneyUnavailable).length, [allRows]);
 
   // Per-employee breakdown: loaded only for the sites someone expands.
@@ -1243,8 +1289,10 @@ export function FinanceCharter({
     setMisBusy(false);
   };
 
-  // The table waits only for periods, statuses and contract codes — never for money.
-  const loading = registerPeriods.isLoading || allStatusQ.isLoading || (moneyEnabled && contractCodesQ.isPending);
+  // The table waits only for each site's dates (and the statuses when a stage is picked);
+  // badges, contract codes and money fill in as their reads land.
+  const statusesReady = allStatusQ.data !== undefined;
+  const loading = allUnitIds.length > 0 && (!periodsReady || (statusFilter !== "all" && !statusesReady));
   const linkTo = mode === "invoice" ? "/admin/invoice/$unitId" : "/admin/payroll/$unitId";
   const registerLabel = mode === "invoice" ? "Invoices" : "Payroll runs";
   const recordsRef = useRef<HTMLDivElement>(null);
@@ -1252,7 +1300,7 @@ export function FinanceCharter({
   if (registerPeriods.error) return <div className="py-6 text-sm text-destructive">Register statuses could not load. Please try again.</div>;
 
   const fmtCount = (n: number) => n.toLocaleString("en-IN");
-  const countsLoading = allStatusQ.isLoading;
+  const countsLoading = allUnitIds.length > 0 && !statusesReady;
   const orgCount = organizationCount ?? new Set(units.map((u) => u.customer_id || u.customer_name)).size;
   const employeeCount = activeEmployees ?? units.reduce((s, u) => s + u.active_employee_count, 0);
   const statusTabs: RegisterTab[] =
@@ -1296,7 +1344,7 @@ export function FinanceCharter({
   ) : (
     fmtMoneyCompact(marginAmount)
   );
-  const csvDisabled = mode === "invoice" && (savedLoading || updatingCount > 0 || liveFailedIds.length > 0);
+  const csvDisabled = loading || !statusesReady || (moneyEnabled && contractCodesQ.isPending) || (mode === "invoice" && (savedLoading || updatingCount > 0 || liveFailedIds.length > 0));
   const filterCellClass = "grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4";
 
   return (
@@ -1351,7 +1399,7 @@ export function FinanceCharter({
                 ]
               : [
                   { label: "Organizations", value: fmtCount(orgCount), sub: "clients with payroll this period", to: "/admin/customers/customer-manager" },
-                  { label: "Clients", value: fmtCount(units.length), sub: "sites in this charter", to: "/admin/customers/unit-manager" },
+                  { label: "Clients", value: fmtCount(listedCount), sub: "sites in this charter", to: "/admin/customers/unit-manager" },
                   { label: "Active employees", value: fmtCount(employeeCount), sub: "deployed across clients" },
                 ]
           }
@@ -1391,7 +1439,7 @@ export function FinanceCharter({
         title={mode === "invoice" ? "Invoice charter" : "Payroll charter"}
         subtitle={
           mode === "invoice"
-            ? `${fmtCount(orgCount)} organizations · ${fmtCount(units.length)} sites · ${fmtCount(employeeCount)} employees deployed`
+            ? `${fmtCount(orgCount)} organizations · ${fmtCount(listedCount)} sites · ${fmtCount(employeeCount)} employees deployed`
             : "Period-to-date payroll by unit. Open any unit for the full payroll register."
         }
         actions={
@@ -1555,7 +1603,7 @@ export function FinanceCharter({
                     secondary={[r.unit.customer_code, r.contractCode, r.unit.customer_name].filter(Boolean).join(" · ")}
                   />
                   <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
-                    <MoneyStatusBadge kind="payroll" status={r.status.payroll} />
+                    {statusesReady ? <MoneyStatusBadge kind="payroll" status={r.status.payroll} /> : <BadgePending />}
                     <span className="hidden items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground sm:inline-flex">View Payroll <Wallet className="h-3.5 w-3.5" /></span>
                   </div>
                 </Link>
@@ -1622,7 +1670,7 @@ export function FinanceCharter({
                           </span>
                         )}
                         <PaymentBadge status={payStatusOf(r.finalInvoice)} />
-                        <InvoiceStageBadges status={r.status} />
+                        {statusesReady ? <InvoiceStageBadges status={r.status} /> : <BadgePending />}
                       </div>
                     </div>
 
@@ -1633,7 +1681,7 @@ export function FinanceCharter({
                         </span>
                       )}
                       <PaymentBadge status={payStatusOf(r.finalInvoice)} />
-                      <InvoiceStageBadges status={r.status} />
+                      {statusesReady ? <InvoiceStageBadges status={r.status} /> : <BadgePending />}
                       <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground">View Invoice <Receipt className="h-3.5 w-3.5" /></span>
                     </div>
                   </Link>
@@ -1684,7 +1732,7 @@ export function FinanceCharter({
                     <div className="space-y-3 border-t border-border/60 px-3 py-3 sm:space-y-4 sm:px-5">
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/70 px-3 py-2">
                       <div className="min-w-0 text-[11px] leading-snug text-muted-foreground">
-                        {r.status.attendance !== "approved" ? (
+                        {!statusesReady ? "Loading status…" : r.status.attendance !== "approved" ? (
                           <>
                              <span className="font-semibold text-destructive">
                                Invoice is open.

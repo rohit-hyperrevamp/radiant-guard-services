@@ -1,3 +1,5 @@
+import { searchCandidates } from "@/lib/employee-search";
+import { useSettled } from "@/lib/use-register-rows";
 import { WhyHint } from "@/components/WhyHint";
 import { whyBeforeJoining, whyNotOnContract } from "@/lib/why";
 import { dateRangeLabel } from "@/lib/date-range-label";
@@ -174,6 +176,19 @@ const searchSchema = z.object({
   /** 1 = open "Scan attendance" on arrival (phone quick action). */
   scan: z.coerce.number().optional().catch(undefined),
 });
+
+/** One person found by the sheet's Add employee search. */
+type MapCandidate = {
+  id: string;
+  full_name: string | null;
+  employee_code: string | null;
+  candidate_code: string | null;
+  mobile: string | null;
+  designation_id: string | null;
+  preferred_joining_date: string | null;
+  role_key: string | null;
+  non_billable: boolean | null;
+};
 
 export const Route = createFileRoute("/admin/attendance/$unitId")({
   validateSearch: (s) => searchSchema.parse(s),
@@ -1879,59 +1894,57 @@ function MusterRollPage() {
     : "all";
 
   const mapSearch = mapQuery.trim();
-  const { data: mapResults, isFetching: mapSearching } = useQuery({
-    queryKey: ["attendance-map-lookup", unitId, mapSearch, mapScopeKey],
-    enabled: Boolean(mapSlot) && mapSearch.length >= 2 && !mapScopeLoading,
+  const mapTerm = useSettled(mapSearch, 250);
+  // A field officer may only place people he owns: the ones he onboarded
+  // (created_by / reports_to) or is recorded as reporting manager for.
+  // Everyone else in the company must stay invisible to him here.
+  const mapAllowedQ = useQuery({
+    queryKey: ["attendance-map-allowed", managerCandidateId, managerUserId],
+    enabled: Boolean(mapSlot) && !mapScopeLoading && restrictMapToOwnPeople,
+    staleTime: 60_000,
     queryFn: async () => {
-      // A field officer may only place people he owns: the ones he onboarded
-      // (created_by / reports_to) or is recorded as reporting manager for.
-      // Everyone else in the company must stay invisible to him here.
-      let allowedIds: string[] | null = null;
-      if (restrictMapToOwnPeople) {
-        const [byManager, byReports, byCreator] = await Promise.all([
-          managerCandidateId
-            ? supabase
-                .from("candidate_reporting_managers")
-                .select("candidate_id")
-                .eq("manager_id", managerCandidateId)
-            : Promise.resolve({ data: [] as { candidate_id: string }[] }),
-          managerCandidateId
-            ? supabase.from("candidates").select("id").eq("reports_to", managerCandidateId)
-            : Promise.resolve({ data: [] as { id: string }[] }),
-          managerUserId
-            ? supabase.from("candidates").select("id").eq("created_by", managerUserId)
-            : Promise.resolve({ data: [] as { id: string }[] }),
-        ]);
-        const ids = new Set<string>();
-        for (const r of (byManager.data ?? []) as { candidate_id: string }[])
-          ids.add(r.candidate_id);
-        for (const r of (byReports.data ?? []) as { id: string }[]) ids.add(r.id);
-        for (const r of (byCreator.data ?? []) as { id: string }[]) ids.add(r.id);
-        allowedIds = Array.from(ids);
-        if (allowedIds.length === 0) return [];
-      }
-
-      const like = mapSearch.replace(/[%,]/g, " ");
-      let query = supabase
-        .from("candidates")
-        .select(
-          "id, full_name, employee_code, candidate_code, designation_id, preferred_joining_date, role_key, non_billable",
-        )
-        .eq("is_enabled", true)
-        .in("status", [...ATTENDANCE_EMPLOYEE_STATUSES])
-        .or(
-          `full_name.ilike.%${like}%,employee_code.ilike.%${like}%,candidate_code.ilike.%${like}%`,
-        );
-      if (allowedIds) query = query.in("id", allowedIds);
-      const { data, error } = await query.order("full_name").limit(30);
-      if (error) throw error;
+      const none = Promise.resolve({ data: [], error: null });
+      const [byManager, byReports, byCreator] = await Promise.all([
+        managerCandidateId
+          ? supabase.from("candidate_reporting_managers").select("candidate_id").eq("manager_id", managerCandidateId)
+          : none,
+        managerCandidateId ? supabase.from("candidates").select("id").eq("reports_to", managerCandidateId) : none,
+        managerUserId ? supabase.from("candidates").select("id").eq("created_by", managerUserId) : none,
+      ]);
+      const failed = byManager.error ?? byReports.error ?? byCreator.error;
+      if (failed) throw failed;
+      const ids = new Set<string>();
+      for (const r of (byManager.data ?? []) as { candidate_id: string }[]) ids.add(r.candidate_id);
+      for (const r of (byReports.data ?? []) as { id: string }[]) ids.add(r.id);
+      for (const r of (byCreator.data ?? []) as { id: string }[]) ids.add(r.id);
+      return Array.from(ids);
+    },
+  });
+  const mapQ = useQuery({
+    queryKey: ["attendance-map-lookup", unitId, mapTerm, mapScopeKey, mapAllowedQ.dataUpdatedAt],
+    enabled:
+      Boolean(mapSlot) && mapTerm.length >= 2 && !mapScopeLoading && (!restrictMapToOwnPeople || !!mapAllowedQ.data),
+    queryFn: async () => {
+      const allowedIds = restrictMapToOwnPeople ? (mapAllowedQ.data ?? []) : null;
+      if (allowedIds?.length === 0) return [];
+      const data = await searchCandidates<MapCandidate>({
+        term: mapTerm,
+        select:
+          "id, full_name, employee_code, candidate_code, mobile, designation_id, preferred_joining_date, role_key, non_billable",
+        limit: 30,
+        extraFields: ["candidate_code"],
+        apply: (q) => {
+          const active = q.eq("is_enabled", true).in("status", [...ATTENDANCE_EMPLOYEE_STATUSES]);
+          return allowedIds ? active.in("id", allowedIds) : active;
+        },
+      });
       // Back-office staff (field officers, managers, HR…) may cover a duty here
       // (e.g. a Field Officer standing in as Security Guard). They are added on
       // the contract role chosen above, and are then paid and billed exactly
       // like the guards on that role.
-      const rows = (data ?? []).map((r) => {
-        const roleKey = ((r as { role_key?: string | null }).role_key || "").toLowerCase();
-        const backOffice = isNonBillableRoleKey(roleKey) || (r as { non_billable?: boolean }).non_billable === true;
+      const rows = data.map((r) => {
+        const roleKey = (r.role_key || "").toLowerCase();
+        const backOffice = isNonBillableRoleKey(roleKey) || r.non_billable === true;
         return { ...r, backOfficeRole: backOffice ? roleKey.replace(/_/g, " ") || "back-office" : "" };
       });
       const desigIds = Array.from(
@@ -1949,10 +1962,13 @@ function MusterRollPage() {
         designation_id: (r.designation_id as string | null) ?? null,
         designation: (r.designation_id && dMap.get(r.designation_id as string)) || "—",
         doj: (r.preferred_joining_date as string | null) || "",
-        backOfficeRole: (r as { backOfficeRole?: string }).backOfficeRole ?? "",
+        backOfficeRole: r.backOfficeRole,
       }));
     },
   });
+  const mapResults = mapQ.data;
+  const mapFailed = mapQ.isError || mapAllowedQ.isError;
+  const mapSearching = mapTerm !== mapSearch || mapQ.isFetching || mapAllowedQ.isLoading;
 
   const rosterIds = useMemo(() => new Set((employees ?? []).map((e) => e.id)), [employees]);
 
@@ -6174,7 +6190,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               autoFocus
               value={mapQuery}
               onChange={(e) => setMapQuery(e.target.value)}
-              placeholder="Employee ID or name…"
+              placeholder="Name, employee ID or mobile…"
               className="h-10 w-full rounded-md border border-border bg-background pl-8 pr-3 text-sm outline-none focus:border-primary"
             />
           </div>
@@ -6183,6 +6199,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               <p className="p-3 text-xs text-muted-foreground">Enter 2 or more characters.</p>
             ) : mapSearching ? (
               <p className="p-3 text-xs text-muted-foreground">Searching…</p>
+            ) : mapFailed ? (
+              <p className="p-3 text-xs text-destructive">Search did not load. Please try again.</p>
             ) : (mapResults ?? []).length === 0 ? (
               <p className="p-3 text-xs text-muted-foreground">No matching employees.</p>
             ) : (

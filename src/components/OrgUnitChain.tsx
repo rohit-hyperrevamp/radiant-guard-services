@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { logActivity } from "@/lib/activity-log";
 import { cn } from "@/lib/utils";
-import { useDropdownSearch } from "@/components/dropdown-search";
+import { capDropdownOptions, DROPDOWN_MORE_TEXT, useDropdownSearch } from "@/components/dropdown-search";
 import { errorMessage } from "@/lib/form-copy";
 
 // ---------------------------------------------------------------------------
@@ -67,7 +67,7 @@ export function Picker<T extends { id: string; code: string; name: string }>({
   const [q, setQ] = useState("");
   const selected = items.find((i) => i.id === value);
   const options = useMemo(() => items.map((item) => ({ ...item, value: item.code, label: item.name })), [items]);
-  const filtered = useDropdownSearch(options, q);
+  const { shown: filtered, more } = capDropdownOptions(useDropdownSearch(options, q), (o) => o.id === value);
   return (
     <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQ(""); }}>
       <PopoverTrigger asChild>
@@ -90,6 +90,7 @@ export function Picker<T extends { id: string; code: string; name: string }>({
                 </CommandItem>
               ))}
             </CommandGroup>
+            {more && <p className="px-3 py-2 text-center text-xs text-muted-foreground">{DROPDOWN_MORE_TEXT}</p>}
           </CommandList>
         </Command>
       </PopoverContent>

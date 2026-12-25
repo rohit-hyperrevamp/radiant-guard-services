@@ -2,10 +2,11 @@ import { useMemo } from "react";
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { isLite } from "@/lib/device-perf";
 
 const COLOURS = ["#f43f5e", "#f59e0b", "#10b981", "#3b82f6", "#a855f7", "#facc15"];
 
-/** A short confetti burst (framer-motion, no library); skipped for reduced motion. */
+/** A short confetti burst (framer-motion, no library); skipped for reduced motion and weak devices. */
 export function Confetti({ above = false }: { above?: boolean } = {}) {
   const reduce = useReducedMotion();
   const pieces = useMemo(
@@ -16,7 +17,7 @@ export function Confetti({ above = false }: { above?: boolean } = {}) {
     })),
     [],
   );
-  if (reduce || typeof document === "undefined") return null;
+  if (reduce || isLite() || typeof document === "undefined") return null;
   return createPortal(
     <div aria-hidden className={cn("pointer-events-none fixed inset-0 overflow-hidden", above ? "z-[2147483001]" : "z-[170]")}>
       {pieces.map((p) => (

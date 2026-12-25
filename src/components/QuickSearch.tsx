@@ -4,12 +4,11 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { Building2, Clock3, LayoutGrid, Search, UserRound } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { CHARTER_UNITS_LITE_QK, fetchCharterUnitsLite, filterCharterUnitsBySearch } from "@/lib/charter-units";
 import { matchPages, pagesOf, pushRecent, type NavGroupLike, type RecentItem } from "@/lib/quick-search";
-import { rankBySearch, serverSearchWords } from "@/lib/search-match";
+import { searchCandidates } from "@/lib/employee-search";
 import { useCurrentPermissions } from "@/lib/rbac";
 
 const OPEN_EVENT = "radiant:quick-search";
@@ -58,13 +57,16 @@ export function QuickSearch({ groups }: { groups: readonly NavGroupLike[] }) {
     queryKey: ["quick-search", "people", settled],
     enabled: open && canPeople && settled.length >= 2,
     staleTime: 60_000,
-    queryFn: async () => {
-      let req = supabase.from("candidates").select("id, full_name, employee_code, mobile, is_enabled, status");
-      for (const w of serverSearchWords(settled)) req = req.or(`full_name.ilike.%${w}%,employee_code.ilike.%${w}%,mobile.ilike.%${w}%`);
-      const { data, error } = await req.limit(30);
-      if (error) throw error;
-      return rankBySearch((data ?? []) as Person[], settled, (p) => [p.employee_code, p.full_name, p.mobile], (p) => (p.is_enabled && p.status === "active" ? 0 : 1)).slice(0, 6);
-    },
+    // The exact employee ID is asked for on its own too, so it is always the first answer.
+    queryFn: async () =>
+      (
+        await searchCandidates<Person>({
+          term: settled,
+          select: "id, full_name, employee_code, mobile, is_enabled, status",
+          limit: 30,
+          groupOf: (p) => (p.is_enabled && p.status === "active" ? 0 : 1),
+        })
+      ).slice(0, 6),
   });
 
   const allPages = useMemo(() => pagesOf(groups), [groups]);

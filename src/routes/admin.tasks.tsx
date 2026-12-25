@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { ClipboardList, Clock, Paperclip, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
+import { pollMs } from "@/lib/device-perf";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import {
   RegisterCard,
@@ -136,7 +137,7 @@ function TasksPage() {
   const tasksQ = useQuery({
     queryKey: ["tasks"],
     enabled: ready,
-    refetchInterval: 30_000,
+    refetchInterval: () => pollMs(30_000),
     queryFn: async () => {
       const out: Task[] = [];
       for (let page = 0; page < 20; page++) {

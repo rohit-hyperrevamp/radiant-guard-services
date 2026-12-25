@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BellRing, CalendarClock, FileCheck2, Hourglass, Route as RouteIcon, RotateCcw, UserPlus, Workflow } from "lucide-react";
 import { toast } from "sonner";
+import { pollMs } from "@/lib/device-perf";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { isPendingLate } from "@/lib/pending-age";
@@ -30,7 +31,7 @@ export const PENDING_QK = ["pending-overview"] as const;
 export function usePendingOverview() {
   return useQuery({
     queryKey: PENDING_QK,
-    refetchInterval: 60_000,
+    refetchInterval: () => pollMs(60_000),
     queryFn: async () => {
       const { data, error } = await supabase.rpc("pending_overview" as never);
       if (error) throw error;

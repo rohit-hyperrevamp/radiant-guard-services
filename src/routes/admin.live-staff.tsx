@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, MapPin } from "lucide-react";
+import { pollMs } from "@/lib/device-perf";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import {
   RegisterCard,
@@ -126,7 +127,7 @@ function StaffAttendance() {
     enabled: allowed,
     staleTime: 30_000,
     // Today refreshes at most every 30s (punch listeners rule); past days are static.
-    refetchInterval: date === today ? 60_000 : false,
+    refetchInterval: () => (date === today ? pollMs(60_000) : false),
     placeholderData: (prev) => prev,
     queryFn: async () => {
       const { data, error } = await supabase.rpc(

@@ -1,4 +1,4 @@
-import { employeePickerSearchFilters } from "@/lib/employee-picker-search";
+import { searchCandidates } from "@/lib/employee-search";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, Search, X } from "lucide-react";
@@ -61,18 +61,20 @@ export function EmployeePicker({
     queryKey: ["employee-picker-search", term, Array.isArray(roleKey) ? roleKey.join(",") : roleKey ?? "", departmentId ?? "", !!activeOnly],
     enabled: open,
     staleTime: 60_000,
-    queryFn: async () => {
-      let q = supabase.from("candidates").select(sel).order("full_name", { ascending: true }).limit(40);
-      if (Array.isArray(roleKey)) {
-        if (roleKey.length) q = q.in("role_key", roleKey);
-      } else if (roleKey) q = q.eq("role_key", roleKey);
-      if (departmentId) q = q.eq("department_id", departmentId);
-      if (activeOnly) q = q.in("status", ["active", "approved"]);
-      for (const filter of employeePickerSearchFilters(term)) q = q.or(filter);
-      const { data, error } = await q;
-      if (error) throw error;
-      return (data ?? []) as unknown as Emp[];
-    },
+    queryFn: () =>
+      searchCandidates<Emp>({
+        term,
+        select: sel,
+        limit: 40,
+        apply: (q) => {
+          if (Array.isArray(roleKey)) {
+            if (roleKey.length) q = q.in("role_key", roleKey);
+          } else if (roleKey) q = q.eq("role_key", roleKey);
+          if (departmentId) q = q.eq("department_id", departmentId);
+          if (activeOnly) q = q.in("status", ["active", "approved"]);
+          return q;
+        },
+      }),
   });
 
   const label = (e: Emp) => `${e.full_name ?? "Unnamed"}${e.employee_code ? ` (${e.employee_code})` : ""}`;

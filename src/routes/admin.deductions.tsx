@@ -5,7 +5,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { useDeferredValue, useMemo, useState } from "react";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { Coins, Download, Edit2, Plus, Trash2, ChevronLeft, ChevronsUpDown, Check, X } from "lucide-react";
+import { Coins, Download, Edit2, Plus, Trash2, ChevronLeft } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
@@ -25,12 +25,8 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import {
-  Popover, PopoverContent, PopoverTrigger,
-} from "@/components/ui/popover";
-import {
-  Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
-} from "@/components/ui/command";
+import { EmployeeMultiPicker } from "@/components/EmployeeMultiPicker";
+import { fetchEmployeesByIds, useEmployeesByIds } from "@/lib/employee-search";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -38,7 +34,7 @@ import {
 import { z } from "zod";
 import { CHARTER_UNITS_QK, fetchCharterUnits } from "@/lib/charter-units";
 import { fetchLiveContractDeductions } from "@/lib/contract-deductions-live";
-import { fetchAllPagesParallel, fetchInChunks, runBulk } from "@/lib/supabase-batch";
+import { fetchInChunks } from "@/lib/supabase-batch";
 import { errorText } from "@/lib/form-copy";
 
 const searchSchema = z.object({
@@ -118,115 +114,6 @@ function amendmentHead(name: string): string {
     .replace(/\s+recovery\s*\(v\d+\)\s+—\s+\d{4}-\d{2}\s*$/i, "");
 }
 
-function EmployeeCombobox({
-  employees,
-  value,
-  onChange,
-  placeholder,
-}: {
-  employees: Emp[];
-  value: string[];
-  onChange: (val: string[]) => void;
-  placeholder?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-
-  const selectedMap = useMemo(() => new Set(value), [value]);
-
-  const display = useMemo(() => {
-    if (value.length === 0) return placeholder ?? "Select employees";
-    if (value.length === 1) {
-      const e = employees.find((x) => x.id === value[0]);
-      return e
-        ? `${e.employee_code ? e.employee_code + " - " : ""}${e.full_name}`
-        : placeholder ?? "Select employees";
-    }
-    return `${value.length} employees selected`;
-  }, [value, employees, placeholder]);
-
-  const deferredSearch = useDeferredValue(search);
-  const filtered = useMemo(() => {
-    if (!deferredSearch.trim()) return employees;
-    const q = deferredSearch.toLowerCase();
-    return employees.filter(
-      (e) =>
-        matchesSearch(q, [e.full_name, e.employee_code, e.mobile])
-    );
-  }, [employees, deferredSearch]);
-
-  const toggle = (id: string) => {
-    const next = new Set(value);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    onChange(Array.from(next));
-  };
-
-  const clearAll = () => onChange([]);
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          className="w-full justify-between font-normal"
-        >
-          <span className="truncate">{display}</span>
-          <div className="flex items-center gap-1">
-            {value.length > 0 && (
-              <span
-                className="inline-flex h-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  clearAll();
-                }}
-              >
-                {value.length}
-              </span>
-            )}
-            <ChevronsUpDown className="ml-1 h-4 w-4 shrink-0 opacity-50" />
-          </div>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-        <Command shouldFilter={false}>
-          <CommandInput
-            placeholder="Search employee..."
-            value={search}
-            onValueChange={setSearch}
-          />
-          <CommandList>
-            <CommandEmpty>No employee found.</CommandEmpty>
-            <CommandGroup>
-              {filtered.map((e) => {
-                const isSelected = selectedMap.has(e.id);
-                return (
-                  <CommandItem
-                    key={e.id}
-                    value={e.id}
-                    onSelect={() => toggle(e.id)}
-                    className="flex items-center gap-2"
-                  >
-                    <div className={cn("flex h-4 w-4 items-center justify-center rounded border", isSelected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-transparent")}>
-                      {isSelected && <Check className="h-3 w-3" />}
-                    </div>
-                    <span className="truncate">
-                      {e.employee_code ? `${e.employee_code} - ` : ""}
-                      {e.full_name}
-                    </span>
-                  </CommandItem>
-                );
-              })}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 function DeductionsPage() {
   const search = Route.useSearch();
   if (search.mode === "create" || search.mode === "edit") return <DeductionForm />;
@@ -255,28 +142,6 @@ function toEmp(c: Record<string, unknown>): Emp {
     employee_code: (c.employee_code as string) ?? "",
     mobile: (c.mobile as string) ?? "",
   };
-}
-
-/** Whole working directory, for the create/edit picker. */
-function useEmployees() {
-  return useQuery({
-    queryKey: ["admin", "employees-lite"],
-    queryFn: async (): Promise<Emp[]> => {
-      // Page through everyone — a single request stops at 1,000 rows. Page 1
-      // carries the count; the remaining pages are requested together.
-      const data = await fetchAllPagesParallel<Record<string, unknown>>((from, to, first) =>
-        supabase
-          .from("candidates")
-          .select("id,full_name,employee_code,mobile", first ? { count: "exact" } : undefined)
-          .in("status", ["approved", "active"])
-          .order("full_name")
-          .order("id")
-          .range(from, to),
-        { run: runBulk },
-      );
-      return data.map(toEmp);
-    },
-  });
 }
 
 /**
@@ -734,7 +599,6 @@ function DeductionForm() {
   const isEdit = search.mode === "edit" && !!search.id;
 
   const types = useDeductionTypes();
-  const emps = useEmployees();
 
   const existing = useQuery({
     queryKey: ["admin", "deduction", search.id],
@@ -793,7 +657,8 @@ function DeductionForm() {
     setHydrated(true);
   }
 
-  const firstEmp = useMemo(() => (emps.data ?? []).find((e) => e.id === candidateIds[0]), [emps.data, candidateIds]);
+  const emps = useEmployeesByIds(candidateIds);
+  const firstEmp = candidateIds[0] ? emps.data?.get(candidateIds[0]) : undefined;
   const type = useMemo(() => (types.data ?? []).find((t) => t.id === typeId), [types.data, typeId]);
 
   const computedAmount = useMemo(() => {
@@ -843,6 +708,11 @@ function DeductionForm() {
         ...extras,
       };
 
+      // The names saved on the records come from the database now, never from a half-loaded list.
+      const people = await fetchEmployeesByIds(candidateIds);
+      const first = people.get(candidateIds[0]);
+      const firstCode = first?.employee_code || first?.full_name || "EMP";
+      const oneName = candidateIds.length > 1 ? autoName : `${firstCode} - ${typePart} - ${date}`;
       if (isEdit && search.id) {
         if (isEmi && inst > 1) {
           const groupId = existing.data?.emi_group_id ?? crypto.randomUUID();
@@ -855,7 +725,7 @@ function DeductionForm() {
           if (delErr) throw delErr;
 
           const parts = splitEmi(amt, inst);
-          const codePart = firstEmp?.employee_code || firstEmp?.full_name || "EMP";
+          const codePart = firstCode;
           const { error } = await supabase
             .from("deductions" as never)
             .update({
@@ -894,13 +764,13 @@ function DeductionForm() {
             const { error: insErr } = await supabase.from("deductions" as never).insert(rest as never);
             if (insErr) throw insErr;
           }
-          void logActivity({ module: "Deductions", action: "update", entityType: "deductions", entityId: search.id, entityLabel: `${autoName} — EMI ×${inst}` });
+          void logActivity({ module: "Deductions", action: "update", entityType: "deductions", entityId: search.id, entityLabel: `${oneName} — EMI ×${inst}` });
         } else {
           const payload = {
             ...base,
             candidate_id: candidateIds[0],
             deduction_date: date,
-            deduction_name: autoName,
+            deduction_name: oneName,
             calculation_type: "lumpsum",
             amount: amt,
             computed_amount: amt,
@@ -911,12 +781,12 @@ function DeductionForm() {
           };
           const { error } = await supabase.from("deductions" as never).update(payload as never).eq("id", search.id);
           if (error) throw error;
-          void logActivity({ module: "Deductions", action: "update", entityType: "deductions", entityId: search.id, entityLabel: autoName });
+          void logActivity({ module: "Deductions", action: "update", entityType: "deductions", entityId: search.id, entityLabel: oneName });
         }
       } else {
         const rows: Record<string, unknown>[] = [];
         for (const cid of candidateIds) {
-          const e = (emps.data ?? []).find((x) => x.id === cid);
+          const e = people.get(cid);
           const codePart = e?.employee_code || e?.full_name || "EMP";
           if (isEmi && inst > 1) {
             const groupId = crypto.randomUUID();
@@ -999,8 +869,8 @@ function DeductionForm() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
           <div className="grid gap-1.5">
             <Label>* Employee</Label>
-            <EmployeeCombobox
-              employees={emps.data ?? []}
+            <EmployeeMultiPicker
+              rule="working"
               value={candidateIds}
               onChange={setCandidateIds}
               placeholder="Select employees"
@@ -1027,7 +897,6 @@ function DeductionForm() {
               date={date}
               unitId={dedUnitId}
               unitName={(formUnitsQ.data?.units ?? []).find((u) => u.id === dedUnitId)?.name}
-              employees={emps.data ?? []}
               units={(formUnitsQ.data?.units ?? []).map((u) => ({ id: u.id, label: u.code ? `${u.code} · ${u.name || u.code}` : u.name }))}
               onUseUnit={setDedUnitId}
               onReplace={(fromId, toId) =>

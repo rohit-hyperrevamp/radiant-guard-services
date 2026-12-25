@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { useDropdownSearch } from "@/components/dropdown-search";
+import { capDropdownOptions, DROPDOWN_MORE_TEXT, useDropdownSearch } from "@/components/dropdown-search";
 import { ScrollingText } from "@/components/ScrollingText";
 
 export type SearchSelectOption = {
@@ -54,7 +54,7 @@ export function SearchSelect({
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
 
-  const filtered = useDropdownSearch(options, query);
+  const { shown: filtered, more } = capDropdownOptions(useDropdownSearch(options, query), (o) => o.value === value);
 
   const selected = options.find((o) => o.value === value);
 
@@ -123,6 +123,7 @@ export function SearchSelect({
                 </CommandItem>
               ))}
             </CommandGroup>
+            {more && <p className="px-3 py-2 text-center text-xs text-muted-foreground">{DROPDOWN_MORE_TEXT}</p>}
           </CommandList>
         </Command>
       </PopoverContent>

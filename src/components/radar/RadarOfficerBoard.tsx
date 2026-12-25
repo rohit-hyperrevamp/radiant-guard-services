@@ -2,6 +2,7 @@ import { useDeferredValue, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Handshake, MapPinned, Radio, Users } from "lucide-react";
+import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useAuth } from "@/lib/auth";
@@ -119,7 +120,7 @@ export function RadarManagerOverview({ moreTools }: { moreTools: React.ReactNode
     queryKey: ["work-map-people", user?.phone, "radar", date],
     enabled: ready && allowed,
     staleTime: 30_000,
-    refetchInterval: isToday ? 30_000 : false,
+    refetchInterval: () => (isToday ? pollMs(30_000) : false),
     queryFn: async () => {
       const { data, error } = await supabase.rpc(
         "work_map_people" as never,
@@ -140,7 +141,7 @@ export function RadarManagerOverview({ moreTools }: { moreTools: React.ReactNode
     queryKey: ["radar-board-day", user?.phone, date],
     enabled: ready && allowed,
     staleTime: 30_000,
-    refetchInterval: isToday ? 30_000 : false,
+    refetchInterval: () => (isToday ? pollMs(30_000) : false),
     queryFn: async () => {
       const [visitsRes, plans, reqRes] = await Promise.all([
         supabase
