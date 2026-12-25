@@ -2,6 +2,10 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
+  Banknote,
+  Landmark,
+  Laptop,
+  Truck,
   Bell,
   CalendarClock,
   Car,
@@ -45,6 +49,11 @@ const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   arrears: Receipt,
   contract_edit: PencilLine,
   client_query: MessageSquareWarning,
+  sheet_approve: ClipboardCheck,
+  payroll_process: Banknote,
+  bank_file: Landmark,
+  delivery: Truck,
+  asset: Laptop,
   notification: Bell,
 };
 

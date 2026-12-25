@@ -493,8 +493,8 @@ function PayrollUnitPage() {
       if (vars.status === "approved") celebrateApproval("payroll");
       toast.success(
         vars.status === "submitted" ? "Payroll submitted for approval" :
-        vars.status === "approved" ? "Payroll approved" :
-        vars.status === "rejected" ? "Payroll rejected" : "Payroll reopened",
+        vars.status === "approved" ? (canProcess ? "Payroll approved. Next: press Process payroll." : "Payroll approved. Next: the payroll processor pays it out; it is on their pending list.") :
+        vars.status === "rejected" ? "Payroll sent back with your reason" : "Payroll reopened",
       );
     },
     onError: (e: unknown) => toast.error(errorText(e, "Failed")),

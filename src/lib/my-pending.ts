@@ -22,6 +22,11 @@ export type MyPendingKind =
   | "arrears"
   | "contract_edit"
   | "client_query"
+  | "sheet_approve"
+  | "payroll_process"
+  | "bank_file"
+  | "delivery"
+  | "asset"
   | "notification";
 
 export type MyPendingSeverity = "high" | "normal" | "low";
@@ -55,11 +60,16 @@ export const MY_PENDING_QK = ["my-pending-items"] as const;
 export const MY_PENDING_GROUPS: { kind: string; label: string }[] = [
   { kind: "approval", label: "Approvals waiting on you" },
   { kind: "client_query", label: "Client queries to answer" },
+  { kind: "sheet_approve", label: "Attendance to approve" },
+  { kind: "payroll_process", label: "Payroll to process" },
+  { kind: "bank_file", label: "Salary payment files" },
   { kind: "document_review", label: "Documents to verify" },
   { kind: "interview", label: "Interviews" },
   { kind: "hire_request", label: "Hiring requests" },
   { kind: "presence", label: "Presence checks" },
   { kind: "handover", label: "Uniform hand-over" },
+  { kind: "delivery", label: "Uniform deliveries" },
+  { kind: "asset", label: "Company items" },
   { kind: "document", label: "My documents" },
   { kind: "task", label: "Tasks" },
   { kind: "sales", label: "Sales" },
@@ -132,8 +142,8 @@ export function lateText(days: number): string {
   return d > 60 ? "Overdue" : `${d}d late`;
 }
 
-/** Split a server link ("/admin/x?a=1") into router `to` + `search`. */
-export function splitPendingLink(link: string): { to: string; search: Record<string, string> } {
+/** Split a server link ("/admin/x?a=1") into router `to` + `search`; true / false become real switches, as in the address bar. */
+export function splitPendingLink(link: string): { to: string; search: Record<string, string | boolean> } {
   const [path, query = ""] = (link || "/admin/dashboard").split("?");
-  return { to: path || "/admin/dashboard", search: Object.fromEntries(new URLSearchParams(query)) };
+  return { to: path || "/admin/dashboard", search: Object.fromEntries([...new URLSearchParams(query)].map(([k, v]) => [k, v === "true" ? true : v === "false" ? false : v])) };
 }

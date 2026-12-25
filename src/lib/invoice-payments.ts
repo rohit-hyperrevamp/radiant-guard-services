@@ -37,6 +37,12 @@ export function paymentStatus(total: number, payments: Pick<InvoicePayment, "amo
   return { state, received, tds, covered, due: state === "paid" ? 0 : due, lastOn };
 }
 
+/** How much a payment (money + TDS) is above what is still due; 0 inside the rupee of slack. */
+export function overpaidBy(due: number, amount: number, tds: number): number {
+  const over = r2((Number(amount) || 0) + (Number(tds) || 0) - (Number(due) || 0));
+  return over > PAYMENT_TOLERANCE ? over : 0;
+}
+
 export const INVOICE_PAYMENTS_QK = "invoice-payments";
 
 /** Payments of the given final invoices (register badges / invoice page). */

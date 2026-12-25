@@ -7,7 +7,7 @@ describe("notification categories", () => {
       "approval:contract_rate_revision_access": "rates", "approval:contract_edit_access": "rates", "revised_rates:allowed": "rates",
       "contract_rate_card:update": "rates", "approval:employee_sensitive_change": "approvals", "approval:period_reopen": "approvals",
       rehire_request_pending: "approvals", contract_pending_approval: "approvals",
-      "contract_expiry:1": "due", "vehicles_expiry_insurance:30": "due", "case_hearing:2": "due", invoice_pending_weekly: "due",
+      "contract_expiry:1": "due", "vehicles_expiry_insurance:30": "due", "case_hearing:2": "due", "attendance_due:2": "due", "attendance_due:late": "due", own_payroll_rejected: "payroll", invoice_pending_weekly: "due",
       "attendance:upload_attendance_excel": "uploads", attendance_submitted: "attendance", "attendance:approve": "attendance",
       payroll_pending: "payroll", invoice_pending: "invoice", "invoicing:create": "invoice",
       "client_contracts:update": "contracts", "contract_resources:update": "contracts", document_submitted: "employees",

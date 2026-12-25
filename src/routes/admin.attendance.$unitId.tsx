@@ -1357,7 +1357,8 @@ function MusterRollPage() {
         },
       });
       // Fan out notifications.
-      const link = `/admin/attendance/${unitId}?month=${new Date(periodStart).getMonth()}&year=${new Date(periodStart).getFullYear()}`;
+      // The exact period: a 21–20 sheet named by its first month used to open the month before.
+      const link = `/admin/attendance/${unitId}?start=${periodStart}&end=${periodEnd}`;
       const unitLabel = (
         (unit as { customer_name?: string; name?: string } | null | undefined)?.customer_name
           ? `${(unit as { customer_name?: string }).customer_name} — ${(unit as { name?: string }).name ?? ""}`

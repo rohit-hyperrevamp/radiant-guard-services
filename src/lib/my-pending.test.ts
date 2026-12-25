@@ -51,6 +51,7 @@ describe("my pending grouping", () => {
       to: "/admin/vehicles/expense-manager",
       search: { status: "submitted" },
     });
+    expect(splitPendingLink("/admin/payroll?dashboard=true&status=approved&month=11").search).toEqual({ dashboard: true, status: "approved", month: "11" });
     expect(splitPendingLink("/admin/tasks")).toEqual({ to: "/admin/tasks", search: {} });
   });
 

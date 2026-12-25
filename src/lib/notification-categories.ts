@@ -5,10 +5,10 @@ export type NotificationCategory = { key: string; label: string; match: RegExp }
 export const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
   { key: "rates", label: "Rate revisions", match: /^(approval:contract|revised_rates|contract_rate|arrears|crm_rate)/ },
   { key: "approvals", label: "Approvals", match: /^(approval|contract_(pending_approval|approved)|candidate_(pending|approved|rejected)|rehire)/ },
-  { key: "due", label: "Due dates", match: /(expiry|hearing|^invoice_pending_weekly)/ },
+  { key: "due", label: "Due dates", match: /(expiry|hearing|^attendance_due|^invoice_pending_weekly)/ },
   { key: "uploads", label: "Attendance uploads", match: /^attendance:upload/ },
   { key: "attendance", label: "Attendance", match: /^(attendance|client_query|absence|shift|presence|duty|field_|punch)/ },
-  { key: "payroll", label: "Payroll", match: /^(payroll|deductions|additions|cost_component|held_pay)/ },
+  { key: "payroll", label: "Payroll", match: /^(payroll|own_payroll|deductions|additions|cost_component|held_pay)/ },
   { key: "invoice", label: "Invoices", match: /^invoic/ },
   { key: "contracts", label: "Clients & contracts", match: /^(client|contract|organi[sz]ation|unit|customer|crm|sales)/ },
   { key: "employees", label: "Employees & documents", match: /^(employee|candidate|document|interview|rec_|hire|offboard|birthday|my_profile|own_document|own_hire)/ },
