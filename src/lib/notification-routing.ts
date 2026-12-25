@@ -65,7 +65,7 @@ export function shouldRedirect(type: string | null | undefined): boolean {
   if (t.startsWith("contract_expiry")) return true;
   // Transport notices always open the exact trip / expense / request.
   if (t.startsWith("vehicles_") || t.startsWith("driver_trip") || t.startsWith("driver_expense") || t.startsWith("driver_fastag")) return true;
-  if (t.startsWith("task:")) return true;
+  if (t.startsWith("task:") || t.startsWith("own_")) return true;
   if (t.startsWith("approval:")) return true;
   const action = t.includes(":") ? t.split(":").pop()! : t;
   return REDIRECT_ACTIONS.has(action);
