@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Eye, FileCheck2, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, FileCheck2, Loader2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FilePreview } from "@/components/FileViewer";
@@ -12,6 +12,7 @@ import { DETAIL_TYPES, DOCUMENT_TYPES } from "@/lib/document-followup";
 import { DOCUMENT_FOLLOWUP_QK, downloadFollowupDocument } from "@/lib/document-followup-data";
 import { PENDING_QK } from "@/components/PendingTracker";
 import { errorText } from "@/lib/form-copy";
+import { maskSensitive, sensitiveFieldOf } from "@/lib/sensitive";
 
 type Item = {
   kind: "file" | "detail"; id: string; candidate_id: string; full_name: string; code: string | null;
@@ -94,7 +95,7 @@ export function DocumentReviewQueue() {
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium">{label(i)}</div>
                       <div className="truncate text-xs text-muted-foreground">
-                        {i.kind === "detail" ? <span className="font-mono text-foreground">{i.value}</span> : i.file_name} · {ago(i.created_at)}
+                        {i.kind === "detail" ? <DetailValue item={i} /> : i.file_name} · {ago(i.created_at)}
                       </div>
                     </div>
                     <div className="flex shrink-0 gap-2">
@@ -119,6 +120,21 @@ export function DocumentReviewQueue() {
         </DialogContent>
       </Dialog>
     </section>
+  );
+}
+
+/** Aadhaar, PAN, bank and similar numbers stay masked until the reviewer asks to see that one. */
+function DetailValue({ item }: { item: Item }) {
+  const [shown, setShown] = useState(false);
+  const field = sensitiveFieldOf(item.item_key);
+  if (!field) return <span className="font-mono text-foreground">{item.value}</span>;
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span className="font-mono text-foreground">{shown ? item.value : maskSensitive(field, item.value)}</span>
+      <button type="button" className="text-muted-foreground hover:text-foreground" aria-label={shown ? `Hide ${label(item)}` : `Show ${label(item)}`} onClick={() => setShown((v) => !v)}>
+        {shown ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+      </button>
+    </span>
   );
 }
 

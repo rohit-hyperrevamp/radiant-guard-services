@@ -278,7 +278,7 @@ export function OwedToUsRegister({
         search={
           <RegisterSearch value={q} onChange={setQ} placeholder="Search name, ID, site or item…" />
         }
-        count={`${shown.length.toLocaleString("en-IN")} items · pending ${inr(totals.pending)}`}
+        count={`${shown.length.toLocaleString("en-IN")} ${shown.length === 1 ? "item" : "items"} · pending ${inr(totals.pending)}`}
       >
         <div className="overflow-x-auto">
           <table className="ios-table w-full text-sm">
