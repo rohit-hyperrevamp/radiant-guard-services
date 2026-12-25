@@ -17,7 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { fetchPeriodContract } from "@/lib/period-contract";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
 import { mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-names";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useDeferredValue, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { SiteRegistersDialog } from "@/components/statutory/SiteRegisters";
 import type { RegisterPayRow } from "@/lib/site-registers";
@@ -94,8 +94,8 @@ import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
 import { errorText } from "@/lib/form-copy";
 
 const searchSchema = z.object({
-  start: z.string(),
-  end: z.string(),
+  start: z.string().date().catch(""),
+  end: z.string().date().catch(""),
   candidate: z.string().optional(),
   registers: z.union([z.string(), z.number(), z.boolean()]).optional(),
 });
@@ -109,6 +109,10 @@ function legacyAddOnTotal(lines: unknown): number {
 
 export const Route = createFileRoute("/admin/payroll/$unitId")({
   validateSearch: (s) => searchSchema.parse(s),
+  // A link without a proper period opens the list instead of an error page.
+  beforeLoad: ({ search }) => {
+    if (!search.start || !search.end) throw redirect({ to: "/admin/payroll" });
+  },
   head: () => ({
     meta: [
       { title: "Unit Payroll Register | Radiant Guard Services" },

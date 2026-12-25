@@ -1257,6 +1257,7 @@ function MusterRollPage() {
   const [uploadingProof, setUploadingProof] = useState(false);
 
   const offContractRef = useRef<{ name: string; designationName: string; days: number }[]>([]);
+  const approvedHereRef = useRef<string | null>(null);
   const transitionSheet = useMutation({
     mutationFn: async (next: { status: SheetStatus; reason?: string; proofFile?: File | null }) => {
       if (next.status !== "draft" && attendanceUploads.activeFor(sheetKey)) throw new Error("A sheet is being read into this attendance. Wait for it to finish.");
@@ -1388,6 +1389,7 @@ function MusterRollPage() {
     onSuccess: (_d, vars) => {
       queryClient.invalidateQueries({ queryKey: sheetQK });
       queryClient.invalidateQueries({ queryKey: payrollRunQK });
+      if (vars.status === "approved") approvedHereRef.current = `${unitId}:${periodStart}:${periodEnd}`;
       if (vars.status === "approved") celebrateApproval("attendance", unit?.name ?? undefined);
       toast.success(
         vars.status === "submitted"
@@ -1407,8 +1409,9 @@ function MusterRollPage() {
   // invoice pages surface it as pending, and fans out notifications
   // to both approver groups.
   const sendToPayroll = useMutation({
-    mutationFn: async () => {
-      if (verifyReportRef.current?.issues.length &&
+    // quiet = the page only catches up a sheet approved earlier: no notices, no message, nobody "sent" it now.
+    mutationFn: async ({ quiet }: { quiet: boolean }) => {
+      if (!quiet && verifyReportRef.current?.issues.length &&
         !(await confirmAction({
           title: "Have you checked the flagged cells?",
           description: "The last upload flagged possible errors. Compare those cells with the client's sheet before you submit.",
@@ -1440,6 +1443,7 @@ function MusterRollPage() {
         const pg = error as { message?: string; details?: string; hint?: string };
         throw new Error(pg.message || pg.details || pg.hint || "Failed to send to payroll");
       }
+      if (quiet) return;
 
       void logActivity({
         module: "Attendance",
@@ -1490,11 +1494,13 @@ function MusterRollPage() {
         }).catch(() => undefined),
       ]);
     },
-    onSuccess: () => {
+    onSuccess: (_d, { quiet }) => {
       queryClient.invalidateQueries({ queryKey: payrollRunQK });
-      toast.success("Sent for Payroll & Invoice");
+      if (!quiet) toast.success("Sent for Payroll & Invoice");
     },
-    onError: (e: unknown) => toast.error(errorText(e, "Failed to send")),
+    onError: (e: unknown, { quiet }) => {
+      if (!quiet) toast.error(errorText(e, "Failed to send"));
+    },
   });
 
   // ---- Post-payroll amendment ------------------------------------------
@@ -1592,7 +1598,9 @@ function MusterRollPage() {
     if (sendToPayroll.isPending || transitionSheet.isPending) return;
     if (autoHandoffRef.current === handoffKey) return;
     autoHandoffRef.current = handoffKey;
-    sendToPayroll.mutate();
+    // Only a real approval on this page tells payroll & invoice people; just opening a sheet never does (25-Dec).
+    sendToPayroll.mutate({ quiet: approvedHereRef.current !== handoffKey });
+    approvedHereRef.current = null;
   }, [status, canApprove, payrollRunLoaded, sentToPayroll, handoffKey, sendToPayroll, transitionSheet.isPending]);
 
   const { data: codes = [] } = useQuery({

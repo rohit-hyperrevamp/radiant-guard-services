@@ -11,7 +11,7 @@ import { resolveContractDesignation } from "@/lib/designation-match";
 import { mergePayItems } from "@/lib/pay-item-names";
 import { formatDutyQty, roundDutyDays } from "@/lib/duty-days";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Download, Eye, FileCheck2, FileText, Loader2, RotateCcw, Upload } from "lucide-react";
@@ -93,13 +93,17 @@ function contractOtFields(r: Record<string, unknown>): Record<string, unknown> {
 }
 
 const searchSchema = z.object({
-  start: z.string(),
-  end: z.string(),
+  start: z.string().date().catch(""),
+  end: z.string().date().catch(""),
   candidate: z.string().optional(),
 });
 
 export const Route = createFileRoute("/admin/invoice/$unitId")({
   validateSearch: (s) => searchSchema.parse(s),
+  // A link without a proper period opens the list instead of an error page.
+  beforeLoad: ({ search }) => {
+    if (!search.start || !search.end) throw redirect({ to: "/admin/invoice" });
+  },
   head: () => ({ meta: [
     { title: "Client Invoice | Radiant Guard Services" },
     { name: "description", content: "Review client-period billing, attendance and the Radiant invoice rate breakdown." },
