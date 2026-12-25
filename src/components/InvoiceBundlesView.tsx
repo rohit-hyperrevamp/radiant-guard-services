@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ConfirmProvider";
 import { FormFooter } from "@/components/FormFooter";
 import { FormField } from "@/components/FormField";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -946,6 +947,8 @@ function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose 
   };
   const remove = async () => {
     if (!bundle) return;
+    const ok = await confirmAction({ title: "Switch off this bundle?", description: "Its sites go back to their own invoices. Invoices already generated stay as they are.", confirmText: "Switch off bundle", destructive: true });
+    if (!ok) return;
     setBusy(true);
     const { error } = await db.from("invoice_bundles").update({ active: false }).eq("id", bundle.id);
     setBusy(false);

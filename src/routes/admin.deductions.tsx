@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
@@ -867,17 +868,15 @@ function DeductionForm() {
       <div className="rounded-2xl border border-border bg-card p-5">
         <h3 className="mb-4 text-sm font-semibold uppercase tracking-[0.12em] text-muted-foreground">Deduction Information</h3>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <div className="grid gap-1.5">
-            <Label>* Employee</Label>
+          <FormField label="Employee" required>
             <EmployeeMultiPicker
               rule="working"
               value={candidateIds}
               onChange={setCandidateIds}
               placeholder="Select employees"
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label>Unit (optional)</Label>
+          </FormField>
+          <FormField label="Unit (optional)">
             <SearchSelect
               value={dedUnitId || "__all__"}
               onChange={(v) => setDedUnitId(v === "__all__" ? "" : v)}
@@ -890,7 +889,7 @@ function DeductionForm() {
               emptyText="No unit found."
               ariaLabel="Select unit for deduction"
             />
-          </div>
+          </FormField>
           <div className="md:col-span-2 lg:col-span-4 empty:hidden">
             <DeductionAttendanceWarning
               candidateIds={candidateIds}
@@ -904,8 +903,7 @@ function DeductionForm() {
               }
             />
           </div>
-          <div className="grid gap-1.5">
-            <Label>* Deduction Type</Label>
+          <FormField label="Deduction Type" required>
             <SearchSelect
               value={typeId}
               onChange={setTypeId}
@@ -915,18 +913,15 @@ function DeductionForm() {
               emptyText="No type found."
               ariaLabel="Select deduction type"
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label>* Date</Label>
+          </FormField>
+          <FormField label="Date" required>
             <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label>* Deduction Name</Label>
+          </FormField>
+          <FormField label="Deduction Name" required>
             <Input value={autoName} readOnly className="bg-muted/40" />
-          </div>
+          </FormField>
 
-          <div className="grid gap-1.5 md:col-span-2 lg:col-span-4">
-            <Label>* Entry Mode</Label>
+          <FormField label="Entry Mode" required className="md:col-span-2 lg:col-span-4">
             <div className="flex gap-2">
               <button type="button" onClick={() => setEntryMode("lumpsum")}
                 className={cn("rounded-lg border px-3 py-1.5 text-sm", entryMode === "lumpsum" ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground")}>
@@ -937,12 +932,11 @@ function DeductionForm() {
                 Days × Per-day Amount
               </button>
             </div>
-          </div>
+          </FormField>
 
           {entryMode === "lumpsum" ? (
             <>
-              <div className="grid gap-1.5">
-                <Label>* Deduction Calculation Type</Label>
+              <FormField label="Deduction Calculation Type" required>
                 <Select value={calc} onValueChange={(v) => setCalc(v as CalcType)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -950,13 +944,13 @@ function DeductionForm() {
                     <SelectItem value="emi">EMI (split into monthly instalments)</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
+              </FormField>
               <div className="grid gap-1.5">
-                <Label>{calc === "emi" ? "* Total Amount" : "* Deduction Amount"}</Label>
+                <Label>{calc === "emi" ? "Total amount" : "Deduction amount"} <span className="text-destructive">*</span></Label>
                 <Input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
               </div>
               <div className="grid gap-1.5">
-                <Label>{calc === "emi" ? "* Number of EMIs (months)" : "* Installments"}</Label>
+                <Label>{calc === "emi" ? "Number of EMIs (months)" : "Installments"} <span className="text-destructive">*</span></Label>
                 <Input type="number" min="1" step="1" value={installments} onChange={(e) => setInstallments(e.target.value)} disabled={calc !== "emi"} />
                 {calc === "emi" && (
                   <p className="text-xs text-muted-foreground">
@@ -968,23 +962,19 @@ function DeductionForm() {
             </>
           ) : (
             <>
-              <div className="grid gap-1.5">
-                <Label>* Number of Days</Label>
+              <FormField label="Number of Days" required>
                 <Input type="number" min="0" step="0.5" value={days} onChange={(e) => setDays(e.target.value)} placeholder="e.g. 2" />
-              </div>
-              <div className="grid gap-1.5">
-                <Label>* Amount per Day (₹)</Label>
+              </FormField>
+              <FormField label="Amount per Day (₹)" required>
                 <Input type="number" min="0" step="0.01" value={perDayAmount} onChange={(e) => setPerDayAmount(e.target.value)} placeholder="e.g. 500" />
-              </div>
-              <div className="grid gap-1.5">
-                <Label>Computed Amount</Label>
+              </FormField>
+              <FormField label="Computed Amount">
                 <Input value={fmtINR(computedAmount)} readOnly className="bg-muted/40 font-semibold" />
-              </div>
+              </FormField>
             </>
           )}
 
-          <div className="grid gap-1.5">
-            <Label>Status</Label>
+          <FormField label="Status">
             <Select value={status} onValueChange={(v) => setStatus(v as Status)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -994,7 +984,7 @@ function DeductionForm() {
                 <SelectItem value="cancelled">Cancelled</SelectItem>
               </SelectContent>
             </Select>
-          </div>
+          </FormField>
 
           {entryMode === "days_x_per_day" && (
             <div className="grid gap-1.5 md:col-span-2 lg:col-span-4 rounded-xl border border-dashed border-border bg-muted/20 p-4">
@@ -1022,10 +1012,9 @@ function DeductionForm() {
             </div>
           )}
 
-          <div className="grid gap-1.5 md:col-span-2 lg:col-span-4">
-            <Label>Description</Label>
+          <FormField label="Description" className="md:col-span-2 lg:col-span-4">
             <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description" rows={3} />
-          </div>
+          </FormField>
         </div>
 
         <div className="mt-5 flex justify-end gap-2">
@@ -1044,14 +1033,12 @@ function DeductionForm() {
           deduction will be skipped and automatically carried forward to the next month. Set <strong>Max Duty</strong> to 0 for no upper cap.
         </p>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="grid gap-1.5">
-            <Label>* Min Duty</Label>
+          <FormField label="Min Duty" required>
             <Input type="number" min="0" step="0.01" value={minDuty} onChange={(e) => setMinDuty(e.target.value)} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label>* Max Duty</Label>
+          </FormField>
+          <FormField label="Max Duty" required>
             <Input type="number" min="0" step="0.01" value={maxDuty} onChange={(e) => setMaxDuty(e.target.value)} />
-          </div>
+          </FormField>
         </div>
 
         <div className="mt-5 flex justify-end gap-2">

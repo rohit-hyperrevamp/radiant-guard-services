@@ -1,3 +1,4 @@
+import { FormField } from "@/components/FormField";
 import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
 import { evaluateExpression, validateExpression } from "@/lib/formula-engine";
@@ -550,12 +551,10 @@ function AdditionForm() {
       <div className="rounded-2xl border border-border bg-card p-5">
         <h3 className="mb-4 text-sm font-semibold uppercase tracking-[0.12em] text-muted-foreground">Addition Information</h3>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <div className="grid gap-1.5">
-            <Label>* Employee(s)</Label>
+          <FormField label="Employee(s)" required>
             <EmployeeMultiPicker rule="coded" value={candidateIds} onChange={setCandidateIds} placeholder="Select employees" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label>* Addition Type</Label>
+          </FormField>
+          <FormField label="Addition Type" required>
             <SearchSelect
               value={typeId}
               onChange={setTypeId}
@@ -565,18 +564,15 @@ function AdditionForm() {
               emptyText="No type found."
               ariaLabel="Select addition type"
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label>* Date</Label>
+          </FormField>
+          <FormField label="Date" required>
             <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label>* Addition Name</Label>
+          </FormField>
+          <FormField label="Addition Name" required>
             <Input value={autoName} readOnly className="bg-muted/40" />
-          </div>
+          </FormField>
 
-          <div className="grid gap-1.5 md:col-span-2 lg:col-span-4">
-            <Label>* Entry Mode</Label>
+          <FormField label="Entry Mode" required className="md:col-span-2 lg:col-span-4">
             <div className="flex gap-2">
               <button type="button" onClick={() => setEntryMode("lumpsum")}
                 className={cn("rounded-lg border px-3 py-1.5 text-sm", entryMode === "lumpsum" ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground")}>
@@ -587,12 +583,11 @@ function AdditionForm() {
                 Days × Per-day Amount
               </button>
             </div>
-          </div>
+          </FormField>
 
           {entryMode === "lumpsum" ? (
             <>
-              <div className="grid gap-1.5">
-                <Label>* Calculation Type</Label>
+              <FormField label="Calculation Type" required>
                 <Select value={calc} onValueChange={(v) => setCalc(v as CalcType)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -601,31 +596,26 @@ function AdditionForm() {
                     <SelectItem value="total_amount">Based On Duty And Total Amount</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="grid gap-1.5">
-                <Label>* Addition Amount</Label>
+              </FormField>
+              <FormField label="Addition Amount" required>
                 <Input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
-              </div>
+              </FormField>
             </>
           ) : (
             <>
-              <div className="grid gap-1.5">
-                <Label>* Number of Days</Label>
+              <FormField label="Number of Days" required>
                 <Input type="number" min="0" step="0.5" value={days} onChange={(e) => setDays(e.target.value)} placeholder="e.g. 2" />
-              </div>
-              <div className="grid gap-1.5">
-                <Label>* Amount per Day (₹)</Label>
+              </FormField>
+              <FormField label="Amount per Day (₹)" required>
                 <Input type="number" min="0" step="0.01" value={perDayAmount} onChange={(e) => setPerDayAmount(e.target.value)} placeholder="e.g. 500" />
-              </div>
-              <div className="grid gap-1.5">
-                <Label>Computed Amount</Label>
+              </FormField>
+              <FormField label="Computed Amount">
                 <Input value={fmtINR(computedAmount)} readOnly className="bg-muted/40 font-semibold" />
-              </div>
+              </FormField>
             </>
           )}
 
-          <div className="grid gap-1.5">
-            <Label>Status</Label>
+          <FormField label="Status">
             <Select value={status} onValueChange={(v) => setStatus(v as Status)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -635,7 +625,7 @@ function AdditionForm() {
                 <SelectItem value="cancelled">Cancelled</SelectItem>
               </SelectContent>
             </Select>
-          </div>
+          </FormField>
 
           {entryMode === "days_x_per_day" && (
             <div className="grid gap-3 md:col-span-2 lg:col-span-4 rounded-xl border border-border bg-muted/20 p-4">
@@ -691,8 +681,7 @@ function AdditionForm() {
               <p className="text-xs text-muted-foreground">For an allowance paid to one guard only, e.g. ₹2,000 for CCTV duty.</p>
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              <div className="grid gap-1.5">
-                <Label>Site (CLI)</Label>
+              <FormField label="Site (CLI)">
                 <SearchSelect
                   value={unitId || "__all"}
                   onChange={(v) => setUnitId(v === "__all" ? "" : v)}
@@ -705,12 +694,11 @@ function AdditionForm() {
                   emptyText="No site found."
                   ariaLabel="Select site for addition"
                 />
-              </div>
+              </FormField>
               {repeatMonthly && (
-                <div className="grid gap-1.5">
-                  <Label>End date (optional)</Label>
+                <FormField label="End date (optional)">
                   <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-                </div>
+                </FormField>
               )}
             </div>
             {([
@@ -729,10 +717,9 @@ function AdditionForm() {
             ))}
           </div>
 
-          <div className="grid gap-1.5 md:col-span-2 lg:col-span-4">
-            <Label>Description</Label>
+          <FormField label="Description" className="md:col-span-2 lg:col-span-4">
             <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description" rows={3} />
-          </div>
+          </FormField>
         </div>
 
         <div className="mt-5 flex justify-end gap-2">
@@ -777,15 +764,13 @@ function AdditionFormulaBuilder({ formula, setFormula, baseAmount, setBaseAmount
   if (check?.ok) { try { preview = Math.max(0, Math.round(evaluateExpression(formula, sampleCtx) * 100) / 100); } catch { preview = null; } }
   return (
     <div className="grid gap-3">
-      <div className="grid gap-1.5 md:max-w-xs">
-        <Label>Amount (₹) — use as "amount" in the formula</Label>
+      <FormField label={'Amount (₹) — use as "amount" in the formula'} className="md:max-w-xs">
         <Input type="number" min="0" step="0.01" value={baseAmount} onChange={(e) => setBaseAmount(e.target.value)} placeholder="e.g. 3000" />
-      </div>
-      <div className="grid gap-1.5">
-        <Label>Formula</Label>
+      </FormField>
+      <FormField label="Formula">
         <Input value={formula} onChange={(e) => setFormula(e.target.value)} placeholder="e.g. amount / payroll_days * present * 2" className="font-mono" />
         {check && !check.ok && <p className="text-xs text-destructive">{check.error}</p>}
-      </div>
+      </FormField>
       <div className="flex flex-wrap gap-1.5">
         {ADDITION_FORMULA_VARS.map((v) => (
           <button key={v.key} type="button" title={v.label} onClick={() => insert(v.key)}
