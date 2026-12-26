@@ -10,9 +10,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { DataPagination, usePagination } from "@/components/DataPagination";
-import { BANK_FILE_QK, fetchBankPeople, markBankFileExported, recordBankFile, useApprovedFile } from "@/lib/bank-file-api";
+import { BANK_FILE_QK, fetchBankPeople, fetchPayChanges, markBankFileExported, recordBankFile, useApprovedFile } from "@/lib/bank-file-api";
 import { PAY_MODES, bankDate, bankDay, bankFileAoa, bankFileName, bankTotal, bankWorkbook, buildBankLines, monthLabel, sharedAccounts, type BankEdit, type BankPerson, type PayMode } from "@/lib/bank-file";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
+import { payChangeTitle } from "@/lib/pay-change";
 import { todayIST } from "@/lib/contract-renewals";
 import { runExport } from "@/lib/export-progress";
 import { errorText } from "@/lib/form-copy";
@@ -72,7 +73,10 @@ export function PreviewBody({ people, debit, bankName, month, onApproved }: { pe
   const lines = useMemo(() => buildBankLines(people, edits), [people, edits]);
   const included = useMemo(() => lines.filter((l) => l.include), [lines]);
   const shared = useMemo(() => sharedAccounts(lines), [lines]);
-  const fix = lines.filter((l) => l.error || shared.has(l.key));
+  // Why a salary moved, beside the amount. Only a help: the file can be made without it.
+  const changesQ = useQuery({ queryKey: [...BANK_FILE_QK, "changes", people.map((p) => p.run_id + p.candidate_id).sort().join()], enabled: people.length > 0, gcTime: 0, retry: 1, refetchOnWindowFocus: false, queryFn: () => fetchPayChanges(people) });
+  const changes = changesQ.data;
+  const fix = lines.filter((l) => l.error || shared.has(l.key) || (l.include && changes?.get(l.key)?.unexplained));
   const errors = lines.filter((l) => l.error).length;
   const out = lines.filter((l) => !l.include);
   const list = tab === "in" ? included : tab === "fix" ? fix : out;
@@ -140,6 +144,17 @@ export function PreviewBody({ people, debit, bankName, month, onApproved }: { pe
                   <td className="whitespace-nowrap px-2 py-2">{l.person.ifsc || "—"}</td>
                   <td className="px-2 py-2">
                     <Input inputMode="decimal" aria-label={`Amount for ${id}`} value={l.amountText} disabled={!l.include} onChange={(ev) => patch(l.key, { amount: ev.target.value })} className={cn(FIELD, "w-24 text-right tabular-nums", l.changedAmount && "border-amber-500")} />
+                    {!l.blocked && changes?.get(l.key) && (() => {
+                      const c = changes.get(l.key)!;
+                      return (
+                        <div className="mt-1 w-56 whitespace-normal text-[12px] leading-snug text-muted-foreground">
+                          <p className={cn("font-medium", c.unexplained ? "text-amber-700 dark:text-amber-300" : "text-foreground")}>{payChangeTitle(c)}</p>
+                          {c.reasons.slice(0, 3).map((r) => <p key={r}>{r}</p>)}
+                          {c.reasons.length > 3 && <p>and {c.reasons.length - 3} smaller {c.reasons.length === 4 ? "change" : "changes"}</p>}
+                          {c.unexplained && <p className="text-amber-700 dark:text-amber-300">Check the rate or the additions.</p>}
+                        </div>
+                      );
+                    })()}
                     {l.include && l.changedAmount && (
                       <>
                         <p className="mt-1 text-[12px] text-muted-foreground">Payroll: {fmtINR(l.person.net_pay)}</p>

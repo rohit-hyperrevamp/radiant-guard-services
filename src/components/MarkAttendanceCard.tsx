@@ -18,6 +18,7 @@ import { isNativePlatform } from "@/lib/native";
 import { cn } from "@/lib/utils";
 import { attendancePositionStatus } from "@/lib/attendance-position";
 import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
+import { RelieverNotCome } from "@/components/duty/RelieverWait";
 import { useDutyLanguage } from "@/lib/duty-language";
 import { useSelfPunch, type AllowedUnit } from "@/lib/use-self-punch";
 import { useNow } from "@/lib/my-workday";
@@ -344,6 +345,7 @@ export function MarkAttendanceCard({
         </div>
       )}
 
+      {state === "in" && <RelieverNotCome now={now} />}
       {!simple && state === "in" && punch && <LiveTelemetryStrip punch={punch} />}
 
       {locState && locState !== "granted" && state !== "done" && (

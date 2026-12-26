@@ -6,6 +6,7 @@ import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
 import { SiteAttendanceShortcuts } from "@/components/attendance/SiteAttendanceShortcuts";
 import { DutiesSentCard } from "@/components/duty/DutiesSentCard";
 import { AbsencesCard } from "@/components/duty/AbsencesCard";
+import { RelieverWaitsCard } from "@/components/duty/RelieverWait";
 import { useAttendancePeople } from "@/lib/attendance-people";
 import { distinctPresentPeople } from "@/lib/attendance-people-utils";
 import { TileNumber } from "@/components/TileNumber";
@@ -846,6 +847,7 @@ function FieldOfficerDashboard() {
       <div className="space-y-3 sm:space-y-4">
         <SecondaryDutyCard />
         <SiteAttendanceShortcuts />
+        <RelieverWaitsCard />
         <AbsencesCard />
         <DutiesSentCard />
         <AttendanceTodayCard />

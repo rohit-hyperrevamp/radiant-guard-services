@@ -24,6 +24,13 @@ export const DUTY_WORDS = {
   cancel: { en: "Cancel", hi: "रद्द करें" },
   keepWorking: { en: "Keep working", hi: "काम जारी रखें" },
 
+  // ---- Reliever has not come ----
+  relieverNotCome: { en: "My reliever has not come", hi: "मेरी जगह वाला गार्ड नहीं आया" },
+  relieverCame: { en: "My reliever has come", hi: "मेरी जगह वाला गार्ड आ गया" },
+  relieverHelp: { en: "Your duty time is over? Tap and your officer will know.", hi: "ड्यूटी का समय पूरा हो गया? दबाएँ, आपके ऑफिसर को खबर मिल जाएगी।" },
+  relieverTold: { en: "Told: {names}. You have waited {time}.", hi: "{names} को बता दिया। आप {time} से रुके हैं।" },
+  relieverNobodyTold: { en: "Nobody could be told in the app. Please call your officer. You have waited {time}.", hi: "ऐप में किसी को खबर नहीं हो पाई। कृपया अपने ऑफिसर को फ़ोन करें। आप {time} से रुके हैं।" },
+
   // ---- Duty card ----
   today: { en: "Today", hi: "आज" },
   myAttendance: { en: "My attendance", hi: "मेरी हाज़िरी" },

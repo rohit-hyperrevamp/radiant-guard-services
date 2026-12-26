@@ -7,6 +7,7 @@ import { ChevronRight, History } from "lucide-react";
 import { z } from "zod";
 
 import { PayrollTabs } from "@/components/PayrollTabs";
+import { ExitPayDue } from "@/components/payroll/ExitPayDue";
 import { Button } from "@/components/ui/button";
 import { LabeledMultiSelectFilter } from "@/components/MultiSelectFilter";
 import { FinanceCharter } from "@/components/FinanceCharter";
@@ -209,6 +210,7 @@ function PayrollUnitsPage() {
       </div>
 
       <PayrollTabs />
+      <ExitPayDue />
 
       {isLoading ? (
         <div className="space-y-4" aria-busy="true" aria-label="Loading payroll">
