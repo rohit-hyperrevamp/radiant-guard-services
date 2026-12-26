@@ -4297,7 +4297,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                   ? empStatusTab === "temporary" ? "People added with only the basic details show here until they are made regular."
                     : empStatusTab === "to_complete" ? "Regular people saved with some details missing show here."
                     : "Approved joiners will appear here with their employee ID."
-                  : "Press Add joiner to start. We first check if they are already in our records."}
+                  : "Press Add to start. We first check if they are already in our records."}
               </p>
               {mode === "candidate" && canAddEmployee && (
                 <Button
