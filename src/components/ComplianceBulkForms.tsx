@@ -199,7 +199,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
         <div className="min-w-0 space-y-2"><Label>Month</Label><MonthYearPicker value={month} onChange={v => { setMonth(v); reset(); }} className="flex w-full max-w-full justify-between sm:flex sm:w-full" /></div>
       </div>
       <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
-        <section className="flex min-h-0 min-w-0 flex-col gap-2" aria-label="Clients and sites">
+        <section className="flex min-w-0 flex-col gap-2 lg:min-h-0" aria-label="Clients and sites">
           <div className="flex items-center justify-between gap-2"><Label>Clients / sites <span className="text-muted-foreground">· {picked.size} chosen</span></Label>
             <div className="flex gap-1"><Button variant="ghost" size="sm" onClick={() => { reset(); setPicked(s => new Set([...s, ...shown.map(u => u.id)])); }}>Select all shown</Button><Button variant="ghost" size="sm" onClick={() => { reset(); setPicked(new Set()); }}>Clear</Button></div></div>
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search client name or code…" />
@@ -209,7 +209,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
           </div>
           <Button onClick={() => void findPeople()} disabled={loading || !picked.size}><Users className="mr-2 h-4 w-4" />{loading ? 'Finding employees…' : 'Find employees'}</Button>
         </section>
-        <section className="flex min-h-0 min-w-0 flex-col gap-2" aria-label="Employees">
+        <section className="flex min-w-0 flex-col gap-2 lg:min-h-0" aria-label="Employees">
           <Label>Employees <span className="text-muted-foreground">· {chosenPeople.length} will get this form</span></Label>
           {!built ? <p className="text-sm text-muted-foreground">Choose sites and click “Find employees”. Everyone with attendance at those sites in the month’s payroll period is listed (each site’s own cycle, e.g. 21st–20th).</p> : <>
             <ul className="space-y-1 text-xs text-muted-foreground">{built.periods.map(p => <li key={p.unit.id}>{p.unit.code} · {dateRangeLabel(p.start, p.end)} · {built.people.filter(x => x.unit.id === p.unit.id).length} people{config.pay ? (p.processed ? ' · payroll processed' : ' · payroll not processed: pay lines blank') : ''}</li>)}</ul>

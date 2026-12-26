@@ -1091,6 +1091,11 @@ html[data-mobile-app] button[role="checkbox"] { position: relative; min-height: 
 html[data-mobile-app] button[role="checkbox"][data-state="checked"] { border-color: var(--accent) !important; }
 html[data-mobile-app] button[role="checkbox"]::after { content: ""; position: absolute; inset: -10px; }
 
-/* Month and year share the picker equally, so neither is cut on the smallest phones. */
-html[data-mobile-app] [data-period-controls] > [data-month-picker] [role="combobox"]:not(#_) { flex: 1 1 66px !important; min-width: 66px !important; padding-inline: 6px !important; }
-html[data-mobile-app] [data-period-controls] > [data-month-picker] [role="combobox"] > span { overflow: visible; text-overflow: clip; }
+/* Month and year share the picker equally on every page and in every window, so neither is cut. */
+html[data-mobile-app] [data-month-picker] [role="combobox"]:not(#_) { flex: 1 1 66px !important; min-width: 66px !important; padding-inline: 6px !important; }
+html[data-mobile-app] [data-month-picker] [role="combobox"] > span { overflow: visible; text-overflow: clip; }
+
+/* A cell written as "value <small second line>": on the one-line list the money line keeps only the amount
+   (the opened row still shows the rest); any other cell puts a dot between the two, never glued together. */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="support"][data-m3-money] > span.block.text-muted-foreground { display: none !important; }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="support"]:not([data-m3-money]) > span.block.text-muted-foreground::before { content: " · "; }

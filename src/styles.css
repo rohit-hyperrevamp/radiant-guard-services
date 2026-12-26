@@ -801,7 +801,7 @@
     letter-spacing: 0;
   }
 
-  :where(form, .keyboard-safe-form, [data-slot="dialog-content"]:has(input, textarea, [role="combobox"]), [data-slot="sheet-content"]:has(input, textarea, [role="combobox"])) label :where(.text-destructive, [aria-hidden="true"]) {
+  :where(form, .keyboard-safe-form, [data-slot="dialog-content"]:has(input, textarea, [role="combobox"]), [data-slot="sheet-content"]:has(input, textarea, [role="combobox"])) label :where(.text-destructive, [aria-hidden="true"]:not(svg, svg *)) {
     color: var(--destructive);
   }
 

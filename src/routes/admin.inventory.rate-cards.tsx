@@ -242,7 +242,15 @@ function PriceListView({ vendors, items, cards, sizeOptions, loading, linkedVend
     <RegisterCard
       title={vendor ? `${vendor.name} prices` : "Price list"}
       subtitle={vendor ? `${vendor.state || "State not set"} · price per piece before tax` : "Pick a vendor to see and change its prices."}
-      filters={
+      search={vendorId ? <RegisterSearch value={query} onChange={setQuery} placeholder="Search product, colour, size…" /> : undefined}
+      count={vendorId ? `${shown.length.toLocaleString("en-IN")} price${shown.length === 1 ? "" : "s"}` : undefined}
+      actions={vendorId && canEdit ? (
+        <Button variant="outline" className="rounded-full" onClick={() => setRows((rs) => [...(rs ?? original), { key: uid(), item_id: "", size_value: "", unit_price: "", tax_percent: "5", min_order_qty: "", lead_time_days: "", enabled: true }])}>
+          <Plus className="h-4 w-4" />Add product
+        </Button>
+      ) : undefined}
+    >
+      <div className="px-5 pb-3 pt-1">
         <div className="w-full sm:w-80">
           <SearchSelect
             ariaLabel="Vendor"
@@ -253,15 +261,7 @@ function PriceListView({ vendors, items, cards, sizeOptions, loading, linkedVend
             searchPlaceholder="Search vendor or state"
           />
         </div>
-      }
-      search={vendorId ? <RegisterSearch value={query} onChange={setQuery} placeholder="Search product, colour, size…" /> : undefined}
-      count={vendorId ? `${shown.length.toLocaleString("en-IN")} price${shown.length === 1 ? "" : "s"}` : undefined}
-      actions={vendorId && canEdit ? (
-        <Button variant="outline" className="rounded-full" onClick={() => setRows((rs) => [...(rs ?? original), { key: uid(), item_id: "", size_value: "", unit_price: "", tax_percent: "5", min_order_qty: "", lead_time_days: "", enabled: true }])}>
-          <Plus className="h-4 w-4" />Add product
-        </Button>
-      ) : undefined}
-    >
+      </div>
       {!vendorId ? (
         <p className="px-5 py-10 text-center text-sm text-muted-foreground">Pick a vendor above.</p>
       ) : (
@@ -377,26 +377,24 @@ function CompareView({ vendors, items, cards }: { vendors: Vendor[]; items: Item
     <RegisterCard
       title="Compare vendors"
       subtitle="Price per piece with tax. Green = cheapest for that size."
-      filters={
-        <div className="flex w-full flex-wrap items-center gap-2">
-          <div className="w-full sm:w-80">
-            <SearchSelect ariaLabel="Add a product to compare" value=""
-              onChange={(v) => { if (v && !picked.includes(v)) setPicked([...picked, v]); }}
-              options={items.filter((i) => !picked.includes(i.id)).map((i) => ({ value: i.id, label: productName(i.name, i.colour), hint: pricedItems.has(i.id) ? i.item_group || undefined : "No prices yet" }))}
-              placeholder="Add a product to compare" searchPlaceholder="Search product" />
-          </div>
-          {picked.map((id) => {
-            const it = itemMap.get(id);
-            return (
-              <span key={id} className="inline-flex items-center gap-1 rounded-full bg-secondary px-3 py-1 text-[13px]">
-                {it ? productName(it.name, it.colour) : "Product"}
-                <button type="button" aria-label="Remove" className="rounded-full p-0.5 hover:bg-background/60" onClick={() => setPicked(picked.filter((x) => x !== id))}><X className="h-3.5 w-3.5" /></button>
-              </span>
-            );
-          })}
-        </div>
-      }
     >
+      <div className="flex w-full flex-wrap items-center gap-2 px-5 pb-3 pt-1">
+        <div className="w-full sm:w-80">
+          <SearchSelect ariaLabel="Add a product to compare" value=""
+            onChange={(v) => { if (v && !picked.includes(v)) setPicked([...picked, v]); }}
+            options={items.filter((i) => !picked.includes(i.id)).map((i) => ({ value: i.id, label: productName(i.name, i.colour), hint: pricedItems.has(i.id) ? i.item_group || undefined : "No prices yet" }))}
+            placeholder="Add a product to compare" searchPlaceholder="Search product" />
+        </div>
+        {picked.map((id) => {
+          const it = itemMap.get(id);
+          return (
+            <span key={id} className="inline-flex items-center gap-1 rounded-full bg-secondary px-3 py-1 text-[13px]">
+              {it ? productName(it.name, it.colour) : "Product"}
+              <button type="button" aria-label="Remove" className="rounded-full p-0.5 hover:bg-background/60" onClick={() => setPicked(picked.filter((x) => x !== id))}><X className="h-3.5 w-3.5" /></button>
+            </span>
+          );
+        })}
+      </div>
       {!picked.length ? (
         <p className="px-5 py-10 text-center text-sm text-muted-foreground">Add one or more products above to see every vendor's price side by side.</p>
       ) : !cols.length ? (

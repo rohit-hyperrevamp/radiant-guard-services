@@ -2,6 +2,7 @@ import { confirmAction } from "@/components/ConfirmProvider";
 import { FormFooter } from "@/components/FormFooter";
 import { FormField } from "@/components/FormField";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cardFacets, facetLabel, matchesFacets, NO_FACETS, type CardFacet } from "@/lib/bundle-facets";
 import { matchesSearch } from "@/lib/search-match";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -106,10 +107,15 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [allCards]);
   const openClient = client && clients.some((c) => c.name === client) ? client : null;
-  const cards = useMemo(() => allCards
-    .filter((c) => clientOf(c.bundle) === openClient)
-    .filter((c) => !q.trim() || `${c.bundle.name} ${c.bundle.billing_state} ${c.bundle.client_gstin ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())),
-  [allCards, openClient, q]);
+  const clientCards = useMemo(() => allCards.filter((c) => clientOf(c.bundle) === openClient), [allCards, openClient]);
+  /** The client's own categories (state, location category, permanent / temporary) as one-tap filters. */
+  const [facet, setFacet] = useState<Record<CardFacet, string>>(NO_FACETS);
+  const facets = useMemo(() => cardFacets(clientCards.map((c) => c.bundle)), [clientCards]);
+  const cards = useMemo(() => clientCards
+    .filter((c) => matchesFacets(c.bundle, facet))
+    .filter((c) => !q.trim() || matchesSearch(q, [c.bundle.name, c.bundle.billing_state, c.bundle.client_gstin,
+      ...c.sites.flatMap((x) => { const u = unitById.get(x.unitId); return [u?.code, u?.name]; })])),
+  [clientCards, facet, q, unitById]);
   const loading = bundlesQ.isLoading || (memberIds.length > 0 && (periods.isLoading || finalsQ.isLoading));
   const orgQ = useOrgSettings();
   const [exporting, setExporting] = useState(false);
@@ -217,7 +223,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-[var(--r-card)] bg-card px-4 py-3">
         {openClient ? (
-          <Button size="sm" variant="ghost" onClick={() => { setClient(null); setQ(""); }}><ArrowLeft className="mr-1 h-4 w-4" /> All clients</Button>
+          <Button size="sm" variant="ghost" onClick={() => { setClient(null); setQ(""); setFacet(NO_FACETS); }}><ArrowLeft className="mr-1 h-4 w-4" /> All clients</Button>
         ) : <Layers className="h-5 w-5 text-[var(--page,theme(colors.blue.500))]" />}
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold">{openClient ? `${openClient} · ${MONTHS[monthIdx]} ${year}` : `State-wise invoices · ${MONTHS[monthIdx]} ${year}`}</div>
@@ -228,7 +234,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
         {openClient ? (
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search state or ref" className="h-9 w-52 pl-8" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search state, site or CLI code" className="h-9 w-60 pl-8" />
           </div>
         ) : null}
         {openClient ? (
@@ -248,6 +254,23 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
         {canEdit ? <Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" /> New bundle</Button> : null}
       </div>
 
+      {openClient && !loading && facets.length ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-[var(--r-card)] bg-card px-4 py-3">
+          {facets.map((f) => (
+            <div key={f.key} className="flex flex-wrap items-center gap-1.5" role="group" aria-label={f.label}>
+              {["", ...f.values].map((v) => (
+                <button key={v || "all"} type="button" aria-pressed={facet[f.key] === v} onClick={() => setFacet((x) => ({ ...x, [f.key]: v }))}
+                  className={cn("h-8 rounded-full px-3 text-xs font-medium transition", facet[f.key] === v ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground")}>
+                  {v ? facetLabel(f.key, v) : f.all}
+                </button>
+              ))}
+              <span className="mx-1 hidden h-5 w-px bg-border last:hidden sm:block" />
+            </div>
+          ))}
+          <span className="ml-auto text-xs text-muted-foreground">{cards.length} of {clientCards.length} invoices</span>
+        </div>
+      ) : null}
+
       {loading ? (
         <div className="flex items-center gap-2 rounded-[var(--r-card)] bg-card px-5 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
       ) : bundlesQ.error ? (
@@ -261,7 +284,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
               const live = c.invoiced + c.ready + c.pending;
               const pct = (n: number) => (live ? `${(n / live) * 100}%` : "0%");
               return (
-                <button key={c.name} type="button" data-bundle-client onClick={() => { setClient(c.name); setQ(""); }}
+                <button key={c.name} type="button" data-bundle-client onClick={() => { setClient(c.name); setQ(""); setFacet(NO_FACETS); }}
                   className="flex flex-col gap-3 rounded-[var(--r-card)] bg-card p-5 text-left transition hover:ring-2 hover:ring-[var(--page,theme(colors.blue.500))]/40">
                   <div className="flex items-center gap-3">
                     <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[var(--page,theme(colors.blue.500))]/15 text-base font-bold text-[var(--page,theme(colors.blue.600))]">{c.name.slice(0, 1)}</div>
@@ -283,7 +306,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           </div>
         )
       ) : cards.length === 0 ? (
-        <div className="rounded-[var(--r-card)] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No invoice matches this search.</div>
+        <div className="rounded-[var(--r-card)] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No invoice matches this search or filter.</div>
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {cards.map(({ bundle, sites, sum }) => (
