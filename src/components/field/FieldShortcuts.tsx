@@ -21,7 +21,7 @@ function Face({ icon: I, label }: { icon: Icon; label: string }) {
  */
 export function FieldShortcuts({ onSend, onTravel, canAddEmployee }: { onSend: () => void; onTravel: () => void; canAddEmployee: boolean }) {
   return (
-    <nav aria-label="Daily jobs" data-field-shortcuts className="grid grid-cols-3 gap-3 md:hidden">
+    <nav aria-label="Daily jobs" data-field-shortcuts className="grid grid-cols-3 gap-3 lg:hidden">
       <Link to="/admin/inventory/issuances" className={CELL}><Face icon={PackagePlus} label="Give uniform" /></Link>
       <button type="button" data-panel data-no-pill onClick={onSend} className={CELL}><Face icon={Send} label="Send to a site" /></button>
       <Link to="/admin/field-sense" className={CELL}><Face icon={MapPinned} label="Visit a client" /></Link>

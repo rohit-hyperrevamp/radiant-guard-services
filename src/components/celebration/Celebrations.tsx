@@ -215,8 +215,8 @@ export function ShiftStartScreen({
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder={t("anythingElse")} />
             <p className="text-[11px] text-muted-foreground">{office ? "Your manager gets this. If you can come later, start duty when you arrive." : t("officerWillCall")}</p>
             <div className="flex gap-2">
-              <Button variant="outline" className="flex-1 rounded-full" onClick={() => setCant(false)}>{t("back")}</Button>
-              <Button className="flex-1 rounded-full" disabled={!reason || send.isPending} onClick={() => send.mutate()}>
+              <Button variant="outline" className="h-11 flex-1 rounded-full" onClick={() => setCant(false)}>{t("back")}</Button>
+              <Button className="h-11 flex-1 rounded-full" disabled={!reason || send.isPending} onClick={() => send.mutate()}>
                 {send.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} {t("send")}
               </Button>
             </div>
