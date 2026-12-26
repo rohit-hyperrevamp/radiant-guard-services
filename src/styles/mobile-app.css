@@ -696,7 +696,6 @@ html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="
   text-transform: none !important;
   letter-spacing: 0 !important;
 }
-html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="support"] ~ td[data-m3="support"] ~ td[data-m3="support"] { display: none !important; }
 html[data-mobile-app] table[data-m3-list] tbody td[data-m3="actions"] :is(button, a)[data-icon-only="true"]:not([role="switch"]) {
   background: var(--secondary) !important;
   color: var(--foreground) !important;
@@ -775,8 +774,7 @@ html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td {
 html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="headline"] { order: -1 !important; }
 /* Secondary columns never show in the list (they live in View). */
 html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-smart-secondary="true"]:not([data-m3="headline"]):not([data-m3="actions"]):not([data-m3="status"]) { display: none !important; }
-/* Exactly one supporting line: the first non-secondary detail. */
-html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="support"]:not([data-smart-secondary="true"]) ~ td[data-m3="support"] { display: none !important; }
+/* Exactly one supporting line: SmartListLayout picks it (money first) and marks the rest secondary. */
 html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="support"] {
   height: auto !important;
   min-height: 0 !important;

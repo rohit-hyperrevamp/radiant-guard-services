@@ -155,7 +155,7 @@ export function SmartListLayout() {
               cell.querySelectorAll('[role="switch"]').forEach((node, k) => {
                 copy.querySelectorAll('[role="switch"]')[k]?.replaceWith(node.getAttribute("aria-checked") === "true" ? "On" : "Off");
               });
-              copy.querySelectorAll('[aria-hidden="true"], [data-smart-details-host], button').forEach((node) => node.remove());
+              copy.querySelectorAll('[aria-hidden="true"], [data-smart-details-host], [data-m3-lead], button').forEach((node) => node.remove());
               return joinedText(copy) || "—";
             };
             next.push({ host, title: text(primary), fields: hidden.map((index) => ({ label: headings[index], value: text(row.cells[index]), press: Array.from(row.cells[index]?.querySelectorAll<HTMLElement>('button:not([role="switch"]):not([role="checkbox"])') ?? []).filter((el) => (el.textContent ?? "").trim() && !(el as HTMLButtonElement).disabled) })) });
@@ -215,7 +215,7 @@ export function SmartListLayout() {
   </>;
 }
 const MONEY = /^(?:net |total )?(?:amount|total|pay|value|cost|owed)$/i;
-const BLOCK = 'div, p, li, br, td, span.block, span[class*="flex-col"] > *';
+const BLOCK = 'div, p, li, br, td, span.block, span[class*="flex-col"] > *, [data-name-cell] > div > span';
 /** A cell's words with a dot between its separate lines, so "26 Dec" and "10:30" never read as one word. */
 export function joinedText(cell: HTMLElement): string {
   const lines: { block: Element | null; text: string }[] = [];

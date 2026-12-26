@@ -1919,7 +1919,7 @@ function OperationalMappingPicker({
             value={orgQuery}
             onChange={(e) => setOrgQuery(e.target.value)}
             disabled={disabled || loading}
-            placeholder="Search organizations (e.g. L&T)…"
+            placeholder="Search organizations…"
             className="h-9 pl-8"
           />
         </div>

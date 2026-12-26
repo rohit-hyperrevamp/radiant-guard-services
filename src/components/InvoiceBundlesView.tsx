@@ -968,7 +968,7 @@ function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose 
           <DialogDescription>Sites in a bundle are billed on one invoice each month. A site can be in one bundle only, and only with sites of its own billing state.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <FormField label="Client" hint="Groups the bundles on screen." required><Input value={form.client_group} onChange={(e) => set("client_group")(e.target.value)} placeholder="e.g. BFL, L&T Finance" list="bundle-clients" />
+          <FormField label="Client" hint="Groups the bundles on screen." required><Input value={form.client_group} onChange={(e) => set("client_group")(e.target.value)} placeholder="e.g. the client's short name" list="bundle-clients" />
             <datalist id="bundle-clients">{Array.from(new Set(bundles.map((b) => b.client_group).filter(Boolean))).map((c) => <option key={c} value={c} />)}</datalist></FormField>
           <FormField label="Bundle name" required><Input value={form.name} onChange={(e) => set("name")(e.target.value)} placeholder="e.g. Maharashtra · Permanent · SGL" /></FormField>
           <FormField label="Billing state" required hint={!!bundle && members.length > 0 && "Remove the sites first to change the state."}>
@@ -978,7 +978,7 @@ function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose 
             </Select>
           </FormField>
           <FormField label="Client GSTIN on the invoice" error={!gstOk && "Not a valid GSTIN"}><Input value={form.client_gstin} onChange={(e) => set("client_gstin")(e.target.value.toUpperCase())} placeholder="27AABCB1518L1ZS" /></FormField>
-          <FormField label="Invoice party name"><Input value={form.party_name} onChange={(e) => set("party_name")(e.target.value)} placeholder="Bajaj Finance Limited" /></FormField>
+          <FormField label="Invoice party name"><Input value={form.party_name} onChange={(e) => set("party_name")(e.target.value)} placeholder="Name printed on the invoice" /></FormField>
           <div className="grid grid-cols-2 gap-2">
             <FormField label="Deployment">
               <Select value={form.deployment || "any"} onValueChange={(v) => set("deployment")(v === "any" ? "" : v)}>
