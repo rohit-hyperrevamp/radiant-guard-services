@@ -1362,7 +1362,7 @@ function PayrollUnitPage() {
               {unit?.customer_name} · Period {fmtPretty(start)} – {fmtPretty(end)}
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {sheet?.status === "approved" && (
               <span className="inline-flex rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
                 Attendance approved
