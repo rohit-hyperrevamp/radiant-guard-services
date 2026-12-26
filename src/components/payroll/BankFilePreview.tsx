@@ -132,7 +132,7 @@ export function PreviewBody({ people, debit, bankName, month, onApproved }: { pe
               const warn = l.blocked ?? l.error ?? (shared.has(l.key) ? "Same bank account as another person in this file" : l.inFile ? `Already in the bank file of ${bankDay(l.inFile)}` : null);
               return (
                 <tr key={l.key} className={cn(l.error && "bg-destructive/5")}>
-                  <td className="px-2 py-2"><Checkbox data-no-pill="" className="min-w-6 rounded-full border-foreground/30" aria-label={`Include ${id}`} checked={l.include} disabled={!!l.blocked} onCheckedChange={(v) => patch(l.key, { include: v === true })} /></td>
+                  <td className="px-2 py-2"><Checkbox data-no-pill="" className="h-6! min-h-6! min-w-6 rounded-full border-foreground/30" aria-label={`Include ${id}`} checked={l.include} disabled={!!l.blocked} onCheckedChange={(v) => patch(l.key, { include: v === true })} /></td>
                   <td className="whitespace-nowrap px-2 py-2">
                     <Link to="/admin/candidates/$id/details" params={{ id: l.person.candidate_id }} target="_blank" className="text-accent hover:underline" title={`${l.person.full_name} — open record`}>{id}</Link>
                   </td>

@@ -1,4 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { useLocation, Link } from "@tanstack/react-router";
 import { ShieldAlert } from "lucide-react";
 import { ADMIN_FOLLOWS_ACCESS_CONTROL, useCurrentPermissions } from "@/lib/rbac";
@@ -108,7 +110,24 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
     };
   }, [pathname, isSuperAdmin, can, canSub, role.isFieldOfficer, roleKey]);
 
-  if (isLoading || role.isLoading) {
+  // Workflow Manager decides who approves new joiners. Someone with a joiner waiting on them must be able to open it,
+  // even when "New joiners" is switched off for their role; the database still checks every decision.
+  const joiners = pathname === "/admin/hr/joiners" && !decision.allow && !isLoading && !role.isLoading;
+  const myJoiners = useQuery({
+    queryKey: ["joiner-approval-states", "mine"],
+    enabled: joiners,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("joiner_approval_states" as never);
+      if (error) throw error;
+      return ((data ?? []) as unknown as { can_act: boolean }[]).some((r) => r.can_act);
+    },
+  });
+  // Stays open after the last decision, so the page does not vanish under the person.
+  const approver = useRef(false);
+  if (joiners && myJoiners.data) approver.current = true;
+  const allow = decision.allow || (joiners && approver.current);
+
+  if (isLoading || role.isLoading || (joiners && myJoiners.isLoading)) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground">
         <div className="h-5 w-5 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground/70" />
@@ -116,7 +135,7 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
     );
   }
 
-  if (!decision.allow) {
+  if (!allow) {
     return (
       <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-300 ring-1 ring-amber-500/30">
