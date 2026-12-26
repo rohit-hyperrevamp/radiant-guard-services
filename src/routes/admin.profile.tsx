@@ -646,7 +646,7 @@ function ProfilePage() {
         </div>
         <div className={cn("min-w-0 space-y-4", (tab === "about" || tab === "documents") && "max-lg:hidden")}>
           <div className={show("work")}><WorkPanel profile={profile} postings={postingsQ} stock={stockBalanceQ.data ?? []} stockLoading={stockBalanceQ.isLoading} stockError={stockBalanceQ.isError} /></div>
-          <div className={cn("!mt-0 lg:!mt-4", show("pay"))}><PayPanel profile={profile} items={items} salary={salaryQ} designation={designation} unit={lookups?.unit?.name} /></div>
+          <div className={cn("!mt-0 lg:!mt-4", show("pay"))}><PayPanel profile={profile} items={items} salary={salaryQ} unit={lookups?.unit?.name} /></div>
           <div className={cn("!mt-0 lg:!mt-4", show("settings"))}><ProfileSettings candidateId={profile.id} mobile={profile.mobile} onLogOut={handleSignOut} /></div>
         </div>
       </div>

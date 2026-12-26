@@ -1305,7 +1305,7 @@ function PayrollUnitPage() {
             {attStatus ? ` "${attStatus}"` : " not yet submitted"}. Payroll only runs against <strong>approved</strong> attendance.
           </p>
           <div className="mt-4">
-            <Link to="/admin/attendance/$unitId" params={{ unitId }} search={{ month: new Date(start).getMonth(), year: new Date(start).getFullYear() }}>
+            <Link to="/admin/attendance/$unitId" params={{ unitId }} search={{ month: Number(end.slice(5, 7)) - 1, year: Number(end.slice(0, 4)), start, end }}>
               <Button size="sm">Open attendance sheet</Button>
             </Link>
           </div>

@@ -16,6 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { SelfPunchUnitPicker } from "@/components/SelfPunchUnitPicker";
 import { PresenceCheckAlert, PresenceCheckPreview } from "@/components/PresenceCheckAlert";
 import { useQuery } from "@tanstack/react-query";
+import { fetchMyOpenPresenceChecks, MY_OPEN_PRESENCE_KEY } from "@/lib/presence-checks";
 import { useMyWorkday, useNow } from "@/lib/my-workday";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import {
@@ -192,7 +193,10 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
     setSw(next);
     if (swKey) writeStillWorking(swKey, next);
   };
+  // A ringing presence check comes first; this question waits until it is answered.
+  const presenceQ = useQuery({ queryKey: MY_OPEN_PRESENCE_KEY, queryFn: fetchMyOpenPresenceChecks, enabled: false });
   const stillWorkingOpen =
+    !presenceQ.data?.length &&
     state === "in" &&
     !sp.loggingOut &&
     (officeEnd

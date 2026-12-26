@@ -98,6 +98,13 @@ export function payrollAnchorForDate(window: PayrollWindow, date = new Date()) {
   return { year: anchor.getFullYear(), monthIdx: anchor.getMonth() };
 }
 
+/** The attendance period today falls in, named by the month it ends in (21-to-20 on 26 Dec → 21 Dec–20 Jan, "January"). */
+export function runningPeriod(window: PayrollWindow, today = new Date()) {
+  const anchor = payrollAnchorForDate(window, today);
+  const { start, end } = payrollPeriodForMonth(anchor.year, anchor.monthIdx, window, today);
+  return { ...anchor, start, end };
+}
+
 export function shiftPayrollAnchor(year: number, monthIdx: number, delta: number) {
   const shifted = new Date(year, monthIdx + delta, 1);
   return { year: shifted.getFullYear(), monthIdx: shifted.getMonth() };

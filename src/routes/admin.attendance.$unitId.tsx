@@ -5,6 +5,7 @@ import { formatDate } from "@/lib/format";
 import { WhyHint } from "@/components/WhyHint";
 import { whyBeforeJoining, whyNotOnContract } from "@/lib/why";
 import { dateRangeLabel } from "@/lib/date-range-label";
+import { payrollPeriodForMonth, runningPeriod, shiftPayrollAnchor } from "@/lib/payroll-period";
 import { PERIOD_STATUS_QK } from "@/lib/period-status";
 import { pageElementHtml, printDocument } from "@/lib/print-document";
 import { PeriodStepBar } from "@/components/PeriodStepBar";
@@ -185,6 +186,8 @@ const searchSchema = z.object({
     .catch(undefined),
   /** 1 = open "Scan attendance" on arrival (phone quick action). */
   scan: z.coerce.number().optional().catch(undefined),
+  /** 1 = open the period today falls in (daily marking), not the one named after this calendar month. */
+  today: z.coerce.number().optional().catch(undefined),
 });
 
 /** One person found by the sheet's Add employee search. */
@@ -728,7 +731,7 @@ function MusterRollPage() {
   // available on this unit. Prefer the latest contract that overlaps the
   // register period; an older still-active record must not override a renewal.
   const { data: contractInfo, isLoading: contractInfoLoading } = useQuery({
-    queryKey: ["attendance-contract", unitId, year, monthIdx],
+    queryKey: ["attendance-contract", unitId, year, monthIdx, search.start ?? "", search.end ?? ""],
     queryFn: async () => {
       const viewedMonthStart = search.start ?? ymd(year, monthIdx, 1);
       const viewedMonthEnd = search.end ?? ymd(year, monthIdx, daysInMonth(year, monthIdx));
@@ -872,6 +875,26 @@ function MusterRollPage() {
   const payrollWindow = contractInfo?.window ?? null;
   const contractStartDate = contractInfo?.startDate ?? null;
   const contractDesignations = contractInfo?.resources ?? [];
+
+  // A 21-to-20 site is already in its next period from the 21st, while the calendar month still names the
+  // finished one. Both stay one tap apart, and picking a month always moves the dates too.
+  const navigate = Route.useNavigate();
+  const sheetWindow = { windowStartDay: Number(payrollWindow?.window_start_day) || 1, windowEndDay: Number(payrollWindow?.window_end_day) || 31 };
+  const running = runningPeriod(sheetWindow, now);
+  const showPeriod = (y: number, m: number, dates?: { start: string; end: string }) => {
+    setYear(y);
+    setMonthIdx(m);
+    void navigate({ search: (prev) => ({ ...prev, today: undefined, year: y, month: m, start: dates?.start, end: dates?.end }), replace: true });
+  };
+  const pickMonth = (y: number, m: number) => {
+    const late = y > running.year || (y === running.year && m > running.monthIdx);
+    if (late || (y === running.year && m === running.monthIdx)) showPeriod(running.year, running.monthIdx, running);
+    else showPeriod(y, m);
+  };
+  useEffect(() => {
+    if (search.today && contractInfo) showPeriod(running.year, running.monthIdx, running);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.today, contractInfo]);
 
   const periodCells = useMemo(
     () =>
@@ -4752,7 +4775,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             <ChevronLeft className="h-4 w-4" /> Back
           </Link>
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:flex sm:gap-2">
-            <Select value={String(monthIdx)} onValueChange={(v) => setMonthIdx(Number(v))}>
+            <Select value={String(monthIdx)} onValueChange={(v) => pickMonth(year, Number(v))}>
               <SelectTrigger className="h-10 min-w-0 w-full rounded-xl text-sm sm:w-[110px]">
                 <SelectValue />
               </SelectTrigger>
@@ -4762,11 +4785,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     const [sy, sm] = contractStartDate.split("-").map(Number);
                     if (year < sy || (year === sy && i < sm - 1)) return null;
                   }
-                  if (
-                    year > now.getFullYear() ||
-                    (year === now.getFullYear() && i > now.getMonth())
-                  )
-                    return null;
+                  // Up to the running period; the month on screen always keeps its name.
+                  if (i !== monthIdx && (year > running.year || (year === running.year && i > running.monthIdx))) return null;
                   return (
                     <SelectItem key={m} value={String(i)}>
                       {m}
@@ -4775,7 +4795,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 })}
               </SelectContent>
             </Select>
-            <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
+            <Select value={String(year)} onValueChange={(v) => pickMonth(Number(v), monthIdx)}>
               <SelectTrigger className="h-10 w-[92px] shrink-0 whitespace-nowrap rounded-xl text-sm sm:w-[86px]">
                 <SelectValue />
               </SelectTrigger>
@@ -4785,7 +4805,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     const sy = Number(contractStartDate.split("-")[0]);
                     if (y < sy) return null;
                   }
-                  if (y > now.getFullYear()) return null;
+                  if (y !== year && y > running.year) return null;
                   return (
                     <SelectItem key={y} value={String(y)}>
                       {y}
@@ -4797,6 +4817,26 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           </div>
         </div>
 
+        {(() => {
+          const last = shiftPayrollAnchor(running.year, running.monthIdx, -1);
+          const lastDates = payrollPeriodForMonth(last.year, last.monthIdx, sheetWindow, now);
+          const onLast = periodStart === lastDates.start && periodEnd === lastDates.end;
+          const onRunning = periodStart === running.start && periodEnd === running.end;
+          if (running.monthIdx === now.getMonth() || (!onLast && !onRunning)) return null;
+          return (
+            <div role="group" aria-label="Which period" className="mt-2 grid grid-cols-2 gap-1 rounded-full bg-secondary p-1 sm:inline-grid">
+              {[
+                { on: onLast, title: "Finished", dates: lastDates, go: () => showPeriod(last.year, last.monthIdx, lastDates) },
+                { on: onRunning, title: "Running", dates: running, go: () => showPeriod(running.year, running.monthIdx, running) },
+              ].map((p) => (
+                <button key={p.title} type="button" aria-pressed={p.on} data-no-confirm="true" onClick={p.go}
+                  className={cn("min-h-10 rounded-full px-3 text-xs font-medium sm:text-sm", p.on ? "bg-card text-foreground shadow-sm" : "text-muted-foreground")}>
+                  {p.title} · {dateRangeLabel(p.dates.start, p.dates.end)}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
         <div className="mt-2 min-w-0 truncate px-1 text-sm font-medium text-foreground sm:hidden">
           {unit?.name || unit?.code || "Attendance"}
           {unit?.customer_name ? (

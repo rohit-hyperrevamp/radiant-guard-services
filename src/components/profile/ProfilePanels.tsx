@@ -203,8 +203,8 @@ export function DocumentsPanel({ profile: p, items, checklist, signed, signedLoa
   );
 }
 
-export function PayPanel({ profile: p, items, salary, designation, unit }: {
-  profile: ProfileData; items: ProfileItems; salary: { isLoading: boolean; isError: boolean; data?: any }; designation?: string; unit?: string;
+export function PayPanel({ profile: p, items, salary, unit }: {
+  profile: ProfileData; items: ProfileItems; salary: { isLoading: boolean; isError: boolean; data?: any }; unit?: string;
 }) {
   const hidden = useHidden(p);
   const s = salary.data;
@@ -222,7 +222,7 @@ export function PayPanel({ profile: p, items, salary, designation, unit }: {
         <PanelPart><p className="text-sm text-muted-foreground">
           {salary.isError ? "Your pay could not be loaded. Please open the page again."
             : s?.contract ? `Contract ${s.contract.contract_code} covers your site, but no salary is set for your post yet. Please tell your HR team.`
-            : `No salary is set for ${designation || "your post"} at your site yet. Please tell your HR team.`}
+            : "Your monthly pay is not shown here. For your salary or a payslip, ask your HR team."}
         </p></PanelPart>
       )}
       <PanelFacts title="Salary goes to" rows={[

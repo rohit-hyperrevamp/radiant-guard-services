@@ -435,6 +435,8 @@ function AdminLayout() {
         pathname === "/admin/my-attendance" ||
         pathname === "/admin/my-training" ||
         pathname === "/admin/morning-brief" ||
+        // Tasks given to a guard open like anyone's (the page shows only his own).
+        pathname === "/admin/tasks" ||
         pathname === "/admin/notifications" ||
         pathname.startsWith("/admin/my-inventory/") ||
         pathname.startsWith("/admin/notifications/");

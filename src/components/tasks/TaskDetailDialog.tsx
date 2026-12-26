@@ -148,7 +148,8 @@ export function TaskDetailDialog({
   const [note, setNote] = useState("");
   const [until, setUntil] = useState(
     toLocalInput(
-      t.extension_until ? new Date(t.extension_until) : new Date(Date.now() + 86_400_000),
+      // Suggest a day after the present due time, never a time before it.
+      t.extension_until ? new Date(t.extension_until) : taskDeadline(24, t.due_at && new Date(t.due_at) > new Date() ? new Date(t.due_at) : new Date()),
     ),
   );
   const [files, setFiles] = useState<PendingDocument[]>([]);
@@ -775,7 +776,7 @@ export function TaskDetailDialog({
             )}
         </div>
 
-        <DialogFooter className="flex-wrap gap-2 sm:justify-end">
+        <DialogFooter className="flex-wrap gap-2 max-sm:!grid-flow-row max-sm:!grid-cols-1 sm:justify-end">
           {mode && (
             <Button variant="ghost" onClick={reset} disabled={busy}>
               Close form

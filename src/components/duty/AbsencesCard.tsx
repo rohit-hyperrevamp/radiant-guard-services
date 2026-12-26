@@ -65,7 +65,7 @@ export function AbsencesCard({ whenAsked = false }: { whenAsked?: boolean }) {
               )}
               {r.unit_id && r.status === "handled" && r.outcome !== "working" && (
                 <Button asChild size="sm" variant="ghost">
-                  <Link to="/admin/attendance/$unitId" params={{ unitId: r.unit_id }}><ClipboardCheck className="mr-1 h-3.5 w-3.5" /> Mark on sheet</Link>
+                  <Link to="/admin/attendance/$unitId" params={{ unitId: r.unit_id }} search={{ today: 1 }}><ClipboardCheck className="mr-1 h-3.5 w-3.5" /> Mark on sheet</Link>
                 </Button>
               )}
             </div>
