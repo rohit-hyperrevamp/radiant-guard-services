@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { applyGuardMonthLimits } from "./guard-duty-count";
 import { computeContractRateSegments, lineMonthlyLimit } from "./payroll-rate-segments";
 
 // A rate revision starting mid-month splits the month into two rate windows. Each window is worked
@@ -81,6 +82,32 @@ describe("monthly limits across a mid-month rate change", () => {
     });
     return r.wages?.deductions[0]?.amount;
   };
+  it("recognises a PF limit written with if(...)", () => {
+    const limit = (formulaExpression: string, name = "EE PF") => lineMonthlyLimit({ name, formulaMode: "advanced", formulaExpression });
+    expect(limit("if(basic+da>15000, 1800, (basic+da)*0.12)")).toBe(1800);
+    expect(limit("if(basic + da <= 15000, (basic + da) * 0.12, 15000 * 0.12)")).toBe(1800);
+    expect(limit("if(gross-hra>15000, 15000, gross-hra)*0.13")).toBe(1950);
+    // Not a limit: keeps growing, stops altogether, or drops to less than it charged before.
+    expect(limit("if(basic>15000, basic*0.10, basic*0.12)")).toBe(0);
+    expect(limit("if(basic>15000, 0, basic*0.12)")).toBe(0);
+    expect(limit("if(basic>15000, 500, basic*0.12)")).toBe(0);
+    // Only PF is read this way: a PT slab or an ESIC formula with if(...) is untouched.
+    expect(limit("if(gross>10000, 200, 0)", "Professional Tax")).toBe(0);
+  });
+  it("holds an if(...) PF limit across a mid-month rate change", () => {
+    const pf = "if(basic+da>15000, 1800, (basic+da)*0.12)";
+    expect(pfOnly(pf, 16000, 17000)).toBe(1800); // 8,000 + 8,500 = 16,500 in the month
+    expect(pfOnly(pf, 12000, 13000)).toBe(1500); // 12,500 in the month: unchanged
+  });
+  it("shares an if(...) PF limit between a guard's sites like a min(...) one", () => {
+    const at = (formulaExpression: string) => {
+      const wages = { components: [{ name: "Basic", amount: 12000 }], deductions: [{ name: "EE PF", amount: 1440, formulaMode: "advanced", formulaExpression }], employerContributions: [], earnedGross: 12000 } as never as Parameters<typeof applyGuardMonthLimits>[0];
+      applyGuardMonthLimits(wages, role(24000) as never, { share: 0.5, isMain: true });
+      return wages.deductions[0]?.amount;
+    };
+    expect(at("min(basic, 15000) * 0.12")).toBe(900);
+    expect(at("if(basic > 15000, 1800, basic * 0.12)")).toBe(900);
+  });
   it("tests an ESIC limit written in the formula on the whole month", () => {
     const esi = "if(gross > 21000, 0, gross * 0.0075)";
     expect(pfOnly(esi, 22000, 24000, "EE ESIC")).toBe(0); // 11,000 + 12,000 = 23,000

@@ -86,14 +86,16 @@ export function lineMonthlyLimit(line: { name: string; formulaMode?: string | nu
   const cfg = parseFormulaConfig(line.formulaMode ?? "advanced", line.formulaExpression);
   if (!cfg) return 0;
   const expr = cfg.mode === "preset" ? presetToExpression(cfg.preset) : cfg.expression;
-  if (!/\bmin\s*\(/i.test(expr)) return 0;
+  // `if(...)` is read as a limit on PF lines only: elsewhere it is a slab or a condition, not a ceiling.
+  const byCondition = !/\bmin\s*\(/i.test(expr);
+  if (byCondition && !(/\bif\s*\(/i.test(expr) && isPfFamily(line.name))) return 0;
   let limit = formulaLimits.get(expr);
-  if (limit === undefined) formulaLimits.set(expr, (limit = saturationOf(expr)));
+  if (limit === undefined) formulaLimits.set(expr, (limit = saturationOf(expr, byCondition)));
   return limit;
 }
 
 const formulaLimits = new Map<string, number>();
-function saturationOf(expr: string): number {
+function saturationOf(expr: string, byCondition: boolean): number {
   const vars = expressionVariables(expr);
   if (!vars.length) return 0;
   const at = (on: string[], v: number) => {
@@ -108,6 +110,9 @@ function saturationOf(expr: string): number {
     if (b > a + 0.005) return 0;           // still rising with pay → no limit
     if (Math.abs(a - b) < 0.005 && a > limit) limit = a;
   }
+  // A condition may also drop to less than it charged before (nothing above ₹15,000): that is no ceiling.
+  if (byCondition) for (const on of [vars, ...vars.map((k) => [k])])
+    for (let v = 250; v <= 100_000; v += 250) if (!(at(on, v) <= limit + 0.005)) return 0;
   return limit > 0 && limit < PROBE / 100 ? Math.round(limit * 100) / 100 : 0;
 }
 
