@@ -7,6 +7,7 @@ import { logActivity } from "@/lib/activity-log";
 import { notifyApprovers } from "@/lib/notifications";
 import { fetchAllPages, uniqueRowsById } from "@/lib/supabase-batch";
 import { fetchActiveClientIds } from "@/lib/active-clients";
+import { oneRead } from "@/lib/one-read";
 import { generateNextContractCode, generateNextProspectCode, isUniqueViolation } from "@/lib/contract-codes";
 import { useSessionState } from "@/lib/use-session-state";
 import { cloneContractResource, type ContractResource, contractResourceToRow, mapContractResourceRow } from "@/lib/contract-lines";
@@ -231,6 +232,10 @@ export async function assertSingleActiveContract(unitId: string, excludeId?: str
 const REGISTER_PAGE = 1000;
 const REGISTER_CONCURRENCY = 6;
 
+/** The register's columns; `contract_register_rows()` returns exactly these (contract-register-rows.test.ts). */
+export const REGISTER_COLS =
+  "id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_main_fills_posts,invoice_main_fills_from,salary_guard_count_from,salary_guard_second_duty,salary_duty_limit,invoice_duty_limit,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at";
+
 /**
  * Read every page of an ordered query: page 1 returns the exact row count,
  * then the remaining pages are fetched concurrently (bounded) and stitched
@@ -283,17 +288,17 @@ export function useContracts({ load = true }: { load?: boolean } = {}) {
         // though the contract rows had arrived. A flat register read plus the
         // narrow directory RPC is deterministic and avoids full unit records.
         const [contractRows, directoryResult, activeIds] = await Promise.all([
-          // Pages are read in parallel once the row count is known (the
-          // first page carries it): two round trips instead of ~17 in a row.
-          fetchRegisterPagesParallel((from, to, withCount) =>
+          // One answer with only the contracts this list shows (active sites and prospects): about
+          // 6,700 of 17,000. Paged reads stay as the fallback, in parallel once the count is known.
+          oneRead<Record<string, unknown>>(supabase, "contract_register_rows", {}, () => fetchRegisterPagesParallel((from, to, withCount) =>
             supabase
               .from("client_contracts" as never)
-              .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_main_fills_posts,invoice_main_fills_from,salary_guard_count_from,salary_guard_second_duty,salary_duty_limit,invoice_duty_limit,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at", withCount ? { count: "exact" } : undefined)
+              .select(REGISTER_COLS, withCount ? { count: "exact" } : undefined)
               .order("created_at", { ascending: false })
               .order("id", { ascending: false })
               .range(from, to)
               .abortSignal(controller.signal),
-          ),
+          )),
           // The directory comes back as ONE jsonb array, so the server's
           // 1,000-row cap never truncates it (more than 1,000 sites have contracts).
           (supabase.rpc("contract_register_directory" as never) as any)
