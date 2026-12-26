@@ -161,14 +161,14 @@ export function HearingDiary({
           <BookOpen className="h-4 w-4" /> Hearing diary
         </div>
         {canEdit && !f && (
-          <Button size="sm" variant="outline" onClick={startNew}>
+          <Button size="sm" variant="outline" data-no-confirm="true" onClick={startNew}>
             <Plus className="mr-1 h-3.5 w-3.5" /> Add hearing
           </Button>
         )}
       </div>
 
       {f && (
-        <div className="mb-3 space-y-2 rounded-lg bg-muted/40 p-3">
+        <div className="mb-3 scroll-mb-28 space-y-2 rounded-lg bg-muted/40 p-3">
           <div className="grid gap-2 sm:grid-cols-3">
             <label className="text-xs text-muted-foreground">
               Hearing date

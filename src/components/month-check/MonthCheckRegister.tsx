@@ -134,7 +134,7 @@ export function MonthCheckRegister({ results, loading, tab, onTab, onExport }: {
                   <td className="px-5 py-3" data-label="Client">
                     <RegisterNameCell name={r.site.name || r.site.code} secondary={r.site.closed ? `${r.site.code} · closed` : r.site.code} />
                   </td>
-                  <td className="min-w-[16rem] px-5 py-3 text-[13px] leading-snug" data-label="Reason" data-wrap="true">{rowReason(r)}</td>
+                  <td className="min-w-[24rem] px-5 py-3 text-[13px] leading-snug" data-label="Reason" data-wrap="true">{rowReason(r)}</td>
                   <td className="px-5 py-3 text-right tabular-nums" data-label="Attendance duties">{qty(m?.markedDuties)}</td>
                   <td className="px-5 py-3 text-right tabular-nums" data-label="Payroll duties">{qty(r.payrollDuties)}</td>
                   <td className="px-5 py-3 text-right tabular-nums" data-label="Invoice duties">{qty(m?.billedDuties)}</td>

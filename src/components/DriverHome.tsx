@@ -564,7 +564,8 @@ export function DriverHome() {
 }
 
 function defaultVehicle(vehicles: DriverVehicle[]) {
-  return vehicles.find((v) => v.on_my_trip)?.id ?? "";
+  // One vehicle only: nothing to choose.
+  return vehicles.find((v) => v.on_my_trip)?.id ?? (vehicles.length === 1 ? vehicles[0].id : "");
 }
 
 function useVehicleChoice(open: boolean, vehicles: DriverVehicle[]) {
