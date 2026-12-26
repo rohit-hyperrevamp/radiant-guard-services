@@ -102,7 +102,7 @@ function OpeningsPage() {
                 <div className="rounded-lg bg-muted/50 p-2"><div className="text-base font-semibold">{cs.length}</div>Candidates</div>
                 <div className="rounded-lg bg-muted/50 p-2"><div className="text-base font-semibold capitalize">{o.status.replace("_", " ")}</div>Status</div>
               </div>
-              <div className="mt-3 text-xs text-muted-foreground">Salary {inr(o.salary_min)} – {inr(o.salary_max)} / month</div>
+              <div className="mt-3 text-xs text-muted-foreground">{Number(o.salary_max) > 0 || Number(o.salary_min) > 0 ? <>Salary {inr(o.salary_min)} – {inr(o.salary_max)} / month</> : "Salary not set yet"}</div>
               <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-medium">
                 <span className="rounded-full bg-secondary px-2 py-1 capitalize">{o.workforce_class.replace("_", " ")}</span>
                 <span className="rounded-full bg-secondary px-2 py-1 capitalize">{o.billing_class.replace("_", " ")}</span>

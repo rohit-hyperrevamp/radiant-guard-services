@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 export type HireRequest = {
   id: string; request_no: string | null; kind: "new" | "rehire"; status: "requested" | "accepted" | "declined" | "cancelled";
   positions: number; reason: string; notes: string; needed_by: string | null; decision_note: string; created_at: string; decided_at: string | null;
-  designation: { name: string } | null; branch: { name: string } | null; opening_id: string | null;
+  designation: { name: string; billable?: boolean | null } | null; branch: { name: string } | null; opening_id: string | null;
   requester: { full_name: string; employee_code: string | null } | null;
   former: { full_name: string; employee_code: string | null } | null;
   /** Basic details of a person the manager already found (name, mobile, licence…); empty for "N people" requests. */
@@ -43,7 +43,7 @@ export const HIRE_REQUEST_STATUS: Record<HireRequest["status"], string> = {
 };
 
 const SELECT = "id,request_no,kind,status,positions,reason,notes,needed_by,decision_note,created_at,decided_at,opening_id,candidate_details,rec_candidate_id," +
-  "designation:designations!designation_id(name),branch:branches!branch_id(name)," +
+  "designation:designations!designation_id(name,billable),branch:branches!branch_id(name)," +
   "requester:candidates!requested_by(full_name,employee_code),former:candidates!rehire_candidate_id(full_name,employee_code)";
 
 export async function fetchHireRequests(opts: { mine?: string | null; status?: string } = {}): Promise<HireRequest[]> {

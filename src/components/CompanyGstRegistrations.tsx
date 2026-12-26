@@ -94,7 +94,7 @@ export function CompanyGstRegistrations({ companyPan }: { companyPan?: string | 
   const problem = (d: Draft): string | null => {
     const g = d.gstin.trim().toUpperCase();
     if (!d.branchId) return "Choose the branch this GST number bills from.";
-    if (!isValidGstin(g)) return "Enter the 15-character GST number (e.g. 27AAECR2832A1ZT).";
+    if (!isValidGstin(g)) return "Enter the 15-character GST number (e.g. 27ABCDE1234F1Z5).";
     if (!gstinStateName(g)) return `State code ${gstinStateCode(g)} is not a GST state.`;
     if (companyPan && g.slice(2, 12) !== companyPan.trim().toUpperCase()) return `This GST number does not carry the company PAN ${companyPan}.`;
     const clash = registrations.find((r) => r.id !== d.branchId && r.stateName.toLowerCase() === gstinStateName(g).toLowerCase());
@@ -119,7 +119,7 @@ export function CompanyGstRegistrations({ companyPan }: { companyPan?: string | 
         ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label="GST number" required error={err}>
-            <Input value={d.gstin} maxLength={15} onChange={(e) => setDraft({ ...d, gstin: e.target.value.toUpperCase().replace(/\s/g, "") })} placeholder="27AAECR2832A1ZT" />
+            <Input value={d.gstin} maxLength={15} onChange={(e) => setDraft({ ...d, gstin: e.target.value.toUpperCase().replace(/\s/g, "") })} placeholder="27ABCDE1234F1Z5" />
           </FormField>
           <FormField label="State (from the GST number)">
             <Input value={gstinStateName(d.gstin) ? `${gstinStateName(d.gstin)} · ${gstinStateCode(d.gstin)}` : ""} readOnly placeholder="Fills in from the first two digits" />

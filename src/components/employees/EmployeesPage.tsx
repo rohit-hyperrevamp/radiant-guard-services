@@ -2229,6 +2229,11 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     const st = joinerState(c.id);
     if (!st) return false;
     if (st.is_last) return false;
+    if (!(await confirmAction({
+      title: `Approve ${c.full_name || "this joiner"}?`,
+      description: `This completes "${st.step_name}" and sends the joiner to the next approver.`,
+      confirmText: "Yes, approve", cancelText: "Go back",
+    }))) return true;
     const { error } = await supabase.rpc("approval_decide" as never, { _id: st.request_id, _decision: "approve", _note: "" } as never);
     if (error) { toast.error(error.message); return true; }
     toast.success(`${c.full_name || "Joiner"} approved at "${st.step_name}" — sent to the next approver`);
@@ -4179,14 +4184,14 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     setOpenWizard(true);
   };
 
-  // ?add=1 (field officer dashboard "Add employee") starts adding a person straight away.
-  const addOpenedRef = useRef(false);
-  useEffect(() => {
-    if (pageMode !== "joiners" || !routeSearch.add || !canAddEmployee || addOpenedRef.current) return;
-    addOpenedRef.current = true;
-    setAdding("billable");
-    void navigate({ to: "/admin/hr/joiners", search: {} as never, replace: true });
-  }, [pageMode, routeSearch.add, canAddEmployee]);
+  // ?add=1 (field officer dashboard "Add employee") starts adding a person straight away. The form stays
+  // open from the link itself until it is closed: the page can mount twice while access is being checked.
+  const addFromLink = pageMode === "joiners" && !!routeSearch.add && canAddEmployee;
+  const addingKind = adding ?? (addFromLink ? "billable" : null);
+  const closeAdding = () => {
+    setAdding(null);
+    if (routeSearch.add) void navigate({ to: "/admin/hr/joiners", search: {} as never, replace: true });
+  };
 
   const employeeActions = (c: CandidateListItem) => <EmployeeRowActions
     id={c.id} canEdit={!isHrExecutive && canEditEmployees}
@@ -4300,7 +4305,13 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                   onClick={() => setAdding("billable")}
                 >
                   <Plus className="h-4 w-4" />
-                  Add joiner
+                  {canAddNonBillable ? "Add guard / field staff" : "Add joiner"}
+                </Button>
+              )}
+              {mode === "candidate" && canAddEmployee && canAddNonBillable && (
+                <Button variant="outline" className="mt-2 h-11 rounded-xl px-4 text-sm font-semibold" onClick={() => setAdding("nonbillable")}>
+                  <UserPlus className="h-4 w-4" />
+                  Add office employee
                 </Button>
               )}
             </div>
@@ -5326,11 +5337,11 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       </RegisterCard>
 
       <AddPersonDialog
-        open={!!adding}
-        onOpenChange={(o) => !o && setAdding(null)}
-        temporaryReady={adding === "billable" && !!temporaryPeople}
+        open={!!addingKind}
+        onOpenChange={(o) => !o && closeAdding()}
+        temporaryReady={addingKind === "billable" && !!temporaryPeople}
         units={scopedUnitsForWizard}
-        onRegular={(prefill) => openNewForm(adding === "nonbillable" ? "employee" : "candidate", prefill)}
+        onRegular={(prefill) => openNewForm(addingKind === "nonbillable" ? "employee" : "candidate", prefill)}
         onOpenRecord={(person, how) => { if (how === "continue" && canEditEmployees && person.status !== "pending") void openEditor(person.id); else setViewingId(person.id); }}
         onCreated={() => {
           void qc.invalidateQueries({ queryKey: QK });
@@ -7376,6 +7387,7 @@ function CandidateWizard({
         return failValidation("Bank account number must be 6–18 digits", "bank_account_number");
     }
     setSubmitting(true);
+    const savingSince = new Date(Date.now() - 60_000).toISOString();
     try {
       // Creating / re-submitting moves to "pending" so the admin can approve.
       // For employees, preserve the chosen status (active/inactive). New/candidate edits go to pending.
@@ -7404,9 +7416,17 @@ function CandidateWizard({
       }
       dirtyRef.current = false;
       onOpenChange(false);
+      // Bank, name, mobile and similar changes wait for approval: say so instead of "saved".
+      const { data: waiting } = isEditingEmployeeProfile && editing
+        ? await supabase.from("approval_requests" as never).select("id").eq("entity_id", editing.id)
+            .eq("workflow_key", "employee_sensitive_change").eq("status", "pending").gte("updated_at", savingSince).limit(1)
+        : { data: null };
+      const needsApproval = ((waiting ?? []) as unknown[]).length > 0;
       void notifySaved({
-        title: editing ? "Changes saved" : "Sent for approval",
-        description: editing
+        title: needsApproval ? "Saved — part of it waits for approval" : editing ? "Changes saved" : "Sent for approval",
+        description: needsApproval
+          ? `Bank, identity or contact changes of ${form.full_name || "this person"} apply only after approval. Until then the old details stay.`
+          : editing
           ? `${form.full_name || "This profile"} has been updated.`
           : `${form.full_name || "The profile"} is now waiting for approval.`,
       });
@@ -7582,7 +7602,7 @@ function CandidateWizard({
   const warnIfIncomplete = (key: string) => {
     const s = steps.find((x) => x.key === key);
     const problem = validateStep(key);
-    if (s && problem) toast.warning(`${s.label} is incomplete: ${problem}`);
+    if (s && problem) toast.warning(`${s.label} — still to fill: ${problem}`);
   };
   const goNext = () => {
     warnIfIncomplete(stepKey);
@@ -7597,7 +7617,7 @@ function CandidateWizard({
     const targetIndex = steps.findIndex((s) => s.key === key);
     if (targetIndex > stepIndex) {
       const blocking = firstBlockingStep(targetIndex);
-      if (blocking) toast.warning(`${blocking.label} is incomplete: ${blocking.problem}`);
+      if (blocking) toast.warning(`${blocking.label} — still to fill: ${blocking.problem}`);
     }
     goToStep(key);
   };
@@ -10574,7 +10594,13 @@ function OffboardingDialog({
               isSubmitting ||
               (invReturns.some((r) => r.qty_returned > 0) && !returnDestKey)
             }
-            onClick={() => {
+            onClick={async () => {
+              const name = target.full_name || "This person";
+              if (!(await confirmAction({
+                title: `End ${name}'s employment?`,
+                description: `${name} leaves on ${dateOfOffboarding}, can no longer sign in and comes off the attendance sheets. Please check that the documents and everything held are recorded above.`,
+                confirmText: "Yes, confirm exit", cancelText: "Go back", tone: "warning",
+              }))) return;
               onSubmit({
                 reasonId,
                 noHire,
@@ -11149,6 +11175,7 @@ function MultiUnitPicker({
           variant="outline"
           size="sm"
           disabled={disabled}
+          data-no-confirm="true"
           className="font-normal"
           onClick={() => setOpen((prev) => !prev)}
         >

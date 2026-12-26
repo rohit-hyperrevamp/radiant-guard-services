@@ -549,7 +549,7 @@ export function ContractFormDialog({
     {
       for (let index = 0; index < target; index += 1) {
         const problem = validateStep(steps[index].key);
-        if (problem) { toast.warning(`${steps[index].label} is incomplete: ${problem}`); break; }
+        if (problem) { toast.warning(`${steps[index].label} — still to fill: ${problem}`); break; }
       }
     }
     setStepKey(key);

@@ -335,8 +335,8 @@ export function HeldPayRegister({
                   </td>
                   <td className="px-5 py-3" data-label="Cycle">
                     <div className="flex flex-col">
-                      <span>{l.cycleLabel}</span>
-                      <span className="text-xs text-muted-foreground">
+                      <span className="shrink-0">{l.cycleLabel}</span>
+                      <span className="ml-1.5 truncate text-xs text-muted-foreground">
                         ends {fmtDate(l.cycleEnd)}
                       </span>
                     </div>

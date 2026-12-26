@@ -70,8 +70,8 @@ function DecideDialog({ r, accept, onClose }: { r: HireRequest; accept: boolean;
   const qc = useQueryClient();
   const [note, setNote] = useState("");
   const [title, setTitle] = useState(r.designation?.name ?? "");
-  const [billing, setBilling] = useState("non_billable");
-  const [workforce, setWorkforce] = useState("white_collar");
+  const [billing, setBilling] = useState(r.designation?.billable ? "billable" : "non_billable");
+  const [workforce, setWorkforce] = useState(r.designation?.billable ? "blue_collar" : "white_collar");
   const save = useMutation({
     mutationFn: () => decideHireRequest(r.id, accept, { note: note.trim(), billingClass: billing, workforceClass: workforce, title: title.trim() }),
     onSuccess: () => {
