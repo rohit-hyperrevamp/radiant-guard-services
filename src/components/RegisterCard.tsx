@@ -47,12 +47,12 @@ export function RegisterCard({
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   if (mobile) {
-    // Phone: edge-to-edge app list — search bar, title + count, chips (Filters + tabs), list.
+    // Phone: search bar, title + count, chips (Filters + tabs), list.
     return (
       <section data-m3-register className={cn("min-w-0", className)}>
-        {search && <div data-m3-search className="px-4">{search}</div>}
+        {search && <div data-m3-search>{search}</div>}
         {(title || count != null || toggle) && (
-          <div className="flex min-h-12 items-center gap-2 pl-4 pr-2 pt-2">
+          <div data-m3-register-head className="flex min-h-12 items-center gap-2 pt-2">
             <div className="min-w-0 flex-1">
               {title && <h2 className="truncate text-[16px] font-medium leading-tight text-foreground">{title}</h2>}
               {count != null ? (
@@ -64,7 +64,7 @@ export function RegisterCard({
             {toggle}
           </div>
         )}
-        {tray && <div className="px-4">{tray}</div>}
+        {tray && <div data-m3-register-tray>{tray}</div>}
         {(filters || tabs) && (
           <div data-m3-chips className="scrollbar-hide mt-2 flex items-center gap-2 overflow-x-auto px-4 pb-1">
             {filters && (

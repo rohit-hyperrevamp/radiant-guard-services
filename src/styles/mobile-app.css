@@ -1008,3 +1008,48 @@ html[data-mobile-app] body { overflow-x: clip !important; overflow-y: visible !i
 html[data-mobile-app] main .sticky:is(.top-1, .top-2) { top: calc(var(--m3-bar-h) + 4px); z-index: 20; }
 /* The bar already covers the clock strip; the extra fade only washed out the bell's number. */
 html[data-mobile-app][data-has-appbar] body::before { display: none; }
+
+/* ================================================================== */
+/* One side margin on every phone page (owner 27-Dec): 16px, for cards, */
+/* search boxes and lists alike. A list is a card, not an edge-to-edge  */
+/* strip; only rows that scroll sideways (tiles, chips) reach the edge. */
+/* ================================================================== */
+html[data-mobile-app] [data-m3-register] { margin-inline: 0 !important; }
+html[data-mobile-app] [data-m3-register] > :is([data-m3-search], [data-m3-register-head], [data-m3-register-tray]) { padding-inline: 0 !important; }
+html[data-mobile-app] [data-m3-register] > [data-m3-chips] {
+  margin-inline: calc(-1 * var(--m3-gutter, 16px));
+  padding-inline: var(--m3-gutter, 16px) !important;
+}
+html[data-mobile-app] [data-m3-register] .register-list {
+  border-radius: var(--r-card, 22px) !important;
+  box-shadow: none;
+}
+html[data-mobile-app] main[data-admin-scroll] .page-shell { padding: 0 !important; }
+html[data-mobile-app] [data-page-skeleton] { padding: 0 !important; }
+
+/* A table without row buttons shows each record as label + value; inside a list card the records are
+   divided by a line instead of a second frame. */
+html[data-mobile-app] .register-list .ios-table:not([data-m3-list]) tbody { padding: 0 !important; gap: 0 !important; }
+html[data-mobile-app] .register-list .ios-table:not([data-m3-list]) tbody tr {
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding-block: 6px;
+}
+html[data-mobile-app] .register-list .ios-table:not([data-m3-list]) tbody tr + tr { border-top: 1px solid var(--border) !important; }
+
+/* The magnifier never sits on the text of its box (toolbars set their own smaller padding). */
+html[data-mobile-app] main .relative > svg.lucide-search:first-child ~ input { padding-left: 40px !important; }
+
+/* Row buttons: as many as the row has, all pale, and the text beside them makes room (three of them
+   used to lie over the description). */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="actions"]:not(#_),
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="actions"]:not(#_) > div {
+  max-width: none !important;
+  flex-wrap: nowrap !important;
+  gap: 4px !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="actions"] :is(button, a)[data-icon-only="true"]:not([role="switch"]):not(#_) {
+  flex: 0 0 auto;
+  background: var(--secondary) !important;
+  color: var(--foreground) !important;
+}

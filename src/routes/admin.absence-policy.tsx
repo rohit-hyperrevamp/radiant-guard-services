@@ -69,7 +69,7 @@ function AbsencePage() {
   }, onSuccess: () => { toast.success("Guard absence rules saved"); void qc.invalidateQueries({ queryKey: QK }); }, onError: (e: Error) => toast.error(e.message) });
   if (isLoading) return <div className="p-6 text-muted-foreground">Loading permissions…</div>;
   if (!canView) return <div className="p-6 text-muted-foreground">You do not have access to guard absence settings.</div>;
-  return <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
+  return <div className="mx-auto max-w-5xl space-y-6 sm:p-6">
     <PageHeader title="Guard Absence Rules" crumbs={[{ label: "Control Center", to: "/admin/control-center" }, { label: "Guard Absence Rules" }]} />
     {q.isError ? <p role="alert" className="text-destructive">Absence rules are unavailable. No rules have been activated. {q.error.message}</p> : q.isPending ? <p className="text-muted-foreground">Loading rules…</p> : <>
       <div className="flex items-center gap-3 bg-muted/50 p-4 text-sm"><ShieldCheck className="h-5 w-5 shrink-0 text-accent" /><span>Security guards only · Termination requires approval · Checks use completed days across all sites</span></div>

@@ -100,7 +100,7 @@ export function CardGridSkeleton({ count = 6 }: { count?: number }) {
 /** The one loading picture of every page: title, a row of tiles, one long card. */
 export function PageSkeleton() {
   return (
-    <div data-page-skeleton className="space-y-4 px-1 py-1 sm:px-0">
+    <div data-page-skeleton className="space-y-4 py-1">
       <div className="space-y-2">
         <Skeleton className="h-8 w-56" />
         <Skeleton className="h-4 w-72 max-w-full" />

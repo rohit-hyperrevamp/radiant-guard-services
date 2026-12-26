@@ -223,7 +223,7 @@ function ProfessionalTaxManagerPage() {
       />
 
       {/* Stats */}
-      <div className="mb-5 grid gap-3 sm:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="Total slabs" value={slabs.length} icon={ReceiptText} />
         <StatCard label="States covered" value={states.length} icon={MapPin} />
         <StatCard label="Regions" value={regions.length} icon={Layers} />

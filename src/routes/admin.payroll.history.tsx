@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -32,6 +33,8 @@ type Row = {
 };
 
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+/** On phones a payslip row is the person and the net pay; tapping it opens the whole payslip. */
+const PHONE_COLUMNS = ["Employee", "Net pay"];
 const PERIODS: string[] = [];
 for (let y = 2026; y >= 2023; y--) for (let m = 12; m >= 1; m--) {
   if ((y === 2026 && m > 8) || (y === 2023 && m < 4)) continue;
@@ -89,27 +92,28 @@ function PayrollHistory() {
           <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
           <SelectContent>{PERIODS.map((p) => { const [py, pm] = p.split("-").map(Number); return <SelectItem key={p} value={p}>{MONTHS[pm - 1]} {py}</SelectItem>; })}</SelectContent>
         </Select>
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setQ(term); setPage(0); }}>
-          <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Client ID, client, employee code or name" className="w-80" />
+        <form className="flex min-w-0 flex-1 basis-full gap-2 sm:flex-none sm:basis-auto" onSubmit={(e) => { e.preventDefault(); setQ(term); setPage(0); }}>
+          <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Client ID, client, employee code or name" className="min-w-0 flex-1 sm:w-80 sm:flex-none" />
           <Button type="submit" size="sm"><Search className="h-4 w-4" /></Button>
         </form>
         <span className="text-sm text-muted-foreground">{data?.count ?? 0} payslips</span>
       </div>
-      <div className="overflow-x-auto rounded-md border">
+      <div className="register-list overflow-x-auto rounded-[var(--r-card)] border border-border bg-card">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left">
-            <tr>{["Client ID","Client","Emp code","Employee","Designation","Duties","ED","Gross","Deductions","Net pay"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr>
+            <tr>{["Client ID","Client","Emp code","Employee","Designation","Duties","ED","Gross","Deductions","Net pay"].map((h) => <th key={h} className={cn("px-3 py-2 font-medium", !PHONE_COLUMNS.includes(h) && "hidden sm:table-cell")}>{h}</th>)}</tr>
           </thead>
           <tbody>
             {isLoading && <tr><td colSpan={10} className="p-4 text-center text-muted-foreground">Loading…</td></tr>}
             {!isLoading && rows.length === 0 && <tr><td colSpan={10} className="p-4 text-center text-muted-foreground">No payslips for this month.</td></tr>}
             {rows.map((r) => (
               <tr key={r.id} className="cursor-pointer border-t hover:bg-muted/40" onClick={() => setOpen(r)}>
-                <td className="px-3 py-2">{r.client_code}</td><td className="px-3 py-2">{r.client_name}</td>
-                <td className="px-3 py-2">{r.employee_code}</td><td className="px-3 py-2">{r.employee_name}</td>
-                <td className="px-3 py-2">{r.designation_name}</td><td className="px-3 py-2 text-right">{r.duty}</td>
-                <td className="px-3 py-2 text-right">{r.ot}</td><td className="px-3 py-2 text-right">{inr(r.gross)}</td>
-                <td className="px-3 py-2 text-right">{inr(r.total_deductions)}</td><td className="px-3 py-2 text-right font-medium">{inr(r.net_pay)}</td>
+                <td className="hidden px-3 py-2 sm:table-cell">{r.client_code}</td><td className="hidden px-3 py-2 sm:table-cell">{r.client_name}</td>
+                <td className="hidden px-3 py-2 sm:table-cell">{r.employee_code}</td>
+                <td className="px-3 py-3 sm:py-2">{r.employee_name}<span className="block text-xs text-muted-foreground sm:hidden">{r.employee_code} · {r.client_name}</span></td>
+                <td className="hidden px-3 py-2 sm:table-cell">{r.designation_name}</td><td className="hidden px-3 py-2 text-right sm:table-cell">{r.duty}</td>
+                <td className="hidden px-3 py-2 text-right sm:table-cell">{r.ot}</td><td className="hidden px-3 py-2 text-right sm:table-cell">{inr(r.gross)}</td>
+                <td className="hidden px-3 py-2 text-right sm:table-cell">{inr(r.total_deductions)}</td><td className="px-3 py-2 text-right font-medium">{inr(r.net_pay)}</td>
               </tr>
             ))}
           </tbody>

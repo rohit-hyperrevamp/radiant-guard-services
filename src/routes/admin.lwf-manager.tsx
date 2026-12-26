@@ -226,7 +226,7 @@ function LwfManagerPage() {
         crumbs={[{ label: "Labour Welfare Fund" }]}
       />
 
-      <div className="mb-5 grid gap-3 sm:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="Total entries" value={items.length} icon={HandCoins} />
         <StatCard label="States covered" value={states.length} icon={MapPin} />
         <StatCard
