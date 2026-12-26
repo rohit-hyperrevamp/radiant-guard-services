@@ -50,7 +50,7 @@ export function InsightStrip({
         const body = (
           <>
             <div className="flex items-start gap-2">
-              <span aria-hidden className={cn("mt-[3px] h-2.5 w-2.5 shrink-0", markers[i % markers.length])} style={{ background: color, color }} />
+              <span aria-hidden className={cn("mt-[3px] h-2.5 w-2.5 shrink-0 max-sm:hidden", markers[i % markers.length])} style={{ background: color, color }} />
               <span className="line-clamp-2 min-h-[2lh] text-[11.5px] font-medium leading-[1.3] text-muted-foreground sm:line-clamp-1 sm:min-h-0 sm:truncate sm:text-[12.5px]">{it.label}</span>
             </div>
             <div className="mt-1.5 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
