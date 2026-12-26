@@ -23,6 +23,7 @@ import touchIcon from "../assets/radiant-logo-192.png.asset.json";
 import { Button } from "@/components/ui/button";
 import { ConfirmProvider } from "@/components/ConfirmProvider";
 import { Toaster } from "@/components/ui/sonner";
+import { HapticsHost } from "@/components/HapticsHost";
 import { FileViewerProvider } from "@/components/FileViewer";
 import { ExportProgressHost } from "@/components/ExportProgress";
 import { LanguageProvider } from "@/lib/i18n";
@@ -521,6 +522,7 @@ function StaffRoot() {
           <LateParts />
           <ExportProgressHost />
           <Toaster richColors position="top-center" />
+          <HapticsHost />
         </ConfirmProvider>
       </LanguageProvider>
     </QueryClientProvider>

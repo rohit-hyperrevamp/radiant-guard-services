@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, Languages, LogOut, Moon, Settings2, Smartphone, Sparkles, Sun } from "lucide-react";
+import { ChevronDown, Languages, LogOut, Moon, Settings2, Smartphone, Sparkles, Sun, Vibrate } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { ChangeLoginCodeCard } from "@/components/ChangeLoginCodeCard";
@@ -9,6 +9,7 @@ import { SettingRow } from "@/components/profile/SettingRow";
 import { Button } from "@/components/ui/button";
 import { readEffectsChoice, setEffectsChoice, type EffectsChoice } from "@/lib/device-perf";
 import { useI18n, LANG_LABELS, type LangCode } from "@/lib/i18n";
+import { haptic, hapticsAvailable, readHapticsOn, setHapticsOn } from "@/lib/haptics";
 import { useTheme, type Theme } from "@/lib/use-theme";
 import { cn } from "@/lib/utils";
 
@@ -65,6 +66,19 @@ function EffectsRow() {
   );
 }
 
+/** Phones that can vibrate: on by default, kept on this device. */
+function VibrationRow() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => { if (hapticsAvailable()) setOn(readHapticsOn()); }, []);
+  if (on === null) return null;
+  return (
+    <SettingRow icon={Vibrate} title="Vibration" hint="A light touch when you tap">
+      <Choice<"on" | "off"> label="Vibration" value={on ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]}
+        onChange={(v) => { setHapticsOn(v === "on"); setOn(v === "on"); if (v === "on") haptic("success"); }} />
+    </SettingRow>
+  );
+}
+
 /** Battery, network and location of this phone; read only while it is open. */
 function DeviceRow() {
   const [open, setOpen] = useState(false);
@@ -90,6 +104,7 @@ export function ProfileSettings({ candidateId, mobile, onLogOut }: { candidateId
         <Choice<Theme> label="Appearance" value={mounted ? theme : null} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} onChange={setTheme} />
       </SettingRow>
       <EffectsRow />
+      <VibrationRow />
       {candidateId ? <ChangeLoginCodeCard mobile={mobile ?? null} /> : null}
       {candidateId ? <DeviceRow /> : null}
       <div className="border-t border-border/60 p-3">
